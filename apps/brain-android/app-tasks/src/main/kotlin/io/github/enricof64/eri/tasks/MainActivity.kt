@@ -149,11 +149,11 @@ private fun TasksApp(app: TasksContainer, openTask: MutableStateFlow<String?>, q
     val vm = viewModel(key = "tasks-${active.id}") {
         TasksViewModel(tasks.store, tasks.actions, serverParse = { text, lists, labels ->
             if (!app.reachability.online()) null
-            else app.api()?.parse(text, Locale.getDefault().language, tasks.actions.now().toOffsetDateTime().toString(), lists, labels)
+            else app.api()?.parse(text, Locale.getDefault().language, java.time.OffsetDateTime.now().toString(), lists, labels)
         }, planner = {
             // «Piano di oggi» and «Spezza in passi» (SPEC §44) need the server's model
             val api = app.api()?.takeIf { app.reachability.online() } ?: throw BrainApiException(0, "network", "offline")
-            api.plan(tasks.actions.now().toOffsetDateTime().toString(), Locale.getDefault().language)
+            api.plan(java.time.OffsetDateTime.now().toString(), Locale.getDefault().language)
         }, splitter = { t ->
             val api = app.api()?.takeIf { app.reachability.online() } ?: throw BrainApiException(0, "network", "offline")
             // a task already on the server is read there (its notes, its existing steps); else its text

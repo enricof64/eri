@@ -24,6 +24,8 @@ class TaskOps(
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     private val onLocalChange: () -> Unit = {},
 ) {
+    fun now(): Instant = Instant.fromEpochMilliseconds(clock())
+
     fun today(): LocalDate = Instant.fromEpochMilliseconds(clock()).toLocalDateTime(zone()).date
 
     suspend fun defaultListId(): String? =

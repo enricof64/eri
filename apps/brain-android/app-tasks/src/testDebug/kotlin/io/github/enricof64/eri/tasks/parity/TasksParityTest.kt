@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.tasks.parity
 
+import io.github.enricof64.eri.tasks.screens.PlanState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,11 +17,11 @@ import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.QuickAddParser
-import io.github.enricof64.eri.tasks.domain.TaskView
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.domain.BoardView
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.toKotlinTimeZone
 import io.github.enricof64.eri.tasks.ui.PlanCard
-import io.github.enricof64.eri.tasks.ui.PlanState
 import io.github.enricof64.eri.tasks.ui.QuickAddBar
 import io.github.enricof64.eri.tasks.ui.QuickTarget
 import io.github.enricof64.eri.tasks.ui.TaskListActions
@@ -72,15 +73,15 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
         Parity.shoot(rule, "tasks", state, lang, dark)
     }
 
-    @Test fun today() = shoot("today") { Screen(TaskView.Today) }
-    @Test fun upcoming() = shoot("upcoming") { Screen(TaskView.Upcoming) }
-    @Test fun inbox() = shoot("inbox") { Screen(TaskView.Inbox) }
-    @Test fun done() = shoot("done") { Screen(TaskView.Completed) }
-    @Test fun quickAdd() = shoot("quick-add") { Screen(TaskView.Today, draft = "buy milk tomorrow") }
+    @Test fun today() = shoot("today") { Screen(BoardView.Today) }
+    @Test fun upcoming() = shoot("upcoming") { Screen(BoardView.Upcoming) }
+    @Test fun inbox() = shoot("inbox") { Screen(BoardView.Inbox) }
+    @Test fun done() = shoot("done") { Screen(BoardView.Completed) }
+    @Test fun quickAdd() = shoot("quick-add") { Screen(BoardView.Today, draft = "buy milk tomorrow") }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test fun editor() = shoot("editor") {
-        Screen(TaskView.Today)
+        Screen(BoardView.Today)
         val t = Fx.tasks.first { it.fields.title == "Call the dentist" }
         TaskSheet(t, emptyList(), Fx.lists.first { it.id == t.listId }, null,
             onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {})
@@ -90,30 +91,30 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
 private val noop = TaskListActions({}, {}, {}, { _, _ -> })
 
 @Composable
-private fun Screen(view: TaskView, draft: String = "") {
+private fun Screen(view: BoardView, draft: String = "") {
     val ui = Fx.ui(view)
     val title = when (view) {
-        TaskView.Inbox -> stringResource(R.string.view_inbox)
-        TaskView.Today -> stringResource(R.string.view_today)
-        TaskView.Upcoming -> stringResource(R.string.view_upcoming)
-        TaskView.Completed -> stringResource(R.string.view_completed)
+        BoardView.Inbox -> stringResource(R.string.view_inbox)
+        BoardView.Today -> stringResource(R.string.view_today)
+        BoardView.Upcoming -> stringResource(R.string.view_upcoming)
+        BoardView.Completed -> stringResource(R.string.view_completed)
         else -> ""
     }
     // as TasksHome.viewSubtitle: open tasks, except Completed which counts every row
-    val n = ui.rows.count { it is io.github.enricof64.eri.tasks.domain.Row.Item && (view == TaskView.Completed || !it.task.fields.done) }
+    val n = ui.rows.count { it is io.github.enricof64.eri.tasks.domain.BoardRow.Item && (view == BoardView.Completed || !it.task.fields.done) }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    val subtitle = if (view == TaskView.Today) {
+    val subtitle = if (view == BoardView.Today) {
         val day = Fx.today.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale)).replaceFirstChar { it.titlecase(locale) }
         stringResource(R.string.today_subtitle, day, ui.progress.first, ui.progress.second)
     } else pluralStringResource(R.plurals.task_count, n, n)
     val (d, tot) = ui.progress
     Box(Modifier.fillMaxSize()) {
-        TaskListScreen(ui, title, subtitle, if (view == TaskView.Today && tot > 0) d.toFloat() / tot else null, null, false, "",
+        TaskListScreen(ui, title, subtitle, if (view == BoardView.Today && tot > 0) d.toFloat() / tot else null, null, false, "",
             {}, {}, {}, noop,
-            header = if (view != TaskView.Today) null else {
+            header = if (view != BoardView.Today) null else {
                 { item { PlanCard(PlanState(), ui.counts["overdue"] ?: 0, (ui.counts["today"] ?: 0) - (ui.counts["overdue"] ?: 0), "ERI", {}, {}, {}) } }
             })
-        val q = if (draft.isBlank()) null else QuickAddParser.parse(draft, Fx.now, Fx.lists.map { it.name })
+        val q = if (draft.isBlank()) null else NaturalQuickAdd.parse(draft, Fx.nowK, Fx.tz, Fx.lists.map { it.name })
         val target = Fx.lists.first { it.id == "inbox" }.let { QuickTarget(it.name, listDot(it)) }.takeIf { q != null }
         QuickAddBar(draft, q, target, stringResource(R.string.quick_hint), OrbMode.IDLE, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
     }
@@ -123,6 +124,8 @@ private fun Screen(view: TaskView, draft: String = "") {
 private object Fx {
     val zone: ZoneId = ZoneId.systemDefault()
     val now: ZonedDateTime = ZonedDateTime.now(zone).withHour(9).withMinute(12)
+    val nowK = kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli())
+    val tz = zone.toKotlinTimeZone()
     val today: LocalDate = now.toLocalDate()
     val lists = listOf(LocalList("inbox", "Inbox"), LocalList("home", "Home"), LocalList("work", "Studio"))
     private var n = 0
@@ -154,11 +157,11 @@ private object Fx {
         put("inbox", "Order new running shoes", done = true, completedDay = -1),
     )
 
-    fun ui(view: TaskView): TasksUi = TasksUi(
+    fun ui(view: BoardView): TasksUi = TasksUi(
         view = view, lists = lists, defaultListId = "inbox", loaded = true, me = null,
-        rows = TaskViews.rows(view, tasks, lists, "inbox", emptySet(), now, false, null, doneToday = true),
-        counts = TaskViews.counts(tasks, "inbox", emptySet(), now, null),
-        progress = TaskViews.todayProgress(tasks, emptySet(), now, null),
+        rows = TaskBoard.rows(view, tasks, "inbox", nowK, tz, null, doneToday = true, emptyDays = true, nestDated = false),
+        counts = TaskBoard.counts(tasks, "inbox", nowK, tz, null),
+        progress = TaskBoard.todayProgress(tasks, emptySet(), nowK, tz, null),
         backend = "caldav",
     )
 }

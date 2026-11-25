@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinTimeZone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,8 +61,8 @@ import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.Recurrence
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.RecurrenceRules
+import io.github.enricof64.eri.tasks.domain.TaskBoard
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -135,7 +137,7 @@ fun TaskSheetContent(
     val zone = ZoneId.systemDefault()
     val due = Due.parse(f.due, zone)
     val now = ZonedDateTime.now(zone)
-    val late = if (f.done) 0 else TaskViews.lateDays(task, now)
+    val late = if (f.done) 0 else TaskBoard.lateDays(task, kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli()), zone.toKotlinTimeZone())
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 26.dp),
@@ -161,7 +163,7 @@ fun TaskSheetContent(
             if (list != null) MetaChip(list.name, null, listDot(list), outlined = true, height = 32.dp, onClick = onEdit, dot = true)
             if (f.priority > 0) MetaChip(stringResource(when (f.priority) { 3 -> R.string.priority_high_long; 2 -> R.string.priority_medium; else -> R.string.priority_low }),
                 Icons.Rounded.Flag, if (f.priority >= 3) c.rose else c.t2, outlined = true, height = 32.dp, onClick = onEdit)
-            f.rrule?.let { r -> MetaChip(Recurrence.describe(r, Locale.getDefault().language == "it") ?: r, Icons.Rounded.Repeat, c.t2,
+            f.rrule?.let { r -> MetaChip(RecurrenceRules.describe(r, Locale.getDefault().language == "it") ?: r, Icons.Rounded.Repeat, c.t2,
                 outlined = true, height = 32.dp, onClick = onEdit) }
             if (list?.isShared == true) assigneeLabel(task, list, me)?.let { a ->
                 MetaChip(a, null, c.t2, outlined = true, height = 32.dp, onClick = onEdit)

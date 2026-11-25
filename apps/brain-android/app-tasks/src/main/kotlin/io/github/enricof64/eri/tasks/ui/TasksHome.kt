@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import io.github.enricof64.eri.tasks.screens.PlanState
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -50,10 +52,10 @@ import io.github.enricof64.eri.tasks.TasksContainer
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.PlanItem
-import io.github.enricof64.eri.tasks.domain.QuickAdd
-import io.github.enricof64.eri.tasks.domain.QuickAddParser
-import io.github.enricof64.eri.tasks.domain.Row
-import io.github.enricof64.eri.tasks.domain.TaskView
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
+import io.github.enricof64.eri.tasks.domain.BoardRow
+import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.shared.assist.voice.DictationError
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.tasks.eri.Voice
@@ -162,7 +164,7 @@ fun TasksHome(
                     runCatching { tasks.sync.syncNow(force = true) }
                     target.resolve(tasks.store.lists(), tasks.store.all()).let { listId = it.first; localId = it.second }
                 }
-                listId?.let { settings = false; searching = false; shopping = false; vm.show(TaskView.InList(it)) }
+                listId?.let { settings = false; searching = false; shopping = false; vm.show(BoardView.InList(it)) }
                 localId?.let { sheet = it }
             }
             onOpenLinkHandled()
@@ -310,12 +312,12 @@ fun TasksHome(
                             ui = ui,
                             title = viewTitle(ui),
                             subtitle = viewSubtitle(ui),
-                            progress = if (ui.view == TaskView.Today && total > 0) done.toFloat() / total else null,
+                            progress = if (ui.view == BoardView.Today && total > 0) done.toFloat() / total else null,
                             banner = bannerText(status, online),
                             searching = searching,
                             searchText = searchText,
-                            onSearchText = { searchText = it; vm.show(TaskView.Search(it)) },
-                            onSearch = { on -> searching = on; if (!on) { searchText = ""; vm.show(TaskView.Today) } },
+                            onSearchText = { searchText = it; vm.show(BoardView.Search(it)) },
+                            onSearch = { on -> searching = on; if (!on) { searchText = ""; vm.show(BoardView.Today) } },
                             onMenu = { scope.launch { drawer.open() } },
                             actions = TaskListActions(
                                 onOpen = { t -> if (wide) selected = t.localId else sheet = t.localId },
@@ -323,7 +325,7 @@ fun TasksHome(
                                 onSnooze = { vm.snooze(it) },
                                 onDropped = vm::dropped,
                             ),
-                            topActions = { if (ui.view is TaskView.InList) ShowDoneButton(ui.showDone) { vm.setShowDone(!ui.showDone) } },
+                            topActions = { if (ui.view is BoardView.InList) ShowDoneButton(ui.showDone) { vm.setShowDone(!ui.showDone) } },
                             header = planHeader(ui, searching, assistantName, vm) { item ->
                                 scope.launch { vm.taskByRef(item.ref, item.id)?.let { t -> if (wide) selected = t.localId else sheet = t.localId } }
                             },
@@ -357,7 +359,7 @@ fun TasksHome(
         newList = false
         if (made) scope.launch {
             runCatching { tasks.sync.syncNow(force = true) }
-            if (id != null) { shopping = false; searching = false; vm.show(TaskView.InList(id)); drawer.close() }
+            if (id != null) { shopping = false; searching = false; vm.show(BoardView.InList(id)); drawer.close() }
         }
     }
     editing?.let { l ->
@@ -370,7 +372,7 @@ fun TasksHome(
         DeleteListDialog(app, l, ui.counts["list:" + l.id] ?: 0) { deleted ->
             deleting = null
             if (deleted) scope.launch {
-                if (ui.view == TaskView.InList(l.id)) vm.show(TaskView.Today)
+                if (ui.view == BoardView.InList(l.id)) vm.show(BoardView.Today)
                 runCatching { tasks.sync.syncNow(force = true) }
             }
         }
@@ -379,28 +381,28 @@ fun TasksHome(
 
 @Composable
 private fun viewTitle(ui: TasksUi): String = when (val v = ui.view) {
-    TaskView.Inbox -> stringResource(R.string.view_inbox)
-    TaskView.Today -> stringResource(R.string.view_today)
-    TaskView.Upcoming -> stringResource(R.string.view_upcoming)
-    TaskView.Overdue -> stringResource(R.string.view_overdue)
-    TaskView.Completed -> stringResource(R.string.view_completed)
-    TaskView.Assigned -> stringResource(R.string.view_assigned)
-    is TaskView.InList -> ui.lists.firstOrNull { it.id == v.listId }?.name ?: stringResource(R.string.list)
-    is TaskView.Label -> "#" + v.name
-    is TaskView.Search -> stringResource(R.string.search)
+    BoardView.Inbox -> stringResource(R.string.view_inbox)
+    BoardView.Today -> stringResource(R.string.view_today)
+    BoardView.Upcoming -> stringResource(R.string.view_upcoming)
+    BoardView.Overdue -> stringResource(R.string.view_overdue)
+    BoardView.Completed -> stringResource(R.string.view_completed)
+    BoardView.Assigned -> stringResource(R.string.view_assigned)
+    is BoardView.InList -> ui.lists.firstOrNull { it.id == v.listId }?.name ?: stringResource(R.string.list)
+    is BoardView.Label -> "#" + v.name
+    is BoardView.Search -> stringResource(R.string.search)
 }
 
 /** «Martedì 14 ottobre · 2 di 6 fatti» on Oggi; «N task» elsewhere (+ who a shared list is shared with). */
 @Composable
 private fun viewSubtitle(ui: TasksUi): String {
-    val n = ui.rows.count { it is Row.Item && !it.task.fields.done }
+    val n = ui.rows.count { it is BoardRow.Item && !it.task.fields.done }
     return when (val v = ui.view) {
-        TaskView.Today -> {
+        BoardView.Today -> {
             val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", (LocalConfiguration.current.locales[0] ?: Locale.ROOT)))
                 .replaceFirstChar { it.titlecase((LocalConfiguration.current.locales[0] ?: Locale.ROOT)) }
             stringResource(R.string.today_subtitle, day, ui.progress.first, ui.progress.second)
         }
-        is TaskView.InList -> {
+        is BoardView.InList -> {
             val l = ui.lists.firstOrNull { it.id == v.listId }
             val others = l?.members?.filter { it.userId == null || it.userId != ui.me }?.map { it.displayName }.orEmpty()
             val base = pluralStringResource(R.plurals.task_count, n, n)
@@ -411,17 +413,17 @@ private fun viewSubtitle(ui: TasksUi): String {
                 else -> base
             }
         }
-        TaskView.Completed -> pluralStringResource(R.plurals.task_count, ui.rows.count { it is Row.Item }, ui.rows.count { it is Row.Item })
+        BoardView.Completed -> pluralStringResource(R.plurals.task_count, ui.rows.count { it is BoardRow.Item }, ui.rows.count { it is BoardRow.Item })
         else -> pluralStringResource(R.plurals.task_count, n, n)
     }
 }
 
 /** The list a quick-added task goes to: the one written (#lista), the list on screen, else the default one. */
 @Composable
-private fun quickTarget(ui: TasksUi, q: QuickAdd?): QuickTarget? {
+private fun quickTarget(ui: TasksUi, q: ParsedQuickAdd?): QuickTarget? {
     if (q == null) return null
-    val l = q.listName?.let { n -> ui.lists.firstOrNull { QuickAddParser.fold(it.name) == QuickAddParser.fold(n) } }
-        ?: (ui.view as? TaskView.InList)?.let { v -> ui.lists.firstOrNull { it.id == v.listId } }
+    val l = q.listName?.let { n -> ui.lists.firstOrNull { NaturalQuickAdd.fold(it.name) == NaturalQuickAdd.fold(n) } }
+        ?: (ui.view as? BoardView.InList)?.let { v -> ui.lists.firstOrNull { it.id == v.listId } }
         ?: ui.lists.firstOrNull { it.id == ui.defaultListId }
         ?: return null
     return QuickTarget(l.name, listDot(l))
@@ -458,7 +460,7 @@ private fun planHeader(ui: TasksUi, searching: Boolean, assistantName: String, v
     val overdue = ui.counts["overdue"] ?: 0
     val today = (ui.counts["today"] ?: 0) - overdue
     val p = ui.plan
-    if (ui.view != TaskView.Today || searching || p.hidden || (overdue + today == 0 && p.phase == PlanPhase.IDLE)) return null
+    if (ui.view != BoardView.Today || searching || p.hidden || (overdue + today == 0 && p.phase == PlanPhase.IDLE)) return null
     return {
         item(key = "plan") {
             PlanCard(p, overdue, today, assistantName, onPlan = vm::makePlan, onHide = vm::hidePlan, onOpen = onOpen)

@@ -19,7 +19,7 @@ import io.github.enricof64.eri.store.openAndroidSqlDb
 import io.github.enricof64.eri.tasks.data.SqliteTaskStore
 import io.github.enricof64.eri.tasks.data.TasksApi
 import io.github.enricof64.eri.tasks.data.dirty
-import io.github.enricof64.eri.tasks.domain.TaskActions
+import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.push.TasksNotifier
 import io.github.enricof64.eri.tasks.push.TasksPushManager
 import io.github.enricof64.eri.tasks.reminders.ReminderPlan
@@ -38,10 +38,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.ZoneId
+import kotlinx.datetime.TimeZone
 import java.util.UUID
 
 /** One profile's tasks: the local database, its sync and the actions on it. */
-class ProfileTasks(val store: SqliteTaskStore, val sync: SyncCoordinator, val actions: TaskActions)
+class ProfileTasks(val store: SqliteTaskStore, val sync: SyncCoordinator, val actions: TaskOps)
 
 /** Hand-written dependencies (no DI framework for a few objects), as in ERI Note. */
 class TasksContainer(private val context: Context) {
@@ -82,8 +83,8 @@ class TasksContainer(private val context: Context) {
                 openAndroidSqlDb(context, dbFile(profileId).also { it.parentFile?.mkdirs() }.path, TasksSchema), Dispatchers.IO)
             val engine = SyncEngine(store, ApiTasksRemote.of(repository, http, profileId), { System.currentTimeMillis() }, { UUID.randomUUID().toString() })
             val sync = SyncCoordinator(store, engine, reachability, scope, onSynced = { afterChange() })
-            val actions = TaskActions(store, { System.currentTimeMillis() }, { UUID.randomUUID().toString() },
-                { ZoneId.systemDefault() }) { afterLocalChange(profileId) }
+            val actions = TaskOps(store, { System.currentTimeMillis() }, { UUID.randomUUID().toString() },
+                { TimeZone.currentSystemDefault() }) { afterLocalChange(profileId) }
             ProfileTasks(store, sync, actions)
         }
     }

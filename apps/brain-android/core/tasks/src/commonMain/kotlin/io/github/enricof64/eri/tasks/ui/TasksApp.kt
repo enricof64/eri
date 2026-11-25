@@ -137,7 +137,7 @@ fun TasksApp(env: TasksEnv) {
             runCatching { env.reminders?.refresh() }
         }
     }
-    val events = remember(env) { MutableSharedFlow<TasksEvent>(extraBufferCapacity = 8) }
+    val events = remember(env) { MutableSharedFlow<io.github.enricof64.eri.tasks.screens.TasksEvent>(extraBufferCapacity = 8) }
     val st by model.state.collectAsState()
     val drawer = rememberDrawerState(if (env.dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()

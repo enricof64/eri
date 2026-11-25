@@ -150,7 +150,7 @@ private fun shoppingBanner(ui: ShoppingUi, online: Boolean): String? = when {
     ui.available == false -> stringResource(R.string.shopping_not_linked)
     !online || ui.error == ShoppingViewModel.OFFLINE -> if (ui.pending > 0) stringResource(R.string.shopping_pending, ui.pending)
         else stringResource(R.string.shopping_offline)
-    ui.error != null -> stringResource(R.string.shopping_error, ui.error)
+    ui.error != null -> stringResource(R.string.shopping_error, ui.error.orEmpty())
     else -> null
 }
 

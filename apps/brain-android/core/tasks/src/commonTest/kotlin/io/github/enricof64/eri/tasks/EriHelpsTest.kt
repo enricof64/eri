@@ -1,14 +1,15 @@
 package io.github.enricof64.eri.tasks
 
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import io.github.enricof64.eri.tasks.screens.PlanState
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.DayPlan
 import io.github.enricof64.eri.tasks.data.InMemoryTaskStore
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.TaskFields
-import io.github.enricof64.eri.tasks.domain.TaskActions
+import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.sync.SyncEngine
-import io.github.enricof64.eri.tasks.ui.PlanPhase
 import io.github.enricof64.eri.tasks.ui.TasksEvent
 import io.github.enricof64.eri.tasks.ui.TasksViewModel
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +21,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.time.LocalDateTime
-import java.time.ZoneId
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,11 +35,11 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class EriHelpsTest {
     private val dispatcher = StandardTestDispatcher()
-    private val zone = ZoneId.of("Europe/Rome")
-    private val nowMs = LocalDateTime.of(2026, 10, 13, 10, 0).atZone(zone).toInstant().toEpochMilli()
+    private val zone = TimeZone.of("Europe/Rome")
+    private val nowMs = LocalDateTime(2026, 10, 13, 10, 0).toInstant(zone).toEpochMilliseconds()
     private val store = InMemoryTaskStore()
     private var ids = 0
-    private val actions = TaskActions(store, { nowMs }, { "id${++ids}" }, { zone })
+    private val actions = TaskOps(store, { nowMs }, { "id${++ids}" }, { zone })
 
     @BeforeTest fun setUp() { Dispatchers.setMain(dispatcher) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }

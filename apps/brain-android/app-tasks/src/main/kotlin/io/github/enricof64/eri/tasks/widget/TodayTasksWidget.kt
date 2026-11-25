@@ -42,7 +42,8 @@ import io.github.enricof64.eri.tasks.MainActivity
 import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.ShoppingState
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.toKotlinTimeZone
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import io.github.enricof64.eri.tasks.tasksContainer
 import java.time.ZoneId
@@ -68,10 +69,10 @@ class TodayTasksWidget : GlanceAppWidget() {
             val now = ZonedDateTime.now(zone)
             val hidden = t.store.meta(SyncEngine.META_HIDDEN_LISTS)?.split('\n')?.toSet().orEmpty()
             val me = t.store.meta(SyncEngine.META_ME)
-            t.store.all().filter { !it.deleted && !it.fields.done && it.listId !in hidden && !TaskViews.othersJob(it, me) }
+            t.store.all().filter { !it.deleted && !it.fields.done && it.listId !in hidden && !TaskBoard.othersJob(it, me) }
                 .mapNotNull { task ->
                     val d = Due.parse(task.fields.due, zone) ?: return@mapNotNull null
-                    val overdue = TaskViews.isOverdue(task, now)
+                    val overdue = TaskBoard.isOverdue(task, kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli()), zone.toKotlinTimeZone())
                     if (!overdue && d.date != now.toLocalDate()) return@mapNotNull null
                     Triple(task, d, overdue)
                 }

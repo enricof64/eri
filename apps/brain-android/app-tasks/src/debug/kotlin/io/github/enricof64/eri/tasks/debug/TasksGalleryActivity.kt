@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.debug
 
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import io.github.enricof64.eri.tasks.screens.PlanState
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,12 +34,11 @@ import io.github.enricof64.eri.tasks.data.ShopLabel
 import io.github.enricof64.eri.tasks.data.Shopping
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.QuickAddParser
-import io.github.enricof64.eri.tasks.domain.TaskView
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.domain.BoardView
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.toKotlinTimeZone
 import io.github.enricof64.eri.tasks.ui.PlanCard
-import io.github.enricof64.eri.tasks.ui.PlanPhase
-import io.github.enricof64.eri.tasks.ui.PlanState
 import io.github.enricof64.eri.tasks.ui.QuickAddBar
 import io.github.enricof64.eri.tasks.ui.QuickTarget
 import io.github.enricof64.eri.tasks.ui.ShoppingContent
@@ -94,6 +95,8 @@ private val zone: ZoneId = ZoneId.systemDefault()
 private object Sample {
     val now: ZonedDateTime = ZonedDateTime.now(zone).withHour(9).withMinute(12)
     val today: LocalDate = now.toLocalDate()
+    val nowK = kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli())
+    val tz = zone.toKotlinTimeZone()
     val lists = listOf(
         LocalList("personali", "Personali"),
         LocalList("task", "Task"),
@@ -133,11 +136,11 @@ private object Sample {
         t("Sistemare il backup", "task", null),
     )
 
-    fun ui(view: TaskView): TasksUi = TasksUi(
+    fun ui(view: BoardView): TasksUi = TasksUi(
         view = view, lists = lists, defaultListId = "personali", loaded = true, me = "alice",
-        rows = TaskViews.rows(view, tasks, lists, "personali", emptySet(), now, false, "alice", doneToday = true),
-        counts = TaskViews.counts(tasks, "personali", emptySet(), now, "alice"),
-        progress = TaskViews.todayProgress(tasks, emptySet(), now, "alice"),
+        rows = TaskBoard.rows(view, tasks, "personali", nowK, tz, "alice", doneToday = true, emptyDays = true, nestDated = false),
+        counts = TaskBoard.counts(tasks, "personali", nowK, tz, "alice"),
+        progress = TaskBoard.todayProgress(tasks, emptySet(), nowK, tz, "alice"),
         fresh = setOf("t6"), backend = "caldav",
     )
 
@@ -173,15 +176,15 @@ private val samplePlan = DayPlan(
 )
 
 @Composable
-private fun ListScreen(view: TaskView, title: String, subtitle: String, progress: Float? = null, draft: String = "",
+private fun ListScreen(view: BoardView, title: String, subtitle: String, progress: Float? = null, draft: String = "",
                        plan: PlanState? = null) {
     val ui = Sample.ui(view)
     Box(Modifier.fillMaxSize()) {
         val counts = ui.counts
         TaskListScreen(ui, title, subtitle, progress, null, false, "", {}, {}, {}, noop,
             header = plan?.let { p -> { item { PlanCard(p, counts["overdue"] ?: 0, (counts["today"] ?: 0) - (counts["overdue"] ?: 0), "ERI", {}, {}, {}) } } })
-        val q = if (draft.isBlank()) null else QuickAddParser.parse(draft, Sample.now, Sample.lists.map { it.name })
-        val target = q?.let { qa -> Sample.lists.firstOrNull { QuickAddParser.fold(it.name) == QuickAddParser.fold(qa.listName ?: "Personali") } }
+        val q = if (draft.isBlank()) null else NaturalQuickAdd.parse(draft, Sample.nowK, Sample.tz, Sample.lists.map { it.name })
+        val target = q?.let { qa -> Sample.lists.firstOrNull { NaturalQuickAdd.fold(it.name) == NaturalQuickAdd.fold(qa.listName ?: "Personali") } }
         QuickAddBar(draft, q, target?.let { QuickTarget(it.name, listDot(it)) }, "Aggiungi… «chiamare Anna domani alle 18»",
             OrbMode.IDLE, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
     }
@@ -189,21 +192,21 @@ private fun ListScreen(view: TaskView, title: String, subtitle: String, progress
 
 @Composable
 private fun TodayScreen(draft: String = "", plan: PlanState? = PlanState()) {
-    val (d, n) = Sample.ui(TaskView.Today).progress
+    val (d, n) = Sample.ui(BoardView.Today).progress
     val day = Sample.today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.ITALY))
         .replaceFirstChar { it.titlecase() }
-    ListScreen(TaskView.Today, "Oggi", "$day · $d di $n fatti", if (n > 0) d.toFloat() / n else 0f, draft, plan)
+    ListScreen(BoardView.Today, "Oggi", "$day · $d di $n fatti", if (n > 0) d.toFloat() / n else 0f, draft, plan)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Gallery(screen: String) {
     when (screen) {
-        "upcoming" -> ListScreen(TaskView.Upcoming, "Prossimi", "5 task")
-        "inbox" -> ListScreen(TaskView.Inbox, "In arrivo", "2 task")
-        "list" -> ListScreen(TaskView.InList("task"), "Task", "4 task")
+        "upcoming" -> ListScreen(BoardView.Upcoming, "Prossimi", "5 task")
+        "inbox" -> ListScreen(BoardView.Inbox, "In arrivo", "2 task")
+        "list" -> ListScreen(BoardView.InList("task"), "Task", "4 task")
         "empty" -> Box(Modifier.fillMaxSize()) {
-            TaskListScreen(TasksUi(view = TaskView.Overdue, loaded = true), "Scaduti", "0 task", null, null, false, "", {}, {}, {}, noop)
+            TaskListScreen(TasksUi(view = BoardView.Overdue, loaded = true), "Scaduti", "0 task", null, null, false, "", {}, {}, {}, noop)
             QuickAddBar("", null, null, "Aggiungi… «chiamare Anna domani alle 18»", OrbMode.IDLE, {}, {}, {}, null,
                 Modifier.align(Alignment.BottomCenter))
         }
@@ -227,7 +230,7 @@ private fun Gallery(screen: String) {
                 drawerContent = {
                     ModalDrawerSheet(drawerContainerColor = BrainTheme.colors.bg, drawerShape = RectangleShape,
                         windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
-                        TasksDrawer(Sample.ui(TaskView.Today), "ERI Task", true, Sample.shopUi.toBuy, false, true,
+                        TasksDrawer(Sample.ui(BoardView.Today), "ERI Task", true, Sample.shopUi.toBuy, false, true,
                             "Sincronizzato con Nextcloud · 2 min fa", SyncDot.OK, {}, {}, {}, {}, {}, {})
                     }
                 },

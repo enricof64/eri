@@ -41,8 +41,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.tasks.data.LocalList
-import io.github.enricof64.eri.tasks.domain.ListAccent
-import io.github.enricof64.eri.tasks.domain.ListAccents
+import io.github.enricof64.eri.tasks.screens.ListAccent
+import io.github.enricof64.eri.tasks.screens.ListAccents
 import io.github.enricof64.eri.ui.theme.BrainPalette
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType

@@ -51,9 +51,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.tasks.R
-import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.QuickAdd
-import io.github.enricof64.eri.tasks.domain.Recurrence
+import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
+import io.github.enricof64.eri.tasks.domain.RecurrenceRules
+import kotlinx.datetime.toJavaLocalDate
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
@@ -78,7 +78,7 @@ data class QuickTarget(val name: String, val dot: Color)
 @Composable
 fun QuickAddBar(
     text: String,
-    quick: QuickAdd?,
+    quick: ParsedQuickAdd?,
     target: QuickTarget?,
     placeholder: String,
     orbMode: OrbMode,
@@ -148,18 +148,18 @@ fun QuickAddBar(
 
 /** The chips of what the line means right now. */
 @Composable
-private fun parseChips(q: QuickAdd, target: QuickTarget?): List<@Composable () -> Unit> {
+private fun parseChips(q: ParsedQuickAdd, target: QuickTarget?): List<@Composable () -> Unit> {
     val c = BrainTheme.colors
     return buildList {
-        q.due?.let { d -> add { MetaChip(dayLabel(d.date), Icons.Rounded.Event, c.aqua) } }
-        (q.due as? Due.At)?.let { d -> add { MetaChip(d.at.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")), Icons.Rounded.Schedule, c.lilac) } }
+        q.due?.let { d -> add { MetaChip(dayLabel(d.date.toJavaLocalDate()), Icons.Rounded.Event, c.aqua) } }
+        q.due?.time?.let { t -> add { MetaChip("%02d:%02d".format(t.hour, t.minute), Icons.Rounded.Schedule, c.lilac) } }
         target?.let { t -> add { MetaChip(t.name, null, t.dot, dot = true) } }
         if (q.priority > 0) add {
             MetaChip(stringResource(if (q.priority >= 3) R.string.chip_priority else listOf(R.string.priority_none, R.string.priority_low,
                 R.string.priority_medium, R.string.priority_high)[q.priority]), Icons.Rounded.Flag, if (q.priority >= 3) c.rose else c.t2)
         }
         q.labels.forEach { l -> add { MetaChip(l, Icons.Rounded.Tag, c.t2) } }
-        q.rrule?.let { r -> add { MetaChip(Recurrence.describe(r, Locale.getDefault().language == "it") ?: r, Icons.Rounded.Repeat, c.t2) } }
+        q.rrule?.let { r -> add { MetaChip(RecurrenceRules.describe(r, Locale.getDefault().language == "it") ?: r, Icons.Rounded.Repeat, c.t2) } }
         q.reminderMin?.takeIf { it > 0 }?.let { m -> add { MetaChip(stringResource(R.string.chip_reminder_short, m), Icons.Rounded.NotificationsActive, c.t2) } }
     }
 }

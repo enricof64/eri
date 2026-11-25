@@ -5,9 +5,9 @@ import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.ParsedRemote
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.visible
-import io.github.enricof64.eri.tasks.domain.Row
-import io.github.enricof64.eri.tasks.domain.TaskActions
-import io.github.enricof64.eri.tasks.domain.TaskView
+import io.github.enricof64.eri.tasks.domain.BoardRow
+import io.github.enricof64.eri.tasks.domain.TaskOps
+import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import io.github.enricof64.eri.tasks.ui.TasksEvent
 import io.github.enricof64.eri.tasks.ui.TasksViewModel
@@ -19,9 +19,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -32,13 +33,13 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class TasksViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val zone = ZoneId.of("Europe/Rome")
+    private val zone = TimeZone.of("Europe/Rome")
     // Tuesday 13 October 2026, 10:00
-    private val nowMs = LocalDateTime.of(2026, 10, 13, 10, 0).atZone(zone).toInstant().toEpochMilli()
+    private val nowMs = LocalDateTime(2026, 10, 13, 10, 0).toInstant(zone).toEpochMilliseconds()
     private val store = InMemoryTaskStore()
     private var ids = 0
     private var localChanges = 0
-    private val actions = TaskActions(store, { nowMs }, { "id${++ids}" }, { zone }) { localChanges++ }
+    private val actions = TaskOps(store, { nowMs }, { "id${++ids}" }, { zone }) { localChanges++ }
 
     @BeforeTest fun setUp() { Dispatchers.setMain(dispatcher) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
@@ -80,7 +81,7 @@ class TasksViewModelTest {
         advanceUntilIdle()
         assertEquals("2026-10-13", store.visible().single().fields.due)
         val rows = vm.ui.value.rows
-        assertTrue(rows.first() is Row.Header && rows.any { it is Row.Item })
+        assertTrue(rows.first() is BoardRow.Header && rows.any { it is BoardRow.Item })
     }
 
     @Test fun serverFallbackOnlyWhenUncertain() = runTest(dispatcher) {
@@ -88,7 +89,7 @@ class TasksViewModelTest {
         var asked = 0
         val vm = vm { _, _, _ -> asked++; ParsedRemote(title = "Riunione", due = "2026-11-10", list = "Casa") }
         advanceUntilIdle()
-        vm.show(TaskView.Inbox)
+        vm.show(BoardView.Inbox)
         vm.onQuickText("riunione il secondo martedì del mese prossimo")
         vm.submitQuick()
         vm.onQuickText("comprare il pane")
@@ -110,14 +111,14 @@ class TasksViewModelTest {
         advanceUntilIdle()
         vm.setHidden("L3", true)
         advanceUntilIdle()
-        val today = vm.ui.value.rows.filterIsInstance<Row.Item>().map { it.task.fields.title }
+        val today = vm.ui.value.rows.filterIsInstance<BoardRow.Item>().map { it.task.fields.title }
         assertEquals(listOf("Scaduto", "Oggi"), today)
         assertEquals(2, vm.ui.value.counts["today"])
-        vm.show(TaskView.Upcoming)
+        vm.show(BoardView.Upcoming)
         advanceUntilIdle()
         val up = vm.ui.value.rows
-        val idx = up.indexOfFirst { it is Row.Item && it.task.fields.title == "Domani" }
-        assertEquals(LocalDate.of(2026, 10, 14), (up[idx - 1] as Row.Header).day)
+        val idx = up.indexOfFirst { it is BoardRow.Item && it.task.fields.title == "Domani" }
+        assertEquals(LocalDate(2026, 10, 14), (up[idx - 1] as BoardRow.Header).day)
     }
 
     @Test fun completeSnoozeDeleteUndo() = runTest(dispatcher) {
@@ -151,21 +152,21 @@ class TasksViewModelTest {
         val c = actions.add(TaskFields("C", due = "2026-10-15"), "L2")
         val vm = vm()
         advanceUntilIdle()
-        vm.show(TaskView.InList("L2"))
+        vm.show(BoardView.InList("L2"))
         advanceUntilIdle()
         val rows = vm.ui.value.rows.toMutableList()
-        assertEquals(listOf("C", "A", "B"), rows.filterIsInstance<Row.Item>().map { it.task.fields.title }, "due first")
-        val moved = rows.removeAt(rows.indexOfFirst { it is Row.Item && it.task.localId == a.localId })
+        assertEquals(listOf("C", "A", "B"), rows.filterIsInstance<BoardRow.Item>().map { it.task.fields.title }, "due first")
+        val moved = rows.removeAt(rows.indexOfFirst { it is BoardRow.Item && it.task.localId == a.localId })
         rows.add(moved)
         vm.dropped(a, rows)
         advanceUntilIdle()
-        assertEquals(listOf("C", "B", "A"), vm.ui.value.rows.filterIsInstance<Row.Item>().map { it.task.fields.title })
+        assertEquals(listOf("C", "B", "A"), vm.ui.value.rows.filterIsInstance<BoardRow.Item>().map { it.task.fields.title })
 
-        vm.show(TaskView.Upcoming)
+        vm.show(BoardView.Upcoming)
         advanceUntilIdle()
         val up = vm.ui.value.rows.toMutableList()
-        val item = up.removeAt(up.indexOfFirst { it is Row.Item && it.task.localId == c.localId })
-        val target = up.indexOfFirst { it is Row.Header && it.day == LocalDate.of(2026, 10, 20) }
+        val item = up.removeAt(up.indexOfFirst { it is BoardRow.Item && it.task.localId == c.localId })
+        val target = up.indexOfFirst { it is BoardRow.Header && it.day == LocalDate(2026, 10, 20) }
         up.add(target + 1, item)
         vm.dropped(store.get(c.localId)!!, up)
         advanceUntilIdle()
@@ -180,9 +181,9 @@ class TasksViewModelTest {
         actions.add(TaskFields("Comprare rulli", parentUid = p.uid, done = true), "L2")
         val vm = vm()
         advanceUntilIdle()
-        vm.show(TaskView.InList("L2"))
+        vm.show(BoardView.InList("L2"))
         advanceUntilIdle()
-        val items = vm.ui.value.rows.filterIsInstance<Row.Item>()
+        val items = vm.ui.value.rows.filterIsInstance<BoardRow.Item>()
         assertEquals(listOf("Imbiancare" to 0, "Scegliere colore" to 1), items.map { it.task.fields.title to it.depth })
         assertEquals(2, items[0].childCount)
         assertEquals(1, items[0].childDone)
@@ -193,7 +194,7 @@ class TasksViewModelTest {
         actions.add(TaskFields("Città: rinnovare carta d'identità", labels = listOf("Comune")), "L1")
         val vm = vm()
         advanceUntilIdle()
-        vm.show(TaskView.Search("citta COMUNE"))
+        vm.show(BoardView.Search("citta COMUNE"))
         advanceUntilIdle()
         assertEquals(1, vm.ui.value.rows.size)
     }

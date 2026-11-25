@@ -133,6 +133,7 @@ private fun viewTitle(v: BoardView, lists: List<LocalList>): String = when (v) {
     BoardView.Assigned -> stringResource(Res.string.view_assigned)
     is BoardView.Label -> "#" + v.name
     is BoardView.InList -> lists.firstOrNull { it.id == v.listId }?.name.orEmpty()
+    is BoardView.Search -> stringResource(Res.string.search)
 }
 
 /** «Monday 16 November · 2 of 6 done» on Today, «N tasks» elsewhere (the Done view counts what it lists). */

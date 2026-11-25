@@ -9,13 +9,16 @@ import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.ParsedRemote
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
-import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.QuickAdd
-import io.github.enricof64.eri.tasks.domain.QuickAddParser
-import io.github.enricof64.eri.tasks.domain.Row
-import io.github.enricof64.eri.tasks.domain.TaskActions
-import io.github.enricof64.eri.tasks.domain.TaskView
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.BoardRow
+import io.github.enricof64.eri.tasks.domain.BoardView
+import io.github.enricof64.eri.tasks.domain.DueValue
+import io.github.enricof64.eri.tasks.domain.Dues
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import io.github.enricof64.eri.tasks.domain.TaskOps
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import io.github.enricof64.eri.tasks.screens.PlanState
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
@@ -30,12 +33,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.time.LocalDate
-import java.time.ZoneId
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 data class TasksUi(
-    val view: TaskView = TaskView.Today,
-    val rows: List<Row> = emptyList(),
+    val view: BoardView = BoardView.Today,
+    val rows: List<BoardRow> = emptyList(),
     val lists: List<LocalList> = emptyList(),
     val defaultListId: String? = null,
     val hidden: Set<String> = emptySet(),
@@ -44,7 +47,7 @@ data class TasksUi(
     val showDone: Boolean = false,
     /** The quick-add line and what it means right now (chips under the field). */
     val quickText: String = "",
-    val quick: QuickAdd? = null,
+    val quick: ParsedQuickAdd? = null,
     val loaded: Boolean = false,
     /** The profile's user id once synced (assignment, «da te»). */
     val me: String? = null,
@@ -60,16 +63,6 @@ data class TasksUi(
     val splitting: String? = null,
 )
 
-enum class PlanPhase { IDLE, THINKING, DONE, ERROR }
-
-/** The day plan card: its phase, the plan of today (kept for the day), dismissed for today, last error code. */
-data class PlanState(
-    val phase: PlanPhase = PlanPhase.IDLE,
-    val plan: DayPlan? = null,
-    val hidden: Boolean = false,
-    val error: String? = null,
-)
-
 /** Things the screen says once (snackbar). */
 sealed interface TasksEvent {
     data class Deleted(val task: LocalTask) : TasksEvent
@@ -83,17 +76,17 @@ sealed interface TasksEvent {
 
 /**
  * The list screens (Inbox / Today / Upcoming / Overdue / a list / a label /
- * search) and the quick add. Pure logic over [TaskStore] + [TaskActions]:
+ * search) and the quick add. Pure logic over [TaskStore] + [TaskOps]:
  * tested on the JVM with InMemoryTaskStore (TasksViewModelTest).
  */
 @OptIn(FlowPreview::class)
 class TasksViewModel(
     private val store: TaskStore,
-    val actions: TaskActions,
-    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    val actions: TaskOps,
+    private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     /** Server fallback of the parser (`/v1/tasks/parse`); null = offline / not available. */
     private val serverParse: (suspend (text: String, lists: List<String>, labels: List<String>) -> ParsedRemote?)? = null,
-    initialView: TaskView = TaskView.Today,
+    initialView: BoardView = BoardView.Today,
     /** `POST /v1/tasks/plan` (throws when offline or refused); null = not available. */
     private val planner: (suspend () -> DayPlan)? = null,
     /** `POST /v1/tasks/breakdown` → the steps for a task (throws when offline or refused); null = not available. */
@@ -112,14 +105,15 @@ class TasksViewModel(
         }
     }
 
-    private suspend fun recompute(v: TaskView = view.value, d: Boolean = showDone.value) {
+    private suspend fun recompute(v: BoardView = view.value, d: Boolean = showDone.value) {
         val all = store.all()
         val lists = store.lists()
         val def = store.meta(SyncEngine.META_DEFAULT_LIST) ?: lists.firstOrNull { !it.readonly && !it.shared }?.id
         val hidden = store.meta(SyncEngine.META_HIDDEN_LISTS)?.split('\n')?.filter { it.isNotBlank() }?.toSet().orEmpty()
         val now = actions.now()
+        val tz = zone()
         val me = store.meta(SyncEngine.META_ME)
-        val today = now.toLocalDate().toString()
+        val today = TaskBoard.today(now, tz).toString()
         val saved = decodePlan(store.meta(META_PLAN))?.takeIf { it.date == today }
         val planHidden = store.meta(META_PLAN_HIDDEN) == today
         _ui.update { cur ->
@@ -134,22 +128,23 @@ class TasksViewModel(
         }
         _ui.update {
             it.copy(view = v, showDone = d, lists = lists, defaultListId = def, hidden = hidden,
-                rows = TaskViews.rows(v, all, lists, def, hidden, now, d, me, doneToday = true),
-                labels = TaskViews.labels(all), counts = TaskViews.counts(all, def, hidden, now, me), loaded = true, me = me,
-                progress = TaskViews.todayProgress(all, hidden, now, me), backend = store.meta(SyncEngine.META_BACKEND))
+                // the phone's list: flat dated views, a header for every one of the next 14 days (drop targets)
+                rows = TaskBoard.rows(v, all, def, now, tz, me, showDone = d, doneToday = true, hiddenLists = hidden, emptyDays = true, nestDated = false),
+                labels = TaskBoard.labels(all, includeDone = true), counts = TaskBoard.counts(all, def, now, tz, me, hidden), loaded = true, me = me,
+                progress = TaskBoard.todayProgress(all, hidden, now, tz, me), backend = store.meta(SyncEngine.META_BACKEND))
         }
     }
 
     /** The clock moved (midnight, the app came back): «today» may have changed. */
     fun tick() { viewModelScope.launch { recompute() } }
 
-    fun show(v: TaskView) { view.value = v }
+    fun show(v: BoardView) { view.value = v }
     fun setShowDone(on: Boolean) { showDone.value = on }
 
     // ── quick add ───────────────────────────────────────────────────────────
     fun onQuickText(text: String) {
         val lists = _ui.value.lists.map { it.name }
-        _ui.update { it.copy(quickText = text, quick = if (text.isBlank()) null else QuickAddParser.parse(text, actions.now(), lists)) }
+        _ui.update { it.copy(quickText = text, quick = if (text.isBlank()) null else NaturalQuickAdd.parse(text, actions.now(), zone(), lists)) }
     }
 
     /**
@@ -163,17 +158,17 @@ class TasksViewModel(
         _ui.update { it.copy(quickText = "", quick = null) }
         viewModelScope.launch {
             val lists = _ui.value.lists
-            var q = QuickAddParser.parse(text, actions.now(), lists.map { it.name })
+            var q = NaturalQuickAdd.parse(text, actions.now(), zone(), lists.map { it.name })
             if (q.uncertain && serverParse != null) {
                 val r = runCatching { serverParse.invoke(text, lists.map { it.name }, _ui.value.labels) }.getOrNull()
                 if (r != null) q = merge(q, r)
             }
-            if (q.due == null && view.value == TaskView.Today) q = q.copy(due = Due.Day(actions.now().toLocalDate()))
-            val listId = q.listName?.let { n -> lists.firstOrNull { QuickAddParser.fold(it.name) == QuickAddParser.fold(n) }?.id }
-                ?: (view.value as? TaskView.InList)?.listId
-            val label = (view.value as? TaskView.Label)?.name
+            if (q.due == null && view.value == BoardView.Today) q = q.copy(due = DueValue(TaskBoard.today(actions.now(), zone()), null, zone()))
+            val listId = q.listName?.let { n -> lists.firstOrNull { NaturalQuickAdd.fold(it.name) == NaturalQuickAdd.fold(n) }?.id }
+                ?: (view.value as? BoardView.InList)?.listId
+            val label = (view.value as? BoardView.Label)?.name
             if (label != null && q.labels.none { it.equals(label, true) }) q = q.copy(labels = q.labels + label)
-            val t = actions.add(q, listId, parentUid)
+            val t = actions.addParsed(q, listId, parentUid = parentUid)
             if (t == null) _events.tryEmit(TasksEvent.NoList)
             else {
                 _ui.update { it.copy(fresh = it.fresh + t.localId) }
@@ -182,9 +177,9 @@ class TasksViewModel(
         }
     }
 
-    private fun merge(local: QuickAdd, r: ParsedRemote): QuickAdd = local.copy(
+    private fun merge(local: ParsedQuickAdd, r: ParsedRemote): ParsedQuickAdd = local.copy(
         title = r.title.ifBlank { local.title },
-        due = Due.parse(r.due, zone()) ?: local.due,
+        due = Dues.parse(r.due, zone()) ?: local.due,
         listName = r.list ?: local.listName,
         labels = (local.labels + r.labels).distinctBy { it.lowercase() },
         priority = if (r.priority > 0) r.priority else local.priority,
@@ -197,7 +192,7 @@ class TasksViewModel(
     fun addSubtask(parent: LocalTask, title: String) {
         val t = title.trim()
         if (t.isEmpty()) return
-        viewModelScope.launch { actions.add(QuickAdd(title = t), parent.listId, parentUid = parent.uid) }
+        viewModelScope.launch { actions.add(TaskFields(title = t, parentUid = parent.uid), parent.listId) }
     }
 
     // ── ERI helps (§44) ─────────────────────────────────────────────────────
@@ -223,7 +218,7 @@ class TasksViewModel(
     /** The card's ✕: hidden until tomorrow. */
     fun hidePlan() {
         viewModelScope.launch {
-            store.setMeta(META_PLAN_HIDDEN, actions.now().toLocalDate().toString())
+            store.setMeta(META_PLAN_HIDDEN, TaskBoard.today(actions.now(), zone()).toString())
             _ui.update { it.copy(plan = it.plan.copy(hidden = true)) }
         }
     }
@@ -242,12 +237,12 @@ class TasksViewModel(
             try {
                 val steps = s(t)
                 val existing = subtasks(t.uid)
-                val have = existing.map { QuickAddParser.fold(it.fields.title) }.toMutableSet()
+                val have = existing.map { NaturalQuickAdd.fold(it.fields.title) }.toMutableSet()
                 var pos = (existing.mapNotNull { it.fields.position }.maxOrNull() ?: 0L)
                 var added = 0
                 for (step in steps) {
                     val title = step.trim()
-                    if (title.isEmpty() || !have.add(QuickAddParser.fold(title))) continue
+                    if (title.isEmpty() || !have.add(NaturalQuickAdd.fold(title))) continue
                     pos += 1024
                     actions.add(TaskFields(title = title, parentUid = t.uid, position = pos), t.listId)
                     added++
@@ -266,7 +261,7 @@ class TasksViewModel(
     // ── row actions ─────────────────────────────────────────────────────────
     fun toggleDone(t: LocalTask) { viewModelScope.launch { actions.setDone(t.localId, !t.fields.done) } }
     fun snooze(t: LocalTask, to: LocalDate? = null) { viewModelScope.launch { actions.snooze(t.localId, to) } }
-    fun reschedule(t: LocalTask, day: LocalDate) { viewModelScope.launch { actions.reschedule(t.localId, day) } }
+    fun reschedule(t: LocalTask, day: LocalDate) { viewModelScope.launch { actions.setDueDay(t.localId, day) } }
 
     fun delete(t: LocalTask) {
         viewModelScope.launch {
@@ -285,18 +280,18 @@ class TasksViewModel(
      * A drag ended: [order] = the task ids in their new order on screen. In
      * Upcoming the dragged task takes the day of the section it landed in.
      */
-    fun dropped(dragged: LocalTask, order: List<Row>) {
+    fun dropped(dragged: LocalTask, order: List<BoardRow>) {
         viewModelScope.launch {
             when (view.value) {
-                TaskView.Upcoming, TaskView.Today -> {
-                    val idx = order.indexOfFirst { it is Row.Item && it.task.localId == dragged.localId }
-                    val header = order.take(maxOf(idx, 0)).lastOrNull { it is Row.Header } as? Row.Header
+                BoardView.Upcoming, BoardView.Today -> {
+                    val idx = order.indexOfFirst { it is BoardRow.Item && it.task.localId == dragged.localId }
+                    val header = order.take(maxOf(idx, 0)).lastOrNull { it is BoardRow.Header } as? BoardRow.Header
                     val day = header?.day
-                    if (day != null && Due.parse(dragged.fields.due, zone())?.date != day) actions.reschedule(dragged.localId, day)
+                    if (day != null && Dues.parse(dragged.fields.due, zone())?.date != day) actions.setDueDay(dragged.localId, day)
                 }
                 else -> {
                     val parent = dragged.fields.parentUid
-                    val siblings = order.filterIsInstance<Row.Item>().map { it.task }.filter { it.fields.parentUid == parent }
+                    val siblings = order.filterIsInstance<BoardRow.Item>().map { it.task }.filter { it.fields.parentUid == parent }
                     actions.reorder(siblings.map { it.localId })
                 }
             }
@@ -318,7 +313,7 @@ class TasksViewModel(
     suspend fun taskByRef(ref: String, remoteId: String = ""): LocalTask? =
         store.all().firstOrNull { !it.deleted && (it.ref == ref || (remoteId.isNotEmpty() && it.remoteId == remoteId)) }
     suspend fun subtasks(uid: String): List<LocalTask> =
-        store.all().filter { !it.deleted && it.fields.parentUid == uid }.sortedWith(TaskViews.order(zone()))
+        store.all().filter { !it.deleted && it.fields.parentUid == uid }.sortedWith(TaskBoard.order(zone()))
 
     companion object {
         const val META_PLAN = "plan.today"

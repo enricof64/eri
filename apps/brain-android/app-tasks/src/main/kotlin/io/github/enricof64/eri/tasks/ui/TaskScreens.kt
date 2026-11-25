@@ -71,8 +71,8 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
-import io.github.enricof64.eri.tasks.domain.Row
-import io.github.enricof64.eri.tasks.domain.TaskView
+import io.github.enricof64.eri.tasks.domain.BoardRow
+import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -85,7 +85,7 @@ class TaskListActions(
     val onOpen: (LocalTask) -> Unit,
     val onToggle: (LocalTask) -> Unit,
     val onSnooze: (LocalTask) -> Unit,
-    val onDropped: (LocalTask, List<Row>) -> Unit,
+    val onDropped: (LocalTask, List<BoardRow>) -> Unit,
 )
 
 /** The 56 dp bar of every screen: menu on the left, actions on the right. */
@@ -129,9 +129,9 @@ fun TaskListScreen(
     val drag = remember(listState) { DragState(listState) }
     val all = if (drag.key != null) drag.rows else ui.rows
     // empty days of Prossimi stay drop targets while dragging, hidden otherwise
-    val rows = if (drag.key != null) all else all.filterIndexed { i, r -> r !is Row.Header || all.getOrNull(i + 1) is Row.Item }
-    val showList = ui.view !is TaskView.InList && ui.view != TaskView.Inbox
-    val showDay = ui.view != TaskView.Today && ui.view != TaskView.Upcoming
+    val rows = if (drag.key != null) all else all.filterIndexed { i, r -> r !is BoardRow.Header || all.getOrNull(i + 1) is BoardRow.Item }
+    val showList = ui.view !is BoardView.InList && ui.view != BoardView.Inbox
+    val showDay = ui.view != BoardView.Today && ui.view != BoardView.Upcoming
     Column(modifier.fillMaxSize()) {
         TaskTopBar(onMenu) {
             if (!searching) topActions()
@@ -152,15 +152,15 @@ fun TaskListScreen(
             }
             if (banner != null) item(key = "banner") { Banner(banner) }
             header?.invoke(this)
-            if (ui.loaded && rows.none { it is Row.Item }) {
-                item(key = "empty") { EmptyState(if (ui.view == TaskView.Today) stringResource(R.string.empty_today_hint) else null) }
+            if (ui.loaded && rows.none { it is BoardRow.Item }) {
+                item(key = "empty") { EmptyState(if (ui.view == BoardView.Today) stringResource(R.string.empty_today_hint) else null) }
             }
             itemsIndexed(rows, key = { _, r -> rowKey(r) }) { i, r ->
                 when (r) {
-                    is Row.Header -> HeaderRow(r)
-                    is Row.Item -> {
-                        val first = i == 0 || rows[i - 1] is Row.Header
-                        val last = i == rows.lastIndex || rows[i + 1] is Row.Header
+                    is BoardRow.Header -> HeaderRow(r)
+                    is BoardRow.Item -> {
+                        val first = i == 0 || rows[i - 1] is BoardRow.Header
+                        val last = i == rows.lastIndex || rows[i + 1] is BoardRow.Header
                         TaskRowItem(
                             item = r, lists = ui.lists, showList = showList, me = ui.me, first = first, last = last,
                             fresh = r.task.localId in ui.fresh, showDay = showDay,
@@ -227,7 +227,7 @@ fun TasksDrawer(
     online: Boolean,
     syncLine: String,
     syncDot: SyncDot,
-    onPick: (TaskView) -> Unit,
+    onPick: (BoardView) -> Unit,
     onShopping: () -> Unit,
     onNewList: () -> Unit,
     onEdit: (LocalList) -> Unit,
@@ -247,23 +247,23 @@ fun TasksDrawer(
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             @Composable
-            fun main(v: TaskView, label: String, icon: ImageVector, filled: ImageVector, count: Int?) {
+            fun main(v: BoardView, label: String, icon: ImageVector, filled: ImageVector, count: Int?) {
                 val active = !shopping && !work && ui.view == v
                 DrawerItem(label, active, count, leading = {
                     Icon(if (active) filled else icon, null, tint = if (active) c.t1 else c.t2, modifier = Modifier.size(21.dp))
                 }, onClick = { onPick(v) })
             }
-            main(TaskView.Inbox, stringResource(R.string.view_inbox), Icons.Outlined.Inbox, Icons.Rounded.Inbox, ui.counts["inbox"])
-            main(TaskView.Today, stringResource(R.string.view_today), Icons.Outlined.Today, Icons.Rounded.Today, ui.counts["today"])
-            main(TaskView.Upcoming, stringResource(R.string.view_upcoming), Icons.Outlined.DateRange, Icons.Rounded.DateRange, ui.counts["upcoming"])
+            main(BoardView.Inbox, stringResource(R.string.view_inbox), Icons.Outlined.Inbox, Icons.Rounded.Inbox, ui.counts["inbox"])
+            main(BoardView.Today, stringResource(R.string.view_today), Icons.Outlined.Today, Icons.Rounded.Today, ui.counts["today"])
+            main(BoardView.Upcoming, stringResource(R.string.view_upcoming), Icons.Outlined.DateRange, Icons.Rounded.DateRange, ui.counts["upcoming"])
             if (shopAvailable) DrawerItem(stringResource(R.string.shopping), shopping, shopToBuy, leading = {
                 Icon(if (shopping) Icons.Rounded.ShoppingBasket else Icons.Outlined.ShoppingBasket, null,
                     tint = if (shopping) c.t1 else c.t2, modifier = Modifier.size(21.dp))
             }, onClick = onShopping)
-            main(TaskView.Overdue, stringResource(R.string.view_overdue), Icons.Rounded.WarningAmber, Icons.Rounded.WarningAmber, ui.counts["overdue"])
-            if (ui.lists.any { it.isShared }) main(TaskView.Assigned, stringResource(R.string.view_assigned), Icons.Rounded.AssignmentInd,
+            main(BoardView.Overdue, stringResource(R.string.view_overdue), Icons.Rounded.WarningAmber, Icons.Rounded.WarningAmber, ui.counts["overdue"])
+            if (ui.lists.any { it.isShared }) main(BoardView.Assigned, stringResource(R.string.view_assigned), Icons.Rounded.AssignmentInd,
                 Icons.Rounded.AssignmentInd, ui.counts["assigned"])
-            main(TaskView.Completed, stringResource(R.string.view_completed), Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt, ui.counts["completed"])
+            main(BoardView.Completed, stringResource(R.string.view_completed), Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt, ui.counts["completed"])
 
             GroupOverline(stringResource(R.string.lists), Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp))
             // SPEC §79: the work tickets next to the personal lists, in the Lavoro tint, read-only
@@ -271,8 +271,8 @@ fun TasksDrawer(
                 Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).clip(CircleShape).background(c.lilac)) }
             }, onClick = onWork)
             ui.lists.filter { it.id !in ui.hidden }.forEach { l ->
-                ListItem(l, active = !shopping && !work && ui.view == TaskView.InList(l.id), count = ui.counts["list:" + l.id], me = ui.me,
-                    online = online, onClick = { onPick(TaskView.InList(l.id)) }, onEdit = { onEdit(l) }, onDelete = { onDelete(l) })
+                ListItem(l, active = !shopping && !work && ui.view == BoardView.InList(l.id), count = ui.counts["list:" + l.id], me = ui.me,
+                    online = online, onClick = { onPick(BoardView.InList(l.id)) }, onEdit = { onEdit(l) }, onDelete = { onDelete(l) })
             }
             DrawerItem(stringResource(R.string.new_list_drawer), false, null, leading = {
                 Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(21.dp))
@@ -282,7 +282,7 @@ fun TasksDrawer(
             if (ui.labels.isNotEmpty()) {
                 GroupOverline(stringResource(R.string.labels), Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp))
                 ui.labels.forEach { l ->
-                    val v = TaskView.Label(l)
+                    val v = BoardView.Label(l)
                     DrawerItem("#$l", !shopping && ui.view == v, null, leading = {
                         Icon(Icons.AutoMirrored.Rounded.Label, null, tint = c.t2, modifier = Modifier.size(19.dp))
                     }, onClick = { onPick(v) })

@@ -127,4 +127,19 @@ class NaturalQuickAddTest {
         assertTrue(p("riunione il secondo martedì del mese prossimo").uncertain)
         assertFalse(p("comprare il pane").uncertain)
     }
+
+    @Test fun bareBangAndUrgenteMeanHighPriority() {
+        val q = NaturalQuickAdd.parse("pagare affitto domani alle 9 #famiglia !", now, zone, listOf("Famiglia"))
+        assertEquals("Pagare affitto", q.title)
+        assertEquals(3, q.priority)
+        assertEquals("Famiglia", q.listName)
+        assertEquals(3, p("chiamare il medico urgente").priority)
+        assertEquals("Chiamare il medico", p("chiamare il medico urgente").title)
+        // the levels with words keep their meaning; «!!» is still medium
+        assertEquals(1, p("x !bassa").priority)
+        assertEquals(2, p("x !!").priority)
+        assertEquals("X", p("x !!").title)
+        assertEquals(3, p("x !!!").priority)
+        assertEquals(0, p("Ciao!").priority)
+    }
 }

@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toKotlinTimeZone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +46,9 @@ import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.Recurrence
-import io.github.enricof64.eri.tasks.domain.Row
-import io.github.enricof64.eri.tasks.domain.TaskViews
+import io.github.enricof64.eri.tasks.domain.RecurrenceRules
+import io.github.enricof64.eri.tasks.domain.BoardRow
+import io.github.enricof64.eri.tasks.domain.TaskBoard
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -62,9 +64,9 @@ import java.util.Locale
 class DragState(val list: LazyListState) {
     var key by mutableStateOf<String?>(null)
     var offset by mutableFloatStateOf(0f)
-    var rows by mutableStateOf<List<Row>>(emptyList())
+    var rows by mutableStateOf<List<BoardRow>>(emptyList())
 
-    fun start(task: LocalTask, current: List<Row>) {
+    fun start(task: LocalTask, current: List<BoardRow>) {
         key = task.localId
         offset = 0f
         rows = current
@@ -86,8 +88,8 @@ class DragState(val list: LazyListState) {
         offset += me.offset - target.offset
     }
 
-    fun end(): Pair<LocalTask?, List<Row>> {
-        val task = (rows.firstOrNull { rowKey(it) == key } as? Row.Item)?.task
+    fun end(): Pair<LocalTask?, List<BoardRow>> {
+        val task = (rows.firstOrNull { rowKey(it) == key } as? BoardRow.Item)?.task
         val out = task to rows
         key = null
         offset = 0f
@@ -95,27 +97,29 @@ class DragState(val list: LazyListState) {
     }
 }
 
-fun rowKey(r: Row): String = when (r) {
-    is Row.Header -> "h:${r.key}:${r.day}"
-    is Row.Item -> r.task.localId
+fun rowKey(r: BoardRow): String = when (r) {
+    is BoardRow.Header -> "h:${r.kind}:${r.day}"
+    is BoardRow.Item -> r.task.localId
 }
 
 /** Overline of a group: «IN RITARDO» (rose), «OGGI», «DOMANI», «GIOVEDÌ 16», «PIÙ AVANTI». */
 @Composable
-fun HeaderRow(h: Row.Header) {
+fun HeaderRow(h: BoardRow.Header) {
     val today = LocalDate.now()
+    val overdue = h.kind == BoardRow.Kind.OVERDUE
+    val day = h.day?.toJavaLocalDate()
     val title = when {
-        h.overdue -> stringResource(R.string.header_overdue)
-        h.key == "later" -> stringResource(R.string.header_later)
-        h.day == today -> stringResource(R.string.header_today)
-        h.day == today.plusDays(1) -> stringResource(R.string.header_tomorrow)
-        h.day != null -> h.day.dayOfWeek.getDisplayName(TextStyle.FULL, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) + " " + h.day.dayOfMonth +
-            (if (h.day.year != today.year || h.day.monthValue != today.monthValue)
-                " " + h.day.month.getDisplayName(TextStyle.SHORT, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) else "")
+        overdue -> stringResource(R.string.header_overdue)
+        h.kind == BoardRow.Kind.LATER -> stringResource(R.string.header_later)
+        day == today -> stringResource(R.string.header_today)
+        day == today.plusDays(1) -> stringResource(R.string.header_tomorrow)
+        day != null -> day.dayOfWeek.getDisplayName(TextStyle.FULL, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) + " " + day.dayOfMonth +
+            (if (day.year != today.year || day.monthValue != today.monthValue)
+                " " + day.month.getDisplayName(TextStyle.SHORT, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) else "")
         else -> ""
     }
     GroupOverline(title, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
-        color = if (h.overdue) BrainTheme.colors.rose else BrainTheme.colors.t3)
+        color = if (overdue) BrainTheme.colors.rose else BrainTheme.colors.t3)
 }
 
 /** «Ven 16 ott 18:00», «Oggi 18:00», «Domani». */
@@ -139,7 +143,7 @@ fun dueLabel(d: Due): String {
  */
 @Composable
 fun TaskRowItem(
-    item: Row.Item,
+    item: BoardRow.Item,
     lists: List<LocalList>,
     showList: Boolean,
     me: String? = null,
@@ -224,14 +228,14 @@ fun TaskRowItem(
 /** The Mono line under a task's title. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskMeta(item: Row.Item, lists: List<LocalList>, showList: Boolean, me: String?, fresh: Boolean, showDay: Boolean, zone: ZoneId) {
+private fun TaskMeta(item: BoardRow.Item, lists: List<LocalList>, showList: Boolean, me: String?, fresh: Boolean, showDay: Boolean, zone: ZoneId) {
     val t = item.task
     val c = BrainTheme.colors
     val style = BrainType.mono.copy(fontSize = BrainType.mono.fontSize * 0.96f)
     val list = lists.firstOrNull { it.id == t.listId }
     val due = Due.parse(t.fields.due, zone)
     val now = java.time.ZonedDateTime.now(zone)
-    val late = if (t.fields.done) 0 else TaskViews.lateDays(t, now)
+    val late = if (t.fields.done) 0 else TaskBoard.lateDays(t, kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli()), zone.toKotlinTimeZone())
     val today = now.toLocalDate()
     val items = buildList<@Composable () -> Unit> {
         if (showList && list != null) add {
@@ -264,7 +268,7 @@ private fun TaskMeta(item: Row.Item, lists: List<LocalList>, showList: Boolean, 
         if (list?.isShared == true) assigneeLabel(t, list, me)?.let { a -> add { Text(a, style = style, color = c.t2, maxLines = 1) } }
         t.fields.labels.take(2).forEach { l -> add { Text("#$l", style = style, color = c.t3, maxLines = 1) } }
         if (t.fields.rrule != null) add {
-            Icon(Icons.Rounded.Repeat, Recurrence.describe(t.fields.rrule, Locale.getDefault().language == "it"),
+            Icon(Icons.Rounded.Repeat, RecurrenceRules.describe(t.fields.rrule, Locale.getDefault().language == "it"),
                 tint = c.t3, modifier = Modifier.size(14.dp))
         }
         if (t.dirty) add {

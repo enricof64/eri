@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import io.github.enricof64.eri.tasks.screens.PlanState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

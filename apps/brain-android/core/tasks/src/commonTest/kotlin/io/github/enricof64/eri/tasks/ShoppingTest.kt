@@ -273,4 +273,17 @@ class ShoppingTest {
         vm.refreshNow()
         assertEquals(false, vm.ui.value.available)
     }
+
+    @Test fun aislesKeepPickedItemsInPlace() {
+        val frigo = ShopLabel("f", "Frigo", position = 2)
+        val frutta = ShopLabel("v", "Frutta e verdura", position = 1)
+        val items = listOf(
+            ShopItem("1", "Latte", label = frigo, position = 1), ShopItem("2", "Yogurt", label = frigo, checked = true, position = 0),
+            ShopItem("3", "Mele", label = frutta), ShopItem("4", "Pile"),
+        )
+        val g = Shopping.aisles(items)
+        assertEquals(listOf("Frutta e verdura", "Frigo", null), g.map { it.name })
+        assertEquals(listOf("Yogurt", "Latte"), g[1].items.map { it.text })
+        assertEquals(Shopping.NO_LABEL, g[2].key)
+    }
 }

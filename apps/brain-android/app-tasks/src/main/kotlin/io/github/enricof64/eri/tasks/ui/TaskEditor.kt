@@ -70,8 +70,7 @@ import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.domain.Due
-import io.github.enricof64.eri.tasks.domain.QuickAdd
-import io.github.enricof64.eri.tasks.domain.Recurrence
+import io.github.enricof64.eri.tasks.domain.RecurrenceRules
 import io.github.enricof64.eri.tasks.eri.AskEri
 import io.github.enricof64.eri.tasks.reminders.ReminderScheduler
 import io.github.enricof64.eri.ui.theme.Space
@@ -209,7 +208,7 @@ fun TaskEditor(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.repeat) + ": ", style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = { repeatMenu = true }, enabled = !readonly) {
-                    Text(Recurrence.describe(f.rrule, Locale.getDefault().language == "it") ?: stringResource(R.string.repeat_none))
+                    Text(RecurrenceRules.describe(f.rrule, Locale.getDefault().language == "it") ?: stringResource(R.string.repeat_none))
                 }
                 DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
                     listOf(null to R.string.repeat_none, "FREQ=DAILY" to R.string.repeat_daily,
@@ -300,7 +299,7 @@ fun TaskEditor(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     val s = newSub.trim()
-                    if (s.isNotEmpty()) scope.launch { vm.actions.add(QuickAdd(title = s), t.listId, parentUid = t.uid) }
+                    if (s.isNotEmpty()) scope.launch { vm.actions.add(TaskFields(title = s, parentUid = t.uid), t.listId) }
                     newSub = ""
                 }), modifier = Modifier.fillMaxWidth())
 

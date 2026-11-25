@@ -4,8 +4,7 @@ import io.github.enricof64.eri.tasks.data.InMemoryTaskStore
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.dirty
 import io.github.enricof64.eri.tasks.data.visible
-import io.github.enricof64.eri.tasks.domain.QuickAdd
-import io.github.enricof64.eri.tasks.domain.TaskActions
+import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -22,7 +21,7 @@ class SyncEngineTest {
     private var clock = 1_000L
     private var ids = 0
     private val engine = SyncEngine(store, server, { clock++ }, { "id${++ids}" })
-    private val actions = TaskActions(store, { clock++ }, { "id${++ids}" })
+    private val actions = TaskOps(store, { clock++ }, { "id${++ids}" })
 
     private suspend fun local(title: String) = store.visible().first { it.fields.title == title }
 
@@ -43,7 +42,7 @@ class SyncEngineTest {
     @Test fun offlineCreateThenPushWithPhoneUid() = runTest {
         engine.sync()
         server.offline = true
-        val t = actions.add(QuickAdd("Pagare bolletta"), null)!!
+        val t = actions.addTitle("Pagare bolletta")!!
         assertTrue(engine.sync().offline)
         assertEquals(1, store.dirty().size, "still queued")
         server.offline = false
@@ -57,7 +56,7 @@ class SyncEngineTest {
 
     @Test fun lostCreateAnswerIsNotDuplicated() = runTest {
         engine.sync()
-        val t = actions.add(QuickAdd("Una volta sola"), null)!!
+        val t = actions.addTitle("Una volta sola")!!
         // the server got it, the answer never came back
         server.create("L1", t.uid, t.fields)
         engine.sync()
@@ -67,8 +66,8 @@ class SyncEngineTest {
 
     @Test fun subtaskMadeOfflinePointsAtParent() = runTest {
         engine.sync()
-        val parent = actions.add(QuickAdd("Imbiancare"), "L2")!!
-        actions.add(QuickAdd("Scegliere colore"), "L2", parentUid = parent.uid)
+        val parent = actions.addTitle("Imbiancare", "L2")!!
+        actions.addTitle("Scegliere colore", "L2", parentUid = parent.uid)
         engine.sync()
         val child = server.tasks.values.first { it.title == "Scegliere colore" }
         assertEquals(parent.uid, child.parentUid)

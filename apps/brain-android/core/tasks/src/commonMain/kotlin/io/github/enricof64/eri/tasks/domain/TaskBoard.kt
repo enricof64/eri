@@ -9,7 +9,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
-/** The places of the iOS app: what the task list shows. (The Android app has its own, richer `TaskView`.) */
+/** The places of the task apps (Android and iOS): what the task list shows. */
 sealed interface BoardView {
     data object Today : BoardView
     data object Upcoming : BoardView
@@ -21,11 +21,13 @@ sealed interface BoardView {
     /** Open tasks carrying a label (case-insensitive). */
     data class Label(val name: String) : BoardView
     data class InList(val listId: String) : BoardView
+    /** A search across every list (the text folded: case and accents ignored). */
+    data class Search(val text: String) : BoardView
 
     /** Serialised for the selected-view memory. */
     fun key(): String = when (this) {
         Today -> "today"; Upcoming -> "upcoming"; Inbox -> "inbox"; Completed -> "completed"; Overdue -> "overdue"; Assigned -> "assigned"
-        is Label -> "label:$name"; is InList -> "list:$listId"
+        is Label -> "label:$name"; is InList -> "list:$listId"; is Search -> "search:$text"
     }
 
     companion object {
@@ -37,6 +39,7 @@ sealed interface BoardView {
             key == "assigned" -> Assigned
             key != null && key.startsWith("label:") -> Label(key.removePrefix("label:"))
             key != null && key.startsWith("list:") -> InList(key.removePrefix("list:"))
+            key != null && key.startsWith("search:") -> Search(key.removePrefix("search:"))
             else -> Today
         }
     }
@@ -69,7 +72,7 @@ object TaskBoard {
     /** Somebody else's job: assigned to another member of a shared list. Unknown [me] (never synced) → nothing hidden. */
     fun othersJob(t: LocalTask, me: String?): Boolean = me != null && t.fields.assignedTo != null && t.fields.assignedTo != me
 
-    private fun order(zone: TimeZone): Comparator<LocalTask> = compareBy<LocalTask>(
+    fun order(zone: TimeZone): Comparator<LocalTask> = compareBy<LocalTask>(
         { it.fields.position ?: Long.MAX_VALUE },
         { due(it, zone)?.deadline()?.epochSeconds ?: Long.MAX_VALUE },
         { -it.fields.priority },
@@ -94,9 +97,16 @@ object TaskBoard {
         showDone: Boolean = false,
         /** Today also keeps what was ticked off today (struck through): the day's progress stays visible. */
         doneToday: Boolean = true,
+        /** Lists the person hid (calendars that hold events too): their tasks stay out, except in the list itself. */
+        hiddenLists: Set<String> = emptySet(),
+        /** Upcoming: a header for every one of the next 14 days (a drop target to reschedule), not just the busy ones. */
+        emptyDays: Boolean = false,
+        /** The dated views (Today, Overdue, Upcoming, Assigned, a label) hang a subtask under its parent; off = flat rows. */
+        nestDated: Boolean = true,
     ): List<BoardRow> {
         val today = today(now, zone)
-        val live = tasks.filter { !it.deleted }
+        val live = tasks.filter { !it.deleted && it.listId !in hiddenLists || (view is BoardView.InList && !it.deleted) }
+        fun group(l: List<LocalTask>): List<BoardRow> = if (nestDated) nest(l, live) else l.map { BoardRow.Item(it) }
         val listOpen = live.filter { !it.fields.done }
         val open = if (view is BoardView.InList || view == BoardView.Inbox) listOpen else listOpen.filter { !othersJob(it, me) }
         return when (view) {
@@ -105,29 +115,30 @@ object TaskBoard {
                 val ticked = if (!doneToday) emptyList() else live.filter { it.fields.done && !othersJob(it, me) && due(it, zone)?.date == today }
                 val todays = (open.filter { !isOverdue(it, now, zone) && due(it, zone)?.date == today } + ticked).sortedWith(byDue(zone))
                 buildList {
-                    if (overdue.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.OVERDUE)); addAll(nest(overdue, live)) }
-                    if (todays.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.TODAY, today)); addAll(nest(todays, live)) }
+                    if (overdue.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.OVERDUE)); addAll(group(overdue)) }
+                    if (todays.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.TODAY, today)); addAll(group(todays)) }
                 }
             }
             BoardView.Upcoming -> {
                 val future = open.filter { t -> (due(t, zone)?.date ?: today) > today }.sortedWith(byDue(zone))
                 val horizon = today.plus(14, DateTimeUnit.DAY)
                 buildList {
-                    // only the days of the next two weeks that have something (a phone screen is not a calendar)
+                    // the days of the next two weeks (only those with something, unless [emptyDays])
                     var d = today.plus(1, DateTimeUnit.DAY)
                     while (d <= horizon) {
                         val day = d
                         val onDay = future.filter { due(it, zone)?.date == day }
-                        if (onDay.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.DAY, day)); addAll(nest(onDay, live)) }
+                        if (emptyDays || onDay.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.DAY, day)); addAll(group(onDay)) }
                         d = d.plus(1, DateTimeUnit.DAY)
                     }
                     val later = future.filter { due(it, zone)!!.date > horizon }
                     if (later.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.LATER)); later.forEach { add(BoardRow.Item(it)) } }
                 }
             }
-            BoardView.Overdue -> nest(open.filter { isOverdue(it, now, zone) }.sortedWith(byDue(zone)), live)
-            BoardView.Assigned -> if (me == null) emptyList() else nest(listOpen.filter { it.fields.assignedTo == me }.sortedWith(byDue(zone)), live)
-            is BoardView.Label -> nest(open.filter { t -> t.fields.labels.any { it.equals(view.name, ignoreCase = true) } }.sortedWith(byDue(zone)), live)
+            BoardView.Overdue -> group(open.filter { isOverdue(it, now, zone) }.sortedWith(byDue(zone)))
+            BoardView.Assigned -> if (me == null) emptyList() else group(listOpen.filter { it.fields.assignedTo == me }.sortedWith(byDue(zone)))
+            is BoardView.Label -> group(open.filter { t -> t.fields.labels.any { it.equals(view.name, ignoreCase = true) } }.sortedWith(byDue(zone)))
+            is BoardView.Search -> search(view.text, live, zone)
             BoardView.Completed -> live.filter { it.fields.done }.sortedByDescending { it.fields.completedAt ?: "" }.map { BoardRow.Item(it) }
             BoardView.Inbox -> tree(open.filter { it.listId == defaultListId }, live, zone)
             is BoardView.InList -> tree(live.filter { it.listId == view.listId && (showDone || !it.fields.done) }, live, zone)
@@ -168,9 +179,10 @@ object TaskBoard {
         return out
     }
 
-    /** Badge counts: `today` (overdue + due today), `upcoming`, `inbox`, `list:<id>`. */
-    fun counts(tasks: List<LocalTask>, defaultListId: String?, now: Instant, zone: TimeZone, me: String? = null): Map<String, Int> {
-        val open = tasks.filter { !it.deleted && !it.fields.done }
+    /** Badge counts: `today` (overdue + due today), `upcoming`, `inbox`, `list:<id>`, `label:<name>`; [hiddenLists] stay out. */
+    fun counts(tasks: List<LocalTask>, defaultListId: String?, now: Instant, zone: TimeZone, me: String? = null,
+               hiddenLists: Set<String> = emptySet()): Map<String, Int> {
+        val open = tasks.filter { !it.deleted && !it.fields.done && it.listId !in hiddenLists }
         val mine = open.filter { !othersJob(it, me) }
         val today = today(now, zone)
         return mapOf(
@@ -178,15 +190,39 @@ object TaskBoard {
             "upcoming" to mine.count { (due(it, zone)?.date ?: today) > today },
             "inbox" to open.count { it.listId == defaultListId },
             "overdue" to mine.count { isOverdue(it, now, zone) },
-            "completed" to tasks.count { !it.deleted && it.fields.done },
+            "completed" to tasks.count { !it.deleted && it.fields.done && it.listId !in hiddenLists },
             "assigned" to (if (me == null) 0 else open.count { it.fields.assignedTo == me }),
         ) + open.flatMap { t -> t.fields.labels.map { "label:" + it.lowercase() } }.groupingBy { it }.eachCount() + open.groupBy { it.listId }.mapKeys { "list:" + it.key }.mapValues { it.value.size }
     }
 
-    /** The labels in use (one spelling each, sorted), for the drawer. */
-    fun labels(tasks: List<LocalTask>): List<String> =
-        tasks.filter { !it.deleted && !it.fields.done }.flatMap { it.fields.labels }.groupBy { it.lowercase() }
+    /** The labels in use (one spelling each, sorted), for the drawer; [includeDone] also counts the ticked-off tasks. */
+    fun labels(tasks: List<LocalTask>, includeDone: Boolean = false): List<String> =
+        tasks.filter { !it.deleted && (includeDone || !it.fields.done) }.flatMap { it.fields.labels }.groupBy { it.lowercase() }
             .map { it.value.first() }.sortedBy { it.lowercase() }
+
+    /** «X of N done»: the tasks due today (mine, [hiddenLists] out, subtasks included) and how many of them are done. */
+    fun todayProgress(tasks: List<LocalTask>, hiddenLists: Set<String>, now: Instant, zone: TimeZone, me: String? = null): Pair<Int, Int> {
+        val today = today(now, zone)
+        val mine = tasks.filter { !it.deleted && it.listId !in hiddenLists && !othersJob(it, me) && due(it, zone)?.date == today }
+        return mine.count { it.fields.done } to mine.size
+    }
+
+    /** Whole days a task is late (0 = not late, or late only by hours today). */
+    fun lateDays(t: LocalTask, now: Instant, zone: TimeZone): Int {
+        if (!isOverdue(t, now, zone)) return 0
+        val d = due(t, zone) ?: return 0
+        return Dues.daysBetween(d.date, today(now, zone)).coerceAtLeast(0)
+    }
+
+    /** The matches of [text] across the given tasks (every word, folded, in title / notes / labels); open ones first. */
+    fun search(text: String, tasks: List<LocalTask>, zone: TimeZone): List<BoardRow> {
+        val q = NaturalQuickAdd.fold(text)
+        if (q.isBlank()) return emptyList()
+        return tasks.filter { t ->
+            val hay = NaturalQuickAdd.fold(t.fields.title + " " + t.fields.notes + " " + t.fields.labels.joinToString(" "))
+            q.split(' ').all { hay.contains(it) }
+        }.sortedWith(compareBy<LocalTask> { it.fields.done }.then(byDue(zone))).map { BoardRow.Item(it) }
+    }
 
     /** The lists the person can add to, in the server's order. */
     fun writable(lists: List<LocalList>): List<LocalList> = lists.filter { !it.readonly }

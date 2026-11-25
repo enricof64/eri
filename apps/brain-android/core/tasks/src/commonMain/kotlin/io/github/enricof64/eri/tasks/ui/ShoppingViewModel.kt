@@ -51,7 +51,7 @@ class ShoppingViewModel(
     /** The API of the profile that owns [store]; null = no token or profile gone. */
     private val remote: suspend () -> ShoppingRemote?,
     private val newId: () -> String,
-    private val now: () -> Long = { System.currentTimeMillis() },
+    private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
     private val _ui = MutableStateFlow(ShoppingUi())
     val ui: StateFlow<ShoppingUi> = _ui.asStateFlow()
