@@ -41,13 +41,13 @@ private fun FavouritesListPreviewContent(selectedId: Long? = null) {
 
 @Preview(name = "Preferiti — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun FavouritesDarkPreview() {
+internal fun FavouritesDarkPreview() {
     BrainTheme(ThemeMode.DARK) { FavouritesGridPreviewContent() }
 }
 
 @Preview(name = "Preferiti — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun FavouritesLightPreview() {
+internal fun FavouritesLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { FavouritesGridPreviewContent() }
 }
 
@@ -59,6 +59,6 @@ private fun FavouritesLightPreview() {
  */
 @Preview(name = "Preferiti — fold (list pane, 400dp)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun FavouritesFoldPreview() {
+internal fun FavouritesFoldPreview() {
     BrainTheme(ThemeMode.DARK) { FavouritesListPreviewContent(selectedId = 2L) }
 }

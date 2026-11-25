@@ -93,11 +93,12 @@ androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsys
 app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push
 app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push, core:sync
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
-app-phone  (ERI Telefono) ──► core:onboarding, core:designsystem, core:network
+app-phone  (ERI Telefono) ──► core:onboarding, core:designsystem, core:network, core:phone
 
 app-ios-brain  (iOS)     ──► core:brainshell (ERI Brain on iOS, SPEC §230; nothing of it is built on Linux)
 core:brainshell   (KMP)     ──► core:today, core:onboarding, core:chatui, core:designsystem, core:network
 core:today        (KMP)     ──► core:network, core:designsystem
+core:phone        (KMP)     ──► core:model, core:designsystem   (+ kotlinx-datetime)
 core:onboarding   (Android) ──► core:network, core:designsystem
 core:push         (Android) ──► core:network          (+ connector UnifiedPush)
 core:sync         (Android) ──► core:network          (+ WorkManager)
@@ -115,6 +116,7 @@ core:model        (KMP)     ──► solo kotlinx.serialization
 | `core:designsystem` | Android | `BrainTheme`, colori/spazi/forme, componenti (orb, card, grafici), `MarkdownText` |
 | `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, scansione QR, `humanMessage()`, **condivisione del profilo** (`profileshare/`), «Chiedi a ERI» verso ERI Chat da Note e Task (`family/ChatHandoff`) |
 | `core:today` | KMP + Compose | «Oggi» for ERI Brain on iOS (SPEC §230): the day from `GET /v1/agenda/widget`, `TodayController` (load, five-minute staleness, optimistic task tick), the screen, pure rules (`TodayRules`) tested on the JVM. Android's own Today does not use it |
+| `core:phone` | KMP + Compose | the platform-free part of ERI Telefono (SPEC §540): the strings (Compose Resources, en + it) and the domain of the dialer (SPEC §541): call model and states, dial plan, T9 search, recents grouping, contact draft/view/diff, in-call motion rules, VoIP rules, brief texts; tested in `commonTest`. No iOS app uses it (iOS has no dialer role / InCallService / call log); the telephony stays in `:app-phone` |
 | `core:brainshell` | KMP + Compose | the frame of ERI Brain on iOS: pairing gate (`core:onboarding`), tabs Oggi / ERI (`core:chatui`) / Impostazioni, `ShellRouter` for `brain://` links (pure, tested) |
 | `core:push` | Android | notifiche di tutte le app: registrazione UnifiedPush per profilo (`PushRegistrar`, provata in JVM con finti store/distributore/server; `PushController` = `object …PushManager` di ogni app), base del servizio (`AppPushService`), canali/permesso/`post` (`AppNotifications`), base del «Nega» (`BaseApprovalDenyReceiver`). Le app tengono le loro sottoclassi (i manifest le nominano), i canali e il contenuto delle notifiche; file di preferenze e chiavi restano quelli di prima |
 | `core:sync` | Android | il contorno comune dei motori di sync offline-first (ERI Note, ERI Task): `SyncLoop` (un sync alla volta, debounce che non interrompe un sync in corso, raggiungibilità condivisa, `SyncStatus`), base del worker WorkManager e i due job unici (`SyncSchedule`, nomi dei job invariati). I motori (cosa si spinge/tira, i merge) restano nelle app |

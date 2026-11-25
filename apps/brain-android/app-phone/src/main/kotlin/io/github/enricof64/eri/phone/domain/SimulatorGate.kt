@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.phone.domain
 
+// Stays in :app-phone (same package as the shared domain of :core:phone): it names java.lang.SecurityException, the way the
+// Android platform refuses a call; iOS has no such thing (SPEC §541).
+
 /**
  * p2.8 (SPEC §189.30): what the DEBUG call simulator page may offer. Pure, so the rules are
  * unit-tested; the page (debug source set) only renders them.

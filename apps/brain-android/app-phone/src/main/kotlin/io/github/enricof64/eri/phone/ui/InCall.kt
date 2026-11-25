@@ -73,6 +73,8 @@ import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /** The live state of the preview's animation: plain fields, a frame counter for the Canvas. */
 internal class Talk {
@@ -185,7 +187,7 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
                     CallPhase.INCOMING -> stringResource(R.string.phase_incoming)
                     CallPhase.ACTIVE -> Recents.duration(seconds)
                     CallPhase.HOLD -> stringResource(R.string.phase_hold)
-                    CallPhase.ENDED -> stringResource(R.string.phase_ended)
+                    CallPhase.ENDED -> stringResource(Res.string.phase_ended)
                 },
                 style = BrainType.label, color = if (p == CallPhase.HOLD) c.amber else c.t2,
             )
@@ -203,21 +205,21 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
                         breath = { io.github.enricof64.eri.phone.domain.CallRing.breath(talk.levels) })
                 }
             }
-            DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), you = stringResource(R.string.you))
+            DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp), you = stringResource(Res.string.you))
             Spacer(Modifier.height(18.dp))
             Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (live == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), muted) { muted = !muted }
-                        Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad) { keypad = !keypad }
-                        Control(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.ctl_speaker), speaker) { speaker = !speaker }
+                        Control(Icons.Rounded.MicOff, stringResource(Res.string.ctl_mute), muted) { muted = !muted }
+                        Control(Icons.Rounded.Dialpad, stringResource(Res.string.ctl_keypad), keypad) { keypad = !keypad }
+                        Control(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(Res.string.ctl_speaker), speaker) { speaker = !speaker }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), phase == CallPhase.HOLD) {
+                        Control(Icons.Rounded.Pause, stringResource(Res.string.ctl_hold), phase == CallPhase.HOLD) {
                             phase = if (phase == CallPhase.HOLD) CallPhase.ACTIVE else if (phase == CallPhase.ACTIVE) CallPhase.HOLD else phase
                         }
                         Control(Icons.Rounded.FiberManualRecord, stringResource(R.string.ctl_record), false, dim = true) { why = true }
-                        Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = true) { why = true }
+                        Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = true) { why = true }
                     }
                 } else {
                     val canRecord = live.recorder == RecorderAvailability.READY
@@ -226,8 +228,8 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
                             live.recording, dim = !canRecord, tint = if (live.recording) null else c.rose.takeIf { canRecord }) {
                             if (canRecord) live.onRecord() else live.onRecorderHelp()
                         }
-                        Control(Icons.Rounded.PhoneInTalk, stringResource(R.string.ctl_system_screen), false) { live.onSystemScreen() }
-                        Control(Icons.Rounded.Close, stringResource(R.string.close), false) { live.onClose() }
+                        Control(Icons.Rounded.PhoneInTalk, stringResource(Res.string.ctl_system_screen), false) { live.onSystemScreen() }
+                        Control(Icons.Rounded.Close, stringResource(Res.string.close), false) { live.onClose() }
                     }
                     if (!canRecord) Text(stringResource(recorderReason(live.recorder)), style = BrainType.meta, color = c.t3,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -235,13 +237,13 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             }
         }
         Spacer(Modifier.height(22.dp))
-        val endLabel = stringResource(R.string.ctl_end)
+        val endLabel = stringResource(Res.string.ctl_end)
         if (live == null) Box(
             Modifier.size(76.dp).clip(CircleShape).background(c.rose)
                 .clickable(role = Role.Button) { phase = CallPhase.ENDED; onEnd() }
                 .semantics { contentDescription = endLabel },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), tint = c.bg, modifier = Modifier.size(34.dp)) }
+        ) { Icon(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), tint = c.bg, modifier = Modifier.size(34.dp)) }
         Spacer(Modifier.height(26.dp))
     }
 }

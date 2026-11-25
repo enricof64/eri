@@ -54,6 +54,9 @@ android {
         }
     }
 
+    // Robolectric needs the merged resources and manifest (Android reference screenshots, src/testDebug/.../parity).
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     buildFeatures {
         compose = true
         // the Shizuku UserService of the experimental recorder (src/main/aidl)
@@ -65,10 +68,14 @@ android {
     }
 }
 
+apply(from = "../gradle/parity.gradle.kts")
+
 dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // the strings (Compose Resources) and the platform-free part of ERI Telefono (SPEC §540)
+    implementation(project(":core:phone"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
@@ -88,4 +95,9 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); only run by ./gradlew :app-phone:recordParityShots.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
 }

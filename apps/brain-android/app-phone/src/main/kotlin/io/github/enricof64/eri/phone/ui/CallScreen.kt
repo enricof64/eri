@@ -94,6 +94,9 @@ import io.github.enricof64.eri.ui.components.VoiceOrb
 import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /** What the real in-call screen can do (P2): every lambda goes to CallsRegistry or the recorder. */
 class CallActions(
@@ -257,29 +260,29 @@ fun CallScreen(
                     }
                 ))
         } }
-        waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
-            SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
-            SmallAction(stringResource(R.string.answer_and_end)) { actions.answerAndEnd(w.id, p.id) }
-            SmallAction(stringResource(R.string.decline)) { actions.reject(w.id) }
+        waiting?.let { w -> Banner(stringResource(Res.string.waiting_call, w.title)) {
+            SmallAction(stringResource(Res.string.answer)) { actions.answer(w.id) }
+            SmallAction(stringResource(Res.string.answer_and_end)) { actions.answerAndEnd(w.id, p.id) }
+            SmallAction(stringResource(Res.string.decline)) { actions.reject(w.id) }
         } }
-        p.postDialWait?.let { tones -> Banner(stringResource(R.string.post_dial, tones)) {
-            SmallAction(stringResource(R.string.send)) { actions.postDialContinue(p.id) }
+        p.postDialWait?.let { tones -> Banner(stringResource(Res.string.post_dial, tones)) {
+            SmallAction(stringResource(Res.string.send)) { actions.postDialContinue(p.id) }
         } }
         if (p.conference) {
             val kids = CallModel.children(calls, p.id)
             var manage by remember { mutableStateOf(false) }
-            Banner(pluralStringResource(R.plurals.conference_n, kids.size, kids.size)) {
+            Banner(pluralStringResource(Res.plurals.conference_n, kids.size, kids.size)) {
                 SmallAction(stringResource(if (manage) R.string.hide else R.string.manage)) { manage = !manage }
             }
             if (manage) kids.forEach { k ->
                 Banner(k.title) {
-                    SmallAction(stringResource(R.string.split)) { actions.split(k.id) }
-                    SmallAction(stringResource(R.string.ctl_end)) { actions.end(k.id) }
+                    SmallAction(stringResource(Res.string.split)) { actions.split(k.id) }
+                    SmallAction(stringResource(Res.string.ctl_end)) { actions.end(k.id) }
                 }
             }
         }
-        held?.let { h -> Banner(stringResource(R.string.held_call, h.title)) {
-            SmallAction(stringResource(R.string.ctl_swap)) { actions.swap(p.id, h.id) }
+        held?.let { h -> Banner(stringResource(Res.string.held_call, h.title)) {
+            SmallAction(stringResource(Res.string.ctl_swap)) { actions.swap(p.id, h.id) }
         } }
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.height(8.dp))
@@ -288,7 +291,7 @@ fun CallScreen(
         // a call waiting for its SIM («chiedi ogni volta», or placed by another app): pick one, or end it
         if (p.state == CallState.SELECT_ACCOUNT) {
             Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.pick_sim), style = BrainType.cardTitle, color = c.t1)
+            Text(stringResource(Res.string.pick_sim), style = BrainType.cardTitle, color = c.t1)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 sims.forEach { sim ->
@@ -298,7 +301,7 @@ fun CallScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            RoundButton(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), c.rose) { actions.end(p.id) }
             Spacer(Modifier.height(24.dp))
             return@Column
         }
@@ -307,7 +310,7 @@ fun CallScreen(
             KeypadSheet(dtmf, { k -> dtmf += k }, { keypad = false }, Modifier.weight(1f).fillMaxWidth(),
                 onDown = { k -> actions.dtmfStart(p.id, k) }, onUp = { actions.dtmfStop(p.id) })
             Spacer(Modifier.height(12.dp))
-            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            RoundButton(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), c.rose) { actions.end(p.id) }
             Spacer(Modifier.height(24.dp))
             return@Column
         }
@@ -347,8 +350,8 @@ fun CallScreen(
         val gridContent: @Composable () -> Unit = {
             Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), audio.muted, dim = !acts.mute) { if (acts.mute) actions.mute(!audio.muted) }
-                    Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad, dim = !acts.keypad) { if (acts.keypad) keypad = !keypad }
+                    Control(Icons.Rounded.MicOff, stringResource(Res.string.ctl_mute), audio.muted, dim = !acts.mute) { if (acts.mute) actions.mute(!audio.muted) }
+                    Control(Icons.Rounded.Dialpad, stringResource(Res.string.ctl_keypad), keypad, dim = !acts.keypad) { if (acts.keypad) keypad = !keypad }
                     Box {
                         val icon = when (audio.route) {
                             AudioRoute.BLUETOOTH -> Icons.Rounded.Bluetooth
@@ -372,7 +375,7 @@ fun CallScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), p.state == CallState.HOLDING, dim = !acts.hold) {
+                    Control(Icons.Rounded.Pause, stringResource(Res.string.ctl_hold), p.state == CallState.HOLDING, dim = !acts.hold) {
                         if (acts.hold) actions.hold(p.id, p.state != CallState.HOLDING)
                     }
                     val canRecord = acts.record && recorder == RecorderAvailability.READY
@@ -383,9 +386,9 @@ fun CallScreen(
                         visibleLabel = if (recording) Recents.duration(recSeconds) else stringResource(R.string.ctl_record),
                     ) { if (canRecord || recording) actions.record() else actions.recorderHelp() }
                     when {
-                        acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.ctl_merge), false) { actions.merge(p.id) }
-                        acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(R.string.ctl_swap), false) { actions.swap(p.id, held.id) }
-                        else -> Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
+                        acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(Res.string.ctl_merge), false) { actions.merge(p.id) }
+                        acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(Res.string.ctl_swap), false) { actions.swap(p.id, held.id) }
+                        else -> Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
                     }
                 }
                 if (!acts.record || recorder != RecorderAvailability.READY) {
@@ -401,14 +404,14 @@ fun CallScreen(
             Spacer(Modifier.height(14.dp))
             AnimatedVisibility(replies) {
                 Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val defaults = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
+                    val defaults = listOf(stringResource(Res.string.reply_busy), stringResource(Res.string.reply_later), stringResource(Res.string.reply_driving))
                     replyTexts.ifEmpty { defaults }.forEach { text ->
                         Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(c.s2).clickable { actions.rejectWithMessage(p.id, text) }.padding(horizontal = 14.dp, vertical = 10.dp))
                     }
                 }
             }
-            Text(stringResource(R.string.reject_with_message), style = BrainType.label, color = c.t2,
+            Text(stringResource(Res.string.reject_with_message), style = BrainType.label, color = c.t2,
                 modifier = Modifier.clip(CircleShape).clickable { replies = !replies }.padding(horizontal = 14.dp, vertical = 8.dp))
             // §189.30: swipe right to answer, left to decline (TalkBack: two actions)
             SwipeToAnswer(onAnswer = { actions.answer(p.id) }, onDecline = { actions.reject(p.id) },
@@ -430,7 +433,7 @@ fun CallScreen(
                     Spacer(Modifier.height(18.dp))
                     gridContent()
                     Spacer(Modifier.height(18.dp))
-                    RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+                    RoundButton(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), c.rose) { actions.end(p.id) }
                 }
             }
         } else {
@@ -439,7 +442,7 @@ fun CallScreen(
             Spacer(Modifier.height(14.dp))
             gridContent()
             Spacer(Modifier.height(18.dp))
-            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            RoundButton(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), c.rose) { actions.end(p.id) }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -454,9 +457,9 @@ fun CallScreen(
 private fun StatusPill(phase: CallPhase, seconds: Long, disconnectCause: String?) {
     val c = BrainTheme.colors
     val ringingText = stringResource(if (phase == CallPhase.INCOMING) R.string.phase_incoming else R.string.phase_dialing)
-    val activeText = "${stringResource(R.string.call_active_prefix)} · ${Recents.duration(seconds)}"
+    val activeText = "${stringResource(Res.string.call_active_prefix)} · ${Recents.duration(seconds)}"
     val holdText = stringResource(R.string.phase_hold)
-    val endedText = disconnectCause ?: stringResource(R.string.phase_ended)
+    val endedText = disconnectCause ?: stringResource(Res.string.phase_ended)
     val (text, dotColor) = when (phase) {
         CallPhase.DIALING, CallPhase.INCOMING -> ringingText.uppercase() to c.t3
         CallPhase.ACTIVE -> activeText.uppercase() to c.aqua
@@ -476,35 +479,35 @@ private fun StatusPill(phase: CallPhase, seconds: Long, disconnectCause: String?
 /** The one line of ERI's knowledge under the name (incoming and in call). */
 @Composable
 private fun knowledge(brain: CallerInfo?, lookup: CallerLookup?, emergency: Boolean): String? {
-    if (emergency) return stringResource(R.string.emergency_call)
+    if (emergency) return stringResource(Res.string.emergency_call)
     brain?.contact?.let { ct ->
         val parts = listOfNotNull(ct.relation?.takeIf { it.isNotBlank() },
-            ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) },
+            ct.lastTalk?.date?.let { stringResource(Res.string.brain_last, it) },
             ct.openTasks.firstOrNull()?.title)
         if (parts.isNotEmpty()) return parts.joinToString(" · ")
     }
     return when (lookup?.verdict) {
-        "spam" -> stringResource(R.string.screen_spam) + (lookup.label?.let { " · $it" } ?: "")
-        "likely_spam" -> stringResource(R.string.screen_likely_spam)
-        "business" -> lookup.label ?: stringResource(R.string.screen_business)
-        "unknown" -> stringResource(R.string.screen_unknown)
+        "spam" -> stringResource(Res.string.screen_spam) + (lookup.label?.let { " · $it" } ?: "")
+        "likely_spam" -> stringResource(Res.string.screen_likely_spam)
+        "business" -> lookup.label ?: stringResource(Res.string.screen_business)
+        "unknown" -> stringResource(Res.string.screen_unknown)
         else -> null
     }
 }
 
 @Composable
 private fun routeLabel(a: AudioUi): String = when (a.route) {
-    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(R.string.route_bt)
-    AudioRoute.WIRED -> stringResource(R.string.route_wired)
-    else -> stringResource(R.string.ctl_speaker)
+    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(Res.string.route_bt)
+    AudioRoute.WIRED -> stringResource(Res.string.route_wired)
+    else -> stringResource(Res.string.ctl_speaker)
 }
 
 @Composable
 private fun routeName(r: AudioRoute, a: AudioUi): String = when (r) {
-    AudioRoute.EARPIECE -> stringResource(R.string.route_earpiece)
-    AudioRoute.SPEAKER -> stringResource(R.string.ctl_speaker)
-    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(R.string.route_bt)
-    AudioRoute.WIRED -> stringResource(R.string.route_wired)
+    AudioRoute.EARPIECE -> stringResource(Res.string.route_earpiece)
+    AudioRoute.SPEAKER -> stringResource(Res.string.ctl_speaker)
+    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(Res.string.route_bt)
+    AudioRoute.WIRED -> stringResource(Res.string.route_wired)
 }
 
 @Composable

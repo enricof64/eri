@@ -16,12 +16,12 @@ private val pickerContacts = listOf(
 
 @Preview(name = "Add to existing — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun ContactPickerDarkPreview() {
+internal fun ContactPickerDarkPreview() {
     BrainTheme(ThemeMode.DARK) { ContactPickerScreen("+1 555 0199", pickerContacts, {}, {}) }
 }
 
 @Preview(name = "Add to existing — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun ContactPickerLightPreview() {
+internal fun ContactPickerLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ContactPickerScreen("+1 555 0199", pickerContacts, {}, {}) }
 }

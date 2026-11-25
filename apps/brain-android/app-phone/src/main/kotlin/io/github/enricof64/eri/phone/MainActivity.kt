@@ -42,6 +42,8 @@ import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 class MainActivity : ComponentActivity() {
     /** A number from a `tel:` link or another app's «Componi» (ACTION_DIAL): pre-filled, never dialled by itself. */
@@ -98,7 +100,7 @@ private fun SafeStart() {
     val ctx = LocalContext.current
     androidx.compose.foundation.layout.Column(Modifier.padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.safe_title), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.safe_start_body) + "\n\n" + (io.github.enricof64.eri.phone.incall.SafeMode.containerError?.toString() ?: ""))
+        Text(stringResource(Res.string.safe_start_body) + "\n\n" + (io.github.enricof64.eri.phone.incall.SafeMode.containerError?.toString() ?: ""))
         OutlinedButton(onClick = { runCatching { ctx.startActivity(io.github.enricof64.eri.phone.data.RoleGate.manageDefaultsIntent()) } }) {
             Text(stringResource(R.string.role_back))
         }
@@ -135,8 +137,8 @@ private fun Onboarding(app: PhoneContainer, onBack: () -> Unit) {
     val res = LocalResources.current
     val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
-    val notShared = stringResource(R.string.second_brain_profile_not_shared)
-    val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val notShared = stringResource(Res.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(Res.string.qr_camera_denied)
     val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
         if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
     }
@@ -154,12 +156,12 @@ private fun Onboarding(app: PhoneContainer, onBack: () -> Unit) {
     OnboardingScreen(
         vm = vm, isFirstProfile = true, onDone = { invite = null }, onBack = onBack, onScanQr = scanQr, invite = invite,
         firstProfileTitle = stringResource(R.string.app_name),
-        firstProfileSubtitle = stringResource(R.string.onboarding_subtitle),
+        firstProfileSubtitle = stringResource(Res.string.onboarding_subtitle),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         extraAction = if (canImport) {
             {
                 OutlinedButton(onClick = { importProfile.launch(Unit) }, shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(R.string.use_second_brain_profile)) }
+                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(Res.string.use_second_brain_profile)) }
             }
         } else null,
     )

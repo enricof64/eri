@@ -82,6 +82,8 @@ import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS }
 
@@ -168,10 +170,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         else { pendingDelete = run; askWrite.launch(Manifest.permission.WRITE_CALL_LOG) }
     }
     val writer = app.contactsWriter
-    val saveFailed = stringResource(R.string.contact_save_failed)
-    val writeDenied = stringResource(R.string.contact_write_denied)
-    val callDeleted = stringResource(R.string.call_deleted)
-    val undoLabel = stringResource(R.string.undo)
+    val saveFailed = stringResource(Res.string.contact_save_failed)
+    val writeDenied = stringResource(Res.string.contact_write_denied)
+    val callDeleted = stringResource(Res.string.call_deleted)
+    val undoLabel = stringResource(Res.string.undo)
     fun saveContact(d: ContactDraft) {
         val before = editing?.first?.takeIf { it.rawId != null }
         val ok = writer.save(before, d)
@@ -192,11 +194,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     LaunchedEffect(dialRequest) { dialRequest?.let { number = it; vm.setQuery(it); switchTab(Tab.KEYPAD); settings = false; onDialHandled() } }
     LaunchedEffect(tabRequest) { tabRequest?.let { switchTab(it); settings = false; onTabHandled() } }
-    val failed = stringResource(R.string.call_failed)
-    val previewName = stringResource(R.string.preview_name)
-    val noPill = stringResource(R.string.pill_missing)
-    val noVoicemail = stringResource(R.string.no_voicemail)
-    val blockedToast = stringResource(R.string.blocked_done)
+    val failed = stringResource(Res.string.call_failed)
+    val previewName = stringResource(Res.string.preview_name)
+    val noPill = stringResource(Res.string.pill_missing)
+    val noVoicemail = stringResource(Res.string.no_voicemail)
+    val blockedToast = stringResource(Res.string.blocked_done)
     var blockTick by remember { mutableStateOf(0) }
     fun setBlocked(n: String, b: Boolean) { if (vm.setBlocked(n, b)) { blockTick++; if (b) Toast.makeText(ctx, blockedToast, Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(tab, isDefault) { if (tab == Tab.RECENTS && isDefault) vm.markMissedSeen() }
@@ -227,11 +229,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val recAvail by vm.recorder.availability.collectAsStateWithLifecycle()
     val recState by vm.recorder.state.collectAsStateWithLifecycle()
     val meteringNow by vm.recorder.metering.collectAsStateWithLifecycle()
-    val sent = stringResource(R.string.recording_sent)
-    val sendFailed = stringResource(R.string.recording_failed)
+    val sent = stringResource(Res.string.recording_sent)
+    val sendFailed = stringResource(Res.string.recording_failed)
     val startFailed = stringResource(R.string.recording_failed_start)
-    val wifiSwitchFailed = stringResource(R.string.wifi_switch_failed)
-    val wifiStillOn = stringResource(R.string.wifi_still_on)
+    val wifiSwitchFailed = stringResource(Res.string.wifi_switch_failed)
+    val wifiStillOn = stringResource(Res.string.wifi_still_on)
     LaunchedEffect(ui.message) {
         val m = when (ui.message) {
             "recording_sent" -> sent
@@ -287,7 +289,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
 
     LaunchedEffect(number) { if (number.count(Char::isDigit) >= 9) vm.brainFor(number) }
     val brainLine = vm.brainOf(number)?.contact?.let { ct ->
-        listOfNotNull(ct.name.takeIf { it.isNotBlank() }, ct.relation?.takeIf { it.isNotBlank() }, ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) })
+        listOfNotNull(ct.name.takeIf { it.isNotBlank() }, ct.relation?.takeIf { it.isNotBlank() }, ct.lastTalk?.date?.let { stringResource(Res.string.brain_last, it) })
             .joinToString(" · ").ifBlank { null }
     }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() }
@@ -372,7 +374,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     if (settings) {
                         BackHandler { settings = false }
-                        SettingsHeader(stringResource(R.string.open_settings)) { settings = false }
+                        SettingsHeader(stringResource(Res.string.open_settings)) { settings = false }
                         EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
                             onPermissions = { ask.launch(PERMISSIONS) })
                         return@Column
@@ -509,10 +511,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     if (confirmClearAll) AlertDialog(
         onDismissRequest = { confirmClearAll = false },
-        confirmButton = { TextButton({ confirmClearAll = false; delete { vm.deleteAllCalls() } }) { Text(stringResource(R.string.delete_all_calls)) } },
-        dismissButton = { TextButton({ confirmClearAll = false }) { Text(stringResource(R.string.cancel)) } },
-        title = { Text(stringResource(R.string.clear_all_title)) },
-        text = { Text(stringResource(R.string.clear_all_body)) },
+        confirmButton = { TextButton({ confirmClearAll = false; delete { vm.deleteAllCalls() } }) { Text(stringResource(Res.string.delete_all_calls)) } },
+        dismissButton = { TextButton({ confirmClearAll = false }) { Text(stringResource(Res.string.cancel)) } },
+        title = { Text(stringResource(Res.string.clear_all_title)) },
+        text = { Text(stringResource(Res.string.clear_all_body)) },
     )
     confirmDeleteContact?.let { ct ->
         AlertDialog(
@@ -522,17 +524,17 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 if (selectedContactId == ct.id) selectedContactId = null
                 val run = { if (writer.delete(ct.id)) vm.reload() }
                 if (writer.canWrite()) run() else { pendingDeleteId = ct.id; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
-            }) { Text(stringResource(R.string.delete_contact)) } },
-            dismissButton = { TextButton({ confirmDeleteContact = null }) { Text(stringResource(R.string.cancel)) } },
-            title = { Text(stringResource(R.string.delete_contact_title, ct.name)) },
-            text = { Text(stringResource(R.string.delete_contact_body)) },
+            }) { Text(stringResource(Res.string.delete_contact)) } },
+            dismissButton = { TextButton({ confirmDeleteContact = null }) { Text(stringResource(Res.string.cancel)) } },
+            title = { Text(stringResource(Res.string.delete_contact_title, ct.name)) },
+            text = { Text(stringResource(Res.string.delete_contact_body)) },
         )
     }
     if (callLogHelp) AlertDialog(
         onDismissRequest = { callLogHelp = false },
-        confirmButton = { TextButton({ callLogHelp = false }) { Text(stringResource(R.string.ok)) } },
-        title = { Text(stringResource(R.string.call_log_write_title)) },
-        text = { Text(stringResource(R.string.call_log_write_body)) },
+        confirmButton = { TextButton({ callLogHelp = false }) { Text(stringResource(Res.string.ok)) } },
+        title = { Text(stringResource(Res.string.call_log_write_title)) },
+        text = { Text(stringResource(Res.string.call_log_write_body)) },
     )
 }
 
@@ -554,10 +556,10 @@ private fun Header(
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = BrainType.display.copy(fontSize = titleSize, lineHeight = (titleSize.value * 1.0625f).sp), color = c.t1, modifier = Modifier.weight(1f))
         if (onDeleteSweep != null) {
-            io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), onDeleteSweep, size = 40.dp)
+            io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.DeleteSweep, stringResource(Res.string.delete_all_calls), onDeleteSweep, size = 40.dp)
             if (showTune) Spacer(Modifier.width(8.dp))
         }
-        if (showTune) io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
+        if (showTune) io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(Res.string.open_settings), onTune, size = 40.dp)
     }
 }
 
@@ -567,7 +569,7 @@ private fun SettingsHeader(title: String, onBack: () -> Unit) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1) }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.close), tint = c.t1) }
         Text(title, style = BrainType.screenTitle.copy(fontSize = 22.sp, lineHeight = 24.sp), color = c.t1, modifier = Modifier.weight(1f))
     }
 }
@@ -587,7 +589,7 @@ private fun EriScreen(
     val spamOn by app.spam.on.collectAsStateWithLifecycle()
     val recorderAvailability by app.recorder.availability.collectAsStateWithLifecycle()
     val replies by app.replies.list.collectAsStateWithLifecycle()
-    val defaultReplies = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
+    val defaultReplies = listOf(stringResource(Res.string.reply_busy), stringResource(Res.string.reply_later), stringResource(Res.string.reply_driving))
     val voipMap by app.voipPrefs.map.collectAsStateWithLifecycle()
     val autoRecordMode by app.autoRecord.mode.collectAsStateWithLifecycle()
     var recordingOn by remember { mutableStateOf(app.recorder.enabled) }

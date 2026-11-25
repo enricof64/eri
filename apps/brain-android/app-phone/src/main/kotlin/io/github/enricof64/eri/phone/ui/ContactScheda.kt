@@ -76,6 +76,9 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
 import java.text.DateFormat
 import java.util.Date
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * p2.10 (DESIGN.md §3 "Scheda contatto" — stage 4/9 of the restyle, explicitly called
@@ -145,7 +148,7 @@ fun ContactSchedaScreen(
         // back arrow, the pane is always on screen — only the weight(1f) spacer + Modifica stay.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             onBack?.let { back ->
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1,
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.close), tint = c.t1,
                     modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = back).padding(10.dp))
             }
             Spacer(Modifier.weight(1f))
@@ -182,20 +185,20 @@ fun ContactSchedaScreen(
         // 3. Four 64dp tiles: Chiama (emphasized) / Messaggio / Video / Chiedi a ERI — the ONLY
         // «Chiedi a ERI» action now (the old sheet's second one is gone, per §3).
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionTile(stringResource(R.string.call), Icons.Rounded.Call, emphasized = true, onClick = { onCall(main, null) }, modifier = Modifier.weight(1f))
+            ActionTile(stringResource(Res.string.call), Icons.Rounded.Call, emphasized = true, onClick = { onCall(main, null) }, modifier = Modifier.weight(1f))
             ActionTile(stringResource(R.string.message), Icons.AutoMirrored.Rounded.Chat, emphasized = false, onClick = ::sms, modifier = Modifier.weight(1f))
-            ActionTile(stringResource(R.string.video), Icons.Rounded.Videocam, emphasized = false, onClick = { onVideo(main) }, modifier = Modifier.weight(1f))
-            ActionTile(stringResource(R.string.ask_eri), Icons.Rounded.PsychologyAlt, emphasized = false, onClick = onPill, modifier = Modifier.weight(1f))
+            ActionTile(stringResource(Res.string.video), Icons.Rounded.Videocam, emphasized = false, onClick = { onVideo(main) }, modifier = Modifier.weight(1f))
+            ActionTile(stringResource(Res.string.ask_eri), Icons.Rounded.PsychologyAlt, emphasized = false, onClick = onPill, modifier = Modifier.weight(1f))
         }
 
         onAddContact?.let { add ->
-            BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+            BrainButton(stringResource(Res.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
         }
         onAddToExisting?.let { add ->
-            BrainButton(stringResource(R.string.add_to_existing), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+            BrainButton(stringResource(Res.string.add_to_existing), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
         }
         onAddNumber?.let { add ->
-            BrainButton(stringResource(R.string.add_number), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+            BrainButton(stringResource(Res.string.add_number), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
         }
 
         // 4. «Cosa sa ERI»: HIGH on the screen on purpose — DESIGN.md §3 calls it «ciò che
@@ -218,7 +221,7 @@ fun ContactSchedaScreen(
                     UltimeChiamateCard(recents, contact.numbers, simLabel)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Overline(stringResource(R.string.preferenze), Modifier.padding(start = 4.dp, bottom = 6.dp))
+                    Overline(stringResource(Res.string.preferenze), Modifier.padding(start = 4.dp, bottom = 6.dp))
                     // Stacked: at the pane's real width (roughly half the Fold, not the 900dp
                     // artboard) two pills side by side ("Aggiungi ai preferiti" etc.) clip.
                     PreferenzeContent(alwaysRecord, onAlwaysRecord, onStar, view?.starred ?: contact.starred, onShare, blocked, onBlock, onDelete, view?.accounts.orEmpty(), stacked = true)
@@ -254,7 +257,7 @@ private fun PreferenzeContent(
     // 8. «Registra sempre le chiamate»: RecordPrefs (device-bound, Shizuku is this phone's) — real, not a stub.
     alwaysRecord?.let { on ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.always_record), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.always_record), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
             BrainSwitch(on, onAlwaysRecord)
         }
     }
@@ -264,7 +267,7 @@ private fun PreferenzeContent(
             icon = if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, modifier = m) }
     }
     val shareButton: (@Composable (Modifier) -> Unit)? = onShare?.let { share ->
-        { m: Modifier -> BrainButton(stringResource(R.string.share_contact), share, filled = false, icon = Icons.Rounded.Share, modifier = m) }
+        { m: Modifier -> BrainButton(stringResource(Res.string.share_contact), share, filled = false, icon = Icons.Rounded.Share, modifier = m) }
     }
     PillPair(starButton, shareButton, stacked)
     // 10. Rose-tonal pills: Blocca / Elimina — both real (Blocker / ContactsWriter via the confirm dialog).
@@ -272,14 +275,14 @@ private fun PreferenzeContent(
         { m: Modifier -> RoseTonalButton(stringResource(if (b) R.string.unblock else R.string.block), { onBlock(!b) }, Icons.Rounded.Block, m) }
     }
     val deleteButton: (@Composable (Modifier) -> Unit)? = onDelete?.let { delete ->
-        { m: Modifier -> RoseTonalButton(stringResource(R.string.delete_contact), delete, Icons.Rounded.DeleteOutline, m) }
+        { m: Modifier -> RoseTonalButton(stringResource(Res.string.delete_contact), delete, Icons.Rounded.DeleteOutline, m) }
     }
     PillPair(blockButton, deleteButton, stacked)
     // 11. Mono footer: account TYPES only (ContactViews.accountLabel can carry an e-mail
     // address, which would look wrong upper-cased by Overline) — real, from ContactsContract.
     if (accounts.isNotEmpty()) {
         val types = accounts.map { it.substringBefore(" · ") }.distinct()
-        Overline(stringResource(R.string.sec_accounts) + " · " + types.joinToString(" · "))
+        Overline(stringResource(Res.string.sec_accounts) + " · " + types.joinToString(" · "))
     }
 }
 
@@ -355,23 +358,23 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
-            Text(stringResource(R.string.brain_card_title), style = BrainType.cardTitle, color = c.t1)
+            Text(stringResource(Res.string.brain_card_title), style = BrainType.cardTitle, color = c.t1)
         }
         Spacer(Modifier.height(10.dp))
         val ct = info?.contact
         when {
-            !connected -> Text(stringResource(R.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
-            info == null -> Text(stringResource(R.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
-            ct == null -> Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
+            !connected -> Text(stringResource(Res.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
+            info == null -> Text(stringResource(Res.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
+            ct == null -> Text(stringResource(Res.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
             else -> {
                 val summary = BriefText.summary(ct)
                 val todos = BriefText.todoLines(ct)
-                if (summary == null && todos.isEmpty()) Text(stringResource(R.string.cosa_sa_eri_empty), style = BrainType.bodySmall, color = c.t3)
+                if (summary == null && todos.isEmpty()) Text(stringResource(Res.string.cosa_sa_eri_empty), style = BrainType.bodySmall, color = c.t3)
                 else {
                     summary?.let { Text(it, style = BrainType.bodySmall, color = c.t1) }
                     if (todos.isNotEmpty()) {
                         Spacer(Modifier.height(if (summary != null) 10.dp else 0.dp))
-                        Overline(stringResource(R.string.da_fare))
+                        Overline(stringResource(Res.string.da_fare))
                         Spacer(Modifier.height(6.dp))
                         todos.forEach { t ->
                             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -383,7 +386,7 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean) {
                 }
                 ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
                     Spacer(Modifier.height(8.dp))
-                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
+                    Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
             }
         }
@@ -406,21 +409,21 @@ private fun ComeChiamareCard(
     val showVia = opts.size > 1
     val showSim = sims.size >= 2
     if (!showVia && !showSim) return
-    Overline(stringResource(R.string.come_chiamare), Modifier.padding(start = 4.dp, bottom = 6.dp))
+    Overline(stringResource(Res.string.come_chiamare), Modifier.padding(start = 4.dp, bottom = 6.dp))
     BrainCard {
         if (showVia) {
-            Overline(stringResource(R.string.call_with), Modifier.fillMaxWidth().padding(bottom = 6.dp))
+            Overline(stringResource(Res.string.call_with), Modifier.fillMaxWidth().padding(bottom = 6.dp))
             BrainSegmented(opts.map { stringResource(channelShort(it)) }, opts.indexOf(channel).coerceAtLeast(0), { onChannel(opts[it]) })
             Text(stringResource(if (connected) R.string.call_with_synced else R.string.call_with_local), style = BrainType.meta,
                 color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-            if (channel == CallChannel.WHATSAPP_ASK) Text(stringResource(R.string.call_with_ask_hint), style = BrainType.meta,
+            if (channel == CallChannel.WHATSAPP_ASK) Text(stringResource(Res.string.call_with_ask_hint), style = BrainType.meta,
                 color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-            if (channel == CallChannel.WHATSAPP_CLONE) Text(stringResource(R.string.call_with_clone_hint), style = BrainType.meta,
+            if (channel == CallChannel.WHATSAPP_CLONE) Text(stringResource(Res.string.call_with_clone_hint), style = BrainType.meta,
                 color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
         }
         if (showVia && showSim) Spacer(Modifier.height(16.dp))
         if (showSim) {
-            Overline(stringResource(R.string.sim_for_contact), Modifier.fillMaxWidth().padding(bottom = 6.dp))
+            Overline(stringResource(Res.string.sim_for_contact), Modifier.fillMaxWidth().padding(bottom = 6.dp))
             val simOpts = listOf<String?>(null) + sims.filter { it.usable }.map { it.id }
             BrainSegmented(
                 simOpts.map { id -> sims.firstOrNull { it.id == id }?.let { SimPicker.short(it) } ?: stringResource(R.string.sim_default) },
@@ -435,12 +438,12 @@ private fun ComeChiamareCard(
 private fun FallbackNumbersCard(numbers: List<String>, onCall: (String) -> Unit) {
     if (numbers.isEmpty()) return
     val c = BrainTheme.colors
-    Overline(stringResource(R.string.sec_info), Modifier.padding(start = 4.dp, bottom = 6.dp))
+    Overline(stringResource(Res.string.sec_info), Modifier.padding(start = 4.dp, bottom = 6.dp))
     BrainCard {
         numbers.forEachIndexed { i, n ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(n, style = BrainType.mono.copy(fontSize = 14.5.sp), color = c.t1, modifier = Modifier.weight(1f))
-                BrainButton(stringResource(R.string.call), { onCall(n) }, filled = false, height = 34.dp)
+                BrainButton(stringResource(Res.string.call), { onCall(n) }, filled = false, height = 34.dp)
             }
             if (i < numbers.lastIndex) HorizontalDivider(thickness = 1.dp, color = c.line)
         }
@@ -456,15 +459,15 @@ private fun FallbackNumbersCard(numbers: List<String>, onCall: (String) -> Unit)
 private fun UltimeChiamateCard(recents: List<RecentCall>, numbers: List<String>, simLabel: (String?) -> String?) {
     val c = BrainTheme.colors
     val mine = remember(recents, numbers) { Recents.group(Recents.forNumbers(recents, numbers).sortedByDescending { it.atMillis }).take(5) }
-    Overline(stringResource(R.string.ultime_chiamate), Modifier.padding(start = 4.dp, bottom = 6.dp))
+    Overline(stringResource(Res.string.ultime_chiamate), Modifier.padding(start = 4.dp, bottom = 6.dp))
     BrainCard {
-        if (mine.isEmpty()) Text(stringResource(R.string.scheda_no_calls), style = BrainType.bodySmall, color = c.t3)
+        if (mine.isEmpty()) Text(stringResource(Res.string.scheda_no_calls), style = BrainType.bodySmall, color = c.t3)
         else {
             val timeFmt = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
             val dateFmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
             val now = remember { System.currentTimeMillis() }
-            val today = stringResource(R.string.today)
-            val yesterday = stringResource(R.string.yesterday)
+            val today = stringResource(Res.string.today)
+            val yesterday = stringResource(Res.string.yesterday)
             mine.forEachIndexed { i, g ->
                 val dayLabel = when (Recents.day(g.first.atMillis, now)) {
                     Recents.Day.TODAY -> today
@@ -505,7 +508,7 @@ fun ContactSchedaEmptyState(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             EriOrb(size = 120.dp, style = OrbStyle.Hero)
-            Text(stringResource(R.string.select_a_contact), style = BrainType.bodySmall, color = c.t3)
+            Text(stringResource(Res.string.select_a_contact), style = BrainType.bodySmall, color = c.t3)
         }
     }
 }

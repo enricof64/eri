@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.phone.domain
 
+// Stays in :app-phone (same package as the shared domain of :core:phone): it names java.lang.SecurityException, the way the
+// Android platform refuses a call; iOS has no such thing (SPEC §541).
+
 /**
  * SDK 37 refuses platform calls the app thought it could make (p2.7: getPhoneAccount threw
  * SecurityException without READ_PHONE_NUMBERS and crashed the app at launch). Every read of

@@ -74,6 +74,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 // p2.8 (SPEC §189.30): the motion, haptics and halo of the dialer. Every moving part asks
 // [rememberReduceMotion] first: with Android's «Rimuovi animazioni» the screens stand still.
@@ -207,9 +209,9 @@ fun SwipeToAnswer(onAnswer: () -> Unit, onDecline: () -> Unit, modifier: Modifie
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
     var done by remember { mutableFloatStateOf(0f) }
-    val answer = stringResource(R.string.swipe_answer)
-    val decline = stringResource(R.string.swipe_decline)
-    val hint = stringResource(R.string.swipe_hint)
+    val answer = stringResource(Res.string.swipe_answer)
+    val decline = stringResource(Res.string.swipe_decline)
+    val hint = stringResource(Res.string.swipe_hint)
     BoxWithConstraints(
         modifier.fillMaxWidth().height(76.dp).padding(horizontal = 24.dp)
             .semantics {
@@ -375,7 +377,7 @@ fun AfterCallBackdrop(name: String, number: String, photoUri: String?, seconds: 
         androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
         Text(name, style = BrainType.screenTitle, color = c.t1, maxLines = 1)
         if (name != number) Text(number, style = BrainType.mono, color = c.t3)
-        Text(stringResource(R.string.phase_ended) + if (seconds > 0) " · " + io.github.enricof64.eri.phone.domain.Recents.duration(seconds) else "",
+        Text(stringResource(Res.string.phase_ended) + if (seconds > 0) " · " + io.github.enricof64.eri.phone.domain.Recents.duration(seconds) else "",
             style = BrainType.label, color = c.t2)
     }
 }

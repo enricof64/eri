@@ -62,6 +62,8 @@ import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * p2.12 (DESIGN.md §3 "Impostazioni" — stage 8/9 of the restyle): groups with mono titles,
@@ -143,7 +145,7 @@ fun ImpostazioniScreen(
                     EriOrb(size = 40.dp, style = OrbStyle.Status)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.eri_profile_title), style = BrainType.cardTitle, color = c.t1)
+                        Text(stringResource(Res.string.eri_profile_title), style = BrainType.cardTitle, color = c.t1)
                         Spacer(Modifier.height(3.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DataDot(if (connected) c.aqua else c.t3)
@@ -154,66 +156,66 @@ fun ImpostazioniScreen(
                         }
                     }
                 }
-                if (!connected) { Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.eri_connect), onConnect) }
+                if (!connected) { Spacer(Modifier.height(10.dp)); BrainButton(stringResource(Res.string.eri_connect), onConnect) }
                 Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.pill_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.pill_hint), style = BrainType.meta, color = c.t3)
             }
 
             // GENERALE
-            SettingsGroup(stringResource(R.string.settings_group_general)) {
-                if (notificationsOff) NagRow(stringResource(R.string.notif_off_title), stringResource(R.string.grant), onGrantNotifications, divider = true)
-                if (phoneStateMissing) NagRow(stringResource(R.string.phone_state_title), stringResource(R.string.grant), onGrantPhoneState, divider = true)
-                if (fsiMissing) NagRow(stringResource(R.string.fsi_title), stringResource(R.string.grant), onGrantFsi, divider = true)
+            SettingsGroup(stringResource(Res.string.settings_group_general)) {
+                if (notificationsOff) NagRow(stringResource(Res.string.notif_off_title), stringResource(Res.string.grant), onGrantNotifications, divider = true)
+                if (phoneStateMissing) NagRow(stringResource(Res.string.phone_state_title), stringResource(Res.string.grant), onGrantPhoneState, divider = true)
+                if (fsiMissing) NagRow(stringResource(Res.string.fsi_title), stringResource(Res.string.grant), onGrantFsi, divider = true)
                 ChevronRow(
-                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.role_title),
+                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(Res.string.role_title),
                     subtitle = stringResource(if (isDefault) R.string.role_on else R.string.role_off),
                     divider = true, onClick = { if (isDefault) onBackToSamsung() else if (roleAvailable) confirmRole = true },
                 )
                 if (isDefault) ChevronRow(
-                    icon = Icons.Rounded.Block, title = stringResource(R.string.blocked_title),
+                    icon = Icons.Rounded.Block, title = stringResource(Res.string.blocked_title),
                     divider = true, onClick = onManageBlocked,
                 )
                 ChevronRow(
-                    icon = Icons.AutoMirrored.Rounded.Message, title = stringResource(R.string.replies_title),
+                    icon = Icons.AutoMirrored.Rounded.Message, title = stringResource(Res.string.replies_title),
                     divider = false, onClick = { editingReplies = true },
                 )
             }
 
             // ERI
-            SettingsGroup(stringResource(R.string.tab_eri)) {
+            SettingsGroup(stringResource(Res.string.tab_eri)) {
                 ToggleRow(
-                    icon = Icons.Rounded.Search, title = stringResource(R.string.spam_title), subtitle = stringResource(R.string.spam_body),
+                    icon = Icons.Rounded.Search, title = stringResource(Res.string.spam_title), subtitle = stringResource(Res.string.spam_body),
                     checked = spamOn, onCheckedChange = onSpamChange, enabled = connected, divider = true,
                 )
                 ToggleRow(
-                    icon = Icons.Rounded.GraphicEq, title = stringResource(R.string.meter_title), subtitle = stringResource(R.string.meter_body),
+                    icon = Icons.Rounded.GraphicEq, title = stringResource(Res.string.meter_title), subtitle = stringResource(Res.string.meter_body),
                     checked = meterOn, onCheckedChange = onMeterChange, divider = false,
                 )
                 if (meterOn && meterNeedsShizuku) {
                     Spacer(Modifier.height(2.dp))
-                    Text(stringResource(R.string.meter_needs_shizuku), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    Text(stringResource(Res.string.meter_needs_shizuku), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
             }
 
             // REGISTRAZIONE
-            SettingsGroup(stringResource(R.string.settings_group_recording)) {
+            SettingsGroup(stringResource(Res.string.settings_group_recording)) {
                 ToggleRow(
-                    icon = Icons.Rounded.Mic, title = stringResource(R.string.rec_title), subtitle = stringResource(R.string.rec_body),
+                    icon = Icons.Rounded.Mic, title = stringResource(Res.string.rec_title), subtitle = stringResource(Res.string.rec_body),
                     checked = recordingOn, onCheckedChange = onRecordingChange, divider = false,
                 )
                 RecordingHelpers(recorder, recordingOn, connected, onAllowShizukuRecording, onOpenShizuku)
                 GroupDivider()
                 if (recordingOn) ToggleRow(
-                    icon = Icons.Rounded.SignalCellularAlt, title = stringResource(R.string.wifi_auto_title), subtitle = stringResource(R.string.wifi_auto_body),
+                    icon = Icons.Rounded.SignalCellularAlt, title = stringResource(Res.string.wifi_auto_title), subtitle = stringResource(Res.string.wifi_auto_body),
                     checked = wifiAutoSwitch, onCheckedChange = onWifiAutoChange, divider = true,
                 )
                 ToggleRow(
-                    icon = Icons.Rounded.Apps, title = stringResource(R.string.voip_title), subtitle = stringResource(R.string.voip_body),
+                    icon = Icons.Rounded.Apps, title = stringResource(Res.string.voip_title), subtitle = stringResource(Res.string.voip_body),
                     checked = voipOn, onCheckedChange = onVoipChange, divider = voipOn || recordingOn,
                 )
                 if (voipOn) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                        Overline(stringResource(R.string.voip_apps))
+                        Overline(stringResource(Res.string.voip_apps))
                         Spacer(Modifier.height(6.dp))
                         VoipApps.KNOWN.forEach { (pkg, label) ->
                             val pref = VoipPref.of(voipMap[pkg])
@@ -221,7 +223,7 @@ fun ImpostazioniScreen(
                                 Text(label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                                 val prefs = VoipPref.entries
                                 BrainSegmented(
-                                    listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_never)),
+                                    listOf(stringResource(Res.string.voip_ask), stringResource(Res.string.voip_never)),
                                     prefs.indexOf(pref), { onVoipAppPref(pkg, prefs[it]) }, modifier = Modifier.width(200.dp),
                                 )
                             }
@@ -231,43 +233,43 @@ fun ImpostazioniScreen(
                 }
                 if (recordingOn) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Overline(stringResource(R.string.autorec_title))
+                        Overline(stringResource(Res.string.autorec_title))
                         Spacer(Modifier.height(6.dp))
                         val modes = AutoRecordMode.entries
                         BrainSegmented(
                             listOf(
-                                stringResource(R.string.autorec_off), stringResource(R.string.autorec_all),
-                                stringResource(R.string.autorec_unknown), stringResource(R.string.autorec_chosen),
+                                stringResource(Res.string.autorec_off), stringResource(Res.string.autorec_all),
+                                stringResource(Res.string.autorec_unknown), stringResource(Res.string.autorec_chosen),
                             ),
                             modes.indexOf(autoRecordMode), { onAutoRecordMode(modes[it]) },
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(Res.string.autorec_hint), style = BrainType.meta, color = c.t3)
                     }
                 }
             }
 
             // AVANZATE
-            SettingsGroup(stringResource(R.string.settings_group_advanced)) {
+            SettingsGroup(stringResource(Res.string.settings_group_advanced)) {
                 ChevronRow(
-                    icon = Icons.Rounded.PhoneInTalk, title = stringResource(R.string.preview_incall), subtitle = stringResource(R.string.eri_preview_body),
+                    icon = Icons.Rounded.PhoneInTalk, title = stringResource(Res.string.preview_incall), subtitle = stringResource(Res.string.eri_preview_body),
                     divider = true, onClick = onPreviewInCall,
                 )
                 ChevronRow(
-                    icon = Icons.Rounded.AdminPanelSettings, title = stringResource(R.string.eri_permissions_title),
+                    icon = Icons.Rounded.AdminPanelSettings, title = stringResource(Res.string.eri_permissions_title),
                     divider = true, onClick = onPermissions,
                 )
                 ChevronRow(
-                    icon = Icons.AutoMirrored.Rounded.HelpOutline, title = stringResource(R.string.eri_limits_title),
+                    icon = Icons.AutoMirrored.Rounded.HelpOutline, title = stringResource(Res.string.eri_limits_title),
                     divider = false, onClick = { showLimits = true },
                 )
             }
 
             if (debug) {
                 BrainCard {
-                    io.github.enricof64.eri.ui.components.BrainCardHeader(stringResource(R.string.sim_diag_title))
+                    io.github.enricof64.eri.ui.components.BrainCardHeader(stringResource(Res.string.sim_diag_title))
                     Spacer(Modifier.height(8.dp))
-                    BrainButton(stringResource(R.string.sim_diag_run), onRunSimDiag, filled = false)
+                    BrainButton(stringResource(Res.string.sim_diag_run), onRunSimDiag, filled = false)
                     simDiag?.let { lines ->
                         Spacer(Modifier.height(8.dp))
                         Text(lines.joinToString("\n"), style = BrainType.mono, color = c.t2)
@@ -284,7 +286,7 @@ fun ImpostazioniScreen(
             // auto-truncated by Text's own maxLines, tap for the full text.
             Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.eri_permissions_body), style = BrainType.mono, color = c.t3,
+                stringResource(Res.string.eri_permissions_body), style = BrainType.mono, color = c.t3,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
                     .clickable { showPrivacy = true },
@@ -294,18 +296,18 @@ fun ImpostazioniScreen(
 
     if (confirmRole) AlertDialog(
         onDismissRequest = { confirmRole = false },
-        confirmButton = { TextButton({ confirmRole = false; onMakeDefault() }) { Text(stringResource(R.string.role_make_short)) } },
-        dismissButton = { TextButton({ confirmRole = false }) { Text(stringResource(R.string.cancel)) } },
-        title = { Text(stringResource(R.string.role_warn_title)) },
-        text = { Text(stringResource(R.string.role_warn_body)) },
+        confirmButton = { TextButton({ confirmRole = false; onMakeDefault() }) { Text(stringResource(Res.string.role_make_short)) } },
+        dismissButton = { TextButton({ confirmRole = false }) { Text(stringResource(Res.string.cancel)) } },
+        title = { Text(stringResource(Res.string.role_warn_title)) },
+        text = { Text(stringResource(Res.string.role_warn_body)) },
     )
     if (editingReplies) {
         var draft by remember(replies) { mutableStateOf(replies.ifEmpty { defaultReplies } + List((3 - replies.ifEmpty { defaultReplies }.size).coerceAtLeast(0)) { "" }) }
         AlertDialog(
             onDismissRequest = { editingReplies = false },
-            confirmButton = { TextButton({ onSaveReplies(draft); editingReplies = false }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton({ editingReplies = false }) { Text(stringResource(R.string.close)) } },
-            title = { Text(stringResource(R.string.replies_title)) },
+            confirmButton = { TextButton({ onSaveReplies(draft); editingReplies = false }) { Text(stringResource(Res.string.save)) } },
+            dismissButton = { TextButton({ editingReplies = false }) { Text(stringResource(Res.string.close)) } },
+            title = { Text(stringResource(Res.string.replies_title)) },
             text = {
                 Column {
                     draft.forEachIndexed { i, t ->
@@ -314,7 +316,7 @@ fun ImpostazioniScreen(
                     }
                     if (draft.size < 5) {
                         Spacer(Modifier.height(8.dp))
-                        BrainButton(stringResource(R.string.add_reply), { draft = draft + "" }, filled = false)
+                        BrainButton(stringResource(Res.string.add_reply), { draft = draft + "" }, filled = false)
                     }
                 }
             },
@@ -322,15 +324,15 @@ fun ImpostazioniScreen(
     }
     if (showLimits) AlertDialog(
         onDismissRequest = { showLimits = false },
-        confirmButton = { TextButton({ showLimits = false }) { Text(stringResource(R.string.ok)) } },
-        title = { Text(stringResource(R.string.eri_limits_title)) },
-        text = { Text(stringResource(R.string.eri_limits_body)) },
+        confirmButton = { TextButton({ showLimits = false }) { Text(stringResource(Res.string.ok)) } },
+        title = { Text(stringResource(Res.string.eri_limits_title)) },
+        text = { Text(stringResource(Res.string.eri_limits_body)) },
     )
     if (showPrivacy) AlertDialog(
         onDismissRequest = { showPrivacy = false },
-        confirmButton = { TextButton({ showPrivacy = false }) { Text(stringResource(R.string.ok)) } },
-        title = { Text(stringResource(R.string.eri_permissions_title)) },
-        text = { Text(stringResource(R.string.eri_permissions_body)) },
+        confirmButton = { TextButton({ showPrivacy = false }) { Text(stringResource(Res.string.ok)) } },
+        title = { Text(stringResource(Res.string.eri_permissions_title)) },
+        text = { Text(stringResource(Res.string.eri_permissions_body)) },
     )
 }
 
@@ -347,14 +349,14 @@ private fun RecordingHelpers(
     Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
         Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
         if (recorder == RecorderAvailability.NO_PERMISSION) {
-            Spacer(Modifier.height(8.dp)); BrainButton(stringResource(R.string.rec_allow), onAllow, filled = false)
+            Spacer(Modifier.height(8.dp)); BrainButton(stringResource(Res.string.rec_allow), onAllow, filled = false)
         }
-        if (!connected && on) { Spacer(Modifier.height(6.dp)); Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3) }
+        if (!connected && on) { Spacer(Modifier.height(6.dp)); Text(stringResource(Res.string.rec_needs_profile), style = BrainType.meta, color = c.t3) }
         if (on && recorder == RecorderAvailability.NO_SHIZUKU) {
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.shizuku_guide), style = BrainType.meta, color = c.t2)
+            Text(stringResource(Res.string.shizuku_guide), style = BrainType.meta, color = c.t2)
             Spacer(Modifier.height(8.dp))
-            BrainButton(stringResource(R.string.shizuku_open), onOpenShizuku, filled = false)
+            BrainButton(stringResource(Res.string.shizuku_open), onOpenShizuku, filled = false)
         }
     }
 }

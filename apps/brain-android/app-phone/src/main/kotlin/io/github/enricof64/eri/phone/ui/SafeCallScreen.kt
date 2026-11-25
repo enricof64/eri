@@ -34,6 +34,8 @@ import io.github.enricof64.eri.phone.domain.CallUi
 import io.github.enricof64.eri.phone.incall.CallsRegistry
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * G1: the plain in-call screen of safe mode — after a crash loop during calls, or when the
@@ -55,8 +57,8 @@ fun SafeCallScreen(calls: List<CallUi>, audio: AudioUi) {
         Spacer(Modifier.weight(1f))
         when {
             p.state == CallState.RINGING && p.incoming -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Big(stringResource(R.string.decline), c.rose) { CallsRegistry.reject(p.id) }
-                Big(stringResource(R.string.answer), c.aqua) { CallsRegistry.answer(p.id) }
+                Big(stringResource(Res.string.decline), c.rose) { CallsRegistry.reject(p.id) }
+                Big(stringResource(Res.string.answer), c.aqua) { CallsRegistry.answer(p.id) }
             }
             p.state == CallState.SELECT_ACCOUNT -> {
                 val tm = ctx.getSystemService(TelecomManager::class.java)
@@ -64,16 +66,16 @@ fun SafeCallScreen(calls: List<CallUi>, audio: AudioUi) {
                     val label = runCatching { tm?.getPhoneAccount(h)?.label?.toString() }.getOrNull() ?: h.id
                     Big(label, c.s2, textColor = c.t1) { CallsRegistry.selectAccount(p.id, h) }
                 }
-                Big(stringResource(R.string.ctl_end), c.rose) { CallsRegistry.end(p.id) }
+                Big(stringResource(Res.string.ctl_end), c.rose) { CallsRegistry.end(p.id) }
             }
             else -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Big(stringResource(R.string.ctl_mute) + if (audio.muted) " ✓" else "", c.s2, textColor = c.t1) { CallsRegistry.mute(!audio.muted) }
-                    Big(stringResource(R.string.ctl_speaker) + if (audio.route == AudioRoute.SPEAKER) " ✓" else "", c.s2, textColor = c.t1) {
+                    Big(stringResource(Res.string.ctl_mute) + if (audio.muted) " ✓" else "", c.s2, textColor = c.t1) { CallsRegistry.mute(!audio.muted) }
+                    Big(stringResource(Res.string.ctl_speaker) + if (audio.route == AudioRoute.SPEAKER) " ✓" else "", c.s2, textColor = c.t1) {
                         CallsRegistry.route(if (audio.route == AudioRoute.SPEAKER) AudioRoute.EARPIECE else AudioRoute.SPEAKER)
                     }
                 }
-                Big(stringResource(R.string.ctl_end), c.rose) { CallsRegistry.end(p.id) }
+                Big(stringResource(Res.string.ctl_end), c.rose) { CallsRegistry.end(p.id) }
             }
         }
         Spacer(Modifier.height(16.dp))

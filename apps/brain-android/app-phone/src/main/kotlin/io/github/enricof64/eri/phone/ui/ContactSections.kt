@@ -44,6 +44,8 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * p2.10 (DESIGN.md §3 «Info»): ONE list, not the pre-redesign's separate cards per type
@@ -66,18 +68,18 @@ fun ContactInfoCard(
 ) {
     val ctx = LocalContext.current
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-    val sms = stringResource(R.string.sms)
-    val video = stringResource(R.string.video)
-    val call = stringResource(R.string.call)
-    val email = stringResource(R.string.email)
-    val map = stringResource(R.string.map)
+    val sms = stringResource(Res.string.sms)
+    val video = stringResource(Res.string.video)
+    val call = stringResource(Res.string.call)
+    val email = stringResource(Res.string.email)
+    val map = stringResource(Res.string.map)
     val message = stringResource(R.string.message)
-    val openLabel = stringResource(R.string.open)
-    val secWork = stringResource(R.string.sec_work)
-    val secWeb = stringResource(R.string.sec_web)
-    val secNotes = stringResource(R.string.sec_notes)
-    val cloneHint = stringResource(R.string.whatsapp_clone_hint)
-    val cloneRow = stringResource(R.string.whatsapp_clone_row)
+    val openLabel = stringResource(Res.string.open)
+    val secWork = stringResource(Res.string.sec_work)
+    val secWeb = stringResource(Res.string.sec_web)
+    val secNotes = stringResource(Res.string.sec_notes)
+    val cloneHint = stringResource(Res.string.whatsapp_clone_hint)
+    val cloneRow = stringResource(Res.string.whatsapp_clone_row)
 
     val rows = buildList {
         v.phones.forEach { p ->
@@ -118,7 +120,7 @@ fun ContactInfoCard(
     }
     if (rows.isEmpty()) return
     BrainCard {
-        BrainCardHeader(stringResource(R.string.sec_info))
+        BrainCardHeader(stringResource(Res.string.sec_info))
         Spacer(Modifier.height(4.dp))
         var last: InfoType? = null
         rows.forEachIndexed { i, r ->

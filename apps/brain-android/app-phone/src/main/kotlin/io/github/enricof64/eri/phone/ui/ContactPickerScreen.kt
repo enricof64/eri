@@ -37,6 +37,8 @@ import io.github.enricof64.eri.phone.domain.ContactPicker
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * «Add to existing contact» (SPEC §319): pick the contact [number] is to be added to — search by
@@ -49,15 +51,15 @@ fun ContactPickerScreen(number: String, contacts: List<PhoneContact>, onPick: (P
     val shown = remember(contacts, q) { ContactPicker.filter(contacts.filter { it.id >= 0 }, q) }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = c.t1) }
+            IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(Res.string.cancel), tint = c.t1) }
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.pick_contact), style = BrainType.screenTitle, color = c.t1)
+                Text(stringResource(Res.string.pick_contact), style = BrainType.screenTitle, color = c.t1)
                 if (number.isNotBlank()) Text(number, style = BrainType.meta, color = c.t3)
             }
         }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), singleLine = true,
-            label = { Text(stringResource(R.string.pick_contact_search)) })
-        if (shown.isEmpty()) Text(stringResource(R.string.pick_contact_none), style = BrainType.body, color = c.t3, modifier = Modifier.padding(20.dp))
+            label = { Text(stringResource(Res.string.pick_contact_search)) })
+        if (shown.isEmpty()) Text(stringResource(Res.string.pick_contact_none), style = BrainType.body, color = c.t3, modifier = Modifier.padding(20.dp))
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             items(shown, key = { it.id }) { ct ->
                 Row(Modifier.fillMaxWidth().clickable { onPick(ct) }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 9.dp),

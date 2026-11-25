@@ -40,6 +40,9 @@ import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /**
  * SPEC §189.32: «Scheda contatto» from the call — the full page over the call screen (the call
@@ -65,10 +68,10 @@ fun ContactDetailScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back_to_call), tint = c.t1,
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back_to_call), tint = c.t1,
                 modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onBack).padding(10.dp))
-            Text(stringResource(R.string.back_to_call), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
-            if (onEdit != null) BrainButton(stringResource(R.string.edit), onEdit, filled = false, icon = Icons.Rounded.Edit, height = 34.dp)
+            Text(stringResource(Res.string.back_to_call), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
+            if (onEdit != null) BrainButton(stringResource(Res.string.edit), onEdit, filled = false, icon = Icons.Rounded.Edit, height = 34.dp)
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ContactAvatar(local?.name ?: name, 96.dp, photoUri = local?.photoUri, halo = true)
@@ -80,24 +83,24 @@ fun ContactDetailScreen(
         if (ct != null) {
             val lines = BriefText.lines(ct)
             if (lines.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(R.string.brain_card_title))
+                BrainCardHeader(stringResource(Res.string.brain_card_title))
                 Spacer(Modifier.height(6.dp))
                 lines.forEach { Text(it, style = BrainType.bodySmall, color = c.t1) }
                 ct.birthdayInDays?.takeIf { it in 0..30 }?.let {
-                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
+                    Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
             }
         }
         val numbers = (local?.numbers ?: emptyList()).ifEmpty { listOf(number) }
         BrainCard {
-            BrainCardHeader(stringResource(R.string.contact_numbers))
+            BrainCardHeader(stringResource(Res.string.contact_numbers))
             Spacer(Modifier.height(6.dp))
             numbers.forEach { Text(it, style = BrainType.mono, color = c.t1) }
             local?.emails?.forEach { Text(it, style = BrainType.bodySmall, color = c.t2) }
         }
         if (ct != null) {
             if (ct.openTasks.isNotEmpty()) BrainCard {
-                BrainCardHeader(pluralStringResource(R.plurals.open_tasks, ct.openTasks.size, ct.openTasks.size))
+                BrainCardHeader(pluralStringResource(Res.plurals.open_tasks, ct.openTasks.size, ct.openTasks.size))
                 Spacer(Modifier.height(6.dp))
                 ct.openTasks.forEach { t ->
                     Text("• " + BriefText.firstSentence(t.title, 120) + (t.dueDate?.let { "  ·  $it" } ?: ""),
@@ -107,7 +110,7 @@ fun ContactDetailScreen(
             val facts = listOfNotNull(BriefText.clean(ct.description).takeIf { it.isNotEmpty() }) +
                 ct.notes.mapNotNull { n -> BriefText.clean(n.body).takeIf { it.isNotEmpty() } }.take(5)
             if (facts.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(R.string.contact_facts))
+                BrainCardHeader(stringResource(Res.string.contact_facts))
                 Spacer(Modifier.height(6.dp))
                 facts.forEach { Text(it.take(400), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(bottom = 6.dp)) }
             }
@@ -116,21 +119,21 @@ fun ContactDetailScreen(
                 if (t.isEmpty()) null else (a.happenedAt?.take(10)?.let { "$it  ·  " } ?: "") + t
             }.take(6)
             if (acts.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(R.string.contact_last_interactions))
+                BrainCardHeader(stringResource(Res.string.contact_last_interactions))
                 Spacer(Modifier.height(6.dp))
                 acts.forEach { Text(it, style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(bottom = 4.dp)) }
             }
             if (ct.reminders.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(R.string.contact_reminders))
+                BrainCardHeader(stringResource(Res.string.contact_reminders))
                 Spacer(Modifier.height(6.dp))
                 ct.reminders.forEach { r -> Text(listOfNotNull(r.title, r.nextExpectedDate).joinToString(" · "), style = BrainType.bodySmall, color = c.t1) }
             }
             if (ct.tags.isNotEmpty()) {
-                Overline(stringResource(R.string.contact_tags))
+                Overline(stringResource(Res.string.contact_tags))
                 Text(ct.tags.joinToString("  ·  "), style = BrainType.meta, color = c.t2)
             }
         } else {
-            Text(stringResource(R.string.brain_not_connected), style = BrainType.meta, color = c.t3)
+            Text(stringResource(Res.string.brain_not_connected), style = BrainType.meta, color = c.t3)
         }
         Spacer(Modifier.height(24.dp))
     }

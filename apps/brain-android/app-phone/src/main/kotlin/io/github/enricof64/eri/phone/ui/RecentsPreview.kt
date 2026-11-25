@@ -45,13 +45,13 @@ private fun RecentsPreviewContent() {
 
 @Preview(name = "Recenti — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun RecentsDarkPreview() {
+internal fun RecentsDarkPreview() {
     BrainTheme(ThemeMode.DARK) { RecentsPreviewContent() }
 }
 
 @Preview(name = "Recenti — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun RecentsLightPreview() {
+internal fun RecentsLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { RecentsPreviewContent() }
 }
 
@@ -62,7 +62,7 @@ private fun RecentsLightPreview() {
  */
 @Preview(name = "Recenti — fold (list pane, 400dp)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun RecentsFoldPreview() {
+internal fun RecentsFoldPreview() {
     BrainTheme(ThemeMode.DARK) {
         RecentsScreen(
             calls = previewCalls, granted = true, onGrant = {}, onCall = {}, onOpen = {},

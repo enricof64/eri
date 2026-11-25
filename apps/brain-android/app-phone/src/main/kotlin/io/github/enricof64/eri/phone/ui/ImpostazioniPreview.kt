@@ -32,13 +32,13 @@ private fun ImpostazioniPreviewContent(isDefault: Boolean = false, recordingOn: 
 
 @Preview(name = "Impostazioni — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 1600)
 @Composable
-private fun ImpostazioniDarkPreview() {
+internal fun ImpostazioniDarkPreview() {
     BrainTheme(ThemeMode.DARK) { ImpostazioniPreviewContent(isDefault = true) }
 }
 
 @Preview(name = "Impostazioni — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 1600)
 @Composable
-private fun ImpostazioniLightPreview() {
+internal fun ImpostazioniLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ImpostazioniPreviewContent(isDefault = true) }
 }
 
@@ -49,6 +49,6 @@ private fun ImpostazioniLightPreview() {
  */
 @Preview(name = "Impostazioni — fold (open width)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 1400)
 @Composable
-private fun ImpostazioniFoldPreview() {
+internal fun ImpostazioniFoldPreview() {
     BrainTheme(ThemeMode.DARK) { ImpostazioniPreviewContent(isDefault = false, recordingOn = false) }
 }

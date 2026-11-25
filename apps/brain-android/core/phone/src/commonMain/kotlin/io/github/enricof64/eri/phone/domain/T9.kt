@@ -1,8 +1,8 @@
 package io.github.enricof64.eri.phone.domain
 
-import java.text.Normalizer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.jvm.JvmName
 
 /** A contact as the dialer sees it: only what the phone's address book holds. */
 data class PhoneContact(
@@ -35,8 +35,7 @@ object T9 {
     private val LETTER_TO_KEY: Map<Char, Char> = KEYS.flatMap { (k, v) -> v.map { it to k } }.toMap()
 
     /** Lowercase, accents and other marks removed. */
-    fun fold(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    fun fold(s: String): String = foldAccents(s)
 
     /** ASCII fast path: the key of 'a'..'z' without Normalizer (this runs for every character of every contact). */
     private val ASCII = CharArray(128).also { t -> LETTER_TO_KEY.forEach { (l, k) -> t[l.code] = k; t[l.uppercaseChar().code] = k } }

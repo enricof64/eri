@@ -190,7 +190,7 @@ object ContactAccounts {
      */
     fun collect(seen: List<Seen>, known: Collection<ContactAccount>, uploadTypes: Set<String>): List<ContactAccount> {
         val merged = LinkedHashMap<ContactAccount, Seen>()
-        known.forEach { merged.putIfAbsent(it, Seen(it)) }
+        known.forEach { if (it !in merged) merged[it] = Seen(it) }
         seen.forEach { s -> merged[s.account] = merged[s.account]?.let { Seen(s.account, it.raw + s.raw, it.readOnly + s.readOnly) } ?: s }
         val ok = merged.values.filter { !(it.raw > 0 && it.readOnly >= it.raw) }.map { it.account }
         return writable(ok, uploadTypes)

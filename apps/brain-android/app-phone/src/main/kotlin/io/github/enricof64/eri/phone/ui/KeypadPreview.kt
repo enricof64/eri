@@ -43,20 +43,20 @@ private fun KeypadPreviewContent(number: String, hits: List<T9Hit>, compact: Boo
 /** Nothing typed yet: the DialPill shows the active/default outgoing SIM ("FR · auto"). */
 @Preview(name = "Tastiera — dark, SIM pill", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun KeypadEmptyDarkPreview() {
+internal fun KeypadEmptyDarkPreview() {
     BrainTheme(ThemeMode.DARK) { KeypadPreviewContent(number = "", hits = emptyList()) }
 }
 
 /** A T9 match: the pill becomes the contact (colour dot + name + number), 36sp paired digits. */
 @Preview(name = "Tastiera — dark, matched contact", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun KeypadMatchDarkPreview() {
+internal fun KeypadMatchDarkPreview() {
     BrainTheme(ThemeMode.DARK) { KeypadPreviewContent(number = "15550100", hits = listOf(previewHit)) }
 }
 
 @Preview(name = "Tastiera — light, matched contact", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun KeypadMatchLightPreview() {
+internal fun KeypadMatchLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { KeypadPreviewContent(number = "15550100", hits = listOf(previewHit)) }
 }
 
@@ -69,7 +69,7 @@ private fun KeypadMatchLightPreview() {
  */
 @Preview(name = "Tastiera — fold (list 400dp, compact keys)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
 @Composable
-private fun KeypadFoldPreview() {
+internal fun KeypadFoldPreview() {
     BrainTheme(ThemeMode.DARK) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(400.dp).fillMaxHeight()) {

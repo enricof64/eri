@@ -34,13 +34,13 @@ private fun ContactsPreviewContent(wide: Boolean = false, selectedId: Long? = nu
 
 @Preview(name = "Contatti — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun ContactsDarkPreview() {
+internal fun ContactsDarkPreview() {
     BrainTheme(ThemeMode.DARK) { ContactsPreviewContent() }
 }
 
 @Preview(name = "Contatti — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun ContactsLightPreview() {
+internal fun ContactsLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ContactsPreviewContent() }
 }
 
@@ -51,6 +51,6 @@ private fun ContactsLightPreview() {
  */
 @Preview(name = "Contatti — fold (list pane, 400dp)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun ContactsFoldPreview() {
+internal fun ContactsFoldPreview() {
     BrainTheme(ThemeMode.DARK) { ContactsPreviewContent(wide = true, selectedId = 3L) }
 }

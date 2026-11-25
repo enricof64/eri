@@ -32,20 +32,20 @@ private fun RailPreviewContent(settingsOpen: Boolean = false) {
 /** 84dp wide, orb 52dp at the top, the 4 destinations 68×60dp, `tune` at the bottom (DESIGN.md §4). */
 @Preview(name = "Fold rail — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 84, heightDp = 820)
 @Composable
-private fun PhoneNavRailDarkPreview() {
+internal fun PhoneNavRailDarkPreview() {
     BrainTheme(ThemeMode.DARK) { RailPreviewContent() }
 }
 
 @Preview(name = "Fold rail — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 84, heightDp = 820)
 @Composable
-private fun PhoneNavRailLightPreview() {
+internal fun PhoneNavRailLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { RailPreviewContent() }
 }
 
 /** `tune` on `s2` instead of a tab while Impostazioni is open — the rail's own way back out. */
 @Preview(name = "Fold rail — settings open", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 84, heightDp = 820)
 @Composable
-private fun PhoneNavRailSettingsPreview() {
+internal fun PhoneNavRailSettingsPreview() {
     BrainTheme(ThemeMode.DARK) { RailPreviewContent(settingsOpen = true) }
 }
 
@@ -56,7 +56,7 @@ private fun PhoneNavRailSettingsPreview() {
  */
 @Preview(name = "Fold shell — rail + list(400dp) + empty detail", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
 @Composable
-private fun PhoneFoldShellPreview() {
+internal fun PhoneFoldShellPreview() {
     BrainTheme(ThemeMode.DARK) {
         Row(Modifier.fillMaxSize()) {
             PhoneNavRail(selected = Tab.RECENTS.ordinal, missed = 1, settingsOpen = false, onSelect = {}, onOrbTap = {}, onOrbLongPress = {}, onTune = {})

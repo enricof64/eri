@@ -55,34 +55,34 @@ private fun CallScreenPreviewContent(
 /** Ringing/connecting: the status pill reads "Chiamata in corso…", the orb is `thinking`. */
 @Preview(name = "In chiamata — dark, chiamata in corso", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun CallScreenRingingDarkPreview() {
+internal fun CallScreenRingingDarkPreview() {
     BrainTheme(ThemeMode.DARK) { CallScreenPreviewContent(CallState.DIALING) }
 }
 
 /** Connected: the aqua status pill, "In chiamata · m:ss". */
 @Preview(name = "In chiamata — dark, connesso (aqua)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun CallScreenActiveDarkPreview() {
+internal fun CallScreenActiveDarkPreview() {
     BrainTheme(ThemeMode.DARK) { CallScreenPreviewContent(CallState.ACTIVE, connectedSecondsAgo = 83) }
 }
 
 @Preview(name = "In chiamata — light, connesso (aqua)", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 820)
 @Composable
-private fun CallScreenActiveLightPreview() {
+internal fun CallScreenActiveLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { CallScreenPreviewContent(CallState.ACTIVE, connectedSecondsAgo = 83) }
 }
 
 /** On hold: the amber status pill, "In attesa", and the Attesa control inverted. */
 @Preview(name = "In chiamata — dark, in attesa (amber)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun CallScreenHoldDarkPreview() {
+internal fun CallScreenHoldDarkPreview() {
     BrainTheme(ThemeMode.DARK) { CallScreenPreviewContent(CallState.HOLDING, connectedSecondsAgo = 40) }
 }
 
 /** Recording: Registra is rose-tonal with its own running timer instead of the static label. */
 @Preview(name = "In chiamata — dark, registra (rose)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
-private fun CallScreenRecordingDarkPreview() {
+internal fun CallScreenRecordingDarkPreview() {
     BrainTheme(ThemeMode.DARK) {
         CallScreenPreviewContent(CallState.ACTIVE, connectedSecondsAgo = 140, recording = true, recordingSinceSeconds = 7)
     }
@@ -91,6 +91,6 @@ private fun CallScreenRecordingDarkPreview() {
 /** Fold (DESIGN.md §4): orb+name+status left, card+grid+end-call right — same CallScreen, just wide. */
 @Preview(name = "In chiamata — fold", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
 @Composable
-private fun CallScreenFoldPreview() {
+internal fun CallScreenFoldPreview() {
     BrainTheme(ThemeMode.DARK) { CallScreenPreviewContent(CallState.ACTIVE, connectedSecondsAgo = 83) }
 }

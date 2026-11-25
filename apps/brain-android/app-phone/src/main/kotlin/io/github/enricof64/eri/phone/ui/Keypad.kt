@@ -91,6 +91,9 @@ import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 private val ROWS = listOf("123", "456", "789", "*0#")
 
@@ -156,7 +159,7 @@ fun KeypadScreen(
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         tones.play(ch)
     }
-    val pasteLabel = stringResource(R.string.paste)
+    val pasteLabel = stringResource(Res.string.paste)
     var menu by remember { mutableStateOf(false) }
     var showHits by rememberSaveable { mutableStateOf(true) }
 
@@ -212,8 +215,8 @@ fun KeypadScreen(
             if (number.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
-                    SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
-                    onAddToExisting?.let { add -> SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_to_existing)) { add(number) } }
+                    SmallChip(Icons.Rounded.PersonAdd, stringResource(Res.string.add_contact)) { onAddContact(number) }
+                    onAddToExisting?.let { add -> SmallChip(Icons.Rounded.PersonAdd, stringResource(Res.string.add_to_existing)) { add(number) } }
                     if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
                         onCall(number, null, CallChannel.WHATSAPP_ASK)
                     }
@@ -224,7 +227,7 @@ fun KeypadScreen(
                 if (restHits.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clip(CircleShape).clickable { showHits = !showHits }.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(pluralStringResource(R.plurals.t9_matches, restHits.size, restHits.size), style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
+                        Text(pluralStringResource(Res.plurals.t9_matches, restHits.size, restHits.size), style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
                         Icon(if (showHits) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             stringResource(if (showHits) R.string.hide else R.string.show), tint = c.t3, modifier = Modifier.size(18.dp))
                     }
@@ -252,15 +255,15 @@ fun KeypadScreen(
             Row(Modifier.fillMaxWidth().widthIn(max = 360.dp).height(92.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 // v2 (§189.7): video calls; the place is kept so the row never moves
-                SideButton(Icons.Rounded.Videocam, stringResource(R.string.video_soon), enabled = false) {}
-                OrbCallButton(stringResource(R.string.call), enabled = number.isNotEmpty(), onLongClick = {
+                SideButton(Icons.Rounded.Videocam, stringResource(Res.string.video_soon), enabled = false) {}
+                OrbCallButton(stringResource(Res.string.call), enabled = number.isNotEmpty(), onLongClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onOrbLongPress()
                 }) {
                     onCall(number, null, CallChannel.CELLULAR)
                     // §189.30: the in-call orb grows out of this button
                     io.github.enricof64.eri.phone.domain.CallOrigin.arm(io.github.enricof64.eri.phone.domain.CallOrigin.KEYPAD, System.currentTimeMillis())
                 }
-                SideButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.delete), enabled = number.isNotEmpty(),
+                SideButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(Res.string.delete), enabled = number.isNotEmpty(),
                     onLongClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber("") }) { onNumber(latest.dropLast(1)) }
             }
         }
@@ -471,7 +474,7 @@ private fun HitRow(h: T9Hit, channel: CallChannel, onClick: () -> Unit, onCall: 
         }
         ChannelBadge(channel)
         Box(Modifier.size(40.dp).clip(CircleShape).combinedClickableCompat(true, onCall), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Call, stringResource(R.string.call), tint = c.t1, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Call, stringResource(Res.string.call), tint = c.t1, modifier = Modifier.size(20.dp))
         }
     }
 }

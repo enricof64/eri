@@ -73,13 +73,13 @@ private fun ContactSchedaPreviewContent(wide: Boolean = false) {
 
 @Preview(name = "Scheda contatto — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 1400)
 @Composable
-private fun ContactSchedaDarkPreview() {
+internal fun ContactSchedaDarkPreview() {
     BrainTheme(ThemeMode.DARK) { ContactSchedaPreviewContent() }
 }
 
 @Preview(name = "Scheda contatto — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 1400)
 @Composable
-private fun ContactSchedaLightPreview() {
+internal fun ContactSchedaLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ContactSchedaPreviewContent() }
 }
 
@@ -92,13 +92,13 @@ private fun ContactSchedaLightPreview() {
  */
 @Preview(name = "Scheda contatto — fold (wide, pane width)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 430, heightDp = 1100)
 @Composable
-private fun ContactSchedaFoldPreview() {
+internal fun ContactSchedaFoldPreview() {
     BrainTheme(ThemeMode.DARK) { ContactSchedaPreviewContent(wide = true) }
 }
 
 /** Fold open, nothing selected (DESIGN.md §4 «Scheda vuota»): the 120dp interactive orb + rings. */
 @Preview(name = "Scheda contatto — fold empty", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 420, heightDp = 820)
 @Composable
-private fun ContactSchedaEmptyPreview() {
+internal fun ContactSchedaEmptyPreview() {
     BrainTheme(ThemeMode.DARK) { ContactSchedaEmptyState() }
 }

@@ -98,6 +98,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
 import java.text.DateFormat
 import java.util.Date
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() && it[0].isLetter() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "#" }
@@ -130,7 +132,7 @@ fun PermissionEmpty(text: String, onGrant: () -> Unit) {
         BrainDashedEmpty {
             Text(text, style = BrainType.bodySmall, color = BrainTheme.colors.t2, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
-            BrainButton(stringResource(R.string.grant), onGrant)
+            BrainButton(stringResource(Res.string.grant), onGrant)
         }
     }
 }
@@ -169,7 +171,7 @@ fun RecentsScreen(
     selectedId: Long? = null,
     onSelect: (Long) -> Unit = {},
 ) {
-    if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
+    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_call_log), onGrant)
     val c = BrainTheme.colors
     var missedOnly by remember { mutableStateOf(false) }
     val groups = remember(calls, missedOnly, hidden) {
@@ -194,15 +196,15 @@ fun RecentsScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
         item(key = "filters") {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                io.github.enricof64.eri.ui.components.BrainChip(stringResource(R.string.filter_all), !missedOnly, { missedOnly = false })
-                io.github.enricof64.eri.ui.components.BrainChip(stringResource(R.string.filter_missed), missedOnly, { missedOnly = true }, dot = c.rose)
+                io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.filter_all), !missedOnly, { missedOnly = false })
+                io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.filter_missed), missedOnly, { missedOnly = true }, dot = c.rose)
             }
         }
         buckets.forEach { bucket ->
             item(key = "h-${bucket.dateKey}") {
                 val label = when (bucket.day) {
-                    Recents.Day.TODAY -> stringResource(R.string.today)
-                    Recents.Day.YESTERDAY -> stringResource(R.string.yesterday)
+                    Recents.Day.TODAY -> stringResource(Res.string.today)
+                    Recents.Day.YESTERDAY -> stringResource(Res.string.yesterday)
                     Recents.Day.THIS_WEEK -> Recents.weekdayName(bucket.sampleMillis)
                     Recents.Day.OLDER -> bucket.dateKey
                 }
@@ -232,7 +234,7 @@ fun RecentsScreen(
                 }
             }
         }
-        if (groups.isEmpty()) item { Text(stringResource(R.string.no_recents), style = BrainType.bodySmall, color = c.t3,
+        if (groups.isEmpty()) item { Text(stringResource(Res.string.no_recents), style = BrainType.bodySmall, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
     }
 }
@@ -270,17 +272,17 @@ private fun RecentRow(
             horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.DeleteOutline, null, tint = c.bg)
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.delete_call), style = BrainType.label, color = c.bg)
+            Text(stringResource(Res.string.delete_call), style = BrainType.label, color = c.bg)
         }
     }) {
         Box(Modifier.background(if (selected) c.s2 else c.s1)) {
             DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete() })
-                if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
+                DropdownMenuItem(text = { Text(stringResource(Res.string.delete_call)) }, onClick = { menu = false; onDelete() })
+                if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(Res.string.add_contact)) },
                     onClick = { menu = false; onAddContact() })
-                if (g.first.name == null && onAddToExisting != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_to_existing)) },
+                if (g.first.name == null && onAddToExisting != null) DropdownMenuItem(text = { Text(stringResource(Res.string.add_to_existing)) },
                     onClick = { menu = false; onAddToExisting() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen() })
+                DropdownMenuItem(text = { Text(stringResource(Res.string.details)) }, onClick = { menu = false; onOpen() })
                 blocked?.let { isB ->
                     val b = isB(g.first.number)
                     DropdownMenuItem(text = { Text(stringResource(if (b) R.string.unblock else R.string.block)) },
@@ -315,10 +317,10 @@ private fun RecentRow(
                         }
                         Text(meta, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (spam) Text(stringResource(R.string.screen_likely_spam), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.rose)
+                    if (spam) Text(stringResource(Res.string.screen_likely_spam), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.rose)
                 }
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { onOpen() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Info, stringResource(R.string.details), tint = c.t2, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Info, stringResource(Res.string.details), tint = c.t2, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -369,7 +371,7 @@ fun ContactsScreen(
     selectedId: Long? = null,
     onSelect: (Long) -> Unit = {},
 ) {
-    if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
+    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
     var q by remember { mutableStateOf("") }
     // T9.textSearch already matches a query against both the name and the numbers (digits-only
@@ -393,7 +395,7 @@ fun ContactsScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        BrainSearchField(q, { q = it }, stringResource(R.string.search_contacts), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        BrainSearchField(q, { q = it }, stringResource(Res.string.search_contacts), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         // Same trim as RecentsScreen above: no floating pill under the Fold's list pane any more.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
             buckets.forEach { bucket ->
@@ -419,7 +421,7 @@ fun ContactsScreen(
             }
             // Only a search can empty this list today (an address book with zero contacts was
             // already blank before this PR, with no message — keep that, don't invent one).
-            if (shown.isEmpty() && q.isNotBlank()) item { Text(stringResource(R.string.no_contacts_found), style = BrainType.bodySmall, color = c.t3,
+            if (shown.isEmpty() && q.isNotBlank()) item { Text(stringResource(Res.string.no_contacts_found), style = BrainType.bodySmall, color = c.t3,
                 modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
         }
     }
@@ -487,7 +489,7 @@ fun FavouritesScreen(
     onOpen: (PhoneContact) -> Unit,
     onAdd: () -> Unit,
 ) {
-    if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
+    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
     val favs = remember(contacts) { contacts.filter { it.starred } }
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 140.dp)) {
@@ -495,7 +497,7 @@ fun FavouritesScreen(
         // (the old screen's early-return did that) — an empty Preferiti must still show the one
         // way to fill it, not just a sentence with no grid underneath.
         if (favs.isEmpty()) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
-            Text(stringResource(R.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
+            Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp))
         }
         items(favs, key = { it.id }) { ct -> FavouriteCard(ct, channelOf(ct), onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }) }
@@ -539,7 +541,7 @@ private fun FavouriteAddTile(onClick: () -> Unit) {
         Box(Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, c.line2, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(26.dp))
         }
-        Text(stringResource(R.string.add_favourite), style = BrainType.label, color = c.t2, maxLines = 1)
+        Text(stringResource(Res.string.add_favourite), style = BrainType.label, color = c.t2, maxLines = 1)
     }
 }
 
@@ -561,11 +563,11 @@ fun FavouritesListScreen(
     selectedId: Long? = null,
     onSelect: (Long) -> Unit = {},
 ) {
-    if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
+    if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
     val favs = remember(contacts) { contacts.filter { it.starred } }
     if (favs.isEmpty()) {
-        Text(stringResource(R.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
+        Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(40.dp))
         return
     }
@@ -615,7 +617,7 @@ fun PhoneNavRail(
         Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
         Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
     )
-    val eri = stringResource(R.string.talk_to_eri)
+    val eri = stringResource(Res.string.talk_to_eri)
     Column(
         modifier.width(84.dp).fillMaxHeight().background(c.bg)
             .displayCutoutPadding().statusBarsPadding().navigationBarsPadding()
@@ -643,7 +645,7 @@ fun PhoneNavRail(
         Box(
             Modifier.size(44.dp).clip(CircleShape).then(if (settingsOpen) Modifier.background(c.s2) else Modifier),
             contentAlignment = Alignment.Center,
-        ) { io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp) }
+        ) { io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(Res.string.open_settings), onTune, size = 40.dp) }
     }
 }
 
@@ -695,7 +697,7 @@ fun PhoneNavBar(
         Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
         Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
     )
-    val eri = stringResource(R.string.talk_to_eri)
+    val eri = stringResource(Res.string.talk_to_eri)
     Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 18.dp + bottomInset)) {
         Row(
             Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(33.dp)).background(c.glass)

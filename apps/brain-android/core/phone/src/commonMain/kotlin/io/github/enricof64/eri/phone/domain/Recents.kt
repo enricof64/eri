@@ -1,10 +1,13 @@
 package io.github.enricof64.eri.phone.domain
 
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.temporal.ChronoUnit
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 enum class RecentKind { INCOMING, OUTGOING, MISSED, REJECTED, BLOCKED }
 
@@ -31,7 +34,7 @@ object Recents {
      * "×N"), but never across a calendar-day boundary — a 23:59 call and a 00:01 call to the
      * same number must not merge into one row sitting under the wrong day's card.
      */
-    fun group(calls: List<RecentCall>, zone: ZoneId = ZoneId.systemDefault()): List<RecentGroup> {
+    fun group(calls: List<RecentCall>, zone: TimeZone = TimeZone.currentSystemDefault()): List<RecentGroup> {
         val out = ArrayList<RecentGroup>()
         for (c in calls.sortedByDescending { it.atMillis }) {
             val last = out.lastOrNull()
@@ -45,7 +48,7 @@ object Recents {
         return out
     }
 
-    private fun localDate(atMillis: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(atMillis).atZone(zone).toLocalDate()
+    private fun localDate(atMillis: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(zone).date
 
     /** p2.10 (DESIGN.md §3 «Ultime chiamate»): this contact's own calls, by match key (prefix/spacing-proof). */
     fun forNumbers(calls: List<RecentCall>, numbers: List<String>): List<RecentCall> =
@@ -54,21 +57,21 @@ object Recents {
     /** Section headers (DESIGN.md §3): «Oggi», «Ieri», the weekday name for the rest of the past week, then the date. */
     enum class Day { TODAY, YESTERDAY, THIS_WEEK, OLDER }
 
-    fun day(atMillis: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): Day {
+    fun day(atMillis: Long, now: Long, zone: TimeZone = TimeZone.currentSystemDefault()): Day {
         val d = localDate(atMillis, zone)
         val today = localDate(now, zone)
-        val daysAgo = ChronoUnit.DAYS.between(d, today)
+        val daysAgo = d.daysUntil(today)
         return when {
             d == today -> Day.TODAY
-            d == today.minusDays(1) -> Day.YESTERDAY
+            d == today.minus(1, DateTimeUnit.DAY) -> Day.YESTERDAY
             daysAgo in 2..6 -> Day.THIS_WEEK
             else -> Day.OLDER
         }
     }
 
     /** The full weekday name («lunedì»…) for [Day.THIS_WEEK]'s header; [Overline] uppercases it. */
-    fun weekdayName(atMillis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: java.util.Locale = java.util.Locale.getDefault()): String =
-        Instant.ofEpochMilli(atMillis).atZone(zone).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale)
+    fun weekdayName(atMillis: Long, zone: TimeZone = TimeZone.currentSystemDefault(), languageTag: String? = null): String =
+        weekdayDisplayName(Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(zone).dayOfWeek, languageTag)
 
     fun missedCount(calls: List<RecentCall>, sinceMillis: Long): Int =
         calls.count { it.kind == RecentKind.MISSED && it.atMillis > sinceMillis }
@@ -78,7 +81,8 @@ object Recents {
         val h = seconds / 3600
         val m = (seconds % 3600) / 60
         val s = seconds % 60
-        return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+        fun two(n: Long) = n.toString().padStart(2, '0')
+        return if (h > 0) "$h:${two(m)}:${two(s)}" else "$m:${two(s)}"
     }
 }
 

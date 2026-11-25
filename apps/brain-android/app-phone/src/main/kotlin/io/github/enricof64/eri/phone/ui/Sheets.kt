@@ -51,6 +51,9 @@ import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.phone.resources.*
 
 /** The options of «Chiama con» this phone can actually use (SPEC §189.4). */
 fun channelOptions(installed: Set<String>, clone: Boolean = false): List<CallChannel> = buildList {
@@ -83,8 +86,8 @@ fun AfterCallSheet(
     var action by remember { mutableStateOf(PhoneViewModel.AfterAction.REMEMBER) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    val saved = stringResource(R.string.after_saved)
-    val failed = stringResource(R.string.after_failed)
+    val saved = stringResource(Res.string.after_saved)
+    val failed = stringResource(Res.string.after_failed)
     val actions = listOfNotNull(PhoneViewModel.AfterAction.REMEMBER, PhoneViewModel.AfterAction.TASK,
         PhoneViewModel.AfterAction.CONTACT_NOTE.takeIf { canNoteContact })
     val canSave = connected && !busy && (note.isNotBlank() || action == PhoneViewModel.AfterAction.TASK)
@@ -102,7 +105,7 @@ fun AfterCallSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 EriOrb(size = 36.dp, style = OrbStyle.Status)
                 Column {
-                    Text(stringResource(R.string.after_title), style = BrainType.cardTitle, color = c.t1)
+                    Text(stringResource(Res.string.after_title), style = BrainType.cardTitle, color = c.t1)
                     Text(who, style = BrainType.meta, color = c.t3)
                 }
             }
@@ -113,19 +116,19 @@ fun AfterCallSheet(
                     PhoneViewModel.AfterAction.CONTACT_NOTE -> R.string.after_contact_note
                 }) }, actions.indexOf(action).coerceAtLeast(0), { action = actions[it] })
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp),
-                placeholder = { Text(stringResource(R.string.after_hint)) },
+                placeholder = { Text(stringResource(Res.string.after_hint)) },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }))
-            if (!connected) Text(stringResource(R.string.brain_not_connected), style = BrainType.meta, color = c.t3)
+            if (!connected) Text(stringResource(Res.string.brain_not_connected), style = BrainType.meta, color = c.t3)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BrainButton(stringResource(R.string.after_save), ::save, icon = when (action) {
+                BrainButton(stringResource(Res.string.after_save), ::save, icon = when (action) {
                     PhoneViewModel.AfterAction.REMEMBER -> Icons.Rounded.PsychologyAlt
                     PhoneViewModel.AfterAction.TASK -> Icons.Rounded.Checklist
                     PhoneViewModel.AfterAction.CONTACT_NOTE -> Icons.AutoMirrored.Rounded.StickyNote2
                 }, enabled = canSave, height = 44.dp)
-                BrainButton(stringResource(R.string.after_skip), onDismiss, filled = false, height = 44.dp)
+                BrainButton(stringResource(Res.string.after_skip), onDismiss, filled = false, height = 44.dp)
             }
-            Text(stringResource(R.string.after_summary_hint), style = BrainType.meta, color = c.t3)
+            Text(stringResource(Res.string.after_summary_hint), style = BrainType.meta, color = c.t3)
             status?.let { s ->
                 LaunchedEffect(s) { kotlinx.coroutines.delay(2500); status = null }
                 Text(s, style = BrainType.label, color = c.rose)
@@ -149,7 +152,7 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
     var open by remember { mutableStateOf(false) }
     val summary = remember(ct) { BriefText.summary(ct) }
     val todos = remember(ct) { BriefText.todoLines(ct) }
-    val head = summary ?: stringResource(R.string.cosa_sa_eri_empty)
+    val head = summary ?: stringResource(Res.string.cosa_sa_eri_empty)
     val shape = RoundedCornerShape(18.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.lilac.copy(alpha = 0.08f).compositeOver(c.s1))
@@ -175,11 +178,11 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
                     }
                 }
                 ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
-                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
+                    Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
                 if (onOpenContact != null) {
                     Spacer(Modifier.size(4.dp))
-                    BrainButton(stringResource(R.string.contact_card_open), onOpenContact, filled = false, height = 32.dp)
+                    BrainButton(stringResource(Res.string.contact_card_open), onOpenContact, filled = false, height = 32.dp)
                 }
             }
         }
@@ -195,12 +198,12 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
 fun WifiRecordDialog(canSwitch: Boolean, onSwitch: () -> Unit, onDismiss: () -> Unit) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.wifi_rec_title)) },
+        title = { Text(stringResource(Res.string.wifi_rec_title)) },
         text = { Text(stringResource(if (canSwitch) R.string.wifi_rec_ask else R.string.wifi_rec_cannot)) },
         confirmButton = {
-            if (canSwitch) androidx.compose.material3.TextButton(onSwitch) { Text(stringResource(R.string.wifi_rec_switch)) }
-            else androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.ok)) }
+            if (canSwitch) androidx.compose.material3.TextButton(onSwitch) { Text(stringResource(Res.string.wifi_rec_switch)) }
+            else androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(Res.string.ok)) }
         },
-        dismissButton = if (canSwitch) ({ androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }) else null,
+        dismissButton = if (canSwitch) ({ androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } }) else null,
     )
 }

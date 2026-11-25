@@ -17,7 +17,7 @@ data class CallUi(
     val name: String?,
     val state: CallState,
     val incoming: Boolean,
-    /** When it became active (System.currentTimeMillis base), 0 = not yet. */
+    /** When it became active (epoch milliseconds), 0 = not yet. */
     val connectedAtMillis: Long = 0,
     val canHold: Boolean = false,
     val canMerge: Boolean = false,
