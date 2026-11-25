@@ -5,8 +5,8 @@ Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
 
 ```bash
-npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.0.tgz   # Node ≥ 22.19 (also Termux)
-npm install -g ./enricof64-eri-0.3.0.tgz                               # or from a downloaded file
+npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.1.tgz   # Node ≥ 22.19 (also Termux)
+npm install -g ./enricof64-eri-0.3.1.tgz                               # or from a downloaded file
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
@@ -80,6 +80,15 @@ Zechner, Earendil Works), the coding agent it runs as a dependency, not a fork.
 Its licence text ships in this package (`eri about --license`), and so does the
 one of pi-advisor (MIT, RimuruW), the advisor tool. `THIRD_PARTY_NOTICES.md` of
 the ERI repository lists everything else.
+
+## 0.3.1
+
+- **The Brain, for work.** Linked to your server's Second Brain when it is reachable (SPEC 482): a short
+  recall of the project at the start of a session, and nothing at all when offline (`brain ○ offline`).
+  Personal data (health, finance, diary, private messages) is off unless you switch it on per profile.
+- **From a shell.** `eri ask`, `eri task add|list|done`, `eri note add|search`, `eri agenda` (SPEC 483),
+  `eri profile add|use|list|rm` and `--profile` (SPEC 484), `eri completion bash|zsh|fish` (SPEC 485).
+- **Not yet.** Tickets and the work context, `remember`, and driving a session from the phone.
 
 ## 0.3.0
 
