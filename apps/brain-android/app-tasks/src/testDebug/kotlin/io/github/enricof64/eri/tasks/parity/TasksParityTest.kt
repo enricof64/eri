@@ -22,7 +22,8 @@ import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
-import io.github.enricof64.eri.tasks.domain.Due
+import io.github.enricof64.eri.tasks.domain.Dues
+import kotlinx.datetime.toKotlinLocalDate
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
@@ -333,7 +334,7 @@ private object Fx {
         n++
         val due = day?.let { d ->
             val date = today.plusDays(d)
-            if (time != null) Due.At(date.atTime(LocalTime.parse(time)).atZone(zone)).wire() else date.toString()
+            if (time != null) Dues.atWire(date.toKotlinLocalDate(), kotlinx.datetime.LocalTime.parse(time), zone.toKotlinTimeZone()) else date.toString()
         }
         return LocalTask("l$n", list, uid ?: "u$n",
             TaskFields(title, due = due, priority = prio, done = done, parentUid = parent, rrule = rrule, labels = labels, reminders = reminders,

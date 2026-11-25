@@ -17,14 +17,13 @@ import androidx.core.content.ContextCompat
 import io.github.enricof64.eri.tasks.MainActivity
 import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.LocalTask
-import io.github.enricof64.eri.tasks.domain.Due
+import io.github.enricof64.eri.tasks.domain.Dues
 import io.github.enricof64.eri.tasks.tasksContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.time.LocalTime
-import java.time.ZoneId
+import kotlinx.datetime.TimeZone
 
 /** One alarm to set: when, for which task. */
 data class Alarm(val localId: String, val atMillis: Long, val index: Int) {
@@ -32,37 +31,8 @@ data class Alarm(val localId: String, val atMillis: Long, val index: Int) {
     val code: Int get() = (localId.hashCode() * 31 + index)
 }
 
-/**
- * When the reminders of the open tasks ring (pure, tested in RemindersTest):
- * `at` as given; `before_min` relative to the due time (a day-only due counts
- * from [dayTime], 9:00); only the future, within [horizonDays].
- */
-object ReminderPlan {
-    fun alarms(tasks: List<LocalTask>, nowMillis: Long, zone: ZoneId, dayTime: LocalTime = LocalTime.of(9, 0),
-               horizonDays: Long = 60): List<Alarm> {
-        val end = nowMillis + horizonDays * 86_400_000L
-        val out = ArrayList<Alarm>()
-        for (t in tasks) {
-            if (t.deleted || t.fields.done) continue
-            val due = Due.parse(t.fields.due, zone)
-            t.fields.reminders.forEachIndexed { i, r ->
-                val at: Long? = when {
-                    r.at != null -> Due.parse(r.at, zone)?.let { (it as? Due.At)?.at?.toInstant()?.toEpochMilli() }
-                    r.beforeMin != null && due != null -> {
-                        val base = when (due) {
-                            is Due.At -> due.at
-                            is Due.Day -> due.date.atTime(dayTime).atZone(zone)
-                        }
-                        base.minusMinutes(r.beforeMin!!.toLong()).toInstant().toEpochMilli()
-                    }
-                    else -> null
-                }
-                if (at != null && at > nowMillis && at <= end) out += Alarm(t.localId, at, i)
-            }
-        }
-        return out.sortedBy { it.atMillis }
-    }
-}
+/** The Android request of a shared [ReminderAlarm] (the plan itself is [ReminderSchedule.alarms], tested in RemindersTest). */
+fun ReminderAlarm.toAlarm() = Alarm(localId, atMillis, index)
 
 /**
  * Sets the alarms with AlarmManager: exact (`setExactAndAllowWhileIdle`) when
@@ -164,11 +134,9 @@ class ReminderReceiver : BroadcastReceiver() {
         fun action(a: String, req: Int) = PendingIntent.getBroadcast(context, t.localId.hashCode() * 7 + req,
             Intent(context, ReminderReceiver::class.java).setAction(a).putExtra(EXTRA_LOCAL_ID, t.localId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val due = Due.parse(t.fields.due, ZoneId.systemDefault())
-        val text = when (due) {
-            is Due.At -> android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(due.at.toInstant().toEpochMilli()))
-            else -> t.fields.notes.lineSequence().firstOrNull().orEmpty()
-        }
+        val at = Dues.parse(t.fields.due, TimeZone.currentSystemDefault())?.instant
+        val text = if (at != null) android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(at.toEpochMilliseconds()))
+        else t.fields.notes.lineSequence().firstOrNull().orEmpty()
         val n = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(t.fields.title)

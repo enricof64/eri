@@ -36,7 +36,8 @@ import io.github.enricof64.eri.tasks.data.ShopItem
 import io.github.enricof64.eri.tasks.data.ShopLabel
 import io.github.enricof64.eri.tasks.data.Shopping
 import io.github.enricof64.eri.tasks.data.TaskFields
-import io.github.enricof64.eri.tasks.domain.Due
+import io.github.enricof64.eri.tasks.domain.Dues
+import kotlinx.datetime.toKotlinLocalDate
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
@@ -112,7 +113,7 @@ private object Sample {
         n++
         val due = day?.let { d ->
             val date = today.plusDays(d)
-            if (time != null) Due.At(date.atTime(java.time.LocalTime.parse(time)).atZone(zone)).wire() else date.toString()
+            if (time != null) Dues.atWire(date.toKotlinLocalDate(), kotlinx.datetime.LocalTime.parse(time), zone.toKotlinTimeZone()) else date.toString()
         }
         return LocalTask("t$n", list, uid ?: "uid$n", TaskFields(title, due = due, priority = prio, done = done, parentUid = parent),
             remoteId = "r$n", ref = "a1b2c$n")

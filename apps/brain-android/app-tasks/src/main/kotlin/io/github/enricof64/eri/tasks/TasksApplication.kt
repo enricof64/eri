@@ -22,9 +22,10 @@ import io.github.enricof64.eri.tasks.data.dirty
 import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.push.TasksNotifier
 import io.github.enricof64.eri.tasks.push.TasksPushManager
-import io.github.enricof64.eri.tasks.reminders.ReminderPlan
 import io.github.enricof64.eri.tasks.reminders.ReminderReceiver
+import io.github.enricof64.eri.tasks.reminders.ReminderSchedule
 import io.github.enricof64.eri.tasks.reminders.ReminderScheduler
+import io.github.enricof64.eri.tasks.reminders.toAlarm
 import io.github.enricof64.eri.tasks.sync.ApiTasksRemote
 import io.github.enricof64.eri.tasks.sync.SyncCoordinator
 import io.github.enricof64.eri.tasks.sync.SyncEngine
@@ -37,7 +38,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
-import java.time.ZoneId
 import kotlinx.datetime.TimeZone
 import java.util.UUID
 
@@ -134,7 +134,7 @@ class TasksContainer(private val context: Context) {
 
     private suspend fun rescheduleNow() {
         val tasks = activeTasks()?.store?.all() ?: run { ReminderScheduler.apply(context, emptyList()); return }
-        ReminderScheduler.apply(context, ReminderPlan.alarms(tasks, System.currentTimeMillis(), ZoneId.systemDefault()))
+        ReminderScheduler.apply(context, ReminderSchedule.alarms(tasks, System.currentTimeMillis(), TimeZone.currentSystemDefault(), limit = Int.MAX_VALUE).map { it.toAlarm() })
     }
 
     fun snoozeAlarm(localId: String, atMillis: Long) = ReminderReceiver.ringAt(context, localId, atMillis)

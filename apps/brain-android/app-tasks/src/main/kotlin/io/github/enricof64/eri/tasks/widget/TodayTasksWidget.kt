@@ -41,14 +41,15 @@ import androidx.glance.text.TextStyle
 import io.github.enricof64.eri.tasks.MainActivity
 import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.data.ShoppingState
-import io.github.enricof64.eri.tasks.domain.Due
+import io.github.enricof64.eri.tasks.domain.Dues
+import io.github.enricof64.eri.tasks.screens.hhmm
 import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinTimeZone
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import io.github.enricof64.eri.tasks.tasksContainer
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /** A row of the widget (computed from the local database: works offline). */
 data class WidgetTask(val localId: String, val title: String, val time: String?, val overdue: Boolean)
@@ -71,15 +72,15 @@ class TodayTasksWidget : GlanceAppWidget() {
             val me = t.store.meta(SyncEngine.META_ME)
             t.store.all().filter { !it.deleted && !it.fields.done && it.listId !in hidden && !TaskBoard.othersJob(it, me) }
                 .mapNotNull { task ->
-                    val d = Due.parse(task.fields.due, zone) ?: return@mapNotNull null
+                    val d = Dues.parse(task.fields.due, zone.toKotlinTimeZone()) ?: return@mapNotNull null
                     val overdue = TaskBoard.isOverdue(task, kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli()), zone.toKotlinTimeZone())
-                    if (!overdue && d.date != now.toLocalDate()) return@mapNotNull null
+                    if (!overdue && d.date != now.toLocalDate().toKotlinLocalDate()) return@mapNotNull null
                     Triple(task, d, overdue)
                 }
-                .sortedWith(compareBy({ !it.third }, { it.second.deadline(zone).toEpochSecond() }))
+                .sortedWith(compareBy({ !it.third }, { it.second.deadline().epochSeconds }))
                 .map { (task, d, overdue) ->
                     WidgetTask(task.localId, task.fields.title,
-                        (d as? Due.At)?.at?.toLocalTime()?.format(DateTimeFormatter.ofPattern("HH:mm")), overdue)
+                        d.time?.let { hhmm(it.hour, it.minute) }, overdue)
                 }
         }
         // «🛒 N»: what is left to buy in the Mealie list (§36.10), from the phone's copy

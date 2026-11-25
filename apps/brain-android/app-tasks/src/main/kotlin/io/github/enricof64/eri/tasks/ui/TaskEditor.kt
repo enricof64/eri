@@ -27,6 +27,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import io.github.enricof64.eri.tasks.screens.PermissionHint
 import io.github.enricof64.eri.tasks.screens.TaskEditorContent
+import io.github.enricof64.eri.tasks.screens.dueText
+import io.github.enricof64.eri.tasks.screens.systemToday
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,12 +46,12 @@ import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.TasksContainer
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.TaskFields
-import io.github.enricof64.eri.tasks.domain.Due
+import io.github.enricof64.eri.tasks.domain.Dues
 import io.github.enricof64.eri.tasks.eri.AskEri
 import io.github.enricof64.eri.tasks.reminders.ReminderScheduler
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
-import java.time.ZoneId
+import kotlinx.datetime.TimeZone
 
 /**
  * The editor of one task on Android: follows the store, and plugs the phone into [TaskEditorContent]: the notification and
@@ -112,8 +114,8 @@ private fun AskEriSection(app: TasksContainer, t: LocalTask, assistantName: Stri
     val needsSync = stringResource(R.string.ask_needs_sync)
     Text(stringResource(R.string.ask_eri, assistantName), style = MaterialTheme.typography.labelLarge)
     val ref = t.ref
-    val due = Due.parse(t.fields.due, ZoneId.systemDefault())
-    val suffix = due?.let { stringResource(R.string.ask_due_suffix, dueLabel(it)) }.orEmpty()
+    val due = Dues.parse(t.fields.due, TimeZone.currentSystemDefault())
+    val suffix = due?.let { stringResource(R.string.ask_due_suffix, dueText(it, systemToday())) }.orEmpty()
     val drafts = listOf(
         R.string.ask_plan to stringResource(R.string.ask_plan_text, ref ?: "", t.fields.title, suffix),
         R.string.ask_breakdown to stringResource(R.string.ask_breakdown_text, ref ?: "", t.fields.title, suffix),

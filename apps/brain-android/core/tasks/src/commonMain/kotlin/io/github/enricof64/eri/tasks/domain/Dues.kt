@@ -17,7 +17,7 @@ import kotlin.time.Instant
 
 /**
  * A due value in the phone's zone: a whole day ([time] null) or a moment. The wire form (SPEC §36.2) is `YYYY-MM-DD`
- * or ISO with offset. Same meaning as the Android app's `Due`, on kotlinx-datetime so that iOS can use it.
+ * or ISO with offset. On kotlinx-datetime, so that Android and iOS use the one type (Android's `java.time` `Due` is gone, SPEC 526).
  */
 data class DueValue(val date: LocalDate, val time: LocalTime? = null, val zone: TimeZone = TimeZone.UTC) {
     val isDay: Boolean get() = time == null
