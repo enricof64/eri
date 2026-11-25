@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.MemberAvatars
+import io.github.enricof64.eri.tasks.screens.CreateSharedListDialog
+import io.github.enricof64.eri.tasks.screens.accent
 import android.Manifest
 import android.os.Build
 import android.text.format.DateUtils
@@ -259,7 +262,7 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { creating = false; naming = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    if (creatingShared) CreateSharedListDialog(app) { made ->
+    if (creatingShared) CreateSharedListDialog(app.screenApi) { made ->
         creatingShared = false
         if (made) scope.launch { sync.syncNow(force = true) }
     }

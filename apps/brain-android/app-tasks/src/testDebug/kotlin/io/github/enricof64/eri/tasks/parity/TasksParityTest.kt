@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.tasks.parity
 
+import io.github.enricof64.eri.tasks.screens.PlanCard
+import io.github.enricof64.eri.tasks.screens.MemberAvatars
+import io.github.enricof64.eri.tasks.screens.attributionLine
+import io.github.enricof64.eri.tasks.screens.RoundCheck
+import io.github.enricof64.eri.tasks.screens.SquareCheck
+import io.github.enricof64.eri.tasks.screens.listDot
 import io.github.enricof64.eri.tasks.screens.PlanState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,14 +27,22 @@ import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import kotlinx.datetime.toKotlinTimeZone
-import io.github.enricof64.eri.tasks.ui.PlanCard
+import io.github.enricof64.eri.tasks.ui.TasksDrawer
+import io.github.enricof64.eri.tasks.ui.SyncDot
+import io.github.enricof64.eri.tasks.screens.ShoppingContent
+import io.github.enricof64.eri.tasks.screens.WorkListScreen
+import io.github.enricof64.eri.tasks.screens.NewListDialog
+import io.github.enricof64.eri.tasks.screens.EditListDialog
+import io.github.enricof64.eri.tasks.screens.DeleteListDialog
+import io.github.enricof64.eri.tasks.screens.PlanPhase
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import io.github.enricof64.eri.tasks.ui.QuickAddBar
 import io.github.enricof64.eri.tasks.ui.QuickTarget
 import io.github.enricof64.eri.tasks.ui.TaskListActions
 import io.github.enricof64.eri.tasks.ui.TaskListScreen
 import io.github.enricof64.eri.tasks.ui.TaskSheet
 import io.github.enricof64.eri.tasks.ui.TasksUi
-import io.github.enricof64.eri.tasks.ui.listDot
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -62,7 +76,7 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
     val rule = createComposeRule()
     @get:Rule val chain: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(Parity.env(lang, dark)).around(rule)
 
-    private fun shoot(state: String, content: @Composable () -> Unit) {
+    private fun shoot(state: String, screen: Boolean = false, content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -70,7 +84,7 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
                 androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { content() }
             }
         }
-        Parity.shoot(rule, "tasks", state, lang, dark)
+        if (screen) Parity.shootScreen(rule, "tasks", state, lang, dark) else Parity.shoot(rule, "tasks", state, lang, dark)
     }
 
     @Test fun today() = shoot("today") { Screen(BoardView.Today) }
@@ -85,6 +99,66 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
         val t = Fx.tasks.first { it.fields.title == "Call the dentist" }
         TaskSheet(t, emptyList(), Fx.lists.first { it.id == t.listId }, null,
             onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {})
+    }
+
+    // ---- states added for SPEC 509 (before/after of the screens that move to :core:tasks) ----
+
+    @Test fun drawer() = shoot("drawer") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            TasksDrawer(Fx.ui(BoardView.Today), "ERI Task", true, 4, false, true, "Synced with Nextcloud", SyncDot.OK,
+                {}, {}, {}, {}, {}, {}, workCount = 3, work = false, onWork = {})
+        }
+    }
+
+    @Test fun drawerShopping() = shoot("drawer-shopping") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            TasksDrawer(Fx.ui(BoardView.InList("home")), "ERI Task", true, 0, true, false, "Offline", SyncDot.OFFLINE,
+                {}, {}, {}, {}, {}, {}, workCount = null, work = false, onWork = {})
+        }
+    }
+
+    @Test fun shopping() = shoot("shopping") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) { ShoppingContent(Fx.shop, true, {}, {}, {}, {}, {}, {}) }
+    }
+
+    @Test fun shoppingOffline() = shoot("shopping-offline") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) { ShoppingContent(Fx.shop.copy(pending = 2), false, {}, {}, {}, {}, {}, {}) }
+    }
+
+    @Test fun work() = shoot("work") { WorkListScreen(Fx.work, null, {}) }
+    @Test fun workError() = shoot("work-error") { WorkListScreen(null, "timeout", {}, errorColor = BrainTheme.colors.t2) }
+
+    @Test fun listNew() = shoot("list-new", screen = true) { NewListDialog(null) { _, _ -> } }
+    @Test fun listEdit() = shoot("list-edit", screen = true) { EditListDialog(null, Fx.lists[1].copy(color = "#43A047")) {} }
+    @Test fun listDelete() = shoot("list-delete", screen = true) { DeleteListDialog(null, Fx.lists[1], 3) {} }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun sheet() = shoot("sheet", screen = true) {
+        val t = Fx.tasks.first { it.fields.title == "Plan the weekend trip" }
+        val subs = Fx.tasks.filter { it.fields.parentUid == "trip" }
+        TaskSheet(t, subs, Fx.lists.first { it.id == t.listId }, null,
+            onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {})
+    }
+
+    @Test fun planCard() = shoot("plan") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            Column {
+                PlanCard(PlanState(), 1, 4, "ERI", {}, {}, {})
+                PlanCard(PlanState(phase = PlanPhase.DONE, plan = Fx.plan), 1, 4, "ERI", {}, {}, {})
+                PlanCard(PlanState(phase = PlanPhase.ERROR, error = "offline"), 1, 4, "ERI", {}, {}, {})
+            }
+        }
+    }
+
+    @Test fun rows() = shoot("rows") {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            Column {
+                Text("Shared", color = BrainTheme.colors.t1)
+                MemberAvatars(Fx.shared.members, "me")
+                Text(attributionLine(Fx.tasks[0], Fx.shared, "me") ?: "-", color = BrainTheme.colors.t1)
+                RoundCheck(true, null); SquareCheck(true); SquareCheck(false)
+            }
+        }
     }
 }
 
@@ -122,6 +196,45 @@ private fun Screen(view: BoardView, draft: String = "") {
 
 /** Mirror of the iOS `TaskFixture` (invented data), anchored to the real clock like the iOS one. */
 private object Fx {
+    fun container() = io.github.enricof64.eri.tasks.TasksContainer(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+
+    val plan = io.github.enricof64.eri.tasks.data.DayPlan(
+        date = "2026-01-01", text = "Start with the plumber, then the bill. The slides can wait for Thursday.", overdue = 1, today = 4,
+        items = listOf(
+            io.github.enricof64.eri.tasks.data.PlanItem(ref = "a", id = "l1", title = "Call the plumber", list = "Inbox", priority = 3, overdueDays = 2, at = "09:30", note = "before noon"),
+            io.github.enricof64.eri.tasks.data.PlanItem(ref = "b", id = "l2", title = "Pay the electricity bill", list = "Inbox", priority = 2, at = "11:00"),
+            io.github.enricof64.eri.tasks.data.PlanItem(ref = "c", id = "l3", title = "Water the plants", list = "Home"),
+        ),
+    )
+
+    val shared = LocalList("sh", "Household", shared = true, sharedOut = true, owner = "Anna", notify = true, members = listOf(
+        io.github.enricof64.eri.tasks.data.Member("me", "Me", "ME", owner = true, write = true),
+        io.github.enricof64.eri.tasks.data.Member("u2", "Anna Rossi", "AR", write = true),
+        io.github.enricof64.eri.tasks.data.Member("u3", "Bob", "B", write = true, pending = true),
+    ))
+
+    val shop: io.github.enricof64.eri.tasks.ui.ShoppingUi = run {
+        fun item(id: String, text: String, label: String?, checked: Boolean = false, recipe: String? = null, local: Boolean = false) =
+            io.github.enricof64.eri.tasks.data.ShopItem(id, text, checked = checked,
+                label = label?.let { io.github.enricof64.eri.tasks.data.ShopLabel(it, it) },
+                recipes = recipe?.let { listOf(io.github.enricof64.eri.tasks.data.ShopRecipe("r", it, it, "https://example.org/$it")) } ?: emptyList())
+        val fruit = io.github.enricof64.eri.tasks.data.ShopGroup("fruit", "Fruit and vegetables", null, false,
+            listOf(item("1", "Tomatoes", "fruit", recipe = "Pasta"), item("2", "Basil", "fruit"), item("3", "Lemons", "fruit", checked = true)))
+        val dairy = io.github.enricof64.eri.tasks.data.ShopGroup("dairy", "Dairy", null, false, listOf(item("4", "Milk", "dairy"), item("5", "Parmesan", "dairy", recipe = "Pasta")))
+        val other = io.github.enricof64.eri.tasks.data.ShopGroup(io.github.enricof64.eri.tasks.data.Shopping.NO_LABEL, null, null, false, listOf(item("6", "Dish soap", null)))
+        io.github.enricof64.eri.tasks.ui.ShoppingUi(
+            available = true, lists = listOf(io.github.enricof64.eri.tasks.data.ShopListRef("a", "Weekly", 5), io.github.enricof64.eri.tasks.data.ShopListRef("b", "Party", 2)),
+            listId = "a", listName = "Weekly", groups = listOf(fruit, dairy, other), aisles = listOf(fruit, dairy, other), toBuy = 5, checkedCount = 1, loaded = true,
+        )
+    }
+
+    val work = io.github.enricof64.eri.tasks.data.WorkTasks(enabled = true, available = true, items = listOf(
+        io.github.enricof64.eri.tasks.data.WorkTask(id = "t1", key = "ERI-12", title = "Review the release notes", status = "In progress", statusCategory = "indeterminate",
+            priority = "high", due = "2026-01-02", dueSoon = true, project = io.github.enricof64.eri.tasks.data.WorkTaskProject("p", "ERI", "eri", "ERI"),
+            space = io.github.enricof64.eri.tasks.data.WorkTaskSpace("s", "Studio"), deepLink = "brain://work/tickets/tk_00000000000000000000000000"),
+        io.github.enricof64.eri.tasks.data.WorkTask(id = "t2", key = "ERI-15", title = "Fix the sync badge", status = "To do", statusCategory = "new", priority = "none"),
+    ))
+
     val zone: ZoneId = ZoneId.systemDefault()
     val now: ZonedDateTime = ZonedDateTime.now(zone).withHour(9).withMinute(12)
     val nowK = kotlin.time.Instant.fromEpochMilliseconds(now.toInstant().toEpochMilli())

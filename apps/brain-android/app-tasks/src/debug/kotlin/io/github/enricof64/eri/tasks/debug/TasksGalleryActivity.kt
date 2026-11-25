@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.tasks.debug
 
+import io.github.enricof64.eri.tasks.screens.ShoppingContent
+import io.github.enricof64.eri.tasks.screens.PlanCard
+import io.github.enricof64.eri.tasks.screens.listDot
 import io.github.enricof64.eri.tasks.screens.PlanPhase
 import io.github.enricof64.eri.tasks.screens.PlanState
 import android.graphics.Color as AndroidColor
@@ -38,10 +41,8 @@ import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import kotlinx.datetime.toKotlinTimeZone
-import io.github.enricof64.eri.tasks.ui.PlanCard
 import io.github.enricof64.eri.tasks.ui.QuickAddBar
 import io.github.enricof64.eri.tasks.ui.QuickTarget
-import io.github.enricof64.eri.tasks.ui.ShoppingContent
 import io.github.enricof64.eri.tasks.ui.ShoppingUi
 import io.github.enricof64.eri.tasks.ui.SyncDot
 import io.github.enricof64.eri.tasks.ui.TaskListActions
@@ -49,7 +50,6 @@ import io.github.enricof64.eri.tasks.ui.TaskListScreen
 import io.github.enricof64.eri.tasks.ui.TaskSheet
 import io.github.enricof64.eri.tasks.ui.TasksDrawer
 import io.github.enricof64.eri.tasks.ui.TasksUi
-import io.github.enricof64.eri.tasks.ui.listDot
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode

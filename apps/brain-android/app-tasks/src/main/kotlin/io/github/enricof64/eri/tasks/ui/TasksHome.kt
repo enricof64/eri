@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.PlanCard
+import io.github.enricof64.eri.tasks.screens.listDot
 import io.github.enricof64.eri.tasks.screens.PlanPhase
 import io.github.enricof64.eri.tasks.screens.PlanState
 import android.text.format.DateUtils
@@ -53,6 +55,11 @@ import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.PlanItem
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.screens.DeleteListDialog
+import io.github.enricof64.eri.tasks.screens.EditListDialog
+import io.github.enricof64.eri.tasks.screens.NewListDialog
+import io.github.enricof64.eri.tasks.screens.ShoppingScreen
+import io.github.enricof64.eri.tasks.screens.WorkListScreen
 import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardRow
 import io.github.enricof64.eri.tasks.domain.BoardView
@@ -119,6 +126,8 @@ fun TasksHome(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val ctx = LocalContext.current
+    // the server API for the list dialogs (shared screens)
+    val listApi = app.screenApi
     val quickFocus = remember { FocusRequester() }
     // «🛒 Spesa» (§36.10): the Mealie shopping list, only for people with their own Mealie connector
     val shop = viewModel(key = "shop-${profile.id}") {
@@ -277,7 +286,11 @@ fun TasksHome(
     ) {
         if (workOpen) {
             BackHandler { workOpen = false }
-            WithTokenBanner(account) { WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }) }
+            WithTokenBanner(account) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides rememberSecondBrainUriHandler()) {
+                    WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }, errorColor = c.t2)
+                }
+            }
             return@ModalNavigationDrawer
         }
         if (shopping) {
@@ -355,7 +368,7 @@ fun TasksHome(
         TaskSheetHost(vm, ui, id, onDismiss = { sheet = null }, onEdit = { sheet = null; selected = id })
     }
 
-    if (newList) NewListDialog(app) { made, id ->
+    if (newList) NewListDialog(listApi) { made, id ->
         newList = false
         if (made) scope.launch {
             runCatching { tasks.sync.syncNow(force = true) }
@@ -363,13 +376,13 @@ fun TasksHome(
         }
     }
     editing?.let { l ->
-        EditListDialog(app, l) { changed ->
+        EditListDialog(listApi, l) { changed ->
             editing = null
             if (changed) scope.launch { runCatching { tasks.sync.syncNow(force = true) } }
         }
     }
     deleting?.let { l ->
-        DeleteListDialog(app, l, ui.counts["list:" + l.id] ?: 0) { deleted ->
+        DeleteListDialog(listApi, l, ui.counts["list:" + l.id] ?: 0) { deleted ->
             deleting = null
             if (deleted) scope.launch {
                 if (ui.view == BoardView.InList(l.id)) vm.show(BoardView.Today)

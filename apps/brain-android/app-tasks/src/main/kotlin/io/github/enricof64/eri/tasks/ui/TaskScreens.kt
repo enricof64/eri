@@ -1,5 +1,12 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.MemberAvatars
+import io.github.enricof64.eri.tasks.screens.TaskTopBar
+import io.github.enricof64.eri.tasks.screens.Banner
+import io.github.enricof64.eri.tasks.screens.EmptyState
+import io.github.enricof64.eri.tasks.screens.GroupOverline
+import io.github.enricof64.eri.tasks.screens.ScreenHeading
+import io.github.enricof64.eri.tasks.screens.listDot
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -88,19 +95,6 @@ class TaskListActions(
     val onDropped: (LocalTask, List<BoardRow>) -> Unit,
 )
 
-/** The 56 dp bar of every screen: menu on the left, actions on the right. */
-@Composable
-fun TaskTopBar(onMenu: () -> Unit, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
-    val c = BrainTheme.colors
-    Row(modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenu, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Rounded.Menu, stringResource(R.string.menu), tint = c.t1, modifier = Modifier.size(23.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        actions()
-    }
-}
-
 /**
  * A list screen of the redesign: top bar (menu, search, «show completed» on
  * a list), title + subtitle (+ the day's progress on «Oggi»), an optional
@@ -178,32 +172,6 @@ fun TaskListScreen(
                 }
             }
         }
-    }
-}
-
-/** Offline / not linked: a quiet line under the title. */
-@Composable
-fun Banner(text: String) {
-    val c = BrainTheme.colors
-    Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(Icons.Rounded.WarningAmber, null, tint = c.t2, modifier = Modifier.size(18.dp))
-        Text(text, style = BrainType.meta, color = c.t2)
-    }
-}
-
-/** Orb 80 + «Niente qui» + how to add one. */
-@Composable
-fun EmptyState(hint: String?) {
-    val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        EriOrb(size = 80.dp, mode = OrbMode.IDLE, style = OrbStyle(core = 0.56f, halo = false))
-        Text(stringResource(R.string.empty_title), style = BrainType.cardTitle.copy(fontSize = BrainType.cardTitle.fontSize * 1.1f), color = c.t1)
-        Text(hint ?: stringResource(R.string.empty_hint), style = BrainType.meta.copy(fontSize = BrainType.meta.fontSize * 1.04f), color = c.t3)
     }
 }
 

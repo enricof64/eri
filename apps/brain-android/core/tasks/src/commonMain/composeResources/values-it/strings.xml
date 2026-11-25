@@ -237,12 +237,12 @@
     <string name="share_failed">Impossibile cambiare la condivisione (%1$s). Controlla la VPN o la connessione e riprova.</string>
     <string name="field_assignee">Assegnato a</string>
     <string name="assignee_nobody">Nessuno</string>
-    <string name="assigned_empty">Niente è assegnato a te.</string>
+    <string name="assigned_empty">Niente assegnato a te.</string>
     <string name="work_list_drawer">Lavoro</string>
     <string name="work_list_title">Lavoro: assegnati a me</string>
     <string name="work_list_subtitle">Ticket dei tuoi spazi di lavoro · sola lettura · si aprono in ERI Brain</string>
     <string name="work_list_loading">Caricamento…</string>
-    <string name="work_list_empty">Niente è assegnato a te.</string>
+    <string name="work_list_empty">Niente assegnato a te.</string>
     <string name="work_list_error">Impossibile caricare i ticket di lavoro (%1$s). Controlla la VPN o la connessione e riprova.</string>
     <string name="work_list_open_cd">Ticket %1$s: %2$s. Si apre in ERI Brain.</string>
     <string name="work_handoff_chip">%1$s · %2$s</string>
@@ -258,4 +258,33 @@
     <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura; niente viene copiato nei tuoi task personali.</string>
     <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>
     <string name="work_list_failed">Impossibile cambiare l’impostazione (%1$s). Controlla la VPN o la connessione e riprova.</string>
+
+    <string name="shopping">Spesa</string>
+    <string name="shopping_clear_body">Togliere dalla lista le voci spuntate (%1$d)?</string>
+    <string name="shopping_clear_got">Svuota presi</string>
+    <string name="shopping_empty">La lista è vuota.</string>
+    <string name="shopping_error">Non è stato possibile aggiornare la lista della spesa: %1$s</string>
+    <string name="shopping_from_recipe">dalla ricetta «%1$s»</string>
+    <string name="shopping_not_linked">Mealie non è collegato: ERI Brain → Impostazioni → Moduli collegati → Mealie.</string>
+    <string name="shopping_not_sent">non ancora inviata</string>
+    <string name="shopping_offline">Offline: vedi l\'ultima copia della lista.</string>
+    <string name="shopping_open_recipe">Apri «%1$s»</string>
+    <string name="shopping_other">Altro</string>
+    <string name="shopping_pending">Offline: modifiche in attesa del server: %1$d.</string>
+    <string name="shopping_pick_list">Scegli la lista</string>
+    <string name="shopping_to_get">%1$d da prendere</string>
+
+    <string name="assigned_nobody">Nessuno</string>
+    <string name="assigned_to">Assegnata a</string>
+    <string name="assigned_you">me</string>
+    <string name="completed_by">completata da %1$s</string>
+    <string name="completed_by_other_app">completata da un\'altra app</string>
+    <string name="completed_by_you">completata da te</string>
+    <string name="created_by">aggiunta da %1$s</string>
+    <string name="created_by_other_app">aggiunta da un\'altra app</string>
+    <string name="members_desc">Condivisa con %1$s</string>
+    <string name="shared_list_hint">Casa, Spesa extra, Vacanze…</string>
+    <string name="shared_list_new">Crea lista condivisa</string>
+    <string name="shared_list_owner">Proprietario</string>
+    <string name="shared_list_with">Condivisa con</string>
 </resources>

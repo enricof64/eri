@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,10 +44,10 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * «Work: assigned to me» (SPEC §71.2, §79; Android's `WorkListScreen`): read-only, next to the personal lists. A tap hands the
  * `brain://work/…` link of the ticket to the system, which opens ERI Brain; nothing here is edited or copied into a personal
- * list. [error] is already a sentence (what failed, the probable cause, one action).
+ * list. [error] is already a sentence (what failed, the probable cause, one action), drawn in [errorColor].
  */
 @Composable
-internal fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit) {
+fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit, errorColor: Color = BrainTheme.colors.rose) {
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
@@ -60,7 +61,7 @@ internal fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit
         val items = work?.items?.let(WorkTaskRules::sorted).orEmpty()
         LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             when {
-                error != null -> item { Text(error, style = BrainType.bodySmall, color = c.rose, modifier = Modifier.padding(8.dp)) }
+                error != null -> item { Text(error, style = BrainType.bodySmall, color = errorColor, modifier = Modifier.padding(8.dp)) }
                 work == null -> item { Text(stringResource(Res.string.work_list_loading), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(8.dp)) }
                 items.isEmpty() -> item { Text(stringResource(Res.string.work_list_empty), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(8.dp)) }
                 else -> items(items, key = { it.id.ifBlank { it.key } }) { t ->

@@ -395,7 +395,7 @@ private fun syncBanner(sync: SyncStatus?): String? = when {
 
 /** Offline / not linked: a quiet card under the title. */
 @Composable
-internal fun Banner(text: String) {
+fun Banner(text: String) {
     val c = BrainTheme.colors
     Row(
         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2)
@@ -409,7 +409,7 @@ internal fun Banner(text: String) {
 
 /** Orb 80 + «Nothing here» + how to add one. */
 @Composable
-internal fun EmptyState(hint: String?) {
+fun EmptyState(hint: String?) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,

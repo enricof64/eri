@@ -257,4 +257,33 @@
     <string name="work_list_setting_hint">The open tickets assigned to you in your work spaces, next to your lists. Read-only; nothing is copied into your personal tasks.</string>
     <string name="work_list_unavailable">Work spaces are not available on this server.</string>
     <string name="work_list_failed">Could not change the setting (%1$s). Check the VPN or your connection and try again.</string>
+
+    <string name="shopping">Shopping</string>
+    <string name="shopping_clear_body">Remove the checked items from the list (%1$d)?</string>
+    <string name="shopping_clear_got">Clear picked</string>
+    <string name="shopping_empty">The list is empty.</string>
+    <string name="shopping_error">The shopping list could not be updated: %1$s</string>
+    <string name="shopping_from_recipe">from the recipe «%1$s»</string>
+    <string name="shopping_not_linked">Mealie is not linked: ERI Brain → Settings → Connected modules → Mealie.</string>
+    <string name="shopping_not_sent">not sent yet</string>
+    <string name="shopping_offline">Offline: showing the last copy of the list.</string>
+    <string name="shopping_open_recipe">Open «%1$s»</string>
+    <string name="shopping_other">Other</string>
+    <string name="shopping_pending">Offline: changes waiting for the server: %1$d.</string>
+    <string name="shopping_pick_list">Choose the list</string>
+    <string name="shopping_to_get">%1$d to get</string>
+
+    <string name="assigned_nobody">Nobody</string>
+    <string name="assigned_to">Assigned to</string>
+    <string name="assigned_you">me</string>
+    <string name="completed_by">completed by %1$s</string>
+    <string name="completed_by_other_app">completed in another app</string>
+    <string name="completed_by_you">completed by you</string>
+    <string name="created_by">added by %1$s</string>
+    <string name="created_by_other_app">added in another app</string>
+    <string name="members_desc">Shared with %1$s</string>
+    <string name="shared_list_hint">Home, Extra shopping, Holidays…</string>
+    <string name="shared_list_new">New shared list</string>
+    <string name="shared_list_owner">Owner</string>
+    <string name="shared_list_with">Shared with</string>
 </resources>

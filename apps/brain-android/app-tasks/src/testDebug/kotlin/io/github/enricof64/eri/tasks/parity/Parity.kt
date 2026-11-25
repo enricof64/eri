@@ -53,4 +53,13 @@ object Parity {
             roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = scale)),
         )
     }
+
+    /** Like [shoot] but captures the whole screen, windows included (AlertDialog, ModalBottomSheet live in their own window). */
+    fun shootScreen(rule: ComposeContentTestRule, app: String, state: String, lang: String, dark: Boolean, scale: Double = 0.5) {
+        rule.mainClock.advanceTimeBy(1200)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(
+            "${dir()}/$app/$state-${if (dark) "dark" else "light"}-$lang.png",
+            roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = scale)),
+        )
+    }
 }

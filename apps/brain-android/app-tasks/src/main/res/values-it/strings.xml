@@ -21,7 +21,6 @@
     <string name="header_tomorrow">Domani</string>
     <string name="header_later">Più avanti</string>
     <string name="search_hint">Cerca nei task</string>
-    <string name="menu">Menu</string>
     <string name="settings">Impostazioni</string>
     <string name="search">Cerca</string>
     <string name="close">Chiudi</string>
@@ -137,20 +136,8 @@
     <string name="widget_no_profile">Apri ERI Task per collegare un profilo</string>
     <!-- liste condivise (SPEC §36.9) -->
     <string name="view_assigned">Assegnate a me</string>
-    <string name="members_desc">Condivisa con %1$s</string>
-    <string name="completed_by">completata da %1$s</string>
-    <string name="completed_by_you">completata da te</string>
-    <string name="created_by">aggiunta da %1$s</string>
-    <string name="assigned_you">me</string>
-    <string name="assigned_to">Assegnata a</string>
-    <string name="assigned_nobody">Nessuno</string>
     <string name="shared_list_new">Crea lista condivisa</string>
-    <string name="shared_list_hint">Casa, Spesa extra, Vacanze…</string>
-    <string name="shared_list_with">Condivisa con</string>
-    <string name="shared_list_pending_hint">Nextcloud non ancora collegato: riceverà la lista appena lo collega.</string>
-    <string name="shared_list_owner">Proprietario</string>
     <string name="list_notify">Avvisami delle modifiche degli altri</string>
-    <string name="create">Crea</string>
     <string name="share_pending">In attesa: %1$s la riceve quando collega Nextcloud.</string>
 
     <!-- Push di ERI Task (liste condivise, SPEC §36.9) -->
@@ -167,31 +154,11 @@
     <string name="notif_settings_denied">Le notifiche di ERI Task sono bloccate: consentile nelle impostazioni di Android.</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
     <string name="list_notify_in_brain">Arrivano in ERI Brain: attiva Notifiche qui sotto per riceverle qui.</string>
-    <string name="created_by_other_app">aggiunta da un\'altra app</string>
-    <string name="completed_by_other_app">completata da un\'altra app</string>
     <!-- Liste dal pannello laterale, lista della spesa di Mealie (SPEC §36.10) -->
     <string name="new_list_drawer">Nuova lista</string>
-    <string name="list_color">Colore</string>
-    <string name="list_color_desc">Colore %1$s</string>
-    <string name="list_share_with">Condivisa con…</string>
     <string name="list_edit">Modifica</string>
-    <string name="list_delete_title">Eliminare «%1$s»?</string>
-    <string name="list_delete_body">La lista e tutte le sue attività vengono eliminate (aperte: %1$d). Non si può annullare.</string>
-    <string name="list_delete_shared">È condivisa: sparisce anche per gli altri membri.</string>
-    <string name="list_delete_not_owner">Questa lista te l\'ha condivisa %1$s: solo il proprietario può eliminarla. Chiedigli di eliminarla o di smettere di condividerla con te; puoi anche nasconderla nelle Impostazioni.</string>
-    <string name="list_owner_unknown">un\'altra persona</string>
     <string name="shopping">Spesa</string>
-    <string name="shopping_pick_list">Scegli la lista</string>
     <string name="shopping_add_hint">Aggiungi alla spesa…</string>
-    <string name="shopping_clear_body">Togliere dalla lista le voci spuntate (%1$d)?</string>
-    <string name="shopping_empty">La lista è vuota.</string>
-    <string name="shopping_other">Altro</string>
-    <string name="shopping_from_recipe">dalla ricetta «%1$s»</string>
-    <string name="shopping_not_sent">non ancora inviata</string>
-    <string name="shopping_offline">Offline: vedi l\'ultima copia della lista.</string>
-    <string name="shopping_pending">Offline: modifiche in attesa del server: %1$d.</string>
-    <string name="shopping_not_linked">Mealie non è collegato: ERI Brain → Impostazioni → Moduli collegati → Mealie.</string>
-    <string name="shopping_error">Non è stato possibile aggiornare la lista della spesa: %1$s</string>
     <!-- redesign v1 (handoff «ERI Task») -->
     <string name="late_yesterday">ieri</string>
     <string name="late_days">%1$d gg fa</string>
@@ -205,8 +172,6 @@
     <string name="split_steps">Spezza in passi</string>
     <string name="sheet_yesterday">Ieri</string>
     <string name="sheet_days_ago">%1$d giorni fa</string>
-    <string name="empty_title">Niente qui</string>
-    <string name="empty_hint">Scrivi o detta un task qui sotto.</string>
     <string name="empty_today_hint">Niente in scadenza oggi. Scrivi o detta un task qui sotto.</string>
     <string name="today_subtitle">%1$s · %2$d di %3$d fatti</string>
     <string name="shared_with_names">condivisa con %1$s</string>
@@ -218,26 +183,12 @@
     <string name="sync_offline_pending">Offline · %1$d da inviare</string>
     <string name="sync_error_short">Errore di sincronizzazione</string>
     <string name="sync_not_linked">Nessun archivio collegato</string>
-    <string name="shopping_clear_got">Svuota presi</string>
-    <string name="shopping_to_get">%1$d da prendere</string>
-    <string name="shopping_open_recipe">Apri «%1$s»</string>
     <plurals name="task_count">
         <item quantity="one">%d task</item>
         <item quantity="many">%d task</item>
         <item quantity="other">%d task</item>
     </plurals>
     <!-- ERI helps: day plan, break into steps (SPEC §44) -->
-    <string name="plan_title">Piano di oggi</string>
-    <string name="plan_thinking_title">Ci penso…</string>
-    <string name="plan_done_title">Ecco il piano</string>
-    <string name="plan_hide">Nascondi fino a domani</string>
-    <string name="plan_idle_text">%1$d in ritardo e %2$d per oggi. %3$s può ordinarle intorno ai tuoi impegni.</string>
-    <string name="plan_thinking_text">Guardo agenda, priorità e scadenze…</string>
-    <string name="plan_offline">Per il piano serve la connessione.</string>
-    <string name="plan_error">Il piano non è riuscito. Riprova.</string>
-    <string name="plan_make">Pianifica la giornata</string>
-    <string name="plan_retry">Riprova</string>
-    <string name="plan_again">Rifai il piano</string>
     <string name="split_none">Nessun passo nuovo</string>
     <string name="split_failed_offline">Per spezzare la task in passi serve la connessione.</string>
     <string name="split_failed">Non sono riuscito a spezzare la task. Riprova.</string>
@@ -248,19 +199,6 @@
     </plurals>
     <!-- SPEC §79: «Lavoro: assegnati a me» -->
     <string name="work_list_title">Lavoro: assegnati a me</string>
-    <string name="work_list_subtitle">Ticket dei tuoi spazi di lavoro · sola lettura · si aprono in ERI Brain</string>
-    <string name="work_list_loading">Caricamento…</string>
-    <string name="work_list_empty">Niente assegnato a te.</string>
-    <string name="work_list_open_cd">Ticket %1$s: %2$s. Si apre in ERI Brain.</string>
-    <string name="work_handoff_chip">%1$s · %2$s</string>
-    <string name="work_handoff_agent_unknown">Un agente</string>
-    <string name="work_handoff_status_queued">in coda</string>
-    <string name="work_handoff_status_running">al lavoro</string>
-    <string name="work_handoff_status_blocked">bloccato</string>
-    <string name="work_handoff_status_done">finito</string>
-    <string name="work_handoff_status_failed">non riuscito</string>
-    <string name="work_handoff_cd">Affidato a %1$s: %2$s. Apre la sua lavagna sul web.</string>
-    <string name="work_handoff_cd_nolink">Affidato a %1$s: %2$s.</string>
     <string name="work_list_setting">Mostra «Lavoro: assegnati a me»</string>
     <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura: niente viene copiato nei tuoi task personali.</string>
     <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>

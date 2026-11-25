@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.tasks.ui
+package io.github.enricof64.eri.tasks.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -41,14 +41,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.enricof64.eri.tasks.R
+import io.github.enricof64.eri.tasks.resources.Res
+import io.github.enricof64.eri.tasks.resources.*
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.tasks.ui.ShoppingUi
+import io.github.enricof64.eri.tasks.ui.ShoppingViewModel
 import io.github.enricof64.eri.tasks.data.ShopGroup
 import io.github.enricof64.eri.tasks.data.ShopItem
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -87,10 +90,10 @@ fun ShoppingContent(
     var pickList by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val banner = shoppingBanner(ui, online)
-    val emptyText = stringResource(R.string.shopping_empty)
+    val emptyText = stringResource(Res.string.shopping_empty)
     Column(Modifier.fillMaxSize()) {
         TaskTopBar(onMenu) {
-            BrainButton(stringResource(R.string.shopping_clear_got), onClick = { confirmClear = true }, filled = false, height = 36.dp,
+            BrainButton(stringResource(Res.string.shopping_clear_got), onClick = { confirmClear = true }, filled = false, height = 36.dp,
                 enabled = ui.checkedCount > 0, modifier = Modifier.padding(end = 8.dp))
         }
         PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
@@ -98,13 +101,13 @@ fun ShoppingContent(
                 item(key = "title") {
                     Box {
                         val sub = buildList {
-                            add(stringResource(R.string.shopping_to_get, ui.toBuy))
+                            add(stringResource(Res.string.shopping_to_get, ui.toBuy))
                             if (ui.lists.size > 1) ui.listName?.let { add(it) }
                         }.joinToString(" · ")
                         Row(verticalAlignment = Alignment.Bottom) {
-                            ScreenHeading(stringResource(R.string.shopping), sub, subtitleClick = if (ui.lists.size > 1) ({ pickList = true }) else null,
+                            ScreenHeading(stringResource(Res.string.shopping), sub, subtitleClick = if (ui.lists.size > 1) ({ pickList = true }) else null,
                                 modifier = Modifier.weight(1f))
-                            if (ui.lists.size > 1) Icon(Icons.Rounded.ExpandMore, stringResource(R.string.shopping_pick_list), tint = c.t2,
+                            if (ui.lists.size > 1) Icon(Icons.Rounded.ExpandMore, stringResource(Res.string.shopping_pick_list), tint = c.t2,
                                 modifier = Modifier.padding(end = 20.dp, bottom = 16.dp))
                         }
                         DropdownMenu(expanded = pickList, onDismissRequest = { pickList = false }) {
@@ -137,26 +140,26 @@ fun ShoppingContent(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.shopping_clear_got)) },
-            text = { Text(stringResource(R.string.shopping_clear_body, ui.checkedCount)) },
-            confirmButton = { TextButton(onClick = { confirmClear = false; onClear() }) { Text(stringResource(R.string.delete)) } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(Res.string.shopping_clear_got)) },
+            text = { Text(stringResource(Res.string.shopping_clear_body, ui.checkedCount)) },
+            confirmButton = { TextButton(onClick = { confirmClear = false; onClear() }) { Text(stringResource(Res.string.delete)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 }
 
 @Composable
 private fun shoppingBanner(ui: ShoppingUi, online: Boolean): String? = when {
-    ui.available == false -> stringResource(R.string.shopping_not_linked)
-    !online || ui.error == ShoppingViewModel.OFFLINE -> if (ui.pending > 0) stringResource(R.string.shopping_pending, ui.pending)
-        else stringResource(R.string.shopping_offline)
-    ui.error != null -> stringResource(R.string.shopping_error, ui.error.orEmpty())
+    ui.available == false -> stringResource(Res.string.shopping_not_linked)
+    !online || ui.error == ShoppingViewModel.OFFLINE -> if (ui.pending > 0) stringResource(Res.string.shopping_pending, ui.pending)
+        else stringResource(Res.string.shopping_offline)
+    ui.error != null -> stringResource(Res.string.shopping_error, ui.error.orEmpty())
     else -> null
 }
 
 @Composable
 private fun AisleHeader(g: ShopGroup) {
-    GroupOverline(g.name ?: stringResource(R.string.shopping_other), Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
+    GroupOverline(g.name ?: stringResource(Res.string.shopping_other), Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp))
 }
 
 /** A product: radius 16 tile, square checkbox, 500 14; picked = transparent + struck through. */
@@ -182,17 +185,17 @@ private fun ShopTile(item: ShopItem, onToggle: (ShopItem) -> Unit, onDelete: (Sh
                 Text(item.text, style = BrainType.label.copy(fontSize = BrainType.label.fontSize * 1.12f, lineHeight = BrainType.label.fontSize * 1.4f),
                     color = if (item.checked) c.t3 else c.t1, textDecoration = if (item.checked) TextDecoration.LineThrough else null)
                 item.recipes.firstOrNull()?.let { r ->
-                    Text(stringResource(R.string.shopping_from_recipe, r.name), style = BrainType.meta, color = c.t3, maxLines = 1)
+                    Text(stringResource(Res.string.shopping_from_recipe, r.name), style = BrainType.meta, color = c.t3, maxLines = 1)
                 }
             }
-            if (item.local) Icon(Icons.Rounded.CloudOff, stringResource(R.string.shopping_not_sent), tint = c.t3, modifier = Modifier.size(14.dp))
+            if (item.local) Icon(Icons.Rounded.CloudOff, stringResource(Res.string.shopping_not_sent), tint = c.t3, modifier = Modifier.size(14.dp))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             item.recipes.filter { it.url.startsWith("http") }.forEach { r ->
-                DropdownMenuItem(text = { Text(stringResource(R.string.shopping_open_recipe, r.name)) },
+                DropdownMenuItem(text = { Text(stringResource(Res.string.shopping_open_recipe, r.name)) },
                     onClick = { menu = false; runCatching { uri.openUri(r.url) } })
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menu = false; onDelete(item) })
+            DropdownMenuItem(text = { Text(stringResource(Res.string.delete)) }, onClick = { menu = false; onDelete(item) })
         }
     }
 }

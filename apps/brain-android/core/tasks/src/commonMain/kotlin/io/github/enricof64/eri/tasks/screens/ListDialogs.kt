@@ -1,8 +1,5 @@
 package io.github.enricof64.eri.tasks.screens
 
-import io.github.enricof64.eri.tasks.ui.TasksEnv
-import io.github.enricof64.eri.tasks.ui.TasksModel
-import io.github.enricof64.eri.tasks.ui.TasksState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +18,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,14 +40,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.shared.net.BrainApiException
-import io.github.enricof64.eri.tasks.data.LocalList
-import io.github.enricof64.eri.tasks.data.People
 import io.github.enricof64.eri.tasks.data.TasksApi
 import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.*
-import io.github.enricof64.eri.ui.theme.BrainTheme
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.tasks.data.LocalList
+import io.github.enricof64.eri.tasks.data.People
+import io.github.enricof64.eri.ui.theme.Space
+import kotlinx.coroutines.launch
 
 /** The colours offered for a list (written as the calendar's colour: Nextcloud, Apple, Tasks.org show it too). */
 private val listColors = listOf("#E53935", "#FB8C00", "#FDD835", "#43A047", "#00ACC1", "#1E88E5", "#8E24AA", "#D81B60", "#6D4C41", "#757575")
@@ -60,31 +59,34 @@ private fun hexColor(s: String?): Color? {
     return Color(0xFF000000L or v)
 }
 
+private fun message(e: Exception): String = (e as? BrainApiException)?.message ?: e.message ?: "error"
+
 @Composable
 private fun ColorPicker(selected: String?, onPick: (String?) -> Unit) {
-    val c = BrainTheme.colors
-    Text(stringResource(Res.string.list_color), color = c.t2)
+    Text(stringResource(Res.string.list_color), style = MaterialTheme.typography.labelLarge)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(listColors) { hex ->
             val on = selected.equals(hex, ignoreCase = true)
             val desc = stringResource(Res.string.list_color_desc, hex)
             Box(
                 Modifier.size(32.dp).clip(CircleShape).background(hexColor(hex) ?: Color.Gray)
-                    .border(if (on) 3.dp else 0.dp, c.t1, CircleShape).clickable { onPick(if (on) null else hex) }.semantics { contentDescription = desc },
+                    .border(if (on) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .clickable { onPick(if (on) null else hex) }
+                    .semantics { contentDescription = desc },
                 contentAlignment = Alignment.Center,
             ) { if (on) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
     }
 }
 
-private fun message(e: Exception): String = (e as? BrainApiException)?.message ?: e.message ?: "error"
-
 /**
- * «+ New list» from the drawer (as Android's): a name, a colour, optionally the people it is shared with (somebody without a
- * task store yet gets it when they link one). [onDone] gets the new list's id (to open it) or null when cancelled.
+ * «+ Nuova lista» from the drawer: a name, a colour, and optionally the
+ * people it is shared with (the same one-step household list as #157/#159:
+ * somebody without Nextcloud yet gets it when they link it). [onDone] gets
+ * the new list's id (to open it) or null when cancelled / not in my store.
  */
 @Composable
-internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boolean, listId: String?) -> Unit) {
+fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boolean, listId: String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var color by remember { mutableStateOf<String?>(null) }
@@ -103,8 +105,9 @@ internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boo
         onDismissRequest = { if (!busy) onDone(false, null) },
         title = { Text(stringResource(Res.string.new_list)) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it.take(100) }, singleLine = true, label = { Text(stringResource(Res.string.list_name)) })
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(100) }, singleLine = true,
+                    label = { Text(stringResource(Res.string.list_name)) })
                 ColorPicker(color) { color = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.list_share_with), Modifier.weight(1f))
@@ -112,13 +115,17 @@ internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boo
                 }
                 if (sharing) {
                     val p = people
-                    if (p != null && p.people.isEmpty()) Text(stringResource(Res.string.share_nobody))
+                    if (p == null && error == null) CircularProgressIndicator(Modifier.size(24.dp))
+                    if (p != null && p.people.isEmpty()) Text(stringResource(Res.string.share_nobody), style = MaterialTheme.typography.bodySmall)
                     p?.people?.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = person.userId in chosen, onCheckedChange = { on -> chosen = if (on) chosen + person.userId else chosen - person.userId })
+                            Checkbox(checked = person.userId in chosen, onCheckedChange = { on ->
+                                chosen = if (on) chosen + person.userId else chosen - person.userId
+                            })
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName.ifBlank { person.userId })
-                                if (!person.linked) Text(stringResource(Res.string.shared_list_pending_hint), color = BrainTheme.colors.t3)
+                                if (!person.linked) Text(stringResource(Res.string.shared_list_pending_hint),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -127,7 +134,7 @@ internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boo
                         Text(stringResource(Res.string.list_notify), Modifier.weight(1f))
                     }
                 }
-                error?.let { Text(it, color = BrainTheme.colors.rose) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -137,7 +144,8 @@ internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boo
                     try {
                         val a = api?.invoke() ?: throw BrainApiException(0, "network", "offline")
                         val members = if (sharing) chosen.toList() else emptyList()
-                        val id = if (members.isEmpty()) a.createList(name.trim(), color).id else a.createSharedList(name.trim(), members, null, notify, color).list?.id
+                        val id = if (members.isEmpty()) a.createList(name.trim(), color).id
+                        else a.createSharedList(name.trim(), members, null, notify, color).list?.id
                         onDone(true, id)
                     } catch (e: Exception) {
                         error = message(e)
@@ -153,7 +161,7 @@ internal fun NewListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boo
 
 /** Name and colour of one of MY lists. */
 @Composable
-internal fun EditListDialog(api: (suspend () -> TasksApi)?, list: LocalList, onDone: (changed: Boolean) -> Unit) {
+fun EditListDialog(api: (suspend () -> TasksApi)?, list: LocalList, onDone: (changed: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember(list.id) { mutableStateOf(list.name) }
     var color by remember(list.id) { mutableStateOf(list.color) }
@@ -163,10 +171,11 @@ internal fun EditListDialog(api: (suspend () -> TasksApi)?, list: LocalList, onD
         onDismissRequest = { if (!busy) onDone(false) },
         title = { Text(stringResource(Res.string.list_edit)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it.take(100) }, singleLine = true, label = { Text(stringResource(Res.string.list_name)) })
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(100) }, singleLine = true,
+                    label = { Text(stringResource(Res.string.list_name)) })
                 ColorPicker(color) { color = it }
-                error?.let { Text(it, color = BrainTheme.colors.rose) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -175,7 +184,8 @@ internal fun EditListDialog(api: (suspend () -> TasksApi)?, list: LocalList, onD
                 scope.launch {
                     try {
                         val a = api?.invoke() ?: throw BrainApiException(0, "network", "offline")
-                        a.renameList(list.id, name.trim().takeIf { it != list.name }, color?.takeIf { !it.equals(list.color, ignoreCase = true) })
+                        a.renameList(list.id, name.trim().takeIf { it != list.name },
+                            color?.takeIf { !it.equals(list.color, ignoreCase = true) })
                         onDone(true)
                     } catch (e: Exception) {
                         error = message(e)
@@ -189,9 +199,12 @@ internal fun EditListDialog(api: (suspend () -> TasksApi)?, list: LocalList, onD
     )
 }
 
-/** Deleting a list with its tasks. Only MY lists: one shared with me is explained instead (its owner decides). */
+/**
+ * Deleting a list, with its tasks. Only for MY lists: one shared with me is
+ * explained instead (it would vanish for everybody; its owner decides).
+ */
 @Composable
-internal fun DeleteListDialog(api: (suspend () -> TasksApi)?, list: LocalList, openTasks: Int, onDone: (deleted: Boolean) -> Unit) {
+fun DeleteListDialog(api: (suspend () -> TasksApi)?, list: LocalList, openTasks: Int, onDone: (deleted: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -208,10 +221,11 @@ internal fun DeleteListDialog(api: (suspend () -> TasksApi)?, list: LocalList, o
         onDismissRequest = { if (!busy) onDone(false) },
         title = { Text(stringResource(Res.string.list_delete_title, list.name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(stringResource(Res.string.list_delete_body, openTasks))
-                if (list.sharedOut || list.isShared) Text(stringResource(Res.string.list_delete_shared), color = BrainTheme.colors.rose)
-                error?.let { Text(it, color = BrainTheme.colors.rose) }
+                if (list.sharedOut || list.isShared) Text(stringResource(Res.string.list_delete_shared),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -228,7 +242,7 @@ internal fun DeleteListDialog(api: (suspend () -> TasksApi)?, list: LocalList, o
                         busy = false
                     }
                 }
-            }) { Text(stringResource(Res.string.delete), color = BrainTheme.colors.rose) }
+            }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = { onDone(false) }) { Text(stringResource(Res.string.cancel)) } },
     )

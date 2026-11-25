@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.tasks.ui
+package io.github.enricof64.eri.tasks.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,14 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.shared.net.BrainApiException
-import io.github.enricof64.eri.tasks.R
-import io.github.enricof64.eri.tasks.TasksContainer
+import io.github.enricof64.eri.tasks.data.TasksApi
+import io.github.enricof64.eri.tasks.resources.Res
+import io.github.enricof64.eri.tasks.resources.*
+import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Member
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 private val avatarColors = listOf(BrainColors.Aqua, BrainColors.Lilac, BrainColors.Amber, BrainColors.Rose)
 
 /** A stable colour per person (same in every list and on every phone). */
-fun avatarColor(key: String?): Color = avatarColors[Math.floorMod((key ?: "?").hashCode(), avatarColors.size)]
+fun avatarColor(key: String?): Color = avatarColors[(key ?: "?").hashCode().mod(avatarColors.size)]
 
 /** One person's initials in a small circle (dashed look = pending: not linked yet). */
 @Composable
@@ -68,7 +69,7 @@ fun Avatar(m: Member, size: Int = 20) {
 @Composable
 fun MemberAvatars(members: List<Member>, me: String?, size: Int = 20) {
     val names = members.joinToString(", ") { it.displayName }
-    val desc = stringResource(R.string.members_desc, names)
+    val desc = stringResource(Res.string.members_desc, names)
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.semantics { contentDescription = desc }) {
         members.sortedBy { it.userId == me }.take(4).forEach { Avatar(it, size) }
         if (members.size > 4) Text(" +${members.size - 4}", style = MaterialTheme.typography.labelSmall)
@@ -82,12 +83,12 @@ fun attributionLine(t: LocalTask, list: LocalList?, me: String?): String? {
     val f = t.fields
     fun who(u: String) = if (u == me) null else list.nameOf(u) ?: u
     return when {
-        f.done && f.completedBy != null -> who(f.completedBy!!)?.let { stringResource(R.string.completed_by, it) }
-            ?: stringResource(R.string.completed_by_you)
+        f.done && f.completedBy != null -> who(f.completedBy!!)?.let { stringResource(Res.string.completed_by, it) }
+            ?: stringResource(Res.string.completed_by_you)
         // made in another app by somebody the server could not tell (§36.9.1): never a guessed person
-        f.done && f.completedExt -> stringResource(R.string.completed_by_other_app)
-        f.createdBy != null && f.createdBy != me -> stringResource(R.string.created_by, who(f.createdBy!!) ?: f.createdBy!!)
-        f.createdBy == null && f.createdExt -> stringResource(R.string.created_by_other_app)
+        f.done && f.completedExt -> stringResource(Res.string.completed_by_other_app)
+        f.createdBy != null && f.createdBy != me -> stringResource(Res.string.created_by, who(f.createdBy!!) ?: f.createdBy!!)
+        f.createdBy == null && f.createdExt -> stringResource(Res.string.created_by_other_app)
         else -> null
     }
 }
@@ -96,7 +97,7 @@ fun attributionLine(t: LocalTask, list: LocalList?, me: String?): String? {
 @Composable
 fun assigneeLabel(t: LocalTask, list: LocalList?, me: String?): String? {
     val a = t.fields.assignedTo ?: return null
-    return "→ " + if (a == me) stringResource(R.string.assigned_you) else (list?.nameOf(a) ?: a)
+    return "→ " + if (a == me) stringResource(Res.string.assigned_you) else (list?.nameOf(a) ?: a)
 }
 
 /** The assignee menu of the editor: nobody, or an active member of the shared list. */
@@ -104,17 +105,17 @@ fun assigneeLabel(t: LocalTask, list: LocalList?, me: String?): String? {
 fun AssigneePicker(list: LocalList, me: String?, current: String?, enabled: Boolean, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.assigned_to) + ": ", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(Res.string.assigned_to) + ": ", style = MaterialTheme.typography.labelLarge)
         TextButton(onClick = { open = true }, enabled = enabled) {
-            Text(current?.let { if (it == me) stringResource(R.string.assigned_you) else list.nameOf(it) ?: it }
-                ?: stringResource(R.string.assigned_nobody))
+            Text(current?.let { if (it == me) stringResource(Res.string.assigned_you) else list.nameOf(it) ?: it }
+                ?: stringResource(Res.string.assigned_nobody))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.assigned_nobody)) }, onClick = { open = false; onPick(null) })
+            DropdownMenuItem(text = { Text(stringResource(Res.string.assigned_nobody)) }, onClick = { open = false; onPick(null) })
             list.members.filter { it.userId != null && !it.pending }.forEach { m ->
                 DropdownMenuItem(
                     leadingIcon = { Avatar(m) },
-                    text = { Text(if (m.userId == me) stringResource(R.string.assigned_you) else m.displayName) },
+                    text = { Text(if (m.userId == me) stringResource(Res.string.assigned_you) else m.displayName) },
                     onClick = { open = false; onPick(m.userId) },
                 )
             }
@@ -128,7 +129,7 @@ fun AssigneePicker(list: LocalList, me: String?, current: String?, enabled: Bool
  * marked: the list reaches them when they link it.
  */
 @Composable
-fun CreateSharedListDialog(app: TasksContainer, onDone: (created: Boolean) -> Unit) {
+fun CreateSharedListDialog(api: (suspend () -> TasksApi)?, onDone: (created: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     var people by remember { mutableStateOf<People?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -139,21 +140,21 @@ fun CreateSharedListDialog(app: TasksContainer, onDone: (created: Boolean) -> Un
     var notify by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        try { people = app.api()?.people() } catch (e: BrainApiException) { error = e.message }
+        try { people = api?.invoke()?.people() } catch (e: Exception) { error = (e as? BrainApiException)?.message ?: e.message }
     }
     AlertDialog(
         onDismissRequest = { onDone(false) },
-        title = { Text(stringResource(R.string.shared_list_new)) },
+        title = { Text(stringResource(Res.string.shared_list_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
-                    label = { Text(stringResource(R.string.list_name)) }, placeholder = { Text(stringResource(R.string.shared_list_hint)) })
+                    label = { Text(stringResource(Res.string.list_name)) }, placeholder = { Text(stringResource(Res.string.shared_list_hint)) })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 val p = people
                 if (p == null && error == null) CircularProgressIndicator(Modifier.size(24.dp))
                 if (p != null) {
-                    if (p.people.isEmpty()) Text(stringResource(R.string.share_nobody))
-                    Text(stringResource(R.string.shared_list_with), style = MaterialTheme.typography.labelLarge)
+                    if (p.people.isEmpty()) Text(stringResource(Res.string.share_nobody))
+                    Text(stringResource(Res.string.shared_list_with), style = MaterialTheme.typography.labelLarge)
                     p.people.forEach { person ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = person.userId in chosen, onCheckedChange = { on ->
@@ -161,18 +162,18 @@ fun CreateSharedListDialog(app: TasksContainer, onDone: (created: Boolean) -> Un
                             })
                             Column(Modifier.weight(1f)) {
                                 Text(person.displayName.ifBlank { person.userId })
-                                if (!person.linked) Text(stringResource(R.string.shared_list_pending_hint),
+                                if (!person.linked) Text(stringResource(Res.string.shared_list_pending_hint),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                     if (p.me.isAdmin) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.shared_list_owner) + ": ", style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(Res.string.shared_list_owner) + ": ", style = MaterialTheme.typography.labelLarge)
                         TextButton(onClick = { ownerMenu = true }) {
-                            Text(owner?.let { o -> p.people.firstOrNull { it.userId == o }?.displayName } ?: stringResource(R.string.assigned_you))
+                            Text(owner?.let { o -> p.people.firstOrNull { it.userId == o }?.displayName } ?: stringResource(Res.string.assigned_you))
                         }
                         DropdownMenu(expanded = ownerMenu, onDismissRequest = { ownerMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.assigned_you)) }, onClick = { ownerMenu = false; owner = null })
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.assigned_you)) }, onClick = { ownerMenu = false; owner = null })
                             p.people.filter { it.linked }.forEach { o ->
                                 DropdownMenuItem(text = { Text(o.displayName) }, onClick = {
                                     ownerMenu = false; owner = o.userId; chosen = chosen - o.userId + p.me.userId
@@ -182,7 +183,7 @@ fun CreateSharedListDialog(app: TasksContainer, onDone: (created: Boolean) -> Un
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = notify, onCheckedChange = { notify = it })
-                        Text(stringResource(R.string.list_notify), Modifier.weight(1f))
+                        Text(stringResource(Res.string.list_notify), Modifier.weight(1f))
                     }
                 }
             }
@@ -192,16 +193,16 @@ fun CreateSharedListDialog(app: TasksContainer, onDone: (created: Boolean) -> Un
                 busy = true
                 scope.launch {
                     try {
-                        app.api()?.createSharedList(name.trim(), chosen.toList(), owner, notify)
+                        (api?.invoke() ?: throw BrainApiException(0, "network", "offline")).createSharedList(name.trim(), chosen.toList(), owner, notify)
                         onDone(true)
-                    } catch (e: BrainApiException) {
-                        error = e.message
+                    } catch (e: Exception) {
+                        error = (e as? BrainApiException)?.message ?: e.message
                     } finally {
                         busy = false
                     }
                 }
-            }) { Text(stringResource(R.string.create)) }
+            }) { Text(stringResource(Res.string.create)) }
         },
-        dismissButton = { TextButton(onClick = { onDone(false) }) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = { onDone(false) }) { Text(stringResource(Res.string.cancel)) } },
     )
 }

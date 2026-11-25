@@ -120,7 +120,7 @@ class PlanController(
  * thinks; then the plan (2-3 sentences) and the tasks in ERI's order (a tap opens one), with «Plan again».
  */
 @Composable
-internal fun PlanCard(
+fun PlanCard(
     state: PlanState,
     overdue: Int,
     today: Int,

@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.attributionLine
+import io.github.enricof64.eri.tasks.screens.assigneeLabel
+import io.github.enricof64.eri.tasks.screens.cardSegment
+import io.github.enricof64.eri.tasks.screens.RoundCheck
+import io.github.enricof64.eri.tasks.screens.GroupOverline
+import io.github.enricof64.eri.tasks.screens.listDot
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toKotlinTimeZone
 import androidx.compose.foundation.clickable

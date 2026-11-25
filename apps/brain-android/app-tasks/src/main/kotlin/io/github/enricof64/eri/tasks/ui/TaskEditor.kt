@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.tasks.screens.MemberAvatars
+import io.github.enricof64.eri.tasks.screens.attributionLine
+import io.github.enricof64.eri.tasks.screens.AssigneePicker
 import android.Manifest
 import android.content.Intent
 import android.os.Build
