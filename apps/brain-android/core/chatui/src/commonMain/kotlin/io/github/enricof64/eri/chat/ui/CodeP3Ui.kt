@@ -25,12 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.CodeBudgetView
 import io.github.enricof64.eri.chat.code.CodeErrorKind
 import io.github.enricof64.eri.chat.code.CodeErrors
@@ -41,58 +37,49 @@ import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
-import java.text.DecimalFormatSymbols
-import java.util.Locale
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
 /** The localized text of a known ERI Code / paid-model error (P3). */
-fun codeErrorRes(kind: CodeErrorKind): Int = when (kind) {
-    CodeErrorKind.DISK_LOW -> R.string.code_err_disk_low
-    CodeErrorKind.RUNNER_DOWN -> R.string.code_err_runner_down
-    CodeErrorKind.NOT_CONFIGURED -> R.string.code_err_not_configured
-    CodeErrorKind.STATE -> R.string.code_err_state
-    CodeErrorKind.MODEL -> R.string.code_err_model
-    CodeErrorKind.BUDGET_EXCEEDED -> R.string.code_err_budget_exceeded
-    CodeErrorKind.FORBIDDEN -> R.string.code_err_forbidden
-    CodeErrorKind.ENGINE_EXIT -> R.string.code_err_engine_exit
-    CodeErrorKind.SANDBOX_NETWORK -> R.string.code_err_sandbox_network
-    CodeErrorKind.SANDBOX_START -> R.string.code_err_sandbox_start
-    CodeErrorKind.WORKSPACE_MISSING -> R.string.code_err_workspace_missing
-    CodeErrorKind.RUNNER_RESTART -> R.string.code_err_runner_restart
-    CodeErrorKind.BUDGET_CALLS -> R.string.code_err_budget_calls
-    CodeErrorKind.BUDGET_WALL -> R.string.code_err_budget_wall
-    CodeErrorKind.STALL -> R.string.code_err_stall
-    CodeErrorKind.LOOP -> R.string.code_err_loop
-    CodeErrorKind.MODEL_ERROR -> R.string.code_err_model_error
-    CodeErrorKind.AUTO_CAP_WALL -> R.string.code_err_auto_cap_wall
-    CodeErrorKind.AUTO_CAP_CALLS -> R.string.code_err_auto_cap_calls
-    CodeErrorKind.AUTO_CAP_FAILURES -> R.string.code_err_auto_cap_failures
-    CodeErrorKind.AUTO_PAUSED_FAILURES -> R.string.code_err_auto_paused_failures
-    CodeErrorKind.AUTO_CONFIRM -> R.string.code_err_auto_confirm
-    CodeErrorKind.MODE_WORKSPACE -> R.string.code_err_mode_workspace
-    CodeErrorKind.OPENSPEC_CONSENT -> R.string.code_err_openspec_consent
-    CodeErrorKind.MODE_NOT_STRICTER -> R.string.code_err_mode_not_stricter
-    CodeErrorKind.MODE_BUSY -> R.string.code_err_mode_busy
-    CodeErrorKind.PLAN_NONE -> R.string.code_err_plan_none
-    CodeErrorKind.PLAN_FEEDBACK -> R.string.code_err_plan_feedback
-    CodeErrorKind.PLAN_STATE -> R.string.code_err_plan_state
-    CodeErrorKind.PLAN_BUSY -> R.string.code_err_plan_busy
-    CodeErrorKind.SPACE_FORBIDDEN -> R.string.code_err_space_forbidden
-    CodeErrorKind.PROJECT_REQUIRED -> R.string.code_err_project_required
-    CodeErrorKind.NOT_PRIMARY -> R.string.code_err_not_primary
-    CodeErrorKind.MODE_WORK -> R.string.code_err_mode_work
-    CodeErrorKind.PERSONAL_ONLY -> R.string.code_err_personal_only
-    CodeErrorKind.MANAGE_FORBIDDEN -> R.string.code_err_manage_forbidden
-    CodeErrorKind.WORK_ONLY -> R.string.code_err_work_only
-}
-
-/** The user's locale writes decimals with a comma (0,012). */
-@Composable
-fun decimalComma(): Boolean {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    return DecimalFormatSymbols.getInstance(locale).decimalSeparator == ','
+fun codeErrorRes(kind: CodeErrorKind): org.jetbrains.compose.resources.StringResource = when (kind) {
+    CodeErrorKind.DISK_LOW -> Res.string.code_err_disk_low
+    CodeErrorKind.RUNNER_DOWN -> Res.string.code_err_runner_down
+    CodeErrorKind.NOT_CONFIGURED -> Res.string.code_err_not_configured
+    CodeErrorKind.STATE -> Res.string.code_err_state
+    CodeErrorKind.MODEL -> Res.string.code_err_model
+    CodeErrorKind.BUDGET_EXCEEDED -> Res.string.code_err_budget_exceeded
+    CodeErrorKind.FORBIDDEN -> Res.string.code_err_forbidden
+    CodeErrorKind.ENGINE_EXIT -> Res.string.code_err_engine_exit
+    CodeErrorKind.SANDBOX_NETWORK -> Res.string.code_err_sandbox_network
+    CodeErrorKind.SANDBOX_START -> Res.string.code_err_sandbox_start
+    CodeErrorKind.WORKSPACE_MISSING -> Res.string.code_err_workspace_missing
+    CodeErrorKind.RUNNER_RESTART -> Res.string.code_err_runner_restart
+    CodeErrorKind.BUDGET_CALLS -> Res.string.code_err_budget_calls
+    CodeErrorKind.BUDGET_WALL -> Res.string.code_err_budget_wall
+    CodeErrorKind.STALL -> Res.string.code_err_stall
+    CodeErrorKind.LOOP -> Res.string.code_err_loop
+    CodeErrorKind.MODEL_ERROR -> Res.string.code_err_model_error
+    CodeErrorKind.AUTO_CAP_WALL -> Res.string.code_err_auto_cap_wall
+    CodeErrorKind.AUTO_CAP_CALLS -> Res.string.code_err_auto_cap_calls
+    CodeErrorKind.AUTO_CAP_FAILURES -> Res.string.code_err_auto_cap_failures
+    CodeErrorKind.AUTO_PAUSED_FAILURES -> Res.string.code_err_auto_paused_failures
+    CodeErrorKind.AUTO_CONFIRM -> Res.string.code_err_auto_confirm
+    CodeErrorKind.MODE_WORKSPACE -> Res.string.code_err_mode_workspace
+    CodeErrorKind.OPENSPEC_CONSENT -> Res.string.code_err_openspec_consent
+    CodeErrorKind.MODE_NOT_STRICTER -> Res.string.code_err_mode_not_stricter
+    CodeErrorKind.MODE_BUSY -> Res.string.code_err_mode_busy
+    CodeErrorKind.PLAN_NONE -> Res.string.code_err_plan_none
+    CodeErrorKind.PLAN_FEEDBACK -> Res.string.code_err_plan_feedback
+    CodeErrorKind.PLAN_STATE -> Res.string.code_err_plan_state
+    CodeErrorKind.PLAN_BUSY -> Res.string.code_err_plan_busy
+    CodeErrorKind.SPACE_FORBIDDEN -> Res.string.code_err_space_forbidden
+    CodeErrorKind.PROJECT_REQUIRED -> Res.string.code_err_project_required
+    CodeErrorKind.NOT_PRIMARY -> Res.string.code_err_not_primary
+    CodeErrorKind.MODE_WORK -> Res.string.code_err_mode_work
+    CodeErrorKind.PERSONAL_ONLY -> Res.string.code_err_personal_only
+    CodeErrorKind.MANAGE_FORBIDDEN -> Res.string.code_err_manage_forbidden
+    CodeErrorKind.WORK_ONLY -> Res.string.code_err_work_only
 }
 
 @Composable
@@ -156,9 +143,9 @@ fun codeModelText(rows: List<CodeModelInfo>, id: String?, reasoning: String?): S
 /** The compact picker tag of [ModelLocation]: «Server» / «Locale» / «API». */
 @Composable
 fun locationTag(loc: ModelLocation): String = stringResource(when (loc) {
-    ModelLocation.SERVER -> R.string.model_tag_server
-    ModelLocation.LOCAL -> R.string.model_tag_local
-    ModelLocation.API -> R.string.model_tag_api
+    ModelLocation.SERVER -> Res.string.model_tag_server
+    ModelLocation.LOCAL -> Res.string.model_tag_local
+    ModelLocation.API -> Res.string.model_tag_api
 })
 
 /** «Costo ≈ 0,42 $ (stima)». */

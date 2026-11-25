@@ -115,8 +115,8 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
     val open = state.projects.firstOrNull { it.id == state.filter.projectId }
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
         if (open == null) {
-            PageTopBar(stringResource(R.string.nav_projects), actions.onClose, subtitle = stringResource(Res.string.projects_sub)) {
-                ChatIconButton(Icons.Rounded.Add, stringResource(R.string.new_project), { actions.onEdit(null) })
+            PageTopBar(stringResource(Res.string.nav_projects), actions.onClose, subtitle = stringResource(Res.string.projects_sub)) {
+                ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.new_project), { actions.onEdit(null) })
             }
             if (state.projects.isEmpty() && actions.workSpaces.isEmpty()) {
                 EmptyPage(Icons.Rounded.Description, stringResource(Res.string.projects_empty))
@@ -233,7 +233,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
 private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<ChatAgent>, assistantName: String,
                           selectedId: String?, actions: ProjectsPageActions) {
     PageTopBar(p.name, { actions.onSelect(null) }, subtitle = p.description.ifBlank { null }) {
-        ChatIconButton(Icons.Rounded.Edit, stringResource(R.string.edit_project), { actions.onEdit(p) })
+        ChatIconButton(Icons.Rounded.Edit, stringResource(Res.string.edit_project), { actions.onEdit(p) })
     }
     val agent = agents.firstOrNull { it.id == p.defaultAgentId }
     LazyColumn(contentPadding = PaddingValues(bottom = Space.xl)) {
@@ -305,7 +305,7 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
                   onOpen: (ArtifactSummary) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { onRefresh() }
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
-        PageTopBar(stringResource(R.string.nav_artifacts), onClose, subtitle = stringResource(Res.string.artifacts_sub))
+        PageTopBar(stringResource(Res.string.nav_artifacts), onClose, subtitle = stringResource(Res.string.artifacts_sub))
         when {
             state.loading && state.items.isEmpty() -> Loading()
             state.error != null && state.items.isEmpty() -> ErrorBox(state.error, onRefresh)

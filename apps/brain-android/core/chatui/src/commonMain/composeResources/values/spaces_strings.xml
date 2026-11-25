@@ -22,7 +22,7 @@
     <string name="spaces_retry">Try again</string>
     <string name="spaces_work_offline">A work chat cannot wait offline: it is saved only on the server. Reconnect (VPN) to write in it.</string>
     <string name="spaces_hint_offline">Work chats and projects need the server. Reconnect (VPN) to start one.</string>
-    <string name="focus_on">Focus mode</string>
-    <string name="focus_off">Leave focus mode</string>
+    <string name="focus_on">Hide the list (focus)</string>
+    <string name="focus_off">Show the list</string>
     <string name="panel_sched_open_web">Open Scheduled on the web</string>
 </resources>

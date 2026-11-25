@@ -1,7 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
 import io.github.enricof64.eri.chat.UniqueKeys
-import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -82,7 +81,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -91,7 +89,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.history.RowKind
 import io.github.enricof64.eri.chat.history.Unread
@@ -165,13 +162,13 @@ class HistoryPaneActions(
 @Composable
 fun categoryLabel(c: ChatCategory): String = stringResource(
     when (c) {
-        ChatCategory.CHAT -> R.string.category_chat
-        ChatCategory.ASSISTANT -> R.string.category_assistant
-        ChatCategory.WHATSAPP -> R.string.category_whatsapp
-        ChatCategory.SECRETARY -> R.string.category_secretary
-        ChatCategory.API -> R.string.category_api
-        ChatCategory.IMPORTED -> R.string.category_imported
-        ChatCategory.CODE -> R.string.category_code
+        ChatCategory.CHAT -> Res.string.category_chat
+        ChatCategory.ASSISTANT -> Res.string.category_assistant
+        ChatCategory.WHATSAPP -> Res.string.category_whatsapp
+        ChatCategory.SECRETARY -> Res.string.category_secretary
+        ChatCategory.API -> Res.string.category_api
+        ChatCategory.IMPORTED -> Res.string.category_imported
+        ChatCategory.CODE -> Res.string.category_code
     },
 )
 
@@ -266,7 +263,7 @@ fun HistoryPane(
             if (state.pinned.isNotEmpty() && !searching) {
                 item("pinned-head") { SectionLabel(stringResource(Res.string.section_pinned)) }
                 items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
-                item("recent-label") { SectionLabel(stringResource(if (f.archived) R.string.section_archived else R.string.section_recent)) }
+                item("recent-label") { SectionLabel(stringResource(if (f.archived) Res.string.section_archived else Res.string.section_recent)) }
             }
             if (searching) item("results-head") { SectionLabel(stringResource(Res.string.section_results)) }
             items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
@@ -275,9 +272,9 @@ fun HistoryPane(
                 state.error != null -> item("error") { ErrorBox(state.error.orEmpty(), actions.onRetry) }
                 state.items.isEmpty() && state.pinned.isEmpty() -> item("empty") {
                     Text(stringResource(when {
-                        f.searching -> R.string.search_empty
-                        f.agents.isNotEmpty() -> R.string.agents_tab_empty
-                        else -> R.string.list_empty
+                        f.searching -> Res.string.search_empty
+                        f.agents.isNotEmpty() -> Res.string.agents_tab_empty
+                        else -> Res.string.list_empty
                     }), style = BrainType.bodySmall,
                         color = c.t3, modifier = Modifier.padding(12.dp))
                 }
@@ -322,14 +319,14 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
             BrainChip(if (n != null) "${categoryLabel(c)} · $n" else categoryLabel(c), selected = c == f.category && !agentsOn,
                 onClick = { actions.onCategory(if (c == f.category) null else c) })
         }
-        BrainChip(stringResource(R.string.recents_agents), selected = agentsOn, onClick = { if (agentsOn) actions.onCategory(null) else actions.onAgentsTab() })
+        BrainChip(stringResource(Res.string.recents_agents), selected = agentsOn, onClick = { if (agentsOn) actions.onCategory(null) else actions.onAgentsTab() })
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showScope) listOf(
-            ConversationScope.ALL to R.string.scope_all,
-            ConversationScope.MINE to R.string.scope_mine,
-            ConversationScope.SHARED to R.string.scope_shared,
+            ConversationScope.ALL to Res.string.scope_all,
+            ConversationScope.MINE to Res.string.scope_mine,
+            ConversationScope.SHARED to Res.string.scope_shared,
         ).forEach { (s, label) ->
             BrainChip(stringResource(label), selected = s == f.scope, onClick = { actions.onScope(s) })
         }
@@ -345,17 +342,17 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
 private fun RecentsHeader(category: ChatCategory?, agents: Set<String>, archived: Boolean, onCategory: (ChatCategory?) -> Unit, onAgentsTab: () -> Unit) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().drawTopLine(c.line).padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
-        if (archived) Text(stringResource(R.string.section_archived).uppercase(), Modifier.padding(start = 6.dp, bottom = 4.dp), style = BrainType.overline, color = c.t3, maxLines = 1)
+        if (archived) Text(stringResource(Res.string.section_archived).uppercase(), Modifier.padding(start = 6.dp, bottom = 4.dp), style = BrainType.overline, color = c.t3, maxLines = 1)
         val current = RecentsFilter.of(category, agents)
         Row(Modifier.fillMaxWidth().clip(CircleShape).background(c.s2).padding(3.dp)) {
             RecentsFilter.entries.forEach { r ->
                 val on = r == current
                 val label = stringResource(when (r) {
-                    RecentsFilter.ALL -> R.string.filter_all
-                    RecentsFilter.CHAT -> R.string.category_chat
-                    RecentsFilter.VOICE -> R.string.recents_voice
-                    RecentsFilter.CODE -> R.string.recents_code
-                    RecentsFilter.AGENTS -> R.string.recents_agents
+                    RecentsFilter.ALL -> Res.string.filter_all
+                    RecentsFilter.CHAT -> Res.string.category_chat
+                    RecentsFilter.VOICE -> Res.string.recents_voice
+                    RecentsFilter.CODE -> Res.string.recents_code
+                    RecentsFilter.AGENTS -> Res.string.recents_agents
                 })
                 Box(
                     Modifier.weight(1f).height(28.dp).clip(CircleShape).background(if (on) c.s1 else Color.Transparent)
@@ -394,12 +391,12 @@ private fun Modifier.drawTopLine(color: Color): Modifier = drawBehind {
 @Composable
 private fun NavTiles(actions: HistoryPaneActions) {
     val tiles = listOfNotNull(
-        Triple(Icons.Rounded.Folder, R.string.nav_projects, actions.onOpenProjects),
-        actions.onOpenCode?.let { Triple(Icons.Rounded.Code, R.string.nav_code, it) },
-        Triple(Icons.Rounded.Dashboard, R.string.nav_artifacts, actions.onOpenArtifacts),
-        Triple(Icons.Rounded.Schedule, R.string.nav_scheduled, actions.onOpenSchedules),
-        actions.onAgents?.let { Triple(Icons.Rounded.SmartToy, R.string.nav_agents, it) },
-        actions.onOpenStudio?.let { Triple(Icons.Rounded.Handyman, R.string.nav_studio, it) },
+        Triple(Icons.Rounded.Folder, Res.string.nav_projects, actions.onOpenProjects),
+        actions.onOpenCode?.let { Triple(Icons.Rounded.Code, Res.string.nav_code, it) },
+        Triple(Icons.Rounded.Dashboard, Res.string.nav_artifacts, actions.onOpenArtifacts),
+        Triple(Icons.Rounded.Schedule, Res.string.nav_scheduled, actions.onOpenSchedules),
+        actions.onAgents?.let { Triple(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
+        actions.onOpenStudio?.let { Triple(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tiles.chunked(3).forEach { row ->
@@ -505,7 +502,7 @@ fun ConversationRow(
         ) {
             if (kind == RowKind.PROJECT && project != null) ProjectBadge(project, 22)
             // SPEC §78.4: a spoken chat (the pill, the voice chat) shows the voice icon, as quick requests do
-            else if (c.voice && kind == RowKind.CHAT) Icon(kindIcon(RowKind.ASSISTANT), stringResource(R.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
+            else if (c.voice && kind == RowKind.CHAT) Icon(kindIcon(RowKind.ASSISTANT), stringResource(Res.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
             // SPEC §443: a chat held with an agent shows the robot (the «Agenti» one), not the bubble
             else if (kind == RowKind.CHAT && AgentFilter.isAgentChat(c)) Icon(Icons.Rounded.SmartToy, stringResource(Res.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
             else Icon(kindIcon(kind), categoryLabel(c.effectiveCategory), Modifier.size(19.dp), tint = p.t3)
@@ -515,7 +512,7 @@ fun ConversationRow(
                     if (c.shared) Icon(Icons.Rounded.Groups, stringResource(Res.string.shared), Modifier.size(14.dp).padding(end = 2.dp), tint = p.t2)
                     if (c.readOnly) Icon(Icons.Rounded.Lock, stringResource(Res.string.read_only), Modifier.size(12.dp).padding(end = 2.dp), tint = p.t3)
                     // in a project row the badge stays: the voice marker goes next to the title
-                    if (c.voice && kind == RowKind.PROJECT) Icon(Icons.Rounded.RecordVoiceOver, stringResource(R.string.recents_voice),
+                    if (c.voice && kind == RowKind.PROJECT) Icon(Icons.Rounded.RecordVoiceOver, stringResource(Res.string.recents_voice),
                         Modifier.size(13.dp).padding(end = 2.dp), tint = p.t2)
                     Text(c.title.ifBlank { plainPreview(c.preview).ifBlank { stringResource(Res.string.untitled) } },
                         style = BrainType.bodySmall.copy(fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = p.t1,
@@ -564,9 +561,9 @@ fun ConversationRow(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(stringResource(Res.string.rename)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                 onClick = { menu = false; actions.onRename(c) })
-            DropdownMenuItem(text = { Text(stringResource(if (c.pinned) R.string.unpin else R.string.pin)) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+            DropdownMenuItem(text = { Text(stringResource(if (c.pinned) Res.string.unpin else Res.string.pin)) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
                 onClick = { menu = false; actions.onPin(c, !c.pinned) })
-            DropdownMenuItem(text = { Text(stringResource(if (c.archived) R.string.unarchive else R.string.archive)) },
+            DropdownMenuItem(text = { Text(stringResource(if (c.archived) Res.string.unarchive else Res.string.archive)) },
                 leadingIcon = { Icon(if (c.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
                 onClick = { menu = false; actions.onArchive(c, !c.archived) })
             if (!c.readOnly) DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) },
@@ -612,11 +609,7 @@ fun SectionLabel(text: String) {
 }
 
 /** "5 min ago", "yesterday"… in the device language. */
-fun relativeTime(epochSeconds: Double): String? {
-    if (epochSeconds <= 0) return null
-    val ms = (epochSeconds * 1000).toLong()
-    return DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-}
+fun relativeTime(epochSeconds: Double): String? = io.github.enricof64.eri.chatui.relativeAge(epochSeconds)
 
 /** Preview line without Markdown marks (`**`, `#`, list bullets, backticks). */
 fun plainPreview(md: String): String = md

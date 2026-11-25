@@ -42,4 +42,25 @@
     <string name="model_selector">Modello</string>
     <string name="model_space_key">chiave dello spazio</string>
     <string name="model_turn_cost">≈ %1$s</string>
+    <string name="code_err_budget_calls">Fermata: esaurite le chiamate LLM disponibili per il prompt.</string>
+    <string name="code_err_budget_exceeded">Budget mensile del provider esaurito.</string>
+    <string name="code_err_budget_wall">Fermata: raggiunto il tempo massimo del prompt.</string>
+    <string name="code_err_disk_low">Spazio su disco insufficiente sul server: libera spazio (o pulisci i vecchi worktree) e riprova.</string>
+    <string name="code_err_engine_exit">Il processo dell'agente si è chiuso in modo inatteso.</string>
+    <string name="code_err_forbidden">Code non è abilitato per questo profilo.</string>
+    <string name="code_err_loop">Fermata: l'agente si stava ripetendo.</string>
+    <string name="code_err_model">Il modello scelto non si può usare.</string>
+    <string name="code_err_model_error">Il modello o il suo fornitore ha restituito un errore.</string>
+    <string name="code_err_not_configured">Code non è configurato su questo server.</string>
+    <string name="code_err_runner_down">L'esecutore di Code non risponde. Riprova tra poco.</string>
+    <string name="code_err_runner_restart">Interrotta da un riavvio del server.</string>
+    <string name="code_err_sandbox_network">La rete della sandbox manca o non è isolata: rifiutato per sicurezza.</string>
+    <string name="code_err_sandbox_start">La sandbox non è partita.</string>
+    <string name="code_err_stall">Nessun progresso: fermata.</string>
+    <string name="code_err_state">La sessione ora non può farlo (stato non valido).</string>
+    <string name="code_err_workspace_missing">La cartella della sessione è sparita.</string>
+    <string name="model_tag_api">API</string>
+    <string name="model_tag_local">telefono</string>
+    <string name="model_tag_server">locale</string>
+    <string name="model_overrides_reasoning">Risponde il modello scelto: «Ragiona» non si applica.</string>
 </resources>

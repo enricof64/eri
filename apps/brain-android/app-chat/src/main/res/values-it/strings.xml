@@ -2,32 +2,13 @@
 <resources>
     <string name="qr_invalid">Non è un QR di profilo: %1$s</string>
 
-    <string name="category_chat">Chat</string>
-    <string name="category_assistant">Assistente</string>
-    <string name="category_whatsapp">WhatsApp</string>
-    <string name="category_secretary">Segreteria</string>
-    <string name="category_api">API</string>
-    <string name="scope_all">Tutte</string>
-    <string name="scope_mine">Mie</string>
-    <string name="scope_shared">Condivise</string>
-    <string name="section_recent">Recenti</string>
-    <string name="section_archived">Archiviate</string>
-    <string name="list_empty">Ancora nessuna conversazione qui.</string>
-    <string name="search_empty">Nessun risultato.</string>
 
-    <string name="new_project">Nuovo progetto</string>
-    <string name="edit_project">Modifica il progetto</string>
 
-    <string name="pin">Fissa</string>
-    <string name="unpin">Togli dalle fissate</string>
-    <string name="archive">Archivia</string>
-    <string name="unarchive">Ripristina dall\'archivio</string>
     <string name="export_markdown">Condividi in Markdown</string>
     <string name="delete_conversation_text">Spostare «%1$s» nel cestino? Dopo 30 giorni viene eliminata per sempre.</string>
     <string name="delete_shared_conversation_text">«%1$s» è condivisa: eliminarla la toglie a tutti i membri. Resta nel cestino 30 giorni.</string>
     <string name="cancel">Annulla</string>
     <string name="empty_chat">Chiedi qualcosa a %1$s.</string>
-    <string name="offline_banner">Offline: le conversazioni sono in sola lettura.</string>
     <string name="assistant_reasoned">%1$s · ragionato</string>
 
     <!-- step timeline (SPEC §23) -->
@@ -42,7 +23,6 @@
 
     <string name="reasoning_on">acceso</string>
     <string name="reasoning_off">spento</string>
-    <string name="reasoning_hint">Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat ed è ricordato per la conversazione.</string>
     <string name="ironic_tone_title">Tono ironico</string>
     <string name="ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
     <string name="ironic_tone_error">Non salvato: %1$s</string>
@@ -108,8 +88,6 @@
     <string name="artifact_type_pdf">PDF</string>
     <string name="artifact_type_other">Artefatto</string>
     <!-- Custom agents (SPEC §17) -->
-    <string name="category_imported">Importate</string>
-    <string name="category_code">ERI Code</string>
     <string name="agents_edit">Modifica agente</string>
     <string name="agents_delete_text">Eliminare l\'agente %1$s? Le sue conversazioni restano e continuano senza di lui.</string>
     <string name="agents_name">Nome</string>
@@ -238,16 +216,9 @@
     <string name="sched_sum_cron" formatted="false">Cron: %s</string>
 
     <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
-    <string name="nav_projects">Progetti</string>
-    <string name="nav_code">Code</string>
-    <string name="nav_artifacts">Artefatti</string>
-    <string name="nav_scheduled">Pianificate</string>
-    <string name="nav_agents">Agenti</string>
-    <string name="filter_all">Tutte</string>
     <string name="filter_recents">Filtra i recenti</string>
     <string name="ask_closed">Domande</string>
     <!-- Offline mode (SPEC §16.9) -->
-    <string name="offline_banner_local">Offline: risponde il modello del telefono, con la cache del brain e senza gli strumenti del server.</string>
     <string name="offline_unavailable">Per usare %1$s offline installa ERI Brain e scarica il modello locale.</string>
     <string name="offline_no_model">Per usare %1$s offline scarica il modello locale in ERI Brain (Profili → Modello sul telefono).</string>
     <string name="offline_failed">Il modello del telefono non ha risposto. Riprova.</string>
@@ -389,42 +360,7 @@
     <string name="approval_nothing_done">Non è stato eseguito nulla.</string>
     <!-- ERI Code: modalità di sessione (SPEC §25.16) -->
     <!-- Ticket #42, aggiornamento 26/10: le modalità hanno le stesse capacità, cambia solo l'elenco di ciò che chiede -->
-    <string name="code_mode_classic">Classic</string>
-    <string name="code_mode_classic_help">Chiede ogni azione rischiosa (server, push, merge, cancellazioni); mai letture e lavoro locale.</string>
-    <string name="code_mode_plan">Plan</string>
-    <string name="code_mode_plan_help">Sola lettura, poi un piano da approvare.</string>
-    <string name="code_mode_semi_auto">Semi-auto</string>
-    <string name="code_mode_semi_auto_help">Chiede solo push su main o forzati, merge nel ramo principale e comandi distruttivi sul server.</string>
-    <string name="code_mode_full_auto">Full-auto</string>
-    <string name="code_mode_full_auto_help">Non chiede nulla: snapshot, backup e registro automatici. Non tocca i servizi di ERI Code.</string>
     <string name="code_mode_confirm_title">Passare a %1$s?</string>
-    <string name="code_plan_state_exploring">Esplorazione</string>
-    <string name="code_plan_state_proposed">Da rivedere</string>
-    <string name="code_plan_state_revising">In revisione</string>
-    <string name="code_plan_state_approved">Approvato</string>
-    <string name="code_plan_state_applying">In esecuzione</string>
-    <string name="code_plan_state_blocked">Fermo</string>
-    <string name="code_plan_state_verifying">Verifica</string>
-    <string name="code_plan_state_archived">Archiviato</string>
-    <string name="code_plan_state_failed">Verifica fallita</string>
-    <string name="code_plan_state_rejected">Rifiutato</string>
-    <string name="code_plan_state_none">Non iniziato</string>
-    <string name="code_plan_ok">ok</string>
-    <string name="code_plan_ko">fallito</string>
-    <string name="code_plan_no_verdict">nessun verdetto</string>
-    <string name="code_err_auto_cap_wall">Limite Auto: tempo esaurito</string>
-    <string name="code_err_auto_cap_calls">Limite Auto: chiamate LLM esaurite</string>
-    <string name="code_err_auto_cap_failures">Limite Auto: troppi errori di fila</string>
-    <string name="code_err_auto_paused_failures">In pausa dopo 6 errori di fila</string>
-    <string name="code_err_auto_confirm">La modalità Auto va confermata prima di avviare.</string>
-    <string name="code_err_mode_workspace">Piano e Compiti richiedono un ramo o un progetto nuovo, non la cartella diretta.</string>
-    <string name="code_err_openspec_consent">Serve il consenso per inizializzare OpenSpec nel progetto.</string>
-    <string name="code_err_mode_not_stricter">Una sessione può passare solo a una modalità più prudente.</string>
-    <string name="code_err_mode_busy">Aspetta che la sessione finisca il lavoro in corso per cambiare modalità.</string>
-    <string name="code_err_plan_none">Questa sessione non ha un piano.</string>
-    <string name="code_err_plan_feedback">Scrivi cosa va cambiato nel piano.</string>
-    <string name="code_err_plan_state">Il piano non è più in attesa di revisione.</string>
-    <string name="code_err_plan_busy">Il piano è in lavorazione: riprova tra poco.</string>
     <!-- in-chat timers (SPEC §33) -->
     <string name="timer_label">Timer</string>
     <!-- Galleria degli agenti (SPEC §17.6) -->
@@ -436,13 +372,6 @@
     <string name="space_switcher_label">Spazio: %1$s. Tocca per cambiare.</string>
     <string name="space_chat_private_hint">Attiva: la vedi solo tu.</string>
     <string name="space_chat_shared_hint">Disattivata: tutti nel progetto possono leggerla e continuarla.</string>
-    <string name="code_err_space_forbidden">Non hai ERI Code in questo spazio: un proprietario o un amministratore può abilitartelo.</string>
-    <string name="code_err_project_required">Scegli un progetto dello spazio: questa cartella non contiene il repository principale di nessun progetto.</string>
-    <string name="code_err_not_primary">Questo è uno specchio: le sessioni lavorano sul repository principale del progetto.</string>
-    <string name="code_err_mode_work">In uno spazio di lavoro una sessione è un ramo o un clone di un progetto, non la cartella stessa né un progetto nuovo.</string>
-    <string name="code_err_personal_only">Disponibile solo nello spazio Personale.</string>
-    <string name="code_err_manage_forbidden">Solo chi ha avviato la sessione, o un proprietario o amministratore dello spazio, può modificarla.</string>
-    <string name="code_err_work_only">Progetto e visibilità valgono solo in uno spazio di lavoro.</string>
     <string name="code_work_private_hint">La vedi solo tu.</string>
     <string name="code_work_shared_hint">Condivisa con il progetto: i membri con ERI Code possono seguirla e continuarla.</string>
     <string name="code_work_private_short">Privata</string>
@@ -472,8 +401,6 @@
     <!-- SPEC §27.10: `!<comando>` — il bypass del composer del proprietario, lato server già pubblicato -->
     <!-- SPEC §78: every space at once, no switcher -->
     <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>
-    <string name="focus_on">Nascondi l\'elenco (focus)</string>
-    <string name="focus_off">Mostra l\'elenco</string>
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
     <!-- SPEC §98: Work Projects and convert folder to project -->
@@ -512,4 +439,24 @@
     <string name="feedback_level_high">alta</string>
 
     <!-- SPEC §350: risposta citata -->
+    <string name="code_err_auto_cap_wall">Limite Auto: tempo esaurito</string>
+    <string name="code_err_auto_cap_calls">Limite Auto: chiamate LLM esaurite</string>
+    <string name="code_err_auto_cap_failures">Limite Auto: troppi errori di fila</string>
+    <string name="code_err_auto_paused_failures">In pausa dopo 6 errori di fila</string>
+    <string name="code_err_auto_confirm">La modalità Auto va confermata prima di avviare.</string>
+    <string name="code_err_mode_workspace">Piano e Compiti richiedono un ramo o un progetto nuovo, non la cartella diretta.</string>
+    <string name="code_err_openspec_consent">Serve il consenso per inizializzare OpenSpec nel progetto.</string>
+    <string name="code_err_mode_not_stricter">Una sessione può passare solo a una modalità più prudente.</string>
+    <string name="code_err_mode_busy">Aspetta che la sessione finisca il lavoro in corso per cambiare modalità.</string>
+    <string name="code_err_plan_none">Questa sessione non ha un piano.</string>
+    <string name="code_err_plan_feedback">Scrivi cosa va cambiato nel piano.</string>
+    <string name="code_err_plan_state">Il piano non è più in attesa di revisione.</string>
+    <string name="code_err_plan_busy">Il piano è in lavorazione: riprova tra poco.</string>
+    <string name="code_err_space_forbidden">Non hai ERI Code in questo spazio: un proprietario o un amministratore può abilitartelo.</string>
+    <string name="code_err_project_required">Scegli un progetto dello spazio: questa cartella non contiene il repository principale di nessun progetto.</string>
+    <string name="code_err_not_primary">Questo è uno specchio: le sessioni lavorano sul repository principale del progetto.</string>
+    <string name="code_err_mode_work">In uno spazio di lavoro una sessione è un ramo o un clone di un progetto, non la cartella stessa né un progetto nuovo.</string>
+    <string name="code_err_personal_only">Disponibile solo nello spazio Personale.</string>
+    <string name="code_err_manage_forbidden">Solo chi ha avviato la sessione, o un proprietario o amministratore dello spazio, può modificarla.</string>
+    <string name="code_err_work_only">Progetto e visibilità valgono solo in uno spazio di lavoro.</string>
 </resources>

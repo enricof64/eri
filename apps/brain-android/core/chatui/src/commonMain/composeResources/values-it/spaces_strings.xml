@@ -22,7 +22,7 @@
     <string name="spaces_retry">Riprova</string>
     <string name="spaces_work_offline">Una chat di lavoro non può restare in coda offline: esiste solo sul server. Riconnettiti (VPN) per scriverci.</string>
     <string name="spaces_hint_offline">Le chat e i progetti di lavoro hanno bisogno del server. Riconnettiti (VPN) per iniziarne uno.</string>
-    <string name="focus_on">Modalità concentrazione</string>
-    <string name="focus_off">Esci dalla modalità concentrazione</string>
+    <string name="focus_on">Nascondi l'elenco (focus)</string>
+    <string name="focus_off">Mostra l'elenco</string>
     <string name="panel_sched_open_web">Apri le attività sul web</string>
 </resources>

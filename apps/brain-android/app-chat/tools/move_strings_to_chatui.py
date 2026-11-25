@@ -110,15 +110,20 @@ COMPOSE_CALL = re.compile(r'(?:androidx\.compose\.ui\.res\.)?(stringResource|plu
 REF = re.compile(r'\bR\.(string|plurals|array)\.(\w+)')
 
 
+# Files that have just moved to :core:chatui (SPEC 510): every `R.string.x` in them counts as a Compose use
+# (a `when` / `if` returning R.string.x becomes a StringResource) and is rewritten whatever the call is.
+PORTED = [os.path.abspath(a.split('=', 1)[1]) for a in sys.argv if a.startswith('--ported=')]
+
+
 def classify():
     A = {l: load(RES + '/' + l, lambda n: n.startswith('strings')) for l in LANGS}
     S = {l: load(SHARED + '/' + l) for l in LANGS}
     uses = {}
-    for f in kt_files(KT_DIRS):
+    for f in kt_files(KT_DIRS) + PORTED:
         t = open(f).read()
         for m in REF.finditer(t):
             k = uses.setdefault(m.group(2), [0, 0])
-            k[0 if COMPOSE_CALL.search(t[:m.start()][-90:]) else 1] += 1
+            k[0 if (f in PORTED or COMPOSE_CALL.search(t[:m.start()][-90:])) else 1] += 1
     for f in kt_files(OTHER_DIRS):
         for m in REF.finditer(open(f).read()):
             uses.setdefault(m.group(2), [0, 0])[1] += 1
@@ -127,24 +132,56 @@ def classify():
             continue
         for m in re.finditer(r'@(?:string|plurals|array)/(\w+)', open(f).read()):
             uses.setdefault(m.group(1), [0, 0])[1] += 1
-    move, drop = [], []
+    pk = set()
+    for f in PORTED:
+        for m in REF.finditer(open(f).read()):
+            pk.add(m.group(2))
+    move, drop, copy, override = [], [], [], []
     for k, (e, _) in sorted(A['values'].items()):
         c, o = uses.get(k, [0, 0])
-        if o or not c or e.tag == 'string-array':
+        ported = k in pk
+        if not c or e.tag == 'string-array':
+            continue
+        if o and not ported:
             continue
         if any(k not in A[l] or A[l][k][0].tag != e.tag or 'formatted' in A[l][k][0].attrib
                or A[l][k][0].get('translatable') == 'false' or not movable_text(A[l][k][0]) for l in LANGS):
+            if ported:
+                print('PORTED KEY NOT MOVABLE:', k)
             continue
         if k in S['values']:
             if all(k in S[l] and cmp_value(S[l][k][0]) == norm(A[l][k][0]) for l in LANGS):
-                drop.append(k)
+                (drop if not o else []).append(k)
+            elif ported:
+                override.append(k)       # the Android wording wins (SPEC 510)
+                if not o:
+                    drop.append(k)
             continue
-        move.append(k)
-    return A, move, drop
+        (copy if o else move).append(k)
+    return A, move, drop, copy, override
 
 
 def new_file_for(src):  # strings.xml -> chat_strings.xml ; strings_x.xml -> chat_strings_x.xml
     return NEW_PREFIX + src
+
+
+def override_shared(A, S, keys):
+    """Replace the shared text of `keys` by the Android one, in place (the key keeps its shared file)."""
+    for l in LANGS:
+        for f in sorted(glob.glob(f'{SHARED}/{l}/*.xml')):
+            t = open(f).read()
+            def sub(m):
+                k = m.group(2)
+                if k not in keys:
+                    return m.group(0)
+                e = A[l][k][0]
+                if e.tag == 'string':
+                    return f'<string name="{k}">{cmp_encode(android_decode(e.text or ""))}</string>'
+                items = ''.join(f'\n        <item quantity="{q}">{cmp_encode(android_decode(x))}</item>' for q, x in text_of(e))
+                return f'<plurals name="{k}">{items}\n    </plurals>'
+            t2 = re.sub(r'<(string|plurals)\s+name="(\w+)"[^>]*?(?:/>|>.*?</\1>)', sub, t, flags=re.S)
+            if t2 != t:
+                open(f, 'w').write(t2)
 
 
 def write_shared(A, move):
@@ -163,8 +200,13 @@ def write_shared(A, move):
                     for q, t in text_of(e):
                         lines.append(f'        <item quantity="{q}">{cmp_encode(android_decode(t))}</item>')
                     lines.append('    </plurals>')
-            lines += ['</resources>', '']
             p = f'{SHARED}/{l}/{new_file_for(f)}'
+            if os.path.exists(p):   # merge into the file an earlier run wrote
+                old = open(p).read()
+                add = '\n'.join(lines[2:])
+                open(p, 'w').write(old.replace('</resources>', add + '\n</resources>', 1))
+                continue
+            lines += ['</resources>', '']
             open(p, 'w').write('\n'.join(lines))
 
 
@@ -194,13 +236,14 @@ def moved_keys_now():
 def rewrite_kotlin(moved):
     names = {k for _, k in moved}
     touched = 0
-    for f in kt_files(KT_DIRS):
+    for f in kt_files(KT_DIRS) + PORTED:
         t = open(f).read()
         used = {}
+        ported = f in PORTED
 
         def sub(m):
             kind, k = m.group(1), m.group(2)
-            if k not in names or kind == 'array' or not COMPOSE_CALL.search(t[:m.start()][-90:]):
+            if k not in names or kind == 'array' or not (ported or COMPOSE_CALL.search(t[:m.start()][-90:])):
                 return m.group(0)
             used[k] = kind
             return f'Res.{kind}.{k}'
@@ -234,11 +277,14 @@ def rewrite_kotlin(moved):
 
 
 if __name__ == '__main__':
-    A, move, drop = classify()
-    print(f'move {len(move)}  drop-duplicate {len(drop)}')
+    A, move, drop, copy, override = classify()
+    print(f'move {len(move)}  copy {len(copy)}  drop-duplicate {len(drop)}  override {len(override)}')
+    print('override:', ' '.join(override))
     if '--dry-run' in sys.argv:
         sys.exit(0)
-    write_shared(A, move)
+    S = {l: load(SHARED + '/' + l) for l in LANGS}
+    override_shared(A, S, set(override))
+    write_shared(A, move + copy)
     strip_res(A, move + drop)
     n = rewrite_kotlin(moved_keys_now())
     print(f'rewrote {n} Kotlin files')

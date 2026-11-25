@@ -223,7 +223,7 @@ fun describeError(context: Context, e: Throwable, what: io.github.enricof64.eri.
     e is BrainApiException && e.code == "no_profile" -> context.getString(R.string.error_no_profile)
     // ERI Code / paid models (P3): e.g. 507 code.disk_low, 402 models.budget_exceeded — said plainly
     e is BrainApiException && io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code) != null ->
-        context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code)!!))
+        context.getString(io.github.enricof64.eri.chat.ui.codeErrorStringRes(io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code)!!))
     // «Condensa ora» (SPEC §34.2): nothing to condense, a turn running, failed
     e is BrainApiException && e.code.startsWith("context.") && io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code) != null ->
         context.getString(io.github.enricof64.eri.chat.ui.condenseErrorRes(io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code)!!))
@@ -294,12 +294,12 @@ private fun ChatApp(
         reconnectFailed = stringResource(Res.string.reconnect_failed),
         interrupted = stringResource(Res.string.restart_interrupted),
         unsupportedDeviceAction = stringResource(Res.string.unsupported_device_action),
-        offlineCopy = stringResource(R.string.offline_banner),
+        offlineCopy = stringResource(Res.string.offline_banner),
         sourceUnavailable = stringResource(Res.string.source_unavailable),
         notDelivered = stringResource(Res.string.message_not_delivered),
         replyNotFound = stringResource(Res.string.reply_not_found),
         errorText = { code ->
-            io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(it)) }
+            io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorStringRes(it)) }
                 ?: ChatErrorText.forFrame(context, code)
         },
     )

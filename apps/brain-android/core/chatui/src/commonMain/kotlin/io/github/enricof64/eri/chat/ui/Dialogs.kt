@@ -44,10 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.history.ConvertUi
 import io.github.enricof64.eri.chat.history.MergeUi
 import io.github.enricof64.eri.shared.history.ChatAgent
@@ -144,7 +142,7 @@ fun ProjectDialog(
     var folders by remember { mutableStateOf(initialFolders) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (existing == null) R.string.new_project else R.string.edit_project)) },
+        title = { Text(stringResource(if (existing == null) Res.string.new_project else Res.string.edit_project)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())

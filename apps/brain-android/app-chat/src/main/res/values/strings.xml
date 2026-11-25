@@ -6,34 +6,15 @@
     <string name="qr_invalid">Not a profile QR: %1$s</string>
 
     <!-- side panel -->
-    <string name="category_chat">Chat</string>
-    <string name="category_assistant">Assistant</string>
-    <string name="category_whatsapp">WhatsApp</string>
-    <string name="category_secretary">Secretary</string>
-    <string name="category_api">API</string>
-    <string name="scope_all">All</string>
-    <string name="scope_mine">Mine</string>
-    <string name="scope_shared">Shared</string>
-    <string name="section_recent">Recent</string>
-    <string name="section_archived">Archived</string>
-    <string name="list_empty">No conversations here yet.</string>
-    <string name="search_empty">Nothing found.</string>
 
     <!-- projects -->
-    <string name="new_project">New project</string>
-    <string name="edit_project">Edit project</string>
 
     <!-- conversation -->
-    <string name="pin">Pin</string>
-    <string name="unpin">Unpin</string>
-    <string name="archive">Archive</string>
-    <string name="unarchive">Unarchive</string>
     <string name="export_markdown">Share as Markdown</string>
     <string name="delete_conversation_text">Move «%1$s» to the trash? It is deleted for good after 30 days.</string>
     <string name="delete_shared_conversation_text">«%1$s» is shared: deleting it removes it for every member. It stays in the trash for 30 days.</string>
     <string name="cancel">Cancel</string>
     <string name="empty_chat">Ask %1$s anything.</string>
-    <string name="offline_banner">Offline: conversations are read only.</string>
     <string name="assistant_reasoned">%1$s · reasoned</string>
 
     <!-- step timeline (SPEC §23) -->
@@ -50,7 +31,6 @@
     <!-- composer -->
     <string name="reasoning_on">on</string>
     <string name="reasoning_off">off</string>
-    <string name="reasoning_hint">Thinks before answering (slower). Applies to whoever answers this chat and is remembered for the conversation.</string>
     <string name="ironic_tone_title">Ironic tone</string>
     <string name="ironic_tone_body">Dry, light jokes in typed chats, never on serious topics. Not for voice.</string>
     <string name="ironic_tone_error">Could not save: %1$s</string>
@@ -117,8 +97,6 @@
     <string name="artifact_type_pdf">PDF</string>
     <string name="artifact_type_other">Artifact</string>
     <!-- Custom agents (SPEC §17) -->
-    <string name="category_imported">Imported</string>
-    <string name="category_code">ERI Code</string>
     <string name="agents_edit">Edit agent</string>
     <string name="agents_delete_text">Delete the agent %1$s? Its conversations stay, and continue without it.</string>
     <string name="agents_name">Name</string>
@@ -248,16 +226,9 @@
     <string name="sched_sum_cron" formatted="false">Cron: %s</string>
 
     <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
-    <string name="nav_projects">Projects</string>
-    <string name="nav_code">Code</string>
-    <string name="nav_artifacts">Artifacts</string>
-    <string name="nav_scheduled">Scheduled</string>
-    <string name="nav_agents">Agents</string>
-    <string name="filter_all">All</string>
     <string name="filter_recents">Filter recents</string>
     <string name="ask_closed">Questions</string>
     <!-- Offline mode (SPEC §16.9) -->
-    <string name="offline_banner_local">Offline: the phone\'s model answers, with the brain cache and without the server\'s tools.</string>
     <string name="offline_unavailable">To use %1$s offline, install ERI Brain and download the local model.</string>
     <string name="offline_no_model">To use %1$s offline, download the local model in ERI Brain (Profiles → Model on the phone).</string>
     <string name="offline_failed">The phone\'s model did not answer. Try again.</string>
@@ -400,42 +371,7 @@
     <string name="approval_nothing_done">Nothing was executed.</string>
     <!-- ERI Code session modes (SPEC §25.16) -->
     <!-- Unified execution modes (ticket #42, SPEC §25; help texts per the 26/10 owner decision: same capabilities in every mode, only the ask list differs) -->
-    <string name="code_mode_classic">Classic</string>
-    <string name="code_mode_classic_help">Asks for every risky action (server, push, merge, deletions); never for reads and local work.</string>
-    <string name="code_mode_plan">Plan</string>
-    <string name="code_mode_plan_help">Read-only, then a plan to approve.</string>
-    <string name="code_mode_semi_auto">Semi-auto</string>
-    <string name="code_mode_semi_auto_help">Asks only for pushes to main or forced, merges into the main branch and destructive server commands.</string>
-    <string name="code_mode_full_auto">Full-auto</string>
-    <string name="code_mode_full_auto_help">Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code\'s own services.</string>
     <string name="code_mode_confirm_title">Switch to %1$s?</string>
-    <string name="code_plan_state_exploring">Exploring</string>
-    <string name="code_plan_state_proposed">Ready for review</string>
-    <string name="code_plan_state_revising">Revising</string>
-    <string name="code_plan_state_approved">Approved</string>
-    <string name="code_plan_state_applying">Applying</string>
-    <string name="code_plan_state_blocked">Blocked</string>
-    <string name="code_plan_state_verifying">Verifying</string>
-    <string name="code_plan_state_archived">Archived</string>
-    <string name="code_plan_state_failed">Verification failed</string>
-    <string name="code_plan_state_rejected">Rejected</string>
-    <string name="code_plan_state_none">Not started</string>
-    <string name="code_plan_ok">passed</string>
-    <string name="code_plan_ko">failed</string>
-    <string name="code_plan_no_verdict">no verdict</string>
-    <string name="code_err_auto_cap_wall">Auto limit: time used up</string>
-    <string name="code_err_auto_cap_calls">Auto limit: LLM calls used up</string>
-    <string name="code_err_auto_cap_failures">Auto limit: too many errors in a row</string>
-    <string name="code_err_auto_paused_failures">Paused after 6 failed tool calls in a row</string>
-    <string name="code_err_auto_confirm">Auto mode must be confirmed before starting.</string>
-    <string name="code_err_mode_workspace">Plan and Tasks need a branch or a new project, not the folder directly.</string>
-    <string name="code_err_openspec_consent">Consent is needed to initialize OpenSpec in the project.</string>
-    <string name="code_err_mode_not_stricter">A session can only switch to a stricter mode.</string>
-    <string name="code_err_mode_busy">Wait for the session to finish its current work before changing mode.</string>
-    <string name="code_err_plan_none">This session has no plan.</string>
-    <string name="code_err_plan_feedback">Write what should change in the plan.</string>
-    <string name="code_err_plan_state">The plan is no longer waiting for review.</string>
-    <string name="code_err_plan_busy">The plan is being worked on: try again shortly.</string>
     <!-- in-chat timers (SPEC §33) -->
     <string name="timer_label">Timer</string>
     <!-- Agent gallery (SPEC §17.6) -->
@@ -447,13 +383,6 @@
     <string name="space_switcher_label">Space: %1$s. Tap to switch.</string>
     <string name="space_chat_private_hint">On: only you see it.</string>
     <string name="space_chat_shared_hint">Off: everyone in the project can read and continue it.</string>
-    <string name="code_err_space_forbidden">You do not have ERI Code in this space: an owner or admin can enable it for you.</string>
-    <string name="code_err_project_required">Pick a project of this space: this folder holds no project\'s primary repository.</string>
-    <string name="code_err_not_primary">This is a mirror: sessions work on the project\'s primary repository.</string>
-    <string name="code_err_mode_work">In a work space a session is a branch or a clone of a project, not the folder itself or a new project.</string>
-    <string name="code_err_personal_only">This is available only in the Personal space.</string>
-    <string name="code_err_manage_forbidden">Only whoever started this session, or a space owner or admin, can change it.</string>
-    <string name="code_err_work_only">Projects and visibility apply only in a work space.</string>
     <string name="code_work_private_hint">Only you see it.</string>
     <string name="code_work_shared_hint">Shared with the project: members with ERI Code can follow and continue it.</string>
     <string name="code_work_private_short">Private</string>
@@ -484,8 +413,6 @@
     <!-- SPEC §27.10: `!<command>` — the owner's own composer bypass, server side already deployed -->
     <!-- SPEC §78: every space at once, no switcher -->
     <string name="space_opened_first">Opened in its space: do it from here.</string>
-    <string name="focus_on">Hide the list (focus)</string>
-    <string name="focus_off">Show the list</string>
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
     <!-- SPEC §98: Work Projects and convert folder to project -->
@@ -524,4 +451,24 @@
     <string name="feedback_level_high">high</string>
 
     <!-- SPEC §350: quoted reply -->
+    <string name="code_err_auto_cap_wall">Auto limit: time used up</string>
+    <string name="code_err_auto_cap_calls">Auto limit: LLM calls used up</string>
+    <string name="code_err_auto_cap_failures">Auto limit: too many errors in a row</string>
+    <string name="code_err_auto_paused_failures">Paused after 6 failed tool calls in a row</string>
+    <string name="code_err_auto_confirm">Auto mode must be confirmed before starting.</string>
+    <string name="code_err_mode_workspace">Plan and Tasks need a branch or a new project, not the folder directly.</string>
+    <string name="code_err_openspec_consent">Consent is needed to initialize OpenSpec in the project.</string>
+    <string name="code_err_mode_not_stricter">A session can only switch to a stricter mode.</string>
+    <string name="code_err_mode_busy">Wait for the session to finish its current work before changing mode.</string>
+    <string name="code_err_plan_none">This session has no plan.</string>
+    <string name="code_err_plan_feedback">Write what should change in the plan.</string>
+    <string name="code_err_plan_state">The plan is no longer waiting for review.</string>
+    <string name="code_err_plan_busy">The plan is being worked on: try again shortly.</string>
+    <string name="code_err_space_forbidden">You do not have ERI Code in this space: an owner or admin can enable it for you.</string>
+    <string name="code_err_project_required">Pick a project of this space: this folder holds no project\'s primary repository.</string>
+    <string name="code_err_not_primary">This is a mirror: sessions work on the project\'s primary repository.</string>
+    <string name="code_err_mode_work">In a work space a session is a branch or a clone of a project, not the folder itself or a new project.</string>
+    <string name="code_err_personal_only">This is available only in the Personal space.</string>
+    <string name="code_err_manage_forbidden">Only whoever started this session, or a space owner or admin, can change it.</string>
+    <string name="code_err_work_only">Projects and visibility apply only in a work space.</string>
 </resources>

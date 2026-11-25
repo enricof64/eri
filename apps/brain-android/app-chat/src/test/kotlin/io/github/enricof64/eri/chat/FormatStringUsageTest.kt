@@ -14,6 +14,9 @@ class FormatStringUsageTest {
     private val shared: File = listOf(File("../core/chatui/src/commonMain/composeResources"), File("core/chatui/src/commonMain/composeResources"))
         .firstOrNull { it.isDirectory } ?: error("core/chatui composeResources not found from ${File(".").absolutePath}")
 
+    /** The Kotlin of :core:chatui, where the screens moved to (SPEC 510). */
+    private val sharedKotlin: File = File(shared.parentFile, "kotlin")
+
     private fun formatStrings(): Set<String> {
         val placeholder = Regex("""%(\d+\$)?[sd]""")
         val entry = Regex("""<string name="(\w+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
@@ -26,7 +29,7 @@ class FormatStringUsageTest {
         val names = formatStrings()
         assertTrue("code_mode_confirm_title" in names)
         val call = Regex("""stringResource\(\s*(?:R|Res)\.string\.(\w+)\s*\)""")
-        val bad = File(main, "kotlin").walk().filter { it.extension == "kt" }.flatMap { f ->
+        val bad = (File(main, "kotlin").walk() + sharedKotlin.walk()).filter { it.extension == "kt" }.flatMap { f ->
             f.readLines().withIndex().flatMap { (i, line) ->
                 call.findAll(line).filter { m ->
                     // allowed: a template kept in a val/argument and `.format`-ted later (`x = stringResource(...)`)
@@ -38,10 +41,10 @@ class FormatStringUsageTest {
     }
 
     @Test fun modeConfirmTitleGetsTheModeLabel() {
-        val src = File(main, "kotlin/io/github/enricof64/eri/chat/ui/CodeModesUi.kt").readText()
-        assertTrue("stringResource(R.string.code_mode_confirm_title, codeModeLabel(target))" in src)
+        val src = File(sharedKotlin, "io/github/enricof64/eri/chat/ui/CodeModesUi.kt").readText()
+        assertTrue("stringResource(Res.string.code_mode_confirm_title, codeModeLabel(target))" in src)
         for (dir in listOf("values", "values-it")) {
-            val xml = File(main, "res/$dir/strings.xml").readText()
+            val xml = File(shared, "$dir/chat_strings.xml").readText()
             assertTrue(Regex("""<string name="code_mode_confirm_title">[^<]*%1\${'$'}s""").containsMatchIn(xml), dir)
         }
     }

@@ -184,7 +184,7 @@ fun CodePage(
     Column(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when {
             st.access == CodeAccess.FORBIDDEN || st.access == CodeAccess.NOT_CONFIGURED -> {
-                PageTopBar(stringResource(R.string.nav_code), onClose)
+                PageTopBar(stringResource(Res.string.nav_code), onClose)
                 CodeMessage(Icons.Rounded.Lock, stringResource(
                     if (st.access == CodeAccess.FORBIDDEN) R.string.code_forbidden else R.string.code_not_configured))
             }
@@ -290,7 +290,7 @@ private fun CodeMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: String?, vm: CodeViewModel, onClose: () -> Unit,
                      onOpenSession: (CodeSession) -> Unit) {
-    PageTopBar(stringResource(R.string.nav_code), onClose, subtitle = stringResource(Res.string.code_home_sub)) {
+    PageTopBar(stringResource(Res.string.nav_code), onClose, subtitle = stringResource(Res.string.code_home_sub)) {
         ChatIconButton(Icons.Rounded.Refresh, stringResource(Res.string.code_refresh), vm::refresh)
     }
     Box(Modifier.fillMaxSize()) {
@@ -627,15 +627,6 @@ private fun RowsCard(content: @Composable androidx.compose.foundation.layout.Col
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 14.dp, vertical = 4.dp), content = content)
 }
 
-/** The 20 dp radio of the redesign: 1.5 dp ring (t1 picked, t3 not), 10 dp t1 dot. */
-@Composable
-private fun Radio(selected: Boolean) {
-    val c = BrainTheme.colors
-    Box(Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (selected) c.t1 else c.t3, CircleShape), contentAlignment = Alignment.Center) {
-        if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(c.t1))
-    }
-}
-
 /** A Mono tag on s2 (radius 5, 18 high), its text in [fg] (data colour when it means something). */
 @Composable
 private fun Tag(text: String, fg: androidx.compose.ui.graphics.Color) {
@@ -765,47 +756,6 @@ private fun FormReasoning(options: List<String>, selected: String?, onSelect: (S
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         ReasoningChip(options, selected, locked = false, enabled = true, onSelect = onSelect)
     }
-}
-
-@Composable
-internal fun Section(title: String) {
-    io.github.enricof64.eri.ui.components.Overline(title, Modifier.padding(start = 4.dp, top = 18.dp, bottom = 6.dp))
-}
-
-@Composable
-internal fun ChoiceRow(selected: Boolean, title: String, detail: String, mono: Boolean = false, enabled: Boolean = true,
-                      paid: Boolean = false, loc: io.github.enricof64.eri.shared.history.ModelLocation? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Radio(selected) }
-        Spacer(Modifier.width(Space.xs))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = if (mono) io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 18.sp) else io.github.enricof64.eri.ui.theme.BrainType.body,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false))
-                if (loc != null) {
-                    // a model row: where it runs, as the coloured tag of the pickers (SPEC §197)
-                    Spacer(Modifier.width(Space.sm))
-                    ModelTag(loc)
-                } else if (paid) {
-                    Spacer(Modifier.width(Space.sm))
-                    PaidBadge()
-                }
-            }
-            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-internal fun ErrorBox(text: String) {
-    Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = BrainTheme.colors.rose,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BrainTheme.colors.s2).padding(14.dp))
 }
 
 // ── one session ─────────────────────────────────────────────────────────────
@@ -1260,7 +1210,7 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
         CodeApprovals.START -> stringResource(Res.string.code_approval_start, o.session.path ?: "")
         CodeApprovals.PR -> stringResource(Res.string.code_approval_pr, o.session.branch ?: "")
         CodeApprovals.PUBLISH -> stringResource(Res.string.code_approval_publish, o.session.path ?: "")
-        CodeApprovals.FULL_AUTO -> stringResource(R.string.code_mode_confirm_title, codeModeLabel(CodeMode.FULL_AUTO))
+        CodeApprovals.FULL_AUTO -> stringResource(Res.string.code_mode_confirm_title, codeModeLabel(CodeMode.FULL_AUTO))
         CodeApprovals.HOST_ACCESS -> stringResource(Res.string.code_approval_host_access)
         else -> stringResource(Res.string.code_approval_tool, p?.reason ?: "?")
     }
@@ -1279,7 +1229,7 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(Res.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
-            if (key == CodeApprovals.FULL_AUTO) Text(stringResource(R.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
+            if (key == CodeApprovals.FULL_AUTO) Text(stringResource(Res.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             // SPEC §138.2: the exfiltration guard's request — only this one, or internet for the session
             if (p?.netSession == true) Text(stringResource(Res.string.code_net_help), style = MaterialTheme.typography.bodySmall,

@@ -25,4 +25,12 @@
     <string name="voice_mode_idle_caption">Parla quando vuoi.</string>
     <string name="voice_mode_minimize">Torna alla chat</string>
     <string name="voice_mode_ready">Pronta</string>
+    <string name="agents_tab_empty">Ancora nessuna chat con gli agenti.</string>
+    <string name="recents_agents">Agenti</string>
+    <string name="recents_code">Code</string>
+    <string name="recents_voice">Voce</string>
+    <string name="greeting_afternoon">Buon pomeriggio</string>
+    <string name="greeting_evening">Buonasera</string>
+    <string name="greeting_morning">Buongiorno</string>
+    <string name="greeting_night">Buonanotte</string>
 </resources>

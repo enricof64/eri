@@ -6,4 +6,5 @@
     <string name="studio_exp_saved">File salvato</string>
     <string name="studio_imp_pick">Scegli file…</string>
     <string name="studio_imp_read_failed">Impossibile leggere il file.</string>
+    <string name="nav_studio">Studio</string>
 </resources>

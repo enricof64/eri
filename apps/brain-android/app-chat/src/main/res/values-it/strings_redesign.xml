@@ -5,19 +5,11 @@
         <item quantity="one">%d passaggio</item>
         <item quantity="other">%d passaggi</item>
     </plurals>
-    <string name="greeting_morning">Buongiorno</string>
-    <string name="greeting_afternoon">Buon pomeriggio</string>
-    <string name="greeting_evening">Buonasera</string>
-    <string name="greeting_night">Buonanotte</string>
     <string-array name="assistant_suggestions">
         <item>Cosa ho domani?</item>
         <item>Riassumi le notifiche</item>
         <item>Che tempo fa domani?</item>
     </string-array>
-    <string name="recents_voice">Voce</string>
-    <string name="recents_code">Code</string>
-    <string name="recents_agents">Agenti</string>
-    <string name="agents_tab_empty">Ancora nessuna chat con gli agenti.</string>
     <string name="artifacts_sub">Documenti e grafici creati nelle chat.</string>
     <string name="studio_sub">Costruisci agenti: istruzioni, strumenti, documenti.</string>
     <string name="studio_tab_skills">Skill</string>

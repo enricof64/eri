@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Agent Studio (SPEC §17.7, §19.8): build agents and their tool sources. -->
 <resources>
-    <string name="nav_studio">Studio</string>
     <string name="studio_title">Agent Studio</string>
     <string name="studio_lead">Build your agents here: instructions, tools from every source, documents. Who to talk to is picked in «Agents».</string>
     <string name="studio_tab_agents">Agents</string>

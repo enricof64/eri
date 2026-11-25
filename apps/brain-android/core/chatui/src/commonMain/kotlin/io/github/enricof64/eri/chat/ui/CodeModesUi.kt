@@ -56,8 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +66,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.CodeAutoView
 import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import io.github.enricof64.eri.chat.code.CodeMode
@@ -90,33 +87,33 @@ import io.github.enricof64.eri.chatui.resources.*
 
 @Composable
 fun codeModeLabel(mode: String): String = stringResource(when (mode) {
-    CodeMode.PLAN -> R.string.code_mode_plan
-    CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto
-    CodeMode.FULL_AUTO -> R.string.code_mode_full_auto
-    else -> R.string.code_mode_classic
+    CodeMode.PLAN -> Res.string.code_mode_plan
+    CodeMode.SEMI_AUTO -> Res.string.code_mode_semi_auto
+    CodeMode.FULL_AUTO -> Res.string.code_mode_full_auto
+    else -> Res.string.code_mode_classic
 })
 
 @Composable
 fun codeModeLabelHelp(mode: String): String = stringResource(when (mode) {
-    CodeMode.PLAN -> R.string.code_mode_plan_help
-    CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto_help
-    CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
-    else -> R.string.code_mode_classic_help
+    CodeMode.PLAN -> Res.string.code_mode_plan_help
+    CodeMode.SEMI_AUTO -> Res.string.code_mode_semi_auto_help
+    CodeMode.FULL_AUTO -> Res.string.code_mode_full_auto_help
+    else -> Res.string.code_mode_classic_help
 })
 
 @Composable
 fun planStateLabel(state: String?): String = stringResource(when (state) {
-    CodePlans.EXPLORING -> R.string.code_plan_state_exploring
-    CodePlans.PROPOSED -> R.string.code_plan_state_proposed
-    CodePlans.REVISING -> R.string.code_plan_state_revising
-    CodePlans.APPROVED -> R.string.code_plan_state_approved
-    CodePlans.APPLYING -> R.string.code_plan_state_applying
-    CodePlans.BLOCKED -> R.string.code_plan_state_blocked
-    CodePlans.VERIFYING -> R.string.code_plan_state_verifying
-    CodePlans.ARCHIVED -> R.string.code_plan_state_archived
-    CodePlans.FAILED -> R.string.code_plan_state_failed
-    CodePlans.REJECTED -> R.string.code_plan_state_rejected
-    else -> R.string.code_plan_state_none
+    CodePlans.EXPLORING -> Res.string.code_plan_state_exploring
+    CodePlans.PROPOSED -> Res.string.code_plan_state_proposed
+    CodePlans.REVISING -> Res.string.code_plan_state_revising
+    CodePlans.APPROVED -> Res.string.code_plan_state_approved
+    CodePlans.APPLYING -> Res.string.code_plan_state_applying
+    CodePlans.BLOCKED -> Res.string.code_plan_state_blocked
+    CodePlans.VERIFYING -> Res.string.code_plan_state_verifying
+    CodePlans.ARCHIVED -> Res.string.code_plan_state_archived
+    CodePlans.FAILED -> Res.string.code_plan_state_failed
+    CodePlans.REJECTED -> Res.string.code_plan_state_rejected
+    else -> Res.string.code_plan_state_none
 })
 
 @Composable
@@ -388,7 +385,7 @@ private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
 @Composable
 private fun PlanVerify(v: io.github.enricof64.eri.shared.history.CodePlanVerify) {
     @Composable fun verdict(ok: Boolean?) = stringResource(when (ok) {
-        true -> R.string.code_plan_ok; false -> R.string.code_plan_ko; null -> R.string.code_plan_no_verdict
+        true -> Res.string.code_plan_ok; false -> Res.string.code_plan_ko; null -> Res.string.code_plan_no_verdict
     })
     @Composable fun color(ok: Boolean?) = when (ok) { true -> BrainColors.Aqua; false -> BrainColors.Rose; null -> BrainTheme.colors.t2 }
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
@@ -552,12 +549,12 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
-        title = { Text(stringResource(R.string.code_mode_confirm_title, codeModeLabel(target))) },
+        title = { Text(stringResource(Res.string.code_mode_confirm_title, codeModeLabel(target))) },
         text = {
             val baseText = stringResource(when (target) {
-                CodeMode.SEMI_AUTO -> R.string.code_mode_semi_auto_help
-                CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
-                else -> R.string.code_mode_classic_help
+                CodeMode.SEMI_AUTO -> Res.string.code_mode_semi_auto_help
+                CodeMode.FULL_AUTO -> Res.string.code_mode_full_auto_help
+                else -> Res.string.code_mode_classic_help
             })
             val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(Res.string.code_full_auto_switch_note)}" else ""
             Text(baseText + fullAutoNote)

@@ -63,7 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -282,43 +281,6 @@ fun chatOrbMode(s: ConversationState): io.github.enricof64.eri.ui.components.Orb
         else -> io.github.enricof64.eri.ui.components.OrbMode.IDLE
     }
 }
-
-/**
- * Where the chat's answers come from, for the orb: the server, the phone's
- * model picked while online, or offline (server unreachable / offline copy).
- * Both non-server links use EriOrb v2's existing «on the phone» cue.
- */
-enum class ChatOrbLink {
-    SERVER, PHONE, OFFLINE;
-
-    val onDevice: Boolean get() = this != SERVER
-}
-
-fun chatOrbLink(s: ConversationState, online: Boolean): ChatOrbLink = when {
-    !online || s.offlineCopy || s.offlineRoute != null -> ChatOrbLink.OFFLINE
-    s.phonePick -> ChatOrbLink.PHONE
-    else -> ChatOrbLink.SERVER
-}
-
-/** An ERI message's orb: the chat's link while it streams, else «on the phone» when it was answered there. */
-fun messageOrbLink(m: UiMessage, chat: ChatOrbLink): ChatOrbLink = when {
-    m.streaming -> chat
-    m.offline -> ChatOrbLink.PHONE
-    else -> ChatOrbLink.SERVER
-}
-
-/** The orb's spoken state: «sul telefono» / «offline»; null on the server. */
-@Composable
-fun orbLinkDescription(link: ChatOrbLink): String? = when (link) {
-    ChatOrbLink.SERVER -> null
-    ChatOrbLink.PHONE -> stringResource(Res.string.orb_on_phone)
-    ChatOrbLink.OFFLINE -> stringResource(Res.string.orb_offline)
-}
-
-/** [orbLinkDescription] as semantics on the orb (nothing on the server). */
-@Composable
-fun Modifier.orbLinkSemantics(link: ChatOrbLink): Modifier =
-    orbLinkDescription(link)?.let { d -> this.semantics { contentDescription = d } } ?: this
 
 /**
  * The open conversation (redesign v1): top bar (☰, agent ▾ + title, ⋮ = the
@@ -635,7 +597,7 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
         actions.onFocus?.let { toggle ->
             ChatIconButton(
                 if (actions.focused) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.CloseFullscreen,
-                stringResource(if (actions.focused) R.string.focus_off else R.string.focus_on), toggle, iconSize = 22.dp,
+                stringResource(if (actions.focused) Res.string.focus_off else Res.string.focus_on), toggle, iconSize = 22.dp,
             )
         }
         val agent = model.agent
@@ -723,10 +685,10 @@ private fun ChatPopup(
             }
             if (conv != null) {
                 rows += { PopupRow(Icons.Rounded.Edit, stringResource(Res.string.rename), onClick = { onDismiss(); actions.onRename() }) }
-                rows += { PopupRow(Icons.Rounded.PushPin, stringResource(if (conv.pinned) R.string.unpin else R.string.pin), onClick = { onDismiss(); actions.onPin(!conv.pinned) }) }
+                rows += { PopupRow(Icons.Rounded.PushPin, stringResource(if (conv.pinned) Res.string.unpin else Res.string.pin), onClick = { onDismiss(); actions.onPin(!conv.pinned) }) }
                 rows += {
                     PopupRow(if (conv.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                        stringResource(if (conv.archived) R.string.unarchive else R.string.archive), onClick = { onDismiss(); actions.onArchive(!conv.archived) })
+                        stringResource(if (conv.archived) Res.string.unarchive else Res.string.archive), onClick = { onDismiss(); actions.onArchive(!conv.archived) })
                 }
                 if (!conv.readOnly && model.extras == null) actions.onLinkFolder?.let { link ->
                     rows += { PopupRow(Icons.Rounded.CreateNewFolder, stringResource(Res.string.pf_link_chat), onClick = { onDismiss(); link() }) }
@@ -779,9 +741,9 @@ private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?
         Icon(Icons.Rounded.CloudOff, null, Modifier.size(16.dp), tint = c.t2)
         Spacer(Modifier.width(Space.sm))
         val text = when (route) {
-            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL -> R.string.offline_banner_local
-            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NOT_INSTALLED, io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NO_MODEL -> R.string.offline_unavailable
-            else -> R.string.offline_banner
+            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL -> Res.string.offline_banner_local
+            io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NOT_INSTALLED, io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NO_MODEL -> Res.string.offline_unavailable
+            else -> Res.string.offline_banner
         }
         Text(stringResource(text, assistantName), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
         if (onUsePhone != null) {
@@ -872,23 +834,12 @@ private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneAct
 }
 
 /** The greeting of [tod] in the app's language (TimeOfDay.greeting is Italian only). */
-internal fun greetingRes(tod: io.github.enricof64.eri.ui.theme.TimeOfDay): Int = when (tod) {
-    io.github.enricof64.eri.ui.theme.TimeOfDay.MATTINA -> R.string.greeting_morning
-    io.github.enricof64.eri.ui.theme.TimeOfDay.POMERIGGIO -> R.string.greeting_afternoon
-    io.github.enricof64.eri.ui.theme.TimeOfDay.SERA -> R.string.greeting_evening
-    io.github.enricof64.eri.ui.theme.TimeOfDay.NOTTE -> R.string.greeting_night
+internal fun greetingRes(tod: io.github.enricof64.eri.ui.theme.TimeOfDay): org.jetbrains.compose.resources.StringResource = when (tod) {
+    io.github.enricof64.eri.ui.theme.TimeOfDay.MATTINA -> Res.string.greeting_morning
+    io.github.enricof64.eri.ui.theme.TimeOfDay.POMERIGGIO -> Res.string.greeting_afternoon
+    io.github.enricof64.eri.ui.theme.TimeOfDay.SERA -> Res.string.greeting_evening
+    io.github.enricof64.eri.ui.theme.TimeOfDay.NOTTE -> Res.string.greeting_night
 }
-
-@Composable
-fun ErrorBox(error: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
-    Column(modifier.padding(Space.xl).clip(RoundedCornerShape(22.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(Space.lg),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        Text(error, style = BrainType.bodySmall, color = c.t1, textAlign = TextAlign.Center)
-        BrainButton(stringResource(Res.string.retry), onClick = onRetry)
-    }
-}
-
 
 /**
  * What the pane shows between the tap and the first page: grey bars with the list's own

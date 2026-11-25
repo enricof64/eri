@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chat
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import io.github.enricof64.eri.chat.ui.greetingRes
+import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.ui.components.Greeting
 import io.github.enricof64.eri.ui.theme.TimeOfDay
 import kotlin.test.Test
@@ -36,9 +37,9 @@ class ChatGreetingTest {
     }
 
     @Test fun everyTimeOfDayHasItsOwnTranslatedGreeting() {
-        assertEquals(R.string.greeting_morning, greetingRes(TimeOfDay.MATTINA))
-        assertEquals(R.string.greeting_afternoon, greetingRes(TimeOfDay.POMERIGGIO))
-        assertEquals(R.string.greeting_evening, greetingRes(TimeOfDay.SERA))
-        assertEquals(R.string.greeting_night, greetingRes(TimeOfDay.NOTTE))
+        assertEquals(Res.string.greeting_morning, greetingRes(TimeOfDay.MATTINA))
+        assertEquals(Res.string.greeting_afternoon, greetingRes(TimeOfDay.POMERIGGIO))
+        assertEquals(Res.string.greeting_evening, greetingRes(TimeOfDay.SERA))
+        assertEquals(Res.string.greeting_night, greetingRes(TimeOfDay.NOTTE))
     }
 }

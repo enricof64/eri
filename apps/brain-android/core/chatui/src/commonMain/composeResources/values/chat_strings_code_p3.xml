@@ -40,4 +40,25 @@
     <string name="model_selector">Model</string>
     <string name="model_space_key">work space key</string>
     <string name="model_turn_cost">≈ %1$s</string>
+    <string name="code_err_budget_calls">Stopped: the LLM call budget of the prompt is used up.</string>
+    <string name="code_err_budget_exceeded">The provider's monthly budget is used up.</string>
+    <string name="code_err_budget_wall">Stopped: the time limit of the prompt was reached.</string>
+    <string name="code_err_disk_low">Not enough disk space on the server: free some space (or clean up old worktrees) and try again.</string>
+    <string name="code_err_engine_exit">The agent process ended unexpectedly.</string>
+    <string name="code_err_forbidden">Code is not enabled for this profile.</string>
+    <string name="code_err_loop">Stopped: the agent was repeating itself.</string>
+    <string name="code_err_model">The chosen model cannot be used.</string>
+    <string name="code_err_model_error">The model or its provider returned an error.</string>
+    <string name="code_err_not_configured">Code is not configured on this server.</string>
+    <string name="code_err_runner_down">The Code runner is not answering. Try again in a moment.</string>
+    <string name="code_err_runner_restart">Interrupted by a restart of the server.</string>
+    <string name="code_err_sandbox_network">The sandbox network is missing or not isolated: refused for safety.</string>
+    <string name="code_err_sandbox_start">The sandbox could not start.</string>
+    <string name="code_err_stall">No progress: stopped.</string>
+    <string name="code_err_state">The session cannot do that right now (wrong state).</string>
+    <string name="code_err_workspace_missing">The session folder is gone.</string>
+    <string name="model_tag_api">API</string>
+    <string name="model_tag_local">phone</string>
+    <string name="model_tag_server">local</string>
+    <string name="model_overrides_reasoning">The chosen model answers: «Reason» does not apply.</string>
 </resources>
