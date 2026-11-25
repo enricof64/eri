@@ -871,7 +871,7 @@ fun ChatHome(
             onUp = projectFolders::up,
             onRetry = { projectFolders.retryFiles(); projectFolders.refreshReindex() },
             onReindex = projectFolders::startReindex,
-        ), modifier = chromeAll)
+        ), modifier = chromeAll, back = { h -> BackHandler(onBack = h) })
         return
     }
     // Leaving the Projects page (also by opening a chat from it) drops its project filter.

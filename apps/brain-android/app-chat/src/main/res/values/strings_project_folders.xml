@@ -1,64 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Project folders (SPEC §21.7) -->
-    <string name="pf_field_label">Linked folders</string>
-    <string name="pf_field_help">Inside this project the assistant searches and reads these folders.</string>
-    <string name="pf_add_folder">Link folder</string>
-    <string name="pf_remove_folder">Remove folder</string>
-    <string name="pf_picker_title">Choose a folder</string>
-    <string name="pf_search_hint">Search folders</string>
-    <string name="pf_up">Up one level</string>
-    <string name="pf_root">Home</string>
-    <string name="pf_no_subfolders">No sub-folders here.</string>
-    <string name="pf_no_match">No folder with this name.</string>
-    <string name="pf_choose">Choose</string>
-    <string name="pf_chosen">Chosen</string>
-    <string name="pf_choose_this">Choose this folder</string>
-    <string name="pf_selected">Linked folders (%1$d/%2$d)</string>
-    <string name="pf_done">Done</string>
     <string name="pf_project_files">Project files</string>
-    <string name="pf_files_title">Files · %1$s</string>
-    <string name="pf_empty_folder">This folder is empty.</string>
-    <string name="pf_reindex">Refresh folder index</string>
-    <string name="pf_reindex_help">New files reach the search with the nightly index.</string>
-    <string name="pf_reindex_running">Refreshing the index…</string>
-    <string name="pf_reindex_done">Index refreshed: %1$d queued, %2$d already up to date.</string>
-    <string name="pf_reindex_error">Index refresh failed: %1$s</string>
     <string name="pf_reindex_started">Index refresh started.</string>
-    <plurals name="pf_reindex_skipped">
-        <item quantity="one">%1$d file waits for the nightly index: %2$s</item>
-        <item quantity="other">%1$d files wait for the nightly index: %2$s</item>
-    </plurals>
-    <string name="pf_preview_truncated">Preview truncated.</string>
-    <string name="pf_preview_unavailable">No preview for this file.</string>
-    <string name="pf_open_in_nextcloud">Open in Nextcloud</string>
     <string name="pf_close">Close</string>
     <string name="pf_save_action">Save in the project folder</string>
-    <string name="pf_save_title">Save this answer as a file</string>
-    <string name="pf_save_where">Folder: %1$s</string>
-    <string name="pf_save_filename">File name</string>
-    <string name="pf_save_exists">A file with this name exists: it will not be overwritten, a new name will be used.</string>
-    <string name="pf_save_confirm">Save</string>
     <string name="pf_saved">Saved: %1$s/%2$s</string>
     <!-- Sorgenti e indice (SPEC §21.9, §21.10) -->
-    <string name="pf_provider_nextcloud">Nextcloud</string>
-    <string name="pf_provider_local">Server: projects</string>
-    <string name="pf_idx_indexed">indexed</string>
-    <string name="pf_idx_indexed_on">indexed on %1$s</string>
-    <string name="pf_idx_stale">outdated: changed after indexing</string>
-    <string name="pf_idx_not_indexed">not indexed</string>
-    <string name="pf_text_rag">Text from the ERI Brain index (indexed on %1$s)</string>
-    <string name="pf_text_rag_stale">Text from the ERI Brain index: the file changed since (indexed on %1$s)</string>
     <string name="pf_link_folder">Link folder</string>
     <string name="pf_link_chat">Link folder…</string>
-    <string name="pf_panel_title">Folders and files</string>
-    <string name="pf_panel_empty">Link a Nextcloud or server folder: in this project\'s chats the assistant searches and reads its files.</string>
-    <string name="pf_all_files">All files</string>
     <string name="pf_chat_files">Chat files</string>
-    <string name="pf_from_project">from the project</string>
     <string name="pf_chat_picker_title">Link a folder to this chat</string>
-    <string name="pf_provider_off">not connected</string>
-    <string name="pf_nc_not_configured">Nextcloud is not connected for this account.</string>
-    <string name="pf_nc_setup">To use it, connect your Nextcloud in ERI Brain: Settings → My connections → Nextcloud (address, user and app password). Then come back here and pick the folder.</string>
-    <string name="pf_local_setup">Server folders are available only to the people the administrator enabled.</string>
 </resources>
