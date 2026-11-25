@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.chatui.artifacts.ArtifactSandbox
+
 /**
  * The whole security configuration of the artifact preview WebView, in one
  * place and without Android types so that unit tests can assert it (SPEC §18.3).
@@ -39,13 +41,19 @@ package io.github.enricof64.eri.chat.artifacts
  * Known limit: Chromium does not let an embedder disable WebRTC, and CSP does
  * not cover it, so a hostile `html` artifact could still try to leak what it
  * contains (its own content, nothing of the app's) through a STUN request.
+ *
+ * What both viewers share (the opaque origin, the encoding, which requests may
+ * pass, that no navigation does, no JS dialogs, no file chooser) is NOT said
+ * twice: it is read from the shared [ArtifactSandbox] (`:core:chatui`, the iOS
+ * contract), so a change there changes both. Only the WebView's own switches
+ * ([Flag], the 403 answer, permissions, geolocation) are written here.
  */
 object ArtifactWebViewPolicy {
 
     /** Opaque origin of the document; never resolvable, never contacted. */
-    const val BASE_URL = "https://artifact.invalid/"
+    const val BASE_URL = ArtifactSandbox.BASE_URL
     const val MIME = "text/html"
-    const val ENCODING = "utf-8"
+    const val ENCODING = ArtifactSandbox.ENCODING
 
     /** Status of the local answer to every request the document makes. */
     const val BLOCKED_STATUS = 403
@@ -96,31 +104,27 @@ object ArtifactWebViewPolicy {
     val JS_INTERFACES: List<String> = emptyList()
 
     /** Navigations the page may make (links, `location = …`, forms): none. */
-    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
-    fun isAllowedNavigation(url: String?): Boolean = false
+    fun isAllowedNavigation(url: String?): Boolean = ArtifactSandbox.isAllowedNavigation(url)
 
     /** Schemes that never leave the WebView: the document itself and inline images. */
-    val LOCAL_SCHEMES: Set<String> = setOf("data", "blob")
+    val LOCAL_SCHEMES: Set<String> = ArtifactSandbox.LOCAL_SCHEMES
 
     /**
      * Requests the page may make: only local `data:`/`blob:` ones (the document is
      * fully inline). Anything with a host — https, http, ws, file, content,
      * intent… — is answered with an empty 403.
      */
-    fun isAllowedRequest(url: String?): Boolean {
-        val scheme = url?.substringBefore(':', "")?.trim()?.lowercase() ?: return false
-        return url.contains(':') && scheme in LOCAL_SCHEMES
-    }
+    fun isAllowedRequest(url: String?): Boolean = ArtifactSandbox.isAllowedRequest(url)
 
     /** Permissions (camera, microphone, MIDI, protected media…) granted on request: none. */
     @Suppress("UNUSED_PARAMETER")
     fun grantedPermissions(requested: List<String>): List<String> = emptyList()
 
     /** File chooser (`<input type=file>`): never opened. */
-    const val ALLOW_FILE_CHOOSER = false
+    const val ALLOW_FILE_CHOOSER = ArtifactSandbox.ALLOW_FILE_CHOOSER
 
     /** JS `alert`/`confirm`/`prompt`: answered "cancel" without showing anything. */
-    const val ALLOW_JS_DIALOGS = false
+    const val ALLOW_JS_DIALOGS = ArtifactSandbox.ALLOW_JS_DIALOGS
 
     /** Geolocation prompt: denied, not remembered. */
     const val ALLOW_GEOLOCATION = false
