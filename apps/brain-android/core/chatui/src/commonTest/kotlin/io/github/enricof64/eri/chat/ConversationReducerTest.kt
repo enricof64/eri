@@ -132,7 +132,7 @@ class ConversationReducerTest {
         assertTrue(big.first() is ClientMessage.FileStart && big.last() is ClientMessage.FileEnd)
         val chunks = big.filterIsInstance<ClientMessage.FileChunk>()
         assertEquals(3, chunks.size)
-        assertTrue(chunks.all { java.util.Base64.getDecoder().decode(it.dataB64).size <= 1_000_000 })
+        assertTrue(chunks.all { kotlin.io.encoding.Base64.decode(it.dataB64).size <= 1_000_000 })
         assertEquals(2_000_000L, (big.first() as ClientMessage.FileStart).size)
     }
 

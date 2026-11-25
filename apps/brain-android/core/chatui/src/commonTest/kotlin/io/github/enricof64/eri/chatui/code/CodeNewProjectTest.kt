@@ -164,7 +164,8 @@ class CodeNewProjectTest {
     @Test
     fun aRefusedCloneShowsTheServersReasonAndStays() {
         val sc = scope()
-        val b = object : CodeBackend by Fake().apply { catalogResult = CodeCatalog(connections = listOf(gh)) } {
+        val inner = Fake().apply { catalogResult = CodeCatalog(connections = listOf(gh)) }
+        val b = object : CodeBackend by inner {
             override suspend fun create(body: CodeCreateRequest): CodeSession = throw BrainApiException(422, "code.repo", "repo not found")
         }
         val c = CodeController(b, sc)

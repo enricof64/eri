@@ -2,7 +2,6 @@ package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel.Message
-import java.net.URLEncoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,7 +12,19 @@ import kotlin.test.assertTrue
 class ArtifactCardChannelTest {
 
     private val fu = listOf("Confronta con settembre", "Dove posso risparmiare?")
-    private fun url(json: String) = ArtifactCardChannel.PREFIX + URLEncoder.encode(json, "UTF-8")
+    private fun url(json: String) = ArtifactCardChannel.PREFIX + urlEncode(json)
+
+    /** `application/x-www-form-urlencoded` like java.net.URLEncoder (a space is `+`), without the JVM. */
+    private fun urlEncode(s: String): String = buildString {
+        for (b in s.encodeToByteArray()) {
+            val c = (b.toInt() and 0xFF).toChar()
+            when {
+                c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-_.*" -> append(c)
+                c == ' ' -> append('+')
+                else -> append('%').append("0123456789ABCDEF"[(b.toInt() shr 4) and 0xF]).append("0123456789ABCDEF"[b.toInt() and 0xF])
+            }
+        }
+    }
     private val ok = url("""{"eri":"card/1","type":"followup","text":"Confronta con settembre"}""")
 
     @Test fun aFrozenFollowUpPasses() {

@@ -1,10 +1,10 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.code.CodeFold
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 /** SPEC §148: what the Code session folds on a small screen and with the keyboard open. */
 class CodeFoldTest {

@@ -60,6 +60,7 @@
       ":core:assist:testDebugUnitTest",
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
+      ":core:chatui:testDebugUnitTest",
       ":app-chat:testDebugUnitTest"
     ],
     "lint": [

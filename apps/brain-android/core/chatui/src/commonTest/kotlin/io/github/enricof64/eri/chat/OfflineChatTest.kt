@@ -80,7 +80,7 @@ class OfflineChatTest {
     private fun vm() = ConversationViewModel(
         source = history, cache = InMemoryChatCache(), bus = bus,
         connect = { h ->
-            if (socketFails) throw java.io.IOException("unreachable")
+            if (socketFails) throw RuntimeException("unreachable")
             FakeSocket().also { sockets += it; it.send(h) }
         },
         hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", tts = false, sessionId = sid) },

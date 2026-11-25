@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chatui.code
 
 import io.github.enricof64.eri.chat.code.CodeActivity
+import io.github.enricof64.eri.chat.code.CodeApprovalUi
 import io.github.enricof64.eri.chat.code.CodeApprovals
 import io.github.enricof64.eri.chat.code.CodeBudgetView
 import io.github.enricof64.eri.chat.code.CodeLive

@@ -37,7 +37,7 @@ class CodeTaskCardTest {
         var steps = StepTimeline.apply(listOf(ChatStep(id = "t", kind = ChatStep.TOOL, name = "code_task", status = "ok")), card())
         steps = StepTimeline.apply(steps, card(state = "running", session = sid))   // same id: replaced
         assertEquals(2, steps.size)
-        assertEquals(listOf<Class<*>>(TimelineRow.Tool::class.java), StepTimeline.rows(steps).map { it::class.java })
+        assertEquals(listOf<kotlin.reflect.KClass<*>>(TimelineRow.Tool::class), StepTimeline.rows(steps).map { it::class })
         assertEquals(1, StepTimeline.summary(steps).count)
         val t = StepTimeline.codeTasks(steps).single()
         assertEquals("running", t.state)
