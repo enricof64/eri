@@ -30,6 +30,8 @@ import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.SpaceOption
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * What ERI Chat knows of the person's spaces (SPEC §56, §78). ERI Chat has no
@@ -126,13 +128,13 @@ fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: 
     var private by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.space_new_chat_in, projectName)) },
+        title = { Text(stringResource(Res.string.space_new_chat_in, projectName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showSpace) Text(spaceName, style = BrainType.meta, color = c.t3)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.space_chat_private), style = BrainType.body, color = c.t1)
+                        Text(stringResource(Res.string.space_chat_private), style = BrainType.body, color = c.t1)
                         Text(stringResource(ChatSpaces.visibilityHint(private)),
                             style = BrainType.meta, color = c.t3)
                     }
@@ -140,8 +142,8 @@ fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onStart(private) }) { Text(stringResource(R.string.space_new_chat_start)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { onStart(private) }) { Text(stringResource(Res.string.space_new_chat_start)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -151,13 +153,13 @@ fun NewWorkProjectDialog(spaceName: String, onCreate: (String) -> Unit, onDismis
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.space_new_project_in, spaceName)) },
+        title = { Text(stringResource(Res.string.space_new_project_in, spaceName)) },
         text = {
             OutlinedTextField(name, { name = it }, singleLine = true,
-                label = { Text(stringResource(R.string.project_name)) }, modifier = Modifier.fillMaxWidth())
+                label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text(stringResource(Res.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 

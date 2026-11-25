@@ -63,6 +63,9 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Build
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * Condensed step timeline (SPEC §23): collapsed rows, one tap expands. Used as
@@ -73,7 +76,7 @@ import androidx.compose.material.icons.rounded.Build
 fun StepTimelineView(steps: List<ChatStep>, reasoning: Boolean = true) {
     val rows = StepTimeline.rows(steps, reasoning)
     if (rows.isEmpty()) return
-    val label = stringResource(R.string.steps_label)
+    val label = stringResource(Res.string.steps_label)
     Column(
         Modifier.fillMaxWidth().padding(bottom = 6.dp).semantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -172,7 +175,7 @@ private fun StepRow(r: TimelineRow) {
     val c = BrainTheme.colors
     when (r) {
         is TimelineRow.Text -> Text(r.text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
-        is TimelineRow.Loop -> StepLine(Icons.Rounded.WarningAmber, stringResource(R.string.steps_loop, toolLabel(r.tool), r.count), tint = c.amber)
+        is TimelineRow.Loop -> StepLine(Icons.Rounded.WarningAmber, stringResource(Res.string.steps_loop, toolLabel(r.tool), r.count), tint = c.amber)
         is TimelineRow.Reasoning -> ReasoningBlock(r)
         is TimelineRow.Task -> {
             val tint = when (r.status) { "error" -> c.rose; else -> c.t2 }
@@ -182,10 +185,10 @@ private fun StepRow(r: TimelineRow) {
                 StepTimeline.duration(r.ms), tint, italic = r.status == "running")
         }
         is TimelineRow.AutoApproved -> if (r.readonly) {
-            StepLine(Icons.Rounded.Check, stringResource(R.string.steps_auto_readonly, r.args.ifEmpty { toolLabel(r.tool) }), tint = c.t2)
+            StepLine(Icons.Rounded.Check, stringResource(Res.string.steps_auto_readonly, r.args.ifEmpty { toolLabel(r.tool) }), tint = c.t2)
         } else {
             val detail = listOf(r.reason, r.args).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { toolLabel(r.tool) }
-            StepLine(Icons.Rounded.Bolt, stringResource(R.string.steps_auto_approved, detail), tint = c.amber)
+            StepLine(Icons.Rounded.Bolt, stringResource(Res.string.steps_auto_approved, detail), tint = c.amber)
         }
         is TimelineRow.Compaction -> CompactionDivider(r)
         // SPEC §138: internet for the session after a private read
@@ -193,9 +196,9 @@ private fun StepRow(r: TimelineRow) {
             stringResource(if (r.on) R.string.steps_net_on else R.string.steps_net_off), tint = if (r.on) c.amber else c.t2)
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
             // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
-            stringResource(R.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
+            stringResource(Res.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
         // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», the same family as the mode note
-        is TimelineRow.ModelChange -> StepLine(Icons.Rounded.Memory, stringResource(R.string.steps_model_change,
+        is TimelineRow.ModelChange -> StepLine(Icons.Rounded.Memory, stringResource(Res.string.steps_model_change,
             listOfNotNull(r.text.ifBlank { null }, r.reasoning?.let { reasoningOptionLabel(it) }).joinToString(" · ")), tint = c.t2)
         is TimelineRow.Tool -> {
             val asks = r.name == StepTimeline.ASK_USER
@@ -203,10 +206,10 @@ private fun StepRow(r: TimelineRow) {
             // SPEC §117: «Chiedo a Finance…» / «Ha chiesto a Finance»
             val asked = r.calls.mapNotNull { it.agent?.takeIf { a -> a.isNotBlank() } }.distinct().joinToString(", ")
             val title = when {
-                asks -> stringResource(R.string.steps_asked_you)
+                asks -> stringResource(Res.string.steps_asked_you)
                 asked.isNotEmpty() -> stringResource(if (r.running) R.string.steps_consulting else R.string.steps_consulted, asked)
-                r.count > 1 -> stringResource(R.string.steps_used_n, name, r.count)
-                else -> stringResource(R.string.steps_used, name)
+                r.count > 1 -> stringResource(Res.string.steps_used_n, name, r.count)
+                else -> stringResource(Res.string.steps_used, name)
             }
             val ms = r.calls.sumOf { it.ms ?: 0.0 }
             val tint = when { r.error -> c.rose; asks -> c.amber; else -> c.t2 }
@@ -229,7 +232,7 @@ private fun ReasoningBlock(r: TimelineRow.Reasoning) {
     val c = BrainTheme.colors
     val hasText = r.text.isNotBlank()
     val title = if (r.running) stringResource(R.string.steps_thinking)
-        else stringResource(R.string.steps_thought, StepTimeline.seconds(r.ms))
+        else stringResource(Res.string.steps_thought, StepTimeline.seconds(r.ms))
     val state = stringResource(if (open) R.string.steps_collapse else R.string.steps_expand)
     val thought = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp)
     Column(Modifier.fillMaxWidth()) {
@@ -262,16 +265,16 @@ private fun ReasoningBlock(r: TimelineRow.Reasoning) {
 private fun CompactionDivider(r: TimelineRow.Compaction) {
     val muted = BrainTheme.colors.t3
     val text = when (r.status) {
-        "running" -> stringResource(R.string.steps_compaction_running)
-        "error" -> stringResource(R.string.steps_compaction_failed, when (r.errorCode) {
-            "compact.already" -> stringResource(R.string.compact_err_already)
-            "compact.empty" -> stringResource(R.string.compact_err_empty)
-            "compact.aborted" -> stringResource(R.string.compact_err_aborted)
+        "running" -> stringResource(Res.string.steps_compaction_running)
+        "error" -> stringResource(Res.string.steps_compaction_failed, when (r.errorCode) {
+            "compact.already" -> stringResource(Res.string.compact_err_already)
+            "compact.empty" -> stringResource(Res.string.compact_err_empty)
+            "compact.aborted" -> stringResource(Res.string.compact_err_aborted)
             else -> r.error?.takeIf { it.isNotBlank() } ?: r.errorCode.orEmpty()
         })
-        else -> r.before?.let { b -> r.after?.let { a -> stringResource(R.string.steps_compaction_ok,
+        else -> r.before?.let { b -> r.after?.let { a -> stringResource(Res.string.steps_compaction_ok,
             io.github.enricof64.eri.ui.components.ContextRingMath.tokens(b), io.github.enricof64.eri.ui.components.ContextRingMath.tokens(a)) } }
-            ?: stringResource(R.string.steps_compaction_ok_plain)
+            ?: stringResource(Res.string.steps_compaction_ok_plain)
     }
     val color = if (r.status == "error") BrainTheme.colors.rose else muted
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 6.dp)) {
@@ -292,11 +295,11 @@ private fun CallLine(c: ChatStep) {
     val parts = listOfNotNull(
         c.args?.takeIf { it.isNotBlank() },
         when (c.status) {
-            "running" -> stringResource(R.string.steps_running)
-            "error" -> stringResource(R.string.steps_failed)
-            else -> stringResource(R.string.steps_ok)
+            "running" -> stringResource(Res.string.steps_running)
+            "error" -> stringResource(Res.string.steps_failed)
+            else -> stringResource(Res.string.steps_ok)
         },
-        c.results?.let { pluralStringResource(R.plurals.tool_results, it, it) },
+        c.results?.let { pluralStringResource(Res.plurals.tool_results, it, it) },
         StepTimeline.duration(c.ms).ifEmpty { null },
         c.error,
     )
@@ -345,21 +348,21 @@ private fun Expandable(
 /** Friendly tool name: a translation when there is one, else `update_task` → "update task". */
 @Composable
 internal fun toolLabel(name: String): String = when (name) {
-    "ask_brain" -> stringResource(R.string.step_tool_ask_brain)
-    "web_search" -> stringResource(R.string.step_tool_web_search)
-    "read_url" -> stringResource(R.string.step_tool_read_url)
-    "weather" -> stringResource(R.string.step_tool_weather)
-    "home_state" -> stringResource(R.string.step_tool_home_state)
-    "home_control" -> stringResource(R.string.step_tool_home_control)
-    "calendar_list" -> stringResource(R.string.step_tool_calendar_list)
-    "task_list" -> stringResource(R.string.step_tool_task_list)
-    "task_add" -> stringResource(R.string.step_tool_task_add)
-    "update_task" -> stringResource(R.string.step_tool_update_task)
-    "contact_info" -> stringResource(R.string.step_tool_contact_info)
-    "remember" -> stringResource(R.string.step_tool_remember)
-    "camera_look" -> stringResource(R.string.step_tool_camera_look)
-    "project_files" -> stringResource(R.string.step_tool_project_files)
-    "piano_lavoro" -> stringResource(R.string.step_tool_piano_lavoro)
-    "consult_agent" -> stringResource(R.string.step_tool_consult_agent)
+    "ask_brain" -> stringResource(Res.string.step_tool_ask_brain)
+    "web_search" -> stringResource(Res.string.step_tool_web_search)
+    "read_url" -> stringResource(Res.string.step_tool_read_url)
+    "weather" -> stringResource(Res.string.step_tool_weather)
+    "home_state" -> stringResource(Res.string.step_tool_home_state)
+    "home_control" -> stringResource(Res.string.step_tool_home_control)
+    "calendar_list" -> stringResource(Res.string.step_tool_calendar_list)
+    "task_list" -> stringResource(Res.string.step_tool_task_list)
+    "task_add" -> stringResource(Res.string.step_tool_task_add)
+    "update_task" -> stringResource(Res.string.step_tool_update_task)
+    "contact_info" -> stringResource(Res.string.step_tool_contact_info)
+    "remember" -> stringResource(Res.string.step_tool_remember)
+    "camera_look" -> stringResource(Res.string.step_tool_camera_look)
+    "project_files" -> stringResource(Res.string.step_tool_project_files)
+    "piano_lavoro" -> stringResource(Res.string.step_tool_piano_lavoro)
+    "consult_agent" -> stringResource(Res.string.step_tool_consult_agent)
     else -> StepTimeline.pretty(name)
 }

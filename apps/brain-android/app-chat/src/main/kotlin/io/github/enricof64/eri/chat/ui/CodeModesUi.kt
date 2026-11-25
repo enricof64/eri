@@ -82,6 +82,9 @@ import io.github.enricof64.eri.shared.history.CodePlanTask
 import io.github.enricof64.eri.shared.history.CodeRiskyItem
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 // ── labels ──────────────────────────────────────────────────────────────────
 
@@ -133,7 +136,7 @@ private fun PlanStateChip(state: String?) {
 @Composable
 fun planTabTitle(o: OpenSession): String {
     val p = o.plan
-    return if (p != null && p.total > 0) stringResource(R.string.code_tab_plan_n, p.done, p.total) else stringResource(R.string.code_tab_plan)
+    return if (p != null && p.total > 0) stringResource(Res.string.code_tab_plan_n, p.done, p.total) else stringResource(Res.string.code_tab_plan)
 }
 
 // ── new session: the mode picker ────────────────────────────────────────────
@@ -141,7 +144,7 @@ fun planTabTitle(o: OpenSession): String {
 /** Unified code mode picker: Classic / Plan / Semi-auto / Full-auto, with option for plan_tasks and confirmations. */
 @Composable
 fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
-    Section(stringResource(R.string.code_session_mode))
+    Section(stringResource(Res.string.code_session_mode))
     CodeMode.ALL.forEach { m ->
         val allowed = f.codeModeAllowed(m)
         ChoiceRow(f.codeMode == m, codeModeLabel(m), codeModeLabelHelp(m), enabled = allowed) {
@@ -149,7 +152,7 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
         }
     }
     if (!f.codeModeAllowed(CodeMode.PLAN)) {
-        Text(stringResource(R.string.code_smode_needs_git), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(Res.string.code_smode_needs_git), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
     }
     // Plan mode: show plan_tasks checkbox and OpenSpec consent
@@ -162,14 +165,14 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
         ) {
             Checkbox(checked = f.planTasks, onCheckedChange = null)
             Spacer(Modifier.width(Space.sm))
-            Text(stringResource(R.string.code_plan_tasks_option), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.code_plan_tasks_option), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     }
     // Semi-auto and Full-auto: show warning
     if (f.codeMode in CodeMode.AUTO) AutoWarning(Modifier.padding(top = Space.sm))
     // Full-auto: extra note about phone approval
     if (f.codeMode == CodeMode.FULL_AUTO) {
-        Text(stringResource(R.string.code_full_auto_phone_note), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(Res.string.code_full_auto_phone_note), style = MaterialTheme.typography.bodySmall,
             color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.sm))
     }
     // OpenSpec consent or note
@@ -182,11 +185,11 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
         ) {
             Checkbox(checked = f.openspecConsent, onCheckedChange = null)
             Spacer(Modifier.width(Space.sm))
-            Text(stringResource(R.string.code_openspec_consent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.code_openspec_consent), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
     } else if (f.codeMode == CodeMode.PLAN) {
         f.projectOpenspecSpecs?.let { n ->
-            Text(pluralStringResource(R.plurals.code_openspec_uses, n, n), style = MaterialTheme.typography.bodySmall,
+            Text(pluralStringResource(Res.plurals.code_openspec_uses, n, n), style = MaterialTheme.typography.bodySmall,
                 color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
         }
     }
@@ -198,7 +201,7 @@ private fun AutoWarning(modifier: Modifier = Modifier) {
         .border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.medium).padding(Space.md), verticalAlignment = Alignment.Top) {
         Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp), tint = BrainColors.Amber)
         Spacer(Modifier.width(Space.sm))
-        Text(stringResource(R.string.code_smode_auto_warning), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
+        Text(stringResource(Res.string.code_smode_auto_warning), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
     }
 }
 
@@ -208,10 +211,10 @@ fun AutoConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
-        title = { Text(stringResource(R.string.code_auto_confirm_title)) },
-        text = { Text(stringResource(R.string.code_smode_auto_warning)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.code_auto_confirm_ok), color = BrainColors.Amber) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(Res.string.code_auto_confirm_title)) },
+        text = { Text(stringResource(Res.string.code_smode_auto_warning)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(Res.string.code_auto_confirm_ok), color = BrainColors.Amber) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -227,7 +230,7 @@ fun ModeBadge(o: OpenSession, vm: CodeViewModel) {
         CodeMode.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val label = stringResource(R.string.code_mode_badge, codeModeLabel(mode))
+    val label = stringResource(Res.string.code_mode_badge, codeModeLabel(mode))
     Row(
         Modifier.clip(CircleShape).background(bg).padding(horizontal = Space.sm, vertical = 3.dp)
             .semantics { contentDescription = label },
@@ -243,10 +246,10 @@ fun ModeConsentDialog(o: OpenSession, vm: CodeViewModel) {
     val target = o.modeConsent ?: return
     AlertDialog(
         onDismissRequest = vm::cancelModeConsent,
-        title = { Text(stringResource(R.string.code_mode_consent_title)) },
-        text = { Text(stringResource(R.string.code_mode_consent_text, codeModeLabel(target))) },
-        confirmButton = { TextButton(onClick = vm::confirmModeConsent) { Text(stringResource(R.string.code_mode_consent_ok)) } },
-        dismissButton = { TextButton(onClick = vm::cancelModeConsent) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(Res.string.code_mode_consent_title)) },
+        text = { Text(stringResource(Res.string.code_mode_consent_text, codeModeLabel(target))) },
+        confirmButton = { TextButton(onClick = vm::confirmModeConsent) { Text(stringResource(Res.string.code_mode_consent_ok)) } },
+        dismissButton = { TextButton(onClick = vm::cancelModeConsent) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -254,7 +257,7 @@ fun ModeConsentDialog(o: OpenSession, vm: CodeViewModel) {
 @Composable
 fun AutoUsageLine(v: CodeAutoView) {
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Text(stringResource(R.string.code_auto_usage, v.calls, v.maxCalls, v.minutes, v.maxMinutes, v.failures, v.maxFailures, v.autoApproved),
+        Text(stringResource(Res.string.code_auto_usage, v.calls, v.maxCalls, v.minutes, v.maxMinutes, v.failures, v.maxFailures, v.autoApproved),
             style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = BrainColors.Amber)
         val f = listOf(
             if (v.maxCalls > 0) v.calls.toFloat() / v.maxCalls else 0f,
@@ -279,13 +282,13 @@ fun PlanPane(o: OpenSession, vm: CodeViewModel) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm)) {
             item(key = "head") { PlanHeader(plan) }
             if (plan?.state == null && docs?.loading != true) item(key = "none") {
-                Text(stringResource(R.string.code_plan_none), style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(Res.string.code_plan_none), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
             }
             plan?.error?.takeIf { it.message.isNotBlank() }?.let { e -> item(key = "error") { ErrorBox(e.message) } }
             val tasks = plan?.tasks.orEmpty()
             if (tasks.isNotEmpty()) {
-                item(key = "tasks-title") { Section(stringResource(R.string.code_plan_tasks)) }
+                item(key = "tasks-title") { Section(stringResource(Res.string.code_plan_tasks)) }
                 CodePlans.sections(tasks).forEachIndexed { i, (section, list) ->
                     if (section != null) item(key = "sec-$i") {
                         Text(section, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -296,7 +299,7 @@ fun PlanPane(o: OpenSession, vm: CodeViewModel) {
             }
             plan?.verify?.let { v -> item(key = "verify") { PlanVerify(v) } }
             plan?.archivedAs?.let { a -> item(key = "archived") {
-                Text(stringResource(R.string.code_plan_archived, a), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                Text(stringResource(Res.string.code_plan_archived, a), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
             } }
             if (docs?.loading == true && docs.docs == null) item(key = "docs-loading") {
@@ -311,9 +314,9 @@ fun PlanPane(o: OpenSession, vm: CodeViewModel) {
     }
     if (revise) ReviseDialog(onDismiss = { revise = false }) { text -> revise = false; vm.reviewPlan("revise", text) }
     if (confirmReject) ConfirmDialog(
-        title = stringResource(R.string.code_plan_reject_title),
-        text = stringResource(R.string.code_plan_reject_text),
-        confirm = stringResource(R.string.code_plan_reject),
+        title = stringResource(Res.string.code_plan_reject_title),
+        text = stringResource(Res.string.code_plan_reject_text),
+        confirm = stringResource(Res.string.code_plan_reject),
         onDismiss = { confirmReject = false },
     ) { vm.reviewPlan("reject") }
 }
@@ -325,7 +328,7 @@ private fun PlanHeader(plan: CodePlan?) {
             PlanStateChip(plan?.state)
             Spacer(Modifier.width(Space.sm))
             plan?.change?.let { c ->
-                Text(stringResource(R.string.code_plan_change, c, plan.revision), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(Res.string.code_plan_change, c, plan.revision), style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
@@ -333,14 +336,14 @@ private fun PlanHeader(plan: CodePlan?) {
         }
         if (plan != null && plan.total > 0) {
             Spacer(Modifier.height(Space.sm))
-            Text(stringResource(R.string.code_plan_progress, plan.done, plan.total), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(Res.string.code_plan_progress, plan.done, plan.total), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(3.dp))
             val f = CodePlans.progress(plan)
             LinearProgressIndicator(progress = { f }, color = if (f >= 1f) BrainColors.Aqua else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
         }
-        if (plan?.init == true) Text(stringResource(R.string.code_plan_init), style = MaterialTheme.typography.bodySmall,
+        if (plan?.init == true) Text(stringResource(Res.string.code_plan_init), style = MaterialTheme.typography.bodySmall,
             color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
     }
 }
@@ -348,8 +351,8 @@ private fun PlanHeader(plan: CodePlan?) {
 @Composable
 private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
     val state = when {
-        t.done -> stringResource(R.string.code_plan_done)
-        current -> stringResource(R.string.code_plan_current)
+        t.done -> stringResource(Res.string.code_plan_done)
+        current -> stringResource(Res.string.code_plan_current)
         else -> ""
     }
     val cp = o.live.checkpoints.lastOrNull { it.task == t.id }
@@ -373,8 +376,8 @@ private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
                 color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (current) FontWeight.SemiBold else null)
             cp?.let { c ->
-                Text(if (c.commit != null) stringResource(R.string.code_plan_checkpoint, t.id, c.commit!!.take(7))
-                    else stringResource(R.string.code_plan_checkpoint_failed, t.id),
+                Text(if (c.commit != null) stringResource(Res.string.code_plan_checkpoint, t.id, c.commit!!.take(7))
+                    else stringResource(Res.string.code_plan_checkpoint_failed, t.id),
                     style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = if (c.commit != null) BrainColors.Lilac else BrainColors.Rose)
             }
@@ -389,10 +392,10 @@ private fun PlanVerify(v: io.github.enricof64.eri.shared.history.CodePlanVerify)
     })
     @Composable fun color(ok: Boolean?) = when (ok) { true -> BrainColors.Aqua; false -> BrainColors.Rose; null -> BrainTheme.colors.t2 }
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
-        Section(stringResource(R.string.code_plan_verify))
-        v.check?.let { c -> VerifyLine(stringResource(R.string.code_plan_verify_check, verdict(c.ok)), color(c.ok), c.output) }
-        v.validate?.let { c -> VerifyLine(stringResource(R.string.code_plan_verify_validate, verdict(c.ok)), color(c.ok), c.output) }
-        v.review?.let { c -> VerifyLine(stringResource(R.string.code_plan_verify_review, verdict(c.ok)), color(c.ok), c.text) }
+        Section(stringResource(Res.string.code_plan_verify))
+        v.check?.let { c -> VerifyLine(stringResource(Res.string.code_plan_verify_check, verdict(c.ok)), color(c.ok), c.output) }
+        v.validate?.let { c -> VerifyLine(stringResource(Res.string.code_plan_verify_validate, verdict(c.ok)), color(c.ok), c.output) }
+        v.review?.let { c -> VerifyLine(stringResource(Res.string.code_plan_verify_review, verdict(c.ok)), color(c.ok), c.text) }
     }
 }
 
@@ -411,15 +414,15 @@ private fun VerifyLine(title: String, color: Color, detail: String) {
 @Composable
 private fun PlanDocsView(d: CodePlanDocs) {
     val labels = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
-        stringResource(R.string.copy_code), stringResource(R.string.copied), stringResource(R.string.code))
+        stringResource(Res.string.copy_code), stringResource(Res.string.copied), stringResource(Res.string.code))
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
-        Section(stringResource(R.string.code_plan_docs))
-        d.proposal?.takeIf { it.isNotBlank() }?.let { DocSection("proposal", stringResource(R.string.code_plan_doc_proposal), it, labels, startOpen = true) }
-        d.design?.takeIf { it.isNotBlank() }?.let { DocSection("design", stringResource(R.string.code_plan_doc_design), it, labels) }
-        d.tasks?.takeIf { it.isNotBlank() }?.let { DocSection("tasks", stringResource(R.string.code_plan_doc_tasks), it, labels) }
+        Section(stringResource(Res.string.code_plan_docs))
+        d.proposal?.takeIf { it.isNotBlank() }?.let { DocSection("proposal", stringResource(Res.string.code_plan_doc_proposal), it, labels, startOpen = true) }
+        d.design?.takeIf { it.isNotBlank() }?.let { DocSection("design", stringResource(Res.string.code_plan_doc_design), it, labels) }
+        d.tasks?.takeIf { it.isNotBlank() }?.let { DocSection("tasks", stringResource(Res.string.code_plan_doc_tasks), it, labels) }
         if (d.specs.isNotEmpty()) {
             val md = d.specs.joinToString("\n\n") { s -> "#### `${s.path}`\n\n${s.text}" }
-            DocSection("specs", stringResource(R.string.code_plan_doc_specs) + " (${d.specs.size})", md, labels)
+            DocSection("specs", stringResource(Res.string.code_plan_doc_specs) + " (${d.specs.size})", md, labels)
         }
     }
 }
@@ -446,22 +449,22 @@ private fun ReviewBar(o: OpenSession, onApprove: () -> Unit, onRevise: () -> Uni
     val enabled = o.busy == null
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
-        Text(stringResource(R.string.code_plan_review_hint), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(Res.string.code_plan_review_hint), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.xs))
         Button(onClick = onApprove, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             if (o.busy == "review") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             else {
                 Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(Space.xs))
-                Text(stringResource(R.string.code_plan_approve))
+                Text(stringResource(Res.string.code_plan_approve))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            OutlinedButton(onClick = onRevise, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.code_plan_revise)) }
+            OutlinedButton(onClick = onRevise, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.code_plan_revise)) }
             OutlinedButton(onClick = onReject, enabled = enabled, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = BrainColors.Rose)
                 Spacer(Modifier.width(Space.xs))
-                Text(stringResource(R.string.code_plan_reject), color = BrainColors.Rose)
+                Text(stringResource(Res.string.code_plan_reject), color = BrainColors.Rose)
             }
         }
     }
@@ -472,15 +475,15 @@ private fun ReviseDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.code_plan_revise)) },
+        title = { Text(stringResource(Res.string.code_plan_revise)) },
         text = {
             OutlinedTextField(text, { text = it }, minLines = 4, maxLines = 10,
-                placeholder = { Text(stringResource(R.string.code_plan_revise_hint)) },
+                placeholder = { Text(stringResource(Res.string.code_plan_revise_hint)) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth())
         },
-        confirmButton = { TextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.code_plan_revise_send)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text(stringResource(Res.string.code_plan_revise_send)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -497,7 +500,7 @@ fun CodeModeChip(o: OpenSession, vm: CodeViewModel) {
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val label = codeModeLabel(mode)
-    val a11y = stringResource(R.string.code_mode_chip, label)
+    val a11y = stringResource(Res.string.code_mode_chip, label)
     Box {
         Row(
             Modifier.heightIn(min = 48.dp).clip(CircleShape)
@@ -556,7 +559,7 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
                 CodeMode.FULL_AUTO -> R.string.code_mode_full_auto_help
                 else -> R.string.code_mode_classic_help
             })
-            val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(R.string.code_full_auto_switch_note)}" else ""
+            val fullAutoNote = if (target == CodeMode.FULL_AUTO) "\n\n${stringResource(Res.string.code_full_auto_switch_note)}" else ""
             Text(baseText + fullAutoNote)
         },
         confirmButton = {
@@ -564,10 +567,10 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
                 onDismiss()
                 vm.changeMode(target, confirmed = true)
             }) {
-                Text(stringResource(R.string.code_mode_confirm_ok))
+                Text(stringResource(Res.string.code_mode_confirm_ok))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -575,25 +578,25 @@ private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, 
 
 @Composable
 private fun riskyCategoryLabel(category: String): String = when (category) {
-    "sandbox_risky" -> stringResource(R.string.code_risky_cat_sandbox_risky)
-    "child_agent" -> stringResource(R.string.code_risky_cat_child_agent)
-    "mcp_write" -> stringResource(R.string.code_risky_cat_mcp_write)
-    "delete_outside" -> stringResource(R.string.code_risky_cat_delete_outside)
-    "git_rewrite" -> stringResource(R.string.code_risky_cat_git_rewrite)
-    "push_branch" -> stringResource(R.string.code_risky_cat_push_branch)
-    "push_default" -> stringResource(R.string.code_risky_cat_push_default)
-    "force_push" -> stringResource(R.string.code_risky_cat_force_push)
-    "merge_default" -> stringResource(R.string.code_risky_cat_merge_default)
-    "merge_other" -> stringResource(R.string.code_risky_cat_merge_other)
-    "host_write" -> stringResource(R.string.code_risky_cat_host_write)
-    "host_exec" -> stringResource(R.string.code_risky_cat_host_exec)
-    "host_destructive" -> stringResource(R.string.code_risky_cat_host_destructive)
-    "host_unchecked" -> stringResource(R.string.code_risky_cat_host_unchecked)
-    "host_boot" -> stringResource(R.string.code_risky_cat_host_boot)
-    "host_protected_read" -> stringResource(R.string.code_risky_cat_host_protected_read)
-    "exfil_known" -> stringResource(R.string.code_risky_cat_exfil_known)
-    "exfil_unknown" -> stringResource(R.string.code_risky_cat_exfil_unknown)
-    "dependency" -> stringResource(R.string.code_risky_cat_dependency)
+    "sandbox_risky" -> stringResource(Res.string.code_risky_cat_sandbox_risky)
+    "child_agent" -> stringResource(Res.string.code_risky_cat_child_agent)
+    "mcp_write" -> stringResource(Res.string.code_risky_cat_mcp_write)
+    "delete_outside" -> stringResource(Res.string.code_risky_cat_delete_outside)
+    "git_rewrite" -> stringResource(Res.string.code_risky_cat_git_rewrite)
+    "push_branch" -> stringResource(Res.string.code_risky_cat_push_branch)
+    "push_default" -> stringResource(Res.string.code_risky_cat_push_default)
+    "force_push" -> stringResource(Res.string.code_risky_cat_force_push)
+    "merge_default" -> stringResource(Res.string.code_risky_cat_merge_default)
+    "merge_other" -> stringResource(Res.string.code_risky_cat_merge_other)
+    "host_write" -> stringResource(Res.string.code_risky_cat_host_write)
+    "host_exec" -> stringResource(Res.string.code_risky_cat_host_exec)
+    "host_destructive" -> stringResource(Res.string.code_risky_cat_host_destructive)
+    "host_unchecked" -> stringResource(Res.string.code_risky_cat_host_unchecked)
+    "host_boot" -> stringResource(Res.string.code_risky_cat_host_boot)
+    "host_protected_read" -> stringResource(Res.string.code_risky_cat_host_protected_read)
+    "exfil_known" -> stringResource(Res.string.code_risky_cat_exfil_known)
+    "exfil_unknown" -> stringResource(Res.string.code_risky_cat_exfil_unknown)
+    "dependency" -> stringResource(Res.string.code_risky_cat_dependency)
     else -> category
 }
 
@@ -612,7 +615,7 @@ fun RiskySummary(items: List<CodeRiskyItem>) {
             .padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.WarningAmber, null, Modifier.size(16.dp), tint = BrainColors.Amber)
             Spacer(Modifier.width(Space.sm))
-            Text(stringResource(R.string.code_risky_summary, items.size), style = MaterialTheme.typography.labelMedium,
+            Text(stringResource(Res.string.code_risky_summary, items.size), style = MaterialTheme.typography.labelMedium,
                 color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
             Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = BrainTheme.colors.t2)
         }
@@ -645,7 +648,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val name = ref?.label?.ifBlank { null } ?: row?.label?.ifBlank { null } ?: cur.model ?: return
     val loc = ref?.let { choice.location(it) } ?: row?.let { choice.location(it) } ?: io.github.enricof64.eri.shared.history.ModelLocation.SERVER
     val chip = name           // the tag is drawn beside it (SPEC §197)
-    val selectorLabel = stringResource(R.string.model_selector)
+    val selectorLabel = stringResource(Res.string.model_selector)
     var open by remember { mutableStateOf(false) }
     Box {
         ChatChip(chip, selected = false, onClick = { open = true }, enabled = enabled,
@@ -672,16 +675,16 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     if (apis.isNotEmpty()) {
         val adv = o.session.advisor
         val on = adv?.enabled == true
-        val advLabel = if (on) stringResource(R.string.code_advisor_chip, adv?.label?.ifBlank { null } ?: adv?.model.orEmpty())
-        else stringResource(R.string.code_advisor_off)
+        val advLabel = if (on) stringResource(Res.string.code_advisor_chip, adv?.label?.ifBlank { null } ?: adv?.model.orEmpty())
+        else stringResource(Res.string.code_advisor_off)
         var advOpen by remember { mutableStateOf(false) }
         Box {
             ChatChip(advLabel, selected = on, onClick = { advOpen = true }, enabled = !o.closed && o.busy == null,
                 icon = Icons.Rounded.Lightbulb, height = 34.dp, fontSize = 12.5.sp,
-                modifier = Modifier.widthIn(max = 220.dp), description = stringResource(R.string.code_advisor_hint))
+                modifier = Modifier.widthIn(max = 220.dp), description = stringResource(Res.string.code_advisor_hint))
             DropdownMenu(expanded = advOpen, onDismissRequest = { advOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.code_advisor_menu_off)) },
+                    text = { Text(stringResource(Res.string.code_advisor_menu_off)) },
                     leadingIcon = { androidx.compose.material3.RadioButton(selected = !on, onClick = null) },
                     onClick = { advOpen = false; vm.changeAdvisor(null) },
                 )

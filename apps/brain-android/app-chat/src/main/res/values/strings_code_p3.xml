@@ -1,26 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ERI Code P3: queue, budget, cost, context, errors -->
-    <string name="code_queue_pos">Queued: %1$d of %2$d</string>
-    <string name="code_price_mtok">%1$s in · %2$s out per Mtok</string>
-    <string name="code_cost">Cost ≈ %1$s</string>
-    <string name="code_cost_estimated">Cost ≈ %1$s (estimate)</string>
-    <string name="code_budget_calls">LLM %1$d/%2$d</string>
-    <string name="code_budget_time">%1$s / %2$s</string>
-    <string name="code_budget_tokens">%1$s tokens</string>
-    <string name="code_context">Context: %1$s</string>
-    <plurals name="code_context_sessions">
-        <item quantity="one">%1$d session</item>
-        <item quantity="other">%1$d sessions</item>
-    </plurals>
-    <plurals name="code_context_lessons">
-        <item quantity="one">%1$d lesson</item>
-        <item quantity="other">%1$d lessons</item>
-    </plurals>
-    <string name="code_context_graph">graph</string>
-    <string name="code_context_doc">project doc</string>
-    <string name="code_parked">Workspace archived: it will be restored with the next message.</string>
-    <string name="code_summary">Summary</string>
     <string name="code_err_disk_low">Not enough disk space on the server: free some space (or clean up old worktrees) and try again.</string>
     <string name="code_err_runner_down">The Code runner is not answering. Try again in a moment.</string>
     <string name="code_err_not_configured">Code is not configured on this server.</string>
@@ -40,16 +20,6 @@
     <string name="code_err_model_error">The model or its provider returned an error.</string>
 
     <!-- ERI Chat: model selector (P3) -->
-    <string name="model_selector">Model</string>
-    <string name="model_auto">Automatic</string>
-    <string name="model_phone">%1$s</string>
-    <string name="model_phone_composer">On the phone · %1$s</string>
-    <string name="model_phone_use">Use the phone</string>
-    <string name="model_paid_confirm_title">Use a paid model?</string>
-    <string name="model_paid_confirm_text">%1$s is a paid API model: this conversation is billed by the provider.</string>
-    <string name="model_paid_confirm_ok">Use it</string>
-    <string name="model_turn_cost">≈ %1$s</string>
-    <string name="model_chat_total">This chat ≈ %1$s</string>
     <string name="model_overrides_reasoning">The chosen model answers: «Reason» does not apply.</string>
 
     <!-- Model picker row tag: where the model answers from (SPEC §…) -->
@@ -59,20 +29,11 @@
 
     <string name="second_opinion_header">Ask for a second opinion</string>
 
-    <string name="second_opinion_chip">Second opinion</string>
 
     <!-- ERI Code advisor (SPEC §193) -->
-    <string name="code_advisor_off">Advisor: off</string>
-    <string name="code_advisor_chip">Advisor: %1$s</string>
-    <string name="code_advisor_menu_off">Advisor off</string>
-    <string name="code_advisor_hint">An API model the agent can consult for a second opinion; applies from your next message</string>
 
     <!-- Cloud models with your own key (SPEC §73) -->
-    <string name="model_space_key">work space key</string>
-    <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model\'s provider.</string>
     <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
-    <string name="code_merge">Merge</string>
-    <string name="code_extend">+1 h</string>
     <string name="code_approve_session">Approve for this session</string>
     <string name="code_merge_requested">Approval requested on the phone</string>
     <string name="code_budget_warn_min">%1$d min left: «+1 h» to keep going</string>
@@ -83,8 +44,6 @@
     <string name="code_pr_pending">pending</string>
     <string name="code_net_only_this">Allow only this</string>
     <string name="code_net_session">Allow internet for this session</string>
-    <string name="code_net_revoke">Revoke internet</string>
-    <string name="code_net_help">It reaches the internet after the session read private data. «Allow internet for this session» lifts the check until you revoke it or the session ends.</string>
     <string name="steps_net_on">Internet allowed for this session</string>
     <string name="steps_net_off">Internet revoked: requests ask again</string>
 </resources>

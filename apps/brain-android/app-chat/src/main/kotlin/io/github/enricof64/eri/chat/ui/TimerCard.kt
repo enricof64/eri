@@ -40,6 +40,8 @@ import io.github.enricof64.eri.shared.history.ChatTimer
 import io.github.enricof64.eri.shared.history.ChatTimers
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * The timer card of an answer (SPEC §33): label, big countdown, progress,
@@ -60,10 +62,10 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
     }
     val left = ChatTimers.remaining(timer, now)
     val stateText = when (state) {
-        ChatTimer.RUNNING -> stringResource(R.string.timer_running)
-        ChatTimer.PAUSED -> stringResource(R.string.timer_paused)
-        ChatTimer.CANCELLED -> stringResource(R.string.timer_cancelled)
-        else -> stringResource(R.string.timer_done)
+        ChatTimer.RUNNING -> stringResource(Res.string.timer_running)
+        ChatTimer.PAUSED -> stringResource(Res.string.timer_paused)
+        ChatTimer.CANCELLED -> stringResource(Res.string.timer_cancelled)
+        else -> stringResource(Res.string.timer_done)
     }
     val label = timer.label.ifBlank { stringResource(R.string.timer_label) }
     val ended = state == ChatTimer.DONE || state == ChatTimer.CANCELLED
@@ -85,7 +87,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
-                if (state == ChatTimer.DONE) stringResource(R.string.timer_done) else ChatTimers.clock(left),
+                if (state == ChatTimer.DONE) stringResource(Res.string.timer_done) else ChatTimers.clock(left),
                 style = io.github.enricof64.eri.ui.theme.BrainType.bigNumber.copy(fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, fontSize = 32.sp, lineHeight = 36.sp),
                 color = when (state) {
                     ChatTimer.DONE -> MaterialTheme.colorScheme.primary
@@ -100,10 +102,10 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
                 Text(timer.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val hint = when {
-                timer.phone == true && state == ChatTimer.CANCELLED -> stringResource(R.string.timer_phone_cancelled)
-                timer.phone == true && !ended -> stringResource(R.string.timer_phone_hint)
-                timer.phoneState == "deferred" && !ended -> stringResource(R.string.timer_deferred_hint)
-                timer.phone != true && !ended -> stringResource(R.string.timer_push_hint)
+                timer.phone == true && state == ChatTimer.CANCELLED -> stringResource(Res.string.timer_phone_cancelled)
+                timer.phone == true && !ended -> stringResource(Res.string.timer_phone_hint)
+                timer.phoneState == "deferred" && !ended -> stringResource(Res.string.timer_deferred_hint)
+                timer.phone != true && !ended -> stringResource(Res.string.timer_push_hint)
                 else -> null
             }
             hint?.let {
@@ -111,7 +113,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
             }
             if (onCancel != null && ChatTimers.cancellable(timer, now)) {
                 TextButton(onClick = { onCancel(timer) }, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.timer_cancel))
+                    Text(stringResource(Res.string.timer_cancel))
                 }
             }
         }

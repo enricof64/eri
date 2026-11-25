@@ -43,6 +43,8 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 data class WorkProjectActions(
     val onBack: () -> Unit,
@@ -67,7 +69,7 @@ fun WorkProjectPage(
     val tabs = WorkProjectModel.tabsFor(p)
 
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(p.name, actions.onBack, subtitle = stringResource(R.string.work_project_managed))
+        PageTopBar(p.name, actions.onBack, subtitle = stringResource(Res.string.work_project_managed))
 
         TabRow(
             selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0),
@@ -77,9 +79,9 @@ fun WorkProjectPage(
         ) {
             tabs.forEach { t ->
                 val label = when (t) {
-                    WorkTab.CHAT -> stringResource(R.string.work_project_tab_chat)
+                    WorkTab.CHAT -> stringResource(Res.string.work_project_tab_chat)
                     WorkTab.MAPS -> org.jetbrains.compose.resources.stringResource(CoreRes.string.work_project_tab_maps)
-                    WorkTab.SETTINGS -> stringResource(R.string.work_project_tab_settings)
+                    WorkTab.SETTINGS -> stringResource(Res.string.work_project_tab_settings)
                 }
                 Tab(selected = t == tab, onClick = { tab = t },
                     text = { Text(label, style = BrainType.label) })
@@ -99,7 +101,7 @@ fun WorkProjectPage(
             when (tab) {
                 WorkTab.CHAT -> {
                     item("new") {
-                        BrainButton(stringResource(R.string.work_project_new_chat), onClick = actions.onNewChat,
+                        BrainButton(stringResource(Res.string.work_project_new_chat), onClick = actions.onNewChat,
                             icon = Icons.Rounded.Add, height = 40.dp)
                     }
                     chats()
@@ -112,14 +114,14 @@ fun WorkProjectPage(
 
 private fun LazyListScope.settingsItems(p: HistoryProject, actions: WorkProjectActions) {
     item("name-section") {
-        WpSection(stringResource(R.string.work_project_settings_name))
+        WpSection(stringResource(Res.string.work_project_settings_name))
     }
     item("name") {
         Text(p.name, style = BrainType.bodySmall, color = BrainTheme.colors.t1)
     }
 
     item("color-section") {
-        WpSection(stringResource(R.string.work_project_color))
+        WpSection(stringResource(Res.string.work_project_color))
     }
     item("color-display") {
         val colorHex = p.color
@@ -143,7 +145,7 @@ private fun LazyListScope.settingsItems(p: HistoryProject, actions: WorkProjectA
                 )
             }
             Text(
-                color?.let { colorHex } ?: stringResource(R.string.work_project_color_none),
+                color?.let { colorHex } ?: stringResource(Res.string.work_project_color_none),
                 style = BrainType.bodySmall,
                 color = BrainTheme.colors.t1,
             )
@@ -154,13 +156,13 @@ private fun LazyListScope.settingsItems(p: HistoryProject, actions: WorkProjectA
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(top = 8.dp)) {
             Icon(Icons.Rounded.Lock, null, Modifier.size(14.dp), tint = BrainTheme.colors.t3)
-            Muted(stringResource(R.string.work_project_settings_read_only))
+            Muted(stringResource(Res.string.work_project_settings_read_only))
         }
     }
 
     item("open-button") {
         BrainButton(
-            stringResource(R.string.work_project_open_in_work),
+            stringResource(Res.string.work_project_open_in_work),
             onClick = { actions.onOpenInWork(p) },
             icon = Icons.AutoMirrored.Rounded.OpenInNew,
             height = 40.dp,

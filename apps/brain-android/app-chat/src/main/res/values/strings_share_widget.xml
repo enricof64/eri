@@ -2,26 +2,9 @@
 <!-- «Condividi con ERI» (share sheet, Direct Share) and the home-screen widgets. -->
 <resources>
     <string name="share_label">Ask ERI</string>
-    <string name="share_title">Share with ERI</string>
-    <string name="share_nothing">Nothing to share: the app passed no text and no readable file.</string>
-    <string name="share_close">Close</string>
-    <string name="share_rejected">Left out «%1$s»: %2$s</string>
-    <string name="share_prompt_hint">What should I do with it? (optional)</string>
-    <string name="share_ask_eri">Ask ERI</string>
-    <string name="share_agents">Or an agent</string>
-    <string name="share_quick">Quick actions</string>
-    <string name="share_save_brain">Save to ERI Brain</string>
-    <string name="share_add_task">Add as a task</string>
     <string name="share_saved_memory">Saved to your ERI Brain.</string>
     <string name="share_saved_task">Task added: «%1$s».</string>
     <string name="share_file_error">The file could not be read: %1$s</string>
-    <string name="share_confirm_default">Go ahead?</string>
-    <string name="share_confirm_yes">Yes, go ahead</string>
-    <string name="share_confirm_no">No</string>
-    <string name="share_done">Done</string>
-    <string name="share_new_chat">New conversation</string>
-    <string name="share_continue_chat">Continue «%1$s»</string>
-    <string name="share_untitled_chat">the last one</string>
 
     <string name="widget_quick_label">ERI quick</string>
     <string name="widget_quick_description">Talk to ERI, start a chat or open a recent agent</string>

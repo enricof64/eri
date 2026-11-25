@@ -10,10 +10,14 @@ class FormatStringUsageTest {
     private val main: File = listOf(File("src/main"), File("app-chat/src/main")).firstOrNull { File(it, "res").isDirectory }
         ?: error("app-chat/src/main not found from ${File(".").absolutePath}")
 
+    /** The strings moved to :core:chatui (SPEC 506) are read with `Res.string.x`; they are checked too. */
+    private val shared: File = listOf(File("../core/chatui/src/commonMain/composeResources"), File("core/chatui/src/commonMain/composeResources"))
+        .firstOrNull { it.isDirectory } ?: error("core/chatui composeResources not found from ${File(".").absolutePath}")
+
     private fun formatStrings(): Set<String> {
         val placeholder = Regex("""%(\d+\$)?[sd]""")
         val entry = Regex("""<string name="(\w+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
-        return File(main, "res").walk().filter { it.name.startsWith("strings") && it.extension == "xml" }
+        return (File(main, "res").walk().filter { it.name.startsWith("strings") } + shared.walk()).filter { it.extension == "xml" }
             .flatMap { f -> entry.findAll(f.readText()).filter { placeholder.containsMatchIn(it.groupValues[2]) }.map { it.groupValues[1] } }
             .toSet()
     }
@@ -21,7 +25,7 @@ class FormatStringUsageTest {
     @Test fun noFormatStringShownWithoutItsArguments() {
         val names = formatStrings()
         assertTrue("code_mode_confirm_title" in names)
-        val call = Regex("""stringResource\(\s*R\.string\.(\w+)\s*\)""")
+        val call = Regex("""stringResource\(\s*(?:R|Res)\.string\.(\w+)\s*\)""")
         val bad = File(main, "kotlin").walk().filter { it.extension == "kt" }.flatMap { f ->
             f.readLines().withIndex().flatMap { (i, line) ->
                 call.findAll(line).filter { m ->

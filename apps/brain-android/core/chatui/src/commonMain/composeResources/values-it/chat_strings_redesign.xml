@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agents_sub">Con chi vuoi parlare. Tocca un agente per iniziare una chat.</string>
+    <string name="agents_tab_roster_failed">Elenco agenti non caricato.</string>
+    <string name="chat_popup_actions">Questa chat</string>
+    <string name="code_home_sub">Sessioni sul server. Nuova sessione: scegli il progetto ed entri con l'ambiente pronto.</string>
+    <string name="code_open_session_on">Apri sessione su %1$s</string>
+    <string name="code_search_project">Cerca un progetto</string>
+    <string name="code_sessions">Sessioni</string>
+    <string name="code_tag_dirty">modifiche</string>
+    <string name="empty_title">Chiedi qualcosa a %1$s</string>
+    <string name="empty_title_thinking">Ci penso…</string>
+    <string name="meta_offline">offline, sul telefono</string>
+    <string name="meta_reasoned">ragionato</string>
+    <string name="model_auto_short">Auto</string>
+    <string name="needs_you_unavailable">Niente da aprire per questa voce. Controllala sul web.</string>
+    <string name="projects_sub">Chat raggruppate per argomento.</string>
+    <string name="row_agent_chat">Chat con un agente</string>
+    <string name="sched_empty_example">Es. «Ogni lunedì alle 8 riassumimi la settimana».</string>
+    <string name="sched_empty_title">Nessuna attività pianificata</string>
+    <string name="sched_new_task">Nuova attività</string>
+    <string name="steps_asked_you">Chiede a te</string>
+    <string name="voice_mode_error">Non raggiungibile</string>
+    <string name="voice_mode_expand">Apri la modalità voce</string>
+    <string name="voice_mode_idle_caption">Parla quando vuoi.</string>
+    <string name="voice_mode_minimize">Torna alla chat</string>
+    <string name="voice_mode_ready">Pronta</string>
+</resources>

@@ -79,6 +79,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.dashedOutline
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 // The agent gallery (SPEC §17.6): every agent as a card. Tap = a new chat
 // with it; long press (or ⋮) = edit, duplicate, hide/show, delete.
@@ -116,15 +118,15 @@ fun AgentGalleryPage(
 
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(stringResource(R.string.agents_title), actions.onClose, subtitle = stringResource(R.string.agents_sub)) {
-            ChatIconButton(Icons.Rounded.Add, stringResource(R.string.agents_new), actions.onNew)
+        PageTopBar(stringResource(Res.string.agents_title), actions.onClose, subtitle = stringResource(Res.string.agents_sub)) {
+            ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.agents_new), actions.onNew)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(R.string.gallery_search), Modifier.weight(1f))
-            if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Clear, stringResource(R.string.gallery_search_clear), { query = "" }, size = 40.dp)
+            io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(Res.string.gallery_search), Modifier.weight(1f))
+            if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Clear, stringResource(Res.string.gallery_search_clear), { query = "" }, size = 40.dp)
         }
         actions.onRoster?.let { go ->
-            Text(stringResource(R.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+            Text(stringResource(Res.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         actions.onProposals?.let { go ->
@@ -137,7 +139,7 @@ fun AgentGalleryPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, modifier = Modifier.weight(1f))
             io.github.enricof64.eri.ui.components.BrainSwitch(checked = resume, onCheckedChange = { actions.onResume(it) })
         }
         when {
@@ -152,7 +154,7 @@ fun AgentGalleryPage(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             if (sec.recent.isNotEmpty()) {
-                header("h-recent") { GalleryHeader(stringResource(R.string.gallery_recent)) }
+                header("h-recent") { GalleryHeader(stringResource(Res.string.gallery_recent)) }
                 items(sec.recent, key = { "r-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
             }
             header("h-all") { GalleryHeader(stringResource(if (searching) R.string.gallery_results else R.string.gallery_all)) }
@@ -160,13 +162,13 @@ fun AgentGalleryPage(
             items(sec.all, key = { "a-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
             if (!searching) item(key = "new") { NewAgentCard(actions.onNew) }
             if (searching && !sec.eri && sec.all.isEmpty() && sec.hidden.isEmpty()) header("none") {
-                Text(stringResource(R.string.gallery_no_results), style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(Res.string.gallery_no_results), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
             }
             if (sec.hidden.isNotEmpty()) {
                 val open = hiddenOpen || searching
                 header("h-hidden") {
-                    val label = stringResource(R.string.gallery_hidden, sec.hidden.size)
+                    val label = stringResource(Res.string.gallery_hidden, sec.hidden.size)
                     val stateText = stringResource(if (open) R.string.gallery_expanded else R.string.gallery_collapsed)
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { hiddenOpen = !open }
@@ -238,7 +240,7 @@ private fun EriCard(assistantName: String, selected: Boolean, onClick: () -> Uni
     CardShell(selected, onClick) {
         Column {
             EriOrb(size = 40.dp, style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.6f, halo = false))
-            CardText(assistantName, stringResource(R.string.gallery_eri_sub))
+            CardText(assistantName, stringResource(Res.string.gallery_eri_sub))
         }
     }
 }
@@ -251,7 +253,7 @@ private fun NewAgentCard(onClick: () -> Unit) {
                 contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(22.dp), tint = BrainTheme.colors.t1)
             }
-            CardText(stringResource(R.string.agents_new), stringResource(R.string.gallery_new_sub))
+            CardText(stringResource(Res.string.agents_new), stringResource(Res.string.gallery_new_sub))
         }
     }
 }
@@ -259,7 +261,7 @@ private fun NewAgentCard(onClick: () -> Unit) {
 @Composable
 private fun AgentCard(a: ChatAgent, selected: Boolean, actions: AgentGalleryActions) {
     var menu by remember { mutableStateOf(false) }
-    val menuLabel = stringResource(R.string.gallery_more, a.name)
+    val menuLabel = stringResource(Res.string.gallery_more, a.name)
     CardShell(selected, onClick = { actions.onPick(a) }, onLongClick = { menu = true }, longClickLabel = menuLabel, dim = a.hidden) {
         Column {
             Row(verticalAlignment = Alignment.Top) {

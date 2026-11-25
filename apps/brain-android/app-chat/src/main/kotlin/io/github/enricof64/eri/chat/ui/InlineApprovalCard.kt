@@ -43,6 +43,8 @@ import io.github.enricof64.eri.shared.model.ApprovalSummary
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * An approval asked from this conversation (SPEC §26.3): what, who, why, the
@@ -89,7 +91,7 @@ fun InlineApprovalCard(
             Text(stringResource(R.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
             Text(title, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1,
                 modifier = Modifier.padding(top = Space.xs))
-            if (card.agent.isNotBlank()) Text(stringResource(R.string.approval_card_agent, card.agent),
+            if (card.agent.isNotBlank()) Text(stringResource(Res.string.approval_card_agent, card.agent),
                 style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             val params = card.paramsText.ifBlank { null }
             params?.let {
@@ -97,13 +99,13 @@ fun InlineApprovalCard(
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
             picture?.let { bmp ->
-                Image(bmp, contentDescription = stringResource(R.string.approval_card_image), contentScale = ContentScale.Fit,
+                Image(bmp, contentDescription = stringResource(Res.string.approval_card_image), contentScale = ContentScale.Fit,
                     modifier = Modifier.padding(top = Space.sm).fillMaxWidth().heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
             }
             Spacer(Modifier.height(Space.sm))
             when {
                 pending && card.canApprove && onDecide != null -> {
-                    Text(stringResource(R.string.approval_card_expires, ApprovalLogic.countdown(card.expiresMillis, now)),
+                    Text(stringResource(Res.string.approval_card_expires, ApprovalLogic.countdown(card.expiresMillis, now)),
                         style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
                         Button(enabled = !sending && card.actionable(now), onClick = {
@@ -124,7 +126,7 @@ fun InlineApprovalCard(
                         }) { Text(card.remember.orEmpty()) }
                     }
                 }
-                pending -> Text(stringResource(R.string.approval_card_on_phone), style = MaterialTheme.typography.bodyMedium,
+                pending -> Text(stringResource(Res.string.approval_card_on_phone), style = MaterialTheme.typography.bodyMedium,
                     color = BrainTheme.colors.t1)
                 else -> Text(ApprovalLogic.decidedLabel(card.status, null, card.expiresMillis, now, ::hhmm) ?: ApprovalLogic.statusLabel(card.status),
                     style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)

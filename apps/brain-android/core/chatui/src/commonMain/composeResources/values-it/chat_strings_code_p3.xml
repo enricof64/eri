@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_advisor_chip">Advisor: %1$s</string>
+    <string name="code_advisor_hint">Un modello API che l'agente può consultare per un secondo parere; vale dal tuo prossimo messaggio</string>
+    <string name="code_advisor_menu_off">Advisor spento</string>
+    <string name="code_advisor_off">Advisor: spento</string>
+    <string name="code_budget_calls">LLM %1$d/%2$d</string>
+    <string name="code_budget_time">%1$s / %2$s</string>
+    <string name="code_budget_tokens">%1$s token</string>
+    <string name="code_context">Contesto: %1$s</string>
+    <string name="code_context_doc">doc del progetto</string>
+    <string name="code_context_graph">grafo</string>
+    <plurals name="code_context_lessons">
+        <item quantity="one">%1$d lezione</item>
+        <item quantity="many">%1$d lezioni</item>
+        <item quantity="other">%1$d lezioni</item>
+    </plurals>
+    <plurals name="code_context_sessions">
+        <item quantity="one">%1$d sessione</item>
+        <item quantity="many">%1$d sessioni</item>
+        <item quantity="other">%1$d sessioni</item>
+    </plurals>
+    <string name="code_cost">Costo ≈ %1$s</string>
+    <string name="code_cost_estimated">Costo ≈ %1$s (stima)</string>
+    <string name="code_extend">+1 h</string>
+    <string name="code_merge">Mergia</string>
+    <string name="code_net_help">Va su internet dopo che la sessione ha letto dati privati. «Consenti internet per questa sessione» toglie il controllo finché non lo revochi o la sessione finisce.</string>
+    <string name="code_net_revoke">Revoca internet</string>
+    <string name="code_parked">Spazio di lavoro archiviato: verrà ripristinato al prossimo messaggio.</string>
+    <string name="code_price_mtok">%1$s input · %2$s output per Mtok</string>
+    <string name="code_queue_pos">In coda: %1$d° di %2$d</string>
+    <string name="code_summary">Riepilogo</string>
+    <string name="model_auto">Automatico</string>
+    <string name="model_chat_total">Questa chat ≈ %1$s</string>
+    <string name="model_cloud_privacy">Privacy: questa conversazione, con le memorie e i documenti usati in ogni turno, esce dal server e va al fornitore del modello.</string>
+    <string name="model_paid_confirm_ok">Usalo</string>
+    <string name="model_paid_confirm_text">%1$s è un modello via API a pagamento: questa conversazione è addebitata dal fornitore.</string>
+    <string name="model_paid_confirm_title">Usare un modello a pagamento?</string>
+    <string name="model_phone">%1$s</string>
+    <string name="model_phone_composer">Sul telefono · %1$s</string>
+    <string name="model_phone_use">Usa il telefono</string>
+    <string name="model_selector">Modello</string>
+    <string name="model_space_key">chiave dello spazio</string>
+    <string name="model_turn_cost">≈ %1$s</string>
+</resources>

@@ -1,43 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPEC §153: ERI Chat live (results in an open chat, visible progress, sources at the passage). -->
 <resources>
-    <string name="now_tool_ask_brain">Cerco nei documenti…</string>
-    <string name="now_tool_elenca_documenti">Elenco i documenti…</string>
-    <string name="now_tool_conta_documenti">Conto i documenti…</string>
-    <string name="now_tool_estrai_da_documenti">Estrazione dai documenti…</string>
-    <string name="now_tool_background_task_status">Controllo il lavoro in background…</string>
-    <string name="now_tool_delegate_task">Affido il lavoro in background…</string>
-    <string name="now_tool_web_search">Cerco sul web…</string>
-    <string name="now_tool_read_url">Leggo la pagina…</string>
-    <string name="now_tool_project_files">Leggo i file del progetto…</string>
-    <string name="now_tool_weather">Controllo il meteo…</string>
-    <string name="now_tool_calendar_list">Guardo l\'agenda…</string>
-    <string name="now_tool_task_list">Guardo i task…</string>
-    <string name="now_tool_contact_info">Cerco in rubrica…</string>
-    <string name="now_tool_home_state">Guardo la casa…</string>
-    <string name="now_tool_home_control">Eseguo il comando…</string>
-    <string name="now_tool_remember">Salvo in memoria…</string>
-    <string name="now_tool_artifact">Preparo l\'artifact…</string>
-    <string name="now_tool_deep_research">Avvio la ricerca approfondita…</string>
-    <string name="now_tool_code_task">Preparo la sessione di codice…</string>
-    <string name="now_tool_consult_agent">Chiedo a un agente…</string>
-    <string name="now_tool_convert_file">Converto il file…</string>
-    <string name="now_tool_percorso">Calcolo il percorso…</string>
-    <string name="now_tool_isocrona">Calcolo fin dove si arriva…</string>
-    <string name="now_tool_github_repo">Leggo il repository…</string>
-    <string name="now_tool_mail_search">Cerco nella posta…</string>
-    <string name="now_tool_mail_read">Leggo la mail…</string>
-    <string name="now_tool_cerca_wiki">Cerco nella biblioteca offline…</string>
-    <string name="now_tool_leggi_wiki">Leggo l\'articolo…</string>
-    <string name="now_tool_piano_lavoro">Preparo il piano di lavoro…</string>
-    <string name="now_tool_generic">Uso %1$s…</string>
-    <string name="now_think">Ragiono…</string>
-    <string name="now_wait">Penso…</string>
-    <string name="bg_done_label">Lavoro in background finito</string>
-    <string name="bg_done_title">Lavoro in background finito: %1$s</string>
     <string name="source_at_passage">Aperto al passaggio usato nella risposta</string>
     <string name="source_at_quote">Aperto alla frase citata</string>
-    <string name="source_page">pag. %1$d</string>
     <plurals name="steps_so_far">
         <item quantity="one">%d passaggio finora</item>
         <item quantity="other">%d passaggi finora</item>

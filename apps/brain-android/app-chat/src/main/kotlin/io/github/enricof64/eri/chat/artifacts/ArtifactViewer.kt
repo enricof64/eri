@@ -61,6 +61,8 @@ import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 class ArtifactViewerActions(
     val onClose: () -> Unit,
@@ -86,11 +88,11 @@ class ArtifactViewerActions(
 fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val savedText = stringResource(R.string.artifact_saved)
-    val saveFailed = stringResource(R.string.artifact_save_failed)
-    val shareTitle = stringResource(R.string.artifact_share)
-    val downloadFailed = stringResource(R.string.artifact_download_failed)
-    val copiedText = stringResource(R.string.copied)
+    val savedText = stringResource(Res.string.artifact_saved)
+    val saveFailed = stringResource(Res.string.artifact_save_failed)
+    val shareTitle = stringResource(Res.string.artifact_share)
+    val downloadFailed = stringResource(Res.string.artifact_download_failed)
+    val copiedText = stringResource(Res.string.copied)
     var pendingSave by remember { mutableStateOf<ArtifactContent?>(null) }
     val save = rememberLauncherForActivityResult(CreateArtifactDocument()) { uri ->
         val c = pendingSave
@@ -137,15 +139,15 @@ private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = actions.onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.artifact_close)) }
+            IconButton(onClick = actions.onClose) { Icon(Icons.Rounded.Close, stringResource(Res.string.artifact_close)) }
             Icon(artifactIcon(state.kind), null, Modifier.size(20.dp), tint = scheme.secondary)
             Spacer(Modifier.width(Space.sm))
             TitleSwitcher(state, actions, Modifier.weight(1f))
-            IconButton(onClick = onCopy, enabled = state.canExport) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.artifact_copy)) }
-            IconButton(onClick = onShare, enabled = state.canExport) { Icon(Icons.Rounded.Share, stringResource(R.string.artifact_share)) }
-            IconButton(onClick = onSave, enabled = state.canExport) { Icon(Icons.Rounded.Download, stringResource(R.string.artifact_save)) }
+            IconButton(onClick = onCopy, enabled = state.canExport) { Icon(Icons.Rounded.ContentCopy, stringResource(Res.string.artifact_copy)) }
+            IconButton(onClick = onShare, enabled = state.canExport) { Icon(Icons.Rounded.Share, stringResource(Res.string.artifact_share)) }
+            IconButton(onClick = onSave, enabled = state.canExport) { Icon(Icons.Rounded.Download, stringResource(Res.string.artifact_save)) }
             actions.onSendToCode?.let { send ->
-                IconButton(onClick = send, enabled = state.ref != null) { Icon(Icons.Rounded.Terminal, stringResource(R.string.artifact_to_code)) }
+                IconButton(onClick = send, enabled = state.ref != null) { Icon(Icons.Rounded.Terminal, stringResource(Res.string.artifact_to_code)) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.sm, end = Space.sm, bottom = Space.xs)) {
@@ -182,7 +184,7 @@ private fun TitleSwitcher(state: ArtifactViewerState, actions: ArtifactViewerAct
             }
             if (others.size > 1) {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.ArrowDropDown, stringResource(R.string.artifact_others))
+                    Icon(Icons.Rounded.ArrowDropDown, stringResource(Res.string.artifact_others))
                 }
             }
         }
@@ -191,7 +193,7 @@ private fun TitleSwitcher(state: ArtifactViewerState, actions: ArtifactViewerAct
                 DropdownMenuItem(
                     text = { Text(a.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(artifactIcon(ArtifactType.fromWire(a.type)), null) },
-                    trailingIcon = { Text(stringResource(R.string.artifact_version_short, a.latestVersion), style = MaterialTheme.typography.labelSmall) },
+                    trailingIcon = { Text(stringResource(Res.string.artifact_version_short, a.latestVersion), style = MaterialTheme.typography.labelSmall) },
                     enabled = a.id != state.ref?.id,
                     onClick = { menu = false; actions.onOpenOther(a) },
                 )
@@ -207,8 +209,8 @@ private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit
     val versions = state.versions
     Box {
         TextButton(onClick = { menu = true }, enabled = versions.size > 1) {
-            Text(stringResource(R.string.artifact_version_short, version), style = MaterialTheme.typography.labelLarge)
-            if (versions.size > 1) Icon(Icons.Rounded.ArrowDropDown, stringResource(R.string.artifact_versions))
+            Text(stringResource(Res.string.artifact_version_short, version), style = MaterialTheme.typography.labelLarge)
+            if (versions.size > 1) Icon(Icons.Rounded.ArrowDropDown, stringResource(Res.string.artifact_versions))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
@@ -218,7 +220,7 @@ private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit
                     text = {
                         Column {
                             Text(
-                                if (latest) stringResource(R.string.artifact_version_latest, v.version) else stringResource(R.string.artifact_version_item, v.version),
+                                if (latest) stringResource(Res.string.artifact_version_latest, v.version) else stringResource(Res.string.artifact_version_item, v.version),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             val sub = listOfNotNull(v.title.takeIf { it.isNotBlank() }, v.createdAt.takeIf { it > 0 }?.let { fmt.format(Date((it * 1000).toLong())) })
@@ -281,6 +283,6 @@ private fun ViewerError(error: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.padding(Space.sm))
-        Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+        Button(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
     }
 }

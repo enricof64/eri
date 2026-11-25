@@ -87,6 +87,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** What a message row can do; null = action not offered. */
 class MessageActions(
@@ -179,7 +182,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.TravelExplore, null, Modifier.size(14.dp), tint = c.t3)
                     Spacer(Modifier.width(Space.xs))
-                    Text(stringResource(R.string.deep_search_sent).uppercase(), style = BrainType.overline, color = c.t3)
+                    Text(stringResource(Res.string.deep_search_sent).uppercase(), style = BrainType.overline, color = c.t3)
                 }
             }
             if (m.attachments.isNotEmpty()) {
@@ -201,9 +204,9 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
             if (!m.local) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 6.dp)) {
                     m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
-                    MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) }, 17.dp)
-                    if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), { r(m) }, 17.dp) }
-                    actions.onEdit?.let { e -> MessageAction(Icons.Rounded.Edit, stringResource(R.string.action_edit), { e(m) }, 17.dp) }
+                    MessageAction(Icons.Rounded.ContentCopy, stringResource(Res.string.action_copy), { actions.onCopy(m) }, 17.dp)
+                    if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply), { r(m) }, 17.dp) }
+                    actions.onEdit?.let { e -> MessageAction(Icons.Rounded.Edit, stringResource(Res.string.action_edit), { e(m) }, 17.dp) }
                 }
             }
         }
@@ -251,8 +254,8 @@ private fun AssistantMessage(
             Text(assistantName, style = BrainType.cardTitle.copy(fontSize = 13.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             val meta = when {
-                m.offline -> stringResource(R.string.meta_offline)
-                reasoned -> stringResource(R.string.meta_reasoned)
+                m.offline -> stringResource(Res.string.meta_offline)
+                reasoned -> stringResource(Res.string.meta_reasoned)
                 else -> null
             }
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
@@ -292,10 +295,10 @@ private fun AssistantMessage(
         footer?.invoke()
         if (!m.isError) SourcesRow(m.sources, actions.onSource)
         if (m.connectionLost) actions.onReconnect?.let { reconnect ->
-            BrainButton(stringResource(R.string.retry), onClick = { reconnect(m) }, filled = false, icon = Icons.Rounded.Refresh, height = 34.dp)
+            BrainButton(stringResource(Res.string.retry), onClick = { reconnect(m) }, filled = false, icon = Icons.Rounded.Refresh, height = 34.dp)
         }
         if (m.kind == "background_task") {
-            Text(stringResource(R.string.background_task_report).uppercase(), style = BrainType.overline, color = c.t3)
+            Text(stringResource(Res.string.background_task_report).uppercase(), style = BrainType.overline, color = c.t3)
         }
         actions.onOpenArtifact?.let { open ->
             val inline = actions.inlineCards
@@ -314,21 +317,21 @@ private fun AssistantMessage(
         if (m.steps.isEmpty()) ToolsUsed(m)
         m.paid?.let { p ->
             p.cost?.let { cost ->
-                Text(listOfNotNull(stringResource(R.string.model_turn_cost, moneyText(cost, p.currency)), p.model).joinToString(" · "),
+                Text(listOfNotNull(stringResource(Res.string.model_turn_cost, moneyText(cost, p.currency)), p.model).joinToString(" · "),
                     style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
             }
         }
         if (!m.streaming && !m.isError && m.text.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-9).dp)) {
                 m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
-                MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) })
-                if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), { r(m) }) }
-                actions.onReadAloud?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.action_read_aloud), { r(m) }) }
-                MessageAction(Icons.Rounded.Share, stringResource(R.string.action_share), { actions.onShare(m) })
-                if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(R.string.action_regenerate), { r(m) }) }
-                if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.action_promote), { p(m) }) }
-                if (!m.local) actions.onSaveToProject?.let { sv -> MessageAction(Icons.Rounded.SaveAlt, stringResource(R.string.pf_save_action), { sv(m) }) }
-                if (!m.local) actions.onFeedback?.let { fb -> MessageAction(Icons.Rounded.ThumbDown, stringResource(R.string.feedback_action), { fb(m) }) }
+                MessageAction(Icons.Rounded.ContentCopy, stringResource(Res.string.action_copy), { actions.onCopy(m) })
+                if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply), { r(m) }) }
+                actions.onReadAloud?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(Res.string.action_read_aloud), { r(m) }) }
+                MessageAction(Icons.Rounded.Share, stringResource(Res.string.action_share), { actions.onShare(m) })
+                if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(Res.string.action_regenerate), { r(m) }) }
+                if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.action_promote), { p(m) }) }
+                if (!m.local) actions.onSaveToProject?.let { sv -> MessageAction(Icons.Rounded.SaveAlt, stringResource(Res.string.pf_save_action), { sv(m) }) }
+                if (!m.local) actions.onFeedback?.let { fb -> MessageAction(Icons.Rounded.ThumbDown, stringResource(Res.string.feedback_action), { fb(m) }) }
             }
         }
     }
@@ -339,11 +342,11 @@ private fun AssistantMessage(
 fun BranchSwitcher(s: MessageSiblings, onSwitch: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { s.previous?.let(onSwitch) }, enabled = s.previous != null, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.ChevronLeft, stringResource(R.string.branch_previous), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
+            Icon(Icons.Rounded.ChevronLeft, stringResource(Res.string.branch_previous), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
         }
         Text(s.label, style = BrainType.mono, color = BrainTheme.colors.t3)
         IconButton(onClick = { s.next?.let(onSwitch) }, enabled = s.next != null, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.ChevronRight, stringResource(R.string.branch_next), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
+            Icon(Icons.Rounded.ChevronRight, stringResource(Res.string.branch_next), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
         }
     }
 }
@@ -363,16 +366,16 @@ private fun ToolsUsed(m: UiMessage) {
         ) {
             Icon(Icons.Rounded.Build, null, Modifier.size(15.dp), tint = BrainTheme.colors.t2)
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.tools_used, names.size), style = BrainType.label, color = BrainTheme.colors.t2)
+            Text(stringResource(Res.string.tools_used, names.size), style = BrainType.label, color = BrainTheme.colors.t2)
         }
         if (open) {
             if (m.toolTimings.isNotEmpty()) m.toolTimings.forEach { t ->
                 val parts = listOfNotNull(
                     t.label,
                     t.source,
-                    t.results?.let { pluralStringResource(R.plurals.tool_results, it, it) },
+                    t.results?.let { pluralStringResource(Res.plurals.tool_results, it, it) },
                     t.ms?.let { if (it >= 1000) "%.1f s".format(it / 1000) else "${it.toInt()} ms" },
-                    t.err?.let { stringResource(R.string.tool_error, it.substringBefore(": ").take(60)) },
+                    t.err?.let { stringResource(Res.string.tool_error, it.substringBefore(": ").take(60)) },
                 )
                 Text(parts.joinToString(" · "), style = BrainType.meta,
                     color = if (t.ok == false) BrainTheme.colors.rose else muted, modifier = Modifier.padding(top = 4.dp, start = 12.dp))
@@ -387,7 +390,7 @@ fun SharedFileCard(f: io.github.enricof64.eri.chat.conversation.SharedFile,
                    onDownload: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)?) {
     val c = BrainTheme.colors
     val what = listOf(f.name, StepTimeline.bytes(f.size)).filter { it.isNotBlank() }.joinToString(" · ")
-    val label = stringResource(R.string.code_shared_file, what)
+    val label = stringResource(Res.string.code_shared_file, what)
     Row(
         Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .border(1.dp, c.s2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
@@ -403,7 +406,7 @@ fun SharedFileCard(f: io.github.enricof64.eri.chat.conversation.SharedFile,
         }
         onDownload?.let { dl ->
             Spacer(Modifier.width(8.dp))
-            BrainButton(stringResource(R.string.code_shared_download), onClick = { dl(f) }, filled = false,
+            BrainButton(stringResource(Res.string.code_shared_download), onClick = { dl(f) }, filled = false,
                 icon = Icons.Rounded.SaveAlt, height = 34.dp)
         }
     }
@@ -438,11 +441,11 @@ fun CodeTaskCard(t: io.github.enricof64.eri.chat.conversation.CodeTask, onOpen: 
         if (open != null || t.url.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 open?.let { o ->
-                    BrainButton(stringResource(R.string.code_task_open), onClick = { o(t.session) }, filled = false,
+                    BrainButton(stringResource(Res.string.code_task_open), onClick = { o(t.session) }, filled = false,
                         icon = Icons.Rounded.Code, height = 34.dp)
                 }
                 if (t.url.isNotEmpty()) {
-                    BrainButton(stringResource(R.string.code_task_open_pr), onClick = { runCatching { uri.openUri(t.url) } },
+                    BrainButton(stringResource(Res.string.code_task_open_pr), onClick = { runCatching { uri.openUri(t.url) } },
                         filled = false, icon = Icons.AutoMirrored.Rounded.ArrowForward, height = 34.dp)
                 }
             }

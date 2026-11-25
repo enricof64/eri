@@ -5,37 +5,20 @@
         <item quantity="one">%d step</item>
         <item quantity="other">%d steps</item>
     </plurals>
-    <string name="steps_asked_you">Asks you</string>
-    <string name="meta_reasoned">reasoned</string>
-    <string name="meta_offline">offline, on the phone</string>
-    <string name="model_auto_short">Auto</string>
-    <string name="voice_mode_ready">Ready</string>
-    <string name="voice_mode_error">Not reachable</string>
-    <string name="voice_mode_idle_caption">Talk whenever you like.</string>
-    <string name="voice_mode_minimize">Back to the chat</string>
-    <string name="voice_mode_expand">Open the voice mode</string>
-    <string name="empty_title">Ask %1$s anything</string>
-    <string name="empty_title_thinking">Thinking…</string>
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_afternoon">Good afternoon</string>
     <string name="greeting_evening">Good evening</string>
     <string name="greeting_night">Good evening</string>
-    <string name="chat_popup_actions">This chat</string>
     <string-array name="assistant_suggestions">
         <item>What do I have tomorrow?</item>
         <item>Summarise my notifications</item>
         <item>What is the weather tomorrow?</item>
     </string-array>
     <string name="recents_voice">Voice</string>
-    <string name="row_agent_chat">Chat with an agent</string>
     <string name="recents_code">Code</string>
     <string name="recents_agents">Agents</string>
     <string name="agents_tab_empty">No chats with agents yet.</string>
-    <string name="agents_tab_roster_failed">Agent list not loaded.</string>
-    <string name="needs_you_unavailable">Nothing to open for this item. Check it on the web.</string>
-    <string name="projects_sub">Chats grouped by topic.</string>
     <string name="artifacts_sub">Documents and charts made in the chats.</string>
-    <string name="agents_sub">Who do you want to talk to? Tap an agent to start a chat.</string>
     <string name="studio_sub">Build agents: instructions, tools, documents.</string>
     <string name="studio_tab_skills">Skills</string>
     <string name="studio_skills_lead">Text-only guidance on how ERI answers you. «Catalog»: ERI uses it only when you ask («use the … skill»). New skills, imports from a URL or a collection: dashboard → Chat → Studio → Skill.</string>
@@ -52,14 +35,6 @@
     <string name="studio_skills_collection_count">%1$d on of %2$d</string>
     <string name="studio_skills_all_on">Turn all on</string>
     <string name="studio_skills_all_off">Turn all off</string>
-    <string name="sched_empty_title">No scheduled tasks</string>
-    <string name="sched_empty_example">E.g. “Every Monday at 8 sum up my week”.</string>
-    <string name="sched_new_task">New task</string>
-    <string name="code_home_sub">Sessions on the server. New session: pick the project and you enter with the environment ready.</string>
-    <string name="code_sessions">Sessions</string>
-    <string name="code_search_project">Search a project</string>
-    <string name="code_tag_dirty">changes</string>
-    <string name="code_open_session_on">Open a session on %1$s</string>
     <string name="studio_seg_agents">Agents</string>
     <string name="studio_seg_presets">Catalog</string>
     <string name="studio_seg_sources">Tools</string>

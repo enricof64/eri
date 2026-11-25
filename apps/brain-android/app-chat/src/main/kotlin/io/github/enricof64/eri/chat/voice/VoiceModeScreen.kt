@@ -62,6 +62,8 @@ import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** What the voice mode says under the orb, by phase (pure: the state label and which caption to show). */
 enum class VoiceModeLabel { CONNECTING, READY, LISTENING, HEARING, THINKING, SPEAKING, MUTED, ERROR }
@@ -140,26 +142,26 @@ fun VoiceModeScreen(
         }
     }
     val stateText = when (label) {
-        VoiceModeLabel.CONNECTING -> stringResource(R.string.voice_chat_connecting)
-        VoiceModeLabel.READY -> stringResource(R.string.voice_mode_ready)
-        VoiceModeLabel.LISTENING -> stringResource(R.string.voice_chat_listening)
-        VoiceModeLabel.HEARING -> stringResource(R.string.voice_chat_hearing)
-        VoiceModeLabel.THINKING -> stringResource(R.string.voice_chat_thinking)
-        VoiceModeLabel.SPEAKING -> stringResource(R.string.voice_chat_speaking, agentName)
-        VoiceModeLabel.MUTED -> stringResource(R.string.voice_chat_muted)
-        VoiceModeLabel.ERROR -> stringResource(R.string.voice_mode_error)
+        VoiceModeLabel.CONNECTING -> stringResource(Res.string.voice_chat_connecting)
+        VoiceModeLabel.READY -> stringResource(Res.string.voice_mode_ready)
+        VoiceModeLabel.LISTENING -> stringResource(Res.string.voice_chat_listening)
+        VoiceModeLabel.HEARING -> stringResource(Res.string.voice_chat_hearing)
+        VoiceModeLabel.THINKING -> stringResource(Res.string.voice_chat_thinking)
+        VoiceModeLabel.SPEAKING -> stringResource(Res.string.voice_chat_speaking, agentName)
+        VoiceModeLabel.MUTED -> stringResource(Res.string.voice_chat_muted)
+        VoiceModeLabel.ERROR -> stringResource(Res.string.voice_mode_error)
     }.trimEnd('…', '.').uppercase()
     val caption = VoiceModeText.caption(label, v.transcript, v.answer, v.status, v.error)
         ?: when (label) {
             VoiceModeLabel.THINKING -> "…"
             VoiceModeLabel.CONNECTING -> ""
-            else -> stringResource(R.string.voice_mode_idle_caption)
+            else -> stringResource(Res.string.voice_mode_idle_caption)
         }
-    val talk = stringResource(R.string.voice_chat_talk)
+    val talk = stringResource(Res.string.voice_chat_talk)
     Column(modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RoundButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.voice_mode_minimize), onMinimize, size = 44.dp, iconSize = 23.dp,
+            RoundButton(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.voice_mode_minimize), onMinimize, size = 44.dp, iconSize = 23.dp,
                 outline = false)
             Text(agentName, style = BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
@@ -204,8 +206,8 @@ fun VoiceModeScreen(
                 stringResource(if (ui.muted) R.string.voice_chat_unmute else R.string.voice_chat_mute),
                 onMute, filled = ui.muted, enabled = !ui.starting,
             )
-            RoundButton(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.voice_mode_minimize), onMinimize)
-            val end = stringResource(R.string.voice_chat_end)
+            RoundButton(Icons.AutoMirrored.Rounded.Chat, stringResource(Res.string.voice_mode_minimize), onMinimize)
+            val end = stringResource(Res.string.voice_chat_end)
             Box(
                 Modifier.size(72.dp).clip(CircleShape).background(c.rose).clickable(role = Role.Button, onClick = onEnd)
                     .semantics { contentDescription = end },

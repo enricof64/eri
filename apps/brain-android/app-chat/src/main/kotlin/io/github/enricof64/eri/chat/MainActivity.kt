@@ -71,6 +71,8 @@ import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 class MainActivity : ComponentActivity() {
     /** Conversation to open (deep link `brain://chat/<id>`, notification). */
@@ -279,7 +281,7 @@ private fun ChatApp(
     val spacesState by app.spaces.state.collectAsStateWithLifecycle()
     // One account view model for the app: the account page and the 401 banner open the same dialogs.
     val account = viewModel(key = "account") { AccountViewModel(app.accounts, app.logoutHooks) }
-    AccountDialogs(account, BuildConfig.SECOND_BRAIN_PACKAGE, stringResource(R.string.logout_body))
+    AccountDialogs(account, BuildConfig.SECOND_BRAIN_PACKAGE, stringResource(Res.string.logout_body))
     if (active == null) {
         ProfileOnboarding(app)
         return
@@ -288,14 +290,14 @@ private fun ChatApp(
     val context = LocalContext.current.applicationContext
     val describe: (Throwable) -> String = { e -> describeError(context, e) }
     val texts = ConversationViewModel.Texts(
-        connectionLost = stringResource(R.string.connection_lost),
-        reconnectFailed = stringResource(R.string.reconnect_failed),
-        interrupted = stringResource(R.string.restart_interrupted),
-        unsupportedDeviceAction = stringResource(R.string.unsupported_device_action),
+        connectionLost = stringResource(Res.string.connection_lost),
+        reconnectFailed = stringResource(Res.string.reconnect_failed),
+        interrupted = stringResource(Res.string.restart_interrupted),
+        unsupportedDeviceAction = stringResource(Res.string.unsupported_device_action),
         offlineCopy = stringResource(R.string.offline_banner),
-        sourceUnavailable = stringResource(R.string.source_unavailable),
-        notDelivered = stringResource(R.string.message_not_delivered),
-        replyNotFound = stringResource(R.string.reply_not_found),
+        sourceUnavailable = stringResource(Res.string.source_unavailable),
+        notDelivered = stringResource(Res.string.message_not_delivered),
+        replyNotFound = stringResource(Res.string.reply_not_found),
         errorText = { code ->
             io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(it)) }
                 ?: ChatErrorText.forFrame(context, code)
@@ -307,8 +309,8 @@ private fun ChatApp(
     val snapshot = spacesState[active.id] ?: io.github.enricof64.eri.shared.spaces.SpaceSnapshot()
     val workSpace = SpaceRules.activeWork(snapshot)
     val vmKey = active.id + (workSpace?.let { "@" + it.id } ?: "")
-    val switchedText = stringResource(R.string.space_switched)
-    val spaceGoneText = stringResource(R.string.space_unavailable)
+    val switchedText = stringResource(Res.string.space_switched)
+    val spaceGoneText = stringResource(Res.string.space_unavailable)
     LaunchedEffect(active.id) { runCatching { app.repository.refreshSpaces() } }
     // SPEC §78: the space follows the open chat; only a link from outside says so
     val selectSpace: suspend (String?, Boolean) -> Boolean = { id, announce ->
@@ -589,8 +591,8 @@ private fun ProfileOnboarding(app: ChatContainer) {
     val localRes = LocalResources.current
     val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
-    val notShared = stringResource(R.string.second_brain_profile_not_shared)
-    val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val notShared = stringResource(Res.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(Res.string.qr_camera_denied)
 
     val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
         if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
@@ -615,7 +617,7 @@ private fun ProfileOnboarding(app: ChatContainer) {
         onScanQr = scanQr,
         invite = invite,
         firstProfileTitle = stringResource(R.string.app_name),
-        firstProfileSubtitle = stringResource(R.string.onboarding_subtitle),
+        firstProfileSubtitle = stringResource(Res.string.onboarding_subtitle),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         oidcApp = "chat",
         extraAction = if (canImport) {
@@ -624,7 +626,7 @@ private fun ProfileOnboarding(app: ChatContainer) {
                     onClick = { importProfile.launch(Unit) },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                ) { Text(stringResource(R.string.use_second_brain_profile)) }
+                ) { Text(stringResource(Res.string.use_second_brain_profile)) }
             }
         } else null,
     )

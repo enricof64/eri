@@ -1,26 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="share_label">Chiedi a ERI</string>
-    <string name="share_title">Condividi con ERI</string>
-    <string name="share_nothing">Niente da condividere: l\'app non ha passato né testo né file leggibili.</string>
-    <string name="share_close">Chiudi</string>
-    <string name="share_rejected">Escluso «%1$s»: %2$s</string>
-    <string name="share_prompt_hint">Che cosa ne faccio? (facoltativo)</string>
-    <string name="share_ask_eri">Chiedi a ERI</string>
-    <string name="share_agents">Oppure un agente</string>
-    <string name="share_quick">Azioni rapide</string>
-    <string name="share_save_brain">Salva in ERI Brain</string>
-    <string name="share_add_task">Aggiungi come attività</string>
     <string name="share_saved_memory">Salvato nel tuo ERI Brain.</string>
     <string name="share_saved_task">Attività aggiunta: «%1$s».</string>
     <string name="share_file_error">Il file non si legge: %1$s</string>
-    <string name="share_confirm_default">Procedo?</string>
-    <string name="share_confirm_yes">Sì, procedi</string>
-    <string name="share_confirm_no">No</string>
-    <string name="share_done">Fatto</string>
-    <string name="share_new_chat">Nuova conversazione</string>
-    <string name="share_continue_chat">Continua «%1$s»</string>
-    <string name="share_untitled_chat">l\'ultima</string>
 
     <string name="widget_quick_label">ERI rapido</string>
     <string name="widget_quick_description">Parla con ERI, inizia una chat o apri un agente recente</string>

@@ -1,25 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Agent roster and home (SPEC §425) -->
 <resources>
-    <string name="roster_title">Stato in diretta</string>
-    <string name="roster_sub">I tuoi agenti e cosa sta facendo ognuno adesso.</string>
-    <string name="roster_empty">Nessun agente. Creane uno nello Studio sul web.</string>
     <string name="roster_state_working">Al lavoro</string>
     <string name="roster_state_waiting">Serve a te</string>
     <string name="roster_state_idle">A riposo</string>
     <string name="roster_state_paused">In pausa</string>
-    <string name="roster_working_on">Sta lavorando a: %1$s</string>
-    <string name="roster_pending">%1$d da approvare, %2$d proposte</string>
-    <string name="roster_last_run">Ultima esecuzione: %1$s, %2$s</string>
-    <string name="roster_last_error">Ultimo errore: %1$s</string>
-    <string name="roster_next_run">Prossima esecuzione: %1$s</string>
-    <string name="roster_usage_runs">Esecuzioni oggi: %1$d su %2$d</string>
-    <string name="roster_usage_tokens">Token questo mese: %1$d su %2$d</string>
-    <string name="roster_usage_blocked">Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta.</string>
-    <string name="roster_usage_warn">Vicino a un limite.</string>
-    <string name="roster_limits_web">I limiti e la sveglia si impostano sul web.</string>
-    <string name="roster_open_home">Apri la chat di casa</string>
-    <string name="roster_open_board">Apri la lavagna</string>
-    <string name="roster_edit_web">Modifica sul web</string>
-    <string name="roster_open">Stato in diretta</string>
 </resources>

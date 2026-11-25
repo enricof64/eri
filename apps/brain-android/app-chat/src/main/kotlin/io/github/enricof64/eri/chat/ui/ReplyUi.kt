@@ -59,6 +59,8 @@ import io.github.enricof64.eri.shared.model.AnimationMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** SPEC §350.3: the system's «remove animations» (or the app's own `animations` = off): no follow, no spring, no fade. */
 @Composable
@@ -130,10 +132,10 @@ fun ReplySwipe(enabled: Boolean, reduceMotion: Boolean, onReply: () -> Unit, mod
 @Composable
 fun ReplyQuoteBlock(q: ReplyRef, assistantName: String, onOpen: ((String) -> Unit)?, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val who = ReplyQuote.who(q, stringResource(R.string.reply_you), assistantName)
+    val who = ReplyQuote.who(q, stringResource(Res.string.reply_you), assistantName)
     val id = q.id
     val open = onOpen?.takeIf { ReplyQuote.tappable(q) && id != null }
-    val openLabel = stringResource(R.string.reply_quote_open)
+    val openLabel = stringResource(Res.string.reply_quote_open)
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(8.dp)).background(c.s3.copy(alpha = 0.55f))
             .then(if (open != null) Modifier.clickable(role = Role.Button) { open(id!!) } else Modifier)
@@ -151,9 +153,9 @@ fun ReplyQuoteBlock(q: ReplyRef, assistantName: String, onOpen: ((String) -> Uni
 @Composable
 fun ReplyChip(q: ReplyRef, assistantName: String, whatsapp: Boolean, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val who = ReplyQuote.who(q, stringResource(R.string.reply_you), assistantName)
-    val title = stringResource(R.string.reply_to_name, who)
-    val note = stringResource(R.string.reply_whatsapp_note)
+    val who = ReplyQuote.who(q, stringResource(Res.string.reply_you), assistantName)
+    val title = stringResource(Res.string.reply_to_name, who)
+    val note = stringResource(Res.string.reply_whatsapp_note)
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).height(IntrinsicSize.Min)
             .semantics(mergeDescendants = false) { contentDescription = title + ": " + q.excerpt },
@@ -165,6 +167,6 @@ fun ReplyChip(q: ReplyRef, assistantName: String, whatsapp: Boolean, onCancel: (
             Text(q.excerpt, style = BrainType.bodySmall, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (whatsapp) Text(note, style = BrainType.meta, color = c.t3)
         }
-        ChatIconButton(Icons.Rounded.Close, stringResource(R.string.reply_cancel), onClick = onCancel, size = 36.dp, iconSize = 16.dp, tint = c.t2)
+        ChatIconButton(Icons.Rounded.Close, stringResource(Res.string.reply_cancel), onClick = onCancel, size = 36.dp, iconSize = 16.dp, tint = c.t2)
     }
 }

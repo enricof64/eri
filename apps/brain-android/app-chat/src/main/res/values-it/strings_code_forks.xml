@@ -1,35 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- SPEC §86: i fork locali di un progetto nella scelta di ERI Code -->
-    <plurals name="code_forks_chip">
-        <item quantity="one">%1$d fork attivo</item>
-        <item quantity="many">%1$d fork attivi</item>
-        <item quantity="other">%1$d fork attivi</item>
-    </plurals>
-    <string name="code_forks_none">Nessun fork locale.</string>
-    <string name="code_forks_summary">%1$d già uniti · %2$d attivi · %3$d abbandonati</string>
     <string name="code_fork_state_merged">già unito</string>
     <string name="code_fork_state_active">attivo</string>
     <string name="code_fork_state_abandoned">abbandonato</string>
-    <string name="code_fork_clone">clone</string>
-    <string name="code_fork_clean">pulito</string>
-    <string name="code_fork_dirty">modifiche non salvate</string>
-    <string name="code_fork_days">%1$d g fa</string>
     <string name="code_fork_pr_open">PR #%1$d aperta</string>
     <string name="code_fork_pr_merged">PR #%1$d unita</string>
     <string name="code_fork_pr_closed">PR #%1$d chiusa</string>
-    <string name="code_fork_kept">tenuto: %1$s</string>
-    <string name="code_fork_clean_one">Pulisci</string>
-    <plurals name="code_forks_clean_all">
-        <item quantity="one">Pulisci il fork unito</item>
-        <item quantity="many">Pulisci i %1$d fork uniti</item>
-        <item quantity="other">Pulisci i %1$d fork uniti</item>
-    </plurals>
-    <string name="code_forks_confirm_title">Pulisci i fork</string>
-    <plurals name="code_forks_confirm">
-        <item quantity="one">Rimuovere %1$d fork già unito? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
-        <item quantity="many">Rimuovere %1$d fork già uniti? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
-        <item quantity="other">Rimuovere %1$d fork già uniti? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
-    </plurals>
     <string name="code_forks_done">Pulizia: %1$d rimossi, %2$d saltati, %3$d errori.</string>
 </resources>

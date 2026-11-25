@@ -43,6 +43,9 @@ import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** The localized text of a known ERI Code / paid-model error (P3). */
 fun codeErrorRes(kind: CodeErrorKind): Int = when (kind) {
@@ -98,7 +101,7 @@ fun moneyText(amount: Double, currency: String?): String = CodeFormat.money(amou
 /** «a pagamento» / "paid". */
 @Composable
 fun PaidBadge(modifier: Modifier = Modifier) {
-    Text(stringResource(R.string.code_model_paid), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1,
+    Text(stringResource(Res.string.code_model_paid), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1,
         modifier = modifier.clip(CircleShape).background(BrainTheme.colors.amberContainer).padding(horizontal = Space.sm, vertical = 2.dp))
 }
 
@@ -122,14 +125,14 @@ fun ModelTag(loc: io.github.enricof64.eri.shared.history.ModelLocation, modifier
 @Composable
 fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true, withPaid: Boolean = true): String {
     val comma = decimalComma()
-    val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(R.string.code_price_mtok, i, o) }
+    val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(Res.string.code_price_mtok, i, o) }
     return listOfNotNull(
         m.label.ifBlank { null }?.takeIf { withLabel && it != m.id },
-        if (m.paid && withPaid) stringResource(R.string.code_model_paid) else null,
+        if (m.paid && withPaid) stringResource(Res.string.code_model_paid) else null,
         io.github.enricof64.eri.chat.conversation.ChatModels.vendorName(m.vendor),
-        if (io.github.enricof64.eri.chat.conversation.ChatModels.isSpaceKey(m)) stringResource(R.string.model_space_key) else null,
+        if (io.github.enricof64.eri.chat.conversation.ChatModels.isSpaceKey(m)) stringResource(Res.string.model_space_key) else null,
         price,
-        m.reason?.let { stringResource(R.string.code_model_unavailable, it) },
+        m.reason?.let { stringResource(Res.string.code_model_unavailable, it) },
     ).joinToString(" · ")
 }
 
@@ -162,16 +165,16 @@ fun locationTag(loc: ModelLocation): String = stringResource(when (loc) {
 @Composable
 fun costText(c: CodeCost): String {
     val amount = moneyText(c.amount, c.currency)
-    return if (c.estimated) stringResource(R.string.code_cost_estimated, amount) else stringResource(R.string.code_cost, amount)
+    return if (c.estimated) stringResource(Res.string.code_cost_estimated, amount) else stringResource(Res.string.code_cost, amount)
 }
 
 /** «LLM 12/60 · 3:10 / 20:00 · 45k token» with a thin bar of the fuller limit. */
 @Composable
 fun BudgetBar(b: CodeBudgetView, modifier: Modifier = Modifier) {
     val parts = listOfNotNull(
-        if (b.maxLlmCalls > 0) stringResource(R.string.code_budget_calls, b.llmCalls, b.maxLlmCalls) else null,
-        if (b.wallS > 0) stringResource(R.string.code_budget_time, CodeFormat.duration(b.elapsedS), CodeFormat.duration(b.wallS)) else null,
-        if (b.tokens > 0) stringResource(R.string.code_budget_tokens, CodeFormat.tokens(b.tokens)) else null,
+        if (b.maxLlmCalls > 0) stringResource(Res.string.code_budget_calls, b.llmCalls, b.maxLlmCalls) else null,
+        if (b.wallS > 0) stringResource(Res.string.code_budget_time, CodeFormat.duration(b.elapsedS), CodeFormat.duration(b.wallS)) else null,
+        if (b.tokens > 0) stringResource(Res.string.code_budget_tokens, CodeFormat.tokens(b.tokens)) else null,
     )
     Column(modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
@@ -192,16 +195,16 @@ fun BudgetBar(b: CodeBudgetView, modifier: Modifier = Modifier) {
 @Composable
 fun ContextChip(m: CodeMemory) {
     val parts = listOfNotNull(
-        if (m.sessions > 0) pluralStringResource(R.plurals.code_context_sessions, m.sessions, m.sessions) else null,
-        if (m.graph) stringResource(R.string.code_context_graph) else null,
-        if (m.lessons > 0) pluralStringResource(R.plurals.code_context_lessons, m.lessons, m.lessons) else null,
-        if (m.doc) stringResource(R.string.code_context_doc) else null,
+        if (m.sessions > 0) pluralStringResource(Res.plurals.code_context_sessions, m.sessions, m.sessions) else null,
+        if (m.graph) stringResource(Res.string.code_context_graph) else null,
+        if (m.lessons > 0) pluralStringResource(Res.plurals.code_context_lessons, m.lessons, m.lessons) else null,
+        if (m.doc) stringResource(Res.string.code_context_doc) else null,
     )
     Row(Modifier.padding(vertical = 2.dp).clip(CircleShape).background(BrainTheme.colors.lilacContainer)
         .padding(horizontal = Space.sm, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Psychology, null, Modifier.size(14.dp), tint = BrainColors.Lilac)
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.code_context, parts.joinToString(" · ")), style = MaterialTheme.typography.labelSmall,
+        Text(stringResource(Res.string.code_context, parts.joinToString(" · ")), style = MaterialTheme.typography.labelSmall,
             color = BrainColors.Lilac, maxLines = 1)
     }
 }
@@ -211,7 +214,7 @@ fun ParkedNote() {
     Row(Modifier.padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Inventory2, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(Space.xs))
-        Text(stringResource(R.string.code_parked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.code_parked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -232,7 +235,7 @@ fun CodeErrorCard(e: CodeErrors.Shown, resumeEnabled: Boolean, onResume: () -> U
             }
         }
         if (e.resumable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onResume, enabled = resumeEnabled) { Text(stringResource(R.string.code_resume)) }
+            TextButton(onClick = onResume, enabled = resumeEnabled) { Text(stringResource(Res.string.code_resume)) }
         }
     }
 }
@@ -241,7 +244,7 @@ fun CodeErrorCard(e: CodeErrors.Shown, resumeEnabled: Boolean, onResume: () -> U
 fun SummaryCard(summary: String) {
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.md)) {
-        Text(stringResource(R.string.code_summary), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(Res.string.code_summary), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(Space.xs))
         Text(summary, style = MaterialTheme.typography.bodyMedium)
     }
@@ -252,25 +255,25 @@ fun SummaryCard(summary: String) {
 fun PaidConfirmDialog(c: io.github.enricof64.eri.chat.conversation.PaidConfirm, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val m = c.model
     val comma = decimalComma()
-    val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(R.string.code_price_mtok, i, o) }
+    val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(Res.string.code_price_mtok, i, o) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.model_paid_confirm_title)) },
+        title = { Text(stringResource(Res.string.model_paid_confirm_title)) },
         text = {
             Column {
-                Text(stringResource(R.string.model_paid_confirm_text, m.label.ifBlank { m.id }))
+                Text(stringResource(Res.string.model_paid_confirm_text, m.label.ifBlank { m.id }))
                 price?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(top = Space.sm)) }
                 m.costNote?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                     color = BrainColors.Amber, modifier = Modifier.padding(top = Space.sm)) }
                 // SPEC §73: what leaves the server, said where the choice is made
                 if (io.github.enricof64.eri.chat.conversation.ChatModels.isCloud(m)) {
-                    Text(stringResource(R.string.model_cloud_privacy), style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(Res.string.model_cloud_privacy), style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = Space.sm))
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.model_paid_confirm_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(Res.string.model_paid_confirm_ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }

@@ -33,6 +33,8 @@ import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.Overline
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * Agent picker: search, recent agents, all agents (pick one or the assistant),
@@ -58,7 +60,7 @@ fun AgentPickerSheet(
             OutlinedTextField(
                 query,
                 { query = it },
-                placeholder = { Text(stringResource(R.string.picker_search_placeholder)) },
+                placeholder = { Text(stringResource(Res.string.picker_search_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -68,7 +70,7 @@ fun AgentPickerSheet(
                     item("eri") {
                         AgentPickerRow(
                             name = assistantName,
-                            description = stringResource(R.string.picker_assistant),
+                            description = stringResource(Res.string.picker_assistant),
                             isSelected = currentId == null,
                         ) {
                             onDismiss()
@@ -79,7 +81,7 @@ fun AgentPickerSheet(
 
                 if (sections.recent.isNotEmpty()) {
                     item("recent-h") {
-                        Overline(stringResource(R.string.picker_recent), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
+                        Overline(stringResource(Res.string.picker_recent), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
                     }
                     items(sections.recent, key = AgentGallery::recentKey) { a ->
                         AgentPickerRow(
@@ -95,7 +97,7 @@ fun AgentPickerSheet(
 
                 if (sections.all.isNotEmpty()) {
                     item("all-h") {
-                        Overline(stringResource(R.string.picker_all), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
+                        Overline(stringResource(Res.string.picker_all), Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp))
                     }
                     items(sections.all, key = AgentGallery::allKey) { a ->
                         AgentPickerRow(
@@ -112,7 +114,7 @@ fun AgentPickerSheet(
                 if (onManage != null) {
                     item("manage") {
                         io.github.enricof64.eri.ui.components.BrainButton(
-                            stringResource(R.string.picker_manage),
+                            stringResource(Res.string.picker_manage),
                             onClick = { onDismiss(); onManage() },
                             filled = false,
                             modifier = Modifier.padding(vertical = 12.dp),

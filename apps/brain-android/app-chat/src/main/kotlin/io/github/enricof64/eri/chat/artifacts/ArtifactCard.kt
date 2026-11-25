@@ -34,6 +34,8 @@ import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.history.ArtifactRef
 import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 fun artifactIcon(kind: ArtifactType?): ImageVector = when (kind) {
     ArtifactType.HTML -> Icons.Rounded.Language
@@ -81,10 +83,10 @@ fun ArtifactCard(ref: ArtifactRef, selected: Boolean, onOpen: (ArtifactRef) -> U
             Column(Modifier.weight(1f)) {
                 Text(ref.title.ifBlank { artifactTypeLabel(ref.kind, ref.language) }, style = MaterialTheme.typography.titleSmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.artifact_card_subtitle, artifactTypeLabel(ref.kind, ref.language), ref.version),
+                Text(stringResource(Res.string.artifact_card_subtitle, artifactTypeLabel(ref.kind, ref.language), ref.version),
                     style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = { onOpen(ref) }) { Text(stringResource(R.string.artifact_open)) }
+            TextButton(onClick = { onOpen(ref) }) { Text(stringResource(Res.string.artifact_open)) }
         }
     }
 }

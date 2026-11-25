@@ -2,15 +2,7 @@
 <!-- SPEC §172: «Abilita ERI in auto» (Impostazioni → ERI in auto) -->
 <resources>
     <string name="car_setup_title">ERI in auto</string>
-    <string name="car_setup_summary_ok">Pronta: chiamate, messaggi, navigazione, musica</string>
-    <string name="car_setup_summary_missing">Da abilitare: %1$d</string>
     <string name="car_setup_intro">In Android Auto, nella chiamata con ERI, puoi chiederle di telefonare, mandare un SMS, leggerti i messaggi, portarti a una destinazione, far partire la musica, cambiare il volume, impostare un timer e dirti gli impegni. Al volante i permessi non si possono concedere: abilitali qui, una volta sola. Prima di chiamare o scrivere a qualcuno ERI chiede sempre «Confermi?».</string>
-    <string name="car_setup_enable_all">Abilita ERI in auto</string>
-    <string name="car_setup_all_ok">Tutto attivo: ERI in auto può fare tutto.</string>
-    <string name="car_setup_enable">Attiva</string>
-    <string name="car_setup_on">Attivo</string>
-    <string name="car_setup_mic">Microfono</string>
-    <string name="car_setup_mic_why">Per parlare con ERI dal microfono dell\'auto.</string>
     <string name="car_setup_phone">Telefono</string>
     <string name="car_setup_phone_why">Per far partire le chiamate che chiedi, in vivavoce sull\'auto. Ogni chiamata la confermi prima a voce; ERI resta in pausa finché telefoni.</string>
     <string name="car_setup_sms">SMS</string>
@@ -21,18 +13,7 @@
     <string name="car_setup_notifications_why">Per «leggimi i messaggi»: ERI legge ad alta voce mittente e testo delle notifiche recenti (WhatsApp, SMS…), solo quando lo chiedi. Non conserva nulla. Si attiva da una pagina delle impostazioni.</string>
     <string name="car_setup_calendar">Calendario</string>
     <string name="car_setup_calendar_why">Per dirti gli impegni del telefono e aggiungere quelli che detti (con conferma).</string>
-    <string name="car_setup_places">Casa e lavoro</string>
-    <string name="car_setup_places_why">Per «portami a casa». Gli indirizzi restano su questo telefono.</string>
-    <string name="car_setup_home">Casa</string>
-    <string name="car_setup_work">Lavoro</string>
-    <string name="car_setup_save">Salva</string>
-    <string name="car_setup_saved">Salvato</string>
-    <string name="car_setup_limits">In auto ERI non mostra testi lunghi: li dice a voce. Non sa ancora rispondere su WhatsApp né aprire app sul telefono; la sveglia si imposta dal telefono.</string>
     <!-- SPEC §183: Android Auto mostra l'app? (installata da Google Play?) -->
-    <string name="car_install_title">Android Auto</string>
-    <string name="car_install_play">ERI Chat compare nel launcher dell\'auto: aprila da lì e tocca «Parla con ERI». Il tasto voce del volante resta a Gemini.</string>
-    <string name="car_install_not_play">Android Auto nasconde ERI Chat: è installata da «%1$s», non da Google Play, e «Origini sconosciute» non vale per le app dell\'auto a template. Reinstallala con Obtainium usando Shizuku e «Imposta Google Play come fonte di installazione».</string>
-    <string name="car_install_unknown">sconosciuta</string>
     <!-- SPEC §183: azioni rapide sullo schermo dell'auto -->
     <string name="car_quick_title">Scorciatoie</string>
     <string name="car_quick_home">Portami a casa</string>

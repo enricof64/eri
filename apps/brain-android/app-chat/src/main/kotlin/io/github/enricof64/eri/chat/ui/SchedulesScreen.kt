@@ -71,6 +71,8 @@ import io.github.enricof64.eri.shared.automation.ScheduleWords
 import io.github.enricof64.eri.shared.automation.summary
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 private sealed interface SchedulePage {
     data object List : SchedulePage
@@ -87,8 +89,8 @@ private fun scheduleWords() = ScheduleWords(
     everyHours = stringResource(R.string.sched_sum_every_hours),
     cron = stringResource(R.string.sched_sum_cron),
     dayNames = ScheduleSpec.DAY_KEYS.zip(dayLabels()).toMap(),
-    everyDay = stringResource(R.string.sched_every_day),
-    weekdays = stringResource(R.string.sched_weekdays),
+    everyDay = stringResource(Res.string.sched_every_day),
+    weekdays = stringResource(Res.string.sched_weekdays),
 )
 
 @Composable
@@ -131,24 +133,24 @@ fun SchedulesScreen(vm: SchedulesViewModel, onClose: () -> Unit, onOpenChat: (St
     }
     val words = scheduleWords()
     when (val p = page) {
-        SchedulePage.List -> AutomationScaffold(stringResource(R.string.sched_title), onClose, modifier,
-            subtitle = stringResource(R.string.sched_intro, st.timezone.ifBlank { "—" }), actions = {
-            ChatIconButton(Icons.Rounded.Refresh, stringResource(R.string.retry), { vm.refresh() })
+        SchedulePage.List -> AutomationScaffold(stringResource(Res.string.sched_title), onClose, modifier,
+            subtitle = stringResource(Res.string.sched_intro, st.timezone.ifBlank { "—" }), actions = {
+            ChatIconButton(Icons.Rounded.Refresh, stringResource(Res.string.retry), { vm.refresh() })
         }) { ScheduleList(st, vm, words, onOpen = { page = SchedulePage.Detail(it.id) }, onNew = { page = SchedulePage.New }) }
-        SchedulePage.New -> AutomationScaffold(stringResource(R.string.sched_new), { page = SchedulePage.List }, modifier) {
+        SchedulePage.New -> AutomationScaffold(stringResource(Res.string.sched_new), { page = SchedulePage.List }, modifier) {
             ScheduleEditor(st, vm, null) { page = SchedulePage.List }
         }
         is SchedulePage.Edit -> {
             val s = st.schedules.firstOrNull { it.id == p.id }
-            AutomationScaffold(stringResource(R.string.sched_edit), { page = SchedulePage.Detail(p.id) }, modifier) {
-                if (s == null) Text(stringResource(R.string.error_not_found), Modifier.padding(Space.lg))
+            AutomationScaffold(stringResource(Res.string.sched_edit), { page = SchedulePage.Detail(p.id) }, modifier) {
+                if (s == null) Text(stringResource(Res.string.error_not_found), Modifier.padding(Space.lg))
                 else ScheduleEditor(st, vm, s) { page = SchedulePage.Detail(p.id) }
             }
         }
         is SchedulePage.Detail -> {
             val s = st.schedules.firstOrNull { it.id == p.id }
-            AutomationScaffold(s?.name ?: stringResource(R.string.sched_title), { page = SchedulePage.List }, modifier) {
-                if (s == null) Text(stringResource(R.string.error_not_found), Modifier.padding(Space.lg))
+            AutomationScaffold(s?.name ?: stringResource(Res.string.sched_title), { page = SchedulePage.List }, modifier) {
+                if (s == null) Text(stringResource(Res.string.error_not_found), Modifier.padding(Space.lg))
                 else ScheduleDetail(st, s, vm, words, onEdit = { page = SchedulePage.Edit(s.id) }, onOpenChat = onOpenChat,
                     onDeleted = { page = SchedulePage.List })
             }
@@ -171,8 +173,8 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
             item("empty") {
                 io.github.enricof64.eri.ui.components.BrainDashedEmpty {
                     io.github.enricof64.eri.ui.components.EriOrb(size = 72.dp, style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.56f, halo = false))
-                    Text(stringResource(R.string.sched_empty_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1)
-                    Text(stringResource(R.string.sched_empty_example), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 13.sp),
+                    Text(stringResource(Res.string.sched_empty_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1)
+                    Text(stringResource(Res.string.sched_empty_example), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 13.sp),
                         color = c.t3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 260.dp))
                 }
             }
@@ -192,16 +194,16 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
                     val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp)
                     Text(s.schedule.summary(words), style = mono, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val next = if (s.enabled) whenText(s.nextRun) else null
-                    Text(next?.let { stringResource(R.string.sched_next, it) } ?: stringResource(R.string.sched_paused), style = mono, color = c.t3)
+                    Text(next?.let { stringResource(Res.string.sched_next, it) } ?: stringResource(Res.string.sched_paused), style = mono, color = c.t3)
                     val last = if (s.running) statusLabel("running") else statusLabel(s.lastStatus)
-                    last?.let { Text(stringResource(R.string.sched_last, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp),
+                    last?.let { Text(stringResource(Res.string.sched_last, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp),
                         color = if (s.lastStatus == "ok" || s.running) c.t3 else c.rose) }
                 }
                 io.github.enricof64.eri.ui.components.BrainSwitch(checked = s.enabled, onCheckedChange = { vm.setEnabled(s, it) })
             }
         }
         item("new") {
-            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.sched_new_task), onClick = onNew, icon = Icons.Rounded.Add, height = 44.dp,
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.sched_new_task), onClick = onNew, icon = Icons.Rounded.Add, height = 44.dp,
                 modifier = Modifier.padding(top = 4.dp))
         }
     }
@@ -213,7 +215,7 @@ private fun ScheduleDetail(
     onEdit: () -> Unit, onOpenChat: (String) -> Unit, onDeleted: () -> Unit,
 ) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val started = stringResource(R.string.sched_run_started)
+    val started = stringResource(Res.string.sched_run_started)
     LaunchedEffect(s.id) { vm.loadRuns(s.id) }
     // While a run is open, poll its outcome (a run lasts minutes at most).
     LaunchedEffect(s.id, s.running) {
@@ -224,35 +226,35 @@ private fun ScheduleDetail(
         item("head") {
             Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Text(s.schedule.summary(words) + " · " + s.timezone, style = MaterialTheme.typography.bodyMedium)
-                Text(if (s.enabled) whenText(s.nextRun)?.let { stringResource(R.string.sched_next, it) } ?: "" else stringResource(R.string.sched_paused),
+                Text(if (s.enabled) whenText(s.nextRun)?.let { stringResource(Res.string.sched_next, it) } ?: "" else stringResource(Res.string.sched_paused),
                     style = MaterialTheme.typography.bodySmall)
-                Text(stringResource(R.string.sched_prompt), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(Res.string.sched_prompt), style = MaterialTheme.typography.labelLarge)
                 Text(s.prompt, style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.sched_notify_label, notifyLabel(s.notify)), style = MaterialTheme.typography.bodySmall)
-                if (s.agentId != "eri") Text(stringResource(R.string.sched_agent, s.agentId), style = MaterialTheme.typography.bodySmall)
-                s.lastError?.let { Text(stringResource(R.string.sched_last_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Text(stringResource(Res.string.sched_notify_label, notifyLabel(s.notify)), style = MaterialTheme.typography.bodySmall)
+                if (s.agentId != "eri") Text(stringResource(Res.string.sched_agent, s.agentId), style = MaterialTheme.typography.bodySmall)
+                s.lastError?.let { Text(stringResource(Res.string.sched_last_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(onClick = { vm.runNow(s, started) }, enabled = !s.running) {
-                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.sched_run_now))
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(Res.string.sched_run_now))
                     }
-                    s.conversationId?.let { cid -> OutlinedButton(onClick = { onOpenChat(cid) }) { Text(stringResource(R.string.sched_open_chat)) } }
-                    TextButton(onClick = onEdit) { Text(stringResource(R.string.sched_edit)) }
+                    s.conversationId?.let { cid -> OutlinedButton(onClick = { onOpenChat(cid) }) { Text(stringResource(Res.string.sched_open_chat)) } }
+                    TextButton(onClick = onEdit) { Text(stringResource(Res.string.sched_edit)) }
                 }
             }
         }
-        item("runs-h") { Text(stringResource(R.string.sched_history), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Space.lg)) }
-        if (runs.isEmpty()) item("runs-empty") { Text(stringResource(R.string.sched_no_runs), Modifier.padding(horizontal = Space.lg), style = MaterialTheme.typography.bodySmall) }
+        item("runs-h") { Text(stringResource(Res.string.sched_history), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Space.lg)) }
+        if (runs.isEmpty()) item("runs-empty") { Text(stringResource(Res.string.sched_no_runs), Modifier.padding(horizontal = Space.lg), style = MaterialTheme.typography.bodySmall) }
         items(runs, key = { "r-" + it.id }) { r -> RunRow(r, onOpenChat) }
         item("del") {
             TextButton(onClick = { confirmDelete = true }, modifier = Modifier.padding(Space.lg)) {
                 Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.sched_delete), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(Res.string.sched_delete), color = MaterialTheme.colorScheme.error)
             }
         }
     }
     if (confirmDelete) ConfirmDialog(
-        title = stringResource(R.string.sched_delete), text = stringResource(R.string.sched_delete_text, s.name),
-        confirm = stringResource(R.string.delete), onDismiss = { confirmDelete = false },
+        title = stringResource(Res.string.sched_delete), text = stringResource(Res.string.sched_delete_text, s.name),
+        confirm = stringResource(Res.string.delete), onDismiss = { confirmDelete = false },
     ) { vm.delete(s, onDeleted) }
 }
 
@@ -299,10 +301,10 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.sched_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(prompt, { prompt = it }, label = { Text(stringResource(R.string.sched_prompt)) },
-            placeholder = { Text(stringResource(R.string.sched_prompt_hint)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        Text(stringResource(R.string.sched_when), style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.sched_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(prompt, { prompt = it }, label = { Text(stringResource(Res.string.sched_prompt)) },
+            placeholder = { Text(stringResource(Res.string.sched_prompt_hint)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(Res.string.sched_when), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(ScheduleKind.DAILY to R.string.sched_kind_daily, ScheduleKind.WEEKLY to R.string.sched_kind_weekly,
                 ScheduleKind.HOURLY to R.string.sched_kind_hourly, ScheduleKind.CRON to R.string.sched_kind_cron).forEach { (k, res) ->
@@ -316,19 +318,19 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
                         FilterChip(selected = d in days, onClick = { days = if (d in days) days - d else days + d }, label = { Text(labels[i]) })
                     }
                 }
-                OutlinedTextField(time, { time = it }, label = { Text(stringResource(R.string.sched_time)) }, singleLine = true,
+                OutlinedTextField(time, { time = it }, label = { Text(stringResource(Res.string.sched_time)) }, singleLine = true,
                     isError = ScheduleSpec.normalizeTime(time) == null, placeholder = { Text("08:00") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             ScheduleKind.HOURLY -> OutlinedTextField(everyHours, { everyHours = it.filter(Char::isDigit).take(2) },
-                label = { Text(stringResource(R.string.sched_every_hours)) }, singleLine = true,
+                label = { Text(stringResource(Res.string.sched_every_hours)) }, singleLine = true,
                 isError = (everyHours.toIntOrNull() ?: 0) !in 1..24, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            else -> OutlinedTextField(cron, { cron = it }, label = { Text(stringResource(R.string.sched_cron)) }, singleLine = true,
-                supportingText = { Text(stringResource(R.string.sched_cron_hint)) }, isError = !ScheduleSpec.cron(cron).isValid,
+            else -> OutlinedTextField(cron, { cron = it }, label = { Text(stringResource(Res.string.sched_cron)) }, singleLine = true,
+                supportingText = { Text(stringResource(Res.string.sched_cron_hint)) }, isError = !ScheduleSpec.cron(cron).isValid,
                 modifier = Modifier.fillMaxWidth())
         }
         st.preview?.let { p ->
-            Text(stringResource(R.string.sched_preview, p.timezone), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(Res.string.sched_preview, p.timezone), style = MaterialTheme.typography.labelLarge)
             p.nextRuns.take(5).forEach { t ->
                 Text("• " + DateUtils.formatDateTime(context, (t * 1000).toLong(),
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL),
@@ -336,13 +338,13 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
             }
         }
         st.previewError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Text(stringResource(R.string.sched_notify), style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(Res.string.sched_notify), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             NotifyPolicy.ALL.forEach { n -> FilterChip(selected = notify == n, onClick = { notify = n }, label = { Text(notifyLabel(n)) }) }
         }
-        Text(stringResource(R.string.sched_readonly_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.sched_readonly_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = { vm.save(existing, form, onDone) }, enabled = form.isValid && !st.saving) { Text(stringResource(R.string.save)) }
+            FilledTonalButton(onClick = { vm.save(existing, form, onDone) }, enabled = form.isValid && !st.saving) { Text(stringResource(Res.string.save)) }
             if (st.saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
     }

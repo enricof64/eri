@@ -43,6 +43,8 @@ import io.github.enricof64.eri.shared.assist.car.CarPhoneTools
 import io.github.enricof64.eri.shared.device.DevicePermission
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * SPEC §172 «Abilita ERI in auto»: everything the car call's phone tools need,
@@ -97,11 +99,11 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
                 // the dialogs first; the notification access (a settings page) has its own row
                 val runtime = missing.filter { it != DevicePermission.NOTIFICATIONS }
                 if (runtime.isNotEmpty() || !mic) request(runtime, withMic = !mic) else request(missing, withMic = false)
-            }) { Text(stringResource(R.string.car_setup_enable_all)) }
+            }) { Text(stringResource(Res.string.car_setup_enable_all)) }
         } else {
-            Text(stringResource(R.string.car_setup_all_ok), style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1)
+            Text(stringResource(Res.string.car_setup_all_ok), style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1)
         }
-        CarPermissionRow(stringResource(R.string.car_setup_mic), stringResource(R.string.car_setup_mic_why), mic) {
+        CarPermissionRow(stringResource(Res.string.car_setup_mic), stringResource(Res.string.car_setup_mic_why), mic) {
             ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
         }
         CarPhoneTools.PERMISSIONS.forEach { p ->
@@ -111,7 +113,7 @@ fun CarSetupSection(modifier: Modifier = Modifier) {
             }
         }
         CarPlacesCard()
-        Text(stringResource(R.string.car_setup_limits), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+        Text(stringResource(Res.string.car_setup_limits), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
     }
 }
 
@@ -133,9 +135,9 @@ private fun CarPermissionRow(title: String, why: String, granted: Boolean, onEna
                 Text(why, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }
             if (granted) {
-                Text(stringResource(R.string.car_setup_on), style = MaterialTheme.typography.labelLarge, color = BrainTheme.colors.t2)
+                Text(stringResource(Res.string.car_setup_on), style = MaterialTheme.typography.labelLarge, color = BrainTheme.colors.t2)
             } else {
-                TextButton(onClick = onEnable) { Text(stringResource(R.string.car_setup_enable)) }
+                TextButton(onClick = onEnable) { Text(stringResource(Res.string.car_setup_enable)) }
             }
         }
     }
@@ -151,11 +153,11 @@ private fun CarInstallCard() {
     val info = remember { CarInstallSource.read(context) }
     Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.s2, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.md)) {
-            Text(stringResource(R.string.car_install_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(Res.string.car_install_title), style = MaterialTheme.typography.titleSmall)
             val text = if (info.status == CarInstallSource.Status.PLAY) {
-                stringResource(R.string.car_install_play)
+                stringResource(Res.string.car_install_play)
             } else {
-                stringResource(R.string.car_install_not_play, info.origin ?: stringResource(R.string.car_install_unknown))
+                stringResource(Res.string.car_install_not_play, info.origin ?: stringResource(Res.string.car_install_unknown))
             }
             Text(text, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
         }
@@ -173,17 +175,17 @@ private fun CarPlacesCard() {
     var done by remember { mutableStateOf(false) }
     Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.s2, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.md)) {
-            Text(stringResource(R.string.car_setup_places), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.car_setup_places_why), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+            Text(stringResource(Res.string.car_setup_places), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(Res.string.car_setup_places_why), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             Spacer(Modifier.height(Space.sm))
-            OutlinedTextField(home, { home = it; done = false }, label = { Text(stringResource(R.string.car_setup_home)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(work, { work = it; done = false }, label = { Text(stringResource(R.string.car_setup_work)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(home, { home = it; done = false }, label = { Text(stringResource(Res.string.car_setup_home)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(work, { work = it; done = false }, label = { Text(stringResource(Res.string.car_setup_work)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
                     store.save(store.all() + mapOf("casa" to home, "lavoro" to work))
                     done = true
-                }) { Text(stringResource(R.string.car_setup_save)) }
-                if (done) Text(stringResource(R.string.car_setup_saved), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                }) { Text(stringResource(Res.string.car_setup_save)) }
+                if (done) Text(stringResource(Res.string.car_setup_saved), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }
         }
     }

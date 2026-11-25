@@ -106,6 +106,8 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * «Condividi con ERI» in ERI Chat: target of `ACTION_SEND` / `ACTION_SEND_MULTIPLE`
@@ -406,25 +408,25 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()
                 .padding(horizontal = Space.xl).padding(bottom = Space.lg),
         ) {
-            Text(stringResource(R.string.share_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(Res.string.share_title), style = MaterialTheme.typography.titleLarge)
             Text(ShareMessage.summary(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.md))
 
             if (p.isEmpty) {
-                Text(stringResource(R.string.share_nothing), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onClose) { Text(stringResource(R.string.share_close)) }
+                Text(stringResource(Res.string.share_nothing), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onClose) { Text(stringResource(Res.string.share_close)) }
                 return@Column
             }
             if (s.profileId == null) {
                 Text(stringResource(R.string.error_no_profile), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = onClose) { Text(stringResource(R.string.share_close)) }
+                TextButton(onClick = onClose) { Text(stringResource(Res.string.share_close)) }
                 return@Column
             }
 
             // preview
             p.files.forEach { f -> FileLine(f) }
             p.rejected.forEach { r ->
-                Text(stringResource(R.string.share_rejected, r.name, r.reason), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(Res.string.share_rejected, r.name, r.reason), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }
             p.text?.let { t ->
@@ -451,7 +453,7 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
 
             OutlinedTextField(
                 value = prompt, onValueChange = { prompt = it }, enabled = !s.busy, maxLines = 4,
-                placeholder = { Text(stringResource(R.string.share_prompt_hint)) },
+                placeholder = { Text(stringResource(Res.string.share_prompt_hint)) },
                 modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
             )
 
@@ -460,10 +462,10 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
                 Spacer(Modifier.height(Space.sm))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     FilterChip(selected = !s.continueLast, onClick = { vm.setContinueLast(false) }, enabled = !s.busy,
-                        label = { Text(stringResource(R.string.share_new_chat)) })
+                        label = { Text(stringResource(Res.string.share_new_chat)) })
                     FilterChip(selected = s.continueLast, onClick = { vm.setContinueLast(true) }, enabled = !s.busy,
                         label = {
-                            Text(stringResource(R.string.share_continue_chat, last.title.ifBlank { stringResource(R.string.share_untitled_chat) }),
+                            Text(stringResource(Res.string.share_continue_chat, last.title.ifBlank { stringResource(Res.string.share_untitled_chat) }),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         })
                 }
@@ -472,28 +474,28 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
             Button(onClick = { vm.openChat(ShareDestination.AskEri, prompt) }, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.AutoAwesome, null)
                 Spacer(Modifier.width(Space.sm))
-                Text(stringResource(R.string.share_ask_eri))
+                Text(stringResource(Res.string.share_ask_eri))
             }
             if (s.agentsLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Space.sm))
             if (s.agents.isNotEmpty()) {
-                Text(stringResource(R.string.share_agents), style = MaterialTheme.typography.labelLarge,
+                Text(stringResource(Res.string.share_agents), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md, bottom = Space.xs))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     s.agents.forEach { sa -> AgentChip(sa.agent, sa.hinted, enabled = !s.busy) { vm.openChat(ShareDestination.Agent(sa.agent.id), prompt) } }
                 }
             }
-            Text(stringResource(R.string.share_quick), style = MaterialTheme.typography.labelLarge,
+            Text(stringResource(Res.string.share_quick), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md, bottom = Space.xs))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 OutlinedButton(onClick = { vm.quick(ShareDestination.SaveToBrain, prompt) }, enabled = !s.busy, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Psychology, null)
                     Spacer(Modifier.width(Space.xs))
-                    Text(stringResource(R.string.share_save_brain), maxLines = 2)
+                    Text(stringResource(Res.string.share_save_brain), maxLines = 2)
                 }
                 OutlinedButton(onClick = { vm.quick(ShareDestination.AddTask, prompt) }, enabled = !s.busy, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.AddTask, null)
                     Spacer(Modifier.width(Space.xs))
-                    Text(stringResource(R.string.share_add_task), maxLines = 2)
+                    Text(stringResource(Res.string.share_add_task), maxLines = 2)
                 }
             }
 
@@ -506,16 +508,16 @@ private fun ShareSheet(vm: ShareSheetViewModel, onClose: () -> Unit, onOpenChat:
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth().padding(top = Space.md)) {
                     Column(Modifier.padding(Space.lg)) {
-                        Text(c.text.ifBlank { stringResource(R.string.share_confirm_default) }, style = MaterialTheme.typography.bodyMedium)
+                        Text(c.text.ifBlank { stringResource(Res.string.share_confirm_default) }, style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
-                            Button(onClick = { vm.answer(true) }, enabled = !s.busy) { Text(stringResource(R.string.share_confirm_yes)) }
-                            OutlinedButton(onClick = { vm.answer(false) }, enabled = !s.busy) { Text(stringResource(R.string.share_confirm_no)) }
+                            Button(onClick = { vm.answer(true) }, enabled = !s.busy) { Text(stringResource(Res.string.share_confirm_yes)) }
+                            OutlinedButton(onClick = { vm.answer(false) }, enabled = !s.busy) { Text(stringResource(Res.string.share_confirm_no)) }
                         }
                     }
                 }
             }
             if (s.results.isNotEmpty() && !s.busy) {
-                TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.share_done)) }
+                TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text(stringResource(Res.string.share_done)) }
             }
         }
     }

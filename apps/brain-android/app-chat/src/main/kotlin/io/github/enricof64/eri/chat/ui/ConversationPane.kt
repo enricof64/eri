@@ -105,6 +105,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** Everything the conversation pane shows, and what it can ask for. */
 class ConversationPaneModel(
@@ -309,8 +311,8 @@ fun messageOrbLink(m: UiMessage, chat: ChatOrbLink): ChatOrbLink = when {
 @Composable
 fun orbLinkDescription(link: ChatOrbLink): String? = when (link) {
     ChatOrbLink.SERVER -> null
-    ChatOrbLink.PHONE -> stringResource(R.string.orb_on_phone)
-    ChatOrbLink.OFFLINE -> stringResource(R.string.orb_offline)
+    ChatOrbLink.PHONE -> stringResource(Res.string.orb_on_phone)
+    ChatOrbLink.OFFLINE -> stringResource(Res.string.orb_offline)
 }
 
 /** [orbLinkDescription] as semantics on the orb (nothing on the server). */
@@ -342,12 +344,12 @@ fun ConversationPane(
     }
     val scope = rememberCoroutineScope()
     val labels = ChatMarkdownLabels(
-        copyCode = stringResource(R.string.copy_code),
-        copied = stringResource(R.string.copied),
-        code = stringResource(R.string.code),
+        copyCode = stringResource(Res.string.copy_code),
+        copied = stringResource(Res.string.copied),
+        code = stringResource(Res.string.code),
     )
     val c = BrainTheme.colors
-    val replyNotFoundText = stringResource(R.string.reply_not_found)
+    val replyNotFoundText = stringResource(Res.string.reply_not_found)
     val approvalNow by rememberApprovalClock(model.approvals.cards.isNotEmpty())
     val approvalRows = remember(model.approvals, approvalNow) { model.approvals.rows(approvalNow) }
     var popup by remember { mutableStateOf(popupOpen) }
@@ -483,7 +485,7 @@ fun ConversationPane(
                                 actions = actions.message,
                                 status = when {
                                     !m.streaming -> null
-                                    s.reattaching -> stringResource(R.string.still_answering, model.speaker)
+                                    s.reattaching -> stringResource(Res.string.still_answering, model.speaker)
                                     else -> s.status
                                 },
                                 markdownLabels = labels,
@@ -529,7 +531,7 @@ fun ConversationPane(
             }
             androidx.compose.animation.AnimatedVisibility(visible = !atBottom && s.messages.isNotEmpty(), enter = fadeIn(), exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Space.sm)) {
-                val label = stringResource(R.string.scroll_to_bottom)
+                val label = stringResource(Res.string.scroll_to_bottom)
                 Box(
                     Modifier.size(38.dp).clip(CircleShape).background(c.s1).border(1.dp, c.line2, CircleShape)
                         .clickable(role = androidx.compose.ui.semantics.Role.Button) { scope.launch { list.animateScrollToItem(if (model.extras != null) (list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0) else s.messages.lastIndex + 1) } }
@@ -578,8 +580,8 @@ fun ConversationPane(
                     onCancelEdit = actions.onCancelEdit,
                     onSend = { t -> if (!model.online && !s.local) { false } else actions.onSend(t) },
                     offlineLabel = when {
-                        s.phonePick -> stringResource(R.string.model_phone_composer, model.modelChoice.localModel.orEmpty())
-                        s.local -> stringResource(R.string.offline_composer)
+                        s.phonePick -> stringResource(Res.string.model_phone_composer, model.modelChoice.localModel.orEmpty())
+                        s.local -> stringResource(Res.string.offline_composer)
                         else -> null
                     },
                     onStop = actions.onStop,
@@ -593,7 +595,7 @@ fun ConversationPane(
                     onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy && s.conversation?.readOnly != true && s.messages.isNotEmpty() },
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
-                    chatTotal = model.modelChoice.total?.let { t -> stringResource(R.string.model_chat_total, moneyText(t.amount, t.currency)) },
+                    chatTotal = model.modelChoice.total?.let { t -> stringResource(Res.string.model_chat_total, moneyText(t.amount, t.currency)) },
                     onVoiceChat = actions.voice.onStart.takeIf { model.voiceChatOffered },
                     contextRing = extras?.contextRing ?: ringContext?.let { ctx ->
                         @Composable { ChatContextRingButton(ctx, onClick = { popup = true }) }
@@ -629,7 +631,7 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        actions.onMenu?.let { ChatIconButton(Icons.Rounded.Menu, stringResource(R.string.open_menu), it, iconSize = 23.dp) }
+        actions.onMenu?.let { ChatIconButton(Icons.Rounded.Menu, stringResource(Res.string.open_menu), it, iconSize = 23.dp) }
         actions.onFocus?.let { toggle ->
             ChatIconButton(
                 if (actions.focused) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.CloseFullscreen,
@@ -639,10 +641,10 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
         val agent = model.agent
         val extras = model.extras
         val name = extras?.name ?: agent?.name?.ifBlank { null } ?: model.assistantName
-        val hint = if (extras?.name != null) name else stringResource(R.string.gallery_switch, name)
+        val hint = if (extras?.name != null) name else stringResource(Res.string.gallery_switch, name)
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = stringResource(R.string.gallery_open)) { if (extras != null) extras.onName?.invoke() else actions.onManageAgents() }
+                .clickable(onClickLabel = stringResource(Res.string.gallery_open)) { if (extras != null) extras.onName?.invoke() else actions.onManageAgents() }
                 .semantics(mergeDescendants = true) { contentDescription = hint }
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -659,9 +661,9 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
                 model.space?.name,
                 conv?.title?.ifBlank { null },
                 model.project?.name,
-                conv?.takeIf { it.visibility == "private" }?.let { stringResource(R.string.space_chat_private_short) },
-                conv?.takeIf { it.shared }?.let { stringResource(R.string.shared_with, it.owner ?: "") },
-                conv?.takeIf { it.readOnly }?.let { stringResource(R.string.read_only) },
+                conv?.takeIf { it.visibility == "private" }?.let { stringResource(Res.string.space_chat_private_short) },
+                conv?.takeIf { it.shared }?.let { stringResource(Res.string.shared_with, it.owner ?: "") },
+                conv?.takeIf { it.readOnly }?.let { stringResource(Res.string.read_only) },
             )
             if (sub.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -672,7 +674,7 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
                 }
             }
         }
-        if (onPopup != null) ChatIconButton(Icons.Rounded.MoreVert, stringResource(R.string.more_actions), onPopup)
+        if (onPopup != null) ChatIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.more_actions), onPopup)
     }
 }
 
@@ -711,36 +713,36 @@ private fun ChatPopup(
             if (context != null) {
                 ChatContextCard(context, condensing = s.condensing,
                     onCondense = actions.onCondense?.takeIf { model.online && !s.busy },
-                    spend = model.modelChoice.total?.let { stringResource(R.string.model_chat_total, moneyText(it.amount, it.currency)) })
+                    spend = model.modelChoice.total?.let { stringResource(Res.string.model_chat_total, moneyText(it.amount, it.currency)) })
             }
             val showThinking = actions.onShowThinking
             val rows = mutableListOf<@Composable () -> Unit>()
             if (showThinking != null) rows += {
-                PopupRow(Icons.Rounded.Psychology, stringResource(R.string.show_thinking), onClick = { showThinking(!model.showThinking) },
+                PopupRow(Icons.Rounded.Psychology, stringResource(Res.string.show_thinking), onClick = { showThinking(!model.showThinking) },
                     trailing = { BrainSwitch(model.showThinking, { showThinking(it) }) })
             }
             if (conv != null) {
-                rows += { PopupRow(Icons.Rounded.Edit, stringResource(R.string.rename), onClick = { onDismiss(); actions.onRename() }) }
+                rows += { PopupRow(Icons.Rounded.Edit, stringResource(Res.string.rename), onClick = { onDismiss(); actions.onRename() }) }
                 rows += { PopupRow(Icons.Rounded.PushPin, stringResource(if (conv.pinned) R.string.unpin else R.string.pin), onClick = { onDismiss(); actions.onPin(!conv.pinned) }) }
                 rows += {
                     PopupRow(if (conv.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                         stringResource(if (conv.archived) R.string.unarchive else R.string.archive), onClick = { onDismiss(); actions.onArchive(!conv.archived) })
                 }
                 if (!conv.readOnly && model.extras == null) actions.onLinkFolder?.let { link ->
-                    rows += { PopupRow(Icons.Rounded.CreateNewFolder, stringResource(R.string.pf_link_chat), onClick = { onDismiss(); link() }) }
+                    rows += { PopupRow(Icons.Rounded.CreateNewFolder, stringResource(Res.string.pf_link_chat), onClick = { onDismiss(); link() }) }
                 }
                 if (model.folders.isNotEmpty()) actions.onChatFiles?.let { open ->
-                    rows += { PopupRow(Icons.Rounded.FolderOpen, stringResource(R.string.pf_chat_files), onClick = { onDismiss(); open() }) }
+                    rows += { PopupRow(Icons.Rounded.FolderOpen, stringResource(Res.string.pf_chat_files), onClick = { onDismiss(); open() }) }
                 }
                 if (!conv.readOnly && model.extras == null) rows += {
-                    PopupRow(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.move_to_project), onClick = { onDismiss(); actions.onMove() })
+                    PopupRow(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(Res.string.move_to_project), onClick = { onDismiss(); actions.onMove() })
                 }
-                rows += { PopupRow(Icons.Rounded.IosShare, stringResource(R.string.export_markdown), onClick = { onDismiss(); actions.onExport() }) }
-                rows += { PopupRow(Icons.Rounded.Delete, stringResource(R.string.delete), onClick = { onDismiss(); actions.onDelete() }, danger = true) }
+                rows += { PopupRow(Icons.Rounded.IosShare, stringResource(Res.string.export_markdown), onClick = { onDismiss(); actions.onExport() }) }
+                rows += { PopupRow(Icons.Rounded.Delete, stringResource(Res.string.delete), onClick = { onDismiss(); actions.onDelete() }, danger = true) }
             }
             if (rows.isNotEmpty()) {
                 if (context != null) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-                Overline(stringResource(R.string.chat_popup_actions))
+                Overline(stringResource(Res.string.chat_popup_actions))
                 Column { rows.forEach { it() } }
             }
         }
@@ -783,16 +785,16 @@ private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?
         }
         Text(stringResource(text, assistantName), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
         if (onUsePhone != null) {
-            BrainButton(stringResource(R.string.model_phone_use), onClick = onUsePhone, height = 32.dp)
+            BrainButton(stringResource(Res.string.model_phone_use), onClick = onUsePhone, height = 32.dp)
             Spacer(Modifier.width(Space.xs))
         }
-        BrainButton(stringResource(R.string.retry), onClick = onRetry, filled = false, height = 32.dp)
+        BrainButton(stringResource(Res.string.retry), onClick = onRetry, filled = false, height = 32.dp)
     }
 }
 
 @Composable
 private fun ReadOnlyBar(canPromote: Boolean, onPromote: () -> Unit) {
-    NoticeBar(stringResource(R.string.read_only_here), action = if (canPromote) stringResource(R.string.promote_to_chat) else null, onAction = onPromote)
+    NoticeBar(stringResource(Res.string.read_only_here), action = if (canPromote) stringResource(Res.string.promote_to_chat) else null, onAction = onPromote)
 }
 
 /** The bar in the composer's place when nothing can be sent here: a lock, why, maybe one action. */
@@ -840,17 +842,17 @@ private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneAct
             textAlign = TextAlign.Center,
         )
         val title = when (mode) {
-            io.github.enricof64.eri.ui.components.OrbMode.THINKING -> stringResource(R.string.empty_title_thinking)
-            else -> stringResource(R.string.empty_title, model.speaker)
+            io.github.enricof64.eri.ui.components.OrbMode.THINKING -> stringResource(Res.string.empty_title_thinking)
+            else -> stringResource(Res.string.empty_title, model.speaker)
         }
         // who answers: plain for ERI, a touch stronger for an agent (its description follows)
         Text(title, style = BrainType.body.copy(fontWeight = if (agent != null) FontWeight.Medium else FontWeight.Normal),
             color = if (agent != null) c.t1 else c.t2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        val blurb = agent?.let { it.description.ifBlank { null } ?: stringResource(R.string.agent_hello) }
+        val blurb = agent?.let { it.description.ifBlank { null } ?: stringResource(Res.string.agent_hello) }
         if (blurb != null) Text(blurb, style = BrainType.bodySmall.copy(lineHeight = 21.sp), color = c.t2, textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 300.dp))
         if (project != null) {
-            Text(stringResource(R.string.empty_chat_project, project.name), style = BrainType.meta, color = c.t3, textAlign = TextAlign.Center,
+            Text(stringResource(Res.string.empty_chat_project, project.name), style = BrainType.meta, color = c.t3, textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 300.dp))
         }
         val starters = agent?.starters?.takeIf { it.isNotEmpty() }
@@ -883,7 +885,7 @@ fun ErrorBox(error: String, onRetry: () -> Unit, modifier: Modifier = Modifier) 
     Column(modifier.padding(Space.xl).clip(RoundedCornerShape(22.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(Space.lg),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Text(error, style = BrainType.bodySmall, color = c.t1, textAlign = TextAlign.Center)
-        BrainButton(stringResource(R.string.retry), onClick = onRetry)
+        BrainButton(stringResource(Res.string.retry), onClick = onRetry)
     }
 }
 

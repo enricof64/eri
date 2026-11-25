@@ -45,6 +45,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.model.Integration
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 class SettingsSlots(
     val account: @Composable () -> Unit,
@@ -72,11 +74,11 @@ fun ChatSettingsPage(
         SettingsRootPage(state, onClose, onSubpage = { sub = it }, modifier)
     } else {
         when (sub) {
-            "account" -> SettingsSubpage(title = stringResource(R.string.settings_account), onBack = { sub = null }, modifier) { slots.account() }
+            "account" -> SettingsSubpage(title = stringResource(Res.string.settings_account), onBack = { sub = null }, modifier) { slots.account() }
             "chat" -> ChatSettingsSubpage(state, vm, onBack = { sub = null }, modifier)
             "links" -> LinksSettingsSubpage(state, onBack = { sub = null }, modifier)
             "server" -> ServerFunctionsSubpage(state, onBack = { sub = null }, modifier)
-            "notify" -> SettingsSubpage(title = stringResource(R.string.settings_notifications), onBack = { sub = null }, modifier) {
+            "notify" -> SettingsSubpage(title = stringResource(Res.string.settings_notifications), onBack = { sub = null }, modifier) {
                 slots.notifications()
                 // SPEC brain-assist §188.1: the person's notification channels, the same as on the web
                 val app = LocalContext.current.chatContainer
@@ -91,7 +93,7 @@ fun ChatSettingsPage(
                 val app = LocalContext.current.chatContainer
                 io.github.enricof64.eri.ui.prefs.AccountPagesCard(app.profiles, app.http)
             }
-            "appearance" -> SettingsSubpage(title = stringResource(R.string.settings_appearance), onBack = { sub = null }, modifier) { slots.appearance() }
+            "appearance" -> SettingsSubpage(title = stringResource(Res.string.settings_appearance), onBack = { sub = null }, modifier) { slots.appearance() }
             "car" -> SettingsSubpage(title = stringResource(R.string.car_setup_title), onBack = { sub = null }, modifier) { CarSetupSection() }
         }
     }
@@ -105,30 +107,30 @@ private fun SettingsRootPage(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(BrainTheme.colors.bg).verticalScroll(rememberScrollState())) {
-        PageTopBar(stringResource(R.string.settings_title), onClose)
+        PageTopBar(stringResource(Res.string.settings_title), onClose)
         Column(Modifier.padding(Space.md)) {
             SettingsRow(
-                title = stringResource(R.string.settings_account),
+                title = stringResource(Res.string.settings_account),
                 summary = "",
                 onClick = { onSubpage("account") }
             )
             SettingsRow(
-                title = stringResource(R.string.settings_chat),
+                title = stringResource(Res.string.settings_chat),
                 summary = chatSummary(state.prefs),
                 onClick = { onSubpage("chat") }
             )
             SettingsRow(
-                title = stringResource(R.string.settings_links),
+                title = stringResource(Res.string.settings_links),
                 summary = linksSummary(state.integrations),
                 onClick = { onSubpage("links") }
             )
             SettingsRow(
-                title = stringResource(R.string.settings_server_functions),
+                title = stringResource(Res.string.settings_server_functions),
                 summary = serverSummary(state.integrations),
                 onClick = { onSubpage("server") }
             )
             SettingsRow(
-                title = stringResource(R.string.settings_notifications),
+                title = stringResource(Res.string.settings_notifications),
                 summary = "",
                 onClick = { onSubpage("notify") }
             )
@@ -143,7 +145,7 @@ private fun SettingsRootPage(
                 onClick = { onSubpage("account_pages") }
             )
             SettingsRow(
-                title = stringResource(R.string.settings_appearance),
+                title = stringResource(Res.string.settings_appearance),
                 summary = "",
                 onClick = { onSubpage("appearance") }
             )
@@ -152,7 +154,7 @@ private fun SettingsRootPage(
             val missing = remember { CarSetup.missing(context).size + if (CarSetup.micGranted(context)) 0 else 1 }
             SettingsRow(
                 title = stringResource(R.string.car_setup_title),
-                summary = if (missing == 0) stringResource(R.string.car_setup_summary_ok) else stringResource(R.string.car_setup_summary_missing, missing),
+                summary = if (missing == 0) stringResource(Res.string.car_setup_summary_ok) else stringResource(Res.string.car_setup_summary_missing, missing),
                 onClick = { onSubpage("car") }
             )
         }
@@ -204,13 +206,13 @@ private fun ChatSettingsSubpage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SettingsSubpage(stringResource(R.string.settings_chat), onBack, modifier) {
+    SettingsSubpage(stringResource(Res.string.settings_chat), onBack, modifier) {
         val prefs = state.prefs
         if (prefs == null) {
             if (state.prefsError != null) {
                 Text(state.prefsError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             } else {
-                Text(stringResource(R.string.settings_loading), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                Text(stringResource(Res.string.settings_loading), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }
             return@SettingsSubpage
         }
@@ -218,8 +220,8 @@ private fun ChatSettingsSubpage(
         if (prefs.ironicTone != null) {
             Row(Modifier.fillMaxWidth().padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_ironic_tone_title), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.settings_ironic_tone_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                    Text(stringResource(Res.string.settings_ironic_tone_title), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.settings_ironic_tone_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                 }
                 BrainSwitch(checked = prefs.ironicTone ?: false, onCheckedChange = { vm.setIronic(it) })
             }
@@ -227,8 +229,8 @@ private fun ChatSettingsSubpage(
 
         Row(Modifier.fillMaxWidth().padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_show_thinking_title), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.settings_show_thinking_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                Text(stringResource(Res.string.settings_show_thinking_title), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(Res.string.settings_show_thinking_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }
             BrainSwitch(checked = prefs.showThinking, onCheckedChange = { vm.setShowThinking(it) })
         }
@@ -236,8 +238,8 @@ private fun ChatSettingsSubpage(
         if (prefs.reasoningDefault != null) {
             Row(Modifier.fillMaxWidth().padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_reasoning_default_title), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.settings_reasoning_default_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                    Text(stringResource(Res.string.settings_reasoning_default_title), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.settings_reasoning_default_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                 }
                 BrainSwitch(checked = prefs.reasoningDefault ?: false, onCheckedChange = { vm.setReasoningDefault(it) })
             }
@@ -245,9 +247,9 @@ private fun ChatSettingsSubpage(
             val levels = ChatSettings.levelChoices(state.models ?: CodeModelList(), prefs.defaultModel)
             if (levels.isNotEmpty()) {
                 DropdownSettingRow(
-                    title = stringResource(R.string.settings_reasoning_level_title),
+                    title = stringResource(Res.string.settings_reasoning_level_title),
                     selected = prefs.reasoningLevel ?: "",
-                    options = listOf("" to stringResource(R.string.settings_reasoning_level_default)) + levels.map { it to it },
+                    options = listOf("" to stringResource(Res.string.settings_reasoning_level_default)) + levels.map { it to it },
                     onSelected = { vm.setReasoningLevel(it.takeIf { it.isNotEmpty() }) },
                     modifier = Modifier.padding(bottom = Space.md)
                 )
@@ -259,9 +261,9 @@ private fun ChatSettingsSubpage(
             val choices = ChatSettings.modelChoices(models)
             if (choices.isNotEmpty()) {
                 DropdownSettingRow(
-                    title = stringResource(R.string.settings_default_model_title),
+                    title = stringResource(Res.string.settings_default_model_title),
                     selected = prefs.defaultModel ?: "",
-                    options = listOf("" to stringResource(R.string.settings_default_model_auto)) + choices.map { it.id to (it.label.ifBlank { it.id }) },
+                    options = listOf("" to stringResource(Res.string.settings_default_model_auto)) + choices.map { it.id to (it.label.ifBlank { it.id }) },
                     tags = choices.associate { it.id to it.location() },
                     onSelected = { vm.setDefaultModel(it.takeIf { it.isNotEmpty() }) },
                     modifier = Modifier.padding(bottom = Space.md)
@@ -270,7 +272,7 @@ private fun ChatSettingsSubpage(
         }
 
         Text(
-            stringResource(R.string.settings_chat_footer),
+            stringResource(Res.string.settings_chat_footer),
             style = MaterialTheme.typography.bodySmall,
             color = BrainTheme.colors.t2,
             modifier = Modifier.padding(top = Space.md)
@@ -355,9 +357,9 @@ private fun LinksSettingsSubpage(
 ) {
     val integrations = state.integrations?.items ?: emptyList()
     val links = ChatSettings.links(integrations)
-    SettingsSubpage(stringResource(R.string.settings_links), onBack, modifier) {
+    SettingsSubpage(stringResource(Res.string.settings_links), onBack, modifier) {
         if (links.isEmpty()) {
-            Text(stringResource(R.string.settings_no_links), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+            Text(stringResource(Res.string.settings_no_links), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
         } else {
             links.forEach { item ->
                 IntegrationRow(item, state.integrations?.webBase)
@@ -380,9 +382,9 @@ private fun ServerFunctionsSubpage(
 ) {
     val integrations = state.integrations?.items ?: emptyList()
     val functions = ChatSettings.serverFunctions(integrations)
-    SettingsSubpage(stringResource(R.string.settings_server_functions), onBack, modifier) {
+    SettingsSubpage(stringResource(Res.string.settings_server_functions), onBack, modifier) {
         if (functions.isEmpty()) {
-            Text(stringResource(R.string.settings_no_server_functions), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+            Text(stringResource(Res.string.settings_no_server_functions), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
         } else {
             functions.forEach { item ->
                 IntegrationRow(item, state.integrations?.webBase)
@@ -433,7 +435,7 @@ private fun IntegrationRow(
                 val link = WebLinks.of(webBase, item.webPath)
                 if (link != null) {
                     Text(
-                        stringResource(R.string.settings_configured_in, place),
+                        stringResource(Res.string.settings_configured_in, place),
                         style = MaterialTheme.typography.bodySmall,
                         color = BrainTheme.colors.aqua,
                         modifier = Modifier
@@ -442,7 +444,7 @@ private fun IntegrationRow(
                     )
                 } else {
                     Text(
-                        stringResource(R.string.settings_configured_in, place),
+                        stringResource(Res.string.settings_configured_in, place),
                         style = MaterialTheme.typography.bodySmall,
                         color = BrainTheme.colors.t2,
                         modifier = Modifier.padding(top = Space.xs)
@@ -457,8 +459,8 @@ private fun IntegrationRow(
 private fun chatSummary(prefs: ChatPrefs?): String {
     if (prefs == null) return ""
     val parts = mutableListOf<String>()
-    if (prefs.ironicTone == true) parts += stringResource(R.string.settings_ironic_tone_title)
-    if (prefs.showThinking) parts += stringResource(R.string.settings_show_thinking_short)
+    if (prefs.ironicTone == true) parts += stringResource(Res.string.settings_ironic_tone_title)
+    if (prefs.showThinking) parts += stringResource(Res.string.settings_show_thinking_short)
     return parts.joinToString(" · ")
 }
 
@@ -469,8 +471,8 @@ private fun linksSummary(integrations: io.github.enricof64.eri.shared.model.Inte
     val connected = items.count { it.state == io.github.enricof64.eri.shared.model.IntegrationState.CONNECTED }
     val needsAction = items.count { it.state == io.github.enricof64.eri.shared.model.IntegrationState.NEEDS_ACTION }
     val parts = mutableListOf<String>()
-    if (connected > 0) parts += "$connected ${stringResource(R.string.settings_summary_connected)}"
-    if (needsAction > 0) parts += "$needsAction ${stringResource(R.string.settings_summary_needs_action)}"
+    if (connected > 0) parts += "$connected ${stringResource(Res.string.settings_summary_connected)}"
+    if (needsAction > 0) parts += "$needsAction ${stringResource(Res.string.settings_summary_needs_action)}"
     return parts.joinToString(" · ")
 }
 
@@ -479,6 +481,6 @@ private fun serverSummary(integrations: io.github.enricof64.eri.shared.model.Int
     if (integrations == null) return ""
     val items = integrations.items.filter { it.kind == "addon" }
     val active = items.count { it.state != io.github.enricof64.eri.shared.model.IntegrationState.OFF && it.state != io.github.enricof64.eri.shared.model.IntegrationState.UNAVAILABLE }
-    return "$active ${stringResource(R.string.settings_summary_active)}"
+    return "$active ${stringResource(Res.string.settings_summary_active)}"
 }
 

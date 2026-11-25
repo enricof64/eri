@@ -30,6 +30,8 @@ import io.github.enricof64.eri.chat.push.ChatNotifier
 import io.github.enricof64.eri.chat.push.ChatPushManager
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * «Notifiche» in ERI Chat's account page: an explicit toggle for this app's
@@ -52,8 +54,8 @@ fun NotificationsSection(modifier: Modifier = Modifier) {
         Column(Modifier.padding(Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.notif_settings_title), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.notif_settings_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                    Text(stringResource(Res.string.notif_settings_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(Res.string.notif_settings_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                 }
                 Switch(checked = st.enabled, onCheckedChange = { on ->
                     if (!on) ChatPushManager.disable(context.applicationContext)
@@ -63,17 +65,17 @@ fun NotificationsSection(modifier: Modifier = Modifier) {
                 })
             }
             val status = when {
-                st.enabled && !st.distributorInstalled -> stringResource(R.string.notif_settings_no_distributor)
-                st.enabled && st.error != null -> stringResource(R.string.notif_settings_error, st.error ?: "")
-                st.enabled && st.registered -> stringResource(R.string.notif_settings_ok)
-                st.enabled -> stringResource(R.string.notif_settings_pending)
+                st.enabled && !st.distributorInstalled -> stringResource(Res.string.notif_settings_no_distributor)
+                st.enabled && st.error != null -> stringResource(Res.string.notif_settings_error, st.error ?: "")
+                st.enabled && st.registered -> stringResource(Res.string.notif_settings_ok)
+                st.enabled -> stringResource(Res.string.notif_settings_pending)
                 else -> null
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs)) }
             if (st.enabled) TextButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            }) { Text(stringResource(R.string.notif_settings_system)) }
+            }) { Text(stringResource(Res.string.notif_settings_system)) }
         }
     }
 }

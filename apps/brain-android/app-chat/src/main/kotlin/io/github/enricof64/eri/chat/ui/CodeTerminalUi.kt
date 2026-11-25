@@ -65,6 +65,9 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /*
  * ERI Code's «terminal» identity (SPEC §90.3): the QuERI welcome banner, the
@@ -109,24 +112,24 @@ fun QueriBanner(info: BannerInfo, modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("ERI Code", style = BrainType.cardTitle, color = c.t1)
                 Spacer(Modifier.width(Space.sm))
-                Text(stringResource(R.string.code_banner_hello), style = CodeMonoSmall, color = c.t3, maxLines = 1,
+                Text(stringResource(Res.string.code_banner_hello), style = CodeMonoSmall, color = c.t3, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(Space.xs))
-            BannerLine(stringResource(R.string.code_banner_project),
+            BannerLine(stringResource(Res.string.code_banner_project),
                 listOfNotNull(info.project, info.branch).joinToString(" · ").ifBlank { "—" })
-            BannerLine(stringResource(R.string.code_banner_model),
-                listOfNotNull(info.model, info.planner?.let { stringResource(R.string.code_banner_planner, it) }).joinToString(" · ").ifBlank { "—" })
-            BannerLine(stringResource(R.string.code_banner_mode), "${info.workflow} · ${info.permission}")
+            BannerLine(stringResource(Res.string.code_banner_model),
+                listOfNotNull(info.model, info.planner?.let { stringResource(Res.string.code_banner_planner, it) }).joinToString(" · ").ifBlank { "—" })
+            BannerLine(stringResource(Res.string.code_banner_mode), "${info.workflow} · ${info.permission}")
             val access = buildList {
                 add(stringResource(if (info.fullAccess) R.string.code_banner_access_full else R.string.code_banner_access_sandbox))
-                if (info.hostTools) add(stringResource(R.string.code_banner_access_server))
+                if (info.hostTools) add(stringResource(Res.string.code_banner_access_server))
                 when (info.net) {
-                    "on" -> add(stringResource(R.string.code_banner_net_on))
-                    "guarded" -> add(stringResource(R.string.code_banner_net_guarded))
+                    "on" -> add(stringResource(Res.string.code_banner_net_on))
+                    "guarded" -> add(stringResource(Res.string.code_banner_net_guarded))
                 }
             }.joinToString(" ")
-            BannerLine(stringResource(R.string.code_banner_access), access,
+            BannerLine(stringResource(Res.string.code_banner_access), access,
                 dot = if (info.fullAccess || info.hostTools) c.amber else c.aqua)
         }
     }
@@ -204,7 +207,7 @@ fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Mod
                     Text(numbers, style = CodeMonoSmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, stringResource(R.string.code_activity_details),
+            Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, stringResource(Res.string.code_activity_details),
                 Modifier.size(18.dp), tint = c.t3)
             onFold?.let { FoldButton(it) }
         }
@@ -228,19 +231,19 @@ private fun ActivityDetails(a: CodeActivity, usage: CodeUsage?) {
     Column(Modifier.fillMaxWidth().padding(start = Space.lg + 30.dp + Space.md, end = Space.lg, bottom = Space.sm)) {
         a.llm?.let { l ->
             val model = listOfNotNull(l.model, l.upstream?.takeIf { it != l.model }).joinToString(" → ")
-            if (model.isNotBlank()) DetailLine(stringResource(R.string.code_activity_model), model)
-            l.last?.let { DetailLine(stringResource(R.string.code_activity_last_call), lastCall(it)) }
+            if (model.isNotBlank()) DetailLine(stringResource(Res.string.code_activity_model), model)
+            l.last?.let { DetailLine(stringResource(Res.string.code_activity_last_call), lastCall(it)) }
         }
         usage?.takeIf { it.llmCalls > 0 }?.let { u ->
-            DetailLine(stringResource(R.string.code_activity_session),
+            DetailLine(stringResource(Res.string.code_activity_session),
                 "↑${ActivityFmt.tokens(u.input)} ↓${ActivityFmt.tokens(u.output)}" +
                     (if (u.cacheRead > 0) " · cache ${ActivityFmt.tokens(u.cacheRead)}" else "") +
-                    " · " + pluralStringResource(R.plurals.code_activity_calls, u.llmCalls, u.llmCalls))
+                    " · " + pluralStringResource(Res.plurals.code_activity_calls, u.llmCalls, u.llmCalls))
         }
         if (a.ahead.isNotEmpty()) {
-            DetailLine(stringResource(R.string.code_activity_ahead), a.ahead.map { aheadText(it) }.joinToString("\n"))
+            DetailLine(stringResource(Res.string.code_activity_ahead), a.ahead.map { aheadText(it) }.joinToString("\n"))
         }
-        a.error?.let { DetailLine(stringResource(R.string.code_activity_error), it) }
+        a.error?.let { DetailLine(stringResource(Res.string.code_activity_error), it) }
         if (a.args != null && a.phase in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL)) {
             Text("$ ${a.args}", style = CodeMonoSmall, color = c.t2, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp))
@@ -250,7 +253,7 @@ private fun ActivityDetails(a: CodeActivity, usage: CodeUsage?) {
 
 @Composable
 private fun aheadText(h: CodeAhead): String {
-    val who = if (h.own && !h.title.isNullOrBlank()) "«${h.title}»" else stringResource(R.string.code_activity_other_session)
+    val who = if (h.own && !h.title.isNullOrBlank()) "«${h.title}»" else stringResource(Res.string.code_activity_other_session)
     return "• $who (" + stringResource(if (h.state == "running") R.string.code_activity_running else R.string.code_activity_waiting) + ")"
 }
 
@@ -276,22 +279,22 @@ fun phaseTitle(a: CodeActivity): String {
     val l = a.llm
     return when (a.phase) {
         CodeActivity.QUEUED -> a.position.takeIf { it != null && it > 0 }?.let { pos ->
-            stringResource(R.string.code_activity_queued_pos, pos, maxOf(a.length ?: pos, pos))
-        } ?: stringResource(R.string.code_activity_queued)
-        CodeActivity.STARTING -> stringResource(R.string.code_activity_starting)
-        CodeActivity.WAITING_TURN -> stringResource(R.string.code_activity_waiting_turn)
-        CodeActivity.LOADING_MODEL -> stringResource(R.string.code_activity_loading, l?.loading ?: l?.upstream ?: l?.model ?: "")
-        CodeActivity.MODEL_BUSY -> stringResource(R.string.code_activity_model_busy)
-        CodeActivity.PREFILL -> stringResource(R.string.code_activity_prefill)
-        CodeActivity.THINKING -> stringResource(R.string.code_activity_thinking)
-        CodeActivity.GENERATING -> stringResource(R.string.code_activity_generating)
-        CodeActivity.PROCESSING -> stringResource(R.string.code_activity_processing)
-        CodeActivity.TOOL -> stringResource(R.string.code_activity_tool, a.tool ?: "")
-        CodeActivity.WAITING_APPROVAL -> stringResource(R.string.code_activity_approval)
-        CodeActivity.RETRYING -> stringResource(R.string.code_activity_retrying, a.attempt ?: 1, a.maxAttempts ?: 1)
-        CodeActivity.MODEL_ERROR -> stringResource(R.string.code_activity_model_error)
-        CodeActivity.COMPACTING -> stringResource(R.string.code_activity_compacting)
-        else -> stringResource(R.string.code_activity_requesting)
+            stringResource(Res.string.code_activity_queued_pos, pos, maxOf(a.length ?: pos, pos))
+        } ?: stringResource(Res.string.code_activity_queued)
+        CodeActivity.STARTING -> stringResource(Res.string.code_activity_starting)
+        CodeActivity.WAITING_TURN -> stringResource(Res.string.code_activity_waiting_turn)
+        CodeActivity.LOADING_MODEL -> stringResource(Res.string.code_activity_loading, l?.loading ?: l?.upstream ?: l?.model ?: "")
+        CodeActivity.MODEL_BUSY -> stringResource(Res.string.code_activity_model_busy)
+        CodeActivity.PREFILL -> stringResource(Res.string.code_activity_prefill)
+        CodeActivity.THINKING -> stringResource(Res.string.code_activity_thinking)
+        CodeActivity.GENERATING -> stringResource(Res.string.code_activity_generating)
+        CodeActivity.PROCESSING -> stringResource(Res.string.code_activity_processing)
+        CodeActivity.TOOL -> stringResource(Res.string.code_activity_tool, a.tool ?: "")
+        CodeActivity.WAITING_APPROVAL -> stringResource(Res.string.code_activity_approval)
+        CodeActivity.RETRYING -> stringResource(Res.string.code_activity_retrying, a.attempt ?: 1, a.maxAttempts ?: 1)
+        CodeActivity.MODEL_ERROR -> stringResource(Res.string.code_activity_model_error)
+        CodeActivity.COMPACTING -> stringResource(Res.string.code_activity_compacting)
+        else -> stringResource(Res.string.code_activity_requesting)
     }
 }
 
@@ -300,17 +303,17 @@ fun phaseTitle(a: CodeActivity): String {
 fun phaseNumbers(a: CodeActivity, now: Long): String {
     val l: CodeLlm? = a.llm
     return when (a.phase) {
-        CodeActivity.QUEUED -> a.ahead.firstOrNull()?.let { stringResource(R.string.code_activity_ahead_first, aheadText(it).removePrefix("• ")) } ?: ""
-        CodeActivity.WAITING_TURN -> l?.interactive?.let { pluralStringResource(R.plurals.code_activity_turns, it, it) } ?: ""
+        CodeActivity.QUEUED -> a.ahead.firstOrNull()?.let { stringResource(Res.string.code_activity_ahead_first, aheadText(it).removePrefix("• ")) } ?: ""
+        CodeActivity.WAITING_TURN -> l?.interactive?.let { pluralStringResource(Res.plurals.code_activity_turns, it, it) } ?: ""
         CodeActivity.MODEL_BUSY -> run {
             val busy = l?.slotsBusy
             val total = l?.slotsTotal
-            if (busy != null && total != null) stringResource(R.string.code_activity_slots, busy, total) else ""
+            if (busy != null && total != null) stringResource(Res.string.code_activity_slots, busy, total) else ""
         }
         CodeActivity.PREFILL -> listOfNotNull(
             l?.prefillDone?.let { d -> ActivityFmt.tokens(d) + (l.prefillTotal?.let { t -> "/" + (if (l.prefillEstimated) "~" else "") + ActivityFmt.tokens(t) } ?: "") + " tok" },
             l?.prefillRate?.takeIf { it > 0 }?.let { ActivityFmt.rate(it.toDouble()) },
-            l?.slotsTotal?.takeIf { it > 1 }?.let { stringResource(R.string.code_activity_slots, l.slotsBusy ?: 0, it) },
+            l?.slotsTotal?.takeIf { it > 1 }?.let { stringResource(Res.string.code_activity_slots, l.slotsBusy ?: 0, it) },
         ).joinToString(" · ")
         CodeActivity.THINKING, CodeActivity.GENERATING -> listOfNotNull(
             l?.tps?.let { ActivityFmt.rate(it) },
@@ -320,7 +323,7 @@ fun phaseNumbers(a: CodeActivity, now: Long): String {
         CodeActivity.PROCESSING -> l?.last?.let(::lastCall) ?: ""
         CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL -> a.args?.let { "$ $it" } ?: ""
         CodeActivity.RETRYING -> listOfNotNull(
-            a.delayMs?.let { d -> (d - (a.elapsedAt(now))).takeIf { it > 0 }?.let { stringResource(R.string.code_activity_retry_in, ActivityFmt.duration(it)) } },
+            a.delayMs?.let { d -> (d - (a.elapsedAt(now))).takeIf { it > 0 }?.let { stringResource(Res.string.code_activity_retry_in, ActivityFmt.duration(it)) } },
             a.error,
         ).joinToString(" · ")
         CodeActivity.MODEL_ERROR -> l?.errorStatus?.let { "HTTP $it" } ?: ""
@@ -331,7 +334,7 @@ fun phaseNumbers(a: CodeActivity, now: Long): String {
 /** Back to the slim line (SPEC §148). */
 @Composable
 internal fun FoldButton(onFold: () -> Unit) {
-    val label = stringResource(R.string.code_live_fold)
+    val label = stringResource(Res.string.code_live_fold)
     Box(Modifier.padding(start = Space.sm).size(32.dp).clip(RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClickLabel = label, onClick = onFold)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
@@ -362,7 +365,7 @@ fun CodeLiveSlimLine(a: CodeActivity?, command: String?, onOpen: () -> Unit, mod
             .joinToString(" · ")
     }
     val cmd = (a?.args?.takeIf { a.phase in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL) } ?: command)?.let { "$ $it" }
-    val label = stringResource(R.string.code_live_open)
+    val label = stringResource(Res.string.code_live_open)
     Column(modifier.fillMaxWidth().background(c.s1)) {
         HorizontalDivider(color = c.line)
         Row(

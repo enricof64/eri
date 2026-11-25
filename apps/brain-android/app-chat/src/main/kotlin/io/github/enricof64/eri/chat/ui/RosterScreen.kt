@@ -29,6 +29,8 @@ import io.github.enricof64.eri.shared.history.AgentRosterEntry
 import io.github.enricof64.eri.shared.history.RosterState
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** The words of a roster state, from the resources (the state itself is the server's; an unknown one is «idle»). */
 @Composable
@@ -55,11 +57,11 @@ fun RosterScreen(state: RosterUiState, actions: RosterActions, modifier: Modifie
     LaunchedEffect(Unit) { actions.onRetry() }
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(stringResource(R.string.roster_title), actions.onClose, subtitle = stringResource(R.string.roster_sub))
+        PageTopBar(stringResource(Res.string.roster_title), actions.onClose, subtitle = stringResource(Res.string.roster_sub))
         when {
             state.loading && state.entries.isEmpty() -> Loading()
             state.error != null && state.entries.isEmpty() -> ErrorBox(state.error, actions.onRetry)
-            state.entries.isEmpty() -> Text(stringResource(R.string.roster_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(20.dp))
+            state.entries.isEmpty() -> Text(stringResource(Res.string.roster_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(20.dp))
             else -> LazyColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -84,10 +86,10 @@ private fun RosterRow(e: AgentRosterEntry, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.name, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (st == RosterState.Working && e.detail.isNotBlank()) stringResource(R.string.roster_working_on, e.detail) else rosterStateText(st),
+                if (st == RosterState.Working && e.detail.isNotBlank()) stringResource(Res.string.roster_working_on, e.detail) else rosterStateText(st),
                 style = BrainType.meta, color = if (st == RosterState.WaitingForYou) c.rose else c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (e.pending.total > 0) Text(stringResource(R.string.roster_pending, e.pending.approvals, e.pending.proposals), style = BrainType.meta, color = c.t3)
+            if (e.pending.total > 0) Text(stringResource(Res.string.roster_pending, e.pending.approvals, e.pending.proposals), style = BrainType.meta, color = c.t3)
         }
     }
 }

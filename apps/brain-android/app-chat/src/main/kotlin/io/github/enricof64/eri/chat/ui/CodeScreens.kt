@@ -158,6 +158,8 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * «Code» (SPEC §25), Claude-Code-like: the sessions, a new session, one session
@@ -215,27 +217,27 @@ private fun CodeCliScreen(view: io.github.enricof64.eri.chatui.code.CliView, vm:
 
 @Composable
 internal fun codeNoticeTexts(): (CodeNotice) -> String {
-    val kept = stringResource(R.string.code_notice_kept)
-    val discarded = stringResource(R.string.code_notice_discarded)
-    val pr = stringResource(R.string.code_notice_pr)
-    val approved = stringResource(R.string.code_notice_approved)
-    val denied = stringResource(R.string.code_notice_denied)
-    val notFound = stringResource(R.string.code_notice_not_found)
-    val loadTimeout = stringResource(R.string.code_notice_load_timeout)
+    val kept = stringResource(Res.string.code_notice_kept)
+    val discarded = stringResource(Res.string.code_notice_discarded)
+    val pr = stringResource(Res.string.code_notice_pr)
+    val approved = stringResource(Res.string.code_notice_approved)
+    val denied = stringResource(Res.string.code_notice_denied)
+    val notFound = stringResource(Res.string.code_notice_not_found)
+    val loadTimeout = stringResource(Res.string.code_notice_load_timeout)
     val modeNames = io.github.enricof64.eri.chat.code.CodeMode.ALL.associateWith { codeModeLabel(it) }
-    val modeText = stringResource(R.string.code_notice_mode, "%s")
-    val planApproved = stringResource(R.string.code_notice_plan_approved)
-    val planRevising = stringResource(R.string.code_notice_plan_revising)
-    val planRejected = stringResource(R.string.code_notice_plan_rejected)
-    val compactBusy = stringResource(R.string.code_compact_busy)
-    val compactEmpty = stringResource(R.string.code_compact_empty)
-    val compactRefused = stringResource(R.string.code_compact_refused, "%s")
-    val hostRequested = stringResource(R.string.code_host_access_requested)
-    val fullAutoPending = stringResource(R.string.code_full_auto_approval_pending)
-    val fullAutoUnavailable = stringResource(R.string.code_full_auto_unavailable, "%s")
-    val riskyActionText = stringResource(R.string.code_risky_action_notice, "%s")
-    val directExecSpace = stringResource(R.string.code_direct_exec_space)
-    val directExecRunning = stringResource(R.string.code_direct_exec_running)
+    val modeText = stringResource(Res.string.code_notice_mode, "%s")
+    val planApproved = stringResource(Res.string.code_notice_plan_approved)
+    val planRevising = stringResource(Res.string.code_notice_plan_revising)
+    val planRejected = stringResource(Res.string.code_notice_plan_rejected)
+    val compactBusy = stringResource(Res.string.code_compact_busy)
+    val compactEmpty = stringResource(Res.string.code_compact_empty)
+    val compactRefused = stringResource(Res.string.code_compact_refused, "%s")
+    val hostRequested = stringResource(Res.string.code_host_access_requested)
+    val fullAutoPending = stringResource(Res.string.code_full_auto_approval_pending)
+    val fullAutoUnavailable = stringResource(Res.string.code_full_auto_unavailable, "%s")
+    val riskyActionText = stringResource(Res.string.code_risky_action_notice, "%s")
+    val directExecSpace = stringResource(Res.string.code_direct_exec_space)
+    val directExecRunning = stringResource(Res.string.code_direct_exec_running)
     val res = LocalContext.current.resources
     return { n ->
         when (n) {
@@ -288,17 +290,17 @@ private fun CodeMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: String?, vm: CodeViewModel, onClose: () -> Unit,
                      onOpenSession: (CodeSession) -> Unit) {
-    PageTopBar(stringResource(R.string.nav_code), onClose, subtitle = stringResource(R.string.code_home_sub)) {
-        ChatIconButton(Icons.Rounded.Refresh, stringResource(R.string.code_refresh), vm::refresh)
+    PageTopBar(stringResource(R.string.nav_code), onClose, subtitle = stringResource(Res.string.code_home_sub)) {
+        ChatIconButton(Icons.Rounded.Refresh, stringResource(Res.string.code_refresh), vm::refresh)
     }
     Box(Modifier.fillMaxSize()) {
         when {
             sessions.isEmpty() && loading -> Loading()
             sessions.isEmpty() && error != null -> CodeMessage(Icons.Rounded.Code, error)
-            sessions.isEmpty() -> CodeMessage(Icons.Rounded.Code, stringResource(R.string.code_empty))
+            sessions.isEmpty() -> CodeMessage(Icons.Rounded.Code, stringResource(Res.string.code_empty))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item("h") { PageOverlineInList(stringResource(R.string.code_sessions)) }
+                item("h") { PageOverlineInList(stringResource(Res.string.code_sessions)) }
                 items(sessions, key = { it.id }) { s ->
                     // SPEC §495: the `eri` CLI's mirrored sessions open in their own read-only viewer, never in the chat view
                     if (s.isCli) CliSessionRow(s, onOpen = { vm.openCli(s) }) else SessionRow(s) { onOpenSession(s) }
@@ -306,7 +308,7 @@ private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: Strin
             }
         }
         // the sticky primary action at the bottom (handoff «Apri sessione»)
-        StickyAction(stringResource(R.string.code_new_session), Icons.Rounded.Add, { vm.newSession() }, Modifier.align(Alignment.BottomCenter))
+        StickyAction(stringResource(Res.string.code_new_session), Icons.Rounded.Add, { vm.newSession() }, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -342,7 +344,7 @@ private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
             StatusChip(s.status)
         }
         val queue = s.queue?.takeIf { s.status == CodeStatus.QUEUED && it.position > 0 }
-            ?.let { q -> stringResource(R.string.code_queue_pos, q.position, maxOf(q.length, q.position)) }
+            ?.let { q -> stringResource(Res.string.code_queue_pos, q.position, maxOf(q.length, q.position)) }
         val bits = listOfNotNull(queue, s.path, s.branch, s.cost?.let { moneyText(it.amount, it.currency) },
             agoText(CodeText.ago(s.updated, now)))
         Text(bits.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3,
@@ -352,10 +354,10 @@ private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
 
 @Composable
 private fun agoText(seconds: Int): String = when {
-    seconds < 60 -> stringResource(R.string.code_ago_now)
-    seconds < 3600 -> stringResource(R.string.code_ago_min, seconds / 60)
-    seconds < 86400 -> stringResource(R.string.code_ago_h, seconds / 3600)
-    else -> stringResource(R.string.code_ago_d, seconds / 86400)
+    seconds < 60 -> stringResource(Res.string.code_ago_now)
+    seconds < 3600 -> stringResource(Res.string.code_ago_min, seconds / 60)
+    seconds < 86400 -> stringResource(Res.string.code_ago_h, seconds / 3600)
+    else -> stringResource(Res.string.code_ago_d, seconds / 86400)
 }
 
 /** The session's state: an s2 Mono tag; the colour is data (running aqua, waiting amber, idle lilac, error rose). */
@@ -399,8 +401,8 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkPro
         f.error?.let { ErrorBox(it) }
         // SPEC §147: «Manda a ERI Code» — which artifact goes with the session, and pick the project
         if (f.artifactId != null) {
-            Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId.orEmpty() }) +
-                (if (f.pickProject && !onSource) " " + stringResource(R.string.code_artifact_pick_project) else ""),
+            Text(stringResource(Res.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId.orEmpty() }) +
+                (if (f.pickProject && !onSource) " " + stringResource(Res.string.code_artifact_pick_project) else ""),
                 style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = BrainTheme.colors.t2,
                 modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
         }
@@ -425,21 +427,21 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<String?>(null) }
-    Text(stringResource(R.string.code_pick_project_help), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t2,
+    Text(stringResource(Res.string.code_pick_project_help), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t2,
         modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
-    io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(R.string.code_search_project))
+    io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(Res.string.code_search_project))
     Spacer(Modifier.height(10.dp))
 
     // Show work projects section if unified catalog has projects
     if (f.unified.isNotEmpty()) {
-        io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_work_projects), Modifier.padding(start = 4.dp, bottom = 8.dp))
+        io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.code_work_projects), Modifier.padding(start = 4.dp, bottom = 8.dp))
         RowsCard {
             f.unified.forEachIndexed { i, proj ->
                 Row(Modifier.fillMaxWidth().clickable { proj.space?.id?.let { sid -> onOpenWorkProject(sid, proj.id) } }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("${proj.name} · ${proj.space?.name ?: ""}", style = io.github.enricof64.eri.ui.theme.BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_work_project_folders, proj.folders.size, proj.folders.size),
+                        Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_work_project_folders, proj.folders.size, proj.folders.size),
                             style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = c.t2)
@@ -451,10 +453,10 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
     }
 
     val list = f.projects.filter { query.isBlank() || it.path.contains(query.trim(), ignoreCase = true) }
-    if (f.projects.isEmpty() && f.unified.isEmpty()) Text(stringResource(R.string.code_no_projects), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t2)
+    if (f.projects.isEmpty() && f.unified.isEmpty()) Text(stringResource(Res.string.code_no_projects), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t2)
     if (list.isNotEmpty()) {
         if (f.unified.isNotEmpty()) {
-            io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_unlinked_folders), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
+            io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.code_unlinked_folders), Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
         }
         RowsCard {
             list.forEachIndexed { i, p ->
@@ -468,9 +470,9 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
                         Text(p.path, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 17.sp), color = c.t1,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (p.git) Tag("git · " + (p.branch ?: "?"), c.t2) else Tag(stringResource(R.string.code_project_folder), c.t3)
-                            if (p.dirty == true) Tag(stringResource(R.string.code_tag_dirty), c.amber)
-                            if (p.badges?.graph == true) Tag(stringResource(R.string.code_badge_graph), c.lilac)
+                            if (p.git) Tag("git · " + (p.branch ?: "?"), c.t2) else Tag(stringResource(Res.string.code_project_folder), c.t3)
+                            if (p.dirty == true) Tag(stringResource(Res.string.code_tag_dirty), c.amber)
+                            if (p.badges?.graph == true) Tag(stringResource(Res.string.code_badge_graph), c.lilac)
                             if (p.badges?.github == true) Tag("GitHub", c.t2)
                             if (p.badges?.forgejo == true) Tag("Forgejo", c.t2)
                             p.project?.name?.takeIf { it.isNotBlank() }?.let { Tag(it, c.lilac) }
@@ -483,21 +485,21 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
             }
         }
     }
-    io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.code_other_sources), Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+    io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.code_other_sources), Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
     RowsCard {
         // SPEC §55.2: in a work space a session clones a project's PRIMARY (no free clone, no new project)
         val other: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, Pair<String, String>, () -> Unit>> = if (f.work) {
             f.clonable.map { sp ->
-                Triple(Icons.Rounded.Download, stringResource(R.string.code_work_clone, sp.name.ifBlank { sp.slug ?: sp.id }) to
-                    (sp.primary ?: stringResource(R.string.code_source_clone_help))) { vm.pickWorkClone(sp.id) }
+                Triple(Icons.Rounded.Download, stringResource(Res.string.code_work_clone, sp.name.ifBlank { sp.slug ?: sp.id }) to
+                    (sp.primary ?: stringResource(Res.string.code_source_clone_help))) { vm.pickWorkClone(sp.id) }
             }
         } else listOfNotNull(
-            Triple(Icons.Rounded.AddBox, stringResource(R.string.new_project_button) to stringResource(R.string.new_project_title), vm::openNewProject),
+            Triple(Icons.Rounded.AddBox, stringResource(Res.string.new_project_button) to stringResource(Res.string.new_project_title), vm::openNewProject),
             if (f.connections.isNotEmpty()) Triple(Icons.Rounded.Download,
-                stringResource(R.string.code_source_clone) to stringResource(R.string.code_source_clone_help), vm::pickClone) else null,
-            Triple(Icons.Rounded.CreateNewFolder, stringResource(R.string.code_mode_new) to stringResource(R.string.code_mode_new_help), vm::pickNewProject),
+                stringResource(Res.string.code_source_clone) to stringResource(Res.string.code_source_clone_help), vm::pickClone) else null,
+            Triple(Icons.Rounded.CreateNewFolder, stringResource(Res.string.code_mode_new) to stringResource(Res.string.code_mode_new_help), vm::pickNewProject),
         )
-        if (other.isEmpty()) Text(stringResource(R.string.code_work_nothing_to_clone), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
+        if (other.isEmpty()) Text(stringResource(Res.string.code_work_nothing_to_clone), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
             modifier = Modifier.padding(vertical = 12.dp))
         other.forEachIndexed { i, (icon, texts, go) ->
             Row(Modifier.fillMaxWidth().clickable { go() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -514,7 +516,7 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
     val p = picked
     if (p != null) {
         Spacer(Modifier.height(16.dp))
-        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.code_open_session_on, p.substringAfterLast('/')),
+        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.code_open_session_on, p.substringAfterLast('/')),
             onClick = { vm.pickProject(p) }, icon = Icons.Rounded.Terminal, height = 50.dp, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -530,7 +532,7 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
     val c = BrainTheme.colors
     var confirm by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     Column(Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_forks_chip, count, count),
+        Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_forks_chip, count, count),
             style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.lilac,
             modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.lilac, RoundedCornerShape(50))
                 .clickable(role = Role.Button) { vm.toggleForks(path) }.padding(horizontal = 10.dp, vertical = 3.dp))
@@ -540,14 +542,14 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
             panel.error != null -> Text(panel.error.orEmpty(), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.rose)
             else -> {
                 val rows = io.github.enricof64.eri.shared.history.CodeForks.sorted(panel.data?.forks.orEmpty())
-                if (rows.isEmpty()) Text(stringResource(R.string.code_forks_none), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
-                else Text(stringResource(R.string.code_forks_summary,
+                if (rows.isEmpty()) Text(stringResource(Res.string.code_forks_none), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
+                else Text(stringResource(Res.string.code_forks_summary,
                     io.github.enricof64.eri.shared.history.CodeForks.count(rows, "merged"), io.github.enricof64.eri.shared.history.CodeForks.count(rows, "active"),
                     io.github.enricof64.eri.shared.history.CodeForks.count(rows, "abandoned")), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
                 rows.forEach { fk -> ForkRow(fk, canClean = !panel.busy) { confirm = fk.path to 1 } }
                 val n = io.github.enricof64.eri.shared.history.CodeForks.cleanable(rows).size
                 if (n > 0) OutlinedButton(onClick = { confirm = null to n }, enabled = !panel.busy) {
-                    Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_forks_clean_all, n, n))
+                    Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_forks_clean_all, n, n))
                 }
             }
         }
@@ -555,9 +557,9 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
     confirm?.let { (fork, n) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(stringResource(R.string.code_forks_confirm_title)) },
-            text = { Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_forks_confirm, n, n)) },
-            confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(path, fork) }) { Text(stringResource(R.string.code_fork_clean_one)) } },
+            title = { Text(stringResource(Res.string.code_forks_confirm_title)) },
+            text = { Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_forks_confirm, n, n)) },
+            confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(path, fork) }) { Text(stringResource(Res.string.code_fork_clean_one)) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(android.R.string.cancel)) } },
         )
     }
@@ -579,27 +581,27 @@ internal fun ForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, canCle
                 "abandoned" -> R.string.code_fork_state_abandoned
                 else -> R.string.code_fork_state_active
             }), tone)
-            if (fk.kind == "clone") Tag(stringResource(R.string.code_fork_clone), c.t3)
+            if (fk.kind == "clone") Tag(stringResource(Res.string.code_fork_clone), c.t3)
         }
         val now = System.currentTimeMillis() / 1000
         val parts = listOfNotNull(
             fk.branch ?: fk.head?.let { "@$it" },
-            io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(R.string.code_fork_days, it.toInt()) },
+            io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(Res.string.code_fork_days, it.toInt()) },
             io.github.enricof64.eri.shared.history.CodeForks.aheadBehind(fk),
-            when (fk.dirty) { true -> stringResource(R.string.code_fork_dirty); false -> stringResource(R.string.code_fork_clean); else -> null },
+            when (fk.dirty) { true -> stringResource(Res.string.code_fork_dirty); false -> stringResource(Res.string.code_fork_clean); else -> null },
             fk.pr?.takeIf { it.number > 0 }?.let { pr ->
                 stringResource(when (pr.state) { "merged" -> R.string.code_fork_pr_merged; "closed" -> R.string.code_fork_pr_closed; else -> R.string.code_fork_pr_open }, pr.number)
             },
         )
         Text(parts.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = if (fk.dirty == true) c.amber else c.t3)
         val kept = io.github.enricof64.eri.shared.history.CodeForks.keptBecause(fk)
-        if (fk.state == "merged" && kept.isNotEmpty()) Text(stringResource(R.string.code_fork_kept, kept.joinToString(", ")),
+        if (fk.state == "merged" && kept.isNotEmpty()) Text(stringResource(Res.string.code_fork_kept, kept.joinToString(", ")),
             style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.amber)
         fk.pr?.url?.takeIf { it.startsWith("https://") }?.let { url ->
             Text(url.substringAfter("://"), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.lilac, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
         }
-        if (canClean && fk.cleanable) TextButton(onClick = onClean) { Text(stringResource(R.string.code_fork_clean_one)) }
+        if (canClean && fk.cleanable) TextButton(onClick = onClean) { Text(stringResource(Res.string.code_fork_clean_one)) }
     }
 }
 
@@ -609,7 +611,7 @@ private fun WorkVisibilityRow(private: Boolean, onChange: (Boolean) -> Unit) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.code_work_private), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontWeight = FontWeight.Medium), color = c.t1)
+            Text(stringResource(Res.string.code_work_private), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontWeight = FontWeight.Medium), color = c.t1)
             Text(stringResource(if (private) R.string.code_work_private_hint else R.string.code_work_shared_hint),
                 style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
         }
@@ -646,17 +648,17 @@ private fun Tag(text: String, fg: androidx.compose.ui.graphics.Color) {
 private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     when (f.mode) {
         CodeSessionSource.NEW -> {
-            Section(stringResource(R.string.code_mode_new))
+            Section(stringResource(Res.string.code_mode_new))
             OutlinedTextField(
                 value = f.slug, onValueChange = { v -> vm.editForm { it.copy(slug = CodeText.slug(v).ifEmpty { v.lowercase().take(63) }) } },
-                label = { Text(stringResource(R.string.code_slug)) }, singleLine = true,
-                supportingText = { Text(stringResource(R.string.code_slug_help)) },
+                label = { Text(stringResource(Res.string.code_slug)) }, singleLine = true,
+                supportingText = { Text(stringResource(Res.string.code_slug_help)) },
                 isError = f.slug.isNotEmpty() && !CodeText.validSlug(f.slug),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         CodeSessionSource.CLONE -> {
-            Section(stringResource(R.string.code_source_clone))
+            Section(stringResource(Res.string.code_source_clone))
             f.connections.forEach { c ->
                 val name = forgeName(c.provider)
                 ChoiceRow(f.cloneConnection == c.id, c.label.ifBlank { name }, listOfNotNull(name, c.login, c.webUrl).joinToString(" · ")) {
@@ -665,28 +667,28 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
                 OutlinedTextField(value = f.cloneOwner, onValueChange = { v -> vm.editForm { it.copy(cloneOwner = v.trim()) } },
-                    label = { Text(stringResource(R.string.code_clone_owner)) }, singleLine = true, modifier = Modifier.weight(1f))
+                    label = { Text(stringResource(Res.string.code_clone_owner)) }, singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(value = f.cloneRepo, onValueChange = { v -> vm.editForm { it.copy(cloneRepo = v.trim()) } },
-                    label = { Text(stringResource(R.string.code_clone_repo)) }, singleLine = true, modifier = Modifier.weight(1f))
+                    label = { Text(stringResource(Res.string.code_clone_repo)) }, singleLine = true, modifier = Modifier.weight(1f))
             }
         }
         else -> {
             val p = f.selectedProject
             Text(f.project.orEmpty(), style = MaterialTheme.typography.titleMedium, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                 modifier = Modifier.padding(top = Space.xs))
-            Section(stringResource(R.string.code_source))
+            Section(stringResource(Res.string.code_source))
             if (p?.git == false) {
-                ChoiceRow(true, stringResource(R.string.code_mode_direct), stringResource(R.string.code_mode_direct_help)) {}
+                ChoiceRow(true, stringResource(Res.string.code_mode_direct), stringResource(Res.string.code_mode_direct_help)) {}
             } else {
-                ChoiceRow(f.source == CodeSourceKind.LOCAL, stringResource(R.string.code_source_local, p?.branch ?: "HEAD"),
-                    stringResource(R.string.code_source_local_help)) { vm.pickSource(CodeSourceKind.LOCAL) }
+                ChoiceRow(f.source == CodeSourceKind.LOCAL, stringResource(Res.string.code_source_local, p?.branch ?: "HEAD"),
+                    stringResource(Res.string.code_source_local_help)) { vm.pickSource(CodeSourceKind.LOCAL) }
                 f.remoteTargets.forEach { t ->
                     ChoiceRow(f.source == CodeSourceKind.REMOTE && f.remoteConnection == t.connectionId,
-                        stringResource(R.string.code_source_remote, forgeName(t.provider), "${t.owner}/${t.repo}"),
-                        stringResource(R.string.code_source_remote_help)) { vm.pickSource(CodeSourceKind.REMOTE, t.connectionId) }
+                        stringResource(Res.string.code_source_remote, forgeName(t.provider), "${t.owner}/${t.repo}"),
+                        stringResource(Res.string.code_source_remote_help)) { vm.pickSource(CodeSourceKind.REMOTE, t.connectionId) }
                 }
-                ChoiceRow(f.source == CodeSourceKind.DIRECT, stringResource(R.string.code_mode_direct),
-                    stringResource(R.string.code_mode_direct_help)) { vm.pickSource(CodeSourceKind.DIRECT) }
+                ChoiceRow(f.source == CodeSourceKind.DIRECT, stringResource(Res.string.code_mode_direct),
+                    stringResource(Res.string.code_mode_direct_help)) { vm.pickSource(CodeSourceKind.DIRECT) }
             }
         }
     }
@@ -695,7 +697,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     Row(Modifier.fillMaxWidth().padding(top = Space.md).clickable { vm.toggleSettings() }.padding(vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.code_settings), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(Res.string.code_settings), style = MaterialTheme.typography.titleSmall)
             Text(listOfNotNull(codeModeLabel(f.codeMode), codeModelText(f.models, f.executor, f.reasoning),
                 codeModelText(f.models, f.planner, f.plannerReasoning), f.check.ifBlank { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -707,7 +709,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     if (f.showSettings) {
         SessionModePicker(f, vm)
         // SPEC §125: the chat's compact list («name · Server/API», variants folded) + its one reasoning selector
-        Section(stringResource(R.string.code_model))
+        Section(stringResource(Res.string.code_model))
         f.executors.forEach { m ->
             ChoiceRow(f.executor == m.id, m.label.ifBlank { m.id }, modelDetail(m, withLabel = false, withPaid = false), enabled = m.available,
                 loc = io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)) {
@@ -717,8 +719,8 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         if (f.reasoningOptions.isNotEmpty()) {
             FormReasoning(f.reasoningOptions, f.reasoning) { o -> vm.editForm { it.copy(reasoning = o) } }
         }
-        Section(stringResource(R.string.code_planner))
-        ChoiceRow(f.planner == null, stringResource(R.string.code_planner_none), stringResource(R.string.code_planner_none_help)) {
+        Section(stringResource(Res.string.code_planner))
+        ChoiceRow(f.planner == null, stringResource(Res.string.code_planner_none), stringResource(Res.string.code_planner_none_help)) {
             vm.editForm { it.withPlanner(null) }
         }
         f.planners.forEach { m ->
@@ -732,8 +734,8 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         }
         OutlinedTextField(
             value = f.check, onValueChange = { v -> vm.editForm { it.copy(check = v) } }, singleLine = true,
-            label = { Text(stringResource(R.string.code_check_cmd)) },
-            supportingText = { Text(stringResource(R.string.code_check_cmd_help)) },
+            label = { Text(stringResource(Res.string.code_check_cmd)) },
+            supportingText = { Text(stringResource(Res.string.code_check_cmd_help)) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono),
             modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
         )
@@ -742,7 +744,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         SessionModePicker(f, vm)
     }
     f.costNotes.forEach { n ->
-        Text(n.ifBlank { stringResource(R.string.code_model_paid_note) }, style = MaterialTheme.typography.bodySmall,
+        Text(n.ifBlank { stringResource(Res.string.code_model_paid_note) }, style = MaterialTheme.typography.bodySmall,
             color = BrainColors.Amber, modifier = Modifier.padding(top = Space.xs))
     }
     Spacer(Modifier.height(Space.md))
@@ -750,7 +752,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         if (f.creating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         else Text(stringResource(if (f.mode == CodeSessionSource.DIRECT) R.string.code_start_direct else R.string.code_open_session))
     }
-    Text(stringResource(R.string.code_open_session_help), style = MaterialTheme.typography.bodySmall,
+    Text(stringResource(Res.string.code_open_session_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
 }
 
@@ -759,7 +761,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
 private fun FormReasoning(options: List<String>, selected: String?, onSelect: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 44.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Text(stringResource(R.string.reasoning_level), style = MaterialTheme.typography.bodySmall,
+        Text(stringResource(Res.string.reasoning_level), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         ReasoningChip(options, selected, locked = false, enabled = true, onSelect = onSelect)
     }
@@ -818,7 +820,7 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
     val window = m.tokens(cu.window)
     val used = cu.used
     val usage = when {
-        used == null -> stringResource(R.string.ctx_ring_usage_unknown, window)
+        used == null -> stringResource(Res.string.ctx_ring_usage_unknown, window)
         cu.estimated -> stringResource(R.string.ctx_ring_usage_estimated, m.tokens(used), window, m.percent(pct))
         else -> stringResource(R.string.ctx_ring_usage, m.tokens(used), window, m.percent(pct))
     }
@@ -834,11 +836,11 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
     io.github.enricof64.eri.ui.components.ContextRingButton(
         percent = pct,
         labels = io.github.enricof64.eri.ui.components.ContextRingLabels(
-            title = stringResource(R.string.ctx_ring_title),
+            title = stringResource(Res.string.ctx_ring_title),
             usage = usage,
-            note = stringResource(R.string.ctx_ring_note),
+            note = stringResource(Res.string.ctx_ring_note),
             extra = extra,
-            action = if (o.closed) null else stringResource(R.string.ctx_ring_compact_now),
+            action = if (o.closed) null else stringResource(Res.string.ctx_ring_compact_now),
             description = stringResource(R.string.ctx_ring_description, m.percent(pct)),
         ),
         actionEnabled = o.canCompact,
@@ -860,18 +862,18 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
  */
 @Composable
 internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Unit, onRetry: () -> Unit): ConversationExtras {
-    val name = stringResource(R.string.code_chat_name)
+    val name = stringResource(Res.string.code_chat_name)
     if (o == null) {
-        val gone = stringResource(R.string.code_chat_gone)
+        val gone = stringResource(Res.string.code_chat_gone)
         return ConversationExtras(name = name, onName = onOpenCode, canSend = false, closedBar = { NoticeBar(gone) })
     }
     val closedText = when {
-        o.loading -> stringResource(R.string.code_chat_loading)
-        o.loadFailed -> stringResource(R.string.code_chat_load_failed)
-        o.status == CodeStatus.PENDING_APPROVAL -> stringResource(R.string.code_direct_waiting)
-        else -> stringResource(R.string.code_chat_closed)
+        o.loading -> stringResource(Res.string.code_chat_loading)
+        o.loadFailed -> stringResource(Res.string.code_chat_load_failed)
+        o.status == CodeStatus.PENDING_APPROVAL -> stringResource(Res.string.code_direct_waiting)
+        else -> stringResource(Res.string.code_chat_closed)
     }
-    val retry = stringResource(R.string.retry)
+    val retry = stringResource(Res.string.retry)
     val hint = stringResource(when {
         o.session.awaitingFirstMessage -> R.string.code_first_message_hint
         o.active -> R.string.code_steer_hint
@@ -975,11 +977,11 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
             Text(codeModelText(s.modelInfo, s.model) ?: (s.repo ?: s.path).orEmpty(), style = CodeMonoSmall, color = c.t3, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (o.active && !o.connected && !o.loading) {
-                Text(stringResource(R.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1)
+                Text(stringResource(Res.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1)
             }
             // what waits behind the fold, in one glance: the changed files
             val n = o.live.files.size
-            if (!fold.details && n > 0) Text(androidx.compose.ui.res.pluralStringResource(R.plurals.code_details_files, n, n), style = CodeMonoSmall, color = c.t2, maxLines = 1)
+            if (!fold.details && n > 0) Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_details_files, n, n), style = CodeMonoSmall, color = c.t2, maxLines = 1)
             Icon(if (fold.details) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, toggleLabel, Modifier.size(18.dp), tint = c.t3)
         }
         if (fold.details) CodeHeaderDetails(o, vm, uri)
@@ -1005,12 +1007,12 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val n = o.live.files.size
-        val changes = if (n > 0) stringResource(R.string.code_tab_changes_n, n) else stringResource(R.string.code_tab_changes)
+        val changes = if (n > 0) stringResource(Res.string.code_tab_changes_n, n) else stringResource(Res.string.code_tab_changes)
         ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
             onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
             icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
         // SPEC §147: the session's workspace, read-only
-        ChatChip(stringResource(R.string.code_tab_files), selected = o.tab == CodeTab.FILES,
+        ChatChip(stringResource(Res.string.code_tab_files), selected = o.tab == CodeTab.FILES,
             onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
             icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
         if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
@@ -1043,7 +1045,7 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         s.ticketLink?.takeIf { it.startsWith("brain://work/") }?.let { link ->
             val ctx = LocalContext.current
             io.github.enricof64.eri.ui.components.BrainChip(
-                stringResource(R.string.code_ticket_open), selected = false,
+                stringResource(Res.string.code_ticket_open), selected = false,
                 onClick = {
                     runCatching {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1061,13 +1063,13 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         // Merge button when PR is ready
         if (s.pr?.mergeReady == true && !s.pr!!.merged && o.busy == null) {
             TextButton(onClick = vm::mergePr, modifier = Modifier.height(30.dp)) {
-                Text(stringResource(R.string.code_merge), fontSize = 12.sp)
+                Text(stringResource(Res.string.code_merge), fontSize = 12.sp)
             }
         }
         // Extend button when in Auto mode (semi_auto or full_auto)
         if (o.codeMode in io.github.enricof64.eri.chat.code.CodeMode.AUTO && o.busy == null) {
             TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
-                Text(stringResource(R.string.code_extend), fontSize = 12.sp)
+                Text(stringResource(Res.string.code_extend), fontSize = 12.sp)
             }
         }
     }
@@ -1092,10 +1094,10 @@ private fun LazyListScope.codeListHead(o: OpenSession, vm: CodeViewModel) {
     item(key = "code-banner") { QueriBanner(bannerInfo(o)) }
     // SPEC §138.2: «Revoca internet» while internet is allowed for the session (no approval)
     if (o.session.netAccess?.state == "on") item(key = "code-net-revoke") {
-        TextButton(onClick = { vm.revokeNet() }, enabled = o.busy == null) { Text(stringResource(R.string.code_net_revoke)) }
+        TextButton(onClick = { vm.revokeNet() }, enabled = o.busy == null) { Text(stringResource(Res.string.code_net_revoke)) }
     }
     if (o.live.turns.isEmpty() && o.session.status == CodeStatus.PENDING_APPROVAL) item(key = "code-direct") {
-        Text(stringResource(R.string.code_direct_waiting), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+        Text(stringResource(Res.string.code_direct_waiting), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
     }
     if (o.live.turns.isEmpty() && o.session.awaitingFirstMessage && o.session.status != CodeStatus.PENDING_APPROVAL) {
         item(key = "code-ready") { ReadyCard(o.session) }
@@ -1118,8 +1120,8 @@ private fun LazyListScope.codeListTail(o: OpenSession, vm: CodeViewModel) {
     if (o.status == CodeStatus.QUEUED && queuePos != null && queuePos > 0 && live.activity == null) {
         val queueLen = live.queueLength ?: o.session.queue?.length
         item(key = "code-queue") {
-            Text(if (queueLen != null && queueLen > 0) stringResource(R.string.code_queue_pos, queuePos, maxOf(queueLen, queuePos))
-                else stringResource(R.string.code_queued_at, queuePos), style = BrainType.meta, color = BrainTheme.colors.t2)
+            Text(if (queueLen != null && queueLen > 0) stringResource(Res.string.code_queue_pos, queuePos, maxOf(queueLen, queuePos))
+                else stringResource(Res.string.code_queued_at, queuePos), style = BrainType.meta, color = BrainTheme.colors.t2)
         }
     }
     if (!o.loading) io.github.enricof64.eri.chat.code.CodeErrors.shown(o.session, live, o.active)?.let { e ->
@@ -1149,8 +1151,8 @@ private fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel, fold: CodeFoldU
     }
     if (io.github.enricof64.eri.chat.code.CodeChat.canResume(o) && !o.loading) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.code_chat_resume_hint), style = BrainType.meta, color = BrainTheme.colors.t2, modifier = Modifier.weight(1f))
-            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.code_resume), onClick = vm::resume, filled = false,
+            Text(stringResource(Res.string.code_chat_resume_hint), style = BrainType.meta, color = BrainTheme.colors.t2, modifier = Modifier.weight(1f))
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.code_resume), onClick = vm::resume, filled = false,
                 height = 32.dp, enabled = o.busy == null)
         }
     }
@@ -1161,14 +1163,14 @@ private fun OutcomeLine(t: CodeTurn) {
     val o = t.outcome ?: return
     if (o == "ok" || o == CodeReducer.CONTINUED) return
     val text = when (o) {
-        "aborted" -> stringResource(R.string.code_outcome_aborted)
-        "timeout" -> stringResource(R.string.code_outcome_timeout)
-        "stall" -> stringResource(R.string.code_outcome_stall)
-        "loop" -> stringResource(R.string.code_outcome_loop)
-        "budget" -> stringResource(R.string.code_outcome_budget)
-        "interrupted" -> stringResource(R.string.code_outcome_interrupted)
-        "cap" -> stringResource(R.string.code_outcome_cap)
-        else -> stringResource(R.string.code_outcome_error)
+        "aborted" -> stringResource(Res.string.code_outcome_aborted)
+        "timeout" -> stringResource(Res.string.code_outcome_timeout)
+        "stall" -> stringResource(Res.string.code_outcome_stall)
+        "loop" -> stringResource(Res.string.code_outcome_loop)
+        "budget" -> stringResource(Res.string.code_outcome_budget)
+        "interrupted" -> stringResource(Res.string.code_outcome_interrupted)
+        "cap" -> stringResource(Res.string.code_outcome_cap)
+        else -> stringResource(Res.string.code_outcome_error)
     }
     val color = when {
         o == "aborted" -> BrainTheme.colors.t2
@@ -1220,11 +1222,11 @@ private fun ReadyCard(s: io.github.enricof64.eri.shared.history.CodeSession) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
         Column(Modifier.padding(Space.md)) {
-            Text(stringResource(R.string.code_ready_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(Res.string.code_ready_title), style = MaterialTheme.typography.titleMedium)
             val where = listOfNotNull(s.repo ?: s.path, s.branch).joinToString(" · ")
             if (where.isNotBlank()) Text(where, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
-            Text(stringResource(R.string.code_ready_body), style = MaterialTheme.typography.bodyMedium,
+            Text(stringResource(Res.string.code_ready_body), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = Space.sm))
         }
     }
@@ -1255,15 +1257,15 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
     val ui = o.approvals[key] ?: CodeApprovalUi.Preparing
     val p = o.live.pending.firstOrNull { it.requestId == key }
     val title = when (key) {
-        CodeApprovals.START -> stringResource(R.string.code_approval_start, o.session.path ?: "")
-        CodeApprovals.PR -> stringResource(R.string.code_approval_pr, o.session.branch ?: "")
-        CodeApprovals.PUBLISH -> stringResource(R.string.code_approval_publish, o.session.path ?: "")
+        CodeApprovals.START -> stringResource(Res.string.code_approval_start, o.session.path ?: "")
+        CodeApprovals.PR -> stringResource(Res.string.code_approval_pr, o.session.branch ?: "")
+        CodeApprovals.PUBLISH -> stringResource(Res.string.code_approval_publish, o.session.path ?: "")
         CodeApprovals.FULL_AUTO -> stringResource(R.string.code_mode_confirm_title, codeModeLabel(CodeMode.FULL_AUTO))
-        CodeApprovals.HOST_ACCESS -> stringResource(R.string.code_approval_host_access)
-        else -> stringResource(R.string.code_approval_tool, p?.reason ?: "?")
+        CodeApprovals.HOST_ACCESS -> stringResource(Res.string.code_approval_host_access)
+        else -> stringResource(Res.string.code_approval_tool, p?.reason ?: "?")
     }
     val unlockTitle = stringResource(R.string.code_unlock_title, title)
-    val unlockSub = stringResource(R.string.code_unlock_subtitle)
+    val unlockSub = stringResource(Res.string.code_unlock_subtitle)
     val noLock = stringResource(R.string.code_unlock_none)
     Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.amberDeep,
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs).border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large)) {
@@ -1273,22 +1275,22 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                 Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = BrainTheme.colors.t1,
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
             }
-            if (key == CodeApprovals.START) Text(stringResource(R.string.code_approval_start_why), style = MaterialTheme.typography.bodySmall,
+            if (key == CodeApprovals.START) Text(stringResource(Res.string.code_approval_start_why), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
-            if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(R.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
+            if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(Res.string.code_host_access_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             if (key == CodeApprovals.FULL_AUTO) Text(stringResource(R.string.code_mode_full_auto_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             // SPEC §138.2: the exfiltration guard's request — only this one, or internet for the session
-            if (p?.netSession == true) Text(stringResource(R.string.code_net_help), style = MaterialTheme.typography.bodySmall,
+            if (p?.netSession == true) Text(stringResource(Res.string.code_net_help), style = MaterialTheme.typography.bodySmall,
                 color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs))
             Spacer(Modifier.height(Space.sm))
             when (ui) {
-                CodeApprovalUi.Preparing -> Text(stringResource(R.string.code_approval_preparing), style = MaterialTheme.typography.bodySmall,
+                CodeApprovalUi.Preparing -> Text(stringResource(Res.string.code_approval_preparing), style = MaterialTheme.typography.bodySmall,
                     color = BrainTheme.colors.t2)
                 is CodeApprovalUi.WaitingPhone -> {
-                    Text(stringResource(R.string.code_approval_waiting), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)
-                    TextButton(onClick = { openInSecondBrain(context, ui.approvalId) }) { Text(stringResource(R.string.code_approval_open_sb)) }
+                    Text(stringResource(Res.string.code_approval_waiting), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)
+                    TextButton(onClick = { openInSecondBrain(context, ui.approvalId) }) { Text(stringResource(Res.string.code_approval_open_sb)) }
                 }
                 is CodeApprovalUi.CanDecide -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -1319,11 +1321,11 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
 
 @Composable
 private fun approvalStatus(status: String): String = when (status) {
-    "approved", "executed" -> stringResource(R.string.code_approval_approved)
-    "denied" -> stringResource(R.string.code_approval_denied)
-    "expired" -> stringResource(R.string.code_approval_expired)
-    "failed" -> stringResource(R.string.code_approval_failed)
-    else -> stringResource(R.string.code_approval_cancelled)
+    "approved", "executed" -> stringResource(Res.string.code_approval_approved)
+    "denied" -> stringResource(Res.string.code_approval_denied)
+    "expired" -> stringResource(Res.string.code_approval_expired)
+    "failed" -> stringResource(Res.string.code_approval_failed)
+    else -> stringResource(Res.string.code_approval_cancelled)
 }
 
 /** Approve only after the unlock (biometric or the screen lock), like Second Brain's approvals. */
@@ -1384,7 +1386,7 @@ private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
 @Composable
 fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val title = stringResource(R.string.code_direct_exec_title)
+    val title = stringResource(Res.string.code_direct_exec_title)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -1395,8 +1397,8 @@ fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
                     modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
             }
         },
-        confirmButton = { TextButton(onClick = { copyToClipboard(context, title, output) }) { Text(stringResource(R.string.action_copy)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClick = { copyToClipboard(context, title, output) }) { Text(stringResource(Res.string.action_copy)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
     )
 }
 
@@ -1406,15 +1408,15 @@ private fun FinishedCard(action: String?, branch: String?, commit: String?, prUr
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.md)) {
         Text(when (action) {
-            "discard" -> stringResource(R.string.code_finished_discard)
-            "pr" -> stringResource(R.string.code_finished_pr)
-            "publish" -> stringResource(R.string.code_finished_publish)
-            else -> stringResource(R.string.code_finished_keep)
+            "discard" -> stringResource(Res.string.code_finished_discard)
+            "pr" -> stringResource(Res.string.code_finished_pr)
+            "publish" -> stringResource(Res.string.code_finished_publish)
+            else -> stringResource(Res.string.code_finished_keep)
         }, style = MaterialTheme.typography.labelLarge)
         listOfNotNull(branch, commit?.take(10)).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        prUrl?.let { u -> TextButton(onClick = { runCatching { uri.openUri(u) } }) { Text(stringResource(R.string.code_open_pr)) } }
+        prUrl?.let { u -> TextButton(onClick = { runCatching { uri.openUri(u) } }) { Text(stringResource(Res.string.code_open_pr)) } }
     }
 }
 
@@ -1433,23 +1435,23 @@ private fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val add = d.files.sumOf { it.added }
                     val del = d.files.sumOf { it.removed }
-                    Text(stringResource(R.string.code_diff_summary, d.files.size, add, del), style = MaterialTheme.typography.labelLarge,
+                    Text(stringResource(Res.string.code_diff_summary, d.files.size, add, del), style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.weight(1f))
-                    IconButton(onClick = vm::loadDiff) { Icon(Icons.Rounded.Refresh, stringResource(R.string.code_refresh)) }
+                    IconButton(onClick = vm::loadDiff) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.code_refresh)) }
                 }
                 OutlinedButton(onClick = vm::runCheck, enabled = o.session.check != null && !o.active && !o.checking && !o.closed,
                     modifier = Modifier.fillMaxWidth()) {
                     if (o.checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    else Text(if (o.session.check != null) stringResource(R.string.code_run_check_cmd, o.session.check!!)
-                        else stringResource(R.string.code_run_check_none), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Text(if (o.session.check != null) stringResource(Res.string.code_run_check_cmd, o.session.check!!)
+                        else stringResource(Res.string.code_run_check_none), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 o.live.check?.let { c -> CheckCard(c.ok, c.rc, c.output) }
-                if (d.truncated) Text(stringResource(R.string.code_diff_truncated), style = MaterialTheme.typography.bodySmall, color = BrainColors.Amber)
+                if (d.truncated) Text(stringResource(Res.string.code_diff_truncated), style = MaterialTheme.typography.bodySmall, color = BrainColors.Amber)
                 d.error?.let { ErrorBox(it) }
             }
             if (d.loading && d.files.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             if (!d.loading && d.files.isEmpty() && d.error == null) item {
-                Text(stringResource(R.string.code_diff_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(stringResource(Res.string.code_diff_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = Space.lg))
             }
             items(d.files, key = { "f-" + it.path }) { f -> DiffFileCard(f) }
@@ -1466,12 +1468,12 @@ private fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
                 CodeApprovals.PUBLISH -> R.string.code_publish; else -> R.string.code_keep
             }),
             text = when (action) {
-                "discard" -> stringResource(R.string.code_discard_text)
-                CodeApprovals.PR -> stringResource(R.string.code_pr_text)
-                CodeApprovals.PUBLISH -> stringResource(R.string.code_publish_text, o.session.path ?: "")
+                "discard" -> stringResource(Res.string.code_discard_text)
+                CodeApprovals.PR -> stringResource(Res.string.code_pr_text)
+                CodeApprovals.PUBLISH -> stringResource(Res.string.code_publish_text, o.session.path ?: "")
                 else -> stringResource(if (o.session.mode == CodeSessionSource.DIRECT) R.string.code_keep_direct_text else R.string.code_keep_text)
             },
-            confirm = stringResource(R.string.code_confirm),
+            confirm = stringResource(Res.string.code_confirm),
             onDismiss = { confirm = null },
         ) { vm.finish(action, if (action == CodeApprovals.PR || action == CodeApprovals.PUBLISH) chosen else null) }
     }
@@ -1499,10 +1501,10 @@ private fun FinishBar(o: OpenSession, onKeep: () -> Unit, onDiscard: () -> Unit,
             }
         }
         val why = when {
-            o.prPending -> stringResource(R.string.code_pr_waiting)
-            o.active -> stringResource(R.string.code_finish_running)
-            action == null -> stringResource(R.string.code_pr_only_branch)
-            o.capabilities != null && !forgeOk -> stringResource(R.string.code_pr_no_forge)
+            o.prPending -> stringResource(Res.string.code_pr_waiting)
+            o.active -> stringResource(Res.string.code_finish_running)
+            action == null -> stringResource(Res.string.code_pr_only_branch)
+            o.capabilities != null && !forgeOk -> stringResource(Res.string.code_pr_no_forge)
             else -> null
         }
         why?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs)) }
@@ -1513,7 +1515,7 @@ private fun FinishBar(o: OpenSession, onKeep: () -> Unit, onDiscard: () -> Unit,
 private fun ForgeDialog(targets: List<CodeCapabilities.Target>, onDismiss: () -> Unit, onPick: (CodeCapabilities.Target) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.code_pr_pick_forge)) },
+        title = { Text(stringResource(Res.string.code_pr_pick_forge)) },
         text = {
             Column {
                 targets.forEach { t ->
@@ -1524,7 +1526,7 @@ private fun ForgeDialog(targets: List<CodeCapabilities.Target>, onDismiss: () ->
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -1550,7 +1552,7 @@ private fun DiffFileCard(f: DiffFile) {
             Text("−${f.removed}", style = MaterialTheme.typography.labelSmall, color = BrainColors.Rose, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono)
         }
         if (open) {
-            if (f.binary) Text(stringResource(R.string.code_diff_binary), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(Space.md))
+            if (f.binary) Text(stringResource(Res.string.code_diff_binary), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(Space.md))
             Column(Modifier.fillMaxWidth().background(Color(0xFF0E1013)).horizontalScroll(rememberScrollState())) {
                 f.lines.forEach { l ->
                     val (bg, fg) = when (l.kind) {
@@ -1566,7 +1568,7 @@ private fun DiffFileCard(f: DiffFile) {
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp), fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                         color = fg, softWrap = false, modifier = Modifier.background(bg).padding(horizontal = Space.sm).widthIn(min = 360.dp))
                 }
-                if (f.hidden > 0) Text(stringResource(R.string.code_diff_hidden, f.hidden), style = MaterialTheme.typography.bodySmall,
+                if (f.hidden > 0) Text(stringResource(Res.string.code_diff_hidden, f.hidden), style = MaterialTheme.typography.bodySmall,
                     color = BrainTheme.colors.t3, modifier = Modifier.padding(Space.sm))
             }
         }
@@ -1582,7 +1584,7 @@ private fun DiffFileCard(f: DiffFile) {
 private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
     val f = np.form
     val editable = np.phase == NewProjectPhase.FORM || np.phase == NewProjectPhase.ERROR
-    PageTopBar(stringResource(R.string.new_project_title), vm::closeNewProject)
+    PageTopBar(stringResource(Res.string.new_project_title), vm::closeNewProject)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm)
         .widthIn(max = 720.dp)) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -1598,12 +1600,12 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
         Spacer(Modifier.height(Space.sm))
         // SPEC §126: «Dove» only with the personal space and at least one work space
         if (np.showSpaceRow) {
-            Text(stringResource(R.string.new_project_space), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(Res.string.new_project_space), style = MaterialTheme.typography.labelMedium)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 np.spaces.forEach { sp ->
                     FilterChip(selected = f.spaceId == sp.id, enabled = editable,
                         onClick = { vm.selectNewProjectSpace(sp.id) },
-                        label = { Text(if (sp.isWork) sp.name.ifBlank { sp.id } else stringResource(R.string.new_project_space_personal)) })
+                        label = { Text(if (sp.isWork) sp.name.ifBlank { sp.id } else stringResource(Res.string.new_project_space_personal)) })
                 }
             }
             Spacer(Modifier.height(Space.sm))
@@ -1619,7 +1621,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
         NpField(f.description, R.string.new_project_description, editable, singleLine = false) { v ->
             vm.editNewProject { it.copy(description = v.take(350)) } }
         if (f.kind != NewProjectKind.LOCAL) {
-            Text(stringResource(R.string.new_project_connection), style = MaterialTheme.typography.labelMedium,
+            Text(stringResource(Res.string.new_project_connection), style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(top = Space.sm))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 np.connections.forEach { c ->
@@ -1636,11 +1638,11 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             // Impostazioni → Spazi is where a saved connection is linked to a space (§54.7)
             val link = f.spaceId?.let { IntegrationsUi.link(np.webBase, IntegrationsUi.settingsPath("spazi")) }
             Column(Modifier.padding(top = Space.xs)) {
-                Text(stringResource(R.string.new_project_not_linked, np.unlinkedConnections.firstOrNull()?.label.orEmpty().ifEmpty {
-                    stringResource(R.string.new_project_unlinked_fallback)
+                Text(stringResource(Res.string.new_project_not_linked, np.unlinkedConnections.firstOrNull()?.label.orEmpty().ifEmpty {
+                    stringResource(Res.string.new_project_unlinked_fallback)
                 }, spaceName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 if (link != null) {
-                    TextButton(onClick = { ctx.openHttps(link) }) { Text(stringResource(R.string.new_project_link_connection, spaceName)) }
+                    TextButton(onClick = { ctx.openHttps(link) }) { Text(stringResource(Res.string.new_project_link_connection, spaceName)) }
                 }
             }
         }
@@ -1665,12 +1667,12 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
         np.formError?.let { ErrorBox(stringResource(newProjectErrorText(it))) }
         Spacer(Modifier.height(Space.md))
         when (np.phase) {
-            NewProjectPhase.FORM -> io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_button),
+            NewProjectPhase.FORM -> io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_button),
                 onClick = vm::submitNewProject, icon = Icons.Rounded.AddBox, height = 50.dp, modifier = Modifier.fillMaxWidth())
             NewProjectPhase.SUBMITTING, NewProjectPhase.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp))
                 Spacer(Modifier.width(Space.sm))
-                Text(stringResource(R.string.new_project_creating))
+                Text(stringResource(Res.string.new_project_creating))
             }
             NewProjectPhase.APPROVAL -> {
                 np.approval?.let { card ->
@@ -1678,19 +1680,19 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                         if (card.canApprove && card.nonce != null) { approve: Boolean, _: Boolean -> vm.decideNewProjectApproval(approve) } else null)
                 }
                 Spacer(Modifier.height(Space.xs))
-                Text(stringResource(R.string.new_project_approval_waiting), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.new_project_approval_waiting), style = MaterialTheme.typography.bodySmall)
             }
             NewProjectPhase.ERROR -> {
-                ErrorBox(if (np.error == "denied") stringResource(R.string.new_project_denied)
-                    else np.error ?: stringResource(R.string.new_project_error))
-                io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_retry),
+                ErrorBox(if (np.error == "denied") stringResource(Res.string.new_project_denied)
+                    else np.error ?: stringResource(Res.string.new_project_error))
+                io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_retry),
                     onClick = vm::submitNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }
             NewProjectPhase.DONE -> {
                 val ctx = LocalContext.current
-                val copiedLabel = stringResource(R.string.copied)
+                val copiedLabel = stringResource(Res.string.copied)
                 val folder = np.result?.folderPath ?: np.result?.folder
-                Text(stringResource(R.string.new_project_success), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(Res.string.new_project_success), style = MaterialTheme.typography.titleSmall)
                 np.result?.repo?.url?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (folder != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1698,22 +1700,22 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                         TextButton(onClick = {
                             copyToClipboard(ctx, "folder", folder)
                             Toast.makeText(ctx, copiedLabel, Toast.LENGTH_SHORT).show()
-                        }) { Text(stringResource(R.string.action_copy)) }
+                        }) { Text(stringResource(Res.string.action_copy)) }
                     }
                 }
                 Spacer(Modifier.height(Space.sm))
                 val projectUrl = np.result?.projectUrl?.let { IntegrationsUi.link(np.webBase, it) }
                 if (projectUrl != null) {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_open_work),
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_open_work),
                         onClick = { ctx.openHttps(projectUrl) }, height = 50.dp, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(Space.xs))
                 }
                 if (np.result?.sessionId != null) {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_open_session_button),
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_open_session_button),
                         onClick = vm::openCreatedSession, height = 50.dp, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(Space.xs))
                 }
-                io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.new_project_close),
+                io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_close),
                     onClick = vm::closeNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }
         }
@@ -1755,22 +1757,22 @@ private fun CodeFilesPane(o: OpenSession, vm: CodeViewModel) {
     val context = LocalContext.current
     val res = context.resources
     val labels = io.github.enricof64.eri.ui.components.FileBrowserLabels(
-        root = stringResource(R.string.code_files_root),
-        up = stringResource(R.string.code_files_up),
-        empty = stringResource(R.string.code_files_empty),
-        loading = stringResource(R.string.code_chat_loading),
-        noFolder = stringResource(R.string.code_files_empty),
-        truncated = stringResource(R.string.code_files_truncated),
+        root = stringResource(Res.string.code_files_root),
+        up = stringResource(Res.string.code_files_up),
+        empty = stringResource(Res.string.code_files_empty),
+        loading = stringResource(Res.string.code_chat_loading),
+        noFolder = stringResource(Res.string.code_files_empty),
+        truncated = stringResource(Res.string.code_files_truncated),
         locked = stringResource(R.string.code_files_locked),
-        ignored = stringResource(R.string.code_files_ignored),
-        download = stringResource(R.string.code_files_download),
-        downloading = stringResource(R.string.code_files_downloading),
-        close = stringResource(R.string.code_files_close),
+        ignored = stringResource(Res.string.code_files_ignored),
+        download = stringResource(Res.string.code_files_download),
+        downloading = stringResource(Res.string.code_files_downloading),
+        close = stringResource(Res.string.code_files_close),
         tooLarge = stringResource(R.string.code_files_too_large),
-        hint = stringResource(R.string.code_files_hint),
-        textCut = stringResource(R.string.code_files_text_cut),
+        hint = stringResource(Res.string.code_files_hint),
+        textCut = stringResource(Res.string.code_files_text_cut),
         markdown = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
-            stringResource(R.string.copy_code), stringResource(R.string.copied), stringResource(R.string.code)),
+            stringResource(Res.string.copy_code), stringResource(Res.string.copied), stringResource(Res.string.code)),
     )
     io.github.enricof64.eri.ui.components.FileBrowser(
         key = src.id,

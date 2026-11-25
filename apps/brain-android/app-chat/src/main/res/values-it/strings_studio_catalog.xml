@@ -7,11 +7,6 @@
     <string name="catalog_integrated">Integrato</string>
     <string name="catalog_configured_web">Configurato in Collegamenti ›</string>
     <string name="catalog_configured_plain">Configurato in Collegamenti</string>
-    <string name="picker_search_placeholder">Cerca agenti</string>
-    <string name="picker_assistant">L\'assistente che ti risponde</string>
-    <string name="picker_recent">Recenti</string>
-    <string name="picker_all">Tutti gli agenti</string>
-    <string name="picker_manage">Gestisci in Studio</string>
     <string name="catalog_web_update">Aggiorna sul web ›</string>
     <string name="catalog_from_web">Dal web: Chat › Studio › Hub</string>
 </resources>

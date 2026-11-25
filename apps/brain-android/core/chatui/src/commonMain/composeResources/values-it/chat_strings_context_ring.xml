@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_compact_busy">La sessione sta lavorando: compatta quando ha finito</string>
+    <string name="code_compact_empty">Ancora niente da compattare</string>
+    <string name="code_compact_refused">Compattazione rifiutata (%1$s)</string>
+    <string name="compact_err_aborted">interrotta</string>
+    <string name="compact_err_already">già compattato</string>
+    <string name="compact_err_empty">ancora niente da compattare</string>
+    <string name="ctx_ring_compact_now">Compatta ora</string>
+    <string name="ctx_ring_note">Pi condensa automaticamente vicino al limite</string>
+    <string name="ctx_ring_title">Contesto del modello</string>
+    <string name="ctx_ring_usage_unknown">Finestra di %1$s token · uso non ancora noto</string>
+    <string name="steps_compaction_failed">Compattazione non riuscita: %1$s</string>
+    <string name="steps_compaction_ok">Contesto compattato · %1$s → %2$s token</string>
+    <string name="steps_compaction_ok_plain">Contesto compattato</string>
+    <string name="steps_compaction_running">Compattazione del contesto…</string>
+</resources>

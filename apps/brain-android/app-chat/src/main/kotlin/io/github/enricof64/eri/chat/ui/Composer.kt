@@ -114,6 +114,8 @@ import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import androidx.compose.ui.unit.sp
 import java.io.File
 import java.util.UUID
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * The composer: text, attachments (photos, files, camera), dictation with our
@@ -191,7 +193,7 @@ fun Composer(
     var menu by remember { mutableStateOf(false) }
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
     val micDenied = stringResource(R.string.mic_denied)
-    val noCamera = stringResource(R.string.camera_unavailable)
+    val noCamera = stringResource(Res.string.camera_unavailable)
 
     LaunchedEffect(editing?.id) { if (editing != null) input = editing.text }
     // a draft (another app, the share sheet, the widget) also brings the keyboard up
@@ -262,8 +264,8 @@ fun Composer(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
                 Icon(Icons.Rounded.Edit, null, Modifier.size(14.dp), tint = c.t2)
                 Spacer(Modifier.width(Space.sm))
-                Text(stringResource(R.string.editing_message), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
-                ChatIconButton(Icons.Rounded.Close, stringResource(R.string.cancel), onClick = { onCancelEdit(); input = "" },
+                Text(stringResource(Res.string.editing_message), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
+                ChatIconButton(Icons.Rounded.Close, stringResource(Res.string.cancel), onClick = { onCancelEdit(); input = "" },
                     size = 32.dp, iconSize = 16.dp, tint = c.t2)
             }
         }
@@ -274,8 +276,8 @@ fun Composer(
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-            val hint = if (deepSearch && offlineLabel == null) stringResource(R.string.deep_search_hint_input)
-                else hint ?: stringResource(R.string.input_hint, assistantName)
+            val hint = if (deepSearch && offlineLabel == null) stringResource(Res.string.deep_search_hint_input)
+                else hint ?: stringResource(Res.string.input_hint, assistantName)
             if (input.isEmpty() && dictating.partial.isEmpty()) Text(hint, style = inputStyle, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = input,
@@ -295,21 +297,21 @@ fun Composer(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box {
-                ChatIconButton(Icons.Rounded.Add, stringResource(R.string.attach), onClick = { menu = true }, size = 36.dp, iconSize = 20.dp,
+                ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.attach), onClick = { menu = true }, size = 36.dp, iconSize = 20.dp,
                     outline = true, enabled = (!busy || sendWhileBusy) && attachments.size < 5 && offlineLabel == null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
                         onClick = { menu = false; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
                         onClick = {
                             menu = false
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
                             else cameraPermission.launch(Manifest.permission.CAMERA)
                         })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
                         onClick = { menu = false; pickFiles.launch(arrayOf("*/*")) })
                     onLinkFolder?.let { link ->
-                        DropdownMenuItem(text = { Text(stringResource(R.string.pf_link_folder)) },
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.pf_link_folder)) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                             onClick = { menu = false; link() })
                     }
@@ -346,9 +348,9 @@ fun Composer(
                     onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { dictation.toggle() } else dictation.toggle() })
             }
             when (primary.action) {
-                PrimaryAction.STOP -> RoundAction(Icons.Rounded.Stop, stringResource(R.string.stop_generation), onClick = onStop)
+                PrimaryAction.STOP -> RoundAction(Icons.Rounded.Stop, stringResource(Res.string.stop_generation), onClick = onStop)
                 PrimaryAction.VOICE_CHAT -> {
-                    val label = listOfNotNull(stringResource(R.string.voice_chat), orbLinkDescription(orbLink)).joinToString(", ")
+                    val label = listOfNotNull(stringResource(Res.string.voice_chat), orbLinkDescription(orbLink)).joinToString(", ")
                     // the 44 dp orb IS the entry to the full-screen voice mode
                     Box(
                         Modifier.size(44.dp).clip(CircleShape)
@@ -357,8 +359,8 @@ fun Composer(
                         contentAlignment = Alignment.Center,
                     ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton, onDevice = orbLink.onDevice) }
                 }
-                PrimaryAction.SEND -> if (primary.enabled) RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.send), onClick = { submit() })
-                    else RoundAction(Icons.Rounded.ArrowUpward, stringResource(R.string.send), onClick = {}, enabled = false)
+                PrimaryAction.SEND -> if (primary.enabled) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { submit() })
+                    else RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = {}, enabled = false)
             }
         }
     }
@@ -386,8 +388,8 @@ private val inputStyle = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 22
 @Composable
 private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
     val state = stringResource(if (on) R.string.reasoning_on else R.string.reasoning_off)
-    val hint = stringResource(R.string.deep_search_hint)
-    val label = stringResource(R.string.deep_search_toggle)
+    val hint = stringResource(Res.string.deep_search_hint)
+    val label = stringResource(Res.string.deep_search_toggle)
     ChatChip(label, selected = on, onClick = { onToggle(!on) }, enabled = enabled, icon = Icons.Rounded.TravelExplore,
         height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
 }
@@ -419,11 +421,11 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
     var open by remember { mutableStateOf(false) }
     val current = models.firstOrNull { it.id == selected }
     val phone = localModel != null && selected == ChatModels.PHONE
-    val phoneLabel = localModel?.let { stringResource(R.string.model_phone, it) }
-    val selectorLabel = stringResource(R.string.model_selector)
-    val autoLabel = stringResource(R.string.model_auto)
+    val phoneLabel = localModel?.let { stringResource(Res.string.model_phone, it) }
+    val selectorLabel = stringResource(Res.string.model_selector)
+    val autoLabel = stringResource(Res.string.model_auto)
     val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
-    val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(R.string.model_auto_short)
+    val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(Res.string.model_auto_short)
     Box {
         // the REAL models of the server's registry (never a fixed list); nothing picked = the default model
         ChatChip(
@@ -454,7 +456,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                 )
             } else {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.model_auto)) },
+                    text = { Text(stringResource(Res.string.model_auto)) },
                     leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
                     onClick = { open = false; onSelect(null) },
                 )
@@ -480,7 +482,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             val apis = models.filter { it.paid && it.available }
             if (onSecondOpinion != null && apis.isNotEmpty()) {
                 androidx.compose.material3.HorizontalDivider()
-                Text(stringResource(R.string.second_opinion_header), style = MaterialTheme.typography.labelMedium,
+                Text(stringResource(Res.string.second_opinion_header), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 apis.forEach { m ->
                     DropdownMenuItem(
@@ -498,8 +500,8 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
 @Composable
 private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.second_opinion_chip)
-    val header = stringResource(R.string.second_opinion_header)
+    val label = stringResource(Res.string.second_opinion_chip)
+    val header = stringResource(Res.string.second_opinion_header)
     Box {
         ChatChip(label = label, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Lightbulb,
             height = 34.dp, fontSize = 12.5.sp, modifier = Modifier.widthIn(max = 200.dp), description = header)
@@ -528,7 +530,7 @@ internal fun ReasoningChip(options: List<String>, selected: String?, locked: Boo
     val current = selected?.takeIf { it in options } ?: options.first()
     val on = current != ModelThinking.OFF
     val label = reasoningOptionLabel(current)
-    val title = stringResource(R.string.reasoning_level)
+    val title = stringResource(Res.string.reasoning_level)
     val hint = stringResource(if (locked) R.string.model_overrides_reasoning else R.string.reasoning_hint)
     Box {
         ChatChip(
@@ -555,26 +557,26 @@ internal fun ReasoningChip(options: List<String>, selected: String?, locked: Boo
 /** The chip's words: «No ragionamento», «Ragiona», «Ragiona · Alto» (also ERI Code's model lines, SPEC §125). */
 @Composable
 internal fun reasoningOptionLabel(option: String): String = when (option) {
-    ModelThinking.OFF -> stringResource(R.string.reasoning_selector_off)
-    ModelThinking.ON -> stringResource(R.string.reasoning_toggle)
-    else -> stringResource(R.string.reasoning_selector_on, levelName(option))
+    ModelThinking.OFF -> stringResource(Res.string.reasoning_selector_off)
+    ModelThinking.ON -> stringResource(Res.string.reasoning_toggle)
+    else -> stringResource(Res.string.reasoning_selector_on, levelName(option))
 }
 
 /** A menu entry: «No ragionamento», «Ragiona», or the level's name. */
 @Composable
 private fun optionName(option: String): String = when (option) {
-    ModelThinking.OFF -> stringResource(R.string.reasoning_selector_off)
-    ModelThinking.ON -> stringResource(R.string.reasoning_toggle)
+    ModelThinking.OFF -> stringResource(Res.string.reasoning_selector_off)
+    ModelThinking.ON -> stringResource(Res.string.reasoning_toggle)
     else -> levelName(option)
 }
 
 /** A level's name: the usual four translated, any other the server's own. */
 @Composable
 private fun levelName(level: String): String = when (level) {
-    "low" -> stringResource(R.string.reasoning_level_low)
-    "medium" -> stringResource(R.string.reasoning_level_medium)
-    "high" -> stringResource(R.string.reasoning_level_high)
-    "xhigh" -> stringResource(R.string.reasoning_level_xhigh)
+    "low" -> stringResource(Res.string.reasoning_level_low)
+    "medium" -> stringResource(Res.string.reasoning_level_medium)
+    "high" -> stringResource(Res.string.reasoning_level_high)
+    "xhigh" -> stringResource(Res.string.reasoning_level_xhigh)
     else -> level.replaceFirstChar { it.uppercase() }
 }
 
@@ -596,7 +598,7 @@ private fun AttachmentPreview(a: PendingAttachment, onRemove: () -> Unit) {
                 Text(a.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.remove_attachment), Modifier.size(14.dp))
+                Icon(Icons.Rounded.Close, stringResource(Res.string.remove_attachment), Modifier.size(14.dp))
             }
         }
     }

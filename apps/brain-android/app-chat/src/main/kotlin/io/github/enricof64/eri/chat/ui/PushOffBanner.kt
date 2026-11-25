@@ -27,6 +27,8 @@ import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.push.ChatNotifier
 import io.github.enricof64.eri.chat.push.ChatPushManager
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * Banner shown at the top of the chat when push is OFF, reminding the user that
@@ -76,7 +78,7 @@ fun PushOffBanner(onEnable: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                stringResource(R.string.push_off_banner),
+                stringResource(Res.string.push_off_banner),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
@@ -84,7 +86,7 @@ fun PushOffBanner(onEnable: () -> Unit, modifier: Modifier = Modifier) {
         }
         TextButton(onClick = handleEnable, modifier = Modifier.padding(start = 8.dp)) {
             Text(
-                stringResource(R.string.push_off_enable),
+                stringResource(Res.string.push_off_enable),
                 style = MaterialTheme.typography.labelSmall,
             )
         }

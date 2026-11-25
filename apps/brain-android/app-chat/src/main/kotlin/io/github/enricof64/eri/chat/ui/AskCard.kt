@@ -45,6 +45,8 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * The questions of an answer that called `ask_user` (SPEC §22), as reply
@@ -62,7 +64,7 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
     var sent by remember(ask.id) { mutableStateOf<Map<Int, Set<String>>>(emptyMap()) }
     val c = BrainTheme.colors
     if (answerable && draft.collapsed) {
-        ChatChip(stringResource(R.string.ask_reopen), selected = false, onClick = { draft = draft.copy(collapsed = false) },
+        ChatChip(stringResource(Res.string.ask_reopen), selected = false, onClick = { draft = draft.copy(collapsed = false) },
             icon = Icons.AutoMirrored.Rounded.HelpOutline, modifier = Modifier.padding(top = 4.dp))
         return
     }
@@ -84,7 +86,7 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
                 }
             }
             if (q.question.isNotBlank()) Text(q.question, style = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 24.sp), color = c.t1)
-            if (q.multi && !locked) Text(stringResource(R.string.ask_multi_hint), style = BrainType.meta, color = c.t3)
+            if (q.multi && !locked) Text(stringResource(Res.string.ask_multi_hint), style = BrainType.meta, color = c.t3)
             val described = q.options.filter { !it.description.isNullOrBlank() }
             if (described.isNotEmpty()) NumberedList(q.options.map { it.label to it.description.orEmpty() })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +106,7 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
                     )
                 }
                 if (q.allowOther && !locked) {
-                    ChatChip(stringResource(R.string.ask_other), selected = qi in draft.otherOn, icon = Icons.Rounded.Edit,
+                    ChatChip(stringResource(Res.string.ask_other), selected = qi in draft.otherOn, icon = Icons.Rounded.Edit,
                         onClick = { draft = AskCards.toggleOther(ask, draft, qi) })
                 }
             }
@@ -112,7 +114,7 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
         }
         if (!locked && quick && 0 in draft.otherOn) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BrainButton(stringResource(R.string.ask_send), enabled = AskCards.canSend(ask, draft), height = 34.dp, onClick = {
+                BrainButton(stringResource(Res.string.ask_send), enabled = AskCards.canSend(ask, draft), height = 34.dp, onClick = {
                     sent = mapOf(-1 to emptySet())
                     onSend(draft)
                 })
@@ -120,13 +122,13 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
         }
         if (!locked && !quick) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BrainButton(stringResource(R.string.cancel), onClick = { draft = draft.copy(collapsed = true) }, filled = false, height = 34.dp)
-                if (draft.page > 0) BrainButton(stringResource(R.string.ask_back), onClick = { draft = AskCards.back(draft) }, filled = false, height = 34.dp)
+                BrainButton(stringResource(Res.string.cancel), onClick = { draft = draft.copy(collapsed = true) }, filled = false, height = 34.dp)
+                if (draft.page > 0) BrainButton(stringResource(Res.string.ask_back), onClick = { draft = AskCards.back(draft) }, filled = false, height = 34.dp)
                 Spacer(Modifier.weight(1f))
                 if (!AskCards.isLast(ask, draft)) {
-                    BrainButton(stringResource(R.string.ask_next), onClick = { draft = AskCards.next(ask, draft) }, height = 34.dp)
+                    BrainButton(stringResource(Res.string.ask_next), onClick = { draft = AskCards.next(ask, draft) }, height = 34.dp)
                 } else {
-                    BrainButton(stringResource(R.string.ask_send), enabled = AskCards.canSend(ask, draft), height = 34.dp, onClick = {
+                    BrainButton(stringResource(Res.string.ask_send), enabled = AskCards.canSend(ask, draft), height = 34.dp, onClick = {
                         sent = draft.picks.mapValues { it.value.toSet() }.filterValues { it.isNotEmpty() }.ifEmpty { mapOf(-1 to emptySet()) }
                         onSend(draft)
                     })
@@ -163,7 +165,7 @@ private fun OtherField(value: String, onChange: (String) -> Unit) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(18.dp)
     Box(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line2, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        if (value.isEmpty()) Text(stringResource(R.string.ask_other_hint), style = BrainType.body, color = c.t3)
+        if (value.isEmpty()) Text(stringResource(Res.string.ask_other_hint), style = BrainType.body, color = c.t3)
         BasicTextField(value, onChange, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), maxLines = 4,
             modifier = Modifier.fillMaxWidth())
     }

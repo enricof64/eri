@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_install_not_play">Android Auto nasconde ERI Chat: è installata da «%1$s», non da Google Play, e «Origini sconosciute» non vale per le app dell'auto a template. Reinstallala con Obtainium usando Shizuku e «Imposta Google Play come fonte di installazione».</string>
+    <string name="car_install_play">ERI Chat compare nel launcher dell'auto: aprila da lì e tocca «Parla con ERI». Il tasto voce del volante resta a Gemini.</string>
+    <string name="car_install_title">Android Auto</string>
+    <string name="car_install_unknown">sconosciuta</string>
+    <string name="car_setup_all_ok">Tutto attivo: ERI in auto può fare tutto.</string>
+    <string name="car_setup_enable">Attiva</string>
+    <string name="car_setup_enable_all">Abilita ERI in auto</string>
+    <string name="car_setup_home">Casa</string>
+    <string name="car_setup_limits">In auto ERI non mostra testi lunghi: li dice a voce. Non sa ancora rispondere su WhatsApp né aprire app sul telefono; la sveglia si imposta dal telefono.</string>
+    <string name="car_setup_mic">Microfono</string>
+    <string name="car_setup_mic_why">Per parlare con ERI dal microfono dell'auto.</string>
+    <string name="car_setup_on">Attivo</string>
+    <string name="car_setup_places">Casa e lavoro</string>
+    <string name="car_setup_places_why">Per «portami a casa». Gli indirizzi restano su questo telefono.</string>
+    <string name="car_setup_save">Salva</string>
+    <string name="car_setup_saved">Salvato</string>
+    <string name="car_setup_summary_missing">Da abilitare: %1$d</string>
+    <string name="car_setup_summary_ok">Pronta: chiamate, messaggi, navigazione, musica</string>
+    <string name="car_setup_work">Lavoro</string>
+</resources>

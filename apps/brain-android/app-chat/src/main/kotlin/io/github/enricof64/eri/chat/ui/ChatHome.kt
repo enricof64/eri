@@ -70,6 +70,8 @@ import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryProject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS }
 
@@ -208,12 +210,12 @@ fun ChatHome(
     var pendingArtifact by remember { mutableStateOf<ArtifactRef?>(null) }
     // The project chosen in the project dialog's "Default agent" field (SPEC §17).
     var dialogAgent by remember { mutableStateOf<String?>(null) }
-    val copiedText = stringResource(R.string.copied)
+    val copiedText = stringResource(Res.string.copied)
     val pfs = projectFolders?.state?.collectAsStateWithLifecycle()?.value
     val uriHandler = LocalUriHandler.current
-    val savedFileText = stringResource(R.string.pf_saved)
+    val savedFileText = stringResource(Res.string.pf_saved)
     var folderPick by remember { mutableStateOf<FolderPick?>(null) }
-    val reindexStartedText = stringResource(R.string.pf_reindex_started)
+    val reindexStartedText = stringResource(Res.string.pf_reindex_started)
     // Push notifications: banner and first-time prompt (2026-10-25)
     val pushState by ChatPushManager.state.collectAsStateWithLifecycle()
     val profilesState by context.chatContainer.profiles.state.collectAsStateWithLifecycle()
@@ -230,8 +232,8 @@ fun ChatHome(
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     // SPEC §98: a work project's «Apri in ERI Work» (ERI Brain, else the dashboard)
-    val notLinkedText = stringResource(R.string.work_project_not_linked)
-    val brainMissingText = stringResource(R.string.work_project_brain_missing)
+    val notLinkedText = stringResource(Res.string.work_project_not_linked)
+    val brainMissingText = stringResource(Res.string.work_project_brain_missing)
     hs.convert?.let { c ->
         ConvertDialog(c, history::setConvertTarget, history::setConvertShare, history::confirmConvert, history::cancelConvert)
     }
@@ -245,7 +247,7 @@ fun ChatHome(
     // the full-screen voice mode (redesign v1) opens with the voice chat; ▾ / «chat» go back to the chat (compact bar)
     var voiceExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(voiceUi == null) { voiceExpanded = voiceUi != null }
-    val voiceFailed = stringResource(R.string.voice_chat_failed)
+    val voiceFailed = stringResource(Res.string.voice_chat_failed)
     DisposableEffect(voiceChat) { onDispose { voiceChat.end() } }
     // it ends when the screen is left (background, screen off) …
     LifecycleStartEffect(voiceChat) { onStopOrDispose { voiceChat.end() } }
@@ -388,10 +390,10 @@ fun ChatHome(
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     LaunchedEffect(dark) { artifacts.setTheme(dark) }
     BackHandler(enabled = viewer.open) { artifacts.close() }
-    val crashedText = stringResource(R.string.artifact_preview_crashed)
-    val actionAsked = stringResource(R.string.artifact_action_asked)
-    val actionWaiting = stringResource(R.string.artifact_action_waiting)
-    val actionFailed = stringResource(R.string.artifact_action_failed)
+    val crashedText = stringResource(Res.string.artifact_preview_crashed)
+    val actionAsked = stringResource(Res.string.artifact_action_asked)
+    val actionWaiting = stringResource(Res.string.artifact_action_waiting)
+    val actionFailed = stringResource(Res.string.artifact_action_failed)
     val actionText = { status: String ->
         when (status) {
             "created" -> actionAsked
@@ -480,10 +482,10 @@ fun ChatHome(
     val chatTitle = cs.conversation?.title?.ifBlank { null } ?: appName
     val agent = cs.agentId?.let { id -> ags.agents.firstOrNull { it.id == id } }
     val agentNameOf: (String?) -> String? = { id -> id?.let { i -> ags.agents.firstOrNull { it.id == i }?.name?.ifBlank { null } } }
-    val savedText = stringResource(R.string.agents_saved)
-    val hiddenText = stringResource(R.string.gallery_hidden_done)
-    val shownText = stringResource(R.string.gallery_shown_done)
-    val copyOfText = stringResource(R.string.gallery_copy_of)
+    val savedText = stringResource(Res.string.agents_saved)
+    val hiddenText = stringResource(Res.string.gallery_hidden_done)
+    val shownText = stringResource(Res.string.gallery_shown_done)
+    val copyOfText = stringResource(Res.string.gallery_copy_of)
     var agentPicker by remember { mutableStateOf(false) }
     var shareReport by remember { mutableStateOf<io.github.enricof64.eri.shared.history.AgentPublish?>(null) }
     // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): the person's choice, on the server (§182.5)
@@ -628,7 +630,7 @@ fun ChatHome(
 
     // SPEC §421 / §436: a tap on a row of the card goes where DrawerRouting says; never a silent no-op
     val needsYouWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")
-    val needsYouUnavailable = stringResource(R.string.needs_you_unavailable)
+    val needsYouUnavailable = stringResource(Res.string.needs_you_unavailable)
     val needsYouSlot: (@Composable () -> Unit)? = needsYouCard?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { card ->
         {
             io.github.enricof64.eri.today.NeedsYouCard(card, collapsible = true, onOpen = { item ->
@@ -686,8 +688,8 @@ fun ChatHome(
     fun CodePane(vm: io.github.enricof64.eri.chat.code.CodeViewModel, compact: Boolean, modifier: Modifier) {
         val o = codeState?.open?.takeIf { codeSid == null || it.session.id == codeSid }
         val pending by vm.pendingFiles.collectAsStateWithLifecycle()
-        val attachLimit = stringResource(R.string.code_attach_limit)
-        val codeName = stringResource(R.string.code_chat_name)
+        val attachLimit = stringResource(Res.string.code_attach_limit)
+        val codeName = stringResource(Res.string.code_chat_name)
         val res = LocalResources.current
         val reopen: () -> Unit = { (o?.session?.id ?: codeSid)?.let { id -> codeTried = id; vm.open(id) } }
         ConversationPane(
@@ -893,10 +895,10 @@ fun ChatHome(
         else closePage()
     }
 
-    val installedText = stringResource(R.string.studio_installed)
-    val importedText = stringResource(R.string.studio_imp_done)
-    val restoredText = stringResource(R.string.studio_v_restored)
-    val notFoundText = stringResource(R.string.error_not_found)
+    val installedText = stringResource(Res.string.studio_installed)
+    val importedText = stringResource(Res.string.studio_imp_done)
+    val restoredText = stringResource(Res.string.studio_v_restored)
+    val notFoundText = stringResource(Res.string.error_not_found)
 
     /** The builder of an agent known by id (an installed preset): from the list, else after a reload. */
     fun openAgent(id: String) {
@@ -1213,7 +1215,7 @@ fun ChatHome(
             },
             onCancel = { projectFolders.closePicker(); folderPick = null },
             onProvider = projectFolders::pickerProvider,
-            title = if (pick == FolderPick.Chat) stringResource(R.string.pf_chat_picker_title) else null,
+            title = if (pick == FolderPick.Chat) stringResource(Res.string.pf_chat_picker_title) else null,
         )
     }
 
@@ -1225,9 +1227,9 @@ fun ChatHome(
             if (d.fromPane) conversation.moveToProject(pid) else history.moveToProject(d.conversation, pid)
         }
         is Dialog.Delete -> ConfirmDialog(
-            title = stringResource(R.string.delete_conversation_title),
+            title = stringResource(Res.string.delete_conversation_title),
             text = stringResource(if (d.conversation.shared) R.string.delete_shared_conversation_text else R.string.delete_conversation_text, d.conversation.title),
-            confirm = stringResource(R.string.delete),
+            confirm = stringResource(Res.string.delete),
             onDismiss = { dialog = null },
         ) { if (d.fromPane) conversation.delete() else history.delete(d.conversation) }
         is Dialog.Project -> ProjectDialog(
@@ -1239,9 +1241,9 @@ fun ChatHome(
             agents = ags.agents, assistantName = assistantName, onDefaultAgent = { dialogAgent = it },
         )
         is Dialog.DeleteProject -> ConfirmDialog(
-            title = stringResource(R.string.delete_project),
-            text = stringResource(R.string.delete_project_text, d.project.name),
-            confirm = stringResource(R.string.delete),
+            title = stringResource(Res.string.delete_project),
+            text = stringResource(Res.string.delete_project_text, d.project.name),
+            confirm = stringResource(Res.string.delete),
             onDismiss = { dialog = null },
         ) { history.deleteProject(d.project) }
         is Dialog.EditAgent -> AgentEditor(
@@ -1286,9 +1288,9 @@ fun ChatHome(
             onDelete = d.existing?.let { a -> { dialog = Dialog.DeleteAgent(a) } },
         )
         is Dialog.DeleteAgent -> ConfirmDialog(
-            title = stringResource(R.string.agents_delete),
-            text = stringResource(R.string.agents_delete_text, d.agent.name),
-            confirm = stringResource(R.string.delete),
+            title = stringResource(Res.string.agents_delete),
+            text = stringResource(Res.string.agents_delete_text, d.agent.name),
+            confirm = stringResource(Res.string.delete),
             onDismiss = { dialog = null },
         ) {
             agents.delete(d.agent)
@@ -1330,9 +1332,9 @@ fun ChatHome(
     codeDelete?.let { conv ->
         // a Code conversation: the session (and its workspace) goes, and the chat to the bin
         ConfirmDialog(
-            title = stringResource(R.string.code_delete),
-            text = stringResource(R.string.code_delete_text),
-            confirm = stringResource(R.string.delete),
+            title = stringResource(Res.string.code_delete),
+            text = stringResource(Res.string.code_delete_text),
+            confirm = stringResource(Res.string.delete),
             onDismiss = { codeDelete = null },
         ) {
             if (codeState?.open != null) code?.delete()
@@ -1344,10 +1346,10 @@ fun ChatHome(
         is StudioDialog.Export -> StudioExportDialog(sd.agent.name, sd.fileName, sd.text, onDismiss = { studioDialog = null })
         StudioDialog.Import -> if (studio != null) {
             val invalid = mapOf(
-                "size" to stringResource(R.string.studio_imp_size),
-                "json" to stringResource(R.string.studio_imp_json),
-                "shape" to stringResource(R.string.studio_imp_shape),
-                "name" to stringResource(R.string.studio_imp_name),
+                "size" to stringResource(Res.string.studio_imp_size),
+                "json" to stringResource(Res.string.studio_imp_json),
+                "shape" to stringResource(Res.string.studio_imp_shape),
+                "name" to stringResource(Res.string.studio_imp_name),
             )
             StudioImportDialog(busy = sts?.busy == true, onDismiss = { studioDialog = null }) { text ->
                 studio.import(text, onInvalid = { r -> toast(invalid[r] ?: invalid.getValue("shape")) }, lang = studioLang) { a ->

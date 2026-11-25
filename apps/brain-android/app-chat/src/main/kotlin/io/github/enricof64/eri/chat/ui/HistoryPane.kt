@@ -119,6 +119,8 @@ import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 class HistoryPaneActions(
     val onNewChat: (projectId: String?) -> Unit,
@@ -245,7 +247,7 @@ fun HistoryPane(
                     onDevice = orbLink.onDevice)
                 Text(appName, style = BrainType.cardTitle.copy(fontSize = 18.sp, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                ChatIconButton(Icons.Rounded.Search, stringResource(R.string.search_open), { searching = true }, size = 40.dp)
+                ChatIconButton(Icons.Rounded.Search, stringResource(Res.string.search_open), { searching = true }, size = 40.dp)
             }
             spaceBar?.let { bar -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { bar() } }
             needsYou?.let { card -> Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) { card() } }
@@ -258,15 +260,15 @@ fun HistoryPane(
         } else Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         LazyColumn(state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = Space.lg), modifier = Modifier.weight(1f)) {
             if (state.offline) item("offline") {
-                Text(stringResource(R.string.offline_list), style = BrainType.meta, color = c.rose,
+                Text(stringResource(Res.string.offline_list), style = BrainType.meta, color = c.rose,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = Space.xs))
             }
             if (state.pinned.isNotEmpty() && !searching) {
-                item("pinned-head") { SectionLabel(stringResource(R.string.section_pinned)) }
+                item("pinned-head") { SectionLabel(stringResource(Res.string.section_pinned)) }
                 items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
                 item("recent-label") { SectionLabel(stringResource(if (f.archived) R.string.section_archived else R.string.section_recent)) }
             }
-            if (searching) item("results-head") { SectionLabel(stringResource(R.string.section_results)) }
+            if (searching) item("results-head") { SectionLabel(stringResource(Res.string.section_results)) }
             items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
             when {
                 state.loading -> item("loading") { Loading() }
@@ -287,7 +289,7 @@ fun HistoryPane(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(Icons.Rounded.Unarchive, null, Modifier.size(19.dp), tint = c.t3)
-                    Text(stringResource(R.string.back_from_archive), style = BrainType.bodySmall, color = c.t1)
+                    Text(stringResource(Res.string.back_from_archive), style = BrainType.bodySmall, color = c.t1)
                 }
             }
         }
@@ -301,9 +303,9 @@ fun HistoryPane(
 @Composable
 private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = 14.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChatIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.search_close), onClose, size = 40.dp)
-        io.github.enricof64.eri.ui.components.BrainSearchField(query, onQuery, stringResource(R.string.search_hint), Modifier.weight(1f))
-        if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Close, stringResource(R.string.clear_search), { onQuery("") }, size = 40.dp)
+        ChatIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.search_close), onClose, size = 40.dp)
+        io.github.enricof64.eri.ui.components.BrainSearchField(query, onQuery, stringResource(Res.string.search_hint), Modifier.weight(1f))
+        if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Close, stringResource(Res.string.clear_search), { onQuery("") }, size = 40.dp)
     }
 }
 
@@ -314,7 +316,7 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val agentsOn = f.agents.isNotEmpty()
-        BrainChip(stringResource(R.string.filter_all), selected = f.category == null && !agentsOn, onClick = { actions.onCategory(null) })
+        BrainChip(stringResource(Res.string.filter_all), selected = f.category == null && !agentsOn, onClick = { actions.onCategory(null) })
         ChatCategory.entries.forEach { c ->
             val n = state.counts?.get(c)
             BrainChip(if (n != null) "${categoryLabel(c)} · $n" else categoryLabel(c), selected = c == f.category && !agentsOn,
@@ -331,7 +333,7 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
         ).forEach { (s, label) ->
             BrainChip(stringResource(label), selected = s == f.scope, onClick = { actions.onScope(s) })
         }
-        BrainChip(stringResource(R.string.filter_archived), selected = f.archived, onClick = { actions.onArchived(!f.archived) }, icon = Icons.Rounded.Archive)
+        BrainChip(stringResource(Res.string.filter_archived), selected = f.archived, onClick = { actions.onArchived(!f.archived) }, icon = Icons.Rounded.Archive)
     }
 }
 
@@ -374,7 +376,7 @@ private fun AgentChips(agents: List<io.github.enricof64.eri.shared.history.ChatA
     if (chips.isEmpty() && !rosterFailed) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (rosterFailed) Text(stringResource(R.string.agents_tab_roster_failed), style = BrainType.meta, color = BrainTheme.colors.rose)
+        if (rosterFailed) Text(stringResource(Res.string.agents_tab_roster_failed), style = BrainType.meta, color = BrainTheme.colors.rose)
         chips.forEach { a ->
             val label = (a.emoji?.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + a.name.ifBlank { a.id }
             BrainChip(label, selected = selected == setOf(a.id), onClick = { onChip(a.id) })
@@ -429,7 +431,7 @@ private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modif
 @Composable
 private fun BottomBar(userName: String, actions: HistoryPaneActions) {
     var menu by remember { mutableStateOf(false) }
-    val accountLabel = stringResource(R.string.account_menu)
+    val accountLabel = stringResource(Res.string.account_menu)
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
@@ -446,19 +448,19 @@ private fun BottomBar(userName: String, actions: HistoryPaneActions) {
                     HorizontalDivider()
                 }
                 actions.onOpenAccount?.let { open ->
-                    DropdownMenuItem(text = { Text(stringResource(R.string.account_page)) }, leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.account_page)) }, leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) },
                         onClick = { menu = false; open() })
                 }
-                DropdownMenuItem(text = { Text(stringResource(R.string.sched_title)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
+                DropdownMenuItem(text = { Text(stringResource(Res.string.sched_title)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
                     onClick = { menu = false; actions.onOpenSchedules() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.show_archived)) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                DropdownMenuItem(text = { Text(stringResource(Res.string.show_archived)) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) },
                     onClick = { menu = false; actions.onArchived(true) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.trash_title)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                DropdownMenuItem(text = { Text(stringResource(Res.string.trash_title)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                     onClick = { menu = false; actions.onOpenTrash() })
             }
         }
         Spacer(Modifier.weight(1f))
-        BrainButton(stringResource(R.string.new_chat), onClick = { actions.onNewChat(null) }, icon = Icons.Rounded.Add, height = 44.dp)
+        BrainButton(stringResource(Res.string.new_chat), onClick = { actions.onNewChat(null) }, icon = Icons.Rounded.Add, height = 44.dp)
     }
 }
 
@@ -505,17 +507,17 @@ fun ConversationRow(
             // SPEC §78.4: a spoken chat (the pill, the voice chat) shows the voice icon, as quick requests do
             else if (c.voice && kind == RowKind.CHAT) Icon(kindIcon(RowKind.ASSISTANT), stringResource(R.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
             // SPEC §443: a chat held with an agent shows the robot (the «Agenti» one), not the bubble
-            else if (kind == RowKind.CHAT && AgentFilter.isAgentChat(c)) Icon(Icons.Rounded.SmartToy, stringResource(R.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
+            else if (kind == RowKind.CHAT && AgentFilter.isAgentChat(c)) Icon(Icons.Rounded.SmartToy, stringResource(Res.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
             else Icon(kindIcon(kind), categoryLabel(c.effectiveCategory), Modifier.size(19.dp), tint = p.t3)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (c.pinned) Icon(Icons.Rounded.PushPin, null, Modifier.size(12.dp).padding(end = 2.dp), tint = p.t2)
-                    if (c.shared) Icon(Icons.Rounded.Groups, stringResource(R.string.shared), Modifier.size(14.dp).padding(end = 2.dp), tint = p.t2)
-                    if (c.readOnly) Icon(Icons.Rounded.Lock, stringResource(R.string.read_only), Modifier.size(12.dp).padding(end = 2.dp), tint = p.t3)
+                    if (c.shared) Icon(Icons.Rounded.Groups, stringResource(Res.string.shared), Modifier.size(14.dp).padding(end = 2.dp), tint = p.t2)
+                    if (c.readOnly) Icon(Icons.Rounded.Lock, stringResource(Res.string.read_only), Modifier.size(12.dp).padding(end = 2.dp), tint = p.t3)
                     // in a project row the badge stays: the voice marker goes next to the title
                     if (c.voice && kind == RowKind.PROJECT) Icon(Icons.Rounded.RecordVoiceOver, stringResource(R.string.recents_voice),
                         Modifier.size(13.dp).padding(end = 2.dp), tint = p.t2)
-                    Text(c.title.ifBlank { plainPreview(c.preview).ifBlank { stringResource(R.string.untitled) } },
+                    Text(c.title.ifBlank { plainPreview(c.preview).ifBlank { stringResource(Res.string.untitled) } },
                         style = BrainType.bodySmall.copy(fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = p.t1,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
@@ -529,7 +531,7 @@ fun ConversationRow(
                     val who = when {
                         // SPEC §54.2: a work chat's project label («Recenti»), or the hint to file it
                         c.project != null && kind != RowKind.CODE -> c.project?.name
-                        c.needsProject -> stringResource(R.string.space_needs_project)
+                        c.needsProject -> stringResource(Res.string.space_needs_project)
                         else -> null
                     } ?: when (kind) {
                         RowKind.CHAT, RowKind.PROJECT -> agentName(c.agentId) ?: project?.name
@@ -547,7 +549,7 @@ fun ConversationRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
                                     .background(if (c.spaceId != null) p.lilac.copy(alpha = 0.16f) else p.s2).padding(horizontal = 6.dp, vertical = 1.dp))
-                            if (c.visibility == "private") Icon(Icons.Rounded.Lock, stringResource(R.string.space_chat_private_short), Modifier.size(11.dp), tint = p.t3)
+                            if (c.visibility == "private") Icon(Icons.Rounded.Lock, stringResource(Res.string.space_chat_private_short), Modifier.size(11.dp), tint = p.t3)
                             relativeTime(c.updatedAt)?.let { Text(it, style = BrainType.meta.copy(fontSize = 11.5.sp, lineHeight = 13.sp), color = p.t3, maxLines = 1) }
                         }
                     } else Text(sub, style = BrainType.meta.copy(fontSize = 11.5.sp, lineHeight = 13.sp),
@@ -556,20 +558,20 @@ fun ConversationRow(
             }
             when {
                 c.running -> RunningDot()
-                state.unread(c, if (selected) c.id else null) -> StatusDot(p.t1, stringResource(R.string.row_unread))
+                state.unread(c, if (selected) c.id else null) -> StatusDot(p.t1, stringResource(Res.string.row_unread))
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+            DropdownMenuItem(text = { Text(stringResource(Res.string.rename)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                 onClick = { menu = false; actions.onRename(c) })
             DropdownMenuItem(text = { Text(stringResource(if (c.pinned) R.string.unpin else R.string.pin)) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
                 onClick = { menu = false; actions.onPin(c, !c.pinned) })
             DropdownMenuItem(text = { Text(stringResource(if (c.archived) R.string.unarchive else R.string.archive)) },
                 leadingIcon = { Icon(if (c.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
                 onClick = { menu = false; actions.onArchive(c, !c.archived) })
-            if (!c.readOnly) DropdownMenuItem(text = { Text(stringResource(R.string.move_to_project)) },
+            if (!c.readOnly) DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, null) }, onClick = { menu = false; actions.onMove(c) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+            DropdownMenuItem(text = { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; actions.onDelete(c) })
         }
@@ -586,7 +588,7 @@ private fun StatusDot(color: Color, label: String) {
 private fun RunningDot() {
     val t = rememberInfiniteTransition(label = "running")
     val a by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
-    Box(Modifier.alpha(a)) { StatusDot(BrainTheme.colors.amber, stringResource(R.string.row_running)) }
+    Box(Modifier.alpha(a)) { StatusDot(BrainTheme.colors.amber, stringResource(Res.string.row_running)) }
 }
 
 /** A project's glyph (redesign v1): s2 tile with a folder icon and the project's colour as a data dot. */

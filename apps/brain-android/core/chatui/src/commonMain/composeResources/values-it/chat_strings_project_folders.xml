@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pf_chat_picker_title">Collega una cartella a questa chat</string>
+    <string name="pf_link_chat">Collega cartella…</string>
+    <string name="pf_project_files">File del progetto</string>
+    <string name="pf_reindex_started">Aggiornamento dell'indice avviato.</string>
+    <string name="pf_save_action">Salva nella cartella del progetto</string>
+    <string name="pf_saved">Salvato: %1$s/%2$s</string>
+</resources>

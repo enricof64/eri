@@ -52,6 +52,8 @@ import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * SPEC §156: the original PDF of a cited document, in the app, opened at the
@@ -96,21 +98,21 @@ fun PdfViewerDialog(v: PdfView, onDismiss: () -> Unit) {
                 val d = doc
                 val b = bitmap
                 when {
-                    failed -> Text(stringResource(R.string.pdf_unreadable), style = MaterialTheme.typography.bodyMedium)
+                    failed -> Text(stringResource(Res.string.pdf_unreadable), style = MaterialTheme.typography.bodyMedium)
                     v.loading || d == null || b == null -> CircularProgressIndicator(Modifier.padding(Space.lg))
                     else -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { index -= 1 }, enabled = index > 0) {
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.pdf_prev))
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.pdf_prev))
                             }
-                            Text(stringResource(R.string.pdf_page_of, index + 1, d.pageCount),
+                            Text(stringResource(Res.string.pdf_page_of, index + 1, d.pageCount),
                                 style = MaterialTheme.typography.labelMedium)
                             IconButton(onClick = { index += 1 }, enabled = index < d.pageCount - 1) {
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.pdf_next))
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.pdf_next))
                             }
                         }
-                        Image(b.asImageBitmap(), contentDescription = stringResource(R.string.pdf_page_of, index + 1, d.pageCount),
+                        Image(b.asImageBitmap(), contentDescription = stringResource(Res.string.pdf_page_of, index + 1, d.pageCount),
                             contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -118,10 +120,10 @@ fun PdfViewerDialog(v: PdfView, onDismiss: () -> Unit) {
         },
         confirmButton = {
             file?.let { f ->
-                TextButton(onClick = { openWith(context, f, v.title, index + 1) }) { Text(stringResource(R.string.pdf_open_with)) }
+                TextButton(onClick = { openWith(context, f, v.title, index + 1) }) { Text(stringResource(Res.string.pdf_open_with)) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.pf_close)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.pf_close)) } },
     )
 }
 

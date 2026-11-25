@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="roster_edit_web">Edit on the web</string>
+    <string name="roster_empty">No agents yet. Create one in Studio on the web.</string>
+    <string name="roster_last_error">Last error: %1$s</string>
+    <string name="roster_last_run">Last run: %1$s, %2$s</string>
+    <string name="roster_limits_web">Limits and the alarm clock are set on the web.</string>
+    <string name="roster_next_run">Next run: %1$s</string>
+    <string name="roster_open">Live status</string>
+    <string name="roster_open_board">Open board</string>
+    <string name="roster_open_home">Open home chat</string>
+    <string name="roster_pending">%1$d to approve, %2$d proposals</string>
+    <string name="roster_sub">Your agents and what each one is doing right now.</string>
+    <string name="roster_title">Live status</string>
+    <string name="roster_usage_blocked">Limit reached: automatic runs are paused until the period ends. Your messages still get an answer.</string>
+    <string name="roster_usage_runs">Runs today: %1$d of %2$d</string>
+    <string name="roster_usage_tokens">Tokens this month: %1$d of %2$d</string>
+    <string name="roster_usage_warn">Close to a limit.</string>
+    <string name="roster_working_on">Working on: %1$s</string>
+</resources>

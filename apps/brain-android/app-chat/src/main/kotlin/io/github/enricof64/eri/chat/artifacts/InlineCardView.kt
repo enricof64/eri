@@ -62,6 +62,8 @@ import io.github.enricof64.eri.shared.history.ArtifactRef
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.flow.StateFlow
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * What the message list needs to draw OpenUI cards inline (one per chat
@@ -107,7 +109,7 @@ fun InlineArtifactCard(ref: ArtifactRef, host: InlineCardHost, onOpenFull: (Arti
         host.budget.acquire(k)
         onDispose { host.budget.release(k) }
     }
-    val title = ref.title.ifBlank { stringResource(R.string.artifact_type_ui) }
+    val title = ref.title.ifBlank { stringResource(Res.string.artifact_type_ui) }
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = c.s1,
@@ -120,7 +122,7 @@ fun InlineArtifactCard(ref: ArtifactRef, host: InlineCardHost, onOpenFull: (Arti
             Box(Modifier.fillMaxWidth().then(if (textMode) Modifier else Modifier.height(height.dp))
                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))) {
                 when {
-                    crashed -> CardText(stringResource(R.string.artifact_preview_crashed), retry = { crashed = false })
+                    crashed -> CardText(stringResource(Res.string.artifact_preview_crashed), retry = { crashed = false })
                     state is InlineCardState.Failed -> CardText(state.text.ifBlank { state.error }, retry = { host.load(ref, true) })
                     state is InlineCardState.Ready && k in alive -> {
                         val snap = host.snapshots.get(k)
@@ -140,7 +142,7 @@ fun InlineArtifactCard(ref: ArtifactRef, host: InlineCardHost, onOpenFull: (Arti
                         // no WebView for this one now: its last picture, a tap brings it back
                         val snap = host.snapshots.get(k)
                         Box(Modifier.fillMaxSize().clickable { host.budget.acquire(k) }) {
-                            if (snap != null) Snapshot(snap) else Skeleton(stringResource(R.string.artifact_inline_tap))
+                            if (snap != null) Snapshot(snap) else Skeleton(stringResource(Res.string.artifact_inline_tap))
                         }
                     }
                     else -> Skeleton()
@@ -162,7 +164,7 @@ fun InlineCardPending(modifier: Modifier = Modifier) {
         Column {
             Box(Modifier.fillMaxWidth().height(120.dp)) { Skeleton() }
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
-                Text(stringResource(R.string.artifact_inline_pending), style = MaterialTheme.typography.labelSmall,
+                Text(stringResource(Res.string.artifact_inline_pending), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -177,7 +179,7 @@ private fun CardBar(title: String, onOpenFull: () -> Unit) {
         TextButton(onClick = onOpenFull) {
             Icon(Icons.Rounded.OpenInFull, null, Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.artifact_open_full), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(Res.string.artifact_open_full), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -187,7 +189,7 @@ private fun CardText(text: String, retry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = retry, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-            Text(stringResource(R.string.retry))
+            Text(stringResource(Res.string.retry))
         }
     }
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="picker_all">Tutti gli agenti</string>
+    <string name="picker_assistant">L'assistente che ti risponde</string>
+    <string name="picker_manage">Gestisci in Studio</string>
+    <string name="picker_recent">Recenti</string>
+    <string name="picker_search_placeholder">Cerca agenti</string>
+</resources>

@@ -7,11 +7,6 @@
     <string name="catalog_integrated">Integrated</string>
     <string name="catalog_configured_web">Configured in Links ›</string>
     <string name="catalog_configured_plain">Configured in Links</string>
-    <string name="picker_search_placeholder">Search agents</string>
-    <string name="picker_assistant">The assistant who answers you</string>
-    <string name="picker_recent">Recent</string>
-    <string name="picker_all">All agents</string>
-    <string name="picker_manage">Manage in Studio</string>
     <string name="catalog_web_update">Update on the web ›</string>
     <string name="catalog_from_web">From the web: Chat › Studio › Hub</string>
 </resources>

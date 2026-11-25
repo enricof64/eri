@@ -62,6 +62,8 @@ import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 class ProjectsPageActions(
     val onClose: () -> Unit,
@@ -113,11 +115,11 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
     val open = state.projects.firstOrNull { it.id == state.filter.projectId }
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
         if (open == null) {
-            PageTopBar(stringResource(R.string.nav_projects), actions.onClose, subtitle = stringResource(R.string.projects_sub)) {
+            PageTopBar(stringResource(R.string.nav_projects), actions.onClose, subtitle = stringResource(Res.string.projects_sub)) {
                 ChatIconButton(Icons.Rounded.Add, stringResource(R.string.new_project), { actions.onEdit(null) })
             }
             if (state.projects.isEmpty() && actions.workSpaces.isEmpty()) {
-                EmptyPage(Icons.Rounded.Description, stringResource(R.string.projects_empty))
+                EmptyPage(Icons.Rounded.Description, stringResource(Res.string.projects_empty))
                 return@Column
             }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,10 +135,10 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
               if (workProjects.isNotEmpty() || bare.isNotEmpty()) {
                   item("work-header") {
                       Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                          io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.projects_section_work), Modifier.weight(1f))
+                          io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_section_work), Modifier.weight(1f))
                           val only = actions.workSpaces.singleOrNull()
                           if (only != null) actions.onNewWorkProject?.let { add ->
-                              ChatIconButton(Icons.Rounded.Add, stringResource(R.string.space_new_project_in, only.second), { add(only.first) })
+                              ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.space_new_project_in, only.second), { add(only.first) })
                           }
                       }
                   }
@@ -150,7 +152,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                       ) {
                           Text(name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, modifier = Modifier.weight(1f),
                               maxLines = 1, overflow = TextOverflow.Ellipsis)
-                          Text(stringResource(R.string.space_project_no_chats), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
+                          Text(stringResource(Res.string.space_project_no_chats), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
                       }
                   }
                   items(workProjects, key = { it.id }) { p ->
@@ -170,7 +172,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                                   maxLines = 2, overflow = TextOverflow.Ellipsis)
                           }
                           p.conversationCount?.takeIf { it > 0 }?.let { n ->
-                              Text("$n ${stringResource(R.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
+                              Text("$n ${stringResource(Res.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
                           }
                       }
                   }
@@ -180,7 +182,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
               if (personalProjects.isNotEmpty()) {
                   item("personal-header") {
                       Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                          io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.projects_section_mine), Modifier.weight(1f))
+                          io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_section_mine), Modifier.weight(1f))
                       }
                   }
                   items(personalProjects, key = { it.id }) { p ->
@@ -200,7 +202,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                                   maxLines = 2, overflow = TextOverflow.Ellipsis)
                           }
                           p.conversationCount?.takeIf { it > 0 }?.let { n ->
-                              Text("$n ${stringResource(R.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
+                              Text("$n ${stringResource(Res.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
                           }
                       }
                   }
@@ -216,7 +218,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                     items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
                     if (state.loading) item("loading") { Loading() }
                     else if (rows.isEmpty()) item("empty") {
-                        Text(stringResource(R.string.project_no_chats), style = MaterialTheme.typography.bodyMedium,
+                        Text(stringResource(Res.string.project_no_chats), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -242,28 +244,28 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
                     Spacer(Modifier.width(Space.md))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            stringResource(R.string.project_default_agent) + ": " +
+                            stringResource(Res.string.project_default_agent) + ": " +
                                 (agent?.name ?: assistantName),
                             style = MaterialTheme.typography.labelMedium, color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.t2,
                         )
-                        if (p.instructions.isNotBlank()) Text(stringResource(R.string.has_instructions), style = MaterialTheme.typography.labelSmall,
+                        if (p.instructions.isNotBlank()) Text(stringResource(Res.string.has_instructions), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(Space.md))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.project_new_chat), onClick = { actions.onNewChat(p) },
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.project_new_chat), onClick = { actions.onNewChat(p) },
                         icon = Icons.Rounded.Add, height = 40.dp)
                     if (p.knowledgeFolders.isNotEmpty() && actions.folders == null) actions.onFiles?.let { open ->
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.pf_project_files), onClick = { open(p) }, filled = false,
+                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.pf_project_files), onClick = { open(p) }, filled = false,
                             icon = Icons.Rounded.FolderOpen, height = 40.dp)
                     }
                     if (!p.managed && !p.system && actions.onConvert != null) {
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.convert_to_work_project), onClick = { actions.onConvert(p) },
+                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.convert_to_work_project), onClick = { actions.onConvert(p) },
                             filled = false, height = 40.dp)
                     }
                     if (!p.managed && !p.system && actions.onMerge != null) {
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.merge_into_project), onClick = { actions.onMerge(p) },
+                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.merge_into_project), onClick = { actions.onMerge(p) },
                             filled = false, height = 40.dp)
                     }
                 }
@@ -284,13 +286,13 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
                 )
             }
         }
-        item("chats-head") { SectionLabel(stringResource(R.string.project_chats)) }
+        item("chats-head") { SectionLabel(stringResource(Res.string.project_chats)) }
         val rows = UniqueKeys.unique(state.pinned + state.items, "projects.folder.chats") { it.id }
         items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
         when {
             state.loading -> item("loading") { Loading() }
             rows.isEmpty() -> item("empty") {
-                Text(stringResource(R.string.project_no_chats), style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(Res.string.project_no_chats), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.lg))
             }
         }
@@ -303,11 +305,11 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
                   onOpen: (ArtifactSummary) -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { onRefresh() }
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
-        PageTopBar(stringResource(R.string.nav_artifacts), onClose, subtitle = stringResource(R.string.artifacts_sub))
+        PageTopBar(stringResource(R.string.nav_artifacts), onClose, subtitle = stringResource(Res.string.artifacts_sub))
         when {
             state.loading && state.items.isEmpty() -> Loading()
             state.error != null && state.items.isEmpty() -> ErrorBox(state.error, onRefresh)
-            state.items.isEmpty() -> EmptyPage(Icons.Rounded.Description, stringResource(R.string.artifacts_empty))
+            state.items.isEmpty() -> EmptyPage(Icons.Rounded.Description, stringResource(Res.string.artifacts_empty))
             else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(UniqueKeys.unique(state.items, "artifacts.page") { it.id }, key = { it.id }) { a ->
                     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
@@ -334,7 +336,7 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
                 }
                 if (state.nextBefore != null) item("more") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.artifacts_more), onClick = onMore, enabled = !state.loadingMore, filled = false)
+                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.artifacts_more), onClick = onMore, enabled = !state.loadingMore, filled = false)
                     }
                 }
             }
@@ -356,7 +358,7 @@ private fun artifactIcon(type: String): ImageVector = when (ArtifactType.fromWir
 @Composable
 fun AccountPage(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(modifier.fillMaxSize().background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg)) {
-        PageTopBar(stringResource(R.string.account_page), onClose)
+        PageTopBar(stringResource(Res.string.account_page), onClose)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg)) { content() }
     }
 }

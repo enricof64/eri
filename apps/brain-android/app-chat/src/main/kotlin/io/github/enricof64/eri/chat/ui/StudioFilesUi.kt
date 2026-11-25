@@ -39,6 +39,8 @@ import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 // Android side of the Studio's export and import (SPEC §17.7): the system file pickers and the share sheet. iOS has the
 // paste / share versions in :core:chatui (StudioShareDialogs.kt). The page itself is StudioUi.kt in :core:chatui.
@@ -50,10 +52,10 @@ import kotlinx.coroutines.withContext
 fun StudioExportDialog(agentName: String, fileName: String, text: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saved = stringResource(R.string.studio_exp_saved)
-    val failed = stringResource(R.string.studio_exp_save_failed)
-    val copied = stringResource(R.string.copied)
-    val title = stringResource(R.string.studio_exp_title, agentName)
+    val saved = stringResource(Res.string.studio_exp_saved)
+    val failed = stringResource(Res.string.studio_exp_save_failed)
+    val copied = stringResource(Res.string.copied)
+    val title = stringResource(Res.string.studio_exp_title, agentName)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val ok = writeText(context, uri, text)
@@ -65,19 +67,19 @@ fun StudioExportDialog(agentName: String, fileName: String, text: String, onDism
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(stringResource(R.string.studio_exp_hint, fileName), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.studio_exp_hint, fileName), style = MaterialTheme.typography.bodySmall)
                 Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 12,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(max = 220.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    TextButton(onClick = { shareText(context, fileName, text) }) { Text(stringResource(R.string.studio_exp_share)) }
+                    TextButton(onClick = { shareText(context, fileName, text) }) { Text(stringResource(Res.string.studio_exp_share)) }
                     TextButton(onClick = { copyToClipboard(context, fileName, text); Toast.makeText(context, copied, Toast.LENGTH_SHORT).show() }) {
-                        Text(stringResource(R.string.studio_exp_copy))
+                        Text(stringResource(Res.string.studio_exp_copy))
                     }
-                    TextButton(onClick = { save.launch(fileName) }) { Text(stringResource(R.string.studio_exp_save)) }
+                    TextButton(onClick = { save.launch(fileName) }) { Text(stringResource(Res.string.studio_exp_save)) }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
     )
 }
 
@@ -87,8 +89,8 @@ fun StudioImportDialog(busy: Boolean, onDismiss: () -> Unit, onImport: (String) 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
-    val tooBig = stringResource(R.string.studio_imp_size)
-    val readFailed = stringResource(R.string.studio_imp_read_failed)
+    val tooBig = stringResource(Res.string.studio_imp_size)
+    val readFailed = stringResource(Res.string.studio_imp_read_failed)
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             when (val r = readText(context, uri, Studio.PRESET_MAX_BYTES)) {
@@ -100,15 +102,15 @@ fun StudioImportDialog(busy: Boolean, onDismiss: () -> Unit, onImport: (String) 
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.studio_imp_title)) },
+        title = { Text(stringResource(Res.string.studio_imp_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(stringResource(R.string.studio_imp_hint), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.studio_imp_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
-                    Text(stringResource(R.string.studio_imp_pick))
+                    Text(stringResource(Res.string.studio_imp_pick))
                 }
                 OutlinedTextField(text, { text = it }, minLines = 4, maxLines = 10,
-                    label = { Text(stringResource(R.string.studio_imp_paste)) },
+                    label = { Text(stringResource(Res.string.studio_imp_paste)) },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth())
             }
@@ -116,10 +118,10 @@ fun StudioImportDialog(busy: Boolean, onDismiss: () -> Unit, onImport: (String) 
         confirmButton = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank() && !busy) { Text(stringResource(R.string.studio_import)) }
+                TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank() && !busy) { Text(stringResource(Res.string.studio_import)) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 

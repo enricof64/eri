@@ -70,6 +70,8 @@ import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.VoiceOrb
 import io.github.enricof64.eri.ui.components.VoiceWaveform
 import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * SPEC §91: the dictation's TENTATIVE text drawn after what is in the field,
@@ -169,7 +171,7 @@ fun DictationButton(state: DictationState, enabled: Boolean, onClick: () -> Unit
     val c = BrainTheme.colors
     when (state.phase) {
         DictationPhase.IDLE -> {
-            val label = stringResource(R.string.voice_input)
+            val label = stringResource(Res.string.voice_input)
             Box(
                 modifier.size(36.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                     .semantics { contentDescription = label },
@@ -178,7 +180,7 @@ fun DictationButton(state: DictationState, enabled: Boolean, onClick: () -> Unit
         }
         DictationPhase.RECORDING -> {
             val level by animateFloatAsState(state.level, label = "dictation-level")
-            val label = stringResource(R.string.dictation_stop)
+            val label = stringResource(Res.string.dictation_stop)
             Box(modifier.size(40.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).scale(0.75f + 0.45f * level).clip(CircleShape).background(c.s3))
                 Box(
@@ -188,7 +190,7 @@ fun DictationButton(state: DictationState, enabled: Boolean, onClick: () -> Unit
             }
         }
         DictationPhase.TRANSCRIBING -> {
-            val label = stringResource(R.string.dictation_transcribing)
+            val label = stringResource(Res.string.dictation_transcribing)
             Box(modifier.size(36.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.t2)
             }
@@ -234,16 +236,16 @@ fun VoiceChatBar(
     val v = ui.voice
     val phase = if (ui.starting) VoicePhase.CONNECTING else v.phase
     val status = when {
-        ui.muted && phase != VoicePhase.SPEAKING && phase != VoicePhase.THINKING -> stringResource(R.string.voice_chat_muted)
+        ui.muted && phase != VoicePhase.SPEAKING && phase != VoicePhase.THINKING -> stringResource(Res.string.voice_chat_muted)
         else -> when (phase) {
-            VoicePhase.CONNECTING -> stringResource(R.string.voice_chat_connecting)
-            VoicePhase.LISTENING -> stringResource(R.string.voice_chat_listening)
-            VoicePhase.HEARING -> stringResource(R.string.voice_chat_hearing)
-            VoicePhase.THINKING -> v.status ?: stringResource(R.string.voice_chat_thinking)
-            VoicePhase.SPEAKING -> stringResource(R.string.voice_chat_speaking, assistantName)
-            VoicePhase.CONFIRMING -> stringResource(R.string.voice_chat_thinking)
-            VoicePhase.IDLE -> stringResource(R.string.voice_chat_idle)
-            VoicePhase.ERROR -> v.error ?: stringResource(R.string.voice_chat_idle)
+            VoicePhase.CONNECTING -> stringResource(Res.string.voice_chat_connecting)
+            VoicePhase.LISTENING -> stringResource(Res.string.voice_chat_listening)
+            VoicePhase.HEARING -> stringResource(Res.string.voice_chat_hearing)
+            VoicePhase.THINKING -> v.status ?: stringResource(Res.string.voice_chat_thinking)
+            VoicePhase.SPEAKING -> stringResource(Res.string.voice_chat_speaking, assistantName)
+            VoicePhase.CONFIRMING -> stringResource(Res.string.voice_chat_thinking)
+            VoicePhase.IDLE -> stringResource(Res.string.voice_chat_idle)
+            VoicePhase.ERROR -> v.error ?: stringResource(Res.string.voice_chat_idle)
         }
     }
     // One frame loop drives orb and waveform from the mic (listening) or ERI's voice (speaking):
@@ -256,7 +258,7 @@ fun VoiceChatBar(
             .clip(shape).background(c.s1).border(1.dp, c.line2, shape).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val micLabel = stringResource(R.string.voice_chat_talk)
+        val micLabel = stringResource(Res.string.voice_chat_talk)
         val canTalk = !ui.starting && phase != VoicePhase.CONFIRMING
         // The orb IS the talk button: tap = listen again / close the sentence / interrupt.
         Box(
@@ -269,7 +271,7 @@ fun VoiceChatBar(
             if (ui.muted) Icon(Icons.Rounded.MicOff, null, Modifier.size(18.dp), tint = c.t1)
         }
         Spacer(Modifier.width(Space.sm))
-        val expandLabel = stringResource(R.string.voice_mode_expand)
+        val expandLabel = stringResource(Res.string.voice_mode_expand)
         Box(
             Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp))
                 .then(if (onExpand != null) Modifier.clickable(role = Role.Button, onClickLabel = expandLabel, onClick = onExpand) else Modifier),
@@ -283,9 +285,9 @@ fun VoiceChatBar(
         if (onExpand != null) BarButton(Icons.Rounded.OpenInFull, expandLabel, onExpand, iconSize = 18.dp)
         BarButton(if (ui.muted) Icons.Rounded.Mic else Icons.Rounded.MicOff,
             stringResource(if (ui.muted) R.string.voice_chat_unmute else R.string.voice_chat_mute), onMute, enabled = !ui.starting)
-        BarButton(Icons.Rounded.Stop, stringResource(R.string.voice_chat_stop), onStop,
+        BarButton(Icons.Rounded.Stop, stringResource(Res.string.voice_chat_stop), onStop,
             enabled = phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING)
-        val end = stringResource(R.string.voice_chat_end)
+        val end = stringResource(Res.string.voice_chat_end)
         Box(
             Modifier.padding(start = 2.dp).size(40.dp).clip(CircleShape).background(c.rose)
                 .clickable(role = Role.Button, onClick = onEnd).semantics { contentDescription = end },

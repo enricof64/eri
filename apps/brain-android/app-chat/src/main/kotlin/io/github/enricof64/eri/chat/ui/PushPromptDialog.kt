@@ -14,6 +14,8 @@ import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.push.ChatNotifier
 import io.github.enricof64.eri.chat.push.ChatPushManager
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * First-time prompt: suggests enabling push for this profile.
@@ -40,13 +42,13 @@ fun PushPromptDialog(onDismiss: () -> Unit, onEnable: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.push_prompt_title)) },
-        text = { Text(stringResource(R.string.push_prompt_body)) },
+        title = { Text(stringResource(Res.string.push_prompt_title)) },
+        text = { Text(stringResource(Res.string.push_prompt_body)) },
         confirmButton = {
-            TextButton(onClick = handleEnable) { Text(stringResource(R.string.push_off_enable)) }
+            TextButton(onClick = handleEnable) { Text(stringResource(Res.string.push_off_enable)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.push_prompt_later)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.push_prompt_later)) }
         },
     )
 }

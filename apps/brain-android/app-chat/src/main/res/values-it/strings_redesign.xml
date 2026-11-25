@@ -5,37 +5,20 @@
         <item quantity="one">%d passaggio</item>
         <item quantity="other">%d passaggi</item>
     </plurals>
-    <string name="steps_asked_you">Chiede a te</string>
-    <string name="meta_reasoned">ragionato</string>
-    <string name="meta_offline">offline, sul telefono</string>
-    <string name="model_auto_short">Auto</string>
-    <string name="voice_mode_ready">Pronta</string>
-    <string name="voice_mode_error">Non raggiungibile</string>
-    <string name="voice_mode_idle_caption">Parla quando vuoi.</string>
-    <string name="voice_mode_minimize">Torna alla chat</string>
-    <string name="voice_mode_expand">Apri la modalità voce</string>
-    <string name="empty_title">Chiedi qualcosa a %1$s</string>
-    <string name="empty_title_thinking">Ci penso…</string>
     <string name="greeting_morning">Buongiorno</string>
     <string name="greeting_afternoon">Buon pomeriggio</string>
     <string name="greeting_evening">Buonasera</string>
     <string name="greeting_night">Buonanotte</string>
-    <string name="chat_popup_actions">Questa chat</string>
     <string-array name="assistant_suggestions">
         <item>Cosa ho domani?</item>
         <item>Riassumi le notifiche</item>
         <item>Che tempo fa domani?</item>
     </string-array>
     <string name="recents_voice">Voce</string>
-    <string name="row_agent_chat">Chat con un agente</string>
     <string name="recents_code">Code</string>
     <string name="recents_agents">Agenti</string>
     <string name="agents_tab_empty">Ancora nessuna chat con gli agenti.</string>
-    <string name="agents_tab_roster_failed">Elenco agenti non caricato.</string>
-    <string name="needs_you_unavailable">Niente da aprire per questa voce. Controllala sul web.</string>
-    <string name="projects_sub">Chat raggruppate per argomento.</string>
     <string name="artifacts_sub">Documenti e grafici creati nelle chat.</string>
-    <string name="agents_sub">Con chi vuoi parlare. Tocca un agente per iniziare una chat.</string>
     <string name="studio_sub">Costruisci agenti: istruzioni, strumenti, documenti.</string>
     <string name="studio_tab_skills">Skill</string>
     <string name="studio_skills_lead">Indicazioni di solo testo su come ERI ti risponde. «Catalogo»: ERI la usa solo quando glielo chiedi («usa la skill …»). Nuove skill, import da URL o da una raccolta: dashboard → Chat → Studio → Skill.</string>
@@ -52,14 +35,6 @@
     <string name="studio_skills_collection_count">%1$d attive su %2$d</string>
     <string name="studio_skills_all_on">Attiva tutte</string>
     <string name="studio_skills_all_off">Spegni tutte</string>
-    <string name="sched_empty_title">Nessuna attività pianificata</string>
-    <string name="sched_empty_example">Es. «Ogni lunedì alle 8 riassumimi la settimana».</string>
-    <string name="sched_new_task">Nuova attività</string>
-    <string name="code_home_sub">Sessioni sul server. Nuova sessione: scegli il progetto ed entri con l\'ambiente pronto.</string>
-    <string name="code_sessions">Sessioni</string>
-    <string name="code_search_project">Cerca un progetto</string>
-    <string name="code_tag_dirty">modifiche</string>
-    <string name="code_open_session_on">Apri sessione su %1$s</string>
     <string name="studio_seg_agents">Agenti</string>
     <string name="studio_seg_presets">Catalogo</string>
     <string name="studio_seg_sources">Strumenti</string>

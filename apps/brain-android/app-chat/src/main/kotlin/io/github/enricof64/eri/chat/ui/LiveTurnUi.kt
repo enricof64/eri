@@ -45,6 +45,8 @@ import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * SPEC §153.2: what ERI is doing right now, under the steps pill of a running
@@ -58,8 +60,8 @@ fun NowLineView(steps: List<ChatStep>, status: String?, statusFresh: Boolean, st
     val label = when (v.kind) {
         NowLine.Kind.STATUS -> v.text
         NowLine.Kind.TOOL -> nowToolLabel(v.tool)
-        NowLine.Kind.THINK -> stringResource(R.string.now_think)
-        NowLine.Kind.WRITE, NowLine.Kind.WAIT -> stringResource(R.string.now_wait)
+        NowLine.Kind.THINK -> stringResource(Res.string.now_think)
+        NowLine.Kind.WRITE, NowLine.Kind.WAIT -> stringResource(Res.string.now_wait)
     }
     val since = remember(startedAt) { if (startedAt > 0) startedAt else System.currentTimeMillis() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -91,36 +93,36 @@ fun NowLineView(steps: List<ChatStep>, status: String?, statusFresh: Boolean, st
 /** The tool in words, as the web says it (`tab.chat.now.tool.<name>`); «Uso <tool>…» otherwise. */
 @Composable
 internal fun nowToolLabel(name: String): String = when (name) {
-    "ask_brain" -> stringResource(R.string.now_tool_ask_brain)
-    "elenca_documenti" -> stringResource(R.string.now_tool_elenca_documenti)
-    "conta_documenti" -> stringResource(R.string.now_tool_conta_documenti)
-    "estrai_da_documenti" -> stringResource(R.string.now_tool_estrai_da_documenti)
-    "background_task_status" -> stringResource(R.string.now_tool_background_task_status)
-    "delegate_task" -> stringResource(R.string.now_tool_delegate_task)
-    "web_search" -> stringResource(R.string.now_tool_web_search)
-    "read_url" -> stringResource(R.string.now_tool_read_url)
-    "project_files" -> stringResource(R.string.now_tool_project_files)
-    "weather" -> stringResource(R.string.now_tool_weather)
-    "calendar_list" -> stringResource(R.string.now_tool_calendar_list)
-    "task_list" -> stringResource(R.string.now_tool_task_list)
-    "contact_info" -> stringResource(R.string.now_tool_contact_info)
-    "home_state" -> stringResource(R.string.now_tool_home_state)
-    "home_control" -> stringResource(R.string.now_tool_home_control)
-    "remember" -> stringResource(R.string.now_tool_remember)
-    "artifact" -> stringResource(R.string.now_tool_artifact)
-    "deep_research" -> stringResource(R.string.now_tool_deep_research)
-    "code_task" -> stringResource(R.string.now_tool_code_task)
-    "consult_agent" -> stringResource(R.string.now_tool_consult_agent)
-    "convert_file" -> stringResource(R.string.now_tool_convert_file)
-    "percorso" -> stringResource(R.string.now_tool_percorso)
-    "isocrona" -> stringResource(R.string.now_tool_isocrona)
-    "github_repo" -> stringResource(R.string.now_tool_github_repo)
-    "mail_search" -> stringResource(R.string.now_tool_mail_search)
-    "mail_read" -> stringResource(R.string.now_tool_mail_read)
-    "cerca_wiki" -> stringResource(R.string.now_tool_cerca_wiki)
-    "leggi_wiki" -> stringResource(R.string.now_tool_leggi_wiki)
-    "piano_lavoro" -> stringResource(R.string.now_tool_piano_lavoro)
-    else -> stringResource(R.string.now_tool_generic, toolLabel(name))
+    "ask_brain" -> stringResource(Res.string.now_tool_ask_brain)
+    "elenca_documenti" -> stringResource(Res.string.now_tool_elenca_documenti)
+    "conta_documenti" -> stringResource(Res.string.now_tool_conta_documenti)
+    "estrai_da_documenti" -> stringResource(Res.string.now_tool_estrai_da_documenti)
+    "background_task_status" -> stringResource(Res.string.now_tool_background_task_status)
+    "delegate_task" -> stringResource(Res.string.now_tool_delegate_task)
+    "web_search" -> stringResource(Res.string.now_tool_web_search)
+    "read_url" -> stringResource(Res.string.now_tool_read_url)
+    "project_files" -> stringResource(Res.string.now_tool_project_files)
+    "weather" -> stringResource(Res.string.now_tool_weather)
+    "calendar_list" -> stringResource(Res.string.now_tool_calendar_list)
+    "task_list" -> stringResource(Res.string.now_tool_task_list)
+    "contact_info" -> stringResource(Res.string.now_tool_contact_info)
+    "home_state" -> stringResource(Res.string.now_tool_home_state)
+    "home_control" -> stringResource(Res.string.now_tool_home_control)
+    "remember" -> stringResource(Res.string.now_tool_remember)
+    "artifact" -> stringResource(Res.string.now_tool_artifact)
+    "deep_research" -> stringResource(Res.string.now_tool_deep_research)
+    "code_task" -> stringResource(Res.string.now_tool_code_task)
+    "consult_agent" -> stringResource(Res.string.now_tool_consult_agent)
+    "convert_file" -> stringResource(Res.string.now_tool_convert_file)
+    "percorso" -> stringResource(Res.string.now_tool_percorso)
+    "isocrona" -> stringResource(Res.string.now_tool_isocrona)
+    "github_repo" -> stringResource(Res.string.now_tool_github_repo)
+    "mail_search" -> stringResource(Res.string.now_tool_mail_search)
+    "mail_read" -> stringResource(Res.string.now_tool_mail_read)
+    "cerca_wiki" -> stringResource(Res.string.now_tool_cerca_wiki)
+    "leggi_wiki" -> stringResource(Res.string.now_tool_leggi_wiki)
+    "piano_lavoro" -> stringResource(Res.string.now_tool_piano_lavoro)
+    else -> stringResource(Res.string.now_tool_generic, toolLabel(name))
 }
 
 /**
@@ -132,7 +134,7 @@ internal fun nowToolLabel(name: String): String = when (name) {
 fun BackgroundResultChip(m: UiMessage) {
     val c = BrainTheme.colors
     val title = m.eventTitle
-    val label = if (title != null) stringResource(R.string.bg_done_title, title) else stringResource(R.string.bg_done_label)
+    val label = if (title != null) stringResource(Res.string.bg_done_title, title) else stringResource(Res.string.bg_done_label)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         Row(
             Modifier.clip(CircleShape).border(1.dp, c.line2, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),

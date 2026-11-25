@@ -54,16 +54,18 @@ import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 @Composable
 fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var title by rememberSaveable { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename)) },
-        text = { OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(R.string.title)) }) },
-        confirmButton = { TextButton(onClick = { onSave(title); onDismiss() }, enabled = title.isNotBlank()) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(Res.string.rename)) },
+        text = { OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(stringResource(Res.string.title)) }) },
+        confirmButton = { TextButton(onClick = { onSave(title); onDismiss() }, enabled = title.isNotBlank()) { Text(stringResource(Res.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -74,7 +76,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -85,17 +87,17 @@ fun MoveDialog(projects: List<HistoryProject>, currentProjectId: String?, onDism
     val targets = projects.filter { !it.system }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.move_to_project)) },
+        title = { Text(stringResource(Res.string.move_to_project)) },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                item("none") { RadioRow(stringResource(R.string.no_project), choice == null) { choice = null } }
+                item("none") { RadioRow(stringResource(Res.string.no_project), choice == null) { choice = null } }
                 items(targets, key = { it.id }) { p ->
-                    RadioRow((p.icon?.let { "$it " } ?: "") + p.name + if (p.shared) " · " + stringResource(R.string.shared) else "", choice == p.id) { choice = p.id }
+                    RadioRow((p.icon?.let { "$it " } ?: "") + p.name + if (p.shared) " · " + stringResource(Res.string.shared) else "", choice == p.id) { choice = p.id }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onMove(choice); onDismiss() }) { Text(stringResource(R.string.move)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { onMove(choice); onDismiss() }) { Text(stringResource(Res.string.move)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -145,15 +147,15 @@ fun ProjectDialog(
         title = { Text(stringResource(if (existing == null) R.string.new_project else R.string.edit_project)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.project_name)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(description, { description = it }, maxLines = 3, label = { Text(stringResource(R.string.project_description)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, maxLines = 3, label = { Text(stringResource(Res.string.project_description)) }, modifier = Modifier.fillMaxWidth())
                 if (existing?.system != true) {
                     OutlinedTextField(instructions, { instructions = it }, minLines = 3, maxLines = 8,
-                        label = { Text(stringResource(R.string.project_instructions)) },
-                        supportingText = { Text(stringResource(R.string.project_instructions_help)) },
+                        label = { Text(stringResource(Res.string.project_instructions)) },
+                        supportingText = { Text(stringResource(Res.string.project_instructions_help)) },
                         modifier = Modifier.fillMaxWidth())
                 }
-                Text(stringResource(R.string.project_icon), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.project_icon), style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PROJECT_ICONS.forEach { i ->
                         Box(
@@ -164,7 +166,7 @@ fun ProjectDialog(
                         ) { Text(i) }
                     }
                 }
-                Text(stringResource(R.string.project_color), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.project_color), style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     PROJECT_COLORS.forEach { c ->
                         val col = parseColor(c) ?: return@forEach
@@ -177,9 +179,9 @@ fun ProjectDialog(
                 }
                 if (existing?.system != true) DefaultAgentField(agents, assistantName, defaultAgent) { defaultAgent = it }
                 if (existing == null && sharedAccounts.isNotEmpty()) {
-                    Text(stringResource(R.string.project_owner), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(Res.string.project_owner), style = MaterialTheme.typography.labelMedium)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = owner == null, onClick = { if (owner != null) folders = emptyList(); owner = null }, label = { Text(stringResource(R.string.project_owner_me)) })
+                        FilterChip(selected = owner == null, onClick = { if (owner != null) folders = emptyList(); owner = null }, label = { Text(stringResource(Res.string.project_owner_me)) })
                         sharedAccounts.forEach { a -> FilterChip(selected = owner == a, onClick = { if (owner != a) folders = emptyList(); owner = a }, label = { Text(a) }) }
                     }
                 }
@@ -196,10 +198,10 @@ fun ProjectDialog(
                 onSave(name, description, instructions, icon, color, owner, folders.takeIf { folderField != null && it != initialFolders })
                 onDismiss()
             }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.save))
+                Text(stringResource(Res.string.save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -208,8 +210,8 @@ fun ProjectDialog(
 private fun DefaultAgentField(agents: List<ChatAgent>, assistantName: String, selected: String?, onPick: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = agents.firstOrNull { it.id == selected }
-    val none = stringResource(R.string.project_default_agent_none, assistantName)
-    Text(stringResource(R.string.project_default_agent), style = MaterialTheme.typography.labelMedium)
+    val none = stringResource(Res.string.project_default_agent_none, assistantName)
+    Text(stringResource(Res.string.project_default_agent), style = MaterialTheme.typography.labelMedium)
     Box {
         OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
             AgentAvatar(current, 24.dp)
@@ -224,7 +226,7 @@ private fun DefaultAgentField(agents: List<ChatAgent>, assistantName: String, se
             }
         }
     }
-    Text(stringResource(R.string.project_default_agent_help), style = MaterialTheme.typography.bodySmall,
+    Text(stringResource(Res.string.project_default_agent_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -242,7 +244,7 @@ fun ConvertDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.convert_dialog_title)) },
+        title = { Text(stringResource(Res.string.convert_dialog_title)) },
         text = {
             Column(
                 Modifier
@@ -252,7 +254,7 @@ fun ConvertDialog(
             ) {
                 // Target space picker (only if 2+ targets)
                 if (c.targets.size >= 2) {
-                    Text(stringResource(R.string.convert_dialog_target_label), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(Res.string.convert_dialog_target_label), style = MaterialTheme.typography.labelMedium)
                     var expandedTarget by remember { mutableStateOf(false) }
                     Box {
                         OutlinedButton(
@@ -286,7 +288,7 @@ fun ConvertDialog(
                 ) {
                     RadioButton(selected = c.shareChats, onClick = { onShare(true) })
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(Res.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Row(
@@ -296,7 +298,7 @@ fun ConvertDialog(
                 ) {
                     RadioButton(selected = !c.shareChats, onClick = { onShare(false) })
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
@@ -305,7 +307,7 @@ fun ConvertDialog(
                     Spacer(Modifier.height(Space.md))
                     if (preview.chats > 0) {
                         Text(
-                            stringResource(R.string.convert_dialog_preview_chats, preview.chats),
+                            stringResource(Res.string.convert_dialog_preview_chats, preview.chats),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -316,10 +318,10 @@ fun ConvertDialog(
                         Spacer(Modifier.height(Space.sm))
                         c.blockers.forEach { (key, count) ->
                             val text = when (key) {
-                                "foreign_content" -> stringResource(R.string.convert_block_foreign, count)
-                                "code_open" -> stringResource(R.string.convert_block_code_open, count)
-                                "running_turns" -> stringResource(R.string.convert_block_running, count)
-                                "pending_approvals" -> stringResource(R.string.convert_block_approvals, count)
+                                "foreign_content" -> stringResource(Res.string.convert_block_foreign, count)
+                                "code_open" -> stringResource(Res.string.convert_block_code_open, count)
+                                "running_turns" -> stringResource(Res.string.convert_block_running, count)
+                                "pending_approvals" -> stringResource(Res.string.convert_block_approvals, count)
                                 else -> "$key: $count"
                             }
                             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -347,12 +349,12 @@ fun ConvertDialog(
                 onClick = onConfirm,
                 enabled = !c.loading && c.preview != null && c.blockers.isEmpty(),
             ) {
-                Text(stringResource(R.string.convert_dialog_confirm))
+                Text(stringResource(Res.string.convert_dialog_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.convert_dialog_cancel))
+                Text(stringResource(Res.string.convert_dialog_cancel))
             }
         },
     )
@@ -372,7 +374,7 @@ fun MergeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.merge_title)) },
+        title = { Text(stringResource(Res.string.merge_title)) },
         text = {
             Column(
                 Modifier
@@ -381,7 +383,7 @@ fun MergeDialog(
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 // Target project picker
-                Text(stringResource(R.string.merge_pick_project), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.merge_pick_project), style = MaterialTheme.typography.labelMedium)
                 LazyColumn(Modifier.heightIn(max = 240.dp)) {
                     items(m.targets, key = { it.id }) { p ->
                         val spaceName = p.space?.name?.let { " · $it" } ?: ""
@@ -397,7 +399,7 @@ fun MergeDialog(
                 ) {
                     RadioButton(selected = m.shareChats, onClick = { onShare(true) })
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(Res.string.convert_dialog_share_label), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Row(
@@ -407,7 +409,7 @@ fun MergeDialog(
                 ) {
                     RadioButton(selected = !m.shareChats, onClick = { onShare(false) })
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.convert_dialog_share_off), style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
@@ -416,7 +418,7 @@ fun MergeDialog(
                     Spacer(Modifier.height(Space.md))
                     if (preview.chats > 0) {
                         Text(
-                            stringResource(R.string.merge_chats, preview.chats),
+                            stringResource(Res.string.merge_chats, preview.chats),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -425,7 +427,7 @@ fun MergeDialog(
                     // Instructions added
                     if (preview.adds.instructions) {
                         Text(
-                            stringResource(R.string.merge_instructions_added),
+                            stringResource(Res.string.merge_instructions_added),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -434,7 +436,7 @@ fun MergeDialog(
                     // Links to add
                     if (preview.adds.links.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.merge_links_added),
+                            stringResource(Res.string.merge_links_added),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -444,7 +446,7 @@ fun MergeDialog(
                     if (preview.adds.skipped.isNotEmpty()) {
                         preview.adds.skipped.forEach { skipped ->
                             Text(
-                                stringResource(R.string.merge_skipped, skipped.path),
+                                stringResource(Res.string.merge_skipped, skipped.path),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -456,10 +458,10 @@ fun MergeDialog(
                         Spacer(Modifier.height(Space.sm))
                         m.blockers.forEach { (key, count) ->
                             val text = when (key) {
-                                "foreign_content" -> stringResource(R.string.convert_block_foreign, count)
-                                "code_open" -> stringResource(R.string.convert_block_code_open, count)
-                                "running_turns" -> stringResource(R.string.convert_block_running, count)
-                                "pending_approvals" -> stringResource(R.string.convert_block_approvals, count)
+                                "foreign_content" -> stringResource(Res.string.convert_block_foreign, count)
+                                "code_open" -> stringResource(Res.string.convert_block_code_open, count)
+                                "running_turns" -> stringResource(Res.string.convert_block_running, count)
+                                "pending_approvals" -> stringResource(Res.string.convert_block_approvals, count)
                                 else -> "$key: $count"
                             }
                             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -468,7 +470,7 @@ fun MergeDialog(
 
                     // Folder archived note
                     Text(
-                        stringResource(R.string.merge_folder_archived_note),
+                        stringResource(Res.string.merge_folder_archived_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -494,12 +496,12 @@ fun MergeDialog(
                 onClick = onConfirm,
                 enabled = !m.loading && m.preview != null && m.blockers.isEmpty(),
             ) {
-                Text(stringResource(R.string.merge_confirm))
+                Text(stringResource(Res.string.merge_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+                Text(stringResource(Res.string.cancel))
             }
         },
     )

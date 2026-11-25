@@ -41,6 +41,9 @@ import io.github.enricof64.eri.shared.history.TrashedConversation
 import io.github.enricof64.eri.shared.history.daysLeft
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** What the «Cestino» page can do (SPEC §74). */
 class TrashActions(
@@ -59,17 +62,17 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
     var emptying by remember { mutableStateOf(false) }
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(stringResource(R.string.trash_title), actions.onClose,
-            subtitle = stringResource(R.string.trash_sub, state.retentionDays),
+        PageTopBar(stringResource(Res.string.trash_title), actions.onClose,
+            subtitle = stringResource(Res.string.trash_sub, state.retentionDays),
             action = if (state.items.isNotEmpty()) {
-                { TextButton(onClick = { emptying = true }) { Text(stringResource(R.string.trash_empty_all), color = MaterialTheme.colorScheme.error) } }
+                { TextButton(onClick = { emptying = true }) { Text(stringResource(Res.string.trash_empty_all), color = MaterialTheme.colorScheme.error) } }
             } else null)
         when {
             !state.loaded -> Loading()
             state.items.isEmpty() -> Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.Delete, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.trash_empty), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                Text(stringResource(Res.string.trash_empty), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> {
@@ -78,15 +81,15 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
                     items(state.items, key = { it.id }) { item ->
                         val shape = RoundedCornerShape(16.dp)
                         Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(14.dp)) {
-                            Text(item.title.ifBlank { stringResource(R.string.untitled) }, style = BrainType.cardTitle, color = c.t1,
+                            Text(item.title.ifBlank { stringResource(Res.string.untitled) }, style = BrainType.cardTitle, color = c.t1,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             daysLeft(item.purgeAfter, now)?.let { n ->
-                                Text(pluralStringResource(R.plurals.trash_days_left, n, n), style = BrainType.meta, color = c.t3)
+                                Text(pluralStringResource(Res.plurals.trash_days_left, n, n), style = BrainType.meta, color = c.t3)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { actions.onRestore(item) }) { Text(stringResource(R.string.trash_restore)) }
+                                TextButton(onClick = { actions.onRestore(item) }) { Text(stringResource(Res.string.trash_restore)) }
                                 TextButton(onClick = { purging = item }) {
-                                    Text(stringResource(R.string.trash_purge), color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(Res.string.trash_purge), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -96,11 +99,11 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
         }
     }
     purging?.let { item ->
-        ConfirmDialog(stringResource(R.string.trash_purge), stringResource(R.string.trash_purge_text, item.title),
-            stringResource(R.string.trash_purge), onDismiss = { purging = null }) { actions.onPurge(item) }
+        ConfirmDialog(stringResource(Res.string.trash_purge), stringResource(Res.string.trash_purge_text, item.title),
+            stringResource(Res.string.trash_purge), onDismiss = { purging = null }) { actions.onPurge(item) }
     }
     if (emptying) {
-        ConfirmDialog(stringResource(R.string.trash_empty_all), stringResource(R.string.trash_empty_text),
-            stringResource(R.string.trash_empty_all), onDismiss = { emptying = false }) { actions.onEmpty() }
+        ConfirmDialog(stringResource(Res.string.trash_empty_all), stringResource(Res.string.trash_empty_text),
+            stringResource(Res.string.trash_empty_all), onDismiss = { emptying = false }) { actions.onEmpty() }
     }
 }

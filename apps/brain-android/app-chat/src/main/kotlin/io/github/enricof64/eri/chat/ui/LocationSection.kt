@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * SPEC §40 in ERI Chat: the phone's position when the server asks for it
@@ -110,10 +112,10 @@ fun LocationPermissionHost() {
     if (pending != null) {
         AlertDialog(
             onDismissRequest = { ChatLocationGate.answer(false) },
-            title = { Text(stringResource(R.string.location_permission_title)) },
-            text = { Text(stringResource(R.string.location_permission_body)) },
-            confirmButton = { TextButton(onClick = { launcher.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(R.string.location_permission_allow)) } },
-            dismissButton = { TextButton(onClick = { ChatLocationGate.answer(false) }) { Text(stringResource(R.string.location_permission_not_now)) } },
+            title = { Text(stringResource(Res.string.location_permission_title)) },
+            text = { Text(stringResource(Res.string.location_permission_body)) },
+            confirmButton = { TextButton(onClick = { launcher.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(Res.string.location_permission_allow)) } },
+            dismissButton = { TextButton(onClick = { ChatLocationGate.answer(false) }) { Text(stringResource(Res.string.location_permission_not_now)) } },
         )
     }
 }
@@ -132,13 +134,13 @@ fun LocationSection(profileId: String, modifier: Modifier = Modifier) {
         Column(Modifier.padding(Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.location_share_title), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.location_share_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                    Text(stringResource(Res.string.location_share_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(Res.string.location_share_body), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                 }
                 Switch(checked = on, onCheckedChange = { v -> on = v; prefs.setEnabled(profileId, v) })
             }
             if (on && !granted) {
-                TextButton(onClick = { ask.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(R.string.location_permission_allow)) }
+                TextButton(onClick = { ask.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(Res.string.location_permission_allow)) }
             }
         }
     }

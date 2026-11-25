@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="code_advisor_chip">Advisor: %1$s</string>
+    <string name="code_advisor_hint">An API model the agent can consult for a second opinion; applies from your next message</string>
+    <string name="code_advisor_menu_off">Advisor off</string>
+    <string name="code_advisor_off">Advisor: off</string>
+    <string name="code_budget_calls">LLM %1$d/%2$d</string>
+    <string name="code_budget_time">%1$s / %2$s</string>
+    <string name="code_budget_tokens">%1$s tokens</string>
+    <string name="code_context">Context: %1$s</string>
+    <string name="code_context_doc">project doc</string>
+    <string name="code_context_graph">graph</string>
+    <plurals name="code_context_lessons">
+        <item quantity="one">%1$d lesson</item>
+        <item quantity="other">%1$d lessons</item>
+    </plurals>
+    <plurals name="code_context_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="code_cost">Cost ≈ %1$s</string>
+    <string name="code_cost_estimated">Cost ≈ %1$s (estimate)</string>
+    <string name="code_extend">+1 h</string>
+    <string name="code_merge">Merge</string>
+    <string name="code_net_help">It reaches the internet after the session read private data. «Allow internet for this session» lifts the check until you revoke it or the session ends.</string>
+    <string name="code_net_revoke">Revoke internet</string>
+    <string name="code_parked">Workspace archived: it will be restored with the next message.</string>
+    <string name="code_price_mtok">%1$s in · %2$s out per Mtok</string>
+    <string name="code_queue_pos">Queued: %1$d of %2$d</string>
+    <string name="code_summary">Summary</string>
+    <string name="model_auto">Automatic</string>
+    <string name="model_chat_total">This chat ≈ %1$s</string>
+    <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model's provider.</string>
+    <string name="model_paid_confirm_ok">Use it</string>
+    <string name="model_paid_confirm_text">%1$s is a paid API model: this conversation is billed by the provider.</string>
+    <string name="model_paid_confirm_title">Use a paid model?</string>
+    <string name="model_phone">%1$s</string>
+    <string name="model_phone_composer">On the phone · %1$s</string>
+    <string name="model_phone_use">Use the phone</string>
+    <string name="model_selector">Model</string>
+    <string name="model_space_key">work space key</string>
+    <string name="model_turn_cost">≈ %1$s</string>
+</resources>

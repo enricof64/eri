@@ -53,6 +53,8 @@ import io.github.enricof64.eri.ui.components.ContextLevel
 import io.github.enricof64.eri.ui.theme.BrainPalette
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** The ring's colour (data, not UI): aqua, amber from the middle band, rose from the server's threshold. */
 fun BrainPalette.contextColor(level: ContextLevel): Color = when (level) {
@@ -73,7 +75,7 @@ fun ChatContextRingButton(context: ChatContext, onClick: () -> Unit, modifier: M
     val target = c.contextColor(ChatContextRing.level(context))
     val color by animateColorAsState(target, tween(400), label = "ctx-colour")
     val sweep by animateFloatAsState(360f * ChatContextRing.fraction(pct), tween(400), label = "ctx-sweep")
-    val description = stringResource(R.string.chat_ctx_description, ChatContextRing.percentText(pct))
+    val description = stringResource(Res.string.chat_ctx_description, ChatContextRing.percentText(pct))
     Box(
         modifier.size(30.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
@@ -103,7 +105,7 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
     val pctText = ChatContextRing.percentText(pct)
     val used = ChatContextRing.tokens(context.usedTokens, locale)
     val window = ChatContextRing.tokens(context.windowTokens, locale)
-    val title = stringResource(R.string.chat_ctx_title)
+    val title = stringResource(Res.string.chat_ctx_title)
     val color = c.contextColor(ChatContextRing.level(context))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,8 +129,8 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(if (context.estimated) R.string.chat_ctx_usage_estimated else R.string.chat_ctx_usage, used, window, pctText),
                 style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
-            Text(if (context.auto) stringResource(R.string.chat_ctx_auto, ChatContextRing.thresholdPercent(context.condenseAt))
-                else stringResource(R.string.chat_ctx_auto_off), style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
+            Text(if (context.auto) stringResource(Res.string.chat_ctx_auto, ChatContextRing.thresholdPercent(context.condenseAt))
+                else stringResource(Res.string.chat_ctx_auto_off), style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
             if (context.condensations > 0) {
                 Text(pluralStringResource(R.plurals.chat_ctx_condensations, context.condensations, context.condensations),
                     style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
@@ -155,7 +157,7 @@ fun CondensedDivider(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 22.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(1f).height(1.dp).background(c.line2))
-        Text(stringResource(R.string.chat_ctx_divider).uppercase(), style = BrainType.overline, color = c.t3)
+        Text(stringResource(Res.string.chat_ctx_divider).uppercase(), style = BrainType.overline, color = c.t3)
         Box(Modifier.weight(1f).height(1.dp).background(c.line2))
     }
 }

@@ -27,6 +27,8 @@ import io.github.enricof64.eri.shared.history.ChatFeedback
 import io.github.enricof64.eri.shared.history.ChatFeedbacks
 import io.github.enricof64.eri.shared.history.FeedbackVerdict
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 private const val POLL_MS = 4000L
 private const val POLL_MAX = 90
@@ -61,39 +63,39 @@ fun FeedbackDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.feedback_title)) },
+        title = { Text(stringResource(Res.string.feedback_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val f = fb
                 when {
                     !loaded -> CircularProgressIndicator()
                     editing -> {
-                        if (f?.failed == true) Text(stringResource(R.string.feedback_failed), color = MaterialTheme.colorScheme.error)
+                        if (f?.failed == true) Text(stringResource(Res.string.feedback_failed), color = MaterialTheme.colorScheme.error)
                         OutlinedTextField(note, { note = it.take(ChatFeedbacks.NOTE_MAX) }, singleLine = true,
-                            label = { Text(stringResource(R.string.feedback_note_label)) },
-                            placeholder = { Text(stringResource(R.string.feedback_note_placeholder)) })
-                        Text(stringResource(R.string.feedback_intro), style = MaterialTheme.typography.bodySmall)
+                            label = { Text(stringResource(Res.string.feedback_note_label)) },
+                            placeholder = { Text(stringResource(Res.string.feedback_note_placeholder)) })
+                        Text(stringResource(Res.string.feedback_intro), style = MaterialTheme.typography.bodySmall)
                     }
                     f != null && f.pending -> {
-                        Text(stringResource(R.string.feedback_pending))
+                        Text(stringResource(Res.string.feedback_pending))
                         if (f.note.isNotBlank()) Text("«${f.note}»", style = MaterialTheme.typography.bodySmall)
                     }
                     f != null -> {
                         f.verdict?.let { VerdictView(it) }
                         Text(when {
-                            f.ticket?.key != null -> stringResource(R.string.feedback_ticket, f.ticket?.key.orEmpty())
-                            f.ticketSkipped == "no_project" -> stringResource(R.string.feedback_no_project)
-                            else -> stringResource(R.string.feedback_no_ticket)
+                            f.ticket?.key != null -> stringResource(Res.string.feedback_ticket, f.ticket?.key.orEmpty())
+                            f.ticketSkipped == "no_project" -> stringResource(Res.string.feedback_no_project)
+                            else -> stringResource(Res.string.feedback_no_ticket)
                         }, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         },
         confirmButton = {
-            if (editing) TextButton(onClick = { send(note, onResult) }) { Text(stringResource(R.string.feedback_send)) }
-            else TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            if (editing) TextButton(onClick = { send(note, onResult) }) { Text(stringResource(Res.string.feedback_send)) }
+            else TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
         },
-        dismissButton = { if (editing) TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { if (editing) TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
@@ -110,8 +112,8 @@ private fun VerdictView(v: FeedbackVerdict) {
     if (v.evidence.isNotEmpty()) row(R.string.feedback_evidence, v.evidence.joinToString("\n") { "• $it" })
     row(R.string.feedback_fix, v.fix)
     Text(listOf(categoryLabel(v.category),
-        stringResource(R.string.feedback_severity, levelLabel(v.severity)),
-        stringResource(R.string.feedback_confidence, levelLabel(v.confidence))).joinToString(" · "),
+        stringResource(Res.string.feedback_severity, levelLabel(v.severity)),
+        stringResource(Res.string.feedback_confidence, levelLabel(v.confidence))).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall)
 }
 

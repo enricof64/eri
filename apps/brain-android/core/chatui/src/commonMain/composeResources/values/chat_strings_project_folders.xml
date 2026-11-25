@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pf_chat_picker_title">Link a folder to this chat</string>
+    <string name="pf_link_chat">Link folder…</string>
+    <string name="pf_project_files">Project files</string>
+    <string name="pf_reindex_started">Index refresh started.</string>
+    <string name="pf_save_action">Save in the project folder</string>
+    <string name="pf_saved">Saved: %1$s/%2$s</string>
+</resources>

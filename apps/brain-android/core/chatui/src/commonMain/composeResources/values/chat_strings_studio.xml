@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_exp_copy">Copy</string>
+    <string name="studio_exp_save">Save file</string>
+    <string name="studio_exp_save_failed">Could not save the file</string>
+    <string name="studio_exp_saved">File saved</string>
+    <string name="studio_imp_pick">Choose file…</string>
+    <string name="studio_imp_read_failed">Could not read the file.</string>
+</resources>

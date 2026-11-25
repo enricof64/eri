@@ -51,6 +51,8 @@ import io.github.enricof64.eri.chat.conversation.ChatSources
 import io.github.enricof64.eri.chat.conversation.SourcePreview
 import io.github.enricof64.eri.shared.history.ChatSource
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * «Fonti» under an answer (SPEC §37.1): one compact chip per source, in a row
@@ -61,7 +63,7 @@ import io.github.enricof64.eri.ui.theme.Space
 fun SourcesRow(sources: List<ChatSource>, onOpen: ((ChatSource) -> Unit)?) {
     if (sources.isEmpty()) return
     Column {
-        io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.sources_label), Modifier.padding(bottom = 8.dp))
+        io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.sources_label), Modifier.padding(bottom = 8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             sources.forEach { s -> SourceChip(s, onOpen) }
         }
@@ -72,7 +74,7 @@ fun SourcesRow(sources: List<ChatSource>, onOpen: ((ChatSource) -> Unit)?) {
 private fun SourceChip(s: ChatSource, onOpen: ((ChatSource) -> Unit)?) {
     val domain = ChatSources.domain(s)
     val title = ChatSources.shortTitle(s.title)
-    val description = stringResource(R.string.source_chip_description, s.n, domain, s.title)
+    val description = stringResource(Res.string.source_chip_description, s.n, domain, s.title)
     Row(
         Modifier.clip(CircleShape)
             .background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.s2)
@@ -100,7 +102,7 @@ private fun SourceChip(s: ChatSource, onOpen: ((ChatSource) -> Unit)?) {
         }
         // SPEC §156: the page of the passage, «p. 12»
         ChatSources.chipPage(s)?.let { pg ->
-            Text(" · " + stringResource(R.string.source_chip_page, pg), style = MaterialTheme.typography.labelMedium,
+            Text(" · " + stringResource(Res.string.source_chip_page, pg), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
@@ -137,7 +139,7 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
                 if (hit || p.page != null) {
                     val where = listOfNotNull(
                         if (hit) stringResource(if (p.atQuote) R.string.source_at_quote else R.string.source_at_passage) else null,
-                        p.page?.let { stringResource(R.string.source_page, it) },
+                        p.page?.let { stringResource(Res.string.source_page, it) },
                     ).joinToString(" · ")
                     Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = Space.sm))
@@ -145,7 +147,7 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
                 // SPEC §156: the original PDF, opened in the app at the page of the passage
                 if (!p.loading && p.fileUrl != null && onOpenPdf != null) {
                     TextButton(onClick = onOpenPdf, modifier = Modifier.padding(bottom = Space.sm)) {
-                        Text(p.page?.let { stringResource(R.string.source_open_pdf_at, it) } ?: stringResource(R.string.source_open_pdf))
+                        Text(p.page?.let { stringResource(Res.string.source_open_pdf_at, it) } ?: stringResource(Res.string.source_open_pdf))
                     }
                 }
                 when {
@@ -154,7 +156,7 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
                         Text(shown, style = MaterialTheme.typography.bodySmall, onTextLayout = { layout = it },
                             modifier = Modifier.onGloballyPositioned { textTop = it.positionInParent().y.toInt() })
                     }
-                    else -> Text(stringResource(R.string.source_no_text), style = MaterialTheme.typography.bodyMedium)
+                    else -> Text(stringResource(Res.string.source_no_text), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
@@ -163,10 +165,10 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
                 TextButton(onClick = { onOpenLink(link) }) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(Space.xs))
-                    Text(stringResource(R.string.source_open))
+                    Text(stringResource(Res.string.source_open))
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.pf_close)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.pf_close)) } },
     )
 }
