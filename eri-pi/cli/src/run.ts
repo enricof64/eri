@@ -38,6 +38,7 @@ import { profileCommand } from "./profile-cmd.ts";
 import { completionScript } from "./completion.ts";
 import { aboutText, licenseTexts } from "./about.ts";
 import { withEngineHelp } from "./help.ts";
+import { subcommandHelp } from "./subhelp.ts";
 import { CREDENTIALS_FILE, DEFAULT_PROFILE, PROFILE_RE, activeProfile, credentialsTooOpen, piHasDefaultProvider, profileExists, readConfig, readToken, useProfile } from "./store.ts";
 
 export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -163,6 +164,13 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   if (a.error) {
     warn(msg(lang, "unknownArg", { arg: a.error }));
     return EXIT_USAGE;
+  }
+  if (a.help && a.command !== "run") {
+    const text = subcommandHelp(a.command, lang);
+    if (text) {
+      io.stdout.write(`${text}\n`);
+      return EXIT_OK;
+    }
   }
   const dir = io.env.PI_CODING_AGENT_DIR!;
   // the profile of this run: --profile, else ERI_PROFILE, else the file's `active` (SPEC §484)

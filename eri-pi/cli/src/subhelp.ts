@@ -1,0 +1,86 @@
+/**
+ * `eri <command> --help` / `-h`: the usage of each sub-command, printed to stdout with exit 0 (before this, the
+ * shell sub-commands answered «Unknown option: --help»). One table, it + en, in the style of `eri --help`.
+ */
+import type { Lang } from "@enricof64/eri-pi";
+
+type Texts = Record<string, string>;
+
+const IT: Texts = {
+  ask: `uso: eri ask "domanda" [--json] [--space ID | --personal]
+  Una risposta di ERI su stdout (senza testo legge lo stdin). Di default lavora nello spazio di LAVORO.
+  --json            un solo documento JSON
+  --space ID        lo spazio di lavoro da usare (anche ERI_SPACE o \`space\` in eri.json)
+  --personal        lo spazio personale (chiede conferma la prima volta; --yes per confermare)
+  uscita: 0 ok · 1 uso · 2 niente trovato · 3 server · 4 accesso · 5 serve l'app`,
+  task: `uso: eri task add "titolo" [--due AAAA-MM-GG] | list [--when today|overdue|week] [--all] | done RIF
+  add     crea un task          list   elenca i task aperti (--all anche i chiusi)
+  done    completa il task con quel riferimento (titolo o parte)
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+  note: `uso: eri note add "testo" [--title T] | search parole
+  add     salva una nota        search cerca nelle note
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+  agenda: `uso: eri agenda [today|week]
+  Gli impegni di oggi (predefinito) o della settimana.
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+  profile: `uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes]
+  Più server, persone o spazi: un profilo attivo alla volta. \`--profile NOME\` lo sceglie per un solo comando.`,
+  completion: `uso: eri completion bash|zsh|fish
+  Stampa lo script di completamento dei comandi e delle opzioni di eri (es. \`source <(eri completion bash)\`).`,
+  brain: `uso: eri brain personal on|off|status [--yes]
+  Accende o spegne i dati personali (task, note, agenda, memorie) per questo profilo. Spento di default.`,
+  sync: `uso: eri sync status|pause|resume|enable|disable|purge  (--here per questa cartella, enable --ci per CI)
+  Lo specchio in sola lettura delle sessioni di questo terminale verso il tuo server ERI.`,
+  doctor: `uso: eri doctor
+  Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
+  login: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
+  Collega eri a un server ERI. Vedi \`eri --help\`.`,
+  logout: `uso: eri logout
+  Revoca l'accesso sul server e lo dimentica qui.`,
+  update: `uso: eri update [--check]
+  Installa l'ultima versione di eri pubblicata dal tuo server (--check: solo controlla).`,
+  about: `uso: eri about [--license]
+  Versione, crediti e licenze (compreso Pi, MIT).`,
+};
+
+const EN: Texts = {
+  ask: `usage: eri ask "question" [--json] [--space ID | --personal]
+  One answer from ERI on stdout (without text it reads stdin). It works in the WORK space by default.
+  --json            a single JSON document
+  --space ID        the work space to use (also ERI_SPACE or \`space\` in eri.json)
+  --personal        the personal space (asks once; --yes to confirm)
+  exit: 0 ok · 1 usage · 2 nothing found · 3 server · 4 sign-in · 5 needs the app`,
+  task: `usage: eri task add "title" [--due YYYY-MM-DD] | list [--when today|overdue|week] [--all] | done REF
+  add     create a task         list   open tasks (--all includes closed ones)
+  done    complete the task with that reference (title or part of it)
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  note: `usage: eri note add "text" [--title T] | search words
+  add     save a note           search search the notes
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  agenda: `usage: eri agenda [today|week]
+  Today's commitments (default) or this week's.
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  profile: `usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes]
+  Several servers, people or spaces: one active profile at a time. \`--profile NAME\` picks one for a single command.`,
+  completion: `usage: eri completion bash|zsh|fish
+  Prints the completion script for eri's own commands and options (e.g. \`source <(eri completion bash)\`).`,
+  brain: `usage: eri brain personal on|off|status [--yes]
+  Turns personal data (tasks, notes, agenda, memories) on or off for this profile. Off by default.`,
+  sync: `usage: eri sync status|pause|resume|enable|disable|purge  (--here for this folder, enable --ci for CI)
+  The read-only mirror of this terminal's sessions to your ERI server.`,
+  doctor: `usage: eri doctor
+  Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).`,
+  login: `usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
+  Connect eri to an ERI server. See \`eri --help\`.`,
+  logout: `usage: eri logout
+  Revoke the token on the server and forget it here.`,
+  update: `usage: eri update [--check]
+  Install the latest eri published by your ERI server (--check: only look).`,
+  about: `usage: eri about [--license]
+  Version, credits and licences (including Pi, MIT).`,
+};
+
+/** The usage of `command`, or null for a command without a table entry (the default run, `version`). */
+export function subcommandHelp(command: string, lang: Lang): string | null {
+  return (lang === "it" ? IT : EN)[command] ?? null;
+}

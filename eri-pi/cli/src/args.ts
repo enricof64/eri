@@ -30,6 +30,8 @@ export interface EriArgs {
   profileName?: string;
   profileServer?: string;
   profileModel?: string;
+  /** `eri <command> --help` / `-h`: print that command's usage and exit 0. */
+  help?: boolean;
   /** `--profile NAME` (SPEC §484): the profile this run uses. */
   profile?: string;
   /** `eri --version --verbose`, `eri about --license`. */
@@ -93,6 +95,11 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     if (a === "--") {
       out.piArgs.push(...rest.slice(i));
       break;
+    }
+    if ((a === "--help" || a === "-h") && out.command !== "run") {
+      out.help = true;
+      i++;
+      continue;
     }
     const color = valueOf(rest, i, "--color");
     if (color) {
