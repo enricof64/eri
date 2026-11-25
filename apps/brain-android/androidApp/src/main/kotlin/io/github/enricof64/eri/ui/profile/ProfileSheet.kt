@@ -57,6 +57,9 @@ import io.github.enricof64.eri.ui.notifications.NotificationsCard
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 fun Context.isDefaultAssistant(): Boolean =
     getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
@@ -105,7 +108,7 @@ fun ProfileSheet(
                         Text(p.name, style = MaterialTheme.typography.titleMedium)
                         Text(
                             listOfNotNull(
-                                p.scope.takeIf { it.isNotEmpty() }?.joinToString(" + ") ?: p.userId ?: stringResource(R.string.prof_unverified),
+                                p.scope.takeIf { it.isNotEmpty() }?.joinToString(" + ") ?: p.userId ?: stringResource(Res.string.prof_unverified),
                                 p.serverUrl.removePrefix("https://").removePrefix("http://"),
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
@@ -113,9 +116,9 @@ fun ProfileSheet(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (active) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.prof_active), tint = MaterialTheme.colorScheme.primary)
-                    IconButton(onClick = { toRename = p }) { Icon(Icons.Rounded.Edit, stringResource(R.string.prof_rename)) }
-                    IconButton(onClick = { toRemove = p }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.prof_remove)) }
+                    if (active) Icon(Icons.Rounded.CheckCircle, stringResource(Res.string.prof_active), tint = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { toRename = p }) { Icon(Icons.Rounded.Edit, stringResource(Res.string.prof_rename)) }
+                    IconButton(onClick = { toRemove = p }) { Icon(Icons.Rounded.DeleteOutline, stringResource(Res.string.prof_remove)) }
                 }
             }
             TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = Space.md)) {
@@ -133,7 +136,7 @@ fun ProfileSheet(
                     Icon(Icons.Rounded.SettingsVoice, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(Space.lg))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.prof_assistant), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(Res.string.prof_assistant), style = MaterialTheme.typography.titleSmall)
                         Text(
                             stringResource(if (isAssistant) R.string.prof_assistant_on else R.string.prof_assistant_off),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -141,14 +144,14 @@ fun ProfileSheet(
                     }
                     if (!isAssistant) {
                         Spacer(Modifier.width(Space.md))
-                        OutlinedButton(onClick = { ctx.openDefaultAssistantSettings() }) { Text(stringResource(R.string.prof_set)) }
+                        OutlinedButton(onClick = { ctx.openDefaultAssistantSettings() }) { Text(stringResource(Res.string.prof_set)) }
                     }
                 }
             }
             Spacer(Modifier.height(Space.md))
             // SPEC §179: Android Auto lives only in ERI Chat
             Text(
-                stringResource(R.string.profile_android_auto_hint),
+                stringResource(Res.string.profile_android_auto_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg + Space.lg),
             )
@@ -201,10 +204,10 @@ fun ProfileSheet(
     toRemove?.let { p ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text(stringResource(R.string.prof_remove_title, p.name)) },
-            text = { Text(stringResource(R.string.prof_remove_body)) },
-            confirmButton = { TextButton(onClick = { onRemove(p); toRemove = null }) { Text(stringResource(R.string.prof_remove)) } },
-            dismissButton = { TextButton(onClick = { toRemove = null }) { Text(stringResource(R.string.action_cancel)) } },
+            title = { Text(stringResource(Res.string.prof_remove_title, p.name)) },
+            text = { Text(stringResource(Res.string.prof_remove_body)) },
+            confirmButton = { TextButton(onClick = { onRemove(p); toRemove = null }) { Text(stringResource(Res.string.prof_remove)) } },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 
@@ -212,20 +215,20 @@ fun ProfileSheet(
         var newName by remember(p.id) { mutableStateOf(p.name) }
         AlertDialog(
             onDismissRequest = { toRename = null },
-            title = { Text(stringResource(R.string.prof_rename_title)) },
+            title = { Text(stringResource(Res.string.prof_rename_title)) },
             text = {
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it.take(60) },
-                    singleLine = true, label = { Text(stringResource(R.string.prof_name)) },
+                    singleLine = true, label = { Text(stringResource(Res.string.prof_name)) },
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = { onRename(p, newName.trim()); toRename = null },
                     enabled = newName.isNotBlank(),
-                ) { Text(stringResource(R.string.action_save)) }
+                ) { Text(stringResource(Res.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { toRename = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { toRename = null }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 }

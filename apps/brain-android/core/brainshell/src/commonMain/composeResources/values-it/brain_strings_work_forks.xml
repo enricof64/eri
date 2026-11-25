@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_fork_clean">pulito</string>
+    <string name="work_fork_clean_one">Pulisci</string>
+    <string name="work_fork_clone">clone</string>
+    <string name="work_fork_days">%1$d g fa</string>
+    <string name="work_fork_dirty">modifiche non salvate</string>
+    <string name="work_fork_kept">tenuto: %1$s</string>
+    <string name="work_fork_pr">PR #%1$d %2$s</string>
+    <string name="work_forks">Fork</string>
+    <string name="work_forks_admin_only">La pulizia dei fork è riservata a proprietari e amministratori dello spazio.</string>
+    <plurals name="work_forks_clean_all">
+        <item quantity="one">Pulisci il fork unito</item>
+        <item quantity="many">Pulisci i %1$d fork uniti</item>
+        <item quantity="other">Pulisci i %1$d fork uniti</item>
+    </plurals>
+    <plurals name="work_forks_confirm">
+        <item quantity="one">Rimuovere %1$d fork già unito? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
+        <item quantity="many">Rimuovere %1$d fork già uniti? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
+        <item quantity="other">Rimuovere %1$d fork già uniti? Si rimuovono solo i fork uniti senza modifiche; i cloni vanno nel cestino per 30 giorni.</item>
+    </plurals>
+    <string name="work_forks_confirm_title">Pulisci i fork</string>
+    <string name="work_forks_done">Pulizia: %1$d rimossi, %2$d saltati, %3$d errori.</string>
+    <string name="work_forks_no_local">Nessuna copia locale di questo repository sul server.</string>
+    <string name="work_forks_none">Nessun fork locale.</string>
+    <string name="work_forks_summary">%1$d già uniti · %2$d attivi · %3$d abbandonati</string>
+    <string name="work_graph_empty">Nessun commit in questa finestra.</string>
+    <string name="work_graph_title">Grafo dei fork</string>
+    <string name="work_graph_wip">Modifiche non salvate (%1$d)</string>
+</resources>

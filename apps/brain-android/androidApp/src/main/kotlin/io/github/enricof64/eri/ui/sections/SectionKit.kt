@@ -30,6 +30,9 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 // Redesign v1 for the «Altro» sub-sections: the same names the sections used
 // from core/designsystem (SectionCard, Pill), restyled here so every section
@@ -55,7 +58,7 @@ fun SectionCard(
     BrainCard(modifier, onClick = onClick) {
         BrainCardHeader(title, icon) {
             trailing?.invoke()
-            if (onClick != null) Icon(Icons.Rounded.ChevronRight, stringResource(R.string.action_open_named, title), tint = BrainTheme.colors.t3, modifier = Modifier.size(20.dp))
+            if (onClick != null) Icon(Icons.Rounded.ChevronRight, stringResource(Res.string.action_open_named, title), tint = BrainTheme.colors.t3, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.height(12.dp))
         content()

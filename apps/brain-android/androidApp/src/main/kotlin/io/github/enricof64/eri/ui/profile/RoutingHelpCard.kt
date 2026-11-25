@@ -44,6 +44,9 @@ import io.github.enricof64.eri.ui.components.Pill
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * «Come ragiona ERI»: quando risponde senza ragionamento, quando ragiona e
@@ -118,7 +121,7 @@ private fun RoutingHelpScreen(onDismiss: () -> Unit) {
                         Body("I comandi del telefono li esegue una regola, senza modello, anche se chiedi di ragionare o il tasto «Ragiona» è acceso:")
                         Phrases(RoutingHelp.neverThinks, BrainTheme.colors.aqua)
                         Spacer(Modifier.height(Space.sm))
-                        Body(stringResource(R.string.routing_help_spells))
+                        Body(stringResource(Res.string.routing_help_spells))
                         Spacer(Modifier.height(Space.sm))
                         Body("Luci, termostato e casa passano dal cloud veloce (livello 2): niente ragionamento, a meno che tu non lo chieda.")
                     }

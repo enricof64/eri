@@ -30,6 +30,9 @@ import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.history.NewProjectPhase
 import io.github.enricof64.eri.shared.history.NewProjectUi
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** The plain project (null, as before) or one with its code (SPEC §112). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,7 +71,7 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
     val editable = np.phase == NewProjectPhase.FORM || np.phase == NewProjectPhase.ERROR
     AlertDialog(
         onDismissRequest = vm::closeNewProject,
-        title = { Text(stringResource(R.string.work_new_project)) },
+        title = { Text(stringResource(Res.string.work_new_project)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
@@ -85,10 +88,10 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
                     vm.editNewProject { it.copy(name = v.trim()) } }
                 Field(f.description, R.string.work_np_description, editable) { v -> vm.editNewProject { it.copy(description = v.take(350)) } }
                 if (f.kind != NewProjectKind.LOCAL) {
-                    Text(stringResource(R.string.work_np_connection), style = MaterialTheme.typography.labelMedium,
+                    Text(stringResource(Res.string.work_np_connection), style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = Gap.sm))
                     if (np.connections.isEmpty()) {
-                        Text(stringResource(R.string.work_np_no_connection), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.work_np_no_connection), style = MaterialTheme.typography.bodySmall)
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap.xs)) {
                         np.connections.forEach { c ->
@@ -109,7 +112,7 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
                     NewProjectPhase.SUBMITTING, NewProjectPhase.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = Gap.sm)) {
                         CircularProgressIndicator(Modifier.padding(end = Gap.sm).size(20.dp))
-                        Text(stringResource(R.string.work_np_creating))
+                        Text(stringResource(Res.string.work_np_creating))
                     }
                     NewProjectPhase.APPROVAL -> np.approval?.let { card ->
                         Column(Modifier.padding(top = Gap.sm)) {
@@ -118,18 +121,18 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
                             if (card.canApprove && card.nonce != null && card.status == "pending") {
                                 Row {
                                     TextButton(enabled = !np.deciding, onClick = { vm.decideNewProjectApproval(true) }) {
-                                        Text(stringResource(R.string.work_np_approve)) }
+                                        Text(stringResource(Res.string.work_np_approve)) }
                                     TextButton(enabled = !np.deciding, onClick = { vm.decideNewProjectApproval(false) }) {
-                                        Text(stringResource(R.string.work_np_deny)) }
+                                        Text(stringResource(Res.string.work_np_deny)) }
                                 }
                             } else {
-                                Text(stringResource(R.string.work_np_waiting), style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(Res.string.work_np_waiting), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    NewProjectPhase.ERROR -> Text(if (np.error == "denied") stringResource(R.string.work_np_denied)
-                        else np.error ?: stringResource(R.string.work_np_failed), color = MaterialTheme.colorScheme.error)
-                    NewProjectPhase.DONE -> Text(stringResource(R.string.work_np_done), style = MaterialTheme.typography.titleSmall)
+                    NewProjectPhase.ERROR -> Text(if (np.error == "denied") stringResource(Res.string.work_np_denied)
+                        else np.error ?: stringResource(Res.string.work_np_failed), color = MaterialTheme.colorScheme.error)
+                    NewProjectPhase.DONE -> Text(stringResource(Res.string.work_np_done), style = MaterialTheme.typography.titleSmall)
                     NewProjectPhase.FORM -> Unit
                 }
             }
@@ -137,16 +140,16 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
         confirmButton = {
             when (np.phase) {
                 NewProjectPhase.FORM -> TextButton(vm::submitNewProject) { Text(stringResource(R.string.work_create)) }
-                NewProjectPhase.ERROR -> TextButton(vm::submitNewProject) { Text(stringResource(R.string.work_np_retry)) }
+                NewProjectPhase.ERROR -> TextButton(vm::submitNewProject) { Text(stringResource(Res.string.work_np_retry)) }
                 NewProjectPhase.DONE -> TextButton({
                     val pid = np.result?.projectId
                     vm.closeNewProject()
                     if (pid != null) onOpen(pid)
-                }) { Text(stringResource(R.string.work_np_open)) }
+                }) { Text(stringResource(Res.string.work_np_open)) }
                 else -> Unit
             }
         },
-        dismissButton = { TextButton(vm::closeNewProject) { Text(stringResource(R.string.work_cancel)) } },
+        dismissButton = { TextButton(vm::closeNewProject) { Text(stringResource(Res.string.work_cancel)) } },
     )
 }
 

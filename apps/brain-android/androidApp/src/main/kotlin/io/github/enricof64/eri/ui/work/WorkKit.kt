@@ -43,6 +43,9 @@ import io.github.enricof64.eri.ui.components.spaceTint
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import java.time.LocalDate
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 // Small pieces shared by the Lavoro screens (SPEC §77). They are the design
 // system's cards, overlines and dots; the only colour is the space's tint
@@ -85,9 +88,9 @@ fun dueLabel(due: String?): Pair<String, Color>? {
     val kind = WorkRules.due(due, today.toString(), today.plusDays(1).toString(), today.plusDays(3).toString())
     return when (kind) {
         WorkRules.Due.NONE -> null
-        WorkRules.Due.OVERDUE -> stringResource(R.string.work_due_overdue) to c.rose
-        WorkRules.Due.TODAY -> stringResource(R.string.work_due_today) to c.rose
-        WorkRules.Due.TOMORROW -> stringResource(R.string.work_due_tomorrow) to c.amber
+        WorkRules.Due.OVERDUE -> stringResource(Res.string.work_due_overdue) to c.rose
+        WorkRules.Due.TODAY -> stringResource(Res.string.work_due_today) to c.rose
+        WorkRules.Due.TOMORROW -> stringResource(Res.string.work_due_tomorrow) to c.amber
         WorkRules.Due.SOON, WorkRules.Due.LATER -> shortDate(due!!) to c.t3
     }
 }
@@ -102,7 +105,7 @@ private fun shortDate(iso: String): String = runCatching {
 fun TicketRow(t: Ticket, meta: String, onClick: () -> Unit) {
     val c = BrainTheme.colors
     val due = dueLabel(t.due)
-    val desc = stringResource(R.string.work_ticket_row_cd, t.key, t.title)
+    val desc = stringResource(Res.string.work_ticket_row_cd, t.key, t.title)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc }
@@ -116,7 +119,7 @@ fun TicketRow(t: Ticket, meta: String, onClick: () -> Unit) {
             Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // SPEC §423.3: an agent proposes it is done; only a person closes it
-        if (WorkRules.proposedDone(t)) MiniChip(stringResource(R.string.work_proposed_done), dot = c.amber)
+        if (WorkRules.proposedDone(t)) MiniChip(stringResource(Res.string.work_proposed_done), dot = c.amber)
         if (due != null) Text(due.first, style = BrainType.mono, color = due.second)
     }
 }

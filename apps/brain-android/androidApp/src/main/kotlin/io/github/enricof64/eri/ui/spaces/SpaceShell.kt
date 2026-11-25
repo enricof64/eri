@@ -29,6 +29,9 @@ import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.work.WorkLens
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * Second Brain and spaces (SPEC §56, §131). There is no active space: the
@@ -82,7 +85,7 @@ fun WorkLensToggle(modifier: Modifier = Modifier) {
     val all by app.workLens.state.collectAsStateWithLifecycle()
     val pid = profiles.active?.id ?: return
     val on = all[pid] == true
-    val cd = stringResource(R.string.work_lens)
+    val cd = stringResource(Res.string.work_lens)
     Row(
         modifier.heightIn(min = 44.dp).clip(CircleShape)
             .toggleable(value = on, role = Role.Switch) { app.workLens.set(pid, it) }
@@ -91,7 +94,7 @@ fun WorkLensToggle(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(stringResource(R.string.work_lens_short), style = BrainType.label, color = BrainTheme.colors.t1)
+        Text(stringResource(Res.string.work_lens_short), style = BrainType.label, color = BrainTheme.colors.t1)
         Switch(checked = on, onCheckedChange = null, modifier = Modifier.scale(0.75f))
     }
 }

@@ -12,6 +12,9 @@ import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
 import io.github.enricof64.eri.ui.components.FileBrowser
 import io.github.enricof64.eri.ui.components.FileBrowserLabels
 import io.github.enricof64.eri.ui.components.FileDownloads
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * «File» of a project (SPEC §147): its local folder on the server, read-only,
@@ -54,24 +57,24 @@ private suspend fun saveFile(
 
 @Composable
 fun fileBrowserLabels(): FileBrowserLabels = FileBrowserLabels(
-    root = stringResource(R.string.work_files_root),
-    up = stringResource(R.string.work_files_up),
-    empty = stringResource(R.string.work_files_empty),
-    loading = stringResource(R.string.work_loading),
+    root = stringResource(Res.string.work_files_root),
+    up = stringResource(Res.string.work_files_up),
+    empty = stringResource(Res.string.work_files_empty),
+    loading = stringResource(Res.string.work_loading),
     noFolder = stringResource(R.string.work_files_no_folder),
-    truncated = stringResource(R.string.work_files_truncated),
+    truncated = stringResource(Res.string.work_files_truncated),
     locked = stringResource(R.string.work_files_locked),
-    ignored = stringResource(R.string.work_files_ignored),
-    download = stringResource(R.string.work_files_download),
-    downloading = stringResource(R.string.work_files_downloading),
-    close = stringResource(R.string.work_files_close),
+    ignored = stringResource(Res.string.work_files_ignored),
+    download = stringResource(Res.string.work_files_download),
+    downloading = stringResource(Res.string.work_files_downloading),
+    close = stringResource(Res.string.work_files_close),
     tooLarge = stringResource(R.string.work_files_too_large),
-    hint = stringResource(R.string.work_files_hint),
-    textCut = stringResource(R.string.work_files_text_cut),
+    hint = stringResource(Res.string.work_files_hint),
+    textCut = stringResource(Res.string.work_files_text_cut),
     markdown = ChatMarkdownLabels(
-        copyCode = stringResource(R.string.work_md_copy_code),
-        copied = stringResource(R.string.work_md_copied),
-        code = stringResource(R.string.work_md_code),
+        copyCode = stringResource(Res.string.work_md_copy_code),
+        copied = stringResource(Res.string.work_md_copied),
+        code = stringResource(Res.string.work_md_code),
     ),
 )
 

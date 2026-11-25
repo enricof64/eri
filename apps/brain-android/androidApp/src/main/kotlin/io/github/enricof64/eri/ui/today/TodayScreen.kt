@@ -64,6 +64,10 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.theme.TimeOfDay
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.today.resources.Res as TodayRes
+import io.github.enricof64.eri.today.resources.*
 
 /**
  * «Oggi» (redesign v1): halo del momento della giornata, data, saluto col nome
@@ -229,13 +233,13 @@ private fun Header(today: Today?, displayName: String?, refreshError: String?, w
                 GlassChip(weatherIcon(weather.current.code, weather.current.isDay), "${Math.round(t)}° · ${weather.current.text.lowercase()}")
             }
             val events = today.events.value?.count { ItFormat.isToday(it.start) } ?: 0
-            GlassChip(Icons.Rounded.Event, pluralStringResource(R.plurals.today_events_chip, events, events))
+            GlassChip(Icons.Rounded.Event, pluralStringResource(TodayRes.plurals.today_events_chip, events, events))
             today.tasks.value?.let { t ->
-                GlassChip(Icons.Rounded.TaskAlt, pluralStringResource(R.plurals.today_tasks_open, t.openCount, t.openCount))
-                if (t.overdue.isNotEmpty()) GlassChip(Icons.Rounded.ErrorOutline, stringResource(R.string.today_overdue, t.overdue.size), dot = c.rose)
+                GlassChip(Icons.Rounded.TaskAlt, pluralStringResource(TodayRes.plurals.today_tasks_open, t.openCount, t.openCount))
+                if (t.overdue.isNotEmpty()) GlassChip(Icons.Rounded.ErrorOutline, stringResource(TodayRes.string.today_overdue, t.overdue.size), dot = c.rose)
             }
             val bd = today.birthdays.value.orEmpty().size
-            if (bd > 0) GlassChip(Icons.Rounded.Cake, pluralStringResource(R.plurals.today_birthdays_chip, bd, bd))
+            if (bd > 0) GlassChip(Icons.Rounded.Cake, pluralStringResource(TodayRes.plurals.today_birthdays_chip, bd, bd))
         }
         if (refreshError != null) {
             Text(stringResource(R.string.today_refresh_failed, refreshError), style = BrainType.meta, color = c.rose)

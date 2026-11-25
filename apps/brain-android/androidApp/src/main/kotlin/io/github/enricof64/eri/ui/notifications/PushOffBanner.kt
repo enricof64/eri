@@ -27,6 +27,9 @@ import io.github.enricof64.eri.R
 import io.github.enricof64.eri.push.Notifier
 import io.github.enricof64.eri.push.PushManager
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * Banner shown when push is OFF, reminding the user that notifications
@@ -76,7 +79,7 @@ fun PushOffBanner(onEnable: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                stringResource(R.string.push_off_banner),
+                stringResource(Res.string.push_off_banner),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
@@ -84,7 +87,7 @@ fun PushOffBanner(onEnable: () -> Unit, modifier: Modifier = Modifier) {
         }
         TextButton(onClick = handleEnable, modifier = Modifier.padding(start = 8.dp)) {
             Text(
-                stringResource(R.string.push_off_enable),
+                stringResource(Res.string.push_off_enable),
                 style = MaterialTheme.typography.labelSmall,
             )
         }

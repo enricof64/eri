@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.ui.spaces
 
 import androidx.lifecycle.viewModelScope
-import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -49,7 +49,7 @@ data class SpacesUi(
  * management, preferences and the administrator's setting never carry the
  * work-space header ([SpaceRules.sendsHeader]).
  */
-class SpacesViewModel(app: AppContainer) : SectionViewModel(app) {
+class SpacesViewModel(app: BrainServices) : SectionViewModel(app) {
     private val _state = MutableStateFlow(SpacesUi())
     val state: StateFlow<SpacesUi> = _state.asStateFlow()
 

@@ -70,6 +70,9 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** The default name of a status (the server's custom names win when known). */
 @Composable
@@ -136,7 +139,7 @@ fun WorkTickets(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         BrainSegmented(
-            listOf(stringResource(R.string.work_tickets_mine), stringResource(R.string.work_tickets_all), stringResource(R.string.work_tickets_board)),
+            listOf(stringResource(Res.string.work_tickets_mine), stringResource(Res.string.work_tickets_all), stringResource(Res.string.work_tickets_board)),
             view, { view = it }, Modifier.padding(horizontal = Gap.margin, vertical = 6.dp).heightIn(min = 44.dp),
         )
         if (view == 2) {
@@ -161,7 +164,7 @@ fun WorkTickets(
                         }
                     }
                 }
-                if (view == 0) item { Text(stringResource(R.string.work_tickets_in_task), style = BrainType.meta, color = c.t3) }
+                if (view == 0) item { Text(stringResource(Res.string.work_tickets_in_task), style = BrainType.meta, color = c.t3) }
                 item { Spacer(Modifier.height(FAB_CLEARANCE)) }
             }
         }
@@ -249,8 +252,8 @@ fun TicketEditor(
     var preview by rememberSaveable { mutableStateOf(false) }
     // one key per sheet: a retried «Crea» returns the first ticket instead of a second one
     val idem = rememberSaveable { "app-" + java.util.UUID.randomUUID().toString() }
-    val created = stringResource(R.string.work_ticket_created)
-    val saved = stringResource(R.string.work_ticket_saved)
+    val created = stringResource(Res.string.work_ticket_created)
+    val saved = stringResource(Res.string.work_ticket_saved)
     val savedAt by rememberUpdatedState(ui.saved)
     val opened = remember { ui.saved }
 
@@ -267,7 +270,7 @@ fun TicketEditor(
     if (draftPending && existingDraft != null) {
         AlertDialog(
             onDismissRequest = { draftPending = false },
-            title = { Text(stringResource(R.string.work_draft_found)) },
+            title = { Text(stringResource(Res.string.work_draft_found)) },
             confirmButton = {
                 TextButton(onClick = {
                     val d = existingDraft
@@ -279,10 +282,10 @@ fun TicketEditor(
                     due = d.due
                     if (projectId == null) d.projectId?.takeIf { p -> projects.any { it.id == p } }?.let { pid = it }
                     draftPending = false
-                }) { Text(stringResource(R.string.work_draft_resume)) }
+                }) { Text(stringResource(Res.string.work_draft_resume)) }
             },
             dismissButton = {
-                TextButton(onClick = { draftStore.clear(draftKey); draftSettled = true; draftPending = false }) { Text(stringResource(R.string.work_draft_discard)) }
+                TextButton(onClick = { draftStore.clear(draftKey); draftSettled = true; draftPending = false }) { Text(stringResource(Res.string.work_draft_discard)) }
             },
         )
     }
@@ -308,7 +311,7 @@ fun TicketEditor(
     val dueOk = due.isBlank() || Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(due)
     // SPEC §84: files chosen while creating go up right after the ticket exists
     val files = remember { mutableStateListOf<PickedFile>() }
-    val tooBig = stringResource(R.string.work_att_too_big)
+    val tooBig = stringResource(Res.string.work_att_too_big)
     val picker = rememberFilePicker(onPicked = { files.addAll(it) }, onTooBig = { vm.tell(tooBig.format(it)) })
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg) {
         Column(
@@ -317,37 +320,37 @@ fun TicketEditor(
         ) {
             Text(stringResource(if (ticket == null) R.string.work_new_ticket else R.string.work_edit_ticket), style = BrainType.cardTitle, color = c.t1)
             if (ticket == null) {
-                Overline(stringResource(R.string.work_f_project))
-                if (projects.isEmpty()) Text(stringResource(R.string.work_projects_none), style = BrainType.meta, color = c.t3)
+                Overline(stringResource(Res.string.work_f_project))
+                if (projects.isEmpty()) Text(stringResource(Res.string.work_projects_none), style = BrainType.meta, color = c.t3)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     projects.forEach { p -> BrainChip(p.name, p.id == pid, { pid = p.id }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
                 }
             }
-            OutlinedTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.work_f_title)) })
+            OutlinedTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(Res.string.work_f_title)) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { preview = false }, Modifier.weight(1f)) {
-                    Text(stringResource(R.string.work_md_write), fontWeight = if (!preview) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(stringResource(Res.string.work_md_write), fontWeight = if (!preview) FontWeight.SemiBold else FontWeight.Normal)
                 }
                 TextButton(onClick = { preview = true }, Modifier.weight(1f)) {
-                    Text(stringResource(R.string.work_md_preview), fontWeight = if (preview) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(stringResource(Res.string.work_md_preview), fontWeight = if (preview) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
             if (!preview) {
-                OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(stringResource(R.string.work_f_body)) })
+                OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text(stringResource(Res.string.work_f_body)) })
             } else {
-                if (body.isBlank()) Text(stringResource(R.string.work_md_preview_empty), style = BrainType.bodySmall, color = c.t3) else TicketMarkdown(body, Modifier.fillMaxWidth())
+                if (body.isBlank()) Text(stringResource(Res.string.work_md_preview_empty), style = BrainType.bodySmall, color = c.t3) else TicketMarkdown(body, Modifier.fillMaxWidth())
             }
-            Overline(stringResource(R.string.work_f_type))
+            Overline(stringResource(Res.string.work_f_type))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WorkRules.TYPES.forEach { x -> BrainChip(typeName(x), x == type, { type = x }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
             }
-            Overline(stringResource(R.string.work_f_priority))
+            Overline(stringResource(Res.string.work_f_priority))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 WorkRules.PRIORITIES.forEach { x -> BrainChip(priorityName(x), x == prio, { prio = x }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
             }
-            if (ticket == null) BrainChip(stringResource(R.string.work_assign_me), toMe, { toMe = !toMe }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp))
+            if (ticket == null) BrainChip(stringResource(Res.string.work_assign_me), toMe, { toMe = !toMe }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp))
             OutlinedTextField(due, { due = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true, isError = !dueOk,
-                label = { Text(stringResource(R.string.work_f_due_hint)) })
+                label = { Text(stringResource(Res.string.work_f_due_hint)) })
             if (ticket == null) {
                 PendingFiles(files, onAdd = { picker.choose() }, onRemove = { files.remove(it) })
                 picker.Menu()

@@ -80,6 +80,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 data class MemoriesUi(
     val query: MemoryQuery = MemoryQuery(),
@@ -262,7 +266,7 @@ fun MemoriesScreen(space: String? = null) {
         onCloseDetail = { vm.select(null) },
         list = { _ -> MemoriesList(ui, vm.scopeUsers, vm::setQuery, { vm.reload(); vm.loadReview() }, vm::select, onAdd = { adding = true }, onReview = vm::toggleReview) },
         detail = { wide -> ui.selected?.let { MemoryDetail(it, wide, vm) } },
-        emptyDetail = { EmptyHint(Icons.Rounded.Psychology, stringResource(R.string.mem_pick)) },
+        emptyDetail = { EmptyHint(Icons.Rounded.Psychology, stringResource(Res.string.mem_pick)) },
     )
 
     ui.doc?.let { DocumentDialog(it, ui.docPage, vm::closeDocument) }
@@ -294,12 +298,12 @@ internal fun MemoriesList(
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.section_memories), style = BrainType.screenTitle, color = c.t1)
                 Text(
-                    count?.let { pluralStringResource(R.plurals.mem_count, it, it) + if (it >= ui.query.limit) "+" else "" } ?: stringResource(R.string.mem_subtitle),
+                    count?.let { pluralStringResource(Res.plurals.mem_count, it, it) + if (it >= ui.query.limit) "+" else "" } ?: stringResource(Res.string.mem_subtitle),
                     style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2,
                 )
             }
             var text by rememberSaveable { mutableStateOf(ui.query.text) }
-            BrainSearchField(text, { text = it; setQuery(ui.query.copy(text = it), 500) }, stringResource(R.string.mem_search), Modifier.padding(horizontal = 16.dp))
+            BrainSearchField(text, { text = it; setQuery(ui.query.copy(text = it), 500) }, stringResource(Res.string.mem_search), Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(10.dp))
             // SPEC §166: «Da rivedere» — conflicts with a document and unconfirmed chat facts
             val toReview = ui.review?.size ?: 0
@@ -312,7 +316,7 @@ internal fun MemoriesList(
                 }
             }
             if (ui.facets.categories.isNotEmpty()) ChipLine {
-                BrainChip(stringResource(R.string.notif_all), ui.query.category == null, { setQuery(ui.query.copy(category = null), 0) })
+                BrainChip(stringResource(Res.string.notif_all), ui.query.category == null, { setQuery(ui.query.copy(category = null), 0) })
                 ui.facets.categories.forEach { f ->
                     val sel = ui.query.category == f.name
                     BrainChip(f.name, sel, { setQuery(ui.query.copy(category = if (sel) null else f.name), 0) }, dot = memoryCategoryColor(f.name, c))
@@ -326,7 +330,7 @@ internal fun MemoriesList(
             }
             LoadBox(ui.list, onRetry = reload) { items, refreshing ->
                 PullToRefreshBox(isRefreshing = refreshing, onRefresh = reload, modifier = Modifier.fillMaxSize()) {
-                    if (items.isEmpty()) EmptyHint(Icons.Rounded.Psychology, stringResource(R.string.mem_none_filters))
+                    if (items.isEmpty()) EmptyHint(Icons.Rounded.Psychology, stringResource(Res.string.mem_none_filters))
                     else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
                         items(items, key = { it.id }) { m -> MemoryRow(m, selected = m.id == ui.selected?.id) { select(m) } }
                     }
@@ -334,7 +338,7 @@ internal fun MemoriesList(
             }
         }
         BrainButton(
-            stringResource(R.string.mem_remember), onAdd, icon = Icons.Rounded.Add, height = 46.dp,
+            stringResource(Res.string.mem_remember), onAdd, icon = Icons.Rounded.Add, height = 46.dp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -379,16 +383,16 @@ private fun MemoryDetail(m: MemoryItem, wide: Boolean, vm: MemoriesViewModel) {
     var draft by remember(m.id, m.memory) { mutableStateOf(m.memory) }
     var confirmDelete by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.mem_title), wide, onBack = { vm.select(null) }) {
-            IconButton(onClick = { editing = !editing; draft = m.memory }) { Icon(Icons.Rounded.Edit, stringResource(R.string.mem_fix)) }
+        DetailTopBar(stringResource(Res.string.mem_title), wide, onBack = { vm.select(null) }) {
+            IconButton(onClick = { editing = !editing; draft = m.memory }) { Icon(Icons.Rounded.Edit, stringResource(Res.string.mem_fix)) }
             IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.mem_delete), tint = MaterialTheme.colorScheme.error) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.md)) {
             if (editing) {
                 OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp), label = { Text("Testo") })
                 Row(Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) }
-                    Button(onClick = { vm.update(m, draft); editing = false }, enabled = draft.isNotBlank() && draft.trim() != m.memory) { Text(stringResource(R.string.action_save)) }
+                    TextButton(onClick = { editing = false }) { Text(stringResource(Res.string.action_cancel)) }
+                    Button(onClick = { vm.update(m, draft); editing = false }, enabled = draft.isNotBlank() && draft.trim() != m.memory) { Text(stringResource(Res.string.action_save)) }
                 }
             } else {
                 Text(m.memory, style = MaterialTheme.typography.titleLarge)
@@ -401,14 +405,14 @@ private fun MemoryDetail(m: MemoryItem, wide: Boolean, vm: MemoriesViewModel) {
             Spacer(Modifier.height(Space.lg))
             ProvenanceCard(m, vm)
             Spacer(Modifier.height(Space.lg))
-            MetaLine(stringResource(R.string.mem_user), m.userId)
-            MetaLine(stringResource(R.string.mem_valid_from), m.validFrom)
-            MetaLine(stringResource(R.string.mem_created), m.createdAt?.take(16)?.replace('T', ' '))
-            MetaLine(stringResource(R.string.mem_updated_at), m.updatedAt?.take(16)?.replace('T', ' '))
-            MetaLine(stringResource(R.string.mem_source), listOfNotNull(m.source, m.sourceTitle).joinToString(" · ").ifBlank { null })
+            MetaLine(stringResource(Res.string.mem_user), m.userId)
+            MetaLine(stringResource(Res.string.mem_valid_from), m.validFrom)
+            MetaLine(stringResource(Res.string.mem_created), m.createdAt?.take(16)?.replace('T', ' '))
+            MetaLine(stringResource(Res.string.mem_updated_at), m.updatedAt?.take(16)?.replace('T', ' '))
+            MetaLine(stringResource(Res.string.mem_source), listOfNotNull(m.source, m.sourceTitle).joinToString(" · ").ifBlank { null })
             (m.metadata?.get("evidence") as? kotlinx.serialization.json.JsonPrimitive)?.content?.let {
                 Spacer(Modifier.height(Space.md))
-                Text(stringResource(R.string.mem_evidence), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.mem_evidence), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("“$it”", style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(Space.xxl))
@@ -437,22 +441,22 @@ private fun AddMemoryDialog(users: List<String>, categories: List<String>, onDis
     var user by rememberSaveable { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mem_new)) },
+        title = { Text(stringResource(Res.string.mem_new)) },
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 120.dp), placeholder = { Text("Es. «Il codice del cancello è nel portachiavi blu»") })
                 Spacer(Modifier.height(Space.sm))
-                Text(stringResource(R.string.mem_category), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.mem_category), style = MaterialTheme.typography.labelMedium)
                 ChipRow((listOf("personal", "finance", "health", "homelab", "work", "travel") + categories).distinct().take(14),
-                    category, { it }, { category = it }, allLabel = stringResource(R.string.mem_none), gutter = 0.dp)
+                    category, { it }, { category = it }, allLabel = stringResource(Res.string.mem_none), gutter = 0.dp)
                 if (users.size > 1) {
-                    Text(stringResource(R.string.mem_whose), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(Res.string.mem_whose), style = MaterialTheme.typography.labelMedium)
                     ChipRow(users, user ?: users.first(), { it.replaceFirstChar(Char::titlecase) }, { user = it }, allLabel = null, gutter = 0.dp)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(text, category, user) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextButton(onClick = { onSave(text, category, user) }, enabled = text.isNotBlank()) { Text(stringResource(Res.string.action_save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -470,7 +474,7 @@ private fun ProvenanceCard(m: MemoryItem, vm: MemoriesViewModel) {
     val c = BrainTheme.colors
     var useDoc by remember(m.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Text(stringResource(R.string.mem_source), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.mem_source), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             Text(MemoryProvenanceUi.sourceLabel(m), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
             MemoryProvenanceUi.badge(m)?.let { Text(it.uppercase(), style = BrainType.meta, color = badgeColor(m, c)) }
@@ -478,8 +482,8 @@ private fun ProvenanceCard(m: MemoryItem, vm: MemoriesViewModel) {
         MemoryProvenanceUi.confidencePct(m)?.let { Text(stringResource(R.string.mem_confidence, it), style = BrainType.meta, color = c.t3) }
         MemoryProvenanceUi.conflictLine(m)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.rose) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            if (MemoryProvenanceUi.documentId(m) != null) TextButton(onClick = { vm.openDocument(m) }) { Text(stringResource(R.string.mem_open_doc)) }
-            if (MemoryProvenanceUi.hasConflict(m)) Button(onClick = { useDoc = true }) { Text(stringResource(R.string.mem_use_doc)) }
+            if (MemoryProvenanceUi.documentId(m) != null) TextButton(onClick = { vm.openDocument(m) }) { Text(stringResource(Res.string.mem_open_doc)) }
+            if (MemoryProvenanceUi.hasConflict(m)) Button(onClick = { useDoc = true }) { Text(stringResource(Res.string.mem_use_doc)) }
             if (!MemoryProvenanceUi.isConfirmed(m)) TextButton(onClick = { vm.confirm(m) }) { Text(stringResource(R.string.mem_confirm)) }
         }
     }
@@ -488,7 +492,7 @@ private fun ProvenanceCard(m: MemoryItem, vm: MemoriesViewModel) {
         ConfirmDialog(
             stringResource(R.string.mem_use_doc_title),
             stringResource(R.string.mem_use_doc_body, cf?.memoryValue ?: "?", cf?.documentValue ?: "?"),
-            stringResource(R.string.mem_use_doc), onConfirm = { vm.useDocument(m); useDoc = false }, onDismiss = { useDoc = false },
+            stringResource(Res.string.mem_use_doc), onConfirm = { vm.useDocument(m); useDoc = false }, onDismiss = { useDoc = false },
         )
     }
 }
@@ -497,12 +501,12 @@ private fun ProvenanceCard(m: MemoryItem, vm: MemoriesViewModel) {
 private fun DocumentDialog(doc: Load<FileDoc>, page: Int?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text((doc as? Load.Ok)?.data?.title?.ifBlank { null } ?: stringResource(R.string.mem_document)) },
+        title = { Text((doc as? Load.Ok)?.data?.title?.ifBlank { null } ?: stringResource(Res.string.mem_document)) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 page?.takeIf { it > 0 }?.let { Text(stringResource(R.string.mem_page, it), style = MaterialTheme.typography.labelMedium) }
                 when (doc) {
-                    is Load.Ok -> Text(doc.data.text.ifBlank { stringResource(R.string.mem_doc_no_text) }, style = MaterialTheme.typography.bodyMedium)
+                    is Load.Ok -> Text(doc.data.text.ifBlank { stringResource(Res.string.mem_doc_no_text) }, style = MaterialTheme.typography.bodyMedium)
                     is Load.Err -> Text(doc.message)
                     Load.Loading -> Text("…")
                 }

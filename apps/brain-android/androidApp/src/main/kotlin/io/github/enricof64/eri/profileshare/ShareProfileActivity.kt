@@ -16,6 +16,9 @@ import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * Second Brain's side of "use the Second Brain profile" (see
@@ -56,15 +59,15 @@ class ShareProfileActivity : ComponentActivity() {
             BrainAppTheme(systemBars = false) {
                 AlertDialog(
                     onDismissRequest = { finish() },
-                    title = { Text(stringResource(R.string.profile_share_title)) },
+                    title = { Text(stringResource(Res.string.profile_share_title)) },
                     text = {
-                        Text(stringResource(R.string.profile_share_body, callerLabel, decision.callerPackage, active.name, active.serverUrl))
+                        Text(stringResource(Res.string.profile_share_body, callerLabel, decision.callerPackage, active.name, active.serverUrl))
                     },
                     confirmButton = {
-                        TextButton(onClick = { share(active) }) { Text(stringResource(R.string.profile_share_allow)) }
+                        TextButton(onClick = { share(active) }) { Text(stringResource(Res.string.profile_share_allow)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { finish() }) { Text(stringResource(R.string.profile_share_deny)) }
+                        TextButton(onClick = { finish() }) { Text(stringResource(Res.string.profile_share_deny)) }
                     },
                 )
             }

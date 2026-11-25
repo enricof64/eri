@@ -133,6 +133,9 @@ import io.github.enricof64.eri.ui.components.VoiceWaveform
 import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.Motion
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** Oltre questa lunghezza la risposta non sta nella pillola: si espande. */
 private const val LONG_ANSWER = 90
@@ -613,7 +616,7 @@ private fun BarRow(
 @Composable
 private fun RetryInterruptedButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(40.dp).testTag("assist_retry_interrupted")) {
-        Icon(Icons.Rounded.Refresh, stringResource(R.string.assist_retry_interrupted))
+        Icon(Icons.Rounded.Refresh, stringResource(Res.string.assist_retry_interrupted))
     }
 }
 

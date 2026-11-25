@@ -20,7 +20,6 @@ import androidx.work.WorkerParameters
 import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.ui.sections.openLink
-import io.github.enricof64.eri.ui.sections.sections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

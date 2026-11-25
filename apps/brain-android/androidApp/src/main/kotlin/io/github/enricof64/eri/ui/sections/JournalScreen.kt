@@ -90,6 +90,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 data class JournalUi(
     val days: Load<List<JournalDay>> = Load.Loading,
@@ -190,12 +194,12 @@ fun JournalScreen(space: String? = null) {
     SnackMessage(ui.message, vm::consumeMessage)
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader(stringResource(R.string.section_journal), stringResource(R.string.journal_subtitle))
+        SectionHeader(stringResource(R.string.section_journal), stringResource(Res.string.journal_subtitle))
         Composer(ui, vm)
         AnimatedVisibility(ui.uploading || ui.lastVoice != null) { VoiceResult(ui, vm::dismissVoice) }
         LoadBox(ui.days, onRetry = vm::reload) { days, refreshing ->
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::reload, modifier = Modifier.fillMaxSize()) {
-                if (days.isEmpty()) EmptyHint(Icons.Rounded.AutoStories, stringResource(R.string.journal_empty))
+                if (days.isEmpty()) EmptyHint(Icons.Rounded.AutoStories, stringResource(Res.string.journal_empty))
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
                     days.forEach { day ->
                         item(key = "h-${day.date}") { DayHeader(day.date) }
@@ -257,7 +261,7 @@ private fun Composer(ui: JournalUi, vm: JournalViewModel) {
                     Icon(Icons.Rounded.GraphicEq, null, tint = BrainTheme.colors.rose)
                     Spacer(Modifier.width(Space.sm))
                     Text(stringResource(R.string.journal_recording, elapsed / 60000, (elapsed / 1000) % 60), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { recorder.cancel(); recording = false }) { Text(stringResource(R.string.action_cancel)) }
+                    TextButton(onClick = { recorder.cancel(); recording = false }) { Text(stringResource(Res.string.action_cancel)) }
                     FilledIconButton(
                         onClick = {
                             recording = false
@@ -268,22 +272,22 @@ private fun Composer(ui: JournalUi, vm: JournalViewModel) {
                             }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = BrainTheme.colors.rose),
-                    ) { Icon(Icons.Rounded.Stop, stringResource(R.string.journal_stop_send)) }
+                    ) { Icon(Icons.Rounded.Stop, stringResource(Res.string.journal_stop_send)) }
                 }
                 LinearProgressIndicator(progress = { level.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = Space.sm), color = BrainTheme.colors.rose)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        text, { text = it }, placeholder = { Text(stringResource(R.string.journal_placeholder)) },
+                        text, { text = it }, placeholder = { Text(stringResource(Res.string.journal_placeholder)) },
                         modifier = Modifier.weight(1f), maxLines = 5,
                         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
                     )
                     Spacer(Modifier.width(Space.xs))
                     if (text.isNotBlank()) {
                         if (ui.saving) CircularProgressIndicator(Modifier.size(28.dp).padding(4.dp))
-                        else IconButton(onClick = { vm.addText(text) { text = "" } }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_save), tint = MaterialTheme.colorScheme.primary) }
+                        else IconButton(onClick = { vm.addText(text) { text = "" } }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(Res.string.action_save), tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                        IconButton(onClick = { picker.launch("audio/*") }, enabled = !ui.uploading) { Icon(Icons.Rounded.AudioFile, stringResource(R.string.journal_upload_audio)) }
+                        IconButton(onClick = { picker.launch("audio/*") }, enabled = !ui.uploading) { Icon(Icons.Rounded.AudioFile, stringResource(Res.string.journal_upload_audio)) }
                         FilledIconButton(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec()
@@ -329,17 +333,17 @@ private fun VoiceResult(ui: JournalUi, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(Space.md))
-                    Text(stringResource(R.string.journal_transcribing), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.journal_transcribing), style = MaterialTheme.typography.bodyMedium)
                 }
             } else ui.lastVoice?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.journal_voice_saved), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) }
+                    Text(stringResource(Res.string.journal_voice_saved), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_ok)) }
                 }
                 Text(r.transcript, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
                     r.analysis?.mood?.let { Tag(it, BrainTheme.colors.lilac) }
-                    if (r.factsStored > 0) Tag(pluralStringResource(R.plurals.journal_facts, r.factsStored, r.factsStored), BrainTheme.colors.aqua)
+                    if (r.factsStored > 0) Tag(pluralStringResource(Res.plurals.journal_facts, r.factsStored, r.factsStored), BrainTheme.colors.aqua)
                 }
             }
         }
@@ -367,7 +371,7 @@ private fun JournalCard(e: JournalLine) {
             e.summary?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             Text(e.text, style = MaterialTheme.typography.bodyMedium, color = if (e.summary != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = 4.dp)) {
-                if (e.isVoice) Tag(stringResource(R.string.journal_voice_tag), BrainTheme.colors.lilac)
+                if (e.isVoice) Tag(stringResource(Res.string.journal_voice_tag), BrainTheme.colors.lilac)
                 e.mood?.let { Tag(it, BrainTheme.colors.amber) }
                 e.source?.takeIf { !e.isVoice && it !in setOf("brain-android", "brain-assist") }?.let { Tag(it, MaterialTheme.colorScheme.onSurfaceVariant) }
             }

@@ -37,6 +37,7 @@ kotlin {
 
 compose.resources {
     packageOfResClass = "io.github.enricof64.eri.brainshell.resources"
+    publicResClass = true
     generateResClass = always
 }
 

@@ -48,6 +48,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** Progetti (mockup): the space's projects with open tickets, a PR/CI chip and the last activity. */
 @Composable
@@ -71,7 +75,7 @@ fun WorkProjects(
                 Text(describeWorkError(LocalContext.current, ui.projects.error), style = BrainType.bodySmall, color = c.t2)
             }
             ps == null -> item { BrainCard { SkeletonLine(0.6f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.4f) } }
-            ps.isEmpty() -> item { Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2) }
+            ps.isEmpty() -> item { Text(stringResource(Res.string.work_projects_none), style = BrainType.bodySmall, color = c.t2) }
             else -> items(ps, key = { it.id }) { p ->
                 val open = openByProject[p.id].orEmpty()
                 val code = ui.code[p.id]
@@ -84,18 +88,18 @@ fun WorkProjects(
                         ProjectBadge(p.name, tint)
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val repo = primary?.ref?.let(::repoShort)?.let { r -> if (mirrors.isNotEmpty()) stringResource(R.string.work_repo_with_mirror, r) else r }
-                            Text(listOfNotNull(repo ?: stringResource(R.string.work_no_repo), spaceLabel(p.id)).joinToString(" · "),
+                            val repo = primary?.ref?.let(::repoShort)?.let { r -> if (mirrors.isNotEmpty()) stringResource(Res.string.work_repo_with_mirror, r) else r }
+                            Text(listOfNotNull(repo ?: stringResource(Res.string.work_no_repo), spaceLabel(p.id)).joinToString(" · "),
                                 style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        MiniChip(pluralStringResource(R.plurals.work_open_tickets, open.size, open.size))
+                        MiniChip(pluralStringResource(Res.plurals.work_open_tickets, open.size, open.size))
                         when {
-                            ci == "failed" -> MiniChip(stringResource(R.string.work_ci_red), c.rose)
-                            prs != null && prs > 0 -> MiniChip(pluralStringResource(R.plurals.work_prs, prs, prs), c.lilac)
-                            prs == 0 -> MiniChip(stringResource(R.string.work_no_prs))
+                            ci == "failed" -> MiniChip(stringResource(Res.string.work_ci_red), c.rose)
+                            prs != null && prs > 0 -> MiniChip(pluralStringResource(Res.plurals.work_prs, prs, prs), c.lilac)
+                            prs == 0 -> MiniChip(stringResource(Res.string.work_no_prs))
                         }
                         open.maxOfOrNull { it.updatedAt.orEmpty() }?.takeIf { it.isNotBlank() }?.let { MiniChip(relative(it)) }
                     }
@@ -103,7 +107,7 @@ fun WorkProjects(
             }
         }
         item {
-            BrainButton(stringResource(R.string.work_new_project), { creating = true }, filled = false, height = 44.dp, modifier = Modifier.fillMaxWidth())
+            BrainButton(stringResource(Res.string.work_new_project), { creating = true }, filled = false, height = 44.dp, modifier = Modifier.fillMaxWidth())
         }
     }
     if (creating) {
@@ -112,7 +116,7 @@ fun WorkProjects(
         var kind by remember { mutableStateOf<NewProjectKind?>(null) }
         AlertDialog(
             onDismissRequest = { creating = false },
-            title = { Text(stringResource(R.string.work_new_project)) },
+            title = { Text(stringResource(Res.string.work_new_project)) },
             text = {
                 Column {
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.work_project_name)) })
@@ -127,7 +131,7 @@ fun WorkProjects(
                     if (k == null) vm.createProject(name.trim()) { onOpen(it) } else vm.openNewProject(k, name.trim())
                 }) { Text(stringResource(if (kind == null) R.string.work_create else R.string.work_np_continue)) }
             },
-            dismissButton = { TextButton({ creating = false }) { Text(stringResource(R.string.work_cancel)) } },
+            dismissButton = { TextButton({ creating = false }) { Text(stringResource(Res.string.work_cancel)) } },
         )
     }
     ui.newProject?.let { WorkNewProjectDialog(it, vm, onOpen) }
@@ -189,14 +193,14 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
 
 @Composable
 private fun projectTabLabel(t: ProjectTab): String = when (t) {
-    ProjectTab.PANORAMICA -> stringResource(R.string.work_ptab_overview)
-    ProjectTab.TICKET -> stringResource(R.string.work_ptab_tickets)
-    ProjectTab.CODICE -> stringResource(R.string.work_ptab_code)
-    ProjectTab.FILE -> stringResource(R.string.work_ptab_files)
-    ProjectTab.ARCHITETTURA -> stringResource(R.string.work_ptab_architecture)
+    ProjectTab.PANORAMICA -> stringResource(Res.string.work_ptab_overview)
+    ProjectTab.TICKET -> stringResource(Res.string.work_ptab_tickets)
+    ProjectTab.CODICE -> stringResource(Res.string.work_ptab_code)
+    ProjectTab.FILE -> stringResource(Res.string.work_ptab_files)
+    ProjectTab.ARCHITETTURA -> stringResource(Res.string.work_ptab_architecture)
     ProjectTab.MAPPE -> org.jetbrains.compose.resources.stringResource(CoreRes.string.work_project_tab_maps)
-    ProjectTab.NOTE -> stringResource(R.string.work_ptab_notes)
-    ProjectTab.DOCUMENTI -> stringResource(R.string.work_ptab_docs)
-    ProjectTab.CHAT -> stringResource(R.string.work_ptab_chat)
-    ProjectTab.MEMBRI -> stringResource(R.string.work_ptab_members)
+    ProjectTab.NOTE -> stringResource(Res.string.work_ptab_notes)
+    ProjectTab.DOCUMENTI -> stringResource(Res.string.work_ptab_docs)
+    ProjectTab.CHAT -> stringResource(Res.string.work_ptab_chat)
+    ProjectTab.MEMBRI -> stringResource(Res.string.work_ptab_members)
 }

@@ -55,6 +55,9 @@ import io.github.enricof64.eri.ui.spaces.SpacesViewModel
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * ERI in Lavoro (mockup «ERI»): pick the project, shared or private, write;
@@ -72,7 +75,7 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
     LaunchedEffect(pid) { pid?.let { if (ui.hubs[it] == null) vm.openProject(it) } }
     var shared by rememberSaveable { mutableStateOf(0) }
     var text by rememberSaveable { mutableStateOf("") }
-    val missing = stringResource(R.string.work_chat_app_missing)
+    val missing = stringResource(Res.string.work_chat_app_missing)
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 8.dp, bottom = Gap.xxl),
@@ -80,18 +83,18 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
     ) {
         item {
             BrainCard {
-                Overline(stringResource(R.string.work_f_project))
+                Overline(stringResource(Res.string.work_f_project))
                 Spacer(Modifier.height(6.dp))
-                if (projects.isEmpty()) Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
+                if (projects.isEmpty()) Text(stringResource(Res.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     projects.forEach { p -> BrainChip(p.name, p.id == pid, { pid = p.id }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
                 }
                 Spacer(Modifier.height(8.dp))
-                BrainSegmented(listOf(stringResource(R.string.work_shared), stringResource(R.string.work_private)), shared, { shared = it })
+                BrainSegmented(listOf(stringResource(Res.string.work_shared), stringResource(Res.string.work_private)), shared, { shared = it })
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2, label = { Text(stringResource(R.string.work_eri_compose, space.name)) })
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2, label = { Text(stringResource(Res.string.work_eri_compose, space.name)) })
                 Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(R.string.work_eri_send), {
+                BrainButton(stringResource(Res.string.work_eri_send), {
                     val ok = WorkHandoff.newChat(ctx, space.id, pid, if (shared == 0) "project" else "private", text.trim())
                     if (ok) text = "" else Toast.makeText(ctx, missing, Toast.LENGTH_SHORT).show()
                 }, enabled = pid != null, height = 44.dp, modifier = Modifier.fillMaxWidth())
@@ -99,15 +102,15 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
         }
         val chats = pid?.let { ui.hubs[it]?.data?.sections?.chats?.conversations }.orEmpty()
         if (chats.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_recent_chats)) {
+            LabeledCard(stringResource(Res.string.work_recent_chats)) {
                 chats.take(6).forEach { ch ->
-                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared), c.lilac) {
+                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
                         if (!WorkHandoff.chat(ctx, ch.id)) Toast.makeText(ctx, missing, Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
-        item { Text(stringResource(R.string.work_eri_scope_hint, space.name), style = BrainType.meta, color = c.t3) }
+        item { Text(stringResource(Res.string.work_eri_scope_hint, space.name), style = BrainType.meta, color = c.t3) }
     }
 }
 
@@ -131,7 +134,7 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
     if (sub == MoreSub.SECTIONS) {
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = { sub = null }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
             }
             Column(Modifier.weight(1f)) { MoreScreen(onPick = { sub = null; onSection(it) }) }
         }
@@ -140,7 +143,7 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
     if (sub == MoreSub.MEMORIES || sub == MoreSub.JOURNAL) {
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = { sub = null }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
             }
             Column(Modifier.weight(1f)) {
                 if (sub == MoreSub.MEMORIES) MemoriesScreen(space = space.id) else JournalScreen(space = space.id)
@@ -154,7 +157,7 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
         LaunchedEffect(space.id) { svm.open(space.id) }
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = { svm.close(); sub = null }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
             }
             Column(Modifier.weight(1f)) { SpacesScreen() }
         }
@@ -168,50 +171,50 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
     ) {
         item {
             BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
-                MoreRow(stringResource(R.string.work_more_members), stringResource(R.string.work_more_members_hint, ui.members.size))
+                MoreRow(stringResource(Res.string.work_more_members), stringResource(Res.string.work_more_members_hint, ui.members.size))
             }
         }
         item {
             BrainCard(onClick = { sub = MoreSub.MEMORIES }) {
-                MoreRow(stringResource(R.string.work_more_memories), stringResource(R.string.work_more_memories_hint, space.name))
+                MoreRow(stringResource(Res.string.work_more_memories), stringResource(Res.string.work_more_memories_hint, space.name))
             }
         }
         item {
             BrainCard(onClick = { sub = MoreSub.JOURNAL }) {
-                MoreRow(stringResource(R.string.work_more_journal), stringResource(R.string.work_more_journal_hint, space.name))
+                MoreRow(stringResource(Res.string.work_more_journal), stringResource(Res.string.work_more_journal_hint, space.name))
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_more_forges)) {
+            LabeledCard(stringResource(Res.string.work_more_forges)) {
                 projects.filter { it.hasRepo }.forEach { p ->
                     val tr = ui.trackers[p.id]
                     val wh = ui.webhooks[p.id]
                     val first = tr?.trackers?.firstOrNull()
                     val state = when {
                         tr == null -> null
-                        tr.trackers.isEmpty() -> stringResource(R.string.work_tracker_none)
-                        WorkRules.str(first, "paused_reason") != null -> stringResource(R.string.work_tracker_paused, WorkRules.str(first, "paused_reason")!!)
-                        WorkRules.str(first, "last_error") != null -> stringResource(R.string.work_tracker_error, WorkRules.str(first, "last_error")!!)
-                        !tr.syncEnabled -> stringResource(R.string.work_tracker_off)
-                        else -> stringResource(R.string.work_tracker_on)
+                        tr.trackers.isEmpty() -> stringResource(Res.string.work_tracker_none)
+                        WorkRules.str(first, "paused_reason") != null -> stringResource(Res.string.work_tracker_paused, WorkRules.str(first, "paused_reason")!!)
+                        WorkRules.str(first, "last_error") != null -> stringResource(Res.string.work_tracker_error, WorkRules.str(first, "last_error")!!)
+                        !tr.syncEnabled -> stringResource(Res.string.work_tracker_off)
+                        else -> stringResource(Res.string.work_tracker_on)
                     }
                     val hook = when {
                         wh == null -> null
-                        wh.configured && wh.installed -> stringResource(R.string.work_webhook_on, wh.deliveries ?: 0)
-                        wh.configured -> stringResource(R.string.work_webhook_manual)
-                        else -> stringResource(R.string.work_webhook_off)
+                        wh.configured && wh.installed -> stringResource(Res.string.work_webhook_on, wh.deliveries ?: 0)
+                        wh.configured -> stringResource(Res.string.work_webhook_manual)
+                        else -> stringResource(Res.string.work_webhook_off)
                     }
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Text(p.name, style = BrainType.body, color = c.t1)
                         Text(listOfNotNull(state, hook).joinToString(" · ").ifBlank { "…" }, style = BrainType.meta, color = c.t3)
                     }
                 }
-                Text(stringResource(R.string.work_more_forges_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.work_more_forges_hint), style = BrainType.meta, color = c.t3)
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_more_folders)) {
-                if (projects.isEmpty()) Text(stringResource(R.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
+            LabeledCard(stringResource(Res.string.work_more_folders)) {
+                if (projects.isEmpty()) Text(stringResource(Res.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
                 projects.forEach { p ->
                     val links = projectLinks(p)
                     val note = WorkRules.folder(links, "note_folder")
@@ -220,8 +223,8 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
                         Text(p.name, style = BrainType.body, color = c.t1)
                         Text(
                             listOf(
-                                stringResource(R.string.work_ptab_notes) + ": " + (note ?: "—"),
-                                stringResource(R.string.work_ptab_docs) + ": " + (nc ?: "—"),
+                                stringResource(Res.string.work_ptab_notes) + ": " + (note ?: "—"),
+                                stringResource(Res.string.work_ptab_docs) + ": " + (nc ?: "—"),
                             ).joinToString(" · "),
                             style = BrainType.meta, color = c.t3,
                         )
@@ -230,33 +233,33 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_more_agents)) {
+            LabeledCard(stringResource(Res.string.work_more_agents)) {
                 val agents = ui.spaceAgents
                 when {
-                    agents == null -> Text(stringResource(R.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
-                    agents.isEmpty() -> Text(stringResource(R.string.work_more_agents_none), style = BrainType.bodySmall, color = c.t2)
+                    agents == null -> Text(stringResource(Res.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
+                    agents.isEmpty() -> Text(stringResource(Res.string.work_more_agents_none), style = BrainType.bodySmall, color = c.t2)
                     else -> agents.forEach { a ->
                         Text("${a.emoji?.takeIf { it.isNotBlank() }?.let { "$it " } ?: ""}${a.name}".trim(), style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.work_more_agents_hint, ui.held.size), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.work_more_agents_hint, ui.held.size), style = BrainType.meta, color = c.t3)
                 val webPath = IntegrationsUi.link(ui.spaceIntegrations?.webBase, IntegrationsUi.studioPath("agents", null, space.id))
                 if (webPath != null) {
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth().clickable { ctx.openWeb(webPath) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.work_more_manage_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.work_more_manage_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                         Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))
                     }
                 }
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_more_space_links)) {
+            LabeledCard(stringResource(Res.string.work_more_space_links)) {
                 val spaceItems = ui.spaceIntegrations?.items?.filter { it.kind == "space" }.orEmpty()
                 when {
-                    ui.spaceIntegrations == null -> Text(stringResource(R.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
-                    spaceItems.isEmpty() -> Text(stringResource(R.string.work_more_space_links_none), style = BrainType.bodySmall, color = c.t2)
+                    ui.spaceIntegrations == null -> Text(stringResource(Res.string.work_more_loading), style = BrainType.bodySmall, color = c.t2)
+                    spaceItems.isEmpty() -> Text(stringResource(Res.string.work_more_space_links_none), style = BrainType.bodySmall, color = c.t2)
                     else -> spaceItems.forEach { item ->
                         val link = IntegrationsUi.link(ui.spaceIntegrations?.webBase, item.webPath ?: IntegrationsUi.settingsPath("spazi", space.id))
                         Column(Modifier.fillMaxWidth().then(if (link != null) Modifier.clickable { ctx.openWeb(link) } else Modifier).padding(vertical = 6.dp)) {
@@ -270,7 +273,7 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
                     Row(Modifier.fillMaxWidth().clickable {
                         IntegrationsUi.link(ui.spaceIntegrations?.webBase, IntegrationsUi.settingsPath("spazi", space.id))?.let { ctx.openWeb(it) }
                     }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.work_more_configure_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.work_more_configure_web), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                         Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -278,22 +281,22 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
         }
         item {
             BrainCard {
-                MoreRow(stringResource(R.string.work_more_calendar), stringResource(R.string.work_more_calendar_hint))
+                MoreRow(stringResource(Res.string.work_more_calendar), stringResource(Res.string.work_more_calendar_hint))
             }
         }
         item {
             BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
-                MoreRow(stringResource(R.string.work_more_settings), stringResource(R.string.work_more_settings_hint))
+                MoreRow(stringResource(Res.string.work_more_settings), stringResource(Res.string.work_more_settings_hint))
             }
         }
         // SPEC §131: no section disappears in Lavoro — the personal ones open here
         item {
             BrainCard(onClick = { sub = MoreSub.SECTIONS }) {
-                MoreRow(stringResource(R.string.work_more_personal), stringResource(R.string.work_more_personal_hint))
+                MoreRow(stringResource(Res.string.work_more_personal), stringResource(Res.string.work_more_personal_hint))
             }
         }
         item {
-            BrainButton(stringResource(R.string.space_back_to_personal), onPersonal, height = 48.dp, modifier = Modifier.fillMaxWidth())
+            BrainButton(stringResource(Res.string.space_back_to_personal), onPersonal, height = 48.dp, modifier = Modifier.fillMaxWidth())
         }
     }
 }

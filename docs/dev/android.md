@@ -11,7 +11,7 @@ per-feature sections).
 ## Modules
 
 ```
-androidApp (ERI Brain) ──► core:assist, core:onboarding, core:designsystem
+androidApp (ERI Brain) ──► core:assist, core:onboarding, core:designsystem, core:brainshell, core:today
 app-chat   (ERI Chat)     ──► core:onboarding, core:designsystem, core:network
 app-notes  (ERI Note)     ──► core:onboarding, core:designsystem, core:network
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network

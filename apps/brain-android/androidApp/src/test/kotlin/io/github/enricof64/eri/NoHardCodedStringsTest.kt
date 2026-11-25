@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Every user-visible string of ERI Brain belongs in `res/values/strings*.xml` (English) and
+ * Every user-visible string of ERI Brain belongs in `res/values/strings*.xml` (English) or, once moved (SPEC 520), in the Compose resources of core:today / core:brainshell, and
  * `res/values-it/` (Italian). This is a RATCHET: `src/test/resources/i18n-baseline.txt` lists the
  * `path:literal` offenders that are not migrated yet. The test fails
  *  - on a sentence-like literal ("two words" or an accented letter) in `src/main/kotlin` that is not in the baseline;

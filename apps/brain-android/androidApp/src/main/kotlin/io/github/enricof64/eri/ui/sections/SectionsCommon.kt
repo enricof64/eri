@@ -81,7 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.sections.SectionsRepository
 import io.github.enricof64.eri.ui.components.ErrorState
@@ -96,14 +96,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 // ── Dipendenze ──────────────────────────────────────────────────────────────
-
-/** Il repository delle sezioni, uno per AppContainer (senza toccare il contenitore). */
-private var sectionsCache: Pair<AppContainer, SectionsRepository>? = null
-val AppContainer.sections: SectionsRepository
-    get() = sectionsCache?.takeIf { it.first === this }?.second
-        ?: SectionsRepository(profiles, http).also { sectionsCache = this to it }
 
 // ── Stato di caricamento ────────────────────────────────────────────────────
 
@@ -125,7 +122,7 @@ fun Throwable.short(): String = (this as? BrainApiException)?.humanMessage() ?: 
  * Base dei ViewModel di sezione: ricarica quando cambia il profilo attivo,
  * e offre `guard` per le azioni (errori → messaggio, non crash).
  */
-abstract class SectionViewModel(protected val app: AppContainer) : ViewModel() {
+abstract class SectionViewModel(protected val app: BrainServices) : ViewModel() {
     protected val repo: SectionsRepository get() = app.sections
 
     init {
@@ -159,7 +156,7 @@ fun ListDetail(
     onCloseDetail: () -> Unit,
     list: @Composable (wide: Boolean) -> Unit,
     detail: @Composable (wide: Boolean) -> Unit,
-    emptyDetail: @Composable () -> Unit = { EmptyHint(Icons.Rounded.Inbox, stringResource(R.string.select_item)) },
+    emptyDetail: @Composable () -> Unit = { EmptyHint(Icons.Rounded.Inbox, stringResource(Res.string.select_item)) },
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= ListDetailBreakpoint) {
@@ -242,7 +239,7 @@ fun SearchField(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (value.isNotEmpty()) IconButton(onClick = { onChange(""); onSearch() }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear), tint = c.t2) }
+        if (value.isNotEmpty()) IconButton(onClick = { onChange(""); onSearch() }) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_clear), tint = c.t2) }
     }
 }
 
@@ -253,7 +250,7 @@ fun <T> ChipRow(
     selected: T?,
     label: (T) -> String,
     onSelect: (T?) -> Unit,
-    allLabel: String? = stringResource(R.string.chip_all),
+    allLabel: String? = stringResource(Res.string.chip_all),
     gutter: Dp = 16.dp,
     /** Selezione multipla/calcolata (es. finestra + calendario nella stessa riga); default: `== selected`. */
     isSelected: ((T) -> Boolean)? = null,
@@ -330,7 +327,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
                 Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 

@@ -49,6 +49,9 @@ import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.nav.ChatLink
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * "Continue in the chat app", started by the Assist pill and by the action of
@@ -168,13 +171,13 @@ class ContinueInChatActivity : ComponentActivity() {
                     .testTag("continue_unlock"),
             ) {
                 Text(
-                    stringResource(R.string.continue_in_chat_unlock, stringResource(R.string.chat_app_name)),
+                    stringResource(Res.string.continue_in_chat_unlock, stringResource(R.string.chat_app_name)),
                     style = MaterialTheme.typography.titleMedium, color = BrainTheme.colors.t1,
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(onClick = { pendingUnlock = null; finish() }) { Text(stringResource(R.string.continue_in_chat_close)) }
-                    Button(onClick = ::requestUnlock) { Text(stringResource(R.string.continue_in_chat_unlock_button)) }
+                    TextButton(onClick = { pendingUnlock = null; finish() }) { Text(stringResource(Res.string.continue_in_chat_close)) }
+                    Button(onClick = ::requestUnlock) { Text(stringResource(Res.string.continue_in_chat_unlock_button)) }
                 }
             }
         }
@@ -198,7 +201,7 @@ class ContinueInChatActivity : ComponentActivity() {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrainColors.Amber)
-                Text(stringResource(R.string.continue_in_chat_opening, stringResource(R.string.chat_app_name)), color = BrainTheme.colors.t1)
+                Text(stringResource(Res.string.continue_in_chat_opening, stringResource(R.string.chat_app_name)), color = BrainTheme.colors.t1)
             }
         }
     }
@@ -215,11 +218,11 @@ class ContinueInChatActivity : ComponentActivity() {
                     .background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(20.dp)
                     .testTag("continue_missing"),
             ) {
-                Text(stringResource(R.string.continue_in_chat_missing_title, name), style = MaterialTheme.typography.titleMedium, color = BrainTheme.colors.t1)
+                Text(stringResource(Res.string.continue_in_chat_missing_title, name), style = MaterialTheme.typography.titleMedium, color = BrainTheme.colors.t1)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (page != null) stringResource(R.string.continue_in_chat_missing_body, name)
-                    else stringResource(R.string.continue_in_chat_missing_no_server, name),
+                    if (page != null) stringResource(Res.string.continue_in_chat_missing_body, name)
+                    else stringResource(Res.string.continue_in_chat_missing_no_server, name),
                     color = BrainTheme.colors.t2,
                 )
                 if (page != null) {
@@ -228,9 +231,9 @@ class ContinueInChatActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(onClick = { finish() }) { Text(stringResource(R.string.continue_in_chat_close)) }
+                    TextButton(onClick = { finish() }) { Text(stringResource(Res.string.continue_in_chat_close)) }
                     if (page != null) {
-                        Button(onClick = { openPage(page) }) { Text(stringResource(R.string.continue_in_chat_open_download)) }
+                        Button(onClick = { openPage(page) }) { Text(stringResource(Res.string.continue_in_chat_open_download)) }
                     }
                 }
             }

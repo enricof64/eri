@@ -94,6 +94,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 data class NewsUi(
     val snapshot: NewsSnapshot? = null,
@@ -454,7 +457,7 @@ private fun EditSubtopicsChip(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    stringResource(R.string.news_topics_edit),
+                    stringResource(Res.string.news_topics_edit),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = c(tk.chipText)
@@ -478,7 +481,7 @@ private fun EditSubtopicsChip(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { dialogOpen = false },
             title = {
-                Text(stringResource(R.string.news_topics_title, section))
+                Text(stringResource(Res.string.news_topics_title, section))
             },
             text = {
                 Column {
@@ -487,7 +490,7 @@ private fun EditSubtopicsChip(
                         onValueChange = { topicsText = it },
                         modifier = Modifier.fillMaxWidth(),
                         supportingText = {
-                            Text(stringResource(R.string.news_topics_hint), fontSize = 12.sp)
+                            Text(stringResource(Res.string.news_topics_hint), fontSize = 12.sp)
                         }
                     )
                 }
@@ -499,14 +502,14 @@ private fun EditSubtopicsChip(
                         dialogOpen = false
                     }
                 ) {
-                    Text(stringResource(R.string.news_save))
+                    Text(stringResource(Res.string.news_save))
                 }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { dialogOpen = false }
                 ) {
-                    Text(stringResource(R.string.news_cancel))
+                    Text(stringResource(Res.string.news_cancel))
                 }
             }
         )

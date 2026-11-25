@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
                     var sheet by rememberSaveable { mutableStateOf(false) }
                     val scope = rememberCoroutineScope()
 
-                    val todayVm = viewModel { TodayViewModel(app) }
+                    val todayVm = viewModel { TodayViewModel(app, onWeather = app.weatherCache::saveFromServer) }
                     val assistVm = viewModel { AssistViewModel(app, applicationContext) }
 
                     val showOnboarding = profiles.profiles.isEmpty() || adding

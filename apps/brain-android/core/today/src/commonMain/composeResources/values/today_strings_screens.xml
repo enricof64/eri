@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_30_days">30 d</string>
+    <string name="card_age_years">%1$d years</string>
+    <string name="card_agenda_empty">Nothing on the agenda today or tomorrow. Breathe.</string>
+    <string name="card_all_day">all day</string>
+    <string name="card_as_of">as of %1$s</string>
+    <string name="card_error_generic">error</string>
+    <string name="card_health_empty">No recent data</string>
+    <string name="card_journal_empty">No journal page. Two lines tonight?</string>
+    <string name="card_location">Location</string>
+    <string name="card_net_worth">Net worth</string>
+    <string name="card_notif_new">%1$d new</string>
+    <string name="card_people">People</string>
+    <string name="card_recovery">Recovery</string>
+    <string name="card_section_unavailable">Section unavailable — %1$s</string>
+    <string name="card_sleep">Sleep</string>
+    <string name="card_strain">Strain</string>
+    <string name="card_tasks_empty">No deadlines in sight.</string>
+    <string name="card_tasks_no_due">No due date</string>
+    <string name="card_tasks_open_count">%1$d open</string>
+    <string name="card_tasks_overdue">Overdue</string>
+    <string name="card_tasks_this_week">This week</string>
+    <string name="card_unavailable">Unavailable — %1$s</string>
+    <string name="card_untitled">(untitled)</string>
+    <string name="card_updated">updated %1$s</string>
+    <string name="card_weather">Weather</string>
+    <string name="card_weather_feels">feels like %1$s</string>
+    <string name="card_weather_wind">wind %1$d km/h</string>
+    <string name="nav_notifications">Notifications</string>
+    <plurals name="needs_you_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <string name="needs_you_partial">Some sources could not be read, so more may be waiting.</string>
+    <string name="needs_you_title">Needs you</string>
+    <plurals name="today_birthdays_chip">
+        <item quantity="one">%1$d birthday</item>
+        <item quantity="other">%1$d birthdays</item>
+    </plurals>
+    <plurals name="today_events_chip">
+        <item quantity="one">%1$d event today</item>
+        <item quantity="other">%1$d events today</item>
+    </plurals>
+    <string name="today_overdue">%1$d overdue</string>
+    <plurals name="today_tasks_open">
+        <item quantity="one">%1$d open task</item>
+        <item quantity="other">%1$d open tasks</item>
+    </plurals>
+</resources>

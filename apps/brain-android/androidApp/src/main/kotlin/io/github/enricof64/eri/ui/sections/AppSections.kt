@@ -56,6 +56,9 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import androidx.compose.material.icons.rounded.Settings
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /**
  * Gruppi della griglia «Altro» (redesign v1: OGGI / CONOSCENZA / SISTEMA).
@@ -152,7 +155,7 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
     val unread = io.github.enricof64.eri.inbox.Inbox.unread.collectAsState().value
     val spaces = io.github.enricof64.eri.ui.spaces.rememberSpaces()
     val res = androidx.compose.ui.platform.LocalResources.current
-    val settingsKeywords = stringResource(R.string.more_settings_keywords)
+    val settingsKeywords = stringResource(Res.string.more_settings_keywords)
     val shown = AppSection.entries.filter { !it.inBar && io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.offered(it, spaces) }
         .filter { ql.isEmpty() || ql in res.getString(it.label).lowercase() || ql in res.getString(it.blurb).lowercase() }
     val settingsShown = onSettings != null && (ql.isEmpty() || ql in settingsKeywords.lowercase())
@@ -165,11 +168,11 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
             Column(Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.more_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1)
-                Text(stringResource(R.string.more_subtitle), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+                Text(stringResource(Res.string.more_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1)
+                Text(stringResource(Res.string.more_subtitle), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
                 io.github.enricof64.eri.ui.spaces.WorkLensToggle(Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(10.dp))
-                BrainSearchField(q, { q = it }, stringResource(R.string.more_search))
+                BrainSearchField(q, { q = it }, stringResource(Res.string.more_search))
             }
         }
         SectionGroup.entries.forEach { g ->
@@ -183,7 +186,7 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
                 BrainTile(stringResource(s.label), stringResource(s.blurb), s.icon, onClick = { onPick(s) }, badge = if (s == AppSection.NOTIFICHE) unread else 0)
             }
             if (withSettings) item(key = "settings") {
-                BrainTile(stringResource(R.string.more_settings), stringResource(R.string.more_settings_blurb), Icons.Rounded.Settings, onClick = { onSettings?.invoke() })
+                BrainTile(stringResource(Res.string.more_settings), stringResource(Res.string.more_settings_blurb), Icons.Rounded.Settings, onClick = { onSettings?.invoke() })
             }
         }
     }

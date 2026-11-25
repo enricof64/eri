@@ -95,6 +95,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.today.resources.Res as TodayRes
+import io.github.enricof64.eri.today.resources.*
 
 /** Filtro dell'elenco: tutte, solo non lette, o una categoria. */
 private const val UNREAD = "unread"
@@ -305,7 +311,7 @@ private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit,
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
-        Text(stringResource(R.string.notif_permission_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        Text(stringResource(Res.string.notif_permission_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(bottom = Space.xs))
         list.forEach { r ->
             Surface(
@@ -318,10 +324,10 @@ private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit,
                     Spacer(Modifier.width(Space.md))
                     Column(Modifier.weight(1f)) {
                         Text(r.text.replaceFirstChar { it.uppercase() } + "?", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.notif_expires_in, r.requester, ApprovalLogic.countdown(r.expiresMillis, now)),
+                        Text(stringResource(Res.string.notif_expires_in, r.requester, ApprovalLogic.countdown(r.expiresMillis, now)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { onOpen(r) }) { Text(stringResource(R.string.notif_reply)) }
+                    TextButton(onClick = { onOpen(r) }) { Text(stringResource(Res.string.notif_reply)) }
                 }
             }
         }
@@ -386,19 +392,19 @@ fun NotificationsScreen() {
 
     Column(Modifier.fillMaxSize()) {
         SectionHeader(
-            stringResource(R.string.nav_notifications),
-            if (unread > 0) pluralStringResource(R.plurals.notif_unread_count, unread, unread) else stringResource(R.string.notif_all_read),
+            stringResource(TodayRes.string.nav_notifications),
+            if (unread > 0) pluralStringResource(Res.plurals.notif_unread_count, unread, unread) else stringResource(Res.string.notif_all_read),
         ) {
-            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.notif_mark_read), vm::markAllRead, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.notif_mark_read), vm::markAllRead, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
         }
-        val unreadLabel = stringResource(R.string.notif_unread)
+        val unreadLabel = stringResource(Res.string.notif_unread)
         val catLabels = InboxCategory.entries.associate { it.key to stringResource(it.labelRes()) } + (UNREAD to unreadLabel)
         ChipRow(
             items = listOf(UNREAD) + InboxCategory.entries.map { it.key },
             selected = ui.filter,
             label = { catLabels[it] ?: it },
             onSelect = vm::setFilter,
-            allLabel = stringResource(R.string.notif_all),
+            allLabel = stringResource(Res.string.notif_all),
         )
         if (ui.approvals.isNotEmpty()) {
             PendingApprovals(ui.approvals, onRefresh = vm::refreshApprovals) { r ->
@@ -411,8 +417,8 @@ fun NotificationsScreen() {
                 if (list.isEmpty()) {
                     EmptyHint(
                         Icons.Rounded.Notifications,
-                        if (ui.filter == null) stringResource(R.string.notif_empty)
-                        else stringResource(R.string.notif_empty_filter),
+                        if (ui.filter == null) stringResource(Res.string.notif_empty)
+                        else stringResource(Res.string.notif_empty_filter),
                     )
                 } else {
                     val days = remember(list) { InboxLogic.groupByDay(list) { localDate(it).toString() } }
@@ -438,7 +444,7 @@ fun NotificationsScreen() {
                         if (ui.nextBefore != null) item(key = "more") {
                             Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
                                 if (ui.loadingMore) CircularProgressIndicator(Modifier.size(28.dp))
-                                else OutlinedButton(onClick = vm::loadMore) { Text(stringResource(R.string.notif_load_older)) }
+                                else OutlinedButton(onClick = vm::loadMore) { Text(stringResource(Res.string.notif_load_older)) }
                             }
                         }
                     }
@@ -470,7 +476,7 @@ private fun OfflineBanner() {
     ) {
         Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(Space.sm))
-        Text(stringResource(R.string.notif_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.notif_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -499,7 +505,7 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
                     .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.errorContainer)
                     .padding(horizontal = Space.lg),
                 contentAlignment = Alignment.CenterEnd,
-            ) { Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onErrorContainer) }
+            ) { Icon(Icons.Rounded.Delete, contentDescription = stringResource(Res.string.action_delete), tint = MaterialTheme.colorScheme.onErrorContainer) }
         },
     ) { content() }
 }
@@ -554,7 +560,7 @@ private fun InboxCard(n: InboxNotification, expanded: Boolean, onOpen: () -> Uni
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
                     Tag(stringResource(cat.labelRes()), accent)
-                    if (n.undelivered) Tag(stringResource(R.string.notif_undelivered), MaterialTheme.colorScheme.error)
+                    if (n.undelivered) Tag(stringResource(Res.string.notif_undelivered), MaterialTheme.colorScheme.error)
                     Spacer(Modifier.weight(1f))
                     if (overflows || expanded) {
                         TextButton(onClick = onToggle) { Text(stringResource(if (expanded) R.string.action_collapse else R.string.action_show_all)) }

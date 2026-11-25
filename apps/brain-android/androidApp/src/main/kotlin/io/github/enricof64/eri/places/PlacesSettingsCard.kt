@@ -46,6 +46,9 @@ import io.github.enricof64.eri.shared.places.ContextPrefs
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 private val KIND_IT = linkedMapOf("home" to "Casa", "work" to "Lavoro", "shop" to "Negozio", "other" to "Altro")
 
@@ -188,8 +191,8 @@ fun PlacesSettingsCard(activeProfileId: String?, modifier: Modifier = Modifier) 
     if (askAlways) {
         AlertDialog(
             onDismissRequest = { askAlways = false },
-            title = { Text(stringResource(R.string.places_always_title)) },
-            text = { Text(stringResource(R.string.places_always_body, stringResource(R.string.app_name))) },
+            title = { Text(stringResource(Res.string.places_always_title)) },
+            text = { Text(stringResource(Res.string.places_always_body, stringResource(R.string.app_name))) },
             confirmButton = {
                 TextButton(onClick = {
                     askAlways = false

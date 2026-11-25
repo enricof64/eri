@@ -12,6 +12,8 @@ import io.github.enricof64.eri.push.Notifier
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.BrainServices
+import io.github.enricof64.eri.shared.sections.SectionsRepository
 import io.github.enricof64.eri.shared.assist.ToolLog
 import io.github.enricof64.eri.shared.assist.local.LocalAssistant
 import io.github.enricof64.eri.shared.assist.local.LocalFirst
@@ -27,30 +29,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /** Contenitore delle dipendenze, a mano: tre oggetti non valgono un framework di DI. */
-class AppContainer(context: Context) {
+class AppContainer(context: Context) : BrainServices {
     init {
         // Log degli strumenti (tool · fonte · risultati · ms) in logcat:
         // `adb logcat -s BrainTools` quando ERI risponde male.
         ToolLog.sink = { android.util.Log.i(ToolLog.TAG, it) }
     }
 
-    val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    override val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     /**
      * SPEC §56: the spaces of each profile. SPEC §131: Second Brain has no active space
      * and the client adds no `X-Brain-Space` by itself: each work call names its space
      * (the Lavoro shell's [io.github.enricof64.eri.shared.net.WorkApi], the work memory
      * and journal view), every other request is personal.
      */
-    val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
+    override val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
     /** «Modalità Lavoro» per profile on this device (SPEC §131). */
     val workLens = io.github.enricof64.eri.ui.work.WorkLensStore(PrefsKeyValueStorage(context))
-    val http = brainHttpClient()
-    val repository = BrainRepository(profiles, http, spaces)
+    override val http = brainHttpClient()
+    override val repository = BrainRepository(profiles, http, spaces)
+    /** The sections' client, one per container. */
+    override val sections = SectionsRepository(profiles, http)
     val deviceAgent: DeviceAgent = androidDeviceAgent(context)
     /** P3: app di cui l'Assist non manda mai testo dello schermo né screenshot (resta sul telefono). */
     val excludedApps = ExcludedAppsStore(PrefsKeyValueStorage(context))
     /** Lavoro che deve sopravvivere a uno schermo o a un servizio (es. registrare un endpoint push). */
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    override val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // ── P4 «Locale»: routing a 4 livelli, modello sul telefono, coda offline (SPEC §4.B) ──
     val connectivity = Connectivity(context)

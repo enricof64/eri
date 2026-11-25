@@ -10,7 +10,6 @@ import io.github.enricof64.eri.shared.localbrain.CacheKinds
 import io.github.enricof64.eri.shared.localbrain.CacheSearchRequest
 import io.github.enricof64.eri.shared.localbrain.CacheSnippet
 import io.github.enricof64.eri.shared.model.MemoryQuery
-import io.github.enricof64.eri.ui.sections.sections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop

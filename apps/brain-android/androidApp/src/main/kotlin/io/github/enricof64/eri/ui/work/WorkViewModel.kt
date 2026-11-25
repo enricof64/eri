@@ -2,7 +2,7 @@ package io.github.enricof64.eri.ui.work
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.CodeForkCleanup
@@ -119,7 +119,7 @@ data class WorkUi(
  * [WorkApi] as the person; nothing here is cached on disk (the data is the
  * space's, the device may be shared between profiles).
  */
-class WorkViewModel(private val app: AppContainer, val spaceId: String) : ViewModel() {
+class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewModel() {
     private val _state = MutableStateFlow(WorkUi())
     val state: StateFlow<WorkUi> = _state.asStateFlow()
 

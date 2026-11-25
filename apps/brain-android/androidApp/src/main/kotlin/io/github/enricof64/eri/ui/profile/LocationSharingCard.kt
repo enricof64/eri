@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.model.LocationSharing
 import io.github.enricof64.eri.shared.model.LocationSharingUpdate
-import io.github.enricof64.eri.ui.sections.sections
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space

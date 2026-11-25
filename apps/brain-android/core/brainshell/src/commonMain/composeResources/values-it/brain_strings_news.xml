@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="news_cancel">Annulla</string>
+    <string name="news_save">Salva</string>
+    <string name="news_topics_edit">Argomenti…</string>
+    <string name="news_topics_hint">Separati da virgole, es. Squadra A, Squadra B</string>
+    <string name="news_topics_title">Argomenti in %1$s</string>
+</resources>

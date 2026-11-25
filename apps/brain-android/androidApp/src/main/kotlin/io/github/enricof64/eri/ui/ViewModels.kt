@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.assist.voice.VoiceController
 import io.github.enricof64.eri.shared.assist.voice.VoiceEvent
 import io.github.enricof64.eri.shared.assist.voice.VoiceState
@@ -37,7 +38,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import io.github.enricof64.eri.ui.sections.sections
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -73,7 +73,11 @@ data class TodayExtras(
     val needsYou: Extra<io.github.enricof64.eri.shared.needsyou.NeedsYou> = Extra(),
 )
 
-class TodayViewModel(private val app: AppContainer) : ViewModel() {
+class TodayViewModel(
+    private val app: BrainServices,
+    /** Every forecast read from the server (the host keeps it for the offline Assist: «che tempo fa?» without a network). */
+    private val onWeather: (io.github.enricof64.eri.shared.model.Weather) -> Unit = {},
+) : ViewModel() {
     private val _state = MutableStateFlow<TodayUi>(TodayUi.Loading)
     val state: StateFlow<TodayUi> = _state.asStateFlow()
     private val _extras = MutableStateFlow(TodayExtras())
@@ -158,7 +162,7 @@ class TodayViewModel(private val app: AppContainer) : ViewModel() {
             }
             val api = try { app.sections.api() } catch (e: Exception) { return@launch }
             // salvato anche per l'Assist offline: «che tempo fa?» senza rete risponde con queste
-            one({ weather }, { copy(weather = it) }) { api.weather().also { w -> runCatching { app.weatherCache.saveFromServer(w) } } }
+            one({ weather }, { copy(weather = it) }) { api.weather().also { w -> runCatching { onWeather(w) } } }
             one({ finance }, { copy(finance = it) }) { api.finance(historyDays = 31) }
             one({ health }, { copy(health = it) }) { api.health(limit = 7) }
             one({ location }, { copy(location = it) }) { api.currentLocation() }

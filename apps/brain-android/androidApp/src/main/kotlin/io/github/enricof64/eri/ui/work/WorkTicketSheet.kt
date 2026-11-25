@@ -122,6 +122,9 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 // The ticket, full screen (SPEC §77.2, §84): a top bar with the key and «edit»,
 // a compact status selector, tappable fields with inline pickers, the
@@ -168,9 +171,9 @@ fun TicketSheet(vm: WorkViewModel, ui: WorkUi, space: Space, ref: String, onDism
 private fun TicketTopBar(title: String, canEdit: Boolean, onClose: () -> Unit, onEdit: () -> Unit) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.work_close), tint = c.t1) }
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(Res.string.work_close), tint = c.t1) }
         Text(title, style = BrainType.mono, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (canEdit) IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, stringResource(R.string.work_edit), tint = c.t1) }
+        if (canEdit) IconButton(onClick = onEdit) { Icon(Icons.Rounded.Edit, stringResource(Res.string.work_edit), tint = c.t1) }
     }
 }
 
@@ -188,12 +191,12 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
     val canEdit = t.can?.edit != false
     val canClose = t.can?.close != false
     val canComment = t.can?.comment != false
-    val moved = stringResource(R.string.work_ticket_moved)
-    val updated = stringResource(R.string.work_ticket_updated)
-    val commented = stringResource(R.string.work_ticket_commented)
-    val attached = stringResource(R.string.work_att_attached)
-    val deleted = stringResource(R.string.work_att_deleted)
-    val tooBig = stringResource(R.string.work_att_too_big)
+    val moved = stringResource(Res.string.work_ticket_moved)
+    val updated = stringResource(Res.string.work_ticket_updated)
+    val commented = stringResource(Res.string.work_ticket_commented)
+    val attached = stringResource(Res.string.work_att_attached)
+    val deleted = stringResource(Res.string.work_att_deleted)
+    val tooBig = stringResource(Res.string.work_att_too_big)
 
     val pending = remember(t.id) { mutableStateListOf<PickedFile>() }
     var pickFor by remember { mutableStateOf(PickFor.TICKET) }
@@ -216,7 +219,7 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(t.title, style = BrainType.screenTitle.copy(fontSize = BrainType.screenTitle.fontSize * 0.8f), color = c.t1)
-            if (t.trust == "external") Text(stringResource(R.string.work_ticket_external), style = BrainType.meta, color = c.amber)
+            if (t.trust == "external") Text(stringResource(Res.string.work_ticket_external), style = BrainType.meta, color = c.amber)
             StatusSelector(t, wf, enabled = canEdit, canClose = canClose) { s ->
                 // SPEC §85: closing a ticket of a project with a repository offers its PR
                 if (s.category == "done" && ui.eri?.repo != null && t.open) closing = s
@@ -225,9 +228,9 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             // SPEC §423.3: an agent asked to close it; the agent never does, the status menu above is the person's
             if (WorkRules.proposedDone(t)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MiniChip(stringResource(R.string.work_proposed_done), dot = c.amber)
-                    Text(stringResource(R.string.work_proposed_done_explain), style = BrainType.meta, color = c.t2)
-                    WorkRules.proposedDoneNote(t).takeIf { it.isNotBlank() }?.let { Text(stringResource(R.string.work_proposed_done_note, it), style = BrainType.meta, color = c.t2) }
+                    MiniChip(stringResource(Res.string.work_proposed_done), dot = c.amber)
+                    Text(stringResource(Res.string.work_proposed_done_explain), style = BrainType.meta, color = c.t2)
+                    WorkRules.proposedDoneNote(t).takeIf { it.isNotBlank() }?.let { Text(stringResource(Res.string.work_proposed_done_note, it), style = BrainType.meta, color = c.t2) }
                 }
             }
             FieldsCard(vm, ui, t, canEdit, onDue = onEdit) { draft -> vm.setField(ref, draft.copy(version = t.version), updated) }
@@ -237,8 +240,8 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
                 vm, WorkRules.ownFiles(t), canAdd = canEdit, canDelete = canEdit, uploading = ui.uploading,
                 onAdd = { pickFor = PickFor.TICKET; picker.choose() }, onOpen = open, onDelete = { toDelete = it },
             )
-            Overline(stringResource(R.string.work_comments) + if (t.comments.isNotEmpty()) " · ${t.comments.size}" else "")
-            if (t.comments.isEmpty()) Text(stringResource(R.string.work_comments_none), style = BrainType.meta, color = c.t3)
+            Overline(stringResource(Res.string.work_comments) + if (t.comments.isNotEmpty()) " · ${t.comments.size}" else "")
+            if (t.comments.isEmpty()) Text(stringResource(Res.string.work_comments_none), style = BrainType.meta, color = c.t3)
             t.comments.forEach { cm ->
                 val who = if (WorkRules.isEri(cm.author)) ERI_NAME
                     else ui.members.firstOrNull { it.userId == cm.author }?.displayName ?: cm.author ?: cm.authorExternal?.substringAfter(':')
@@ -263,7 +266,7 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
     }
     picker.Menu()
     closing?.let { st ->
-        val closedPr = stringResource(R.string.work_close_pr_done)
+        val closedPr = stringResource(Res.string.work_close_pr_done)
         ClosePrDialog(
             suggested = ui.eri?.pr,
             repo = ui.eri?.repo?.let { r -> listOfNotNull(r.owner, r.repo).joinToString("/").ifBlank { r.url } },
@@ -276,13 +279,13 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
     toDelete?.let { a ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text(stringResource(R.string.work_att_delete_q, a.name.ifBlank { a.id })) },
+            title = { Text(stringResource(Res.string.work_att_delete_q, a.name.ifBlank { a.id })) },
             confirmButton = {
                 TextButton(onClick = { vm.deleteAttachment(ref, a.id, deleted); toDelete = null }) {
-                    Text(stringResource(R.string.work_att_delete), color = c.rose)
+                    Text(stringResource(Res.string.work_att_delete), color = c.rose)
                 }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.work_cancel)) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(Res.string.work_cancel)) } },
         )
     }
 }
@@ -293,7 +296,7 @@ private fun StatusSelector(t: Ticket, wf: List<WorkflowStatus>, enabled: Boolean
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
     val name = statusName(t.status, t.statusCategory, wf)
-    val cd = stringResource(R.string.work_status_cd, name)
+    val cd = stringResource(Res.string.work_status_cd, name)
     Box {
         Row(
             Modifier.heightIn(min = 44.dp).clip(CircleShape).background(c.s2).border(1.dp, c.line2, CircleShape)
@@ -325,27 +328,27 @@ private fun StatusSelector(t: Ticket, wf: List<WorkflowStatus>, enabled: Boolean
 private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolean, onDue: () -> Unit, onChange: (TicketDraft) -> Unit) {
     val c = BrainTheme.colors
     val ref = t.id.ifBlank { t.key }
-    val updated = stringResource(R.string.work_ticket_updated)
+    val updated = stringResource(Res.string.work_ticket_updated)
     val assignee = if (WorkRules.isEri(t.assignee)) ERI_NAME
         else ui.members.firstOrNull { it.userId == t.assignee }?.displayName ?: t.assignee ?: t.assigneeExternal?.substringAfter(':')
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.tile)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(Radii.tile))) {
         PickerRow(
-            stringResource(R.string.work_f_type), typeName(t.type), canEdit,
+            stringResource(Res.string.work_f_type), typeName(t.type), canEdit,
             WorkRules.TYPES.map { it to it }, selected = t.type, label = { typeName(it) },
         ) { onChange(TicketDraft(type = it)) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
         PickerRow(
-            stringResource(R.string.work_f_priority), priorityName(t.priority), canEdit,
+            stringResource(Res.string.work_f_priority), priorityName(t.priority), canEdit,
             WorkRules.PRIORITIES.map { it to it }, selected = t.priority, label = { priorityName(it) },
         ) { onChange(TicketDraft(priority = it)) }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
-        val nobody = stringResource(R.string.work_unassigned)
+        val nobody = stringResource(Res.string.work_unassigned)
         // SPEC §85: ERI next to the people, when it may work on the ticket; picking it prepares a plan
         val eri = if (ui.eri?.available == true || WorkRules.isEri(t.assignee)) listOf(WorkRules.ERI to ERI_NAME) else emptyList()
         val people = listOf("" to nobody) + eri + ui.members.map { it.userId to (it.displayName ?: it.userId) }
-        val planning = stringResource(R.string.work_eri_plan_started)
+        val planning = stringResource(Res.string.work_eri_plan_started)
         PickerRow(
-            stringResource(R.string.work_f_assignee), assignee ?: nobody, canEdit,
+            stringResource(Res.string.work_f_assignee), assignee ?: nobody, canEdit,
             people, selected = t.assignee.orEmpty(), label = { id -> people.firstOrNull { it.first == id }?.second ?: id },
         ) { id ->
             when {
@@ -356,14 +359,14 @@ private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolea
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
         val due = t.due?.let { dueLabel(it) }
-        FieldRow(stringResource(R.string.work_f_due), due?.first ?: t.due?.take(10) ?: "—", due?.second ?: c.t1, canEdit, onDue)
+        FieldRow(stringResource(Res.string.work_f_due), due?.first ?: t.due?.take(10) ?: "—", due?.second ?: c.t1, canEdit, onDue)
         // Goal picker (SPEC §106)
         val projectId = t.project?.id
         if (projectId != null) {
             val goalsPart = ui.goals[projectId]
             if (goalsPart != null) {
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 1.dp, color = c.line)
-                val noGoal = stringResource(R.string.work_goal_no_goals)
+                val noGoal = stringResource(Res.string.work_goal_no_goals)
                 val goals = goalsPart.data?.goals.orEmpty()
                 val goalOptions = listOf("" to noGoal) + goals.map { it.id to it.title }
                 val currentGoalTitle = goals.firstOrNull { it.id == t.goalId }?.title ?: noGoal
@@ -371,7 +374,7 @@ private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolea
                     vm.loadGoals(projectId)
                 }
                 PickerRow(
-                    stringResource(R.string.work_goal_label), currentGoalTitle, canEdit,
+                    stringResource(Res.string.work_goal_label), currentGoalTitle, canEdit,
                     goalOptions, selected = t.goalId.orEmpty(),
                     label = { id -> goalOptions.firstOrNull { it.first == id }?.second ?: id },
                 ) { goalId ->
@@ -385,7 +388,7 @@ private fun FieldsCard(vm: WorkViewModel, ui: WorkUi, t: Ticket, canEdit: Boolea
 @Composable
 private fun FieldRow(name: String, value: String, valueColor: Color, enabled: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val cd = stringResource(R.string.work_field_cd, name, value)
+    val cd = stringResource(Res.string.work_field_cd, name, value)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = cd } else Modifier)
@@ -443,10 +446,10 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
     val s = e.session
     val onIt = s != null && s.status !in ERI_ENDED
     if (!onIt && !t.open) return
-    val missing = stringResource(R.string.work_chat_app_missing)
-    val planStarted = stringResource(R.string.work_eri_plan_started)
-    val workStarted = stringResource(R.string.work_eri_work_started)
-    val executed = stringResource(R.string.work_eri_executed)
+    val missing = stringResource(Res.string.work_chat_app_missing)
+    val planStarted = stringResource(Res.string.work_eri_plan_started)
+    val workStarted = stringResource(Res.string.work_eri_work_started)
+    val executed = stringResource(Res.string.work_eri_executed)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.tile)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(Radii.tile))
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -465,10 +468,10 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
                 Text(stringResource(line), style = BrainType.bodySmall, color = c.t1)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s.canExecute) BrainButton(stringResource(R.string.work_eri_execute), { vm.executePlan(ref, executed) }, enabled = !ui.eriBusy, height = 44.dp)
+                if (s.canExecute) BrainButton(stringResource(Res.string.work_eri_execute), { vm.executePlan(ref, executed) }, enabled = !ui.eriBusy, height = 44.dp)
                 val id = s.id
                 if (s.canOpen && id != null) {
-                    BrainButton(stringResource(R.string.work_eri_open), {
+                    BrainButton(stringResource(Res.string.work_eri_open), {
                         if (!WorkHandoff.code(ctx, vm.spaceId, t.project?.id.orEmpty(), id)) vm.tell(missing)
                     }, filled = !s.canExecute, height = 44.dp)
                 }
@@ -478,12 +481,12 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
         if (!e.available) {
             Text(stringResource(eriReason(e.reason)), style = BrainType.meta, color = c.t3)
         } else {
-            Text(stringResource(R.string.work_eri_hint), style = BrainType.meta, color = c.t2)
+            Text(stringResource(Res.string.work_eri_hint), style = BrainType.meta, color = c.t2)
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrainButton(stringResource(R.string.work_eri_plan), { vm.startEri(ref, plan = true, done = planStarted) },
+            BrainButton(stringResource(Res.string.work_eri_plan), { vm.startEri(ref, plan = true, done = planStarted) },
                 enabled = e.available && !ui.eriBusy, height = 44.dp)
-            BrainButton(stringResource(R.string.work_eri_work), { vm.startEri(ref, plan = false, done = workStarted) },
+            BrainButton(stringResource(Res.string.work_eri_work), { vm.startEri(ref, plan = false, done = workStarted) },
                 filled = false, enabled = e.available && !ui.eriBusy, height = 44.dp)
         }
     }
@@ -508,20 +511,20 @@ private fun ClosePrDialog(suggested: String?, repo: String?, onPr: (String) -> U
     val pr = WorkRules.prInput(text)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.work_close_pr_title)) },
+        title = { Text(stringResource(Res.string.work_close_pr_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.work_close_pr_sub, repo.orEmpty()), style = BrainType.bodySmall, color = c.t2)
+                Text(stringResource(Res.string.work_close_pr_sub, repo.orEmpty()), style = BrainType.bodySmall, color = c.t2)
                 OutlinedTextField(
                     text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.work_close_pr_hint), color = c.t3) },
+                    placeholder = { Text(stringResource(Res.string.work_close_pr_hint), color = c.t3) },
                     isError = text.isNotBlank() && pr == null,
                 )
-                if (text.isNotBlank() && pr == null) Text(stringResource(R.string.work_close_pr_bad), style = BrainType.meta, color = c.rose)
+                if (text.isNotBlank() && pr == null) Text(stringResource(Res.string.work_close_pr_bad), style = BrainType.meta, color = c.rose)
             }
         },
-        confirmButton = { TextButton(onClick = { pr?.let(onPr) }, enabled = pr != null) { Text(stringResource(R.string.work_close_pr_ok)) } },
-        dismissButton = { TextButton(onClick = onWithout) { Text(stringResource(R.string.work_close_pr_skip)) } },
+        confirmButton = { TextButton(onClick = { pr?.let(onPr) }, enabled = pr != null) { Text(stringResource(Res.string.work_close_pr_ok)) } },
+        dismissButton = { TextButton(onClick = onWithout) { Text(stringResource(Res.string.work_close_pr_skip)) } },
     )
 }
 
@@ -529,9 +532,9 @@ private fun ClosePrDialog(suggested: String?, repo: String?, onPr: (String) -> U
 @Composable
 internal fun TicketMarkdown(md: String, modifier: Modifier = Modifier) {
     val labels = ChatMarkdownLabels(
-        copyCode = stringResource(R.string.work_md_copy_code),
-        copied = stringResource(R.string.work_md_copied),
-        code = stringResource(R.string.work_md_code),
+        copyCode = stringResource(Res.string.work_md_copy_code),
+        copied = stringResource(Res.string.work_md_copied),
+        code = stringResource(Res.string.work_md_code),
     )
     ChatMarkdown(md, labels, modifier)
 }
@@ -547,8 +550,8 @@ private fun DescriptionCard(body: String, canEdit: Boolean, onEdit: () -> Unit) 
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Overline(stringResource(R.string.work_f_body))
-        if (body.isBlank()) Text(stringResource(R.string.work_body_empty), style = BrainType.bodySmall, color = c.t3)
+        Overline(stringResource(Res.string.work_f_body))
+        if (body.isBlank()) Text(stringResource(Res.string.work_body_empty), style = BrainType.bodySmall, color = c.t3)
         else TicketMarkdown(body)
     }
 }
@@ -567,10 +570,10 @@ private fun AttachmentsSection(
     val c = BrainTheme.colors
     if (files.isEmpty() && !canAdd && uploading == 0) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Overline(stringResource(R.string.work_att_title) + if (files.isNotEmpty()) " · ${files.size}" else "")
+        Overline(stringResource(Res.string.work_att_title) + if (files.isNotEmpty()) " · ${files.size}" else "")
         AttachmentStrip(vm, files, canDelete, onOpen, onDelete, onAdd = if (canAdd) onAdd else null)
         if (uploading > 0) {
-            Text(stringResource(R.string.work_att_uploading, uploading), style = BrainType.meta, color = c.t3)
+            Text(stringResource(Res.string.work_att_uploading, uploading), style = BrainType.meta, color = c.t3)
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.t1, trackColor = c.s3)
         }
     }
@@ -589,7 +592,7 @@ private fun AttachmentStrip(
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         files.forEach { a ->
-            val cd = stringResource(R.string.work_att_cd, a.name.ifBlank { a.id })
+            val cd = stringResource(Res.string.work_att_cd, a.name.ifBlank { a.id })
             Box(
                 Modifier.size(84.dp).clip(RoundedCornerShape(Radii.iconTile)).background(c.s2).border(1.dp, c.line, RoundedCornerShape(Radii.iconTile))
                     .combinedClickable(
@@ -616,7 +619,7 @@ private fun AttachmentStrip(
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(Icons.Rounded.Add, null, tint = c.t2)
-                Text(stringResource(R.string.work_att_add), style = BrainType.meta, color = c.t2)
+                Text(stringResource(Res.string.work_att_add), style = BrainType.meta, color = c.t2)
             }
         }
     }
@@ -677,7 +680,7 @@ private fun ImageViewer(vm: WorkViewModel, a: TicketAttachment, onDismiss: () ->
                 Modifier.fillMaxWidth().statusBarsPadding().padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.work_close), tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.work_close), tint = Color.White) }
                 Text(a.name, style = BrainType.bodySmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
@@ -715,7 +718,7 @@ private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: 
         if (pending.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 pending.forEach { f ->
-                    val cd = stringResource(R.string.work_att_remove, f.name)
+                    val cd = stringResource(Res.string.work_att_remove, f.name)
                     Row(
                         Modifier.heightIn(min = 32.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape)
                             .clickable(role = Role.Button) { onRemove(f) }.semantics { contentDescription = cd }
@@ -731,11 +734,11 @@ private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: 
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            IconButton(onClick = onAttach) { Icon(Icons.Rounded.AttachFile, stringResource(R.string.work_attach_cd), tint = c.t2) }
+            IconButton(onClick = onAttach) { Icon(Icons.Rounded.AttachFile, stringResource(Res.string.work_attach_cd), tint = c.t2) }
             OutlinedTextField(
                 text, { text = it },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                placeholder = { Text(stringResource(R.string.work_comment_hint), color = c.t3) },
+                placeholder = { Text(stringResource(Res.string.work_comment_hint), color = c.t3) },
                 maxLines = 5,
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -749,7 +752,7 @@ private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: 
                     Modifier.size(40.dp).clip(CircleShape).background(if (canSend) c.t1 else c.s2),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.work_send_cd), tint = if (canSend) c.bg else c.t3, modifier = Modifier.size(20.dp))
+                    Icon(Icons.AutoMirrored.Rounded.Send, stringResource(Res.string.work_send_cd), tint = if (canSend) c.bg else c.t3, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -791,8 +794,8 @@ fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit, onTooBig: (String) 
         val u = shot
         if (ok && u != null) read(listOf(u), camera = true) else PhotoFiles.clear(ctx)
     }
-    val denied = stringResource(R.string.work_camera_denied)
-    val noCamera = stringResource(R.string.work_camera_none)
+    val denied = stringResource(Res.string.work_camera_denied)
+    val noCamera = stringResource(Res.string.work_camera_none)
     fun takePhoto() {
         val u = PhotoFiles.newUri(ctx).also { shot = it }
         try { camera.launch(u) } catch (_: ActivityNotFoundException) { Toast.makeText(ctx, noCamera, Toast.LENGTH_SHORT).show() }
@@ -805,12 +808,12 @@ fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit, onTooBig: (String) 
             Box {
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.s1) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.work_att_gallery), color = c.t1) },
+                        text = { Text(stringResource(Res.string.work_att_gallery), color = c.t1) },
                         leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, tint = c.t2) },
                         onClick = { open = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.work_att_camera), color = c.t1) },
+                        text = { Text(stringResource(Res.string.work_att_camera), color = c.t1) },
                         leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null, tint = c.t2) },
                         onClick = {
                             open = false
@@ -819,7 +822,7 @@ fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit, onTooBig: (String) 
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.work_att_file), color = c.t1) },
+                        text = { Text(stringResource(Res.string.work_att_file), color = c.t1) },
                         leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, null, tint = c.t2) },
                         onClick = {
                             open = false
@@ -929,10 +932,10 @@ private suspend fun openFile(ctx: Context, vm: WorkViewModel, a: TicketAttachmen
 fun PendingFiles(files: List<PickedFile>, onAdd: () -> Unit, onRemove: (PickedFile) -> Unit) {
     val c = BrainTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Overline(stringResource(R.string.work_att_title))
+        Overline(stringResource(Res.string.work_att_title))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             files.forEach { f ->
-                val cd = stringResource(R.string.work_att_remove, f.name)
+                val cd = stringResource(Res.string.work_att_remove, f.name)
                 Row(
                     Modifier.heightIn(min = 36.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape)
                         .clickable(role = Role.Button) { onRemove(f) }.semantics { contentDescription = cd }
@@ -953,7 +956,7 @@ fun PendingFiles(files: List<PickedFile>, onAdd: () -> Unit, onRemove: (PickedFi
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(16.dp))
-                Text(stringResource(R.string.work_att_add), style = BrainType.label, color = c.t1)
+                Text(stringResource(Res.string.work_att_add), style = BrainType.label, color = c.t1)
             }
         }
         Spacer(Modifier.height(2.dp))

@@ -70,6 +70,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.key
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** A ticket asked from outside (a notification's `brain://work/…/tickets/<id>`); `nonce` = twice counts twice. */
 data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
@@ -133,7 +136,7 @@ fun WorkShell(
 
     val openTicket: (String) -> Unit = { ref -> nav = WorkNav.openTicket(nav, ref, spaceFor(ref)) }
     val openProject: (String) -> Unit = { pid -> nav = WorkNav.openProject(nav, pid, space = spaceFor(pid)) }
-    val listName = if (many) stringResource(R.string.work_lens_short) else primary.name
+    val listName = if (many) stringResource(Res.string.work_lens_short) else primary.name
     val section = nav.section?.let { n -> AppSection.entries.firstOrNull { it.name == n } }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -142,12 +145,12 @@ fun WorkShell(
             val project = nav.project?.let { pid -> ui.projects.data?.firstOrNull { it.id == pid } }
             val (kicker, title) = when {
                 section != null -> listName to stringResource(section.label)
-                nav.project != null -> stringResource(R.string.work_project_kicker) to (project?.name ?: ui.hubs[nav.project]?.data?.project?.name ?: "…")
-                nav.tab == WorkTab.OGGI -> todayKicker(listName) to stringResource(R.string.work_tab_today)
-                nav.tab == WorkTab.PROGETTI -> listName to stringResource(R.string.work_tab_projects)
+                nav.project != null -> stringResource(Res.string.work_project_kicker) to (project?.name ?: ui.hubs[nav.project]?.data?.project?.name ?: "…")
+                nav.tab == WorkTab.OGGI -> todayKicker(listName) to stringResource(Res.string.work_tab_today)
+                nav.tab == WorkTab.PROGETTI -> listName to stringResource(Res.string.work_tab_projects)
                 nav.tab == WorkTab.ERI -> focus.name to "ERI"
-                nav.tab == WorkTab.TICKET -> listName to stringResource(R.string.work_tab_tickets)
-                else -> focus.name to stringResource(R.string.work_tab_more)
+                nav.tab == WorkTab.TICKET -> listName to stringResource(Res.string.work_tab_tickets)
+                else -> focus.name to stringResource(Res.string.work_tab_more)
             }
             val back: (() -> Unit)? = when {
                 section != null -> ({ nav = nav.copy(section = null) })
@@ -191,12 +194,12 @@ fun WorkShell(
         }
         BrainNavBar(
             left = listOf(
-                NavSlot(stringResource(R.string.work_tab_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
-                NavSlot(stringResource(R.string.work_tab_projects), Icons.Outlined.FolderOpen, Icons.Rounded.FolderOpen),
+                NavSlot(stringResource(Res.string.work_tab_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
+                NavSlot(stringResource(Res.string.work_tab_projects), Icons.Outlined.FolderOpen, Icons.Rounded.FolderOpen),
             ),
             right = listOf(
-                NavSlot(stringResource(R.string.work_tab_tickets), Icons.Outlined.ConfirmationNumber, Icons.Rounded.ConfirmationNumber, badge = merged.mine.data?.size ?: 0),
-                NavSlot(stringResource(R.string.work_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = merged.held.size),
+                NavSlot(stringResource(Res.string.work_tab_tickets), Icons.Outlined.ConfirmationNumber, Icons.Rounded.ConfirmationNumber, badge = merged.mine.data?.size ?: 0),
+                NavSlot(stringResource(Res.string.work_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = merged.held.size),
             ),
             selected = when (nav.tab) {
                 WorkTab.OGGI -> 0; WorkTab.PROGETTI -> 1; WorkTab.TICKET -> 2; WorkTab.ALTRO -> 3; WorkTab.ERI -> null
@@ -234,14 +237,14 @@ private fun WorkTopBar(kicker: String, title: String, profile: Profile?, onProfi
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (onBack != null) IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.work_back), tint = c.t1)
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
         }
         Column(Modifier.weight(1f)) {
             Overline(kicker)
             Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         WorkLensToggle()
-        val cd = stringResource(R.string.work_profile_cd)
+        val cd = stringResource(Res.string.work_profile_cd)
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfileClick).semantics { contentDescription = cd },
             contentAlignment = Alignment.Center,

@@ -51,6 +51,10 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 /** The scrolling column of a project tab, with the hub's loading / error state on top. */
 @Composable
@@ -74,17 +78,17 @@ private fun TabColumn(hub: Part<ProjectHub>?, content: androidx.compose.foundati
 @Composable
 private fun SectionFailed(hub: ProjectHub?, name: String) {
     if (hub?.errors?.containsKey(name) == true) {
-        Text(stringResource(R.string.work_section_failed), style = BrainType.meta, color = BrainTheme.colors.t3)
+        Text(stringResource(Res.string.work_section_failed), style = BrainType.meta, color = BrainTheme.colors.t3)
     }
 }
 
 @Composable
 fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
-    val routineSavedMsg = stringResource(R.string.work_routine_saved)
-    val routineStartedMsg = stringResource(R.string.work_routine_started)
-    val routineDeletedMsg = stringResource(R.string.work_routine_deleted)
-    val budgetResumedMsg = stringResource(R.string.work_budget_resumed)
-    val budgetSavedMsg = stringResource(R.string.work_budget_saved)
+    val routineSavedMsg = stringResource(Res.string.work_routine_saved)
+    val routineStartedMsg = stringResource(Res.string.work_routine_started)
+    val routineDeletedMsg = stringResource(Res.string.work_routine_deleted)
+    val budgetResumedMsg = stringResource(Res.string.work_budget_resumed)
+    val budgetSavedMsg = stringResource(Res.string.work_budget_saved)
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val hub = ui.hubs[pid]
@@ -103,31 +107,31 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         // SPEC §105: the status written by ERI (no card at all when the request failed: degrade silently)
         val statusPart = ui.status[pid]
         if (statusPart != null && !(statusPart.data == null && statusPart.error != null)) item {
-            LabeledCard(stringResource(R.string.work_project_status)) {
+            LabeledCard(stringResource(Res.string.work_project_status)) {
                 val st = statusPart.data
                 val text = st?.text
                 when {
                     text != null -> {
                         Text(text, style = BrainType.body, color = c.t1)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.work_status_written_by, st.generatedAt?.let { relative(it) } ?: ""),
+                        Text(stringResource(Res.string.work_status_written_by, st.generatedAt?.let { relative(it) } ?: ""),
                             style = BrainType.meta, color = c.t3)
                     }
-                    st?.refreshing == true || statusPart.loading -> Text(stringResource(R.string.work_status_updating), style = BrainType.bodySmall, color = c.t2)
-                    else -> Text(stringResource(R.string.work_status_no_text), style = BrainType.bodySmall, color = c.t2)
+                    st?.refreshing == true || statusPart.loading -> Text(stringResource(Res.string.work_status_updating), style = BrainType.bodySmall, color = c.t2)
+                    else -> Text(stringResource(Res.string.work_status_no_text), style = BrainType.bodySmall, color = c.t2)
                 }
                 Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(R.string.work_status_refresh), { vm.refreshStatus(pid) }, filled = false, height = 32.dp, enabled = !statusPart.loading)
+                BrainButton(stringResource(Res.string.work_status_refresh), { vm.refreshStatus(pid) }, filled = false, height = 32.dp, enabled = !statusPart.loading)
             }
         }
         // SPEC §106: Goals, Routines, and Budget sections here
         val goalsPart = ui.goals[pid]
         if (goalsPart != null && !(goalsPart.data == null && goalsPart.error != null)) item {
-            LabeledCard(stringResource(R.string.work_goals_title)) {
+            LabeledCard(stringResource(Res.string.work_goals_title)) {
                 val gl = goalsPart.data
                 when {
-                    gl == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
-                    gl.goals.isEmpty() -> Text(stringResource(R.string.work_goal_no_goals), style = BrainType.bodySmall, color = c.t2)
+                    gl == null -> Text(stringResource(Res.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    gl.goals.isEmpty() -> Text(stringResource(Res.string.work_goal_no_goals), style = BrainType.bodySmall, color = c.t2)
                     else -> {
                         gl.goals.forEach { goal ->
                             key(goal.id) {
@@ -141,7 +145,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                                 Text(d, style = BrainType.bodySmall, color = c.t3)
                                             }
                                         }
-                                        MiniChip(when(goal.status) { "active" -> stringResource(R.string.work_goal_active); "done" -> stringResource(R.string.work_goal_done); else -> stringResource(R.string.work_goal_dropped) },
+                                        MiniChip(when(goal.status) { "active" -> stringResource(Res.string.work_goal_active); "done" -> stringResource(Res.string.work_goal_done); else -> stringResource(Res.string.work_goal_dropped) },
                                             if (goal.status == "done") c.aqua else if (goal.status == "dropped") c.t3 else c.amber)
                                     }
                                     androidx.compose.material3.LinearProgressIndicator(
@@ -159,7 +163,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         if (nonDroppedCount < gl.maxGoals && gl.canEdit) {
                             Spacer(Modifier.height(8.dp))
                             var creatingGoal by remember { mutableStateOf(false) }
-                            BrainButton(stringResource(R.string.work_goal_new), { creatingGoal = true }, filled = false, height = 32.dp)
+                            BrainButton(stringResource(Res.string.work_goal_new), { creatingGoal = true }, filled = false, height = 32.dp)
                             if (creatingGoal) {
                                 NewGoalDialog(vm, pid, { creatingGoal = false })
                             }
@@ -171,16 +175,16 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
         val routinesPart = ui.routines[pid]
         if (routinesPart != null && !(routinesPart.data == null && routinesPart.error != null)) item {
-            LabeledCard(stringResource(R.string.work_routines_title)) {
+            LabeledCard(stringResource(Res.string.work_routines_title)) {
                 val rl = routinesPart.data
                 when {
-                    rl == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    rl == null -> Text(stringResource(Res.string.work_loading), style = BrainType.bodySmall, color = c.t2)
                     rl.routines.isEmpty() -> {
-                        Text(stringResource(R.string.work_routine_no_routines), style = BrainType.bodySmall, color = c.t2)
+                        Text(stringResource(Res.string.work_routine_no_routines), style = BrainType.bodySmall, color = c.t2)
                         if (rl.canEdit) {
                             Spacer(Modifier.height(8.dp))
                             var creatingRoutine by remember { mutableStateOf(false) }
-                            BrainButton(stringResource(R.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
+                            BrainButton(stringResource(Res.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
                             if (creatingRoutine) {
                                 NewRoutineDialog(vm, pid, ui.goals[pid]?.data?.goals ?: emptyList(), { creatingRoutine = false })
                             }
@@ -196,10 +200,10 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                             Text(routine.name, style = BrainType.body, color = c.t1)
                                             Text(io.github.enricof64.eri.shared.work.WorkProjectRules.scheduleLine(routine.schedule), style = BrainType.meta, color = c.t3)
                                             routine.nextRun?.let { nr ->
-                                                Text(stringResource(R.string.work_routine_next_run) + ": " + relative(nr), style = BrainType.bodySmall, color = c.t3)
+                                                Text(stringResource(Res.string.work_routine_next_run) + ": " + relative(nr), style = BrainType.bodySmall, color = c.t3)
                                             }
                                             if (routine.lastStatus != null) {
-                                                Text(stringResource(R.string.work_routine_last_status) + ": " + routine.lastStatus + (routine.lastTicket?.let { " · $it" } ?: ""), style = BrainType.bodySmall, color = c.t3)
+                                                Text(stringResource(Res.string.work_routine_last_status) + ": " + routine.lastStatus + (routine.lastTicket?.let { " · $it" } ?: ""), style = BrainType.bodySmall, color = c.t3)
                                             }
                                         }
                                         androidx.compose.material3.Switch(
@@ -211,10 +215,10 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                     if (rl.canEdit) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TextButton(onClick = { vm.runRoutineNow(pid, routine.id, routineStartedMsg) }, modifier = Modifier.weight(1f)) {
-                                                Text(stringResource(R.string.work_routine_run_now))
+                                                Text(stringResource(Res.string.work_routine_run_now))
                                             }
                                             TextButton(onClick = { showDelete = true }, modifier = Modifier.weight(1f)) {
-                                                Text(stringResource(R.string.work_routine_delete), color = c.rose)
+                                                Text(stringResource(Res.string.work_routine_delete), color = c.rose)
                                             }
                                         }
                                     }
@@ -222,15 +226,15 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                 if (showDelete) {
                                     AlertDialog(
                                         onDismissRequest = { showDelete = false },
-                                        title = { Text(stringResource(R.string.work_routine_delete)) },
+                                        title = { Text(stringResource(Res.string.work_routine_delete)) },
                                         text = { Text(routine.name) },
                                         confirmButton = {
                                             TextButton(onClick = { vm.deleteRoutine(pid, routine.id, routineDeletedMsg); showDelete = false }) {
-                                                Text(stringResource(R.string.work_routine_delete), color = c.rose)
+                                                Text(stringResource(Res.string.work_routine_delete), color = c.rose)
                                             }
                                         },
                                         dismissButton = {
-                                            TextButton(onClick = { showDelete = false }) { Text(stringResource(R.string.work_cancel)) }
+                                            TextButton(onClick = { showDelete = false }) { Text(stringResource(Res.string.work_cancel)) }
                                         }
                                     )
                                 }
@@ -239,7 +243,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         if (rl.canEdit) {
                             Spacer(Modifier.height(8.dp))
                             var creatingRoutine by remember { mutableStateOf(false) }
-                            BrainButton(stringResource(R.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
+                            BrainButton(stringResource(Res.string.work_routine_new), { creatingRoutine = true }, filled = false, height = 32.dp)
                             if (creatingRoutine) {
                                 NewRoutineDialog(vm, pid, ui.goals[pid]?.data?.goals ?: emptyList(), { creatingRoutine = false })
                             }
@@ -251,10 +255,10 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
         val budgetPart = ui.budget[pid]
         if (budgetPart != null && !(budgetPart.data == null && budgetPart.error != null)) item {
-            LabeledCard(stringResource(R.string.work_budget_title)) {
+            LabeledCard(stringResource(Res.string.work_budget_title)) {
                 val bv = budgetPart.data
                 when {
-                    bv == null -> Text(stringResource(R.string.work_loading), style = BrainType.bodySmall, color = c.t2)
+                    bv == null -> Text(stringResource(Res.string.work_loading), style = BrainType.bodySmall, color = c.t2)
                     else -> {
                         if (bv.usage.tokens > 0) {
                             Text("${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())}" + (if (bv.usage.amount > 0) " · ${String.format("%.2f", bv.usage.amount)} ${bv.usage.currency}" else ""),
@@ -281,22 +285,22 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                 )
                             }
                         } else {
-                            Text(stringResource(R.string.work_budget_no_usage), style = BrainType.bodySmall, color = c.t2)
+                            Text(stringResource(Res.string.work_budget_no_usage), style = BrainType.bodySmall, color = c.t2)
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(stringResource(when(bv.state) { "alert" -> R.string.work_budget_alert; "over" -> R.string.work_budget_over; "paused" -> R.string.work_budget_paused; else -> R.string.work_budget_ok }),
                             style = BrainType.meta, color = when(bv.state) { "alert" -> c.amber; "over", "paused" -> c.rose; else -> c.aqua })
-                        Text(stringResource(R.string.work_budget_attribution_note), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+                        Text(stringResource(Res.string.work_budget_attribution_note), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (bv.state == "paused" && bv.canManage) {
                                 TextButton(onClick = { vm.overrideBudget(pid, budgetResumedMsg) }, modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.work_budget_resume))
+                                    Text(stringResource(Res.string.work_budget_resume))
                                 }
                             }
                             if (bv.canManage) {
                                 var settingBudget by remember { mutableStateOf(false) }
                                 TextButton(onClick = { settingBudget = true }, modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.work_budget_limits))
+                                    Text(stringResource(Res.string.work_budget_limits))
                                 }
                                 if (settingBudget) {
                                     BudgetLimitsDialog(bv, vm, pid, { settingBudget = false })
@@ -309,13 +313,13 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         }
 
         item {
-            LabeledCard(stringResource(R.string.work_status)) {
+            LabeledCard(stringResource(Res.string.work_status)) {
                 h.project.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.body, color = c.t1) }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MiniChip(pluralStringResource(R.plurals.work_open_tickets, t?.open ?: 0, t?.open ?: 0), c.amber)
-                    if (prs != null) MiniChip(pluralStringResource(R.plurals.work_prs, prs, prs), c.lilac)
-                    if (members > 0) MiniChip(pluralStringResource(R.plurals.work_members, members, members))
+                    MiniChip(pluralStringResource(Res.plurals.work_open_tickets, t?.open ?: 0, t?.open ?: 0), c.amber)
+                    if (prs != null) MiniChip(pluralStringResource(Res.plurals.work_prs, prs, prs), c.lilac)
+                    if (members > 0) MiniChip(pluralStringResource(Res.plurals.work_members, members, members))
                 }
                 // Ticket status categories
                 val categories = t?.byCategory.orEmpty()
@@ -324,10 +328,10 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         categories.forEach { (cat, count) ->
                             val catLabel = when (cat) {
-                                "unstarted" -> stringResource(R.string.work_cat_unstarted)
-                                "started" -> stringResource(R.string.work_cat_started)
-                                "review" -> stringResource(R.string.work_cat_review)
-                                "backlog" -> stringResource(R.string.work_cat_backlog)
+                                "unstarted" -> stringResource(Res.string.work_cat_unstarted)
+                                "started" -> stringResource(Res.string.work_cat_started)
+                                "review" -> stringResource(Res.string.work_cat_review)
+                                "backlog" -> stringResource(Res.string.work_cat_backlog)
                                 else -> cat
                             }
                             Text("$catLabel · $count", style = BrainType.meta, color = c.t3)
@@ -341,27 +345,27 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         val code = ui.code[pid] ?: h.sections.code
         val (primary, _) = WorkRules.repos(h.project.links)
         if (primary != null) item {
-            LabeledCard(stringResource(R.string.work_repository)) {
+            LabeledCard(stringResource(Res.string.work_repository)) {
                 val repo = code?.forge?.repo
                 Text(repoShort(primary.ref), style = BrainType.body, color = c.t1)
                 repo?.defaultBranch?.let { br ->
-                    Text(stringResource(R.string.work_default_branch, br), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+                    Text(stringResource(Res.string.work_default_branch, br), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
                 }
                 repo?.parent?.fullName?.let { up ->
                     val u = io.github.enricof64.eri.shared.work.WorkProjectRules.upstreamLine(code?.forge?.upstream)
                     val counts = listOfNotNull(
-                        u?.ahead?.let { stringResource(R.string.work_commits_ahead, it) },
-                        u?.behind?.let { stringResource(R.string.work_commits_behind, it) },
+                        u?.ahead?.let { stringResource(Res.string.work_commits_ahead, it) },
+                        u?.behind?.let { stringResource(Res.string.work_commits_behind, it) },
                     ).joinToString(" · ")
-                    LinkRow(stringResource(R.string.work_fork_of, up), counts, c.lilac) { openWeb(ctx, repo.parent?.url) }
+                    LinkRow(stringResource(Res.string.work_fork_of, up), counts, c.lilac) { openWeb(ctx, repo.parent?.url) }
                 }
                 val ci = WorkRules.ciState(code?.forge)
                 if (ci != null) {
                     Text(
                         when (ci) {
-                            "ok" -> stringResource(R.string.work_ci_green)
-                            "failed" -> stringResource(R.string.work_ci_red)
-                            "running" -> stringResource(R.string.work_ci_running)
+                            "ok" -> stringResource(Res.string.work_ci_green)
+                            "failed" -> stringResource(Res.string.work_ci_red)
+                            "running" -> stringResource(Res.string.work_ci_running)
                             else -> ""
                         },
                         style = BrainType.meta, color = when (ci) { "ok" -> c.aqua; "failed" -> c.rose; else -> c.amber },
@@ -371,7 +375,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                 Spacer(Modifier.height(6.dp))
                 val commits = code?.forge?.commits.orEmpty().take(3)
                 if (commits.isNotEmpty()) {
-                    Text(stringResource(R.string.work_last_commits), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(vertical = 4.dp))
+                    Text(stringResource(Res.string.work_last_commits), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(vertical = 4.dp))
                     commits.forEach { cm ->
                         LinkRow(cm.short.ifBlank { cm.sha.take(7) }, cm.message.take(40) + (if (cm.message.length > 40) "…" else ""), c.t3) { openWeb(ctx, cm.url) }
                     }
@@ -382,16 +386,16 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         // Open PRs card
         val pulls = io.github.enricof64.eri.shared.work.WorkProjectRules.prRows(code)
         if (pulls.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_open_prs)) {
+            LabeledCard(stringResource(Res.string.work_open_prs)) {
                 pulls.take(3).forEach { pr ->
                     LinkRow(
                         "#${pr.number} ${pr.title}",
                         listOfNotNull(
                             pr.head,
                             when (pr.ci) {
-                                "success" -> stringResource(R.string.work_ci_green)
-                                "failure" -> stringResource(R.string.work_ci_red)
-                                "pending" -> stringResource(R.string.work_ci_running)
+                                "success" -> stringResource(Res.string.work_ci_green)
+                                "failure" -> stringResource(Res.string.work_ci_red)
+                                "pending" -> stringResource(Res.string.work_ci_running)
                                 else -> null
                             }
                         ).joinToString(" · "),
@@ -408,16 +412,16 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
         // Recent ERI Code sessions
         if (code?.eriCode == true) item {
-            LabeledCard(stringResource(R.string.work_eri_code_sessions)) {
+            LabeledCard(stringResource(Res.string.work_eri_code_sessions)) {
                 val sessions = code.sessions.take(3)
                 if (sessions.isEmpty()) {
-                    Text(stringResource(R.string.work_code_no_sessions), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(Res.string.work_code_no_sessions), style = BrainType.meta, color = c.t3)
                 } else {
                     sessions.forEach { s ->
                         val id = WorkRules.str(s, "id")
                         LinkRow(
                             WorkRules.str(s, "title") ?: WorkRules.str(s, "path") ?: (id ?: ""),
-                            listOfNotNull(WorkRules.str(s, "visibility")?.let { if (it == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared) }).joinToString(" · "),
+                            listOfNotNull(WorkRules.str(s, "visibility")?.let { if (it == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared) }).joinToString(" · "),
                             c.lilac,
                         ) { WorkHandoff.code(ctx, space.id, pid, id) }
                     }
@@ -429,9 +433,9 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         val folders = io.github.enricof64.eri.shared.work.WorkProjectRules.folderRows(h.project.links, emptyList())
         val folderItems = folders.filter { it.kind in listOf("nextcloud_folder", "note_folder") }
         item {
-            LabeledCard(stringResource(R.string.work_linked_folders)) {
+            LabeledCard(stringResource(Res.string.work_linked_folders)) {
                 if (folderItems.isEmpty()) {
-                    Text(stringResource(R.string.work_no_linked_folders), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(Res.string.work_no_linked_folders), style = BrainType.meta, color = c.t3)
                 } else {
                     folderItems.forEach { f ->
                         Text(f.ref, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
@@ -444,10 +448,10 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         val arch = h.sections.architecture
         if (arch != null && arch.available) item {
             val stats = io.github.enricof64.eri.shared.work.WorkProjectRules.archStats(arch)
-            LabeledCard(stringResource(R.string.work_architecture_summary)) {
+            LabeledCard(stringResource(Res.string.work_architecture_summary)) {
                 stats?.let { (nodes, edges) ->
                     Text(
-                        stringResource(R.string.work_arch_components, nodes, edges) +
+                        stringResource(Res.string.work_arch_components, nodes, edges) +
                             (arch.generatedAt?.let { " · " + relative(it) } ?: ""),
                         style = BrainType.meta, color = c.t3
                     )
@@ -457,14 +461,14 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
         val mine = t?.assignedToMe.orEmpty()
         if (mine.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_assigned_to_me)) {
+            LabeledCard(stringResource(Res.string.work_assigned_to_me)) {
                 mine.forEach { tk -> TicketRow(tk, "${tk.key} · ${statusName(tk.status, tk.statusCategory)}") { onTicket(tk.id.ifBlank { tk.key }) } }
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_decisions)) {
+            LabeledCard(stringResource(Res.string.work_decisions)) {
                 val d = h.sections.decisions?.items.orEmpty()
-                if (d.isEmpty()) Text(stringResource(R.string.work_decisions_none), style = BrainType.bodySmall, color = c.t2)
+                if (d.isEmpty()) Text(stringResource(Res.string.work_decisions_none), style = BrainType.bodySmall, color = c.t2)
                 d.forEach { doc ->
                     Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(doc.key.orEmpty(), style = BrainType.mono, color = c.t3)
@@ -476,7 +480,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         }
         // SPEC §105: Project activity timeline (merged activity from API)
         item {
-            LabeledCard(stringResource(R.string.work_activity)) {
+            LabeledCard(stringResource(Res.string.work_activity)) {
                 val activityPart = ui.activity[pid]
                 val items = activityPart?.data?.items.orEmpty()
                 val next = activityPart?.data?.next
@@ -484,7 +488,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                 if (activityPart?.data == null) {
                     // the merged timeline is not there (yet, or it failed): the hub's ticket events
                     val ev = h.sections.activity?.events.orEmpty().take(8)
-                    if (ev.isEmpty()) Text(stringResource(R.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
+                    if (ev.isEmpty()) Text(stringResource(Res.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
                     ev.forEach { e ->
                         Text(
                             listOfNotNull(e.actor, eventVerb(e.kind), e.key).joinToString(" ") + (e.at?.let { " · " + relative(it) } ?: ""),
@@ -493,7 +497,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                     }
                     SectionFailed(h, "activity")
                 } else if (items.isEmpty()) {
-                    Text(stringResource(R.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
+                    Text(stringResource(Res.string.work_activity_none), style = BrainType.bodySmall, color = c.t2)
                 } else {
                     var displayCount by remember { mutableStateOf(10) }
                     items.take(displayCount).forEach { item ->
@@ -509,7 +513,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         }
                         val forWhom = item.forWhom
                         val actorLabel = when {
-                            item.actorKind == "agent" && forWhom != null -> stringResource(R.string.work_activity_eri_for, forWhom)
+                            item.actorKind == "agent" && forWhom != null -> stringResource(Res.string.work_activity_eri_for, forWhom)
                             item.actorKind == "agent" -> item.actor ?: "ERI"
                             else -> item.actor
                         }
@@ -524,11 +528,11 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         Spacer(Modifier.height(8.dp))
                         if (displayCount < items.size) {
                             androidx.compose.material3.TextButton(onClick = { displayCount += 10 }) {
-                                Text(stringResource(R.string.work_activity_show_more))
+                                Text(stringResource(Res.string.work_activity_show_more))
                             }
                         } else if (next != null) {
                             androidx.compose.material3.TextButton(onClick = { vm.loadActivity(pid, more = true) }) {
-                                Text(stringResource(R.string.work_activity_show_more))
+                                Text(stringResource(Res.string.work_activity_show_more))
                             }
                         }
                     }
@@ -540,11 +544,11 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
 
 @Composable
 private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkViewModel, pid: String, onDismiss: () -> Unit, canDelete: Boolean) {
-    val goalSavedMsg = stringResource(R.string.work_goal_saved)
-    val goalDeletedMsg = stringResource(R.string.work_goal_deleted)
-    val goalCanceledMsg = stringResource(R.string.work_goal_cancel)
-    val goalSaveButtonMsg = stringResource(R.string.work_goal_save)
-    val goalDeleteButtonMsg = stringResource(R.string.work_goal_delete)
+    val goalSavedMsg = stringResource(Res.string.work_goal_saved)
+    val goalDeletedMsg = stringResource(Res.string.work_goal_deleted)
+    val goalCanceledMsg = stringResource(Res.string.work_goal_cancel)
+    val goalSaveButtonMsg = stringResource(Res.string.work_goal_save)
+    val goalDeleteButtonMsg = stringResource(Res.string.work_goal_delete)
     var title by remember { mutableStateOf(goal.title) }
     var description by remember { mutableStateOf(goal.description) }
     var targetDate by remember { mutableStateOf(goal.targetDate ?: "") }
@@ -553,15 +557,15 @@ private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkV
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.work_goal_title)) },
+        title = { Text(stringResource(Res.string.work_goal_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(R.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
-                Text(stringResource(R.string.work_goal_status), style = BrainType.label, color = c.t2)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(Res.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(Res.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(Res.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(Res.string.work_goal_status), style = BrainType.label, color = c.t2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("active" to stringResource(R.string.work_goal_active), "done" to stringResource(R.string.work_goal_done), "dropped" to stringResource(R.string.work_goal_dropped)).forEach { (s, label) ->
+                    listOf("active" to stringResource(Res.string.work_goal_active), "done" to stringResource(Res.string.work_goal_done), "dropped" to stringResource(Res.string.work_goal_dropped)).forEach { (s, label) ->
                         androidx.compose.material3.FilterChip(
                             selected = status == s,
                             onClick = { status = s },
@@ -582,16 +586,16 @@ private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkV
                 }.toString()
                 vm.updateGoal(pid, goal.id, json, goalSavedMsg)
                 onDismiss()
-            }) { Text(stringResource(R.string.work_goal_save)) }
+            }) { Text(stringResource(Res.string.work_goal_save)) }
         },
         dismissButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (canDelete) {
                     TextButton(onClick = { vm.deleteGoal(pid, goal.id, goalDeletedMsg); onDismiss() }) {
-                        Text(stringResource(R.string.work_goal_delete), color = c.rose)
+                        Text(stringResource(Res.string.work_goal_delete), color = c.rose)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_goal_cancel)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.work_goal_cancel)) }
             }
         }
     )
@@ -599,20 +603,20 @@ private fun GoalDialog(goal: io.github.enricof64.eri.shared.work.Goal, vm: WorkV
 
 @Composable
 private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
-    val goalSavedMsg = stringResource(R.string.work_goal_saved)
-    val goalCanceledMsg = stringResource(R.string.work_goal_cancel)
+    val goalSavedMsg = stringResource(Res.string.work_goal_saved)
+    val goalCanceledMsg = stringResource(Res.string.work_goal_cancel)
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var targetDate by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.work_goal_new)) },
+        title = { Text(stringResource(Res.string.work_goal_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(R.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(R.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(Res.string.work_goal_title)) }, modifier = Modifier.fillMaxWidth(), maxLines = 2)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text(stringResource(Res.string.work_goal_description)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = targetDate, onValueChange = { targetDate = it }, label = { Text(stringResource(Res.string.work_goal_target_date)) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -625,18 +629,18 @@ private fun NewGoalDialog(vm: WorkViewModel, pid: String, onDismiss: () -> Unit)
                 )
                 vm.createGoal(pid, draft, goalSavedMsg)
                 onDismiss()
-            }) { Text(stringResource(R.string.work_goal_save)) }
+            }) { Text(stringResource(Res.string.work_goal_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_goal_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.work_goal_cancel)) }
         }
     )
 }
 
 @Composable
 private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.github.enricof64.eri.shared.work.Goal>, onDismiss: () -> Unit) {
-    val routineSavedMsg = stringResource(R.string.work_routine_saved)
-    val routineCanceledMsg = stringResource(R.string.work_routine_cancel)
+    val routineSavedMsg = stringResource(Res.string.work_routine_saved)
+    val routineCanceledMsg = stringResource(Res.string.work_routine_cancel)
     var name by remember { mutableStateOf("") }
     var frequencyKind by remember { mutableStateOf("daily") }
     var dailyTime by remember { mutableStateOf("09:00") }
@@ -652,12 +656,12 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.work_routine_new)) },
+        title = { Text(stringResource(Res.string.work_routine_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.work_routine_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(Res.string.work_routine_name)) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("daily" to stringResource(R.string.work_routine_daily), "weekly" to stringResource(R.string.work_routine_weekly), "cron" to stringResource(R.string.work_routine_cron)).forEach { (kind, label) ->
+                    listOf("daily" to stringResource(Res.string.work_routine_daily), "weekly" to stringResource(Res.string.work_routine_weekly), "cron" to stringResource(Res.string.work_routine_cron)).forEach { (kind, label) ->
                         androidx.compose.material3.FilterChip(selected = frequencyKind == kind, onClick = { frequencyKind = kind }, label = {
                             Text(label)})
                     }
@@ -665,18 +669,18 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                 when (frequencyKind) {
                     "daily" -> OutlinedTextField(value = dailyTime, onValueChange = { dailyTime = it }, label = { Text("HH:MM") }, modifier = Modifier.fillMaxWidth())
                     "weekly" -> {
-                        OutlinedTextField(value = weeklyDay, onValueChange = { weeklyDay = it }, label = { Text(stringResource(R.string.work_routine_weekly)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = weeklyDay, onValueChange = { weeklyDay = it }, label = { Text(stringResource(Res.string.work_routine_weekly)) }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(value = weeklyTime, onValueChange = { weeklyTime = it }, label = { Text("HH:MM") }, modifier = Modifier.fillMaxWidth())
                     }
                     "cron" -> OutlinedTextField(value = cronText, onValueChange = { cronText = it }, label = { Text("Cron") }, modifier = Modifier.fillMaxWidth())
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(R.string.work_routine_title_label)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text(stringResource(R.string.work_routine_body_label)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
-                OutlinedTextField(value = labels, onValueChange = { labels = it }, label = { Text(stringResource(R.string.work_routine_labels_label)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(stringResource(Res.string.work_routine_title_label)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text(stringResource(Res.string.work_routine_body_label)) }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                OutlinedTextField(value = labels, onValueChange = { labels = it }, label = { Text(stringResource(Res.string.work_routine_labels_label)) }, modifier = Modifier.fillMaxWidth())
                 if (goals.isNotEmpty()) {
-                    Text(stringResource(R.string.work_routine_goal_label), style = BrainType.label)
+                    Text(stringResource(Res.string.work_routine_goal_label), style = BrainType.label)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        listOf("" to stringResource(R.string.work_goal_no_goals)).forEach { (gid, glabel) ->
+                        listOf("" to stringResource(Res.string.work_goal_no_goals)).forEach { (gid, glabel) ->
                             androidx.compose.material3.FilterChip(selected = selectedGoalId == gid, onClick = { selectedGoalId = gid }, label = { Text(glabel) })
                         }
                         goals.forEach { goal ->
@@ -684,10 +688,10 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                         }
                     }
                 }
-                OutlinedTextField(value = assignee, onValueChange = { assignee = it }, label = { Text(stringResource(R.string.work_routine_assignee_label)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = assignee, onValueChange = { assignee = it }, label = { Text(stringResource(Res.string.work_routine_assignee_label)) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = useEri, onCheckedChange = { useEri = it })
-                    Text(stringResource(R.string.work_routine_let_eri_work))
+                    Text(stringResource(Res.string.work_routine_let_eri_work))
                 }
             }
         },
@@ -714,18 +718,18 @@ private fun NewRoutineDialog(vm: WorkViewModel, pid: String, goals: List<io.gith
                 )
                 vm.createRoutine(pid, draft, routineSavedMsg)
                 onDismiss()
-            }) { Text(stringResource(R.string.work_routine_save)) }
+            }) { Text(stringResource(Res.string.work_routine_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_routine_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.work_routine_cancel)) }
         }
     )
 }
 
 @Composable
 private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetView, vm: WorkViewModel, pid: String, onDismiss: () -> Unit) {
-    val budgetSavedMsg = stringResource(R.string.work_budget_saved)
-    val budgetCanceledMsg = stringResource(R.string.work_budget_cancel)
+    val budgetSavedMsg = stringResource(Res.string.work_budget_saved)
+    val budgetCanceledMsg = stringResource(Res.string.work_budget_cancel)
     var monthlyTokens by remember { mutableStateOf((bv.limits.monthlyTokens ?: 0).toString()) }
     var monthlyAmount by remember { mutableStateOf((bv.limits.monthlyAmount ?: 0.0).toString()) }
     var alertPct by remember { mutableStateOf((bv.limits.alertPct).toString()) }
@@ -733,15 +737,15 @@ private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetVie
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.work_budget_limits)) },
+        title = { Text(stringResource(Res.string.work_budget_limits)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = monthlyTokens, onValueChange = { monthlyTokens = it }, label = { Text(stringResource(R.string.work_budget_monthly_tokens)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = monthlyAmount, onValueChange = { monthlyAmount = it }, label = { Text(stringResource(R.string.work_budget_monthly_amount)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = monthlyTokens, onValueChange = { monthlyTokens = it }, label = { Text(stringResource(Res.string.work_budget_monthly_tokens)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = monthlyAmount, onValueChange = { monthlyAmount = it }, label = { Text(stringResource(Res.string.work_budget_monthly_amount)) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = alertPct, onValueChange = { alertPct = it }, label = { Text(stringResource(R.string.work_budget_alert_pct)) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = hardStop, onCheckedChange = { hardStop = it })
-                    Text(stringResource(R.string.work_budget_hard_stop))
+                    Text(stringResource(Res.string.work_budget_hard_stop))
                 }
             }
         },
@@ -756,10 +760,10 @@ private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetVie
                 )
                 vm.setBudget(pid, draft, budgetSavedMsg)
                 onDismiss()
-            }) { Text(stringResource(R.string.work_budget_save)) }
+            }) { Text(stringResource(Res.string.work_budget_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.work_budget_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.work_budget_cancel)) }
         }
     )
 }
@@ -783,7 +787,7 @@ fun ProjectBoard(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTic
     var creating by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Board(part?.data, part?.error, header = {}, footer = {
-            if (ui.trackers[pid]?.trackers?.isNotEmpty() == true) Text(stringResource(R.string.work_tracker_synced), style = BrainType.meta, color = BrainTheme.colors.t3)
+            if (ui.trackers[pid]?.trackers?.isNotEmpty() == true) Text(stringResource(Res.string.work_tracker_synced), style = BrainType.meta, color = BrainTheme.colors.t3)
             androidx.compose.foundation.layout.Spacer(Modifier.height(FAB_CLEARANCE))
         }, onTicket = onTicket)
         NewTicketFab(space, { creating = true }, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp))
@@ -802,34 +806,34 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         val code = ui.code[pid] ?: h.sections.code
         val (primary, mirrors) = WorkRules.repos(h.project.links)
         item {
-            LabeledCard(stringResource(R.string.work_repos)) {
-                if (primary == null && mirrors.isEmpty()) Text(stringResource(R.string.work_no_repo), style = BrainType.bodySmall, color = c.t2)
+            LabeledCard(stringResource(Res.string.work_repos)) {
+                if (primary == null && mirrors.isEmpty()) Text(stringResource(Res.string.work_no_repo), style = BrainType.bodySmall, color = c.t2)
                 primary?.let { p ->
                     val ci = WorkRules.ciState(code?.forge)
                     LinkRow(
-                        stringResource(R.string.work_repo_primary, repoShort(p.ref)),
+                        stringResource(Res.string.work_repo_primary, repoShort(p.ref)),
                         when (ci) {
-                            "ok" -> stringResource(R.string.work_ci_green)
-                            "failed" -> stringResource(R.string.work_ci_red)
-                            "running" -> stringResource(R.string.work_ci_running)
+                            "ok" -> stringResource(Res.string.work_ci_green)
+                            "failed" -> stringResource(Res.string.work_ci_red)
+                            "running" -> stringResource(Res.string.work_ci_running)
                             else -> ""
                         },
                         if (ci == "failed") c.rose else c.aqua,
                     ) { openWeb(ctx, code?.forge?.repo?.url ?: p.ref) }
                 }
-                mirrors.forEach { m -> LinkRow(stringResource(R.string.work_repo_mirror, repoShort(m.ref)), "", c.t3) { openWeb(ctx, m.ref) } }
+                mirrors.forEach { m -> LinkRow(stringResource(Res.string.work_repo_mirror, repoShort(m.ref)), "", c.t3) { openWeb(ctx, m.ref) } }
                 code?.forge?.let { f ->
                     if (!f.available) Text(
                         stringResource(if (f.reason == "no_connection") R.string.work_forge_no_connection else R.string.work_forge_unavailable),
                         style = BrainType.meta, color = c.t3,
                     )
-                    if (f.stale) Text(stringResource(R.string.work_forge_stale), style = BrainType.meta, color = c.t3)
+                    if (f.stale) Text(stringResource(Res.string.work_forge_stale), style = BrainType.meta, color = c.t3)
                 }
             }
         }
         val localFolders = io.github.enricof64.eri.shared.work.WorkProjectRules.localFolders(h.project.links)
         if (localFolders.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_local_folder)) {
+            LabeledCard(stringResource(Res.string.work_local_folder)) {
                 localFolders.forEach { path ->
                     Text(path, style = BrainType.body, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
                 }
@@ -837,8 +841,8 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         }
         val pulls = io.github.enricof64.eri.shared.work.WorkProjectRules.prRows(code)
         if (pulls.isNotEmpty()) item {
-            val mergeSent = stringResource(R.string.work_merge_requested)
-            LabeledCard(stringResource(R.string.work_pulls)) {
+            val mergeSent = stringResource(Res.string.work_merge_requested)
+            LabeledCard(stringResource(Res.string.work_pulls)) {
                 pulls.forEach { pr ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -850,26 +854,26 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                                 else -> c.t3
                             }
                             val ciLabel = when (pr.ci) {
-                                "success" -> stringResource(R.string.work_ci_green)
-                                "failure" -> stringResource(R.string.work_ci_red)
-                                "pending" -> stringResource(R.string.work_ci_running)
+                                "success" -> stringResource(Res.string.work_ci_green)
+                                "failure" -> stringResource(Res.string.work_ci_red)
+                                "pending" -> stringResource(Res.string.work_ci_running)
                                 else -> null
                             }
                             val meta = listOfNotNull(
                                 pr.head,
                                 ciLabel,
-                                if (pr.draft) stringResource(R.string.work_draft) else null,
+                                if (pr.draft) stringResource(Res.string.work_draft) else null,
                             ).joinToString(" · ")
                             Text(meta, style = BrainType.meta, color = ciColor)
                         }
                         pr.url?.let {
-                            BrainButton(stringResource(R.string.work_open), { openWeb(ctx, it) }, filled = false, height = 32.dp)
+                            BrainButton(stringResource(Res.string.work_open), { openWeb(ctx, it) }, filled = false, height = 32.dp)
                         }
                         val session = pr.sessionId
                         if (pr.mergeReady && session != null) {
                             val enabled = session !in ui.merging
                             BrainButton(
-                                stringResource(R.string.work_merge_button),
+                                stringResource(Res.string.work_merge_button),
                                 { vm.merge(pid, session, mergeSent) },
                                 filled = false,
                                 height = 32.dp,
@@ -882,7 +886,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         }
         val runs = code?.forge?.ci.orEmpty()
         if (runs.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_ci)) {
+            LabeledCard(stringResource(Res.string.work_ci)) {
                 runs.take(5).forEach { r ->
                     val col = when { r.status != null && r.status != "completed" -> c.amber; r.conclusion == "success" -> c.aqua; else -> c.rose }
                     LinkRow(r.name ?: "CI", listOfNotNull(r.branch, r.conclusion ?: r.status).joinToString(" · "), col) { openWeb(ctx, r.url) }
@@ -892,10 +896,10 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         // Fork and upstream info
         val repo = code?.forge?.repo
         if (repo?.fork == true || repo?.parent != null) item {
-            LabeledCard(stringResource(R.string.work_repo_primary, repoShort(repo?.url ?: ""))) {
+            LabeledCard(stringResource(Res.string.work_repo_primary, repoShort(repo?.url ?: ""))) {
                 repo?.parent?.let { p ->
                     LinkRow(
-                        stringResource(R.string.work_fork_of, p.fullName ?: ""),
+                        stringResource(Res.string.work_fork_of, p.fullName ?: ""),
                         "",
                         c.lilac,
                     ) { openWeb(ctx, p.url ?: "") }
@@ -903,8 +907,8 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                 val upstreamState = io.github.enricof64.eri.shared.work.WorkProjectRules.upstreamLine(code?.forge?.upstream)
                 upstreamState?.let { u ->
                     val aheadBehind = listOfNotNull(
-                        u.ahead?.let { stringResource(R.string.work_commits_ahead, it) },
-                        u.behind?.let { stringResource(R.string.work_commits_behind, it) },
+                        u.ahead?.let { stringResource(Res.string.work_commits_ahead, it) },
+                        u.behind?.let { stringResource(Res.string.work_commits_behind, it) },
                     ).joinToString(" · ")
                     if (aheadBehind.isNotBlank()) {
                         Text(aheadBehind, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
@@ -915,7 +919,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         // Latest commits
         val commits = code?.forge?.commits.orEmpty()
         if (commits.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_latest_commits)) {
+            LabeledCard(stringResource(Res.string.work_latest_commits)) {
                 commits.take(3).forEach { cm ->
                     LinkRow(
                         cm.short.ifBlank { cm.sha.take(7) },
@@ -932,12 +936,12 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         // Branches
         val branches = code?.forge?.branches.orEmpty().take(10)
         if (branches.isNotEmpty()) item {
-            LabeledCard(stringResource(R.string.work_branches)) {
+            LabeledCard(stringResource(Res.string.work_branches)) {
                 branches.forEach { b ->
                     Text(WorkRules.str(b, "name") ?: "?", style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp))
                 }
                 if (code?.forge?.branches?.size ?: 0 > 10) Text(
-                    stringResource(R.string.work_more_branches, (code?.forge?.branches?.size ?: 0) - 10),
+                    stringResource(Res.string.work_more_branches, (code?.forge?.branches?.size ?: 0) - 10),
                     style = BrainType.meta, color = c.t3
                 )
             }
@@ -946,7 +950,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
         val knownForks = code?.forge?.forks.orEmpty()
         if (knownForks.isNotEmpty()) item {
             val forkCount = code?.forge?.repo?.forksCount
-            LabeledCard(stringResource(R.string.work_known_forks, if (forkCount != null && forkCount > knownForks.size) forkCount else knownForks.size)) {
+            LabeledCard(stringResource(Res.string.work_known_forks, if (forkCount != null && forkCount > knownForks.size) forkCount else knownForks.size)) {
                 knownForks.forEach { f ->
                     LinkRow(
                         f.fullName ?: "",
@@ -957,21 +961,21 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
             }
         }
         item {
-            LabeledCard(stringResource(R.string.work_code_sessions)) {
+            LabeledCard(stringResource(Res.string.work_code_sessions)) {
                 val sessions = code?.sessions.orEmpty()
-                if (code?.eriCode != true) Text(stringResource(R.string.work_code_no_permission), style = BrainType.bodySmall, color = c.t2)
+                if (code?.eriCode != true) Text(stringResource(Res.string.work_code_no_permission), style = BrainType.bodySmall, color = c.t2)
                 sessions.forEach { s ->
                     val id = WorkRules.str(s, "id")
                     LinkRow(
                         WorkRules.str(s, "title") ?: WorkRules.str(s, "path") ?: (id ?: ""),
-                        listOfNotNull(WorkRules.str(s, "visibility")?.let { v -> if (v == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared) }, WorkRules.str(s, "author")).joinToString(" · "),
+                        listOfNotNull(WorkRules.str(s, "visibility")?.let { v -> if (v == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared) }, WorkRules.str(s, "author")).joinToString(" · "),
                         c.lilac,
                     ) { WorkHandoff.code(ctx, space.id, pid, id) }
                 }
                 if (code?.eriCode == true && primary != null) {
                     Spacer(Modifier.height(8.dp))
-                    val missing = stringResource(R.string.work_chat_app_missing)
-                    BrainButton(stringResource(R.string.work_code_open_session), { if (!WorkHandoff.code(ctx, space.id, pid)) vm.tell(missing) }, height = 44.dp, modifier = Modifier.fillMaxWidth())
+                    val missing = stringResource(Res.string.work_chat_app_missing)
+                    BrainButton(stringResource(Res.string.work_code_open_session), { if (!WorkHandoff.code(ctx, space.id, pid)) vm.tell(missing) }, height = 44.dp, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -990,16 +994,16 @@ private fun ProjectForksCard(vm: WorkViewModel, ui: WorkUi, pid: String) {
     var confirm by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     val part = ui.forks[pid]
     val busy = pid in ui.forksBusy
-    LabeledCard(stringResource(R.string.work_forks)) {
+    LabeledCard(stringResource(Res.string.work_forks)) {
         val d = part?.data
         when {
             d == null && part?.error != null -> Text(describeWorkError(LocalContext.current, part.error), style = BrainType.bodySmall, color = c.t2)
             d == null -> SkeletonLine(0.6f)
-            !d.available -> Text(stringResource(R.string.work_forks_no_local), style = BrainType.bodySmall, color = c.t2)
+            !d.available -> Text(stringResource(Res.string.work_forks_no_local), style = BrainType.bodySmall, color = c.t2)
             else -> {
                 val rows = io.github.enricof64.eri.shared.history.CodeForks.sorted(d.forks)
-                if (rows.isEmpty()) Text(stringResource(R.string.work_forks_none), style = BrainType.bodySmall, color = c.t2)
-                else Text(stringResource(R.string.work_forks_summary,
+                if (rows.isEmpty()) Text(stringResource(Res.string.work_forks_none), style = BrainType.bodySmall, color = c.t2)
+                else Text(stringResource(Res.string.work_forks_summary,
                     io.github.enricof64.eri.shared.history.CodeForks.count(rows, "merged"), io.github.enricof64.eri.shared.history.CodeForks.count(rows, "active"),
                     io.github.enricof64.eri.shared.history.CodeForks.count(rows, "abandoned")), style = BrainType.meta, color = c.t3)
                 rows.forEach { fk -> WorkForkRow(fk, canClean = d.canClean && !busy) { confirm = fk.path to 1 } }
@@ -1007,23 +1011,23 @@ private fun ProjectForksCard(vm: WorkViewModel, ui: WorkUi, pid: String) {
                     Text(stringResource(if (pid in ui.graphOpen) R.string.work_graph_hide else R.string.work_graph_show))
                 }
                 ui.forksDone[pid]?.let { r ->
-                    Text(stringResource(R.string.work_forks_done, r.removed.size, r.skipped.size, r.errors.size), style = BrainType.meta, color = c.t2)
+                    Text(stringResource(Res.string.work_forks_done, r.removed.size, r.skipped.size, r.errors.size), style = BrainType.meta, color = c.t2)
                 }
                 val n = io.github.enricof64.eri.shared.history.CodeForks.cleanable(rows).size
                 if (n > 0 && d.canClean) {
                     Spacer(Modifier.height(8.dp))
-                    BrainButton(pluralStringResource(R.plurals.work_forks_clean_all, n, n), { confirm = null to n }, height = 44.dp,
+                    BrainButton(pluralStringResource(Res.plurals.work_forks_clean_all, n, n), { confirm = null to n }, height = 44.dp,
                         enabled = !busy, modifier = Modifier.fillMaxWidth())
-                } else if (n > 0) Text(stringResource(R.string.work_forks_admin_only), style = BrainType.meta, color = c.t3)
+                } else if (n > 0) Text(stringResource(Res.string.work_forks_admin_only), style = BrainType.meta, color = c.t3)
             }
         }
     }
     confirm?.let { (fork, n) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(stringResource(R.string.work_forks_confirm_title)) },
-            text = { Text(pluralStringResource(R.plurals.work_forks_confirm, n, n)) },
-            confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(pid, fork) }) { Text(stringResource(R.string.work_fork_clean_one)) } },
+            title = { Text(stringResource(Res.string.work_forks_confirm_title)) },
+            text = { Text(pluralStringResource(Res.plurals.work_forks_confirm, n, n)) },
+            confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(pid, fork) }) { Text(stringResource(Res.string.work_fork_clean_one)) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(android.R.string.cancel)) } },
         )
     }
@@ -1034,7 +1038,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.forkGraphItems(vm: Wo
     val part = ui.graphs[pid]
     item {
         val c = BrainTheme.colors
-        LabeledCard(stringResource(R.string.work_graph_title)) {
+        LabeledCard(stringResource(Res.string.work_graph_title)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("active" to R.string.work_graph_active, "merged" to R.string.work_graph_merged,
                     "abandoned" to R.string.work_graph_abandoned).forEach { (st, label) ->
@@ -1047,7 +1051,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.forkGraphItems(vm: Wo
             when {
                 part?.data == null && part?.error != null -> Text(describeWorkError(LocalContext.current, part.error), style = BrainType.bodySmall, color = c.t2)
                 part?.data == null -> SkeletonLine(0.5f)
-                part.data.rows.isEmpty() -> Text(stringResource(R.string.work_graph_empty), style = BrainType.bodySmall, color = c.t2)
+                part.data.rows.isEmpty() -> Text(stringResource(Res.string.work_graph_empty), style = BrainType.bodySmall, color = c.t2)
             }
         }
     }
@@ -1095,7 +1099,7 @@ private fun ForkGraphRowView(vm: WorkViewModel, g: io.github.enricof64.eri.share
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
             val labels = row.labels.joinToString("  ") { it.name }
-            val text = if (row.wip) stringResource(R.string.work_graph_wip, row.changes ?: 0) else row.subject
+            val text = if (row.wip) stringResource(Res.string.work_graph_wip, row.changes ?: 0) else row.subject
             Text(if (labels.isNotEmpty()) "$labels  $text" else text, style = BrainType.meta,
                 color = if (row.labels.isNotEmpty()) col(row.labels.first().colour) else c.t2, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -1108,7 +1112,7 @@ private fun ForkGraphRowView(vm: WorkViewModel, g: io.github.enricof64.eri.share
             text = { WorkForkRow(fork, canClean = false) {} },
             confirmButton = {
                 if (fork.cleanable && g.canClean && !busy) TextButton(onClick = { open = false; vm.cleanForks(pid, fork.path) }) {
-                    Text(stringResource(R.string.work_fork_clean_one))
+                    Text(stringResource(Res.string.work_fork_clean_one))
                 } else TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.ok)) }
             },
             dismissButton = { if (fork.cleanable && g.canClean) TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } },
@@ -1129,11 +1133,11 @@ private fun WorkForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, can
     val now = System.currentTimeMillis() / 1000
     val meta = listOfNotNull(
         fk.branch ?: fk.head?.let { "@$it" },
-        io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(R.string.work_fork_days, it.toInt()) },
+        io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(Res.string.work_fork_days, it.toInt()) },
         io.github.enricof64.eri.shared.history.CodeForks.aheadBehind(fk),
-        when (fk.dirty) { true -> stringResource(R.string.work_fork_dirty); false -> stringResource(R.string.work_fork_clean); else -> null },
-        fk.pr?.takeIf { it.number > 0 }?.let { stringResource(R.string.work_fork_pr, it.number, it.state) },
-        if (fk.kind == "clone") stringResource(R.string.work_fork_clone) else null,
+        when (fk.dirty) { true -> stringResource(Res.string.work_fork_dirty); false -> stringResource(Res.string.work_fork_clean); else -> null },
+        fk.pr?.takeIf { it.number > 0 }?.let { stringResource(Res.string.work_fork_pr, it.number, it.state) },
+        if (fk.kind == "clone") stringResource(Res.string.work_fork_clone) else null,
     ).joinToString(" · ")
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1142,8 +1146,8 @@ private fun WorkForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, can
         }
         Text(meta, style = BrainType.meta, color = if (fk.dirty == true) c.amber else c.t3)
         val kept = io.github.enricof64.eri.shared.history.CodeForks.keptBecause(fk)
-        if (fk.state == "merged" && kept.isNotEmpty()) Text(stringResource(R.string.work_fork_kept, kept.joinToString(", ")), style = BrainType.meta, color = c.amber)
-        if (canClean && fk.cleanable) TextButton(onClick = onClean) { Text(stringResource(R.string.work_fork_clean_one)) }
+        if (fk.state == "merged" && kept.isNotEmpty()) Text(stringResource(Res.string.work_fork_kept, kept.joinToString(", ")), style = BrainType.meta, color = c.amber)
+        if (canClean && fk.cleanable) TextButton(onClick = onClean) { Text(stringResource(Res.string.work_fork_clean_one)) }
     }
 }
 
@@ -1166,20 +1170,20 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                     check?.reason == "not_configured" -> {
                         Text(notConfigured, style = BrainType.bodySmall, color = c.t1)
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(R.string.work_nextcloud_missing_hint), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(Res.string.work_nextcloud_missing_hint), style = BrainType.meta, color = c.t3)
                     }
                     ref == null -> {
                         Text(stringResource(if (isNotes) R.string.work_note_none else R.string.work_nc_none), style = BrainType.bodySmall, color = c.t2)
                         Spacer(Modifier.height(8.dp))
-                        BrainButton(stringResource(R.string.work_link_folder), { linking = true }, filled = false, height = 44.dp)
+                        BrainButton(stringResource(Res.string.work_link_folder), { linking = true }, filled = false, height = 44.dp)
                     }
                     else -> {
                         Text(ref, style = BrainType.body, color = c.t1)
-                        if (isNotes) check?.notes?.let { n -> Text(pluralStringResource(R.plurals.work_notes_count, n, n), style = BrainType.meta, color = c.t3) }
-                        if (check?.ok == false) Text(stringResource(R.string.work_folder_missing), style = BrainType.meta, color = c.rose)
+                        if (isNotes) check?.notes?.let { n -> Text(pluralStringResource(Res.plurals.work_notes_count, n, n), style = BrainType.meta, color = c.t3) }
+                        if (check?.ok == false) Text(stringResource(Res.string.work_folder_missing), style = BrainType.meta, color = c.rose)
                         check?.link?.let { l ->
                             Spacer(Modifier.height(8.dp))
-                            BrainButton(stringResource(R.string.work_open_web), { openWeb(ctx, l) }, filled = false, height = 44.dp)
+                            BrainButton(stringResource(Res.string.work_open_web), { openWeb(ctx, l) }, filled = false, height = 44.dp)
                         }
                     }
                 }
@@ -1190,7 +1194,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
         if (!isNotes) {
             val docs = h.sections.docs?.items.orEmpty()
             if (docs.isNotEmpty()) item {
-                LabeledCard(stringResource(R.string.work_project_docs)) {
+                LabeledCard(stringResource(Res.string.work_project_docs)) {
                     docs.forEach { d -> Text("${d.key.orEmpty()} ${d.title}", style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(vertical = 4.dp)) }
                 }
             }
@@ -1208,7 +1212,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
 
         AlertDialog(
             onDismissRequest = { linking = false },
-            title = { Text(stringResource(R.string.work_link_folder)) },
+            title = { Text(stringResource(Res.string.work_link_folder)) },
             text = {
                 Column {
                     if (!manualMode) {
@@ -1223,21 +1227,21 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                         val browse_data = browse?.data
                         if (browse_data?.parent != null) {
                             TextButton(onClick = { path = browse_data.parent!! }) {
-                                Text(".. " + stringResource(R.string.work_folder_up), style = BrainType.meta)
+                                Text(".. " + stringResource(Res.string.work_folder_up), style = BrainType.meta)
                             }
                             Spacer(Modifier.height(4.dp))
                         }
 
                         // Scrollable folder list
                         when {
-                            browse?.loading == true -> Text(stringResource(R.string.work_loading), style = BrainType.meta, color = c.t3)
+                            browse?.loading == true -> Text(stringResource(Res.string.work_loading), style = BrainType.meta, color = c.t3)
                             browse?.error != null -> Text(browse.error?.message ?: stringResource(R.string.work_error), style = BrainType.meta, color = c.rose)
                             browse_data?.reason == "not_configured" -> Text(notConfigured, style = BrainType.meta, color = c.t2)
                             browse_data?.ok == false -> Text(stringResource(if (browse_data.reason == "not_found") R.string.work_folder_not_found else R.string.work_error), style = BrainType.meta, color = c.rose)
                             else -> {
                                 val folders = browse_data?.folders.orEmpty()
                                 if (folders.isEmpty()) {
-                                    Text(stringResource(R.string.work_folder_empty), style = BrainType.meta, color = c.t3)
+                                    Text(stringResource(Res.string.work_folder_empty), style = BrainType.meta, color = c.t3)
                                 } else {
                                     LazyColumn(
                                         Modifier.fillMaxWidth().heightIn(max = 320.dp),
@@ -1255,7 +1259,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                                                 Column(Modifier.weight(1f)) {
                                                     Text(f.name, style = BrainType.body, color = c.t1)
                                                     f.notes?.let { n ->
-                                                        Text(pluralStringResource(R.plurals.work_notes_count, n, n), style = BrainType.meta, color = c.t3)
+                                                        Text(pluralStringResource(Res.plurals.work_notes_count, n, n), style = BrainType.meta, color = c.t3)
                                                     }
                                                 }
                                             }
@@ -1271,30 +1275,30 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                             val target = io.github.enricof64.eri.shared.work.WorkProjectRules.newFolderPath(kind, path, newName)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(newName, { newName = it }, singleLine = true, modifier = Modifier.weight(1f),
-                                    label = { Text(stringResource(R.string.work_folder_new)) })
+                                    label = { Text(stringResource(Res.string.work_folder_new)) })
                                 TextButton(enabled = target != null, onClick = {
                                     if (target != null) { linking = false; vm.linkFolder(pid, kind, target, notConfigured) }
-                                }) { Text(stringResource(R.string.work_folder_create_here)) }
+                                }) { Text(stringResource(Res.string.work_folder_create_here)) }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = { manualMode = true }) {
-                            Text(stringResource(R.string.work_folder_manual))
+                            Text(stringResource(Res.string.work_folder_manual))
                         }
                     } else {
                         // Manual path entry mode
                         Text(stringResource(if (kind == "note_folder") R.string.work_link_note_hint else R.string.work_link_nc_hint), style = BrainType.meta, color = c.t3)
-                        OutlinedTextField(path, { path = it }, singleLine = true, label = { Text(stringResource(R.string.work_folder_path)) })
+                        OutlinedTextField(path, { path = it }, singleLine = true, label = { Text(stringResource(Res.string.work_folder_path)) })
                     }
                 }
             },
             confirmButton = {
                 val canPick = io.github.enricof64.eri.shared.work.WorkProjectRules.canPick(kind, path)
                 TextButton(enabled = canPick, onClick = { linking = false; vm.linkFolder(pid, kind, path.trim(), notConfigured) }) {
-                    Text(stringResource(R.string.work_link))
+                    Text(stringResource(Res.string.work_link))
                 }
             },
-            dismissButton = { TextButton({ linking = false }) { Text(stringResource(R.string.work_cancel)) } },
+            dismissButton = { TextButton({ linking = false }) { Text(stringResource(Res.string.work_cancel)) } },
         )
     }
 }
@@ -1308,17 +1312,17 @@ fun ProjectChats(ui: WorkUi, space: Space, pid: String) {
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
         item {
-            LabeledCard(stringResource(R.string.work_ptab_chat)) {
+            LabeledCard(stringResource(Res.string.work_ptab_chat)) {
                 val chats = h.sections.chats?.conversations.orEmpty()
-                if (chats.isEmpty()) Text(stringResource(R.string.work_chats_none), style = BrainType.bodySmall, color = c.t2)
+                if (chats.isEmpty()) Text(stringResource(Res.string.work_chats_none), style = BrainType.bodySmall, color = c.t2)
                 chats.forEach { ch ->
-                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(R.string.work_private) else stringResource(R.string.work_shared), c.lilac) {
+                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
                         WorkHandoff.chat(ctx, ch.id)
                     }
                 }
                 SectionFailed(h, "chats")
                 Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(R.string.work_new_chat), { WorkHandoff.newChat(ctx, space.id, pid, "project", null) }, filled = false, height = 44.dp)
+                BrainButton(stringResource(Res.string.work_new_chat), { WorkHandoff.newChat(ctx, space.id, pid, "project", null) }, filled = false, height = 44.dp)
             }
         }
     }
@@ -1333,14 +1337,14 @@ fun ProjectMembers(ui: WorkUi, pid: String) {
         contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 4.dp, bottom = Gap.xxl),
     ) {
         item {
-            LabeledCard(stringResource(R.string.work_ptab_members)) {
+            LabeledCard(stringResource(Res.string.work_ptab_members)) {
                 val ms = ui.members.filter { it.projectScope == "all" || pid in it.projects.keys }
-                if (ms.isEmpty()) Text(stringResource(R.string.work_members_unknown), style = BrainType.bodySmall, color = c.t2)
+                if (ms.isEmpty()) Text(stringResource(Res.string.work_members_unknown), style = BrainType.bodySmall, color = c.t2)
                 ms.forEach { m ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(m.displayName ?: m.userId, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                         Text(
-                            listOfNotNull(roleName(m.role), if (m.projectScope == "selected") stringResource(R.string.work_member_selected) else null, if (m.code == true) stringResource(R.string.work_member_code) else null).joinToString(" · "),
+                            listOfNotNull(roleName(m.role), if (m.projectScope == "selected") stringResource(Res.string.work_member_selected) else null, if (m.code == true) stringResource(Res.string.work_member_code) else null).joinToString(" · "),
                             style = BrainType.meta, color = c.t3,
                         )
                     }
@@ -1382,9 +1386,9 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
         val page = html?.data
         when {
             v == null && view?.error != null -> item {
-                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
                     Text(describeWorkError(LocalContext.current, view.error), style = BrainType.bodySmall, color = c.t2)
-                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(R.string.work_retry)) }
+                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(Res.string.work_retry)) }
                 }
             }
             v == null -> item { BrainCard { SkeletonLine(0.7f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.5f) } }
@@ -1399,13 +1403,13 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
                         io.github.enricof64.eri.shared.work.ArchNotice.UNAVAILABLE -> R.string.work_arch_unavailable
                     },
                 )
-                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
                     Text(text, style = BrainType.body, color = c.t1)
                 }
             }
             page != null -> {
                 if (v.fallback == "code_graph") item {
-                    Text(stringResource(R.string.work_arch_fallback_code_graph), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(Res.string.work_arch_fallback_code_graph), style = BrainType.meta, color = c.t3)
                 }
                 item {
                     androidx.compose.foundation.layout.Box(
@@ -1417,10 +1421,10 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
                 }
             }
             html?.error != null -> item {
-                LabeledCard(stringResource(R.string.work_ptab_architecture)) {
+                LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
                     Text(describeWorkError(LocalContext.current, html.error), style = BrainType.bodySmall, color = c.t2)
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(R.string.work_retry)) }
+                    TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(Res.string.work_retry)) }
                 }
             }
             else -> item { BrainCard { SkeletonLine(0.7f) } }

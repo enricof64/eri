@@ -52,6 +52,9 @@ import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -233,11 +236,11 @@ private fun ChannelsList() {
     val states = remember(refresh) { Notifier.channelStates(ctx) }
     val appEnabled = remember(refresh) { androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
     Column(Modifier.padding(top = Space.md)) {
-        Text(stringResource(R.string.channels_title), style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(Res.string.channels_title), style = MaterialTheme.typography.labelLarge)
         if (!appEnabled) {
-            Text(stringResource(R.string.channels_app_off), style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(Res.string.channels_app_off), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { ctx.openAppNotificationSettings() }) { Text(stringResource(R.string.channels_open_app)) }
+            TextButton(onClick = { ctx.openAppNotificationSettings() }) { Text(stringResource(Res.string.channels_open_app)) }
         }
         states.forEach { cs ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -254,7 +257,7 @@ private fun ChannelsList() {
                     TextButton(onClick = {
                         try { ctx.startActivity(Notifier.channelSettingsIntent(ctx, cs.channel.id)) }
                         catch (_: Exception) { ctx.openAppNotificationSettings() }
-                    }) { Text(stringResource(R.string.channel_fix)) }
+                    }) { Text(stringResource(Res.string.channel_fix)) }
                 }
             }
         }

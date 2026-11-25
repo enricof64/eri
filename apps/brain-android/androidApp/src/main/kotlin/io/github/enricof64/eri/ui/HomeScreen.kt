@@ -106,6 +106,11 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.theme.TimeOfDay
 import io.github.enricof64.eri.ui.today.TodayScreen
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.today.resources.Res as TodayRes
+import io.github.enricof64.eri.today.resources.*
 
 /** `nonce` distingue due richieste uguali di fila (due notifiche che aprono ERI). */
 data class TabRequest(val tab: Int, val nonce: Long)
@@ -224,18 +229,18 @@ fun HomeScreen(
                 BrainNavBar(
                     left = listOf(
                         NavSlot(stringResource(R.string.nav_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
-                        NavSlot(stringResource(R.string.nav_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
+                        NavSlot(stringResource(Res.string.nav_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
                     ),
                     right = listOf(
-                        NavSlot(stringResource(R.string.nav_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology),
+                        NavSlot(stringResource(Res.string.nav_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology),
                         // «Notifiche» sta sotto «Altro»: il badge delle non lette va qui.
-                        NavSlot(stringResource(R.string.nav_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread),
+                        NavSlot(stringResource(Res.string.nav_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread),
                     ),
                     selected = when (nav.tab) {
                         ShellTab.OGGI -> 0; ShellTab.AGENDA -> 1; ShellTab.MEMORIE -> 2; ShellTab.ALTRO -> 3; ShellTab.ERI -> null
                     },
                     onSelect = { i -> nav = ShellNav.go(nav, listOf(ShellTab.OGGI, ShellTab.AGENDA, ShellTab.MEMORIE, ShellTab.ALTRO)[i]) },
-                    centerLabel = stringResource(R.string.nav_eri),
+                    centerLabel = stringResource(Res.string.nav_eri),
                     centerSelected = nav.tab == ShellTab.ERI,
                     bottomInset = navInset,
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -255,9 +260,9 @@ fun HomeScreen(
 @Composable
 internal fun NavOrb(visuals: VoiceVisuals, tod: TimeOfDay, size: Int, onTap: () -> Unit, onLongPress: () -> Unit) {
     val view = LocalView.current
-    val eriLabel = stringResource(R.string.nav_eri)
-    val openEri = stringResource(R.string.nav_open_eri)
-    val talkEri = stringResource(R.string.nav_talk_eri)
+    val eriLabel = stringResource(Res.string.nav_eri)
+    val openEri = stringResource(Res.string.nav_open_eri)
+    val talkEri = stringResource(Res.string.nav_talk_eri)
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLongPress)
     VoiceOrb(
@@ -352,8 +357,8 @@ private fun ShellContent(
 @Composable
 private fun TopBar(profile: Profile?, visuals: VoiceVisuals, tod: TimeOfDay, onProfileClick: () -> Unit, onInbox: () -> Unit) {
     val c = BrainTheme.colors
-    val notifLabel = stringResource(R.string.nav_notifications)
-    val profileLabel = stringResource(R.string.nav_profile_settings)
+    val notifLabel = stringResource(TodayRes.string.nav_notifications)
+    val profileLabel = stringResource(Res.string.nav_profile_settings)
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +396,7 @@ private fun ShellRail(
     onBell: () -> Unit,
 ) {
     val c = BrainTheme.colors
-    val profileLabel = stringResource(R.string.nav_profile_settings)
+    val profileLabel = stringResource(Res.string.nav_profile_settings)
     val colors = NavigationRailItemDefaults.colors(
         selectedIconColor = c.t1, selectedTextColor = c.t1, indicatorColor = c.s2,
         unselectedIconColor = c.t3, unselectedTextColor = c.t3,
@@ -418,19 +423,19 @@ private fun ShellRail(
                 )
             }
             item(ShellTab.OGGI, stringResource(R.string.nav_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny)
-            item(ShellTab.AGENDA, stringResource(R.string.nav_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth)
+            item(ShellTab.AGENDA, stringResource(Res.string.nav_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth)
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = Space.sm)) {
                 NavOrb(visuals, tod, size = 64, onTap = { onTab(ShellTab.ERI) }, onLongPress = onTalk)
-                Text(stringResource(R.string.nav_eri), style = BrainType.navLabel, color = if (nav.tab == ShellTab.ERI) c.t1 else c.t3)
+                Text(stringResource(Res.string.nav_eri), style = BrainType.navLabel, color = if (nav.tab == ShellTab.ERI) c.t1 else c.t3)
             }
-            item(ShellTab.MEMORIE, stringResource(R.string.nav_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology)
+            item(ShellTab.MEMORIE, stringResource(Res.string.nav_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology)
             val unread by Inbox.unread.collectAsState()
-            item(ShellTab.ALTRO, if (nav.sub != null) stringResource(nav.sub.label) else stringResource(R.string.nav_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread)
+            item(ShellTab.ALTRO, if (nav.sub != null) stringResource(nav.sub.label) else stringResource(Res.string.nav_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread)
             Spacer(Modifier.height(Space.xl))
             NavigationRailItem(
                 selected = nav.sub == AppSection.NOTIFICHE, onClick = onBell, colors = colors,
                 icon = { Icon(if (nav.sub == AppSection.NOTIFICHE) Icons.Rounded.Notifications else Icons.Outlined.Notifications, null) },
-                label = { Text(stringResource(R.string.nav_notifications), style = BrainType.navLabel) },
+                label = { Text(stringResource(TodayRes.string.nav_notifications), style = BrainType.navLabel) },
             )
             Box(
                 Modifier.padding(vertical = Space.lg).size(40.dp).clip(CircleShape).background(c.s2).border(1.dp, c.line2, CircleShape)

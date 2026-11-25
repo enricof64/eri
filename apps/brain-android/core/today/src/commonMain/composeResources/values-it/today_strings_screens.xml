@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="card_30_days">30 gg</string>
+    <string name="card_age_years">%1$d anni</string>
+    <string name="card_agenda_empty">Niente in agenda oggi e domani. Respira.</string>
+    <string name="card_all_day">tutto il giorno</string>
+    <string name="card_as_of">al %1$s</string>
+    <string name="card_error_generic">errore</string>
+    <string name="card_health_empty">Nessun dato recente</string>
+    <string name="card_journal_empty">Nessuna pagina di diario. Stasera, due righe?</string>
+    <string name="card_location">Posizione</string>
+    <string name="card_net_worth">Patrimonio</string>
+    <string name="card_notif_new">%1$d nuove</string>
+    <string name="card_people">Persone</string>
+    <string name="card_recovery">Recupero</string>
+    <string name="card_section_unavailable">Sezione non disponibile — %1$s</string>
+    <string name="card_sleep">Sonno</string>
+    <string name="card_strain">Sforzo</string>
+    <string name="card_tasks_empty">Nessuna scadenza in vista.</string>
+    <string name="card_tasks_no_due">Senza scadenza</string>
+    <string name="card_tasks_open_count">%1$d aperti</string>
+    <string name="card_tasks_overdue">In ritardo</string>
+    <string name="card_tasks_this_week">Questa settimana</string>
+    <string name="card_unavailable">Non disponibile — %1$s</string>
+    <string name="card_untitled">(senza titolo)</string>
+    <string name="card_updated">aggiornata %1$s</string>
+    <string name="card_weather">Meteo</string>
+    <string name="card_weather_feels">percepita %1$s</string>
+    <string name="card_weather_wind">vento %1$d km/h</string>
+    <string name="nav_notifications">Notifiche</string>
+    <plurals name="needs_you_more">
+        <item quantity="one">+%1$d altra</item>
+        <item quantity="other">+%1$d altre</item>
+    </plurals>
+    <string name="needs_you_partial">Alcune fonti non si sono potute leggere: potrebbe esserci altro in attesa.</string>
+    <string name="needs_you_title">Serve a te</string>
+    <plurals name="today_birthdays_chip">
+        <item quantity="one">%1$d compleanno</item>
+        <item quantity="other">%1$d compleanni</item>
+    </plurals>
+    <plurals name="today_events_chip">
+        <item quantity="one">%1$d evento oggi</item>
+        <item quantity="other">%1$d eventi oggi</item>
+    </plurals>
+    <string name="today_overdue">%1$d in ritardo</string>
+    <plurals name="today_tasks_open">
+        <item quantity="one">%1$d task aperto</item>
+        <item quantity="other">%1$d task aperti</item>
+    </plurals>
+</resources>

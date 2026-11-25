@@ -34,6 +34,10 @@ import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import io.github.enricof64.eri.today.resources.Res as TodayRes
+import io.github.enricof64.eri.today.resources.*
 
 /**
  * «Serve a te» (brain-assist SPEC §421): the one card of what is waiting for the person, at the top of Oggi. The rules
@@ -45,7 +49,7 @@ fun NeedsYouHomeCard(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit) {
     if (!NeedsYouRules.shown(card)) return
     val c = BrainTheme.colors
     BrainCard {
-        BrainCardHeader(stringResource(R.string.needs_you_title), Icons.Rounded.NotificationImportant) {
+        BrainCardHeader(stringResource(TodayRes.string.needs_you_title), Icons.Rounded.NotificationImportant) {
             Text(card.count.toString(), style = BrainType.mono, color = c.t1, maxLines = 1)
         }
         Spacer(Modifier.height(12.dp))
@@ -68,11 +72,11 @@ fun NeedsYouHomeCard(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit) {
         val more = NeedsYouRules.more(card)
         if (more > 0) {
             Spacer(Modifier.height(6.dp))
-            Text(pluralStringResource(R.plurals.needs_you_more, more, more), style = BrainType.meta, color = c.t3)
+            Text(pluralStringResource(TodayRes.plurals.needs_you_more, more, more), style = BrainType.meta, color = c.t3)
         }
         if (NeedsYouRules.partial(card)) {
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.needs_you_partial), style = BrainType.meta, color = c.rose)
+            Text(stringResource(TodayRes.string.needs_you_partial), style = BrainType.meta, color = c.rose)
         }
     }
 }

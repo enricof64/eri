@@ -4,9 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
-import io.github.enricof64.eri.AppContainer
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.profile.KeyValueStorage
-import io.github.enricof64.eri.ui.sections.sections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +36,7 @@ object Inbox {
     fun setUnread(n: Int) { _unread.value = n.coerceAtLeast(0) }
 
     /** Rilegge il contatore dal server; senza rete resta quello di prima. */
-    suspend fun refresh(app: AppContainer) {
+    suspend fun refresh(app: BrainServices) {
         try {
             if (app.profiles.state.value.active == null) { _unread.value = 0; return }
             _unread.value = app.sections.api().notificationsUnread()
@@ -48,16 +47,16 @@ object Inbox {
         }
     }
 
-    fun refreshAsync(app: AppContainer) { app.appScope.launch { refresh(app) } }
+    fun refreshAsync(app: BrainServices) { app.appScope.launch { refresh(app) } }
 
     /** Un messaggio UnifiedPush è arrivato: contatore e sezione aperta si aggiornano. */
-    fun onPush(app: AppContainer) {
+    fun onPush(app: BrainServices) {
         _changes.tryEmit(Unit)
         refreshAsync(app)
     }
 
     /** Tocco su una notifica del cassetto che porta l'id dell'archivio. */
-    fun markReadFromNotification(app: AppContainer, id: String) {
+    fun markReadFromNotification(app: BrainServices, id: String) {
         app.appScope.launch {
             try {
                 setUnread(app.sections.api().markNotificationRead(id).unread)

@@ -11,12 +11,7 @@
     <string name="news_more_actions">Altre azioni</string>
     <string name="news_more_sections">Altre ▾</string>
     <string name="news_sections_title">Sezioni</string>
-    <string name="news_topics_edit">Argomenti…</string>
-    <string name="news_topics_title">Argomenti in %1$s</string>
-    <string name="news_topics_hint">Separati da virgole, es. Squadra A, Squadra B</string>
     <string name="news_topics_error">Impossibile salvare gli argomenti</string>
-    <string name="news_save">Salva</string>
-    <string name="news_cancel">Annulla</string>
 
     <!-- States -->
     <string name="news_loading">Carico le notizie…</string>
