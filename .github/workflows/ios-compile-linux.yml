@@ -1,0 +1,169 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# iOS compile check on LINUX (klib only). OPTIONAL: not part of "Checks result".
+#
+# Kotlin/Native cross-compiles the iOS klibs (main + test sources) of every
+# shared module and of the four app-ios-* modules on a plain Linux runner, with
+# no Mac and no extra flag (PR #637; findings in docs/dev/ios-build-ci.md). So
+# an iOS-only compile error shows up on the PR that causes it, not days later
+# when somebody launches the manual macOS job (ios-build.yml).
+#
+# What it does NOT verify (needs macOS, see ios-build.yml): framework link,
+# cinterop with real Apple frameworks, iosSimulatorArm64Test, Swift/Xcode.
+#
+# Why it is NOT a gate (decision 2026-11-25, to revisit after ~2 weeks of data):
+#   - it is its own workflow, not a job of pr.yml, so it is not in the `needs:`
+#     of "Checks result" and cannot block a merge or delay the Android jobs;
+#     never add it to the branch protection while it is young (first cold
+#     run downloads the ~800 MB Kotlin/Native toolchain). It still shows its
+#     own red/green check on the PR, which is the point.
+#   - promote it later by adding it to pr.yml's `needs:` / `ok` list.
+#
+# Isolation from the Android CI:
+#   - does NOT take /apk-drop/emulator.lock (the Android jobs queue on it; this
+#     one must never make them wait) and does NOT use the shared writable
+#     /gradle-build-cache (parallel writers once wedged it). Gradle user home
+#     and ~/.konan are the runner's own, so only runs on the SAME runner share
+#     them, and those never overlap (one job per runner).
+#   - --max-workers=2 and a single run per PR (concurrency, cancel-in-progress).
+#   - no secrets: the job only reads the repository.
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🍎 iOS compile (Linux, optional)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/brain-android/core/**'
+      - 'apps/brain-android/app-ios-*/**'
+      - 'apps/brain-android/build-logic/**'
+      - 'apps/brain-android/build.gradle.kts'
+      - 'apps/brain-android/settings.gradle.kts'
+      - 'apps/brain-android/gradle.properties'
+      - 'apps/brain-android/gradle/**'
+      - '.github/workflows/ios-compile-linux.yml'
+      - '!apps/brain-android/**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One compile per PR: a new push cancels the previous one.
+concurrency:
+  group: ios-compile-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-klib:
+    name: iOS klib compile (Linux)
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      MODULES: model network store sync designsystem assist brainshell today chatui notes tasks onboarding phone messaggi
+      APPS: brain chat note task
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Gradle configures the Android modules too, so an Android SDK is needed
+      # (same host mount as _android-app.yml, read-only).
+      - name: Android SDK
+        id: sdk
+        run: |
+          set -euo pipefail
+          SDK=/opt/android-sdk
+          if [ -d "$SDK/platforms/android-36" ] && [ -d "$SDK/build-tools/36.0.0" ]; then
+            { echo "ANDROID_HOME=$SDK"; echo "ANDROID_SDK_ROOT=$SDK"; } >> "$GITHUB_ENV"
+            echo "sdk=host" >> "$GITHUB_OUTPUT"
+          else
+            echo "sdk=install" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Android SDK (fallback)
+        if: steps.sdk.outputs.sdk == 'install'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools
+
+      - name: Android SDK platform 36 (fallback)
+        if: steps.sdk.outputs.sdk == 'install'
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM=sdkmanager
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          # Self-hosted: ~/.gradle persists on the runner, mirroring it to
+          # GitHub's cache would only add upload time.
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
+
+      # Kotlin/Native toolchain (~800 MB). Self-hosted: ~/.konan lives on the
+      # runner and persists between runs, nothing to do. GitHub-hosted: cache it.
+      - name: Cache Kotlin/Native (GitHub-hosted only)
+        if: runner.environment != 'self-hosted'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('apps/brain-android/gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+
+      - name: Compile iOS klibs
+        id: gradle
+        working-directory: apps/brain-android
+        run: |
+          set -uo pipefail
+          TASKS=""
+          for m in $MODULES; do
+            TASKS="$TASKS :core:$m:compileKotlinIosSimulatorArm64 :core:$m:compileKotlinIosArm64 :core:$m:compileTestKotlinIosSimulatorArm64 :core:$m:compileCommonMainKotlinMetadata"
+          done
+          for a in $APPS; do
+            TASKS="$TASKS :app-ios-$a:compileKotlinIosSimulatorArm64 :app-ios-$a:compileKotlinIosArm64"
+          done
+          START=$(date +%s)
+          # shellcheck disable=SC2086  # list of Gradle tasks, split on purpose
+          nice ./gradlew $TASKS --no-daemon --continue --stacktrace --max-workers=2 2>&1 | tee "$RUNNER_TEMP/ios-gradle.log"
+          RC=${PIPESTATUS[0]}
+          echo "rc=$RC" >> "$GITHUB_OUTPUT"
+          echo "secs=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+          exit "$RC"
+
+      - name: Summary
+        if: always()
+        env:
+          RC: ${{ steps.gradle.outputs.rc }}
+          SECS: ${{ steps.gradle.outputs.secs }}
+        run: |
+          {
+            echo "## iOS klib compile on Linux"
+            echo
+            echo "**Warning: iOS link and tests are NOT verified on Linux.** A green result here means the Kotlin"
+            echo "compiles to klib; it says nothing about framework link, cinterop, \`iosSimulatorArm64Test\`,"
+            echo "Swift or Xcode (manual job: \`ios-build.yml\`, docs/dev/ios-build-ci.md)."
+            echo
+            echo "- Result: \`${RC:-not run}\` (0 = ok) in ${SECS:-?} s. Optional check, not part of \"Checks result\"."
+            echo "- Core modules (compileKotlinIosSimulatorArm64, compileKotlinIosArm64, compileTestKotlinIosSimulatorArm64, compileCommonMainKotlinMetadata): \`$MODULES\`"
+            echo "- iOS apps (compileKotlinIosSimulatorArm64, compileKotlinIosArm64): \`$APPS\`"
+            if [ -f "$RUNNER_TEMP/ios-gradle.log" ]; then
+              E=$(grep -c '^e: ' "$RUNNER_TEMP/ios-gradle.log" || true)
+              echo "- Compiler errors (\`e:\` lines): $E"
+              if [ "$E" != 0 ]; then
+                echo
+                echo '```'
+                grep '^e: ' "$RUNNER_TEMP/ios-gradle.log" | sort -u | head -40
+                echo '```'
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

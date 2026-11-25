@@ -349,6 +349,8 @@ colonne adattive (340 dp).
 
 ## Come si costruisce
 
+Solo iOS, su Linux e opzionale: `.github/workflows/ios-compile-linux.yml` compila a klib tutti i moduli e le app-ios-* a ogni PR che li tocca (non verifica link né test iOS; vedi `docs/dev/ios-build-ci.md`).
+
 In CI: `.github/workflows/_android-app.yml` (app e task in
 `.github/android-apps.json`; sulle PR tutte le app toccate in un solo job, da
 `pr.yml`), chiamato su main da `android-apk.yml` (tutte le app toccate dal merge in un

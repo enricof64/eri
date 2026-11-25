@@ -1,5 +1,7 @@
 # iOS build check in CI (manual)
 
+> Optional Linux pre-check (klib compile of all modules, no Mac, runs on PRs touching `core/**` or `app-ios-*`): `.github/workflows/ios-compile-linux.yml`, not part of "Checks result"; it does not verify link or tests.
+
 Workflow: `.github/workflows/ios-build.yml`. **Manual only** (`workflow_dispatch`): the repository is private and GitHub's hosted macOS runners
 cost about ten times a Linux minute, so nothing here runs on a pull request or a push.
 
