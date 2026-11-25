@@ -270,7 +270,7 @@ fun HistoryPane(
             items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
             when {
                 state.loading -> item("loading") { Loading() }
-                state.error != null -> item("error") { ErrorBox(state.error, actions.onRetry) }
+                state.error != null -> item("error") { ErrorBox(state.error.orEmpty(), actions.onRetry) }
                 state.items.isEmpty() && state.pinned.isEmpty() -> item("empty") {
                     Text(stringResource(when {
                         f.searching -> R.string.search_empty

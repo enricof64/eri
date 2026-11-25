@@ -71,7 +71,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import java.util.UUID
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /** One-off things the screen does (share sheet, short message). */
 sealed interface ConversationEvent {
@@ -146,7 +147,7 @@ class ConversationViewModel(
      * device, re-sent when a reload shows the server never got them.
      */
     private val outboxStore: OutboxStore = MemoryOutboxStore(),
-    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     /** [describe] with the action that failed («Invio del messaggio: …»); null = [describe]. */
     private val describeWhat: ((Throwable, io.github.enricof64.eri.shared.net.ChatErrorWhat) -> String)? = null,
 ) : ViewModel() {
@@ -178,9 +179,7 @@ class ConversationViewModel(
     private var target: String? = null
 
     /** The last conversations shown (newest 8), as they were on screen: reopening one has its messages in the first frame. */
-    private val snapshots = object : LinkedHashMap<String, ConversationState>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ConversationState>) = size > 8
-    }
+    private val snapshots = SnapshotLru(8)
 
     /** Remembers [s] for a quick reopen, unless it is mid-turn, offline or half-loaded. */
     private fun remember(s: ConversationState) {
@@ -737,7 +736,7 @@ class ConversationViewModel(
 
             chatDefaults = prefs
             // once: the level this phone used to keep per conversation becomes the person's default
-            val levelToMigrate = io.github.enricof64.eri.chat.settings.ChatSettings.levelToMigrate(
+            val levelToMigrate = io.github.enricof64.eri.chat.settings.ReasoningMigration.levelToMigrate(
                 prefs, reasoningStore.levelMigrated(), reasoningStore.allLevels()
             )
             if (levelToMigrate != null) {
@@ -1006,7 +1005,7 @@ class ConversationViewModel(
         val reply = if (edit == null && askAnswer == null) _replyTo.value?.takeIf { it.conversationId == s.conversation?.id } else null
         val replyId = reply?.quote?.id
         _replyTo.value = null
-        val turnId = UUID.randomUUID().toString()
+        val turnId = newTurnUuid()
         // a question-card answer is never a research; the toggle waits for the next typed message
         val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
         val tm = turnModel()
@@ -1177,7 +1176,7 @@ class ConversationViewModel(
             _events.tryEmit(ConversationEvent.Notice(o.texts.noAttachments))
             return false
         }
-        val turnId = UUID.randomUUID().toString()
+        val turnId = newTurnUuid()
         _editing.value = null
         _replyTo.value = null            // SPEC §350: an offline / phone turn carries no quote
         _state.update { ConversationReducer.userTurn(it, turnId, text) }
@@ -1230,7 +1229,7 @@ class ConversationViewModel(
             }
             val answer = o.citation(built.used)?.let { "$text\n\n*$it*" } ?: text
             val placeholder = before.conversation ?: HistoryConversation(
-                id = PendingTurn.LOCAL_PREFIX + UUID.randomUUID().toString(),
+                id = PendingTurn.LOCAL_PREFIX + newTurnUuid(),
                 title = question.take(60),
                 projectId = before.newChatProjectId,
                 channel = "app",
@@ -2328,5 +2327,19 @@ class ConversationViewModel(
         /** SPEC §217: the server announced a restart: about a minute and a half of jittered back-off (cap 30 s). */
         const val RESTART_REATTACH_TRIES = 8
 
+    }
+}
+
+@OptIn(ExperimentalUuidApi::class)
+private fun newTurnUuid(): String = Uuid.random().toString()
+
+/** Access-ordered map with a cap (java's LinkedHashMap(accessOrder) is not in common Kotlin): a read or a write makes the key the newest. */
+private class SnapshotLru(private val max: Int) {
+    private val map = LinkedHashMap<String, ConversationState>()
+    operator fun get(key: String): ConversationState? = map.remove(key)?.also { map[key] = it }
+    operator fun set(key: String, value: ConversationState) {
+        map.remove(key)
+        map[key] = value
+        while (map.size > max) map.remove(map.keys.first())
     }
 }

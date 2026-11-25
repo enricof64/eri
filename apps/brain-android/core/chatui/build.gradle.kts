@@ -17,6 +17,8 @@ kotlin {
             api(project(":core:designsystem"))
             // the «Needs you» card (brain-assist SPEC §421) is drawn by the same composable as ERI Brain's Today
             implementation(project(":core:today"))
+            // the voice-chat bridge (VoiceChatBridge) reads :core:assist's voice state; the iOS phone tools implement its device-tool contracts
+            implementation(project(":core:assist"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             // the Agent Studio's view models (AgentsViewModel, StudioViewModel) are shared with iOS
@@ -27,10 +29,6 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.components.resources)
             implementation(libs.cmp.icons.extended)
-        }
-        iosMain.dependencies {
-            // the phone tools of the iOS composer (IosPhoneTools, IosLocationSource) implement :core:assist's device-tool contracts
-            implementation(project(":core:assist"))
         }
         androidMain.dependencies {
             // ERI Code follows its event stream only while the app is in front (iOS watches the application notifications instead)

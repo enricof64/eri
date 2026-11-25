@@ -14,7 +14,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import java.io.File
 
 /** One question + answer made on the phone, waiting to be stored on the server. */
 @Serializable
@@ -53,35 +52,13 @@ interface PendingQueue {
     suspend fun remap(localId: String, serverId: String)
 }
 
-class FilePendingQueue(private val file: File, private val io: CoroutineDispatcher = Dispatchers.IO) : PendingQueue {
-    private val lock = Mutex()
-    private val ser = ListSerializer(PendingTurn.serializer())
-
-    private fun read(): List<PendingTurn> =
-        if (file.isFile) runCatching { BrainJson.decodeFromString(ser, file.readText()) }.getOrDefault(emptyList()) else emptyList()
-
-    private fun write(items: List<PendingTurn>) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(BrainJson.encodeToString(ser, items))
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-    }
-
-    override suspend fun all() = withContext(io) { lock.withLock { read() } }
-    override suspend fun add(turn: PendingTurn) = withContext(io) { lock.withLock { write(read() + turn) } }
-    override suspend fun remove(turnIds: Set<String>) = withContext(io) { lock.withLock { write(read().filterNot { it.turnId in turnIds }) } }
-    override suspend fun remap(localId: String, serverId: String) = withContext(io) {
-        lock.withLock { write(read().map { if (it.conversationId == localId) it.copy(conversationId = serverId) else it }) }
-    }
-}
-
 class InMemoryPendingQueue : PendingQueue {
     val items = mutableListOf<PendingTurn>()
     override suspend fun all() = items.toList()
     override suspend fun add(turn: PendingTurn) { items += turn }
     override suspend fun remove(turnIds: Set<String>) { items.removeAll { it.turnId in turnIds } }
     override suspend fun remap(localId: String, serverId: String) {
-        items.replaceAll { if (it.conversationId == localId) it.copy(conversationId = serverId) else it }
+        items.indices.forEach { i -> val t = items[i]; if (t.conversationId == localId) items[i] = t.copy(conversationId = serverId) }
     }
 }
 

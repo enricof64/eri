@@ -61,29 +61,12 @@ object ChatSettings {
         else -> null
     }
 
-    /**
-     * The reasoning level to push once to the server: null if already migrated,
-     * or the server is newer (has reasoningDefault), or already has a level, or
-     * the device has no levels stored. Otherwise the most frequent level in
-     * deviceLevels (ties go to the first occurrence).
-     */
+    /** See [ReasoningMigration.levelToMigrate] (shared with ERI Chat's view model in :core:chatui). */
     fun levelToMigrate(
         server: io.github.enricof64.eri.shared.history.ChatPrefs,
         alreadyMigrated: Boolean,
         deviceLevels: List<String>,
-    ): String? {
-        if (alreadyMigrated) return null
-        if (server.reasoningDefault == null) return null  // older server
-        if (server.reasoningLevel != null) return null    // server already has one
-        if (deviceLevels.isEmpty()) return null           // no device levels to migrate
-
-        // Most frequent level, ties go to first occurrence
-        return deviceLevels
-            .groupingBy { it }
-            .eachCount()
-            .maxByOrNull { it.value }
-            ?.key
-    }
+    ): String? = ReasoningMigration.levelToMigrate(server, alreadyMigrated, deviceLevels)
 
     /** Available models (available = true), in list order. */
     fun modelChoices(list: CodeModelList): List<CodeModelInfo> =

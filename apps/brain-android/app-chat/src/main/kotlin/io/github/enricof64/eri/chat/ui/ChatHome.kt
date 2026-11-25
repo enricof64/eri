@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.code.pickAttachment
+import io.github.enricof64.eri.chat.code.downloadShared
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints

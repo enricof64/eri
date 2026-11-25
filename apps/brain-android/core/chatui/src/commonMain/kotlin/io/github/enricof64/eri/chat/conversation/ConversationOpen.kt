@@ -41,17 +41,18 @@ sealed interface OpenPhase {
  * the application does only in debuggable builds: `adb logcat -s EriOpen`.
  */
 object OpenTrace {
-    @Volatile var sink: ((String) -> Unit)? = null
-    private var t0 = 0L
+    @kotlin.concurrent.Volatile var sink: ((String) -> Unit)? = null
+    private var t0 = kotlin.time.TimeSource.Monotonic.markNow()
 
     fun start(event: String) {
         if (sink == null) return
-        t0 = System.nanoTime()
+        t0 = kotlin.time.TimeSource.Monotonic.markNow()
         sink?.invoke("+0.0ms $event")
     }
 
     fun mark(event: String) {
         val out = sink ?: return
-        out("+${"%.1f".format((System.nanoTime() - t0) / 1e6)}ms $event")
+        val tenths = (t0.elapsedNow().inWholeMicroseconds / 100.0).let { kotlin.math.round(it) } / 10.0
+        out("+${tenths}ms $event")
     }
 }

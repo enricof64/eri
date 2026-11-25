@@ -10,5 +10,5 @@ import io.github.enricof64.eri.shared.mail.MailCardApi
  * the undo window's polling belong to the card id, not to a list item. One per profile and space.
  */
 class MailCardsViewModel(api: suspend () -> MailCardApi, strings: MailCardStrings) : ViewModel() {
-    val registry = MailCardRegistry(api, { System.currentTimeMillis() }, strings)
+    val registry = MailCardRegistry(api, { kotlin.time.Clock.System.now().toEpochMilliseconds() }, strings)
 }

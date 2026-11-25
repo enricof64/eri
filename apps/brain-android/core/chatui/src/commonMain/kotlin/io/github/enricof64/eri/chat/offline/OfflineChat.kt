@@ -13,7 +13,7 @@ class OfflineChat(
     val texts: Texts,
     val prompt: OfflinePrompt = OfflinePrompt(),
     /** Seconds since the epoch. */
-    val now: () -> Double = { System.currentTimeMillis() / 1000.0 },
+    val now: () -> Double = { kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000.0 },
     /** Whose brain cache to search in Second Brain: this profile's server and user id. */
     val ownerServer: String? = null,
     val ownerUserId: String? = null,

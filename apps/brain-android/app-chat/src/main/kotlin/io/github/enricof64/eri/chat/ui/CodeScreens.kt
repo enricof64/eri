@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.code.downloadFile
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -398,7 +399,7 @@ private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkPro
         f.error?.let { ErrorBox(it) }
         // SPEC §147: «Manda a ERI Code» — which artifact goes with the session, and pick the project
         if (f.artifactId != null) {
-            Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId }) +
+            Text(stringResource(R.string.code_artifact_sent, f.artifactTitle.ifBlank { f.artifactId.orEmpty() }) +
                 (if (f.pickProject && !onSource) " " + stringResource(R.string.code_artifact_pick_project) else ""),
                 style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = BrainTheme.colors.t2,
                 modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
@@ -536,7 +537,7 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
         if (panel?.open != true) return@Column
         when {
             panel.loading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            panel.error != null -> Text(panel.error, style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.rose)
+            panel.error != null -> Text(panel.error.orEmpty(), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.rose)
             else -> {
                 val rows = io.github.enricof64.eri.shared.history.CodeForks.sorted(panel.data?.forks.orEmpty())
                 if (rows.isEmpty()) Text(stringResource(R.string.code_forks_none), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)

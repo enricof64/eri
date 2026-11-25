@@ -28,7 +28,9 @@ object ArtifactToCode {
     fun task(template: String, title: String, id: String): String {
         val clean = title.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").take(120)
         val aid = validId(id).orEmpty()
-        return String.format(template, clean.ifEmpty { aid }, aid)
+        val first = clean.ifEmpty { aid }
+        // String.format is JVM-only: the two positional conversions (and %%) are all the template uses
+        return Regex("%(?:([12])\\\$s|%)").replace(template) { m -> if (m.groupValues[1].isEmpty()) "%" else if (m.groupValues[1] == "1") first else aid }
     }
 
     /**
