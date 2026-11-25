@@ -21,6 +21,8 @@ kotlin {
             implementation(project(":core:assist"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            // the widget data (WidgetData) reads calendar dates; its zone is a parameter of the public API
+            api(libs.kotlinx.datetime)
             // the Agent Studio's view models (AgentsViewModel, StudioViewModel) are shared with iOS
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(compose.runtime)

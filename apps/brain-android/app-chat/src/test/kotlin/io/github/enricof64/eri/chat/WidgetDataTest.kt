@@ -12,8 +12,9 @@ import io.github.enricof64.eri.shared.model.Section
 import io.github.enricof64.eri.shared.model.Today
 import io.github.enricof64.eri.shared.model.TodayTasks
 import kotlinx.coroutines.test.runTest
-import java.time.ZoneId
-import java.time.ZonedDateTime
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,8 +23,8 @@ import kotlin.test.assertTrue
 
 // Fictional calendar and tasks only.
 class WidgetDataTest {
-    private val zone = ZoneId.of("Europe/Paris")
-    private val noon = ZonedDateTime.of(2026, 10, 13, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+    private val zone = TimeZone.of("Europe/Paris")
+    private val noon = LocalDateTime(2026, 10, 13, 12, 0).toInstant(zone).toEpochMilliseconds()
 
     private fun today(events: List<CalendarEvent> = emptyList(), tasks: TodayTasks = TodayTasks()) = Today(
         date = "2026-10-13", userId = "alice",

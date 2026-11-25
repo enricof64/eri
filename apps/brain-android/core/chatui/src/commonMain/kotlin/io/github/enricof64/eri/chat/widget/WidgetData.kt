@@ -5,14 +5,19 @@ import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.Today
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.format.DateTimeComponents
+import kotlinx.datetime.minus
+import kotlinx.datetime.parse
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * The data of the home-screen widgets, without Android: what «Oggi» shows
@@ -97,8 +102,8 @@ interface TodaySource {
 class TodayWidgetRepository(
     private val source: TodaySource,
     private val store: WidgetStore,
-    private val now: () -> Long = System::currentTimeMillis,
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     /** What is stored for the active profile (another profile's data is never shown). */
     fun cached(): TodayGlance? = TodayGlance.decode(store.get(KEY))?.takeIf { it.profileId == source.profileId() }
@@ -124,7 +129,7 @@ class TodayWidgetRepository(
         }
     }
 
-    private fun today() = Instant.ofEpochMilli(now()).atZone(zone).toLocalDate().toString()
+    private fun today() = Instant.fromEpochMilliseconds(now()).toLocalDateTime(zone).date.toString()
 
     companion object {
         const val KEY = "today.glance"
@@ -132,14 +137,13 @@ class TodayWidgetRepository(
         const val FRESH_MS = 15L * 60 * 1000
         const val MAX_EVENTS = 3
         const val MAX_TASKS = 3
-        private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 
         /**
          * Today's events not over yet (all-day ones first), then tasks overdue
          * or due today; dinner as given.
          */
-        fun summarize(t: Today, dinner: String?, nowMs: Long, zone: ZoneId): TodayGlance {
-            val day = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        fun summarize(t: Today, dinner: String?, nowMs: Long, zone: TimeZone): TodayGlance {
+            val day = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(zone).date
             val events = t.events.value.orEmpty().mapNotNull { e -> eventLine(e, day, nowMs, zone) }
                 .sortedWith(compareBy<GlanceEvent>({ it.time != null }, { it.startMs }))
             val tasks = t.tasks.value
@@ -159,31 +163,44 @@ class TodayWidgetRepository(
         }
 
         /** null = not today or already over. */
-        fun eventLine(e: CalendarEvent, day: LocalDate, nowMs: Long, zone: ZoneId): GlanceEvent? {
+        fun eventLine(e: CalendarEvent, day: LocalDate, nowMs: Long, zone: TimeZone): GlanceEvent? {
             val title = e.summary.trim().ifEmpty { return null }
             if (e.allDay || isDateOnly(e.start)) {
                 val start = parseDate(e.start) ?: return null
                 // all-day `end` is exclusive (the day after)
-                val end = parseDate(e.end)?.minusDays(1)?.takeIf { it >= start } ?: start
-                return if (day in start..end) GlanceEvent(title, null, start.atStartOfDay(zone).toInstant().toEpochMilli()) else null
+                val end = parseDate(e.end)?.minus(1, DateTimeUnit.DAY)?.takeIf { it >= start } ?: start
+                return if (day in start..end) GlanceEvent(title, null, start.atStartOfDayIn(zone).toEpochMilliseconds()) else null
             }
             val start = parseInstant(e.start, zone) ?: return null
             val end = parseInstant(e.end, zone) ?: start
-            if (end.toInstant().toEpochMilli() < nowMs) return null
-            if (start.toLocalDate() != day && !(start.toLocalDate() < day && end.toLocalDate() >= day)) return null
-            val label = if (start.toLocalDate() < day) "00:00" else start.format(HHMM)
-            return GlanceEvent(title, label, start.toInstant().toEpochMilli())
+            if (end.at.toEpochMilliseconds() < nowMs) return null
+            if (start.local.date != day && !(start.local.date < day && end.local.date >= day)) return null
+            val label = if (start.local.date < day) "00:00" else hhmm(start.local)
+            return GlanceEvent(title, label, start.at.toEpochMilliseconds())
         }
+
+        private fun hhmm(t: LocalDateTime) = t.hour.toString().padStart(2, '0') + ":" + t.minute.toString().padStart(2, '0')
 
         private fun isDateOnly(s: String) = s.length == 10 && s[4] == '-' && s[7] == '-'
 
         private fun parseDate(s: String): LocalDate? = runCatching { LocalDate.parse(s.take(10)) }.getOrNull()
 
-        private fun parseInstant(s: String, zone: ZoneId): ZonedDateTime? {
+        private val NO_SECONDS = Regex("^(\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2})(Z|z|[+-]\\d{2}:\\d{2})$")
+
+        /** `java.time` read «…T07:30Z» (no seconds); kotlinx-datetime asks for them. */
+        private fun withSeconds(iso: String): String = NO_SECONDS.matchEntire(iso)?.let { it.groupValues[1] + ":00" + it.groupValues[2] } ?: iso
+
+        /** An instant and its wall clock in the user's zone. */
+        private class Zoned(val at: Instant, val local: LocalDateTime)
+
+        /** «2026-10-13T15:30:00+02:00» (or a space for the T) as the instant it names; without an offset, the wall clock of [zone]. */
+        private fun parseInstant(s: String, zone: TimeZone): Zoned? {
             if (s.isBlank()) return null
-            runCatching { return OffsetDateTime.parse(s.replace(" ", "T")).atZoneSameInstant(zone) }
-            runCatching { return LocalDateTime.parse(s.replace(" ", "T")).atZone(zone) }
-            return null
+            val iso = s.replace(" ", "T")
+            val at = runCatching { Instant.parse(withSeconds(iso), DateTimeComponents.Formats.ISO_DATE_TIME_OFFSET) }.getOrNull()
+                ?: runCatching { LocalDateTime.parse(iso).toInstant(zone) }.getOrNull()
+                ?: return null
+            return Zoned(at, at.toLocalDateTime(zone))
         }
     }
 }
