@@ -18,7 +18,7 @@ import io.github.enricof64.eri.notes.data.NoteQuery
 import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.sync.SyncStatus
 import io.github.enricof64.eri.notes.ui.EditorChrome
-import io.github.enricof64.eri.notes.ui.EriActions
+import io.github.enricof64.eri.notes.ui.NoteEriActions
 import io.github.enricof64.eri.notes.ui.ListState
 import io.github.enricof64.eri.notes.ui.NoteEditorContent
 import io.github.enricof64.eri.notes.ui.NoteImageBlock
@@ -123,10 +123,11 @@ private fun Editor(preview: Boolean) {
     val text = remember { NoteTextState(note.content) {} }
     Box(Modifier.fillMaxSize()) {
         NoteEditorContent(
-            note = note, text = text, save = SaveState.SYNCED, status = synced, preview = preview, chrome = EditorChrome(), eri = EriState(),
-            assistantName = "ERI", showBack = true, listToggle = null, onBack = {}, onStar = {}, onShare = {}, onTogglePreview = {}, onMoveFolder = {},
-            onAskChat = {}, onDelete = {}, onResolveConflict = {}, onImage = {}, onMic = {}, onOrb = {}, eriActions = EriActions(),
-            image = { img, remove -> NoteImageBlock(img, null, null, remove) }, nowSeconds = now,
+            note = note, text = text, save = SaveState.SYNCED, syncing = false, preview = preview, chrome = EditorChrome(), eri = EriState(),
+            eriActions = NoteEriActions(), assistantName = "ERI", nowSeconds = now, dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(relativeByCalendarDay = true),
+            onBack = {}, onStar = {}, onTogglePreview = {}, onMoveFolder = {}, onDelete = {}, onResolveConflict = {},
+            image = { img, remove -> NoteImageBlock(img, null, null, remove) },
+            onShare = {}, onAskEri = {}, onAskChat = {}, onImage = {}, onDraw = {}, onMic = {}, onOrb = {}, justNow = "", justNowSeconds = 0,
         )
     }
 }

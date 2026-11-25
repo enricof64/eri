@@ -14,7 +14,10 @@
     <string name="save_pending">Salvata · in attesa di sync</string>
     <string name="save_synced">Sincronizzata</string>
     <string name="read_only">Sola lettura</string>
-    <string name="editor_hint">Scrivi qui</string>
+    <string name="editor_hint">Scrivi qui, o detta con il microfono</string>
+    <string name="editor_hint_plain">Scrivi qui</string>
+    <string name="list_hide">Nascondi l\'elenco (focus)</string>
+    <string name="list_show">Mostra l\'elenco</string>
     <string name="title_hint">Titolo</string>
     <string name="back">Indietro</string>
     <string name="favorite_add">Aggiungi alle preferite</string>

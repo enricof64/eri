@@ -28,13 +28,13 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
 /** «A / B/ » becomes «A/B»: no empty, «.» or «..» segments (the server refuses them). */
-internal fun cleanFolderPath(name: String): String =
+fun cleanFolderPath(name: String): String =
     name.split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/")
 
 /** Move to / create a folder: a name (sub-folders with /) and the folders already there as chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NoteFolderDialog(
+fun NoteFolderDialog(
     title: String,
     initial: String,
     folders: List<String>,

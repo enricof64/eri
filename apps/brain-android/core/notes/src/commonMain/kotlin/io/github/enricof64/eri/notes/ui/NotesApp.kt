@@ -1,90 +1,32 @@
 package io.github.enricof64.eri.notes.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.FormatBold
-import androidx.compose.material.icons.rounded.FormatClear
-import androidx.compose.material.icons.rounded.Looks3
-import androidx.compose.material.icons.rounded.LooksOne
-import androidx.compose.material.icons.rounded.LooksTwo
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Title
-import androidx.compose.material3.AlertDialog
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.ui.text.style.TextDecoration
-import io.github.enricof64.eri.ui.components.MarkdownText
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -100,17 +42,7 @@ import io.github.enricof64.eri.notes.sync.SyncCoordinator
 import org.jetbrains.compose.resources.getString
 import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.eri.NoteEri
-import io.github.enricof64.eri.ui.components.EriOrb
-import io.github.enricof64.eri.ui.components.OrbMode
-import io.github.enricof64.eri.ui.components.OrbStyle
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
-import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.CoroutineScope
@@ -479,16 +411,6 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
         }
     }
     val addDrawing: (() -> Unit)? = if (inkPng != null && remoteApi != null) ({ openDrawing(null) }) else null
-    var speaking by remember { mutableStateOf(false) }
-    LaunchedEffect(eriState.answers) {
-        if (eriState.answers > 0) { speaking = true; kotlinx.coroutines.delay(2400); speaking = false }
-    }
-    val orbMode = when {
-        eriState.busy -> OrbMode.THINKING
-        eriState.failure != null -> OrbMode.ERROR
-        speaking -> OrbMode.SPEAKING
-        else -> OrbMode.IDLE
-    }
     val imageBlock: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit = { img, remove ->
         val remote = note?.remoteId
         val local = !img.path.contains("://") && remote != null && remoteApi != null
@@ -506,116 +428,37 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
         DrawingScreen(initial = doc, saving = drawingSaving, onDone = { saveDrawing(path, it) }, onDiscard = { drawing = null })
         return
     }
-    Box(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TopIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back)) { vm.flush(); onClose() }
-                Spacer(Modifier.weight(1f))
-                if (note != null && !readOnly) {
-                    TopIcon(if (note.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        stringResource(if (note.favorite) Res.string.favorite_remove else Res.string.favorite_add),
-                        tint = if (note.favorite) c.amber else c.t1) { vm.toggleFavorite() }
+    NoteEditorContent(
+        note = note, text = text, save = st.save, syncing = syncing, preview = st.preview, chrome = EditorChrome(
+            recording = recording, transcribing = transcribing, uploading = uploading, eriEnabled = eriOn, notice = notice,
+        ),
+        eri = eriState,
+        eriActions = NoteEriActions(
+            summarize = { eri?.summarize() }, tasks = { eri?.proposeTasks() }, remember = { eri?.remember() },
+            toggleTask = { eri?.toggleTask(it) }, createTasks = { eri?.createTasks() },
+            addSummary = {
+                eriState.summary?.let { sm ->
+                    text.insertLines(listOf("", summaryHeading) + sm.lines())
+                    eri?.summaryAdded()
                 }
-                if (env.share != null) TopIcon(Icons.Rounded.Share, stringResource(Res.string.share)) {
-                    env.share.invoke(note?.title?.ifBlank { untitled } ?: untitled, text.content)
-                }
-                Box {
-                    TopIcon(Icons.Rounded.MoreVert, stringResource(Res.string.more)) { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.s1) {
-                        DropdownMenuItem(text = { Text(stringResource(if (st.preview) Res.string.edit else Res.string.preview)) },
-                            leadingIcon = { Icon(if (st.preview) Icons.Rounded.Edit else Icons.Rounded.Visibility, null) },
-                            onClick = { menu = false; vm.togglePreview() })
-                        if (eri != null) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.ask_eri, ERI_NAME)) },
-                                leadingIcon = { Icon(Icons.Rounded.Psychology, null) },
-                                onClick = { menu = false; if (eriOn) eri.open() else eri.show() })
-                        }
-                        if (note != null && !readOnly && env.reminders?.available == true) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.remind_me)) },
-                                leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) },
-                                onClick = { menu = false; remindDialog = true })
-                        }
-                        if (note != null && !readOnly) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.move_folder)) },
-                                leadingIcon = { Icon(Icons.Rounded.DriveFileMove, null) },
-                                onClick = { menu = false; folderDialog = true })
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.delete_note)) },
-                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                                onClick = { menu = false; confirmDelete = true })
-                        }
-                    }
-                }
-            }
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (note?.conflict == true) ConflictBanner(onResolve = vm::resolveConflict)
-                if (note != null) {
-                    MetaRow(note, saveLabel(note, st.save, syncing), env.clock(), env.dates, readOnly) { folderDialog = true }
-                }
-                if (preview) {
-                    NoteTitleField(text, readOnly = true, placeholder = stringResource(Res.string.title_hint))
-                    NotePreview(text.parts.body, enabled = !readOnly, onToggle = { i -> text.toggleCheck(i) }, image = imageBlock)
-                } else {
-                    NoteTitleField(text, readOnly = false, placeholder = stringResource(Res.string.title_hint))
-                    NoteBodyBlocks(text, readOnly = false, placeholder = stringResource(Res.string.editor_hint), image = imageBlock)
-                }
-            }
-        }
-        if (!preview) {
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()) {
-                if (eri != null && eriState.open) {
-                    NoteEriPopup(eriState, orbMode, ERI_NAME, eriOn,
-                        NoteEriActions(
-                            summarize = eri::summarize, tasks = eri::proposeTasks, remember = eri::remember,
-                            toggleTask = eri::toggleTask, createTasks = eri::createTasks,
-                            addSummary = {
-                                eriState.summary?.let { sm ->
-                                    text.insertLines(listOf("", summaryHeading) + sm.lines())
-                                    eri.summaryAdded()
-                                }
-                            },
-                            retry = eri::retry, close = eri::close,
-                        ),
-                        onAskChat = null,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
-                }
-                val hint = when {
-                    recording -> stringResource(Res.string.dictating)
-                    transcribing -> stringResource(Res.string.transcribing)
-                    uploading -> stringResource(Res.string.image_uploading)
-                    else -> notice
-                }
-                if (hint != null) {
-                    Row(Modifier.padding(start = 26.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!recording && (uploading || transcribing)) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = c.t3, strokeWidth = 1.5.dp)
-                        Text(hint, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                FormatPill(
-                    state = text,
-                    onImage = addImage, onDraw = addDrawing, onMic = toggleDictation, recording = recording, busy = uploading || transcribing,
-                    onOrb = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
-                    orbMode = orbMode,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                )
-            }
-        }
-    }
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = c.s1,
-            title = { Text(stringResource(Res.string.delete_note)) },
-            text = { Text(stringResource(Res.string.delete_note_text, note?.title?.ifBlank { untitled } ?: untitled)) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onClose() }) { Text(stringResource(Res.string.delete), color = c.rose) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel), color = c.t2) } },
-        )
-    }
+            },
+            retry = { eri?.retry() }, close = { eri?.close() },
+        ),
+        assistantName = ERI_NAME, nowSeconds = env.clock(), dates = env.dates,
+        onBack = { vm.flush(); onClose() },
+        onStar = vm::toggleFavorite,
+        onTogglePreview = vm::togglePreview,
+        onMoveFolder = { folderDialog = true },
+        onDelete = { vm.delete(); onClose() },
+        onResolveConflict = vm::resolveConflict,
+        image = imageBlock,
+        modifier = Modifier.fillMaxSize(),
+        onShare = env.share?.let { share -> { share(note?.title?.ifBlank { untitled } ?: untitled, text.content) } },
+        onAskEri = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
+        onRemind = if (note != null && !readOnly && env.reminders?.available == true) ({ remindDialog = true }) else null,
+        onImage = addImage, onDraw = addDrawing, onMic = toggleDictation,
+        onOrb = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
+    )
     val remind = env.reminders
     if (remindDialog && remind != null && note != null) {
         NoteReminderDialog(
@@ -634,159 +477,8 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     }
 }
 
-@Composable
-private fun TopIcon(icon: ImageVector, label: String, tint: Color = BrainTheme.colors.t1, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) { Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp)) }
-}
-
-/** Folder chip (outline, tap = move) + date (Mono) + the autosave state. */
-@Composable
-private fun MetaRow(n: LocalNote, save: String, now: Long, dates: NoteDates, readOnly: Boolean, onFolder: () -> Unit) {
-    val c = BrainTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.height(26.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape)
-                .clickable(enabled = !readOnly, role = Role.Button, onClick = onFolder).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(Icons.Outlined.Folder, null, tint = c.t2, modifier = Modifier.size(15.dp))
-            Text(n.category.ifEmpty { stringResource(Res.string.no_folder) }, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-        }
-        Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now)), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        Text(save, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
-    }
-}
-
-@Composable
-private fun ConflictBanner(onResolve: () -> Unit) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.roseContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Res.string.conflict_banner), style = BrainType.bodySmall, color = c.t1)
-        Row(Modifier.align(Alignment.End).clip(CircleShape).clickable(onClick = onResolve).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Rounded.DoneAll, null, tint = c.t1, modifier = Modifier.size(18.dp))
-            Text(stringResource(Res.string.conflict_resolve), style = BrainType.label, color = c.t1)
-        }
-    }
-}
-
-/** Rendered Markdown (preview / read-only): checklist items are real boxes. */
-@Composable
-private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit, image: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit) {
-    val c = BrainTheme.colors
-    val scale = LocalNoteScale.current
-    val blocks = remember(body) { NoteDoc.blocks(body) }
-    // MarkdownText sets no colour of its own and there is no Surface here: without this the paragraphs are black on the dark background
-    CompositionLocalProvider(LocalContentColor provides c.t1) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        blocks.forEachIndexed { i, b ->
-            when (b) {
-                is NoteDoc.Text -> if (b.text.isNotBlank()) MarkdownText(b.text)
-                is NoteDoc.Check -> Row(Modifier.fillMaxWidth().padding(start = (b.depth * 22).dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CheckBox20(b.checked, enabled = enabled, onToggle = { onToggle(i) })
-                    Text(b.text, style = BrainType.body.copy(fontSize = 15.5.sp * scale, lineHeight = 21.7.sp * scale),
-                        textDecoration = if (b.checked) TextDecoration.LineThrough else null,
-                        color = if (b.checked) c.t3 else c.t1)
-                }
-                is NoteDoc.Image -> image(b, null)
-            }
-        }
-    }
-    }
-}
-
-@Composable
-private fun saveLabel(n: LocalNote?, save: SaveState, syncing: Boolean): String = when {
-    n == null -> ""
-    n.readonly -> stringResource(Res.string.read_only)
-    save == SaveState.EDITING -> stringResource(Res.string.save_editing)
-    save == SaveState.PENDING && syncing -> stringResource(Res.string.syncing)
-    save == SaveState.PENDING -> stringResource(Res.string.save_pending)
-    else -> stringResource(Res.string.save_synced)
-}
-
-/**
- * The format pill (the same pill as Android's editor): bold, headings and code (one menu), bullet list, checklist item,
- * then the tools the platform can do ([onImage], [onDraw], [onMic]) and the ERI orb at the end ([onOrb]).
- * Acts where the cursor is.
- */
-@Composable
-fun FormatPill(
-    state: NoteTextState,
-    modifier: Modifier = Modifier,
-    onImage: (() -> Unit)? = null,
-    onDraw: (() -> Unit)? = null,
-    onMic: (() -> Unit)? = null,
-    recording: Boolean = false,
-    busy: Boolean = false,
-    onOrb: (() -> Unit)? = null,
-    orbMode: OrbMode = OrbMode.IDLE,
-) {
-    val c = BrainTheme.colors
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        modifier.fillMaxWidth().height(56.dp)
-            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.4f))
-            .clip(CircleShape).background(c.s1).border(1.dp, c.line2, CircleShape).padding(start = 8.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        PillTool(Icons.Rounded.FormatBold, stringResource(Res.string.fmt_bold), onClick = state::bold)
-        Box {
-            PillTool(Icons.Rounded.Title, stringResource(Res.string.fmt_heading), onClick = { menu = true })
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.s1) {
-                MenuItem(Res.string.fmt_heading_1, Icons.Rounded.LooksOne) { menu = false; state.heading(1) }
-                MenuItem(Res.string.fmt_heading_2, Icons.Rounded.LooksTwo) { menu = false; state.heading(2) }
-                MenuItem(Res.string.fmt_heading_3, Icons.Rounded.Looks3) { menu = false; state.heading(3) }
-                MenuItem(Res.string.fmt_heading_normal, Icons.Rounded.FormatClear) { menu = false; state.heading(0) }
-                HorizontalDivider(color = c.line2)
-                MenuItem(Res.string.fmt_code_inline, Icons.Rounded.Code) { menu = false; state.code() }
-                MenuItem(Res.string.fmt_code_block, Icons.Rounded.Code) { menu = false; state.codeBlock() }
-            }
-        }
-        PillTool(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(Res.string.fmt_bullet), onClick = state::bullet)
-        PillTool(Icons.Rounded.CheckBox, stringResource(Res.string.fmt_checklist), onClick = state::checklist)
-        if (onImage != null) PillTool(Icons.Rounded.Image, stringResource(Res.string.fmt_image), enabled = !busy, onClick = onImage)
-        if (onDraw != null) PillTool(Icons.Rounded.Draw, stringResource(Res.string.drawing_new), onClick = onDraw)
-        if (onMic != null) {
-            if (recording) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(c.t1).clickable(role = Role.Button, onClick = onMic),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Stop, stringResource(Res.string.dictate_stop), tint = c.bg, modifier = Modifier.size(21.dp))
-                }
-            } else PillTool(Icons.Rounded.Mic, stringResource(Res.string.dictate), enabled = !busy, onClick = onMic)
-        }
-        if (onOrb != null) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(Res.string.eri_ask), onClick = onOrb),
-                contentAlignment = Alignment.Center) {
-                EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle(core = 0.62f))
-            }
-        }
-    }
-}
-
 /** What the assistant is called in the editor (Android reads it from the profile's brand; the iOS app is ERI Note). */
 private const val ERI_NAME = "ERI"
-
-@Composable
-private fun MenuItem(label: org.jetbrains.compose.resources.StringResource, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(icon, null) }, onClick = onClick)
-}
-
-@Composable
-private fun PillTool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (enabled) c.t1 else c.t3, modifier = Modifier.size(21.dp)) }
-}
 
 /** The note a reminder's tap means: `r:<remote id>` or `l:<local id>` (a bare local id works too). */
 internal fun noteForKey(notes: List<LocalNote>, key: String): LocalNote? = when {

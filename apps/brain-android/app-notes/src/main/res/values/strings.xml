@@ -13,7 +13,6 @@
     <string name="untitled">Untitled</string>
     <string name="all_notes">All notes</string>
     <string name="favorites">Favorites</string>
-    <string name="no_folder">Without folder</string>
     <string name="folders">Folders</string>
     <string name="search_hint">Search notes</string>
     <string name="clear_search">Clear search</string>
@@ -27,46 +26,24 @@
     <string name="select_note">Pick a note, or write a new one.</string>
 
     <!-- editor -->
-    <string name="back">Back</string>
-    <string name="save_editing">Saving…</string>
-    <string name="save_pending">Saved · waiting for sync</string>
-    <string name="save_synced">Synced</string>
-    <string name="read_only">Read only</string>
-    <string name="editor_hint">Write here, or dictate with the mic</string>
-    <string name="preview">Preview</string>
-    <string name="edit">Edit</string>
-    <string name="add_checklist">Checklist item</string>
-    <string name="favorite_add">Add to favorites</string>
-    <string name="favorite_remove">Remove from favorites</string>
     <string name="move_folder">Move to folder</string>
     <string name="folder_name">Folder</string>
     <string name="folder_help">Sub-folders with /, e.g. Work/Projects. Empty = no folder.</string>
-    <string name="delete_note">Delete note</string>
-    <string name="delete_note_text">Delete «%1$s»? It is deleted on the server too.</string>
-    <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
-    <string name="more">More</string>
     <string name="conflict_title">%1$s (conflict %2$s)</string>
-    <string name="conflict_banner">Your version, kept apart: the note changed elsewhere at the same time. Compare the two, keep what you need, then mark it resolved.</string>
-    <string name="conflict_resolve">Mark resolved</string>
     <plurals name="conflicts_made">
         <item quantity="one">A note changed in two places: your version was saved as a separate note.</item>
         <item quantity="other">%1$d notes changed in two places: your versions were saved as separate notes.</item>
     </plurals>
 
     <!-- assistant -->
-    <string name="ask_eri">Ask %1$s about this note</string>
     <string name="ask_header">About my note «%1$s»:</string>
     <string name="ask_truncated">[… note shortened]</string>
     <string name="chat_missing_title">%1$s is not installed</string>
     <string name="chat_missing_text">Install it from %1$s, then try again.</string>
     <string name="chat_missing_text_no_server">Install it from your server\'s download page, then try again.</string>
     <string name="open_download">Open download page</string>
-    <string name="dictate">Dictate</string>
-    <string name="dictate_stop">Stop dictation</string>
-    <string name="dictating">Listening… tap the mic again to stop</string>
-    <string name="transcribing">Transcribing…</string>
     <string name="dictation_failed">Dictation failed, try again</string>
     <string name="mic_denied">Without the microphone permission there is no dictation.</string>
     <string name="mic_unavailable">Microphone not available</string>
@@ -74,7 +51,6 @@
     <string name="dictation_offline">Dictation uses the server: not available offline.</string>
 
     <!-- settings / sync -->
-    <string name="syncing">Syncing…</string>
     <string name="offline_hint">Offline: notes are saved on the phone and sync as soon as the server is reachable.</string>
     <string name="error_not_linked">Nextcloud is not linked for this user: link it in ERI Brain settings (My connections → Nextcloud).</string>
     <string name="error_shared_account">Notes are personal: this profile has no Nextcloud account of its own.</string>
@@ -100,60 +76,15 @@
     <string name="sync_dot_offline">offline</string>
     <string name="sync_dot_pending">waiting</string>
     <string name="sync_dot_error">error</string>
-    <string name="title_hint">Title</string>
-    <string name="share">Share</string>
-    <string name="close">Close</string>
-    <string name="fmt_bold">Bold</string>
-    <string name="fmt_bullet">Bulleted list</string>
-    <string name="fmt_image">Add an image</string>
-    <string name="fmt_heading">Heading</string>
-    <string name="fmt_heading_1">Heading</string>
-    <string name="fmt_heading_2">Heading 2</string>
-    <string name="fmt_heading_3">Heading 3</string>
-    <string name="fmt_heading_normal">Normal</string>
-    <string name="fmt_code_inline">Inline code</string>
-    <string name="fmt_code_block">Code block</string>
     <string name="image_unreadable">This image cannot be read.</string>
     <string name="image_needs_sync">The note must reach the server before an image can be added: try again when it is synced.</string>
     <string name="image_failed">Image not added: %1$s</string>
     <string name="image_offline">Images are stored on the server: not available offline.</string>
-    <string name="image_uploading">Adding the image…</string>
 
-    <string name="eri_ask">Ask ERI about this note</string>
-    <string name="eri_reading">Reading the note…</string>
-    <string name="eri_working">One moment…</string>
-    <string name="eri_summarizing">Summarizing…</string>
-    <string name="eri_finding_tasks">Looking for things to do…</string>
-    <string name="eri_creating_tasks">Creating the tasks…</string>
-    <string name="eri_summarize">Summarize</string>
-    <string name="eri_create_task">Create task</string>
-    <string name="eri_remember">Save to memory</string>
-    <string name="eri_add_summary">Add to the note</string>
     <string name="eri_summary_heading">## Summary</string>
-    <string name="eri_tasks_from_checklist">From the note\'s checklist: pick the ones to add to your tasks.</string>
-    <string name="eri_tasks_proposed">Suggested by ERI: pick the ones to add to your tasks.</string>
-    <plurals name="eri_create_n_tasks">
-        <item quantity="one">Create %1$d task</item>
-        <item quantity="other">Create %1$d tasks</item>
-    </plurals>
-    <plurals name="eri_tasks_created">
-        <item quantity="one">%1$d task created</item>
-        <item quantity="other">%1$d tasks created</item>
-    </plurals>
-    <string name="eri_no_tasks">Nothing to do in this note.</string>
-    <string name="eri_remembered">Saved to your ERI Brain memory.</string>
-    <string name="eri_summary_added">Summary added to the note.</string>
-    <string name="eri_offline">ERI reads the note on your server: it needs a connection.</string>
-    <string name="eri_failed">ERI did not answer: %1$s</string>
-    <string name="eri_retry">Try again</string>
-    <string name="eri_disabled">ERI does not read your notes (Settings → ERI). You can still ask in ERI Chat.</string>
-    <string name="eri_open_chat">Ask in ERI Chat</string>
     <string name="eri_task_from">From the note «%1$s»</string>
     <string name="eri_memory_text">Note «%1$s»: %2$s</string>
 
-    <string name="list_hide">Hide the list (focus)</string>
-    <string name="list_show">Show the list</string>
-    <string name="drawing_new">Draw</string>
     <string name="drawing_edit">Edit</string>
     <string name="drawing_unavailable">This drawing cannot be opened now (offline?)</string>
     <string name="drawing_offline">Saving a drawing needs the connection: it stays here, try again when online</string>

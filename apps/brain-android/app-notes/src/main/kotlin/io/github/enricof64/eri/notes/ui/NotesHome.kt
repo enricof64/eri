@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.notes.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,32 +11,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -63,7 +54,6 @@ import io.github.enricof64.eri.ui.account.WithTokenBanner
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
-import io.github.enricof64.eri.ui.theme.BrainFonts
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
@@ -250,7 +240,7 @@ fun NotesHome(
     }
 
     if (newFolder) {
-        FolderDialog(
+        NoteFolderDialog(
             title = stringResource(R.string.new_folder),
             initial = "",
             folders = emptyList(),
@@ -258,7 +248,7 @@ fun NotesHome(
             onDismiss = { newFolder = false },
             onSave = { name ->
                 newFolder = false
-                val path = cleanFolder(name)
+                val path = cleanFolderPath(name)
                 if (path.isNotEmpty()) {
                     // A folder on Nextcloud Notes is a note's category: the new folder starts with a new note in it.
                     list.showFolder(path)
@@ -268,10 +258,6 @@ fun NotesHome(
         )
     }
 }
-
-/** «A / B/ » → «A/B»: no empty, «.» or «..» segments (the server refuses them). */
-internal fun cleanFolder(name: String): String =
-    name.split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/")
 
 internal sealed interface DrawerPick {
     data object All : DrawerPick
@@ -337,13 +323,6 @@ internal fun NoteListScreen(
     )
 }
 
-/** «adesso», «3 ore fa», «2 giorni fa» for the last week; then «6 ott» (+ year when not this year). */
-@Composable
-internal fun cardDate(modified: Long, nowSeconds: Long): String {
-    val dates = remember { AndroidNoteDates(relativeByCalendarDay = true) }
-    return NotePeriods.cardDate(modified, nowSeconds, dates, justNow = "", justNowSeconds = 0)
-}
-
 @Composable
 private fun EmptyEditor(modifier: Modifier) {
     val c = BrainTheme.colors
@@ -353,40 +332,4 @@ private fun EmptyEditor(modifier: Modifier) {
             Text(stringResource(R.string.select_note), style = BrainType.body, color = c.t2)
         }
     }
-}
-
-/** Move to / create a folder: a name (sub-folders with /) and the folders already there as chips. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun FolderDialog(
-    title: String,
-    initial: String,
-    folders: List<String>,
-    confirm: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    val c = BrainTheme.colors
-    var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = c.s1,
-        title = { Text(title, style = BrainType.cardTitle.copy(fontSize = 19.sp), color = c.t1) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true,
-                    label = { Text(stringResource(R.string.folder_name)) }, modifier = Modifier.fillMaxWidth())
-                Text(stringResource(R.string.folder_help), style = BrainType.meta, color = c.t3)
-                if (folders.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (f in folders.take(12)) {
-                            io.github.enricof64.eri.ui.components.BrainChip(f, selected = value == f, onClick = { value = f }, icon = Icons.Outlined.Folder)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(value) }) { Text(confirm, color = c.t1, fontFamily = BrainFonts.Geist, fontWeight = FontWeight.SemiBold) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = c.t2) } },
-    )
 }

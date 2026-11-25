@@ -14,7 +14,10 @@
     <string name="save_pending">Saved · waiting for sync</string>
     <string name="save_synced">Synced</string>
     <string name="read_only">Read only</string>
-    <string name="editor_hint">Write here</string>
+    <string name="editor_hint">Write here, or dictate with the mic</string>
+    <string name="editor_hint_plain">Write here</string>
+    <string name="list_hide">Hide the list (focus)</string>
+    <string name="list_show">Show the list</string>
     <string name="title_hint">Title</string>
     <string name="back">Back</string>
     <string name="favorite_add">Add to favorites</string>

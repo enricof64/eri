@@ -29,7 +29,7 @@ import io.github.enricof64.eri.notes.data.NoteQuery
 import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.sync.SyncStatus
 import io.github.enricof64.eri.notes.ui.EditorChrome
-import io.github.enricof64.eri.notes.ui.EriActions
+import io.github.enricof64.eri.notes.ui.NoteEriActions
 import io.github.enricof64.eri.notes.ui.DrawingScreen
 import io.github.enricof64.eri.notes.ink.InkDoc
 import io.github.enricof64.eri.notes.ink.InkPaths
@@ -154,13 +154,16 @@ private fun Editor(screen: String, listToggle: ListToggle? = null) {
     }
     Box(Modifier.fillMaxSize()) {
         NoteEditorContent(
-            note = note, text = text, save = SaveState.SYNCED, status = synced, preview = false, chrome = EditorChrome(), eri = eri,
-            assistantName = "ERI", showBack = listToggle == null, listToggle = listToggle, onBack = {}, onStar = {}, onShare = {}, onTogglePreview = {}, onMoveFolder = {},
-            onAskChat = {}, onDelete = {}, onResolveConflict = {}, onImage = {}, onMic = {}, onOrb = {}, eriActions = EriActions(),
+            note = note, text = text, save = SaveState.SYNCED, syncing = false, preview = false, chrome = EditorChrome(), eri = eri,
+            eriActions = NoteEriActions(), assistantName = "ERI", nowSeconds = now,
+            dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(relativeByCalendarDay = true),
+            onBack = {}, onStar = {}, onTogglePreview = {}, onMoveFolder = {}, onDelete = {}, onResolveConflict = {},
             image = { img, remove ->
                 if (InkPaths.isDrawing(img.path)) NoteImageBlock(img, "gallery:${img.path}", { InkRender.png(sampleInk()) }, remove, onOpen = {})
                 else NoteImageBlock(img, null, null, remove)
-            }, nowSeconds = now,
+            },
+            showBack = listToggle == null, listToggle = listToggle,
+            onShare = {}, onAskEri = {}, onAskChat = {}, onImage = {}, onDraw = {}, onMic = {}, onOrb = {}, justNow = "", justNowSeconds = 0,
         )
     }
 }
