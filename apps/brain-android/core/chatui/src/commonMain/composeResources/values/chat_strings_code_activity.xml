@@ -43,4 +43,8 @@
     <string name="code_banner_net_on">· internet allowed for this session</string>
     <string name="code_banner_planner">plans with %1$s</string>
     <string name="code_banner_project">project</string>
+    <string name="code_activity_running">running</string>
+    <string name="code_activity_waiting">waiting</string>
+    <string name="code_banner_access_full">full (internet, GitHub, MCP)</string>
+    <string name="code_banner_access_sandbox">sandbox (the model only)</string>
 </resources>

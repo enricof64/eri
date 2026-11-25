@@ -21,4 +21,11 @@
     <string name="code_forks_confirm_title">Clean up forks</string>
     <string name="code_forks_none">No local forks.</string>
     <string name="code_forks_summary">%1$d merged · %2$d active · %3$d abandoned</string>
+    <string name="code_fork_pr_closed">PR #%1$d closed</string>
+    <string name="code_fork_pr_merged">PR #%1$d merged</string>
+    <string name="code_fork_pr_open">PR #%1$d open</string>
+    <string name="code_fork_state_abandoned">abandoned</string>
+    <string name="code_fork_state_active">active</string>
+    <string name="code_fork_state_merged">already merged</string>
+    <string name="code_forks_done">Cleanup: %1$d removed, %2$d skipped, %3$d errors.</string>
 </resources>

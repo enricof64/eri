@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.chat
 
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.integration_reason_registry
+import io.github.enricof64.eri.chatui.resources.integration_reason_token_ok
+import io.github.enricof64.eri.chatui.resources.settings_place_links
+import io.github.enricof64.eri.chatui.resources.settings_place_tools
 import io.github.enricof64.eri.chat.settings.ChatSettings
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.model.Integration
@@ -35,8 +40,8 @@ class ChatSettingsTest {
     }
 
     @Test fun reasonResReturnsStringResourceForKnownCodes() {
-        assertEquals(io.github.enricof64.eri.chat.R.string.integration_reason_registry, ChatSettings.reasonRes("registry"))
-        assertEquals(io.github.enricof64.eri.chat.R.string.integration_reason_token_ok, ChatSettings.reasonRes("token_ok"))
+        assertEquals(Res.string.integration_reason_registry, ChatSettings.reasonRes("registry"))
+        assertEquals(Res.string.integration_reason_token_ok, ChatSettings.reasonRes("token_ok"))
     }
 
     @Test fun reasonResReturnsNullForUnknownCodes() {
@@ -45,8 +50,8 @@ class ChatSettingsTest {
     }
 
     @Test fun placeResReturnsStringResourceForKnownRoutes() {
-        assertEquals(io.github.enricof64.eri.chat.R.string.settings_place_links, ChatSettings.placeRes("settings.links"))
-        assertEquals(io.github.enricof64.eri.chat.R.string.settings_place_tools, ChatSettings.placeRes("settings.tools"))
+        assertEquals(Res.string.settings_place_links, ChatSettings.placeRes("settings.links"))
+        assertEquals(Res.string.settings_place_tools, ChatSettings.placeRes("settings.tools"))
     }
 
     @Test fun placeResReturnsNullForUnknownRoutes() {

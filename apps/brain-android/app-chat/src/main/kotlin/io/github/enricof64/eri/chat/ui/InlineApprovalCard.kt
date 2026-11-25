@@ -74,9 +74,9 @@ fun InlineApprovalCard(
     }
     val pending = ApprovalLogic.canDecide(card.status, card.expiresMillis, now)
     val title = card.title.ifBlank { card.text }
-    val unlockTitle = stringResource(R.string.code_unlock_title, title)
+    val unlockTitle = stringResource(Res.string.code_unlock_title, title)
     val unlockSub = stringResource(R.string.approval_unlock_subtitle)
-    val noLock = stringResource(R.string.code_unlock_none)
+    val noLock = stringResource(Res.string.code_unlock_none)
     var picture by androidx.compose.runtime.remember(card.id) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(card.imageId) {
         val id = card.imageId ?: return@LaunchedEffect
@@ -112,9 +112,9 @@ fun InlineApprovalCard(
                             unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
                                 onDecide(true, false)
                             }
-                        }) { Text(stringResource(R.string.code_approve)) }
+                        }) { Text(stringResource(Res.string.code_approve)) }
                         OutlinedButton(enabled = !sending && card.actionable(now), onClick = { onDecide(false, false) }) {
-                            Text(stringResource(R.string.code_deny))
+                            Text(stringResource(Res.string.code_deny))
                         }
                     }
                     if (card.canRemember) {

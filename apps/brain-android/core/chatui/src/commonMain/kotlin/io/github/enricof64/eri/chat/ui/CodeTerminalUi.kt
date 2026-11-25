@@ -38,8 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.ActivityFmt
 import io.github.enricof64.eri.chat.code.CodeActivity
 import io.github.enricof64.eri.chat.code.CodeAhead
@@ -122,7 +119,7 @@ fun QueriBanner(info: BannerInfo, modifier: Modifier = Modifier) {
                 listOfNotNull(info.model, info.planner?.let { stringResource(Res.string.code_banner_planner, it) }).joinToString(" · ").ifBlank { "—" })
             BannerLine(stringResource(Res.string.code_banner_mode), "${info.workflow} · ${info.permission}")
             val access = buildList {
-                add(stringResource(if (info.fullAccess) R.string.code_banner_access_full else R.string.code_banner_access_sandbox))
+                add(stringResource(if (info.fullAccess) Res.string.code_banner_access_full else Res.string.code_banner_access_sandbox))
                 if (info.hostTools) add(stringResource(Res.string.code_banner_access_server))
                 when (info.net) {
                     "on" -> add(stringResource(Res.string.code_banner_net_on))
@@ -177,10 +174,10 @@ fun orbModeOf(a: CodeActivity): OrbMode = when (a.phase) {
 fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Modifier, onFold: (() -> Unit)? = null) {
     val c = BrainTheme.colors
     var open by rememberSaveable { mutableStateOf(false) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(a) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             delay(1000)
         }
     }
@@ -254,7 +251,7 @@ private fun ActivityDetails(a: CodeActivity, usage: CodeUsage?) {
 @Composable
 private fun aheadText(h: CodeAhead): String {
     val who = if (h.own && !h.title.isNullOrBlank()) "«${h.title}»" else stringResource(Res.string.code_activity_other_session)
-    return "• $who (" + stringResource(if (h.state == "running") R.string.code_activity_running else R.string.code_activity_waiting) + ")"
+    return "• $who (" + stringResource(if (h.state == "running") Res.string.code_activity_running else Res.string.code_activity_waiting) + ")"
 }
 
 @Composable
@@ -350,10 +347,10 @@ internal fun FoldButton(onFold: () -> Unit) {
 @Composable
 fun CodeLiveSlimLine(a: CodeActivity?, command: String?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     if (a != null) LaunchedEffect(a) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             delay(1000)
         }
     }

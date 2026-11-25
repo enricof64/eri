@@ -14,4 +14,11 @@
     <string name="steps_compaction_ok">Context compacted · %1$s → %2$s tokens</string>
     <string name="steps_compaction_ok_plain">Context compacted</string>
     <string name="steps_compaction_running">Compacting the context…</string>
+    <string name="ctx_ring_usage">Used %1$s of %2$s tokens · %3$s%</string>
+    <string name="ctx_ring_usage_estimated">≈ %1$s of %2$s tokens · %3$s% (estimate after compaction)</string>
+    <plurals name="ctx_ring_compactions">
+        <item quantity="one">Compacted once in this session</item>
+        <item quantity="other">Compacted %1$d times in this session</item>
+    </plurals>
+    <string name="ctx_ring_description">Context used: %1$s%</string>
 </resources>

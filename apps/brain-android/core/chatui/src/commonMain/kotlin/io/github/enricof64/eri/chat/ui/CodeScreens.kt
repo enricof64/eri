@@ -1,24 +1,13 @@
 package io.github.enricof64.eri.chat.ui
 
-import io.github.enricof64.eri.chat.code.downloadFile
-import android.content.ActivityNotFoundException
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import io.github.enricof64.eri.chatui.code.CliDeleteDialog
 import io.github.enricof64.eri.chatui.code.CliSessionRow
 import io.github.enricof64.eri.chatui.code.CliTranscript
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.codecli_delete
 import io.github.enricof64.eri.chatui.resources.codecli_title
-import androidx.activity.result.contract.ActivityResultContracts
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import android.content.Context
-import android.content.Intent
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.CancellationSignal
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,9 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,10 +98,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.enricof64.eri.chat.BuildConfig
-import io.github.enricof64.eri.chat.R
-import io.github.enricof64.eri.chat.voice.CodeComposerAction
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.chat.code.CodeAccess
@@ -158,6 +140,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
@@ -176,17 +159,18 @@ fun CodePage(
     /** #30: a project of a work space in the one project list: Code opens there (its space). */
     onOpenWorkProject: (spaceId: String, projectId: String) -> Unit = { _, _ -> },
 ) {
-    val st by vm.state.collectAsStateWithLifecycle()
+    val host = currentCodeHost()
+    val st by host.collect(vm.state)
     LaunchedEffect(vm) { vm.refresh() }
     // the toasts are the chat's (ChatHome collects vm.notices once, also for the open session)
-    androidx.activity.compose.BackHandler(enabled = st.page == CodePage.NEW) { vm.home() }
-    androidx.activity.compose.BackHandler(enabled = st.cli != null) { vm.closeCli() }
+    host.BackHandler(enabled = st.page == CodePage.NEW) { vm.home() }
+    host.BackHandler(enabled = st.cli != null) { vm.closeCli() }
     Column(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when {
             st.access == CodeAccess.FORBIDDEN || st.access == CodeAccess.NOT_CONFIGURED -> {
                 PageTopBar(stringResource(Res.string.nav_code), onClose)
                 CodeMessage(Icons.Rounded.Lock, stringResource(
-                    if (st.access == CodeAccess.FORBIDDEN) R.string.code_forbidden else R.string.code_not_configured))
+                    if (st.access == CodeAccess.FORBIDDEN) Res.string.code_forbidden else Res.string.code_not_configured))
             }
             st.cli != null -> CodeCliScreen(st.cli!!, vm)
             st.newProject != null -> NewProjectScreen(st.newProject!!, vm)
@@ -199,10 +183,7 @@ fun CodePage(
 /** SPEC §495: a mirrored terminal session, read only: the shared transcript, polled only while this screen is in front. */
 @Composable
 private fun CodeCliScreen(view: io.github.enricof64.eri.chatui.code.CliView, vm: CodeViewModel) {
-    androidx.lifecycle.compose.LifecycleStartEffect(view.session.id) {
-        vm.attachCli()
-        onStopOrDispose { vm.detachCli() }
-    }
+    currentCodeHost().WhileStarted(view.session.id, attach = vm::attachCli, detach = vm::detachCli)
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PageTopBar(view.session.title?.ifBlank { null } ?: view.session.path ?: view.session.id.take(8), vm::closeCli,
@@ -216,7 +197,7 @@ private fun CodeCliScreen(view: io.github.enricof64.eri.chatui.code.CliView, vm:
 }
 
 @Composable
-internal fun codeNoticeTexts(): (CodeNotice) -> String {
+fun codeNoticeTexts(): (CodeNotice) -> String {
     val kept = stringResource(Res.string.code_notice_kept)
     val discarded = stringResource(Res.string.code_notice_discarded)
     val pr = stringResource(Res.string.code_notice_pr)
@@ -238,7 +219,10 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
     val riskyActionText = stringResource(Res.string.code_risky_action_notice, "%s")
     val directExecSpace = stringResource(Res.string.code_direct_exec_space)
     val directExecRunning = stringResource(Res.string.code_direct_exec_running)
-    val res = LocalContext.current.resources
+    val budgetMin = stringResource(Res.string.code_budget_warn_min, "\u0001")
+    val budgetCalls = stringResource(Res.string.code_budget_warn_calls, "\u0001")
+    val mergeRequested = stringResource(Res.string.code_merge_requested)
+    val forksDone = stringResource(Res.string.code_forks_done, "\u0001", "\u0002", "\u0003")
     return { n ->
         when (n) {
             is CodeNotice.Error -> n.text
@@ -246,9 +230,9 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
             CodeNotice.Discarded -> discarded
             CodeNotice.PrRequested -> pr
             CodeNotice.Approved -> approved
-            is CodeNotice.BudgetWarning -> if (n.minutes != null) res.getString(R.string.code_budget_warn_min, n.minutes)
-                else res.getString(R.string.code_budget_warn_calls, n.calls ?: 0)
-            CodeNotice.MergeRequested -> res.getString(R.string.code_merge_requested)
+            is CodeNotice.BudgetWarning -> if (n.minutes != null) budgetMin.replace("\u0001", n.minutes.toString())
+                else budgetCalls.replace("\u0001", (n.calls ?: 0).toString())
+            CodeNotice.MergeRequested -> mergeRequested
             CodeNotice.Denied -> denied
             CodeNotice.NotFound -> notFound
             CodeNotice.LoadTimeout -> loadTimeout
@@ -265,7 +249,7 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
                 else -> compactRefused.replace("%s", n.code)
             }
             CodeNotice.HostAccessRequested -> hostRequested
-            is CodeNotice.ForksCleaned -> res.getString(R.string.code_forks_done, n.removed, n.skipped, n.errors)
+            is CodeNotice.ForksCleaned -> forksDone.replace("\u0001", n.removed.toString()).replace("\u0002", n.skipped.toString()).replace("\u0003", n.errors.toString())
             CodeNotice.DirectExecSpace -> directExecSpace
             CodeNotice.DirectExecRunning -> directExecRunning
         }
@@ -332,7 +316,7 @@ private fun PageOverlineInList(text: String) {
 
 @Composable
 private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
-    val now = remember { System.currentTimeMillis() }
+    val now = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(20.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable(onClick = onOpen)
@@ -365,15 +349,15 @@ private fun agoText(seconds: Int): String = when {
 private fun StatusChip(status: String) {
     val c = BrainTheme.colors
     val (label, fg) = when (status) {
-        CodeStatus.RUNNING, CodeStatus.STARTING -> R.string.code_status_running to c.aqua
-        CodeStatus.QUEUED -> R.string.code_status_queued to c.aqua
-        CodeStatus.WAITING_APPROVAL, CodeStatus.PENDING_APPROVAL -> R.string.code_status_waiting to c.amber
-        CodeStatus.IDLE -> R.string.code_status_idle to c.lilac
-        CodeStatus.FINISHED -> R.string.code_status_done to c.t2
-        CodeStatus.DISCARDED -> R.string.code_status_discarded to c.t2
-        CodeStatus.DENIED -> R.string.code_status_denied to c.rose
-        CodeStatus.ERROR -> R.string.code_status_error to c.rose
-        else -> R.string.code_status_idle to c.t2
+        CodeStatus.RUNNING, CodeStatus.STARTING -> Res.string.code_status_running to c.aqua
+        CodeStatus.QUEUED -> Res.string.code_status_queued to c.aqua
+        CodeStatus.WAITING_APPROVAL, CodeStatus.PENDING_APPROVAL -> Res.string.code_status_waiting to c.amber
+        CodeStatus.IDLE -> Res.string.code_status_idle to c.lilac
+        CodeStatus.FINISHED -> Res.string.code_status_done to c.t2
+        CodeStatus.DISCARDED -> Res.string.code_status_discarded to c.t2
+        CodeStatus.DENIED -> Res.string.code_status_denied to c.rose
+        CodeStatus.ERROR -> Res.string.code_status_error to c.rose
+        else -> Res.string.code_status_idle to c.t2
     }
     Text(stringResource(label), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp))
@@ -390,7 +374,7 @@ private fun StatusChip(status: String) {
 @Composable
 private fun NewSessionScreen(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject: (String, String) -> Unit) {
     val onSource = f.step == NewSessionStep.SOURCE
-    PageTopBar(stringResource(if (onSource) R.string.code_pick_source else R.string.code_pick_project),
+    PageTopBar(stringResource(if (onSource) Res.string.code_pick_source else Res.string.code_pick_project),
         if (onSource) vm::backToProjects else vm::home)
     if (f.loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -560,7 +544,7 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
             title = { Text(stringResource(Res.string.code_forks_confirm_title)) },
             text = { Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_forks_confirm, n, n)) },
             confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(path, fork) }) { Text(stringResource(Res.string.code_fork_clean_one)) } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 }
@@ -570,27 +554,27 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
 @Composable
 internal fun ForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, canClean: Boolean, onClean: () -> Unit) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = currentCodeHost()
     val tone = when (fk.state) { "merged" -> c.aqua; "abandoned" -> c.amber; else -> c.t2 }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(fk.name.ifBlank { fk.path }, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 13.sp), color = c.t1)
             Tag(stringResource(when (fk.state) {
-                "merged" -> R.string.code_fork_state_merged
-                "abandoned" -> R.string.code_fork_state_abandoned
-                else -> R.string.code_fork_state_active
+                "merged" -> Res.string.code_fork_state_merged
+                "abandoned" -> Res.string.code_fork_state_abandoned
+                else -> Res.string.code_fork_state_active
             }), tone)
             if (fk.kind == "clone") Tag(stringResource(Res.string.code_fork_clone), c.t3)
         }
-        val now = System.currentTimeMillis() / 1000
+        val now = kotlin.time.Clock.System.now().epochSeconds
         val parts = listOfNotNull(
             fk.branch ?: fk.head?.let { "@$it" },
             io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(Res.string.code_fork_days, it.toInt()) },
             io.github.enricof64.eri.shared.history.CodeForks.aheadBehind(fk),
             when (fk.dirty) { true -> stringResource(Res.string.code_fork_dirty); false -> stringResource(Res.string.code_fork_clean); else -> null },
             fk.pr?.takeIf { it.number > 0 }?.let { pr ->
-                stringResource(when (pr.state) { "merged" -> R.string.code_fork_pr_merged; "closed" -> R.string.code_fork_pr_closed; else -> R.string.code_fork_pr_open }, pr.number)
+                stringResource(when (pr.state) { "merged" -> Res.string.code_fork_pr_merged; "closed" -> Res.string.code_fork_pr_closed; else -> Res.string.code_fork_pr_open }, pr.number)
             },
         )
         Text(parts.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = if (fk.dirty == true) c.amber else c.t3)
@@ -599,7 +583,7 @@ internal fun ForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, canCle
             style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.amber)
         fk.pr?.url?.takeIf { it.startsWith("https://") }?.let { url ->
             Text(url.substringAfter("://"), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.lilac, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
+                modifier = Modifier.clickable { host.openUrl(url) })
         }
         if (canClean && fk.cleanable) TextButton(onClick = onClean) { Text(stringResource(Res.string.code_fork_clean_one)) }
     }
@@ -612,7 +596,7 @@ private fun WorkVisibilityRow(private: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.code_work_private), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontWeight = FontWeight.Medium), color = c.t1)
-            Text(stringResource(if (private) R.string.code_work_private_hint else R.string.code_work_shared_hint),
+            Text(stringResource(if (private) Res.string.code_work_private_hint else Res.string.code_work_shared_hint),
                 style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
         }
         io.github.enricof64.eri.ui.components.BrainSwitch(private, onChange)
@@ -695,7 +679,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(if (f.showSettings) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-            stringResource(if (f.showSettings) R.string.code_settings_hide else R.string.code_settings_show))
+            stringResource(if (f.showSettings) Res.string.code_settings_hide else Res.string.code_settings_show))
     }
     if (f.showSettings) {
         SessionModePicker(f, vm)
@@ -741,7 +725,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     Spacer(Modifier.height(Space.md))
     Button(onClick = vm::create, enabled = f.canCreate, modifier = Modifier.fillMaxWidth().height(50.dp)) {
         if (f.creating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        else Text(stringResource(if (f.mode == CodeSessionSource.DIRECT) R.string.code_start_direct else R.string.code_open_session))
+        else Text(stringResource(if (f.mode == CodeSessionSource.DIRECT) Res.string.code_start_direct else Res.string.code_open_session))
     }
     Text(stringResource(Res.string.code_open_session_help), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
@@ -762,7 +746,7 @@ private fun FormReasoning(options: List<String>, selected: String?, onSelect: (S
 
 /** The context ring of the session (Pi's window in use), with «Compatta ora». */
 @Composable
-private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
+fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
     val cu = o.contextUsage ?: return
     if (cu.window <= 0) return
     val pct = cu.pct
@@ -771,13 +755,13 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
     val used = cu.used
     val usage = when {
         used == null -> stringResource(Res.string.ctx_ring_usage_unknown, window)
-        cu.estimated -> stringResource(R.string.ctx_ring_usage_estimated, m.tokens(used), window, m.percent(pct))
-        else -> stringResource(R.string.ctx_ring_usage, m.tokens(used), window, m.percent(pct))
+        cu.estimated -> stringResource(Res.string.ctx_ring_usage_estimated, m.tokens(used), window, m.percent(pct))
+        else -> stringResource(Res.string.ctx_ring_usage, m.tokens(used), window, m.percent(pct))
     }
     // SPEC §197: what the session has cost on API models (the executor and the advisor), in the ring's popup and beside it
     val spend = o.session.cost?.takeIf { it.amount > 0 }?.let { costText(it) }
     val extra = listOfNotNull(
-        if (cu.compactions > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.ctx_ring_compactions,
+        if (cu.compactions > 0) org.jetbrains.compose.resources.pluralStringResource(Res.plurals.ctx_ring_compactions,
             cu.compactions, cu.compactions) else null,
         spend,
     ).joinToString("\n").ifBlank { null }
@@ -791,7 +775,7 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
             note = stringResource(Res.string.ctx_ring_note),
             extra = extra,
             action = if (o.closed) null else stringResource(Res.string.ctx_ring_compact_now),
-            description = stringResource(R.string.ctx_ring_description, m.percent(pct)),
+            description = stringResource(Res.string.ctx_ring_description, m.percent(pct)),
         ),
         actionEnabled = o.canCompact,
         onAction = vm::compact,
@@ -803,106 +787,19 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
 
 // ── one session: ERI Chat's view with Code's extras (SPEC §91) ─────────────
 
-/**
- * What a Code session plugs into the chat's [ConversationPane]: the session
- * header (status, mode, project · model, «Modifiche»), QuERI's banner, the
- * approvals and the end of the session, how each turn ended, the live status
- * line and the terminal, the permission chip and the ring in the composer.
- * [o] null = the session is not open (gone, or not loaded yet).
- */
-@Composable
-internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Unit, onRetry: () -> Unit): ConversationExtras {
-    val name = stringResource(Res.string.code_chat_name)
-    if (o == null) {
-        val gone = stringResource(Res.string.code_chat_gone)
-        return ConversationExtras(name = name, onName = onOpenCode, canSend = false, closedBar = { NoticeBar(gone) })
-    }
-    val closedText = when {
-        o.loading -> stringResource(Res.string.code_chat_loading)
-        o.loadFailed -> stringResource(Res.string.code_chat_load_failed)
-        o.status == CodeStatus.PENDING_APPROVAL -> stringResource(Res.string.code_direct_waiting)
-        else -> stringResource(Res.string.code_chat_closed)
-    }
-    val retry = stringResource(Res.string.retry)
-    val hint = stringResource(when {
-        o.session.awaitingFirstMessage -> R.string.code_first_message_hint
-        o.active -> R.string.code_steer_hint
-        else -> R.string.code_message_hint
-    })
-    val tabPanel: (@Composable (Modifier) -> Unit)? = when (o.tab) {
-        CodeTab.CHANGES -> { m -> Box(m) { ChangesPane(o, vm) } }
-        CodeTab.PLAN -> if (o.hasPlan) { m -> Box(m) { PlanPane(o, vm) } } else null
-        CodeTab.FILES -> { m -> Box(m) { CodeFilesPane(o, vm) } }
-        CodeTab.ACTIVITY -> null
-    }
-    val fold = rememberCodeFold(o.session.id)
-    return ConversationExtras(
-        header = { CodeHeader(o, vm, fold) },
-        listHead = { codeListHead(o, vm) },
-        listTail = { codeListTail(o, vm) },
-        messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { t ->
-            Column {
-                OutcomeLine(t)
-                RiskySummary(t.risky)
-            }
-        } } },
-        aboveComposer = { CodeAboveComposer(o, vm, fold) },
-        canSend = io.github.enricof64.eri.chat.code.CodeChat.canSend(o),
-        closedBar = { NoticeBar(closedText, action = if (o.loadFailed) retry else null, onAction = onRetry) },
-        composerChips = { CodeModeChip(o, vm); CodeModelChips(o, vm) },
-        composerHint = hint,
-        sendWhileBusy = true,
-        contextRing = { CodeContextRing(o, vm) },
-        panel = tabPanel,
-        // Foldable inner screen / tablet: the changes (or the plan) next to the conversation
-        sidePanel = { m ->
-            LaunchedEffect(o.session.id) { if (o.diff == null) vm.loadDiff() }
-            Box(m) {
-                when {
-                    o.tab == CodeTab.PLAN && o.hasPlan -> PlanPane(o, vm)
-                    o.tab == CodeTab.FILES -> CodeFilesPane(o, vm)
-                    else -> ChangesPane(o, vm)
-                }
-            }
-        },
-        name = name,
-        onName = onOpenCode,
-    )
-}
 
 /**
  * What the header and the bars above the composer show folded (SPEC §148):
  * [details] = the header's chips, path and session lines; [live] = the full
  * activity bar and terminal instead of their one slim line.
  */
-internal class CodeFoldUi(
+class CodeFoldUi(
     val details: Boolean,
     val live: Boolean,
     val onDetails: () -> Unit,
     val onLive: () -> Unit,
 )
 
-/** The fold of one session: narrow window or keyboard open = folded (rules in [CodeFold]). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun rememberCodeFold(sessionId: String): CodeFoldUi {
-    val narrow = io.github.enricof64.eri.chat.code.CodeFold.narrow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
-    val ime = androidx.compose.foundation.layout.WindowInsets.isImeVisible
-    var details by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
-    var live by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
-    LaunchedEffect(ime) {
-        if (!ime) {
-            details = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(details)
-            live = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(live)
-        }
-    }
-    return CodeFoldUi(
-        details = details.open(narrow, ime),
-        live = live.open(narrow, ime),
-        onDetails = { details = io.github.enricof64.eri.chat.code.CodeFold.toggle(details, narrow, ime) },
-        onLive = { live = io.github.enricof64.eri.chat.code.CodeFold.toggle(live, narrow, ime) },
-    )
-}
 
 /**
  * Under the chat's top bar, one line: status, mode, model · reasoning and the
@@ -913,13 +810,13 @@ private fun rememberCodeFold(sessionId: String): CodeFoldUi {
  * narrow window and always while the keyboard is open.
  */
 @Composable
-private fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
+fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
     val s = o.session
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 4.dp).animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val toggleLabel = stringResource(if (fold.details) R.string.code_details_hide else R.string.code_details_show)
+        val toggleLabel = stringResource(if (fold.details) Res.string.code_details_hide else Res.string.code_details_show)
         Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = fold.onDetails),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(o.status)
@@ -972,10 +869,10 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         s.pr?.let { pr ->
             val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"
             val stateText = stringResource(when {
-                pr.merged -> R.string.code_pr_merged
-                pr.mergeReady -> R.string.code_pr_ready
-                pr.ci.state == "failure" -> R.string.code_pr_ci_red
-                else -> R.string.code_pr_pending
+                pr.merged -> Res.string.code_pr_merged
+                pr.mergeReady -> Res.string.code_pr_ready
+                pr.ci.state == "failure" -> Res.string.code_pr_ci_red
+                else -> Res.string.code_pr_pending
             })
             ChatChip("PR #${pr.number} · $ciText · $stateText", selected = false,
                 onClick = { runCatching { uri.openUri(pr.url) } },
@@ -986,21 +883,17 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         if (s.spaceId != null) {
             val priv = s.visibility == "private"
             io.github.enricof64.eri.ui.components.BrainChip(
-                stringResource(if (priv) R.string.code_work_private_short else R.string.code_work_shared_short), selected = false,
+                stringResource(if (priv) Res.string.code_work_private_short else Res.string.code_work_shared_short), selected = false,
                 onClick = { if (s.canManage == true && o.busy == null) vm.setVisibility(if (priv) "project" else "private") },
                 icon = if (priv) Icons.Rounded.Lock else Icons.Rounded.Groups,
             )
         }
         // SPEC §85: a session working on a ticket leads back to it (the Second Brain app opens brain://work/…)
         s.ticketLink?.takeIf { it.startsWith("brain://work/") }?.let { link ->
-            val ctx = LocalContext.current
+            val host = currentCodeHost()
             io.github.enricof64.eri.ui.components.BrainChip(
                 stringResource(Res.string.code_ticket_open), selected = false,
-                onClick = {
-                    runCatching {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                },
+                onClick = { host.openUrl(link, newTask = true) },
                 icon = Icons.Rounded.ConfirmationNumber,
             )
         }
@@ -1039,7 +932,7 @@ private fun bannerInfo(o: OpenSession): BannerInfo {
 }
 
 /** Before the messages: QuERI's banner (SPEC §90.3), then what a session waits for before its first turn. */
-private fun LazyListScope.codeListHead(o: OpenSession, vm: CodeViewModel) {
+fun LazyListScope.codeListHead(o: OpenSession, vm: CodeViewModel) {
     if (o.loading) return
     item(key = "code-banner") { QueriBanner(bannerInfo(o)) }
     // SPEC §138.2: «Revoca internet» while internet is allowed for the session (no approval)
@@ -1055,7 +948,7 @@ private fun LazyListScope.codeListHead(o: OpenSession, vm: CodeViewModel) {
 }
 
 /** After the messages: approvals, check, the end of the session, the queue, errors, the summary. */
-private fun LazyListScope.codeListTail(o: OpenSession, vm: CodeViewModel) {
+fun LazyListScope.codeListTail(o: OpenSession, vm: CodeViewModel) {
     val live = o.live
     if (o.loading) item(key = "code-loading") {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -1088,7 +981,7 @@ private fun LazyListScope.codeListTail(o: OpenSession, vm: CodeViewModel) {
  * SPEC §148), a tap opens both in full — then «Riprendi».
  */
 @Composable
-private fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
+fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
     val activity = o.live.activity?.takeIf { o.active }
     val terms = o.live.terminals
     if (activity != null || terms.isNotEmpty()) {
@@ -1109,7 +1002,7 @@ private fun CodeAboveComposer(o: OpenSession, vm: CodeViewModel, fold: CodeFoldU
 }
 
 @Composable
-private fun OutcomeLine(t: CodeTurn) {
+fun OutcomeLine(t: CodeTurn) {
     val o = t.outcome ?: return
     if (o == "ok" || o == CodeReducer.CONTINUED) return
     val text = when (o) {
@@ -1146,7 +1039,7 @@ private fun TerminalPane(terms: List<TerminalOut>, onFold: (() -> Unit)? = null)
             Spacer(Modifier.width(Space.sm))
             Text("$ " + (last.command ?: "bash"), style = MaterialTheme.typography.labelMedium, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                 color = BrainTheme.colors.t2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(stringResource(if (open) R.string.code_terminal_hide else R.string.code_terminal_show),
+            Text(stringResource(if (open) Res.string.code_terminal_hide else Res.string.code_terminal_show),
                 style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.t3)
             Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = BrainTheme.colors.t3)
             onFold?.let { FoldButton(it) }
@@ -1203,7 +1096,7 @@ private fun SessionInfo(o: OpenSession) {
 
 @Composable
 private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
-    val context = LocalContext.current
+    val host = currentCodeHost()
     val ui = o.approvals[key] ?: CodeApprovalUi.Preparing
     val p = o.live.pending.firstOrNull { it.requestId == key }
     val title = when (key) {
@@ -1214,9 +1107,9 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
         CodeApprovals.HOST_ACCESS -> stringResource(Res.string.code_approval_host_access)
         else -> stringResource(Res.string.code_approval_tool, p?.reason ?: "?")
     }
-    val unlockTitle = stringResource(R.string.code_unlock_title, title)
+    val unlockTitle = stringResource(Res.string.code_unlock_title, title)
     val unlockSub = stringResource(Res.string.code_unlock_subtitle)
-    val noLock = stringResource(R.string.code_unlock_none)
+    val noLock = stringResource(Res.string.code_unlock_none)
     Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.amberDeep,
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs).border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large)) {
         Column(Modifier.padding(Space.md)) {
@@ -1240,26 +1133,26 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
                     color = BrainTheme.colors.t2)
                 is CodeApprovalUi.WaitingPhone -> {
                     Text(stringResource(Res.string.code_approval_waiting), style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)
-                    TextButton(onClick = { openInSecondBrain(context, ui.approvalId) }) { Text(stringResource(Res.string.code_approval_open_sb)) }
+                    TextButton(onClick = { host.openApprovalInSecondBrain(ui.approvalId) }) { Text(stringResource(Res.string.code_approval_open_sb)) }
                 }
                 is CodeApprovalUi.CanDecide -> Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         Button(onClick = {
-                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                            host.unlockThen(unlockTitle, unlockSub, onNoLock = { host.toast(noLock, long = true) }) {
                                 vm.decide(key, approve = true)
                             }
                         }, enabled = o.busy == null) {
-                            Text(stringResource(if (p?.netSession == true) R.string.code_net_only_this else R.string.code_approve))
+                            Text(stringResource(if (p?.netSession == true) Res.string.code_net_only_this else Res.string.code_approve))
                         }
-                        OutlinedButton(onClick = { vm.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(R.string.code_deny)) }
+                        OutlinedButton(onClick = { vm.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(Res.string.code_deny)) }
                     }
                     if (p?.remember == true) {
                         TextButton(onClick = {
-                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                            host.unlockThen(unlockTitle, unlockSub, onNoLock = { host.toast(noLock, long = true) }) {
                                 vm.approveForSession(key)
                             }
                         }, enabled = o.busy == null, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(if (p?.netSession == true) R.string.code_net_session else R.string.code_approve_session))
+                            Text(stringResource(if (p?.netSession == true) Res.string.code_net_session else Res.string.code_approve_session))
                         }
                     }
                 }
@@ -1278,36 +1171,7 @@ private fun approvalStatus(status: String): String = when (status) {
     else -> stringResource(Res.string.code_approval_cancelled)
 }
 
-/** Approve only after the unlock (biometric or the screen lock), like Second Brain's approvals. */
-internal fun unlockThen(context: Context, title: String, subtitle: String, onNoLock: () -> Unit, then: () -> Unit) {
-    val auths = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    val bm = context.getSystemService(BiometricManager::class.java)
-    if (bm == null || bm.canAuthenticate(auths) != BiometricManager.BIOMETRIC_SUCCESS) {
-        onNoLock()
-        return
-    }
-    BiometricPrompt.Builder(context)
-        .setTitle(title)
-        .setSubtitle(subtitle)
-        .setAllowedAuthenticators(auths)
-        .setConfirmationRequired(true)
-        .build()
-        .authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = then()
-        })
-}
 
-/** The approver phone app (Second Brain) shows the request with its own Approve/Deny. */
-private fun openInSecondBrain(context: Context, approvalId: String) {
-    val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("brain://approvals/$approvalId"))
-        .setPackage(BuildConfig.SECOND_BRAIN_PACKAGE)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(i)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, context.getString(R.string.code_approval_no_sb), Toast.LENGTH_LONG).show()
-    }
-}
 
 @Composable
 private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
@@ -1315,7 +1179,7 @@ private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
     var open by rememberSaveable { mutableStateOf(ok == false) }
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceContainer).clickable { open = !open }.padding(Space.md)) {
-        Text(stringResource(if (ok == true) R.string.code_check_ok else R.string.code_check_failed, rc ?: 0),
+        Text(stringResource(if (ok == true) Res.string.code_check_ok else Res.string.code_check_failed, rc ?: 0),
             style = MaterialTheme.typography.labelLarge, color = color)
         if (open && output.isNotBlank()) Text(output.takeLast(3000), style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
@@ -1335,7 +1199,7 @@ private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
  */
 @Composable
 fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val host = currentCodeHost()
     val title = stringResource(Res.string.code_direct_exec_title)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1347,7 +1211,7 @@ fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
                     modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
             }
         },
-        confirmButton = { TextButton(onClick = { copyToClipboard(context, title, output) }) { Text(stringResource(Res.string.action_copy)) } },
+        confirmButton = { TextButton(onClick = { host.copyText(title, output) }) { Text(stringResource(Res.string.action_copy)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
     )
 }
@@ -1373,7 +1237,7 @@ private fun FinishedCard(action: String?, branch: String?, commit: String?, prUr
 // ── changes ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
+fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var pickForge by remember { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf<String?>(null) }
@@ -1414,14 +1278,14 @@ private fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
     confirm?.let { action ->
         ConfirmDialog(
             title = stringResource(when (action) {
-                "discard" -> R.string.code_discard; CodeApprovals.PR -> R.string.code_pr
-                CodeApprovals.PUBLISH -> R.string.code_publish; else -> R.string.code_keep
+                "discard" -> Res.string.code_discard; CodeApprovals.PR -> Res.string.code_pr
+                CodeApprovals.PUBLISH -> Res.string.code_publish; else -> Res.string.code_keep
             }),
             text = when (action) {
                 "discard" -> stringResource(Res.string.code_discard_text)
                 CodeApprovals.PR -> stringResource(Res.string.code_pr_text)
                 CodeApprovals.PUBLISH -> stringResource(Res.string.code_publish_text, o.session.path ?: "")
-                else -> stringResource(if (o.session.mode == CodeSessionSource.DIRECT) R.string.code_keep_direct_text else R.string.code_keep_text)
+                else -> stringResource(if (o.session.mode == CodeSessionSource.DIRECT) Res.string.code_keep_direct_text else Res.string.code_keep_text)
             },
             confirm = stringResource(Res.string.code_confirm),
             onDismiss = { confirm = null },
@@ -1439,15 +1303,15 @@ private fun FinishBar(o: OpenSession, onKeep: () -> Unit, onDiscard: () -> Unit,
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
         val enabled = o.canFinish && o.busy == null && !o.prPending
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onKeep, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.code_keep)) }
-            OutlinedButton(onClick = onDiscard, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.code_discard)) }
+            Button(onClick = onKeep, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.code_keep)) }
+            OutlinedButton(onClick = onDiscard, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.code_discard)) }
         }
         val action = o.forgeAction
         val offered = action != null && o.capabilities?.offers(o.session.mode, action) != false
         val forgeOk = offered && o.targets(action!!).isNotEmpty()
         if (action != null) {
             OutlinedButton(onClick = { onForge(action) }, enabled = enabled && forgeOk, modifier = Modifier.fillMaxWidth().padding(top = Space.xs)) {
-                Text(stringResource(if (action == CodeApprovals.PUBLISH) R.string.code_publish else R.string.code_pr))
+                Text(stringResource(if (action == CodeApprovals.PUBLISH) Res.string.code_publish else Res.string.code_pr))
             }
         }
         val why = when {
@@ -1541,9 +1405,9 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             NewProjectKind.entries.forEach { k ->
                 FilterChip(selected = f.kind == k, enabled = editable, onClick = { vm.editNewProject { it.copy(kind = k) } },
                     label = { Text(stringResource(when (k) {
-                        NewProjectKind.SCRATCH -> R.string.new_project_kind_scratch
-                        NewProjectKind.FORK -> R.string.new_project_kind_fork
-                        NewProjectKind.LOCAL -> R.string.new_project_kind_local
+                        NewProjectKind.SCRATCH -> Res.string.new_project_kind_scratch
+                        NewProjectKind.FORK -> Res.string.new_project_kind_fork
+                        NewProjectKind.LOCAL -> Res.string.new_project_kind_local
                     })) })
             }
         }
@@ -1561,14 +1425,14 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             Spacer(Modifier.height(Space.sm))
         }
         if (f.kind == NewProjectKind.FORK) {
-            NpField(f.sourceUrl, R.string.new_project_source_url, editable, hint = R.string.new_project_source_url_hint) { v ->
+            NpField(f.sourceUrl, Res.string.new_project_source_url, editable, hint = Res.string.new_project_source_url_hint) { v ->
                 vm.editNewProject { it.copy(sourceUrl = v.trim()) } }
         }
-        NpField(f.name, R.string.new_project_name, editable,
-            hint = if (f.kind == NewProjectKind.FORK) null else R.string.new_project_name_hint,
+        NpField(f.name, Res.string.new_project_name, editable,
+            hint = if (f.kind == NewProjectKind.FORK) null else Res.string.new_project_name_hint,
             placeholder = if (f.kind == NewProjectKind.FORK) NewProjectFormLogic.repoNameFromUrl(f.sourceUrl) else null) { v ->
             vm.editNewProject { it.copy(name = v.trim()) } }
-        NpField(f.description, R.string.new_project_description, editable, singleLine = false) { v ->
+        NpField(f.description, Res.string.new_project_description, editable, singleLine = false) { v ->
             vm.editNewProject { it.copy(description = v.take(350)) } }
         if (f.kind != NewProjectKind.LOCAL) {
             Text(stringResource(Res.string.new_project_connection), style = MaterialTheme.typography.labelMedium,
@@ -1583,7 +1447,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
         }
         // SPEC §126: linking a connection to a space is web-only (code.web_only): the app only shows the hint
         if (np.showUnlinkedHint) {
-            val ctx = LocalContext.current
+            val host = currentCodeHost()
             val spaceName = np.spaces.firstOrNull { it.id == f.spaceId }?.name?.ifBlank { null } ?: f.spaceId.orEmpty()
             // Impostazioni → Spazi is where a saved connection is linked to a space (§54.7)
             val link = f.spaceId?.let { IntegrationsUi.link(np.webBase, IntegrationsUi.settingsPath("spazi")) }
@@ -1592,26 +1456,26 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                     stringResource(Res.string.new_project_unlinked_fallback)
                 }, spaceName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 if (link != null) {
-                    TextButton(onClick = { ctx.openHttps(link) }) { Text(stringResource(Res.string.new_project_link_connection, spaceName)) }
+                    TextButton(onClick = { host.openHttps(link) }) { Text(stringResource(Res.string.new_project_link_connection, spaceName)) }
                 }
             }
         }
         if (f.kind == NewProjectKind.SCRATCH) {
-            NpField(f.repoOwner.orEmpty(), R.string.new_project_repo_owner, editable) { v ->
+            NpField(f.repoOwner.orEmpty(), Res.string.new_project_repo_owner, editable) { v ->
                 vm.editNewProject { it.copy(repoOwner = v.trim().ifEmpty { null }) } }
-            NpSwitch(R.string.new_project_private, f.private, editable) { v -> vm.editNewProject { it.copy(private = v) } }
-            NpField(f.license.orEmpty(), R.string.new_project_license, editable) { v ->
+            NpSwitch(Res.string.new_project_private, f.private, editable) { v -> vm.editNewProject { it.copy(private = v) } }
+            NpField(f.license.orEmpty(), Res.string.new_project_license, editable) { v ->
                 vm.editNewProject { it.copy(license = v.trim().ifEmpty { null }) } }
-            NpField(f.gitignore.orEmpty(), R.string.new_project_gitignore, editable) { v ->
+            NpField(f.gitignore.orEmpty(), Res.string.new_project_gitignore, editable) { v ->
                 vm.editNewProject { it.copy(gitignore = v.trim().ifEmpty { null }) } }
         }
         if (f.kind == NewProjectKind.LOCAL) {
-            NpSwitch(R.string.new_project_git_init, f.gitInit, editable) { v -> vm.editNewProject { it.copy(gitInit = v) } }
-            NpSwitch(R.string.new_project_brain_project, f.brainProject, editable) { v -> vm.editNewProject { it.copy(brainProject = v) } }
+            NpSwitch(Res.string.new_project_git_init, f.gitInit, editable) { v -> vm.editNewProject { it.copy(gitInit = v) } }
+            NpSwitch(Res.string.new_project_brain_project, f.brainProject, editable) { v -> vm.editNewProject { it.copy(brainProject = v) } }
         }
-        NpSwitch(R.string.new_project_open_session, f.openSession, editable) { v -> vm.editNewProject { it.copy(openSession = v) } }
+        NpSwitch(Res.string.new_project_open_session, f.openSession, editable) { v -> vm.editNewProject { it.copy(openSession = v) } }
         if (f.openSession) {
-            NpField(f.task, R.string.new_project_task, editable, hint = R.string.new_project_task_hint, singleLine = false) { v ->
+            NpField(f.task, Res.string.new_project_task, editable, hint = Res.string.new_project_task_hint, singleLine = false) { v ->
                 vm.editNewProject { it.copy(task = v) } }
         }
         np.formError?.let { ErrorBox(stringResource(newProjectErrorText(it))) }
@@ -1626,7 +1490,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
             }
             NewProjectPhase.APPROVAL -> {
                 np.approval?.let { card ->
-                    InlineApprovalCard(card, np.deciding, null,
+                    currentCodeHost().InlineApproval(card, np.deciding, null,
                         if (card.canApprove && card.nonce != null) { approve: Boolean, _: Boolean -> vm.decideNewProjectApproval(approve) } else null)
                 }
                 Spacer(Modifier.height(Space.xs))
@@ -1639,7 +1503,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                     onClick = vm::submitNewProject, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }
             NewProjectPhase.DONE -> {
-                val ctx = LocalContext.current
+                val host = currentCodeHost()
                 val copiedLabel = stringResource(Res.string.copied)
                 val folder = np.result?.folderPath ?: np.result?.folder
                 Text(stringResource(Res.string.new_project_success), style = MaterialTheme.typography.titleSmall)
@@ -1648,8 +1512,8 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(folder, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
-                            copyToClipboard(ctx, "folder", folder)
-                            Toast.makeText(ctx, copiedLabel, Toast.LENGTH_SHORT).show()
+                            host.copyText("folder", folder)
+                            host.toast(copiedLabel)
                         }) { Text(stringResource(Res.string.action_copy)) }
                     }
                 }
@@ -1657,7 +1521,7 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
                 val projectUrl = np.result?.projectUrl?.let { IntegrationsUi.link(np.webBase, it) }
                 if (projectUrl != null) {
                     io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.new_project_open_work),
-                        onClick = { ctx.openHttps(projectUrl) }, height = 50.dp, modifier = Modifier.fillMaxWidth())
+                        onClick = { host.openHttps(projectUrl) }, height = 50.dp, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(Space.xs))
                 }
                 if (np.result?.sessionId != null) {
@@ -1674,16 +1538,16 @@ private fun NewProjectScreen(np: NewProjectUi, vm: CodeViewModel) {
     }
 }
 
-private fun newProjectErrorText(e: NewProjectFormError): Int = when (e) {
-    NewProjectFormError.NAME_REQUIRED -> R.string.new_project_error_name_required
-    NewProjectFormError.NAME_INVALID -> R.string.new_project_error_name_invalid
-    NewProjectFormError.SOURCE_REQUIRED -> R.string.new_project_error_source_required
-    NewProjectFormError.CONNECTION_REQUIRED -> R.string.new_project_error_connection_required
-    NewProjectFormError.SESSION_NEEDS_GIT -> R.string.new_project_error_session_needs_git
+private fun newProjectErrorText(e: NewProjectFormError): StringResource = when (e) {
+    NewProjectFormError.NAME_REQUIRED -> Res.string.new_project_error_name_required
+    NewProjectFormError.NAME_INVALID -> Res.string.new_project_error_name_invalid
+    NewProjectFormError.SOURCE_REQUIRED -> Res.string.new_project_error_source_required
+    NewProjectFormError.CONNECTION_REQUIRED -> Res.string.new_project_error_connection_required
+    NewProjectFormError.SESSION_NEEDS_GIT -> Res.string.new_project_error_session_needs_git
 }
 
 @Composable
-private fun NpField(value: String, label: Int, enabled: Boolean, hint: Int? = null, placeholder: String? = null,
+private fun NpField(value: String, label: StringResource, enabled: Boolean, hint: StringResource? = null, placeholder: String? = null,
                     singleLine: Boolean = true, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(stringResource(label)) },
         enabled = enabled, singleLine = singleLine, minLines = if (singleLine) 1 else 2,
@@ -1692,7 +1556,7 @@ private fun NpField(value: String, label: Int, enabled: Boolean, hint: Int? = nu
 }
 
 @Composable
-private fun NpSwitch(label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun NpSwitch(label: StringResource, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -1700,60 +1564,4 @@ private fun NpSwitch(label: Int, checked: Boolean, enabled: Boolean, onChange: (
     }
 }
 
-/** «File» of a session (SPEC §147): its workspace, read-only, with «Scarica» into the phone's Downloads. */
-@Composable
-private fun CodeFilesPane(o: OpenSession, vm: CodeViewModel) {
-    val src = io.github.enricof64.eri.shared.history.CodeFiles.session(o.session.id, o.session.spaceId) ?: return
-    val context = LocalContext.current
-    val res = context.resources
-    val labels = io.github.enricof64.eri.ui.components.FileBrowserLabels(
-        root = stringResource(Res.string.code_files_root),
-        up = stringResource(Res.string.code_files_up),
-        empty = stringResource(Res.string.code_files_empty),
-        loading = stringResource(Res.string.code_chat_loading),
-        noFolder = stringResource(Res.string.code_files_empty),
-        truncated = stringResource(Res.string.code_files_truncated),
-        locked = stringResource(R.string.code_files_locked),
-        ignored = stringResource(Res.string.code_files_ignored),
-        download = stringResource(Res.string.code_files_download),
-        downloading = stringResource(Res.string.code_files_downloading),
-        close = stringResource(Res.string.code_files_close),
-        tooLarge = stringResource(R.string.code_files_too_large),
-        hint = stringResource(Res.string.code_files_hint),
-        textCut = stringResource(Res.string.code_files_text_cut),
-        markdown = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
-            stringResource(Res.string.copy_code), stringResource(Res.string.copied), stringResource(Res.string.code)),
-    )
-    io.github.enricof64.eri.ui.components.FileBrowser(
-        key = src.id,
-        rootName = o.session.path.orEmpty(),
-        labels = labels,
-        load = { path, _ -> vm.browseFiles(src, path) },
-        preview = { e, _ -> vm.previewFile(src, e.path) },
-        download = { e, _ ->
-            try {
-                val uri = vm.downloadFile(src, e.path) { w ->
-                    io.github.enricof64.eri.ui.components.FileDownloads.save(context, e.name, e.mime, w)
-                }
-                Toast.makeText(context, res.getString(R.string.code_files_saved,
-                    io.github.enricof64.eri.shared.history.CodeFiles.safeName(e.name)), Toast.LENGTH_SHORT).show()
-                io.github.enricof64.eri.ui.components.FileDownloads.open(context, e.name, e.mime, uri)
-            } catch (x: kotlinx.coroutines.CancellationException) {
-                throw x
-            } catch (x: Throwable) {
-                Toast.makeText(context, codeFileError(res, x) ?: vm.describeError(x), Toast.LENGTH_LONG).show()
-            }
-        },
-        errorText = { codeFileError(res, it) ?: vm.describeError(it) },
-    )
-}
 
-private fun codeFileError(res: android.content.res.Resources, e: Throwable): String? {
-    val api = e as? io.github.enricof64.eri.shared.net.BrainApiException ?: return null
-    return when {
-        api.code == "browse.locked" -> res.getString(R.string.code_files_locked)
-        api.code == "browse.too_large" || api.status == 413 -> res.getString(R.string.code_files_too_large)
-        api.code == "browse.binary" || api.status == 415 -> res.getString(R.string.code_files_binary)
-        else -> null
-    }
-}

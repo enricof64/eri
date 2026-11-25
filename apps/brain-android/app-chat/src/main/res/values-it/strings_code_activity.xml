@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Code: il banner di benvenuto di QuERI e la riga di attività dal vivo (SPEC §90). -->
-<resources>
-    <string name="code_banner_access_full">completo (internet, GitHub, MCP)</string>
-    <string name="code_banner_access_sandbox">sandbox (solo il modello)</string>
-
-    <string name="code_activity_running">in corso</string>
-    <string name="code_activity_waiting">in attesa</string>
-</resources>

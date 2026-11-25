@@ -18,6 +18,8 @@ import io.github.enricof64.eri.chatui.approval.GroupedApprovalCard
 import io.github.enricof64.eri.shared.model.ApprovalGroup
 import kotlinx.coroutines.delay
 import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.*
 
 /** SPEC §312: what the grouped approval card does on this screen; the approve is unlocked ONCE for the whole call, the deny never. */
 class GroupApprovalActions(
@@ -41,9 +43,9 @@ internal fun rememberApprovalClock(active: Boolean): State<Long> =
 internal fun GroupedApproval(group: ApprovalGroup, ui: GroupUi, actions: GroupApprovalActions?) {
     val context = LocalContext.current
     val strings = remember { ApprovalStrings.forLanguage(Locale.getDefault().language) }
-    val unlockTitle = stringResource(R.string.code_unlock_title, group.title.ifBlank { strings.summaryPlain(group.cards.size) })
+    val unlockTitle = stringResource(Res.string.code_unlock_title, group.title.ifBlank { strings.summaryPlain(group.cards.size) })
     val unlockSub = stringResource(R.string.approval_unlock_subtitle)
-    val noLock = stringResource(R.string.code_unlock_none)
+    val noLock = stringResource(Res.string.code_unlock_none)
     if (actions == null) {
         // no way to decide here: the members stay visible as read-only cards, never vanish
         androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {

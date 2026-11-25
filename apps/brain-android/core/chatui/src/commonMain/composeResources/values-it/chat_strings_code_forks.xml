@@ -24,4 +24,11 @@
     <string name="code_forks_confirm_title">Pulisci i fork</string>
     <string name="code_forks_none">Nessun fork locale.</string>
     <string name="code_forks_summary">%1$d già uniti · %2$d attivi · %3$d abbandonati</string>
+    <string name="code_fork_pr_closed">PR #%1$d chiusa</string>
+    <string name="code_fork_pr_merged">PR #%1$d unita</string>
+    <string name="code_fork_pr_open">PR #%1$d aperta</string>
+    <string name="code_fork_state_abandoned">abbandonato</string>
+    <string name="code_fork_state_active">attivo</string>
+    <string name="code_fork_state_merged">già unito</string>
+    <string name="code_forks_done">Pulizia: %1$d rimossi, %2$d saltati, %3$d errori.</string>
 </resources>

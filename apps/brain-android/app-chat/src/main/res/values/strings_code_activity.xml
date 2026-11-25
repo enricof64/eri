@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Code: the QuERI welcome banner and the live activity line (SPEC §90). -->
-<resources>
-    <string name="code_banner_access_full">full (internet, GitHub, MCP)</string>
-    <string name="code_banner_access_sandbox">sandbox (the model only)</string>
-
-    <string name="code_activity_running">running</string>
-    <string name="code_activity_waiting">waiting</string>
-</resources>

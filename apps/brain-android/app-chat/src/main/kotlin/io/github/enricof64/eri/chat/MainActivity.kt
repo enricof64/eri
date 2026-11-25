@@ -45,6 +45,7 @@ import io.github.enricof64.eri.shared.localbrain.CacheKinds
 import io.github.enricof64.eri.chat.projects.ProjectFoldersViewModel
 import io.github.enricof64.eri.chat.data.ApiProjectFolderSource
 import io.github.enricof64.eri.chat.ui.ChatHome
+import io.github.enricof64.eri.chat.ui.ProvideAndroidCodeHost
 import io.github.enricof64.eri.chat.ui.readAttachment
 import io.github.enricof64.eri.chat.share.ChatRequest
 import io.github.enricof64.eri.chat.share.ChatRequestInbox
@@ -93,7 +94,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             BrainAppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                    ProvideAndroidCodeHost {
+                        ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                    }
                 }
             }
         }

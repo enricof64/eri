@@ -13,7 +13,6 @@
     <string name="export_markdown">Share as Markdown</string>
     <string name="delete_conversation_text">Move «%1$s» to the trash? It is deleted for good after 30 days.</string>
     <string name="delete_shared_conversation_text">«%1$s» is shared: deleting it removes it for every member. It stays in the trash for 30 days.</string>
-    <string name="cancel">Cancel</string>
     <string name="empty_chat">Ask %1$s anything.</string>
     <string name="assistant_reasoned">%1$s · reasoned</string>
 
@@ -245,110 +244,23 @@
 
     <!-- Settings (SPEC §37.3): chat settings, account, ... -->
     <string name="settings_loading">Loading…</string>
-    <string name="settings_place_links">Settings › Links</string>
-    <string name="settings_place_connectors">Settings › Connectors</string>
-    <string name="settings_place_models">Settings › Models</string>
-    <string name="settings_place_tools">Studio › Tools</string>
-    <string name="settings_place_spaces">Settings › Spaces</string>
-    <string name="settings_place_server_env">server environment</string>
     <!-- States and reason codes of GET /v1/integrations (brain-assist/assist/integrations.py) -->
-    <string name="integration_state_connected">Connected</string>
-    <string name="integration_state_needs_action">Needs Attention</string>
-    <string name="integration_state_off">Off</string>
-    <string name="integration_state_provided_by_server">Provided by Server</string>
-    <string name="integration_state_unavailable">Not Available on This Server</string>
-    <string name="integration_reason_registry">Credentials saved in the registry</string>
-    <string name="integration_reason_server_env">From the server environment</string>
-    <string name="integration_reason_server_declared">Declared by the server (not verified)</string>
-    <string name="integration_reason_ingest_ran">Import runs with the server\'s credentials</string>
-    <string name="integration_reason_ingest_error">Last import failed</string>
-    <string name="integration_reason_not_set">Not connected</string>
-    <string name="integration_reason_not_installed">Not available on this server</string>
-    <string name="integration_reason_no_github_app">The GitHub App is missing</string>
-    <string name="integration_reason_broken">Needs reconnecting</string>
-    <string name="integration_reason_disabled">Off</string>
-    <string name="integration_reason_token_ok">Token valid</string>
-    <string name="integration_reason_token_failed">Token rejected or expired</string>
-    <string name="integration_reason_token_unchecked">Token saved, not checked yet</string>
-    <string name="integration_reason_tools_ok">Active</string>
-    <string name="integration_reason_tool_error">Last call failed</string>
-    <string name="integration_reason_probe_ok">Responding</string>
-    <string name="integration_reason_probe_failed">Configured but not responding</string>
-    <string name="integration_reason_default">The model\'s default</string>
 
     <!-- ERI Code (SPEC §25): sessions, a new session, a session live, diff, finish -->
-    <string name="code_forbidden">Code is not enabled for this profile.</string>
-    <string name="code_not_configured">Code is not configured on this server.</string>
     <!-- «New session», Claude Code style (SPEC §28.5): project → source → inside the empty session -->
-    <string name="code_pick_project">Choose a project</string>
-    <string name="code_pick_source">Where the code comes from</string>
     <string name="code_badge_local">on the server</string>
-    <string name="code_settings_show">Show settings</string>
-    <string name="code_settings_hide">Hide settings</string>
-    <string name="code_open_session">Open session</string>
-    <string name="code_first_message_hint">What should we do in this project?</string>
-    <string name="code_status_running">Running</string>
-    <string name="code_status_queued">Queued</string>
-    <string name="code_status_waiting">Waiting for approval</string>
-    <string name="code_status_idle">Idle</string>
-    <string name="code_status_done">Done</string>
-    <string name="code_status_discarded">Discarded</string>
-    <string name="code_status_denied">Denied</string>
-    <string name="code_status_error">Error</string>
     <string name="code_project_git">git · %1$s</string>
     <string name="code_project_git_dirty">git · %1$s · uncommitted changes</string>
-    <string name="code_start_direct">Ask for approval and start</string>
-    <string name="code_files_locked">Looks like a credential: never shown or downloaded</string>
-    <string name="code_files_too_large">Too large to preview: download it.</string>
-    <string name="code_files_binary">No preview for this file: download it.</string>
-    <string name="code_files_saved">%1$s saved in Downloads</string>
-    <string name="code_terminal_show">Show output</string>
     <!-- SPEC §148: the session header folded to one line, the live bars to a slim line -->
-    <string name="code_details_show">Details</string>
-    <string name="code_details_hide">Hide details</string>
-    <string name="code_terminal_hide">Hide output</string>
-    <string name="code_message_hint">Ask for something else…</string>
-    <string name="code_steer_hint">Add an instruction while it works…</string>
-    <string name="code_approval_no_sb">ERI Brain is not installed on this phone: approve from the notification on the approver phone.</string>
     <string name="code_approve">Approve</string>
     <string name="code_deny">Deny</string>
     <!-- «Open» on an approval notification: the conversation that asked, with the full card -->
     <string name="approval_open">Open</string>
     <string name="code_unlock_title">Approve: %1$s</string>
     <string name="code_unlock_none">To approve, set a screen lock (fingerprint, face or PIN) in Android settings.</string>
-    <string name="code_check_ok">Check passed (exit %1$d)</string>
-    <string name="code_check_failed">Check failed (exit %1$d)</string>
-    <string name="code_keep">Keep</string>
-    <string name="code_discard">Discard</string>
-    <string name="code_pr">Push + draft PR</string>
-    <string name="code_keep_text">Commit every change on the session branch? The worktree is then removed; the branch stays.</string>
-    <string name="code_keep_direct_text">Keep the changes made in the folder? The snapshot is no longer needed.</string>
-    <string name="code_publish">Publish to a new repository</string>
 
     <!-- New project (SPEC §112) -->
-    <string name="new_project_kind_scratch">From scratch</string>
-    <string name="new_project_kind_fork">From a fork</string>
-    <string name="new_project_kind_local">Local only</string>
-    <string name="new_project_name">Project name</string>
-    <string name="new_project_name_hint">my-app</string>
-    <string name="new_project_description">Description</string>
     <string name="new_project_description_hint">Optional project description (max 350 chars)</string>
-    <string name="new_project_source_url">Repository URL to fork</string>
-    <string name="new_project_source_url_hint">https://github.com/acme/tool</string>
-    <string name="new_project_repo_owner">Repository owner</string>
-    <string name="new_project_private">Private repository</string>
-    <string name="new_project_license">License template</string>
-    <string name="new_project_gitignore">.gitignore template</string>
-    <string name="new_project_git_init">Initialize git repository</string>
-    <string name="new_project_brain_project">Create ERI Brain project</string>
-    <string name="new_project_open_session">Open the first session</string>
-    <string name="new_project_task">Initial task</string>
-    <string name="new_project_task_hint">Optional: what should ERI do first?</string>
-    <string name="new_project_error_name_required">Project name is required</string>
-    <string name="new_project_error_name_invalid">Project name must start with a letter or number, then alphanumeric, dots, underscores or hyphens (max 100 chars)</string>
-    <string name="new_project_error_source_required">Repository URL is required</string>
-    <string name="new_project_error_connection_required">Select a GitHub / Forgejo connection</string>
-    <string name="new_project_error_session_needs_git">Initialize git to open a session</string>
     <string name="new_project_cancel">Cancel</string>
     <string name="new_project_approval_title">Create project</string>
 
@@ -383,10 +295,6 @@
     <string name="space_switcher_label">Space: %1$s. Tap to switch.</string>
     <string name="space_chat_private_hint">On: only you see it.</string>
     <string name="space_chat_shared_hint">Off: everyone in the project can read and continue it.</string>
-    <string name="code_work_private_hint">Only you see it.</string>
-    <string name="code_work_shared_hint">Shared with the project: members with ERI Code can follow and continue it.</string>
-    <string name="code_work_private_short">Private</string>
-    <string name="code_work_shared_short">Shared</string>
     <!-- ERI Code permission modes (SPEC §25.17) -->
     <!-- ERI Code server access (SPEC §27.9) -->
     <string name="code_host_access_always">Server access: always on in this project</string>

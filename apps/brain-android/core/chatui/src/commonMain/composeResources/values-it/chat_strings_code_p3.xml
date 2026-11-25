@@ -63,4 +63,14 @@
     <string name="model_tag_local">telefono</string>
     <string name="model_tag_server">locale</string>
     <string name="model_overrides_reasoning">Risponde il modello scelto: «Ragiona» non si applica.</string>
+    <string name="code_approve_session">Approva per questa sessione</string>
+    <string name="code_budget_warn_calls">Mancano %1$d chiamate: «+1 h» per continuare</string>
+    <string name="code_budget_warn_min">Mancano %1$d min: «+1 h» per continuare</string>
+    <string name="code_merge_requested">Approvazione richiesta sul telefono</string>
+    <string name="code_net_only_this">Consenti solo questo</string>
+    <string name="code_net_session">Consenti internet per questa sessione</string>
+    <string name="code_pr_ci_red">rossa</string>
+    <string name="code_pr_merged">unita</string>
+    <string name="code_pr_pending">in attesa</string>
+    <string name="code_pr_ready">verde, pronta per il merge</string>
 </resources>

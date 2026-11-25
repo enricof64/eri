@@ -14,4 +14,11 @@
     <string name="steps_compaction_ok">Contesto compattato · %1$s → %2$s token</string>
     <string name="steps_compaction_ok_plain">Contesto compattato</string>
     <string name="steps_compaction_running">Compattazione del contesto…</string>
+    <string name="ctx_ring_usage">Usati %1$s di %2$s token · %3$s %</string>
+    <string name="ctx_ring_usage_estimated">≈ %1$s di %2$s token · %3$s % (stima dopo la compattazione)</string>
+    <plurals name="ctx_ring_compactions">
+        <item quantity="one">Compattato una volta in questa sessione</item>
+        <item quantity="other">Compattato %1$d volte in questa sessione</item>
+    </plurals>
+    <string name="ctx_ring_description">Contesto usato: %1$s %</string>
 </resources>
