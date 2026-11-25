@@ -41,23 +41,7 @@ import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import io.github.enricof64.eri.chatui.resources.agent_filter_button
-import io.github.enricof64.eri.chatui.resources.agent_filter_button_n
-import io.github.enricof64.eri.chatui.resources.agent_filter_clear
-import io.github.enricof64.eri.chatui.resources.agent_filter_menu_title
-import io.github.enricof64.eri.chatui.resources.agent_filter_remove
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -85,73 +69,6 @@ fun AgentChipsRow(agents: List<ChatAgent>?, selected: Set<String>, onTap: (Strin
                 ) {
                     PanelBadge(o.glyph, o.color, 18)
                     Text(name, style = BrainType.bodySmall, color = if (lit) c.bg else c.t1, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-/**
- * LEGACY (SPEC 437): the §432 dropdown, kept only because Android's drawer (`HistoryPane`) still calls it; the shared chat list no longer does.
- * Delete it, with its strings, once the drawer has the «Agents» segment too.
- * The agent filter of a chat list (SPEC §432), shared by ERI Chat on iOS and on Android: a «Agents · N» button that opens a
- * multi-select menu (the assistant and every agent, each with its avatar), and one removable chip per choice beside it.
- * [agents] null = the roster is not loaded: the menu offers the assistant and the current choice; [rosterFailed] says why it is short.
- * Shown only when [agents] has an agent, or something is already selected (so it can always be cleared).
- */
-@Composable
-fun AgentFilterRow(agents: List<ChatAgent>?, selected: Set<String>, onToggle: (String) -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier, rosterFailed: Boolean = false) {
-    if (agents.isNullOrEmpty() && selected.isEmpty()) return
-    val c = BrainTheme.colors
-    val assistant = stringResource(Res.string.agent_name_assistant)
-    val options = remember(agents, selected, assistant) { AgentFilter.options(agents.orEmpty(), selected, assistant) }
-    var open by remember { mutableStateOf(false) }
-    Row(modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            val label = if (selected.isEmpty()) stringResource(Res.string.agent_filter_button) else stringResource(Res.string.agent_filter_button_n, selected.size)
-            Row(
-                Modifier.clip(CircleShape).background(if (selected.isEmpty()) c.s2 else c.t1).border(BorderStroke(1.dp, c.line), CircleShape)
-                    .semantics { role = Role.DropdownList; this.selected = selected.isNotEmpty() }
-                    .clickable { open = true }.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label, style = BrainType.bodySmall, color = if (selected.isEmpty()) c.t2 else c.bg, maxLines = 1)
-                Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp), tint = if (selected.isEmpty()) c.t3 else c.bg)
-            }
-            DropdownMenu(open, { open = false }) {
-                Text(stringResource(Res.string.agent_filter_menu_title), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                if (rosterFailed) Text(stringResource(Res.string.agent_filter_roster_failed), style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                options.forEach { o ->
-                    val on = o.id in selected
-                    DropdownMenuItem(
-                        text = {
-                            Text(if (o.archived) "${o.name} (${stringResource(Res.string.agent_filter_archived)})" else o.name, style = BrainType.bodySmall, color = c.t1, maxLines = 1)
-                        },
-                        leadingIcon = { PanelBadge(o.glyph, o.color, 24) },
-                        trailingIcon = { if (on) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = c.t1) },
-                        onClick = { onToggle(o.id) },
-                        modifier = Modifier.semantics { this.selected = on },
-                    )
-                }
-                if (selected.isNotEmpty()) DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.agent_filter_clear), style = BrainType.bodySmall, color = c.t2) },
-                    onClick = { open = false; onClear() },
-                )
-            }
-        }
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = Space.xs), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            selected.forEach { id ->
-                val o = options.firstOrNull { it.id == id } ?: AgentFilter.Option(id, id, null, null)
-                val name = if (o.isAssistant) assistant else o.name
-                val remove = stringResource(Res.string.agent_filter_remove, name)
-                Row(
-                    Modifier.clip(CircleShape).background(c.s2).border(BorderStroke(1.dp, c.line), CircleShape)
-                        .clickable { onToggle(id) }.semantics { contentDescription = remove }.padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    PanelBadge(o.glyph, o.color, 18)
-                    Text(name, style = BrainType.bodySmall, color = c.t1, maxLines = 1)
-                    Icon(Icons.Rounded.Close, null, Modifier.size(12.dp), tint = c.t3)
                 }
             }
         }

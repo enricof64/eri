@@ -10,10 +10,4 @@
     <!-- SPEC 437: the «Agents» segment and its chips -->
     <string name="agent_chip_only">Only %1$s</string>
     <string name="agent_chip_all">Show every agent again (now only %1$s)</string>
-    <!-- legacy §432 dropdown, see AgentFilterUi.kt -->
-    <string name="agent_filter_button">Agents</string>
-    <string name="agent_filter_button_n">Agents · %1$d</string>
-    <string name="agent_filter_menu_title">Show only chats with</string>
-    <string name="agent_filter_clear">Clear</string>
-    <string name="agent_filter_remove">Remove %1$s from the filter</string>
 </resources>
