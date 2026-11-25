@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 serde = { version = "1", features = ["derive"] }
@@ -29,6 +30,13 @@ sha2 = "=0.10.9"
 base64 = "=0.23.1"
 getrandom = "=0.3.4"
 ureq = { version = "=3.4.3", default-features = false, features = ["rustls", "platform-verifier"] }
+
+# SPEC §518, quick chat above full-screen apps and the selection/front-app context: AppKit and the Accessibility API.
+# Versions already in Cargo.lock through tao/tauri; no new crate for them.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "libc"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString"] }
 
 [profile.release]
 lto = true

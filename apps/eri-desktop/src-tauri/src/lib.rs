@@ -17,16 +17,22 @@
 
 mod auth;
 mod config;
+#[cfg(target_os = "macos")]
+mod mac;
+mod pill;
 mod product;
 
 use config::Config;
 use product::{Main, Product};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
@@ -35,6 +41,21 @@ struct State {
     cfg: Mutex<Config>,
     path: PathBuf,
     product: &'static Product,
+    pill: PillState,
+}
+
+/// Live state of the quick chat (SPEC §518). Nothing here is stored.
+#[derive(Default)]
+struct PillState {
+    /// The page said it is in use (a draft, a running answer, a file picker, the microphone): do not hide on blur.
+    busy: AtomicBool,
+    /// When the pill last appeared (focus churn right after that never hides it).
+    shown_at: Mutex<Option<Instant>>,
+    /// Why the shortcut is not working, shown in the setup page; empty = it works.
+    shortcut_error: Mutex<String>,
+    /// Numbering of context deliveries, so the page ignores a repeat.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    ctx_seq: AtomicU64,
 }
 
 pub(crate) fn product(app: &AppHandle) -> &'static Product {
@@ -83,10 +104,17 @@ struct ConfigView {
     product: &'static str,
     /// Does this app have a quick chat (and so a shortcut to set)?
     quick: bool,
+    /// SPEC §518: launch at login (the OS's own record, not the config file).
+    autostart: bool,
+    /// Why the shortcut could not be registered (empty = fine).
+    shortcut_error: String,
+    macos: bool,
+    /// macOS: is the app trusted for Accessibility (selected text)?
+    accessibility: bool,
 }
 
 #[tauri::command]
-fn get_config(state: tauri::State<State>) -> ConfigView {
+fn get_config(app: AppHandle, state: tauri::State<State>) -> ConfigView {
     let mut c = state.cfg.lock().unwrap().clone();
     if c.server_url.is_empty() {
         // shown, not stored: the person still presses Connect (SPEC §289)
@@ -99,7 +127,40 @@ fn get_config(state: tauri::State<State>) -> ConfigView {
     if c.shortcut.is_empty() {
         c.shortcut = config::DEFAULT_SHORTCUT.into();
     }
-    ConfigView { cfg: c, product: state.product.name, quick: state.product.quick }
+    ConfigView {
+        cfg: c,
+        product: state.product.name,
+        quick: state.product.quick,
+        autostart: state.product.quick && app.autolaunch().is_enabled().unwrap_or(false),
+        shortcut_error: state.pill.shortcut_error.lock().unwrap().clone(),
+        macos: cfg!(target_os = "macos"),
+        accessibility: accessibility_trusted(),
+    }
+}
+
+fn accessibility_trusted() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::accessibility_trusted()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// The «Grant…» button of the setup page: shows macOS's own Accessibility dialog (the person grants it in System
+/// Settings; it cannot be granted from here) and returns whether the app is already trusted. Elsewhere: false.
+#[tauri::command]
+fn request_accessibility() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::request_accessibility()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
 }
 
 /// Validates and stores the settings, then opens the chat. Returns the
@@ -107,23 +168,60 @@ fn get_config(state: tauri::State<State>) -> ConfigView {
 // `async` on purpose: building a window from a synchronous command deadlocks on
 // Windows (WebView2 needs the event loop the command would be blocking).
 #[tauri::command]
-async fn save_config(app: AppHandle, state: tauri::State<'_, State>, server_url: String, shortcut: String) -> Result<String, String> {
+#[allow(clippy::too_many_arguments)]
+async fn save_config(
+    app: AppHandle,
+    state: tauri::State<'_, State>,
+    server_url: String,
+    shortcut: String,
+    keep_open: Option<bool>,
+    remember_position: Option<bool>,
+    context: Option<bool>,
+    menu_bar_only: Option<bool>,
+    autostart: Option<bool>,
+) -> Result<String, String> {
     let origin = config::normalize_server_url(&server_url)?;
     // only the app with a quick chat owns a shortcut
     let sc = if state.product.quick { shortcut.trim().to_string() } else { String::new() };
     if !sc.is_empty() && sc.parse::<tauri_plugin_global_shortcut::Shortcut>().is_err() {
         return Err(format!("not a valid shortcut: {sc}"));
     }
-    let cfg = Config { server_url: origin.origin().ascii_serialization(), shortcut: sc };
+    let old = state.cfg.lock().unwrap().clone();
+    let quick = state.product.quick;
+    let cfg = Config {
+        server_url: origin.origin().ascii_serialization(),
+        shortcut: sc,
+        // the pill's switches only exist in the app that has a pill; a missing value keeps what was stored
+        pill_keep_open: if quick { keep_open.unwrap_or(old.pill_keep_open) } else { false },
+        pill_remember_position: if quick { remember_position.unwrap_or(old.pill_remember_position) } else { old.pill_remember_position },
+        pill_pos: old.pill_pos,
+        pill_context: if quick { context.unwrap_or(old.pill_context) } else { false },
+        menu_bar_only: if quick { menu_bar_only.unwrap_or(old.menu_bar_only) } else { false },
+    };
     config::save(&state.path, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
+    if quick {
+        if let Some(want) = autostart {
+            let al = app.autolaunch();
+            let now = al.is_enabled().unwrap_or(false);
+            if want != now {
+                let r = if want { al.enable() } else { al.disable() };
+                if let Err(e) = r {
+                    return Err(format!("could not change «launch at login»: {e}"));
+                }
+            }
+        }
+    }
     // The server may have changed: windows built for the old one are closed.
     for k in [Kind::Chat, Kind::Dashboard, Kind::Quick] {
         if let Some(w) = app.get_webview_window(k.label()) {
             let _ = w.destroy();
         }
     }
-    register_shortcut(&app);
+    // A shortcut another app owns is reported here, in the setup page, instead of failing silently (SPEC §518).
+    if let Err(e) = register_shortcut(&app) {
+        return Err(format!("The server address was saved, but the shortcut does not work: {e}"));
+    }
     if let Some(w) = app.get_webview_window("setup") {
         let _ = w.hide();
     }
@@ -154,7 +252,7 @@ fn show_setup(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
         .title(product(app).name)
-        .inner_size(460.0, 520.0)
+        .inner_size(460.0, 760.0)
         .resizable(false)
         .build();
     if let Err(e) = built {
@@ -238,19 +336,84 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
             NewWindowResponse::Deny
         });
     if quick {
-        b = b.always_on_top(true).skip_taskbar(true).visible(false);
+        let title_app = app.clone();
+        b = b
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            // SPEC §518: on every Space (macOS also next to full-screen apps, see `mac::float_over_fullscreen`)
+            .visible_on_all_workspaces(true)
+            .initialization_script(pill::PILL_SCRIPT)
+            // the page reports «in use» / Esc through its title; this app's own script does it, the server page needs no change
+            .on_document_title_changed(move |_w, title| match pill::parse_report(&title) {
+                Some(pill::Report::Busy(b)) => title_app.state::<State>().pill.busy.store(b, Ordering::Relaxed),
+                Some(pill::Report::Hide) => hide_quick(&title_app),
+                None => {}
+            });
     }
     let w = b.build()?;
     if quick {
-        // A scratch window: it goes away when the person clicks elsewhere.
-        let w2 = w.clone();
-        w.on_window_event(move |e| {
-            if let WindowEvent::Focused(false) = e {
-                let _ = w2.hide();
+        let blur_app = app.clone();
+        w.on_window_event(move |e| match e {
+            // Not a scratch window any more: it hides when the person clicks elsewhere, but not while it is in
+            // use (a draft, a running answer, a file picker, the microphone prompt) nor when the setting says to keep it.
+            WindowEvent::Focused(false) => {
+                let h = blur_app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    std::thread::sleep(pill::BLUR_SETTLE); // a system dialog takes focus for a moment and gives it back
+                    let Some(w) = h.get_webview_window(Kind::Quick.label()) else { return };
+                    if w.is_focused().unwrap_or(false) || !w.is_visible().unwrap_or(false) {
+                        return;
+                    }
+                    let st = h.state::<State>();
+                    let keep = st.cfg.lock().unwrap().pill_keep_open;
+                    let busy = st.pill.busy.load(Ordering::Relaxed);
+                    let since = st.pill.shown_at.lock().unwrap().map(|t| t.elapsed()).unwrap_or(std::time::Duration::MAX);
+                    if pill::should_hide_on_blur(keep, busy, since) {
+                        hide_quick(&h);
+                    }
+                });
             }
+            _ => {}
         });
     }
     Ok(w)
+}
+
+/// Hides the quick chat, remembering where it was (when the setting allows).
+fn hide_quick(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(Kind::Quick.label()) else { return };
+    let st = app.state::<State>();
+    if st.cfg.lock().unwrap().pill_remember_position && w.is_visible().unwrap_or(false) {
+        if let Ok(p) = w.outer_position() {
+            let mut cfg = st.cfg.lock().unwrap();
+            if cfg.pill_pos != Some((p.x, p.y)) {
+                cfg.pill_pos = Some((p.x, p.y));
+                let _ = config::save(&st.path, &cfg);
+            }
+        }
+    }
+    let _ = w.hide();
+}
+
+/// Puts the quick chat where it belongs before it is shown: the remembered position while it is still on a monitor,
+/// otherwise centred on the monitor under the cursor.
+fn place_quick(app: &AppHandle, w: &WebviewWindow) {
+    let Ok(mons) = w.available_monitors() else { return };
+    let rects: Vec<pill::Rect> = mons
+        .iter()
+        .map(|m| pill::Rect { x: m.position().x, y: m.position().y, w: m.size().width as i32, h: m.size().height as i32 })
+        .collect();
+    let size = w.outer_size().map(|s| (s.width as i32, s.height as i32)).unwrap_or((440, 640));
+    let cursor = app.cursor_position().ok().map(|c| (c.x as i32, c.y as i32));
+    let (remembered, remember) = {
+        let st = app.state::<State>();
+        let cfg = st.cfg.lock().unwrap();
+        (cfg.pill_pos, cfg.pill_remember_position)
+    };
+    if let Some((x, y)) = pill::choose_position(&rects, remembered, remember, cursor, size) {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+    }
 }
 
 /// Shows a server window, building it first when needed; the setup page when
@@ -271,6 +434,17 @@ fn show(app: &AppHandle, kind: Kind) {
         },
     };
     let _ = w.unminimize();
+    if kind == Kind::Quick {
+        let st = app.state::<State>();
+        *st.pill.shown_at.lock().unwrap() = Some(Instant::now());
+        st.pill.busy.store(false, Ordering::Relaxed); // the page re-reports within 400 ms
+        place_quick(app, &w);
+        #[cfg(target_os = "macos")]
+        {
+            let w2 = w.clone();
+            let _ = app.run_on_main_thread(move || mac::float_over_fullscreen(&w2));
+        }
+    }
     let _ = w.show();
     let _ = w.set_focus();
 }
@@ -343,12 +517,61 @@ fn focus_dashboard(app: &AppHandle, to: Option<&Url>) {
 
 fn toggle_quick(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(Kind::Quick.label()) {
-        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
-            let _ = w.hide();
+        let visible = w.is_visible().unwrap_or(false);
+        if visible && w.is_focused().unwrap_or(false) {
+            hide_quick(app);
+            return;
+        }
+        if visible {
+            // open but behind another app (kept open, or busy): the shortcut brings it back, a second press hides it
+            let _ = w.set_focus();
             return;
         }
     }
+    // The context is read BEFORE the pill takes focus (afterwards the front app is this one), and only if the person
+    // turned it on in the settings.
+    let ctx = capture_context(app);
     show(app, Kind::Quick);
+    if let Some(json) = ctx {
+        send_context(app, json);
+    }
+}
+
+/// The front app's name and the selected text, as the JSON the page's chips take. Off unless the person enabled it
+/// (SPEC §518); only macOS has it so far, and the selection needs the Accessibility permission.
+fn capture_context(app: &AppHandle) -> Option<String> {
+    if !app.state::<State>().cfg.lock().unwrap().pill_context {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let (name, bundle) = mac::front_app()?;
+        if pill::app_denied(&name, &bundle) {
+            return None;
+        }
+        let sel = mac::selected_text();
+        let seq = app.state::<State>().pill.ctx_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        Some(pill::context_json(seq, Some(&name).filter(|n| !n.is_empty()).map(|s| s.as_str()), sel.as_deref()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Hands the context to the quick chat. A page that is still loading misses the first call, so it is repeated; the page
+/// ignores a repeated `seq`.
+fn send_context(app: &AppHandle, json: String) {
+    let h = app.clone();
+    spawn(move || {
+        let script = pill::context_script(&json);
+        for wait in [150u64, 1200, 3000] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            if let Some(w) = h.get_webview_window(Kind::Quick.label()) {
+                let _ = w.eval(&script);
+            }
+        }
+    });
 }
 
 // ── shortcut and tray ───────────────────────────────────────────────────────
@@ -356,28 +579,31 @@ fn toggle_quick(app: &AppHandle) {
 /// Registers the quick-chat shortcut. A failure (another app owns the keys, or
 /// the text is not a shortcut) is reported and the app carries on: the tray
 /// item does the same job.
-fn register_shortcut(app: &AppHandle) {
+fn register_shortcut(app: &AppHandle) -> Result<(), String> {
     if !product(app).quick {
-        return; // ERI Brain registers nothing: the keys belong to ERI Chat
+        return Ok(()); // ERI Brain registers nothing: the keys belong to ERI Chat
     }
     let text = app.state::<State>().cfg.lock().unwrap().shortcut_or_default().to_string();
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    let shortcut: tauri_plugin_global_shortcut::Shortcut = match text.parse() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("shortcut {text:?}: {e}");
-            return;
-        }
-    };
-    if let Err(e) = gs.on_shortcut(shortcut, |app, _s, ev| {
-        if ev.state() == ShortcutState::Pressed {
-            let h = app.clone();
-            spawn(move || toggle_quick(&h));
-        }
-    }) {
-        eprintln!("shortcut {text:?} not registered: {e}");
+    let result = text
+        .parse::<tauri_plugin_global_shortcut::Shortcut>()
+        .map_err(|e| format!("{text:?} is not a valid shortcut ({e})"))
+        .and_then(|shortcut| {
+            gs.on_shortcut(shortcut, |app, _s, ev| {
+                if ev.state() == ShortcutState::Pressed {
+                    let h = app.clone();
+                    spawn(move || toggle_quick(&h));
+                }
+            })
+            .map_err(|e| format!("{text} could not be registered: probably another app already uses it ({e}). The tray item «Quick chat» still works"))
+        });
+    // kept for the setup page (which used to learn nothing: the failure only went to stderr)
+    *app.state::<State>().pill.shortcut_error.lock().unwrap() = result.clone().err().unwrap_or_default();
+    if let Err(e) = &result {
+        eprintln!("shortcut: {e}");
     }
+    result
 }
 
 /// One handler for the tray menu and the application menu (same ids).
@@ -522,12 +748,22 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![get_config, save_config])
+        // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
+        // an app started that way gets `--autostart` and stays in the tray
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);
             let product = Product::from_identifier(&app.config().identifier);
-            app.manage(State { cfg: Mutex::new(cfg), path, product });
+            let menu_bar_only = cfg.menu_bar_only;
+            app.manage(State { cfg: Mutex::new(cfg), path, product, pill: PillState::default() });
+            #[cfg(target_os = "macos")]
+            if menu_bar_only {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = menu_bar_only;
             let handle = app.handle().clone();
             if let Err(e) = build_tray(&handle) {
                 eprintln!("tray: {e}");
@@ -536,7 +772,7 @@ pub fn run() {
                 eprintln!("menu: {e}");
             }
             app.on_menu_event(|app, ev| handle_menu(app, ev.id().as_ref()));
-            register_shortcut(&handle);
+            let _ = register_shortcut(&handle); // the error is kept in the state and shown in the setup page
             let h2 = handle.clone();
             app.deep_link().on_open_url(move |ev| {
                 for u in ev.urls() {
@@ -544,7 +780,12 @@ pub fn run() {
                     spawn(move || handle_link(&h, &raw));
                 }
             });
-            show(&handle, main_kind(&handle));
+            // Started by the OS at login: stay in the tray (the shortcut and the tray item open things), unless
+            // there is no server yet, where the setup page is the only useful thing to show.
+            let at_login = std::env::args().any(|a| a == "--autostart");
+            if !(at_login && server(&handle).is_some()) {
+                show(&handle, main_kind(&handle));
+            }
             auth::auto_sign_in(&handle);
             Ok(())
         })

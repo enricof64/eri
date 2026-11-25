@@ -16,6 +16,17 @@
     <input id="url" name="url" type="text" inputmode="url" placeholder="https://eri.example.org" required autofocus>
     <label for="shortcut" id="t-shortcut">Quick chat shortcut</label>
     <input id="shortcut" name="shortcut" type="text" placeholder="CommandOrControl+Shift+Space">
+    <p id="shortcut-error" class="warn" role="alert" hidden></p>
+    <fieldset id="pill" hidden>
+      <legend id="t-pill">Quick chat</legend>
+      <label class="check"><input type="checkbox" id="autostart"> <span id="t-autostart">Open at login (off by default)</span></label>
+      <label class="check"><input type="checkbox" id="keep-open"> <span id="t-keep">Keep it open when I click elsewhere (close with Esc or the shortcut)</span></label>
+      <label class="check"><input type="checkbox" id="remember"> <span id="t-remember">Reopen where I left it</span></label>
+      <label class="check"><input type="checkbox" id="context"> <span id="t-context">Offer the front app and the selected text to the quick chat (off by default)</span></label>
+      <p class="hint" id="t-context-hint">Only shown as chips you can add or remove; nothing is sent unless you add it. The selected text needs the Accessibility permission.</p>
+      <p class="hint" id="ax-row" hidden><span id="ax-state"></span> <button type="button" id="ax-grant">Grant…</button></p>
+      <label class="check" id="menubar-row" hidden><input type="checkbox" id="menubar"> <span id="t-menubar">Menu bar only, no Dock icon (applies at the next start)</span></label>
+    </fieldset>
     <p id="error" role="alert" hidden></p>
     <button type="submit" id="t-save">Connect</button>
   </form>

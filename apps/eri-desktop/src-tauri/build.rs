@@ -5,7 +5,7 @@ fn main() {
     // page loaded from the server gets no IPC at all.
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
-            tauri_build::AppManifest::new().commands(&["get_config", "save_config"]),
+            tauri_build::AppManifest::new().commands(&["get_config", "save_config", "request_accessibility"]),
         ),
     )
     .expect("tauri build failed");

@@ -11,7 +11,7 @@ use tauri::Url;
 
 pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Config {
     /// Origin of the ERI server, e.g. `https://eri.example.org`. Empty = first run.
     #[serde(default)]
@@ -19,6 +19,39 @@ pub struct Config {
     /// Global shortcut for the quick chat; empty = the default.
     #[serde(default)]
     pub shortcut: String,
+    /// SPEC §518. Keep the quick chat open when it loses focus (closed only by Esc or the shortcut). Off by default.
+    #[serde(default)]
+    pub pill_keep_open: bool,
+    /// SPEC §518. Reopen the quick chat where it was left. On by default.
+    #[serde(default = "yes")]
+    pub pill_remember_position: bool,
+    /// SPEC §518. Last position of the quick chat (physical pixels, top-left of the window).
+    #[serde(default)]
+    pub pill_pos: Option<(i32, i32)>,
+    /// SPEC §518. Consent to hand the quick chat the front app's name and the selected text when it opens. Off by default.
+    #[serde(default)]
+    pub pill_context: bool,
+    /// SPEC §518. macOS: no Dock icon, tray only (the quick chat then also shows above full-screen apps). Off by default.
+    #[serde(default)]
+    pub menu_bar_only: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            server_url: String::new(),
+            shortcut: String::new(),
+            pill_keep_open: false,
+            pill_remember_position: true,
+            pill_pos: None,
+            pill_context: false,
+            menu_bar_only: false,
+        }
+    }
 }
 
 impl Config {
@@ -166,12 +199,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("eri-desktop-test-{}", std::process::id()));
         let p = dir.join("config.json");
         assert_eq!(load(&p), Config::default());
-        let c = Config { server_url: "https://brain.example.org".into(), shortcut: "".into() };
+        let c = Config { server_url: "https://brain.example.org".into(), ..Config::default() };
         save(&p, &c).unwrap();
         assert_eq!(load(&p), c);
         assert_eq!(c.shortcut_or_default(), DEFAULT_SHORTCUT);
         assert!(c.server().is_some());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pill_settings_default_to_the_safe_side() {
+        // an old config.json (two fields) loads with the pill's privacy-relevant switches OFF and the position remembered
+        let old: Config = serde_json::from_str(r#"{"server_url":"https://brain.example.org","shortcut":""}"#).unwrap();
+        assert!(!old.pill_keep_open && !old.pill_context && !old.menu_bar_only);
+        assert!(old.pill_remember_position);
+        assert_eq!(old.pill_pos, None);
+        let p: Config = serde_json::from_str(r#"{"pill_pos":[10,-20],"pill_context":true}"#).unwrap();
+        assert_eq!(p.pill_pos, Some((10, -20)));
+        assert!(p.pill_context);
     }
 
     #[test]

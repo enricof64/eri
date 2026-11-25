@@ -106,5 +106,8 @@ the quick window's behaviour, microphone prompts on either OS, the Windows build
   Domains), which you cannot set up on a provider you do not control. If login fails there: sign in with another method of the
   provider, or use the LAN address of the dashboard, which needs no login. Windows WebView2 supports Windows Hello/passkeys.
 - `window.open` handling (`on_new_window`) and the `eri-dashboard` window name: implemented per the Tauri API, not run.
-- The quick window hides when it loses focus: the macOS microphone prompt or a file picker may hide it mid-action (known, not fixed).
+- The quick chat (SPEC §518): hides on blur only when idle, remembers its place, optional launch at login and optional front-app/selection chips
+  (all settings in the setup page, the risky ones off by default). The logic is unit-tested (`pill.rs`); focus, Spaces/full-screen, Accessibility and the
+  LaunchAgent are **not run on a Mac yet**: checklist in SPEC §518.4. The selected text needs the app under System Settings > Privacy & Security >
+  Accessibility (the setup page's «Grant…» shows the system dialog); an ad-hoc signed update may lose the grant.
 - Windows deadlock avoided by design: windows are built off the event-loop thread (`spawn`, `async` command), per the Tauri docs.
