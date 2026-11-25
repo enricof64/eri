@@ -465,6 +465,18 @@ class MatrixApi(private val client: HttpClient) {
         return response.bodyOrThrow<RoomNameContent>().name?.takeIf { it.isNotBlank() }
     }
 
+    /** Whether the room is the bridge's WhatsApp `status@broadcast` portal, from its `m.bridge`
+     * state (the full state list: the event's state key is bridge-specific so it cannot be GET on its own). */
+    suspend fun isWhatsAppStatusRoom(homeserverUrl: String, token: String, roomId: String): Boolean {
+        val base = normalizeServerUrl(homeserverUrl)
+        val response = client.get("$base/_matrix/client/v3/rooms/${encode(roomId)}/state") { header("Authorization", "Bearer $token") }
+        val events = response.bodyOrThrow<List<MatrixEvent>>()
+        return events.any {
+            (it.type == "m.bridge" || it.type == "uk.half-shot.bridge") &&
+                io.github.enricof64.eri.messaggi.domain.WhatsAppStatus.isStatusBridgeEvent(it.stateKey, it.content)
+        }
+    }
+
     /** Currently-joined members, each with their display name AND `avatar_url` (the full
      * [JoinedMember], not just the name): the minimal, targeted call behind a push notification's
      * "other member of this DM" fallback, and — since this fix — behind resolving a GROUP

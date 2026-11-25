@@ -369,4 +369,6 @@
     <string name="gif_search_hint">Cerca GIF</string>
     <string name="gif_none">Nessuna GIF trovata</string>
     <string name="gif_failed">Impossibile caricare le GIF</string>
+    <string name="show_wa_status_title">Mostra stati WhatsApp</string>
+    <string name="show_wa_status_hint">Gli stati WhatsApp (le storie dei contatti) sono nascosti dalla lista chat e non danno notifiche. Attiva per vederli e ricevere le notifiche.</string>
 </resources>

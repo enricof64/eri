@@ -375,4 +375,6 @@
     <string name="gif_search_hint">Search GIFs</string>
     <string name="gif_none">No GIFs found</string>
     <string name="gif_failed">Couldn’t load GIFs</string>
+    <string name="show_wa_status_title">Show WhatsApp statuses</string>
+    <string name="show_wa_status_hint">WhatsApp statuses (your contacts’ stories) are hidden from the chat list and never notify. Turn on to see them and get notifications.</string>
 </resources>

@@ -67,14 +67,15 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     /** The bridge's rooms with, when «Read SMS from this phone» is on, this phone's SMS merged in:
      * ONE conversation per correspondent, a message present in both sources once (see
      * [UnifiedRooms]). With the switch off (or no permission) this is exactly the engine's list. */
-    val rooms: StateFlow<List<ChatRoom>> = combine(app.engine.rooms, app.engine.messages, app.localSms.state, app.localSmsRead.marks) { rooms, messages, sms, _ ->
+    val rooms: StateFlow<List<ChatRoom>> = combine(app.engine.rooms, app.engine.messages, app.localSms.state, app.localSmsRead.marks, app.statusPrefs.showFlow) { allRooms, messages, sms, _, showStatus ->
+        val rooms = visibleRooms(allRooms, showStatus)
         if (!sms.active || sms.messages.isEmpty()) rooms
         else UnifiedRooms.merge(
             rooms = rooms, matrixMessages = messages, local = sms.messages, smsCategory = smsCategory,
             readUpTo = app.localSmsRead::readUpTo, nameFor = app.contactResolver::nameFor,
             regionCc = DeviceRegion.callingCode(app.appContext), mmsPlaceholder = mmsPlaceholder,
         )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.rooms.value)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, visibleRooms(app.engine.rooms.value, app.statusPrefs.showWhatsAppStatus))
 
     /** The «SMS/RCS» filter chip also exists when only the phone's SMS are available (no bridge space). */
     val categories: StateFlow<List<ChatCategory>> = combine(app.engine.categories, app.localSms.state) { cats, sms ->
@@ -392,3 +393,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         _channelOverrides.update { current -> if (override == null) current - room.roomId else current + (room.roomId to override) }
     }
 }
+
+/** Hides the WhatsApp Status rooms unless «Show WhatsApp statuses» is on. */
+internal fun visibleRooms(rooms: List<ChatRoom>, showStatus: Boolean): List<ChatRoom> =
+    if (showStatus) rooms else rooms.filterNot { it.statusBroadcast }

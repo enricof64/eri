@@ -25,6 +25,19 @@ class LinkPreviewPrefs(context: Context) {
     }
 }
 
+/** «Show WhatsApp statuses» (default OFF): the WhatsApp Status Broadcast room is hidden from the chat list and never notifies. */
+class StatusPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("messaggi_status", Context.MODE_PRIVATE)
+    private val _show = kotlinx.coroutines.flow.MutableStateFlow(prefs.getBoolean(KEY_SHOW, false))
+    val showFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _show
+
+    var showWhatsAppStatus: Boolean
+        get() = _show.value
+        set(value) { prefs.edit { putBoolean(KEY_SHOW, value) }; _show.value = value }
+
+    private companion object { const val KEY_SHOW = "show_whatsapp_status" }
+}
+
 /**
  * Link previews through the person's OWN homeserver (`preview_url`): the app never contacts the linked
  * site, the server does, and the app only ever downloads the preview image the server already stored

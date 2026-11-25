@@ -105,6 +105,9 @@ class MessaggiContainer(context: Context) {
     val linkPreviewPrefs = io.github.enricof64.eri.messaggi.data.LinkPreviewPrefs(context)
     val linkPreviews = io.github.enricof64.eri.messaggi.data.LinkPreviewLoader(api, session, java.io.File(context.cacheDir, "link-previews.json"))
 
+    /** «Show WhatsApp statuses» (SPEC 519), off by default. */
+    val statusPrefs = io.github.enricof64.eri.messaggi.data.StatusPrefs(context)
+
     /** Bubble-colour preset (SPEC §411). */
     val chatColorPrefs = io.github.enricof64.eri.messaggi.data.ChatColorPrefs(context)
 

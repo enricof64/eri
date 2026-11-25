@@ -110,6 +110,8 @@ class RoomAccumulator(
         var isSpace: Boolean = false
         /** True only for a bridge-login's own "personal filtering space" — never a community. */
         var isAccountSpace: Boolean = false
+        /** The bridge portal is WhatsApp's `status@broadcast` (see [WhatsAppStatus]). */
+        var statusPortal: Boolean = false
         /** `m.bridge.content.bridgebot`: the appservice bot's own MXID. Present on every portal
          * and every space (account or community) a bridge creates — used to find the bridge's
          * management room without hard-coding any bot's name (see [findManagementRoom]). */
@@ -305,6 +307,7 @@ class RoomAccumulator(
                     st.isAccountSpace = true
                 }
                 channel?.str("fi.mau.receiver")?.let { st.loginId = it }
+                if (WhatsAppStatus.isStatusBridgeEvent(ev.stateKey, ev.content)) st.statusPortal = true
             }
             "m.room.member" -> {
                 val uid = ev.stateKey ?: return
@@ -767,6 +770,7 @@ class RoomAccumulator(
                     archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
                     sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
                     encrypted = st.encrypted,
+                    statusBroadcast = st.statusPortal || WhatsAppStatus.isStatusName(st.name),
                 )
             }
             .sortedWith(compareByDescending<ChatRoom> { it.pinned }.thenByDescending { it.sortTimestamp })
@@ -1014,6 +1018,7 @@ class RoomAccumulator(
         val snapshot = RoomSnapshot(
             roomId = roomId, name = st.name, isPortal = st.isPortal, isSpace = st.isSpace,
             isAccountSpace = st.isAccountSpace, bridgeBot = st.bridgeBot, loginId = st.loginId,
+            statusPortal = st.statusPortal,
             source = st.source, avatarMxc = st.avatarMxc, unreadCount = st.unreadCount,
             backfillToken = st.backfillToken, pinned = st.pinned,
             archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
@@ -1043,6 +1048,7 @@ class RoomAccumulator(
             st.isAccountSpace = snap.isAccountSpace
             st.bridgeBot = snap.bridgeBot
             st.loginId = snap.loginId
+            st.statusPortal = snap.statusPortal
             st.source = snap.source
             st.avatarMxc = snap.avatarMxc
             st.unreadCount = snap.unreadCount

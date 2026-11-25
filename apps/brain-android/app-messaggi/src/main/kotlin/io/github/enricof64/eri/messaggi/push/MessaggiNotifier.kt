@@ -120,6 +120,11 @@ object MessaggiNotifier {
         val account = container.session.current() ?: return
         val token = container.session.accessToken() ?: return
 
+        if (!container.statusPrefs.showWhatsAppStatus && isStatusRoom(container, account.homeserverUrl, token, roomId)) {
+            cancelFor(context, roomId)
+            return
+        }
+
         val event = runCatching { container.api.getEvent(account.homeserverUrl, token, roomId, eventId) }.getOrNull()
         val roomName = runCatching { container.api.roomName(account.homeserverUrl, token, roomId) }.getOrNull()
         // Fetched unconditionally now (previously only for the unnamed-room "other DM member"
@@ -176,6 +181,20 @@ object MessaggiNotifier {
             AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
         }
         container.smsPushGate.recordPosted(identity.title, body, timestampMs)
+    }
+
+    private val statusRoomCache = ConcurrentHashMap<String, Boolean>()
+
+    /** Is [roomId] WhatsApp's Status room? The synced chat list first (free), then the name, then
+     * the bridge state (once per room per process; a failed lookup is never cached and means "no"). */
+    private suspend fun isStatusRoom(container: io.github.enricof64.eri.messaggi.MessaggiContainer, homeserverUrl: String, token: String, roomId: String): Boolean {
+        statusRoomCache[roomId]?.let { return it }
+        if (container.engine.rooms.value.any { it.roomId == roomId && it.statusBroadcast }) return true.also { statusRoomCache[roomId] = true }
+        val name = runCatching { container.api.roomName(homeserverUrl, token, roomId) }.getOrNull()
+        if (io.github.enricof64.eri.messaggi.domain.WhatsAppStatus.isStatusName(name)) return true.also { statusRoomCache[roomId] = true }
+        val viaBridge = runCatching { container.api.isWhatsAppStatusRoom(homeserverUrl, token, roomId) }.getOrNull() ?: return false
+        statusRoomCache[roomId] = viaBridge
+        return viaBridge
     }
 
     /** Shared with [cancelFor] (bug fix below) — a plain `roomId.hashCode()`, pulled out so the

@@ -274,6 +274,8 @@ data class ChatRoom(
     val searchBodies: List<String> = emptyList(),
     /** The room has an `m.room.encryption` state event (end-to-end encrypted): the homeserver must not be told what is in it (no link previews). Both bridges run unencrypted, so today this is `false` everywhere. */
     val encrypted: Boolean = false,
+    /** WhatsApp Status (stories) room, see [WhatsAppStatus]: hidden unless «Show WhatsApp statuses» is on. */
+    val statusBroadcast: Boolean = false,
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L
@@ -349,6 +351,8 @@ data class RoomSnapshot(
     val isAccountSpace: Boolean = false,
     val bridgeBot: String? = null,
     val loginId: String? = null,
+    /** Mirrors the accumulator's `statusPortal` (WhatsApp `status@broadcast`); old rows decode `false`. */
+    val statusPortal: Boolean = false,
     val source: RoomSource = RoomSource.OTHER,
     val avatarMxc: String? = null,
     val unreadCount: Int = 0,

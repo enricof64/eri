@@ -426,7 +426,7 @@ fun MessaggiApp(
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
                             bridgeStatus = bridgeStatus,
-                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app) },
+                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); StatusSettingsCard(app) },
                             onRelinkBridge = onRelinkBridge,
                             relinkEnabled = relinkEnabled,
                             onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
@@ -679,7 +679,7 @@ private fun WideLayout(
                     onDisconnectEri = onDisconnectEri,
                     bridgeStatus = bridgeStatus,
                     onRelinkBridge = onRelinkBridge,
-                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app) },
+                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); StatusSettingsCard(app) },
                     relinkEnabled = relinkEnabled,
                     onRelinkEnabledChange = onRelinkEnabledChange,
                 )
