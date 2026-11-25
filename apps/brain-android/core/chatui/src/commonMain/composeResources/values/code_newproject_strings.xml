@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code on iOS: clone from a forge and «New project» (SPEC 112, SPEC 499), the same words as Android. -->
+    <string name="codeui_new_clone_row">Clone from GitHub / Forgejo</string>
+    <string name="codeui_new_clone_row_sub">A repository that is not on the server yet: a fresh clone, then a session on it.</string>
+    <string name="codeui_new_project_row">New project</string>
+    <string name="codeui_new_project_row_sub">Create a repository, fork one or start a local folder.</string>
+    <string name="codeui_clone_title">Clone a repository</string>
+    <string name="codeui_clone_connection">GitHub / Forgejo connection</string>
+    <string name="codeui_clone_owner">Owner</string>
+    <string name="codeui_clone_repo">Repository</string>
+    <string name="codeui_clone_start">Clone and start</string>
+    <string name="codeui_clone_cloning">Cloning…</string>
+    <string name="codeui_clone_no_connection">The server has no GitHub or Forgejo connection: connect one in the dashboard.</string>
+    <string name="codeui_clone_pick_work">Projects of the work space to clone</string>
+    <string name="codeui_np_title">Create a new project</string>
+    <string name="codeui_np_kind_scratch">From scratch</string>
+    <string name="codeui_np_kind_fork">From a fork</string>
+    <string name="codeui_np_kind_local">Local only</string>
+    <string name="codeui_np_space">Where</string>
+    <string name="codeui_np_space_personal">Personal</string>
+    <string name="codeui_np_name">Project name</string>
+    <string name="codeui_np_name_hint">my-app</string>
+    <string name="codeui_np_description">Description</string>
+    <string name="codeui_np_connection">GitHub / Forgejo connection</string>
+    <string name="codeui_np_source_url">Repository URL to fork</string>
+    <string name="codeui_np_source_url_hint">https://github.com/acme/tool</string>
+    <string name="codeui_np_repo_owner">Repository owner</string>
+    <string name="codeui_np_private">Private repository</string>
+    <string name="codeui_np_license">License template</string>
+    <string name="codeui_np_gitignore">.gitignore template</string>
+    <string name="codeui_np_git_init">Initialize git repository</string>
+    <string name="codeui_np_brain_project">Create ERI Brain project</string>
+    <string name="codeui_np_open_session">Open the first session</string>
+    <string name="codeui_np_task">Initial task</string>
+    <string name="codeui_np_task_hint">Optional: what should ERI do first?</string>
+    <string name="codeui_np_error_name_required">Project name is required</string>
+    <string name="codeui_np_error_name_invalid">Project name must start with a letter or number, then alphanumeric, dots, underscores or hyphens (max 100 chars)</string>
+    <string name="codeui_np_error_source_required">Repository URL is required</string>
+    <string name="codeui_np_error_connection_required">Select a GitHub / Forgejo connection</string>
+    <string name="codeui_np_error_session_needs_git">Initialize git to open a session</string>
+    <string name="codeui_np_button">Create the project</string>
+    <string name="codeui_np_creating">Creating project…</string>
+    <string name="codeui_np_success">Project created</string>
+    <string name="codeui_np_error">Project creation failed</string>
+    <string name="codeui_np_retry">Retry</string>
+    <string name="codeui_np_approval_waiting">Waiting for approval…</string>
+    <string name="codeui_np_approval_title">Create project</string>
+    <string name="codeui_np_denied">Project creation denied</string>
+    <string name="codeui_np_open_session_button">Open session</string>
+    <string name="codeui_np_close">Close</string>
+    <string name="codeui_np_not_linked">%1$s is not linked to %2$s. Link it in Settings, Spaces, on the web.</string>
+    <string name="codeui_np_unlinked_fallback">That connection</string>
+</resources>

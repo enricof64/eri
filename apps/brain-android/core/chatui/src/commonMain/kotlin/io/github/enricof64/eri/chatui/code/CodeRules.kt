@@ -1,6 +1,8 @@
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.chat.code.CodeText
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
@@ -43,6 +45,30 @@ object CodeRules {
         projectId = if (work) p.projectId else null,
         visibility = if (work) (if (private) "private" else "project") else null,
     )
+
+    private val OWNER_RE = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+
+    /** An owner or repository name of a forge: the same rule as Android's `NewSessionForm` (`.git` is dropped from the repository). */
+    fun validOwnerOrRepo(s: String): Boolean = OWNER_RE.matches(s.trim().removeSuffix(".git"))
+
+    /** «Clone»: a known connection and a valid owner and repository. */
+    fun cloneValid(f: CloneForm, connections: List<CodeForgeConnection>): Boolean =
+        f.connection != null && connections.any { it.id == f.connection } && validOwnerOrRepo(f.owner) && validOwnerOrRepo(f.repo)
+
+    /**
+     * The body of `POST /v1/code/sessions` for a fresh clone (`mode: clone`), as Android's `NewSessionForm.request`: the connection, the
+     * owner and the repository (`.git` dropped), an empty session in the classic mode; a work space's project carries `project_id`
+     * and the visibility.
+     */
+    fun cloneRequest(f: CloneForm, work: Boolean, private: Boolean): CodeCreateRequest = CodeCreateRequest(
+        mode = "clone", task = "", connectionId = f.connection, repoOwner = f.owner.trim(), repoName = f.repo.trim().removeSuffix(".git"),
+        codeMode = "classic",
+        projectId = if (work) f.workProject else null,
+        visibility = if (work) (if (private) "private" else "project") else null,
+    )
+
+    /** The owner and repository a work project's primary URL names (to prefill the clone form). */
+    fun ownerRepoOf(url: String?): Pair<String, String> = CodeText.ownerRepo(url)
 
     /** The agent is working or waiting: the stream is expected to be connected. */
     fun isLive(status: String): Boolean = CodeStatus.isActive(status) || status == CodeStatus.IDLE

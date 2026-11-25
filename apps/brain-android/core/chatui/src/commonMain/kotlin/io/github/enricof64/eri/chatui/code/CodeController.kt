@@ -21,6 +21,13 @@ import io.github.enricof64.eri.shared.history.CodeCli
 import io.github.enricof64.eri.shared.history.CodeCliEvent
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
+import io.github.enricof64.eri.shared.history.CodeSpaceProject
+import io.github.enricof64.eri.shared.history.NewProjectForm
+import io.github.enricof64.eri.shared.history.NewProjectFormLogic
+import io.github.enricof64.eri.shared.history.NewProjectPhase
+import io.github.enricof64.eri.shared.history.NewProjectUi
+import io.github.enricof64.eri.shared.net.NewProjectRunner
 import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.history.CodeFileEntry
@@ -177,7 +184,16 @@ data class CliView(
     val deleting: Boolean = false,
 )
 
-/** «New session»: the folders of the server a session can start on. */
+/** «Clone»: a fresh clone from a forge connection (SPEC §28), the connection and the repository. */
+data class CloneForm(
+    val connection: String? = null,
+    val owner: String = "",
+    val repo: String = "",
+    /** A work space's project to clone (its `project_id`); null in the personal space. */
+    val workProject: String? = null,
+)
+
+/** «New session»: the folders of the server a session can start on, and the forge connections to clone from. */
 data class NewCode(
     val projects: List<CodeProject> = emptyList(),
     val loading: Boolean = true,
@@ -187,9 +203,21 @@ data class NewCode(
     val createError: String? = null,
     /** Work spaces only: the session is visible to its author only. */
     val private: Boolean = false,
+    /** The forge connections of the catalog (GitHub / Forgejo), to clone from. */
+    val connections: List<CodeForgeConnection> = emptyList(),
+    /** A work space's code projects (`space_projects`); the ones without a local folder can be cloned. */
+    val spaceProjects: List<CodeSpaceProject> = emptyList(),
+    /** The clone form is open, or null. */
+    val clone: CloneForm? = null,
 ) {
     /** The catalog is a work space's: sessions belong to a project, a folder that is not a repository cannot start one. */
-    val work: Boolean get() = projects.any { it.projectId != null }
+    val work: Boolean get() = spaceProjects.isNotEmpty() || projects.any { it.projectId != null }
+
+    /** Work projects with no local folder that a connection of the space can clone. */
+    val clonable: List<CodeSpaceProject> get() = spaceProjects.filter { it.clone && !it.local }
+
+    /** The clone can start: a known connection, a valid owner and repository, nothing in flight. */
+    val canClone: Boolean get() = clone?.let { !creating && CodeRules.cloneValid(it, connections) && (!work || it.workProject != null) } == true
 }
 
 /** The tabs of an open session. */
@@ -336,10 +364,14 @@ class CodeController(
 
     fun openNew() {
         _new.value = NewCode()
+        loadCatalog()
+    }
+
+    private fun loadCatalog() {
         scope.launch {
             try {
                 val c = backend.catalog()
-                _new.update { it?.copy(projects = c.projects, loading = false) }
+                _new.update { it?.copy(projects = c.projects, connections = c.connections, spaceProjects = c.spaceProjects, loading = false, error = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -369,6 +401,168 @@ class CodeController(
                 _new.update { it?.copy(creating = false, createError = e.message?.takeIf { m -> m.isNotBlank() } ?: "error") }
             }
         }
+    }
+
+    // ── clone from a forge (SPEC §28) ──────────────────────────────────────
+
+    /** Opens the clone form; [project] = a work project to clone: its owner and repository come from its primary URL. */
+    fun openClone(project: CodeSpaceProject? = null) {
+        val f = _new.value ?: return
+        val (owner, repo) = CodeRules.ownerRepoOf(project?.primary)
+        _new.update { it?.copy(clone = CloneForm(connection = f.connections.singleOrNull()?.id, owner = owner, repo = repo, workProject = project?.id), createError = null) }
+    }
+
+    fun editClone(f: (CloneForm) -> CloneForm) { _new.update { n -> n?.copy(clone = n.clone?.let(f)) } }
+
+    fun closeClone() { _new.update { it?.copy(clone = null, createError = null) } }
+
+    /** Clones the repository and opens the EMPTY session on it (the first message written there is the task). */
+    fun startClone() {
+        val f = _new.value?.takeIf { it.canClone } ?: return
+        val form = f.clone ?: return
+        _new.update { it?.copy(creating = true, createError = null) }
+        scope.launch {
+            try {
+                val s = backend.create(CodeRules.cloneRequest(form, f.work, f.private))
+                _list.update { it.copy(sessions = listOf(s) + it.sessions.filterNot { x -> x.id == s.id }) }
+                _new.value = null
+                openSession(s.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _new.update { it?.copy(creating = false, createError = e.message?.takeIf { m -> m.isNotBlank() } ?: "error") }
+            }
+        }
+    }
+
+    // ── a new project (SPEC §112) ───────────────────────────────────────────
+
+    private val _newProject = MutableStateFlow<NewProjectUi?>(null)
+
+    /** The «New project» page, or null. */
+    val newProject: StateFlow<NewProjectUi?> = _newProject.asStateFlow()
+    private var newProjectJob: Job? = null
+
+    /** How often a pending creation is read again (tests set 0). */
+    var newProjectPollMs: Long = 2_000L
+
+    /** «New project»: the page, with the default space and its forge connections loaded (SPEC §126). */
+    fun openNewProject() {
+        _newProject.value = NewProjectUi()
+        scope.launch {
+            val default = try { backend.projectsSpace() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val spaces = try { backend.spaces() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            val spaceId = default?.id
+            val (conns, personal) = loadSpaceConnections(spaceId)
+            _newProject.update { np ->
+                np?.copy(connections = conns, personalConnections = personal, spaces = spaces,
+                    form = np.form.copy(spaceId = spaceId, connectionId = np.form.connectionId ?: conns.firstOrNull()?.id))
+            }
+        }
+    }
+
+    /** The connections of [spaceId] (a work space: its own + linked) and the person's own personal ones. */
+    private suspend fun loadSpaceConnections(spaceId: String?): Pair<List<CodeForgeConnection>, List<CodeForgeConnection>> {
+        val workId = spaceId?.takeIf { it.startsWith("ws_") }
+        val conns = try { backend.connections(workId) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        val personal = if (workId == null) conns
+        else try { backend.connections(null) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        return conns to personal
+    }
+
+    /** «Where»: switching reloads that space's connections and resets the chosen one. */
+    fun selectNewProjectSpace(spaceId: String) {
+        val np = _newProject.value ?: return
+        if (np.form.spaceId == spaceId) return
+        _newProject.value = np.copy(form = np.form.copy(spaceId = spaceId, connectionId = null), connectionNotLinked = false)
+        scope.launch {
+            val (conns, personal) = loadSpaceConnections(spaceId)
+            _newProject.update { n ->
+                if (n == null || n.form.spaceId != spaceId) n
+                else n.copy(connections = conns, personalConnections = personal, form = n.form.copy(connectionId = conns.firstOrNull()?.id))
+            }
+        }
+    }
+
+    fun editNewProject(f: (NewProjectForm) -> NewProjectForm) {
+        _newProject.update { it?.copy(form = f(it.form), formError = null) }
+    }
+
+    /** Sends the form (or sends it again, «Retry»: the server is idempotent) and follows the creation until it is done. */
+    fun submitNewProject() {
+        val np = _newProject.value ?: return
+        if (np.phase == NewProjectPhase.SUBMITTING || np.phase == NewProjectPhase.RUNNING) return
+        NewProjectFormLogic.validate(np.form)?.let { err ->
+            _newProject.value = np.copy(formError = err)
+            return
+        }
+        val req = NewProjectFormLogic.toRequest(np.form)
+        _newProject.value = np.copy(phase = NewProjectPhase.SUBMITTING, error = null, approval = null, connectionNotLinked = false)
+        newProjectJob?.cancel()
+        newProjectJob = scope.launch {
+            try {
+                NewProjectRunner(backend::newProject, backend::newProjectStatus, pollMs = newProjectPollMs)
+                    .run(req) { r -> _newProject.update { it?.with(r) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is BrainApiException && e.code == "code.connection_not_linked") {
+                    _newProject.update { it?.copy(phase = NewProjectPhase.FORM, connectionNotLinked = true) }
+                } else {
+                    _newProject.update { it?.copy(phase = NewProjectPhase.ERROR, error = e.message?.takeIf { m -> m.isNotBlank() } ?: "error") }
+                }
+            }
+        }
+    }
+
+    /**
+     * «Approve» / «Deny» on the creation's card. Approving needs the device unlock like every approval of ERI Code: without a gate
+     * nothing is sent. The polling started by [submitNewProject] follows the outcome.
+     */
+    fun decideNewProjectApproval(approve: Boolean) {
+        val np = _newProject.value ?: return
+        val card = np.approval ?: return
+        val nonce = card.nonce ?: return
+        if (np.deciding) return
+        _newProject.value = np.copy(deciding = true)
+        scope.launch {
+            try {
+                if (approve) {
+                    val g = gate
+                    val ok = g?.unlock(card.title.ifBlank { card.text })
+                    if (ok != true) {
+                        _newProject.update { it?.copy(deciding = false) }
+                        _notices.tryEmit(if (ok == false) CodeNotice.UnlockFailed else CodeNotice.NoLock)
+                        return@launch
+                    }
+                }
+                backend.decideApproval(card.id, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, nonce)
+                _newProject.update { n -> n?.copy(deciding = false, approval = n.approval?.copy(status = if (approve) "approved" else "denied")) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _newProject.update { it?.copy(deciding = false, error = e.message?.takeIf { m -> m.isNotBlank() } ?: "error") }
+            }
+        }
+    }
+
+    /** «Open session» on the done card: close the page and follow the session it created. */
+    fun openCreatedSession() {
+        val sid = _newProject.value?.result?.sessionId ?: return
+        newProjectJob?.cancel()
+        newProjectJob = null
+        _newProject.value = null
+        _new.value = null
+        openSession(sid)
+    }
+
+    /** Back from «New project» to «New session» (its folders are read again: the new one is there). */
+    fun closeNewProject() {
+        newProjectJob?.cancel()
+        newProjectJob = null
+        _newProject.value = null
+        if (_new.value != null) loadCatalog()
+        refresh()
     }
 
     // ── one session ─────────────────────────────────────────────────────────

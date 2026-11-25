@@ -99,7 +99,9 @@ class CodeArea(val controller: CodeController) : PanelArea {
         val id = open
         val form by controller.newSession.collectAsState()
         val cli by controller.cli.collectAsState()
+        val project by controller.newProject.collectAsState()
         when {
+            project != null -> CodeNewProjectPage(controller, project!!)
             cli != null -> CodeCliPage(controller, cli!!, foreground = rememberAppInFront())
             id != null -> CodeSessionPage(controller, foreground = rememberAppInFront())
             form != null -> CodeNewPage(controller, form!!)

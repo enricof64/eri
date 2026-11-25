@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code su iOS: clone da una forge e «Nuovo progetto» (SPEC 112, SPEC 499), le stesse parole di Android. -->
+    <string name="codeui_new_clone_row">Clona da GitHub / Forgejo</string>
+    <string name="codeui_new_clone_row_sub">Un repository che non è ancora sul server: un clone fresco, poi una sessione su di esso.</string>
+    <string name="codeui_new_project_row">Nuovo progetto</string>
+    <string name="codeui_new_project_row_sub">Crea un repository, forkane uno o parti da una cartella locale.</string>
+    <string name="codeui_clone_title">Clona un repository</string>
+    <string name="codeui_clone_connection">Connessione GitHub / Forgejo</string>
+    <string name="codeui_clone_owner">Proprietario</string>
+    <string name="codeui_clone_repo">Repository</string>
+    <string name="codeui_clone_start">Clona e avvia</string>
+    <string name="codeui_clone_cloning">Clono…</string>
+    <string name="codeui_clone_no_connection">Il server non ha connessioni GitHub o Forgejo: collegane una nella dashboard.</string>
+    <string name="codeui_clone_pick_work">Progetti dello spazio di lavoro da clonare</string>
+    <string name="codeui_np_title">Crea un nuovo progetto</string>
+    <string name="codeui_np_kind_scratch">Da zero</string>
+    <string name="codeui_np_kind_fork">Da un fork</string>
+    <string name="codeui_np_kind_local">Solo locale</string>
+    <string name="codeui_np_space">Dove</string>
+    <string name="codeui_np_space_personal">Personale</string>
+    <string name="codeui_np_name">Nome del progetto</string>
+    <string name="codeui_np_name_hint">my-app</string>
+    <string name="codeui_np_description">Descrizione</string>
+    <string name="codeui_np_connection">Connessione GitHub / Forgejo</string>
+    <string name="codeui_np_source_url">URL repository da forkare</string>
+    <string name="codeui_np_source_url_hint">https://github.com/acme/tool</string>
+    <string name="codeui_np_repo_owner">Proprietario repository</string>
+    <string name="codeui_np_private">Repository privata</string>
+    <string name="codeui_np_license">Template licenza</string>
+    <string name="codeui_np_gitignore">Template .gitignore</string>
+    <string name="codeui_np_git_init">Inizializza repository git</string>
+    <string name="codeui_np_brain_project">Crea progetto ERI Brain</string>
+    <string name="codeui_np_open_session">Apri la prima sessione</string>
+    <string name="codeui_np_task">Compito iniziale</string>
+    <string name="codeui_np_task_hint">Opzionale: cosa deve fare ERI per primo?</string>
+    <string name="codeui_np_error_name_required">Il nome del progetto è obbligatorio</string>
+    <string name="codeui_np_error_name_invalid">Il nome deve iniziare con una lettera o numero, poi alfanumerico, punti, trattini o underscore (max 100 caratteri)</string>
+    <string name="codeui_np_error_source_required">L\'URL della repository è obbligatorio</string>
+    <string name="codeui_np_error_connection_required">Seleziona una connessione GitHub / Forgejo</string>
+    <string name="codeui_np_error_session_needs_git">Inizializza git per aprire una sessione</string>
+    <string name="codeui_np_button">Crea il progetto</string>
+    <string name="codeui_np_creating">Creazione progetto…</string>
+    <string name="codeui_np_success">Progetto creato</string>
+    <string name="codeui_np_error">Creazione progetto fallita</string>
+    <string name="codeui_np_retry">Riprova</string>
+    <string name="codeui_np_approval_waiting">In attesa di approvazione…</string>
+    <string name="codeui_np_approval_title">Crea progetto</string>
+    <string name="codeui_np_denied">Creazione del progetto negata</string>
+    <string name="codeui_np_open_session_button">Apri sessione</string>
+    <string name="codeui_np_close">Chiudi</string>
+    <string name="codeui_np_not_linked">%1$s non è collegata a %2$s. Collegala in Impostazioni, Spazi, sul web.</string>
+    <string name="codeui_np_unlinked_fallback">Quella connessione</string>
+</resources>

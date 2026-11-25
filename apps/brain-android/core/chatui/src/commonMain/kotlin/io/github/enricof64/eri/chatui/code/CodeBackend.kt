@@ -9,6 +9,10 @@ import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
 import io.github.enricof64.eri.shared.history.CodeFileList
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeForgeConnection
+import io.github.enricof64.eri.shared.history.NewProjectRequest
+import io.github.enricof64.eri.shared.history.NewProjectResult
+import io.github.enricof64.eri.shared.history.NewProjectSpace
 import io.github.enricof64.eri.shared.history.CodeFinishResult
 import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodeFileSource
@@ -65,6 +69,24 @@ interface CodeBackend {
 
     /** Starts a session (`POST /v1/code/sessions`); without a task it opens EMPTY and the first message is the task (SPEC §28.5). */
     suspend fun create(body: CodeCreateRequest): CodeSession
+
+    /** The forge connections (`GET /v1/code/connections`): the person's own, or those of work space [spaceId] (SPEC §112). */
+    suspend fun connections(spaceId: String?): List<CodeForgeConnection> = emptyList()
+
+    /** «New project» (`POST /v1/code/projects`, SPEC §112): idempotent by the server's key, so a retry never duplicates. */
+    suspend fun newProject(body: NewProjectRequest): NewProjectResult = throw UnsupportedOperationException()
+
+    /** The state of a creation (`GET /v1/code/projects/new/{key}`). */
+    suspend fun newProjectStatus(key: String): NewProjectResult = throw UnsupportedOperationException()
+
+    /** «Approve» / «Deny» of the creation's approval card (`POST /v1/app/approvals/{id}`); [decision] is `approve` or `deny`. */
+    suspend fun decideApproval(approvalId: String, decision: String, nonce: String) { throw UnsupportedOperationException() }
+
+    /** The space a new project lands in by default (`GET /v1/code/projects/space`); null = the server has none. */
+    suspend fun projectsSpace(): NewProjectSpace? = null
+
+    /** The person's spaces (personal + work), for the «Where» picker of a new project (SPEC §126). */
+    suspend fun spaces(): List<NewProjectSpace> = emptyList()
 
     /** The changes of the session against its base (unified diff + per-file stats). */
     suspend fun diff(id: String): CodeDiff
@@ -128,6 +150,21 @@ class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBacke
     override suspend fun catalog(): CodeCatalog = repository.code().catalog()
 
     override suspend fun create(body: CodeCreateRequest): CodeSession = repository.code().create(body)
+
+    override suspend fun connections(spaceId: String?): List<CodeForgeConnection> = repository.code().connections(spaceId)
+
+    override suspend fun newProject(body: NewProjectRequest): NewProjectResult = repository.code().newProject(body)
+
+    override suspend fun newProjectStatus(key: String): NewProjectResult = repository.code().newProjectStatus(key)
+
+    override suspend fun decideApproval(approvalId: String, decision: String, nonce: String) {
+        repository.code().decideApproval(approvalId, decision, nonce)
+    }
+
+    override suspend fun projectsSpace(): NewProjectSpace? = repository.code().projectsSpace()
+
+    override suspend fun spaces(): List<NewProjectSpace> =
+        repository.spacesApi().list().spaces.map { NewProjectSpace(id = it.id, kind = it.kind, name = it.name) }
 
     override suspend fun diff(id: String): CodeDiff = repository.code().diff(id)
 
