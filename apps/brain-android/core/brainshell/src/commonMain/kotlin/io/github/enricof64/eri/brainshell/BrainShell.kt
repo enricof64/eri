@@ -326,7 +326,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                     onMarkAll = sections::markAllRead,
                                 )
                                 MoreSection.JOURNAL -> JournalSection(sections.journal, sections.journalWriter)
-                                MoreSection.NEWS -> NewsSection(backend)
+                                MoreSection.NEWS -> NewsSection(backend, profileId)
                                 MoreSection.HEALTH -> HealthSection(backend)
                                 MoreSection.FINANCE -> FinanceSection(backend)
                                 MoreSection.CONTACTS -> ContactsSection(backend)

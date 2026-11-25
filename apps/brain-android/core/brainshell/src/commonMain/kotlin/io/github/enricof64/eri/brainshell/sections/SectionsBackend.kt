@@ -11,6 +11,7 @@ import io.github.enricof64.eri.shared.model.Finance
 import io.github.enricof64.eri.shared.model.Health
 import io.github.enricof64.eri.shared.model.SystemStatus
 import io.github.enricof64.eri.shared.news.NewsPage
+import io.github.enricof64.eri.shared.news.NewsPrefs
 import io.github.enricof64.eri.shared.model.WikiDoc
 import io.github.enricof64.eri.shared.model.WikiDocs
 import io.github.enricof64.eri.shared.model.WikiNotebook
@@ -57,6 +58,12 @@ interface SectionsBackend {
     suspend fun news(): NewsPage = NewsPage()
     /** Tells the server the story was opened. */
     suspend fun newsRead(id: Long) {}
+    /** SPEC §501: the story's image through the server (`/v1/news/image/{id}`, the phone never contacts the image's site); null = none. */
+    suspend fun newsImage(id: Long): ByteArray? = null
+    /** SPEC §501: thumbs up / down / «less like this» (`up`, `down`, `less`); throws the server's error. */
+    suspend fun newsFeedback(id: Long, action: String) {}
+    /** SPEC §501: the person's News prefs, for the latest newsletter edition; null = not known. */
+    suspend fun newsPrefs(): NewsPrefs? = null
 
     // Memorie, the part that changes things (SPEC §407); the defaults are for fakes that do not care
     suspend fun memoryReview(): List<MemoryItem> = emptyList()
@@ -95,6 +102,9 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun calls(): List<CallRecord> = repository.sections().calls()
     override suspend fun news(): NewsPage = repository.sections().newsItems()
     override suspend fun newsRead(id: Long) { repository.sections().newsFeedback(id, "read") }
+    override suspend fun newsImage(id: Long): ByteArray? = repository.sections().newsImage(id)
+    override suspend fun newsFeedback(id: Long, action: String) { repository.sections().newsFeedback(id, action) }
+    override suspend fun newsPrefs(): NewsPrefs? = repository.sections().newsPrefs()
     override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections().memoryReview().results)
     override suspend fun memory(id: String): MemoryItem = repository.sections().memory(id)
     override suspend fun addMemory(text: String) { repository.sections().addMemory(MemoryAdd(text = text.trim())) }

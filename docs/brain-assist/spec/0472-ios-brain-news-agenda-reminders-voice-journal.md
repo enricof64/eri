@@ -11,7 +11,7 @@ first), pull to refresh. A tap opens the article in the browser (`https`/`http` 
 the server it was read (`feedback read`). A server that is not linked or has News off answers with its error, shown by the usual error state.
 `brain://news` now opens it (it used to fall back to Oggi).
 
-Not ported from Android's 856-line screen: images (`/v1/news/image/{id}`), thumbs up/down/less feedback, subtopics, the newsletter card and
+(Images, thumbs feedback and the newsletter card were added in §501.) Not ported from Android's 856-line screen: images (`/v1/news/image/{id}`), thumbs up/down/less feedback, subtopics, the newsletter card and
 the widget. Sources, sections and the newsletter are edited on the web (owner rule: settings on the web).
 
 ### 472.2 Agenda reminders
