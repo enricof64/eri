@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, describe, it } from "node:test";
-import { isHeadless, mayChooseModel, parseEriArgs } from "../src/args.ts";
+import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "../src/args.ts";
 import { llmBase, parseInvite } from "../src/invite.ts";
 import { compareVersions, parseLatest, update } from "../src/update.ts";
 import { createHash } from "node:crypto";
@@ -74,6 +74,17 @@ describe("arguments", () => {
       assert.ok(!mayChooseModel(a), a.join(" "));
     }
     assert.ok(mayChooseModel(["--", "--model"]));
+  });
+
+  it("Pi's package and config subcommands need no ERI login (scripts, dotfiles, CI)", () => {
+    for (const a of [["mcp", "list"], ["install", "npm:x"], ["list"], ["config"], ["auth", "print-api-key"], ["--list-models"], ["--export", "f.jsonl"], ["--help"]]) {
+      assert.ok(isPiUtility(a), a.join(" "));
+    }
+    assert.ok(isPiSubcommand(["mcp", "list"]) && !isPiSubcommand(["--theme", "x", "mcp"]) && !isPiSubcommand(["-p", "list"]));
+    // a prompt that merely contains the word, or a real run, still needs the login
+    for (const a of [["-p", "list the files"], ["fix the mcp config"], [], ["--", "--list-models"], ["-p", "x", "list"]]) {
+      assert.ok(!isPiUtility(a), a.join(" "));
+    }
   });
 
   it("knows when there is no terminal UI", () => {

@@ -25,7 +25,7 @@ import {
   type EriEndpoint,
   type ModelInfo,
 } from "@enricof64/eri-pi";
-import { isHeadless, mayChooseModel, parseEriArgs } from "./args.ts";
+import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "./args.ts";
 import { llmBase } from "./invite.ts";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.ts";
 import { msg } from "./messages.ts";
@@ -285,23 +285,24 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   }
 
   const choose = mayChooseModel(a.piArgs);
-  if (!endpoint && headless && choose) {
+  if (!endpoint && headless && choose && !isPiUtility(a.piArgs)) {
     warn(msg(lang, "needLogin"));
     return EXIT_AUTH;
   }
   seedKeybindings(dir);
   seedSettings(dir);
   const piArgs = [...a.piArgs];
+  const sub = isPiSubcommand(piArgs);
   // one session, one profile: a named profile keeps its sessions apart, so `-c`/`--resume` never cross spaces
-  if (profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
+  if (!sub && profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
   const start = endpoint ? pickModel(models, config.model) : null;
-  if (start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
+  if (!sub && start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
   // the themes must be known when Pi starts its terminal, before extensions
   // offer resources: pass their directory as Pi's own --theme
-  if (!piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);
+  if (!sub && !piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);
   // the advisor (SPEC §193, §480): ERI Code's vendored pi-advisor, when the server offers an API model of this person
   const advisor = endpoint ? planAdvisor(dir, models, io.env) : null;
-  if (advisor?.extension) piArgs.unshift("-e", advisor.extension);
+  if (!sub && advisor?.extension) piArgs.unshift("-e", advisor.extension);
 
   await (io.piMain ?? piMain)(piArgs, {
     extensionFactories: [

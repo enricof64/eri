@@ -305,6 +305,22 @@ export function mayChooseModel(piArgs: readonly string[]): boolean {
   return true;
 }
 
+/** Pi's own package/config subcommands and the flags that only print: they run no model, so they need no ERI login. */
+const PI_UTILITY_COMMANDS = new Set(["install", "remove", "uninstall", "list", "config", "auth", "mcp"]);
+const PI_UTILITY_FLAGS = new Set(["--list-models", "--export", "--help", "-h", "--version", "-v"]);
+/** `eri mcp list`, `eri install …`: Pi's subcommand must stay the FIRST argument, so eri adds none of its own in front of it. */
+export function isPiSubcommand(piArgs: readonly string[]): boolean {
+  return piArgs.length > 0 && PI_UTILITY_COMMANDS.has(piArgs[0]);
+}
+export function isPiUtility(piArgs: readonly string[]): boolean {
+  if (isPiSubcommand(piArgs)) return true;
+  for (const a of piArgs) {
+    if (a === "--") break;
+    if (PI_UTILITY_FLAGS.has(a.split("=")[0])) return true;
+  }
+  return false;
+}
+
 /** Print, JSON or RPC mode: no terminal UI, so problems end the run with an exit code. */
 export function isHeadless(piArgs: readonly string[], stdinIsTty: boolean, stdoutIsTty: boolean): boolean {
   for (let i = 0; i < piArgs.length; i++) {
