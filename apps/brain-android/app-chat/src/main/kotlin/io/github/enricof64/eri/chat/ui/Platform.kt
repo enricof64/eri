@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chatui.SpeechText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -68,7 +69,7 @@ fun rememberOnline(): State<Boolean> {
     return state
 }
 
-/** Read-aloud of answers with the system text-to-speech (optional; nothing leaves the phone). */
+/** Read-aloud of answers with the system text-to-speech (optional; nothing leaves the phone). What is spoken is the shared [SpeechText]. */
 class ReadAloud(context: Context) {
     private var ready = false
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status -> ready = status == TextToSpeech.SUCCESS }
@@ -76,22 +77,12 @@ class ReadAloud(context: Context) {
     fun speak(text: String) {
         if (!ready) return
         tts.language = Locale.getDefault()
-        tts.speak(plainForSpeech(text), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+        tts.speak(SpeechText.plain(text), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
     }
 
     fun stop() { if (ready) tts.stop() }
 
     fun shutdown() { runCatching { tts.shutdown() } }
-
-    companion object {
-        /** Markdown marks and code blocks are not read out. */
-        fun plainForSpeech(md: String): String = md
-            .replace(Regex("```[\\s\\S]*?```"), " ")
-            .replace(Regex("[*_`#>|]+"), " ")
-            .replace(Regex("\\[([^\\]]+)]\\([^)]*\\)"), "$1")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-    }
 }
 
 @Composable

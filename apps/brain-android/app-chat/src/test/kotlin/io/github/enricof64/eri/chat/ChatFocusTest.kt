@@ -1,32 +1,40 @@
 package io.github.enricof64.eri.chat
 
+import io.github.enricof64.eri.chat.ui.ChatFocusKeys
+import io.github.enricof64.eri.chatui.focus.ChatFocus
+import io.github.enricof64.eri.chatui.focus.FocusStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** SPEC §78.5: focus mode remembered per orientation; off by default. */
+/** SPEC §78.5: focus mode remembered per orientation; off by default. The switch is the shared one, the keys are Android's. */
 class ChatFocusTest {
-    private class MapStore : io.github.enricof64.eri.chat.ui.ChatFocus.Store {
-        val m = mutableMapOf<String, Boolean>()
-        override fun get(key: String) = m[key] ?: false
-        override fun set(key: String, on: Boolean) { m[key] = on }
+    private class MapStore(private val m: MutableMap<String, Boolean>, private val key: String) : FocusStore {
+        override fun get() = m[key] ?: false
+        override fun set(on: Boolean) { m[key] = on }
     }
 
+    private fun focus(m: MutableMap<String, Boolean>, landscape: Boolean) = ChatFocus(MapStore(m, ChatFocusKeys.key(landscape)))
+
     @Test fun perOrientation() {
-        val store = MapStore()
-        val portrait = io.github.enricof64.eri.chat.ui.ChatFocus(store, io.github.enricof64.eri.chat.ui.ChatFocus.Orientation.PORTRAIT)
-        assertFalse(portrait.on)
+        val m = mutableMapOf<String, Boolean>()
+        val portrait = focus(m, landscape = false)
+        assertFalse(portrait.on.value)
         portrait.toggle()
-        assertTrue(portrait.on)
+        assertTrue(portrait.on.value)
         // the landscape switch is its own
-        val landscape = io.github.enricof64.eri.chat.ui.ChatFocus(store, io.github.enricof64.eri.chat.ui.ChatFocus.Orientation.LANDSCAPE)
-        assertFalse(landscape.on)
+        assertFalse(focus(m, landscape = true).on.value)
         // back to portrait: still focused
-        assertTrue(io.github.enricof64.eri.chat.ui.ChatFocus(store, io.github.enricof64.eri.chat.ui.ChatFocus.Orientation.PORTRAIT).on)
+        assertTrue(focus(m, landscape = false).on.value)
         portrait.toggle()
-        assertFalse(io.github.enricof64.eri.chat.ui.ChatFocus(store, io.github.enricof64.eri.chat.ui.ChatFocus.Orientation.PORTRAIT).on)
-        assertEquals(io.github.enricof64.eri.chat.ui.ChatFocus.Orientation.LANDSCAPE,
-            io.github.enricof64.eri.chat.ui.ChatFocus.orientationOf(android.content.res.Configuration.ORIENTATION_LANDSCAPE))
+        assertFalse(focus(m, landscape = false).on.value)
+    }
+
+    @Test fun keysAreTheOnesTheServerMirrors() {
+        assertEquals("focus_portrait", ChatFocusKeys.key(false))
+        assertEquals("focus_landscape", ChatFocusKeys.key(true))
+        assertTrue(ChatFocusKeys.isLandscape(android.content.res.Configuration.ORIENTATION_LANDSCAPE))
+        assertFalse(ChatFocusKeys.isLandscape(android.content.res.Configuration.ORIENTATION_PORTRAIT))
     }
 }
