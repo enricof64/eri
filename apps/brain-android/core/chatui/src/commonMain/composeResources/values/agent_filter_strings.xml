@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- SPEC §432: the agent filter of the chat lists -->
-    <string name="agent_filter_archived">archived</string>
-    <string name="agent_filter_roster_failed">The agent list could not be loaded, so some agents may be missing. Check your connection or the VPN.</string>
-    <string name="agent_filter_empty">No chats with %1$s yet.</string>
-    <string name="agent_filter_empty_search">No chats with %1$s match “%2$s”.</string>
-    <string name="agent_segment_empty">No chats with agents yet.</string>
-    <string name="agent_segment_empty_search">No chats with agents match “%1$s”.</string>
     <!-- SPEC 437: the «Agents» segment and its chips -->
-    <string name="agent_chip_only">Only %1$s</string>
-    <string name="agent_chip_all">Show every agent again (now only %1$s)</string>
 </resources>

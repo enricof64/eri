@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoveToInbox
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -146,9 +147,10 @@ class HistoryPaneActions(
     /** Opens the Agent Studio (SPEC §17.7); null = no entry. */
     val onOpenStudio: (() -> Unit)? = null,
     /** Pages of the panel: scheduled tasks, projects, artifacts, code. */
-    val onOpenSchedules: () -> Unit = {},
-    /** «Cestino» (SPEC §74): the chats deleted in the last 30 days. */
-    val onOpenTrash: () -> Unit = {},
+    /** null = no entry in the account menu (ERI Chat on iOS keeps the scheduled tasks in its own tiles). */
+    val onOpenSchedules: (() -> Unit)? = {},
+    /** «Cestino» (SPEC §74): the chats deleted in the last 30 days; null = no entry. */
+    val onOpenTrash: (() -> Unit)? = {},
     val onOpenProjects: () -> Unit = {},
     val onOpenArtifacts: () -> Unit = {},
     /** null = Code is not offered to this profile (owner only, SPEC §25). */
@@ -217,6 +219,14 @@ fun HistoryPane(
     showSpace: Boolean = false,
     /** The «Serve a te» card (SPEC §421), under the space bar; null = nothing waiting or not offered. */
     needsYou: (@Composable () -> Unit)? = null,
+    /** Replaces the six navigation tiles (ERI Chat on iOS draws its own panel tiles); null = Android's [NavTiles]. */
+    tiles: (@Composable () -> Unit)? = null,
+    /** First item of the list, above the rows (the offline banner and the messages waiting on iOS); null = nothing. */
+    listHead: (@Composable () -> Unit)? = null,
+    /** Whether a row's menu offers «Move to project»; Android: any chat the person can edit. */
+    canMove: (HistoryConversation) -> Boolean = { !it.readOnly },
+    /** The avatar of a person without a name shows a person glyph, not «?» (iOS knows no name). */
+    anonymousAvatar: Boolean = false,
 ) {
     val f = state.filter
     val c = BrainTheme.colors
@@ -248,7 +258,7 @@ fun HistoryPane(
             }
             spaceBar?.let { bar -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { bar() } }
             needsYou?.let { card -> Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) { card() } }
-            NavTiles(actions)
+            if (tiles != null) tiles() else NavTiles(actions)
         }
 
         if (!searching) {
@@ -256,17 +266,18 @@ fun HistoryPane(
             AgentChips(agents, f.agents, agentsFailed, actions.onAgentChip)
         } else Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         LazyColumn(state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = Space.lg), modifier = Modifier.weight(1f)) {
+            listHead?.let { head -> item("head") { head() } }
             if (state.offline) item("offline") {
                 Text(stringResource(Res.string.offline_list), style = BrainType.meta, color = c.rose,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = Space.xs))
             }
             if (state.pinned.isNotEmpty() && !searching) {
                 item("pinned-head") { SectionLabel(stringResource(Res.string.section_pinned)) }
-                items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
+                items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace, canMove = canMove) }
                 item("recent-label") { SectionLabel(stringResource(if (f.archived) Res.string.section_archived else Res.string.section_recent)) }
             }
             if (searching) item("results-head") { SectionLabel(stringResource(Res.string.section_results)) }
-            items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace) }
+            items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace, canMove = canMove) }
             when {
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error.orEmpty(), actions.onRetry) }
@@ -291,7 +302,7 @@ fun HistoryPane(
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-        BottomBar(userName, actions)
+        BottomBar(userName, actions, anonymousAvatar)
     }
 }
 
@@ -394,7 +405,7 @@ private fun NavTiles(actions: HistoryPaneActions) {
         Triple(Icons.Rounded.Folder, Res.string.nav_projects, actions.onOpenProjects),
         actions.onOpenCode?.let { Triple(Icons.Rounded.Code, Res.string.nav_code, it) },
         Triple(Icons.Rounded.Dashboard, Res.string.nav_artifacts, actions.onOpenArtifacts),
-        Triple(Icons.Rounded.Schedule, Res.string.nav_scheduled, actions.onOpenSchedules),
+        actions.onOpenSchedules?.let { Triple(Icons.Rounded.Schedule, Res.string.nav_scheduled, it) },
         actions.onAgents?.let { Triple(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
         actions.onOpenStudio?.let { Triple(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
     )
@@ -426,7 +437,7 @@ private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modif
 // ── bottom bar ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun BottomBar(userName: String, actions: HistoryPaneActions) {
+private fun BottomBar(userName: String, actions: HistoryPaneActions, anonymousAvatar: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     val accountLabel = stringResource(Res.string.account_menu)
     val c = BrainTheme.colors
@@ -437,7 +448,8 @@ private fun BottomBar(userName: String, actions: HistoryPaneActions) {
                     .clickable { menu = true }.semantics { contentDescription = accountLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(initials(userName), style = BrainType.cardTitle.copy(fontSize = 14.sp), color = c.t1)
+                if (anonymousAvatar && userName.isBlank()) Icon(Icons.Rounded.Person, null, Modifier.size(20.dp), tint = c.t2)
+                else Text(initials(userName), style = BrainType.cardTitle.copy(fontSize = 14.sp), color = c.t1)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (userName.isNotBlank()) {
@@ -448,12 +460,16 @@ private fun BottomBar(userName: String, actions: HistoryPaneActions) {
                     DropdownMenuItem(text = { Text(stringResource(Res.string.account_page)) }, leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) },
                         onClick = { menu = false; open() })
                 }
-                DropdownMenuItem(text = { Text(stringResource(Res.string.sched_title)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
-                    onClick = { menu = false; actions.onOpenSchedules() })
+                actions.onOpenSchedules?.let { open ->
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.sched_title)) }, leadingIcon = { Icon(Icons.Rounded.Schedule, null) },
+                        onClick = { menu = false; open() })
+                }
                 DropdownMenuItem(text = { Text(stringResource(Res.string.show_archived)) }, leadingIcon = { Icon(Icons.Rounded.Archive, null) },
                     onClick = { menu = false; actions.onArchived(true) })
-                DropdownMenuItem(text = { Text(stringResource(Res.string.trash_title)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
-                    onClick = { menu = false; actions.onOpenTrash() })
+                actions.onOpenTrash?.let { open ->
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.trash_title)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                        onClick = { menu = false; open() })
+                }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -487,6 +503,7 @@ fun ConversationRow(
     actions: HistoryPaneActions,
     agentName: (String?) -> String? = { null },
     showSpace: Boolean = false,
+    canMove: (HistoryConversation) -> Boolean = { !it.readOnly },
 ) {
     var menu by remember { mutableStateOf(false) }
     val p = BrainTheme.colors
@@ -566,7 +583,7 @@ fun ConversationRow(
             DropdownMenuItem(text = { Text(stringResource(if (c.archived) Res.string.unarchive else Res.string.archive)) },
                 leadingIcon = { Icon(if (c.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
                 onClick = { menu = false; actions.onArchive(c, !c.archived) })
-            if (!c.readOnly) DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) },
+            if (canMove(c)) DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, null) }, onClick = { menu = false; actions.onMove(c) })
             DropdownMenuItem(text = { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },

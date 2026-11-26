@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="filter_all">All</string>
-    <string name="filter_chat">Chat</string>
-    <string name="filter_voice">Voice</string>
-    <string name="filter_code">Code</string>
-    <string name="filter_agents">Agents</string>
     <string name="panel_nav_projects">Projects</string>
     <string name="panel_nav_code">Code</string>
     <string name="panel_nav_artifacts">Artifacts</string>

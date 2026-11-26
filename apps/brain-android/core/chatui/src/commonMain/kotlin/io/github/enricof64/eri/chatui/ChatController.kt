@@ -448,6 +448,9 @@ class ChatController(
     fun isUnread(cv: HistoryConversation, seen: Map<String, Double> = _seen.value): Boolean =
         backend.supportsLibrary && ChatUnread.isUnread(cv, seen, seenStore.baseline, _state.value.conversation.conversation?.id.takeIf { _state.value.open })
 
+    /** Chats not updated after this time count as seen; never reached where the list has no library (no dots). */
+    val unreadBaseline: Double get() = if (backend.supportsLibrary) seenStore.baseline else Double.MAX_VALUE
+
     private fun markSeen(id: String, updatedAt: Double = 0.0) {
         if (!backend.supportsLibrary) return
         val at = maxOf(updatedAt, nowSeconds())

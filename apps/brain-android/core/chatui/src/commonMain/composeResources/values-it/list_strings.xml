@@ -1,22 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- SPEC §390: elenco più curato, selettore agente, chat in sola lettura, messaggi più vecchi -->
-    <string name="list_section_pinned">Fissate</string>
-    <string name="list_section_recent">Recenti</string>
-    <string name="list_row_running">Sta rispondendo</string>
-    <string name="list_row_unread">Non letta</string>
     <string name="list_shared_by">Condivisa · %1$s</string>
     <string name="list_shared">Chat condivisa</string>
-    <string name="list_agent_chat">Chat con un agente</string>
-    <string name="list_filters">Altri filtri</string>
-    <string name="list_filters_hide">Nascondi i filtri</string>
-    <string name="list_scope_all">Tutte</string>
-    <string name="list_scope_mine">Mie</string>
-    <string name="list_scope_shared">Condivise</string>
-    <string name="list_category_whatsapp">WhatsApp</string>
-    <string name="list_category_secretary">Segreteria</string>
-    <string name="list_category_api">API</string>
-    <string name="list_category_imported">Importate</string>
 
     <string name="agent_picker_title">Scegli un agente</string>
     <string name="agent_picker_change">Cambia agente</string>

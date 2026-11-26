@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_title">ERI Chat</string>
-    <string name="chat_new">New chat</string>
     <string name="chat_untitled">New chat</string>
-    <string name="chat_empty_title">No chats yet</string>
-    <string name="chat_empty_body">Start a conversation with ERI.</string>
     <string name="chat_greeting">How can I help?</string>
     <string name="chat_back">Back</string>
     <string name="chat_retry">Retry</string>
@@ -80,12 +77,7 @@ Connect a profile to start.</string>
     <string name="chat_voice_unmute">Unmute the microphone</string>
     <string name="chat_voice_end">End the voice conversation</string>
     <string name="chat_voice_stop_answer">Stop the answer</string>
-    <string name="chat_more">More actions</string>
-    <string name="chat_pin">Pin</string>
-    <string name="chat_unpin">Unpin</string>
-    <string name="chat_pinned">Pinned</string>
     <string name="chat_rename">Rename</string>
-    <string name="chat_archive">Archive</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_delete_title">Delete this chat?</string>
     <string name="chat_delete_body">The conversation and its messages are deleted for good.</string>
