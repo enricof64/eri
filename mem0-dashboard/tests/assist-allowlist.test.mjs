@@ -152,7 +152,7 @@ const INDIRECT = {
   'js/chat/trash-ui.js': [['/v1/history/', 'assist']],
   'js/chat/trash.js': [['/v1/history/', 'assist'], ['/v1/spaces/', 'mem0']],
   'js/project-move-ui.js': [['/v1/spaces/', 'assist']],
-  'js/tabs/chat.js': [['/v1/history/', 'assist']],
+  'js/chat/page/data.js': [['/v1/history/', 'assist']],
   'js/tabs/collega-app-tokens.js': [['/v1/app/pair', 'assist']],
   'js/tabs/github-app.js': [['/v1/code/github-app', 'assist']],
   // SPEC §234: the base of the import routes and the upload path; the real routes are checked in import-chats.test.mjs
@@ -187,7 +187,7 @@ const SAMPLES = {
 const SERVER_SENT = [
   ['js/tabs/news-model.js imageSrc', '/v1/news/image/42'],
   ['js/chat/citations.js fileUrl', '/v1/app/document/file'],
-  ['js/tabs/chat.js approval image', '/v1/app/approvals/0123456789abcdef0123456789abcdef/image'],
+  ['js/chat/page/turns.js approval image', '/v1/app/approvals/0123456789abcdef0123456789abcdef/image'],
 ];
 
 const EXACT = { 'js/work/api.js': { '/v1/app/spaces/${enc(sid)}${path}': 'js/work/api.js#app' } };

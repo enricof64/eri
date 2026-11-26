@@ -2,11 +2,13 @@
 // card of the timeline and its download link. `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyStep, groupSteps, sharedFileUrl, fmtBytes } from '../js/chat/steps.js';
 
 const read = p => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
+// the Chat page lives in js/chat/page/*.js (js/tabs/chat.js is only its entry)
+const readPage = () => readdirSync(new URL('../js/chat/page/', import.meta.url)).map(f => read(`../js/chat/page/${f}`)).join('\n');
 const SID = 'c0ffee00c0ffee00c0ffee00c0ffee00';
 const card = { id: 'share-0123456789ab', kind: 'shared_file', name: 'app-foss-release.apk', file_id: '0123456789ab',
   session: SID, size: 12_900_000, mime: 'application/vnd.android.package-archive', note: 'release', status: 'ok' };
@@ -43,7 +45,7 @@ test('sizes people read', () => {
 });
 
 test('the chat renders the card with a Scarica link, in both languages', () => {
-  const chat = read('../js/tabs/chat.js');
+  const chat = readPage();
   assert.match(chat, /r\.type === 'shared'/);
   assert.match(chat, /tab\.chat\.code\.shared\.download/);
   for (const [lang, label, dl] of [['it', 'File condiviso: {what}', 'Scarica'], ['en', 'Shared file: {what}', 'Download']]) {

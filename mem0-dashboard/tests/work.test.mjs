@@ -2,7 +2,7 @@
 // js/work/model.js (SPEC §58–§71). No DOM, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import * as SM from '../js/shell-model.js';
 import * as M from '../js/work/model.js';
@@ -429,7 +429,7 @@ test('source assertions: progetti.js passes the project and its space, never ent
 });
 
 test('source assertions: chat.js has startInProject', () => {
-  const chat = readFileSync(new URL('../js/tabs/chat.js', import.meta.url), 'utf8');
+  const chat = readdirSync(new URL('../js/chat/page/', import.meta.url)).map(f => readFileSync(new URL(`../js/chat/page/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(chat, /startInProject/);
 });
 

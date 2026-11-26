@@ -2,12 +2,14 @@
 // first message, the folder of the new-session form, the wiring and the routes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { artifactId, chatBrainProject, codeTaskText, folderFor } from '../js/chat/artifacts.js';
 
 const read = p => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
+// the Chat page lives in js/chat/page/*.js (js/tabs/chat.js is only its entry)
+const readPage = () => readdirSync(new URL('../js/chat/page/', import.meta.url)).map(f => read(`../js/chat/page/${f}`)).join('\n');
 const P1 = 'pr_01JAAAAAAAAAAAAAAAAAAAAAA1';
 const A = 'art_0123456789abcdef';
 const it = JSON.parse(read('../locales/it.json'));
@@ -52,7 +54,7 @@ test('the panel offers it and the chat opens the new-session form with the artif
   const panel = read('../js/chat/artifacts-panel.js');
   assert.match(panel, /btn\('to-code'/);
   assert.match(panel, /case 'to-code':[\s\S]*o\.onSendToCode\(\{ id: c\.id, version: c\.version, title: c\.title \|\| '' \}\)/);
-  const chat = read('../js/tabs/chat.js');
+  const chat = readPage();
   assert.match(chat, /canSendToCode: \(\) => codeUi\.access\(\) !== 'forbidden'/);
   assert.match(chat, /codeUi\.startNewFor\(\{ projectId, task, artifact: \{ id: a\.id, title: a\.title \} \}\)/);
   const ui = read('../js/chat/code-ui.js');

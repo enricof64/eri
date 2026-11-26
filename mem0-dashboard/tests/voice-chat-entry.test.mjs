@@ -1,7 +1,7 @@
 // The composer's idle orb opens the voice chat; a microphone failure gets a clear message.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const { micErrorKey } = await import('../js/voice-chat.js');
 
@@ -22,8 +22,8 @@ test('voice strings exist in both languages and never say Tailscale', () => {
 });
 
 test('the composer: empty submit via the orb opens voice, Enter on an empty field does not', () => {
-  const src = readFileSync(new URL('../js/tabs/chat.js', import.meta.url), 'utf8');
+  const src = readdirSync(new URL('../js/chat/page/', import.meta.url)).map(f => readFileSync(new URL(`../js/chat/page/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(src, /e\.submitter && e\.submitter\.classList\.contains\('chat-send'\)[^\n]*openVoice\(\)/);
-  assert.match(src, /import\('\.\.\/voice-chat\.js'\)/);
+  assert.match(src, /import\('\.\.\/\.\.\/voice-chat\.js'\)/);
   assert.doesNotMatch(src, /<select class="chat-model-pick chat-reason-pick\$\{cur/);   // the chat's reasoning picker is the menu
 });
