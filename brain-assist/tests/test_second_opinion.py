@@ -121,3 +121,48 @@ def test_a_model_failure_adds_nothing_and_costs_nothing(client, chat, fake, monk
     leaf = history.store().get_conversation(cid)["current_leaf_id"]
     assert "Secondo parere" not in history.store().get_message(leaf)["content"]
     assert client.get(f"/v1/models/paid/usage?ref={cid}", headers=APP).json()["total"]["amount"] == 0
+
+
+def test_the_whole_chat_is_seen_not_only_the_last_turns(client, chat, fake):
+    """A long chat: every message of the branch is shown (numbered), none cut at 3500 characters."""
+    st = history.store()
+    conv = st.create_conversation("erin", "chat", title="Lunga")
+    cid, parent = conv["id"], None
+    for i in range(30):
+        u = st.add_message(cid, "user", f"domanda numero {i} " + "x" * 5000 if i == 0 else f"domanda numero {i}", parent, channel="chat")
+        a = st.add_message(cid, "assistant", f"risposta numero {i}", u["id"], channel="chat")
+        parent = a["id"]
+    _llm(fake)
+    r = client.post(f"/v1/history/conversations/{cid}/second-opinion", headers=APP, json={"model": chat["mid"]})
+    assert r.status_code == 200, r.text
+    blob = json.dumps(fake.llm_requests[-1]["messages"])
+    assert "domanda numero 0 " in blob and "risposta numero 29" in blob and "[#60]" in blob
+    assert "x" * 5000 in blob                                        # one long message is not cut at 3500
+
+
+def test_attachment_text_is_shown_and_tools_read_the_chat(client, chat, fake):
+    """A stored text attachment's extracted text joins the context; the model can look things up with its tools."""
+    from assist import attachment_files
+    cid = _conversation(client)
+    st = history.store()
+    aid = attachment_files.new_id()
+    assert attachment_files.put(aid, b"Preventivo idraulico: totale 1.234 euro, IVA esclusa.")
+    u = st.add_message(cid, "user", "Ecco il preventivo", st.get_conversation(cid)["current_leaf_id"], channel="chat")
+    st.add_attachments(u["id"], cid, [{"att_id": aid, "name": "preventivo.txt", "mime": "text/plain", "size": 50,
+                                       "kind": "text", "stored": True}], trusted=True)
+    st.add_message(cid, "assistant", "Ricevuto.", u["id"], channel="chat")
+    fake.llm_queue.append({"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "search_chat", "arguments": json.dumps({"query": "maggio"})}}]},
+        "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 500, "completion_tokens": 20}})
+    _llm(fake, "Il preventivo è alto.", usage=(700, 40))
+    r = client.post(f"/v1/history/conversations/{cid}/second-opinion", headers=APP, json={"model": chat["mid"]})
+    assert r.status_code == 200, r.text
+    first, second = fake.llm_requests[-2], fake.llm_requests[-1]
+    assert "totale 1.234 euro" in json.dumps(first["messages"])        # the extracted text, not the file name only
+    tool_msg = [m for m in second["messages"] if m.get("role") == "tool"][0]
+    seen = json.dumps(tool_msg["content"])
+    assert "maggio" in seen and "[#1]" in seen
+    assert "Il preventivo è alto." in r.json()["text"]
+    # both rounds are costed: 1200 in, 60 out
+    u = client.get(f"/v1/models/paid/usage?ref={cid}", headers=APP).json()
+    assert abs(u["total"]["amount"] - (1200 * 3 + 60 * 15) / 1e6) < 1e-6
