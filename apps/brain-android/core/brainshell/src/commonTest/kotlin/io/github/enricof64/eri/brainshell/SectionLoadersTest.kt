@@ -40,46 +40,46 @@ class SectionLoadersTest {
         override suspend fun journal(): List<JournalEntry> = emptyList()
     }
 
-    private fun TestScope.loaders(f: Fake) = SectionLoaders(f, this, todayIso = { "2026-11-16" })
+    private fun TestScope.loaders(f: Fake) = SectionLoaders(f, TestScope(StandardTestDispatcher(testScheduler)), todayIso = { "2026-11-16" })
 
     @Test fun notificationsLoadAndSetTheUnreadCounter() = runTest(StandardTestDispatcher()) {
         val l = loaders(Fake())
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        assertEquals(3, assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value.size)
+        l.notifications.start(); testScheduler.advanceUntilIdle()
+        assertEquals(3, assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value.list).value.size)
         assertEquals(2, l.unread.value)
     }
 
     @Test fun markingOneReadGreysTheRowLowersTheCounterAndTellsTheServer() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        l.markRead("a"); l.markRead("a"); l.markRead("c")   // twice, and an already-read one: the counter moves once
+        l.notifications.start(); testScheduler.advanceUntilIdle()
+        l.notifications.markRead("a"); l.notifications.markRead("a"); l.notifications.markRead("c")   // twice, and an already-read one: it counts once
         testScheduler.advanceUntilIdle()
         assertEquals(1, l.unread.value)
-        val rows = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value
+        val rows = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value.list).value
         assertTrue(rows.first { it.id == "a" }.read)
         assertTrue(rows.first { it.id == "b" }.read.not())
-        assertEquals(listOf("a", "a", "c"), f.read)
+        assertEquals(listOf("a"), f.read)
     }
 
     @Test fun markAllZeroesTheCounter() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        l.markAllRead(); testScheduler.advanceUntilIdle()
+        l.notifications.start(); testScheduler.advanceUntilIdle()
+        l.notifications.markAllRead(); testScheduler.advanceUntilIdle()
         assertEquals(0, l.unread.value); assertEquals(1, f.allRead)
-        assertTrue(assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value.all { it.read })
+        assertTrue(assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value.list).value.all { it.read })
     }
 
-    @Test fun aRejectedTokenIsAnAuthFailureAndARefreshKeepsTheOldRows() = runTest(StandardTestDispatcher()) {
+    @Test fun aRejectedTokenIsAnAuthFailureAndAFailedReloadKeepsTheOldRowsOffline() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
         f.fail = BrainApiException(401, "unauthorized", "token rejected")
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        assertEquals(Load.Failed(ErrorKind.AUTH), l.notifications.state.value)
+        l.notifications.start(); testScheduler.advanceUntilIdle()
+        assertEquals(Load.Failed(ErrorKind.AUTH), l.notifications.state.value.list)
         f.fail = null
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        l.notifications.reload(); testScheduler.advanceUntilIdle()
         f.fail = BrainApiException(500, "boom", "server error")
-        l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        val s = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value)
-        assertEquals(3, s.value.size); assertEquals(ErrorKind.SERVER, s.refreshError); assertEquals(false, s.refreshing)
+        l.notifications.reload(); testScheduler.advanceUntilIdle()
+        val s = l.notifications.state.value
+        assertEquals(3, assertIs<Load.Loaded<List<InboxNotification>>>(s.list).value.size); assertTrue(s.offline)
     }
 
     @Test fun theAgendaAsksForTheWeekOfTodayAndCachesIt() = runTest(StandardTestDispatcher()) {

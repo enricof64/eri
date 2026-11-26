@@ -3,9 +3,7 @@ package io.github.enricof64.eri.brainshell.sections
 import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.InboxNotification
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -18,10 +16,10 @@ class SectionLoaders(
     /** Today's date `YYYY-MM-DD` in the phone's time zone. */
     val todayIso: () -> String,
 ) {
-    private val _unread = MutableStateFlow(0)
-    val unread: StateFlow<Int> = _unread.asStateFlow()
-
-    val notifications = Loader(scope) { backend.notifications().also { _unread.value = it.unread }.results }
+    /** The unread counter of the badges, and the list of Notifiche that moves it (SPEC 603). */
+    val inbox = InboxState()
+    val unread: StateFlow<Int> = inbox.unread
+    val notifications = NotificationsController(backend.inboxPort, scope, inbox)
     /** Diario (SPEC 604): its entries by day, a written, recorded or chosen entry. The microphone comes with the screen. */
     val journal = JournalController(backend.journalPort, scope)
     /** Chiamate (SPEC 604). */
@@ -43,20 +41,6 @@ class SectionLoaders(
     val system = SystemController(backend.lifePort, scope)
 
     fun refreshUnread() {
-        scope.launch { runCatching { backend.unread() }.onSuccess { _unread.value = it } }
-    }
-
-    /** Marks one notification read: the row greys at once, the counter follows, the server is told. */
-    fun markRead(id: String) {
-        var wasUnread = false
-        notifications.update { list -> list.map { if (it.id == id) { wasUnread = !it.read; it.copy(read = true) } else it } }
-        if (wasUnread) _unread.value = (_unread.value - 1).coerceAtLeast(0)
-        scope.launch { runCatching { backend.markRead(id) }.onFailure { refreshUnread() } }
-    }
-
-    fun markAllRead() {
-        notifications.update { list -> list.map { it.copy(read = true) } }
-        _unread.value = 0
-        scope.launch { runCatching { backend.markAllRead() }.onFailure { refreshUnread() } }
+        scope.launch { runCatching { backend.unread() }.onSuccess { inbox.setUnread(it) } }
     }
 }

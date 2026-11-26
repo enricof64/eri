@@ -67,7 +67,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null) {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null, notifState: String = "default") {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -91,7 +91,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                             cal.preview(Fx.events(), view)
                             if (detail) cal.open(Fx.events()[1])
                             mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
-                            notif.preview(Fx.notifications())
+                            NotificationsFx.apply(notif, notifState)
                             knowledge?.invoke()
                             diaryCalls?.invoke()
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
@@ -113,6 +113,13 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun memories() = shoot("memories", ShellTab.MEMORIE)
     @Test fun more() = shoot("more", ShellTab.ALTRO)
     @Test fun notifications() = shoot("notifications", ShellTab.ALTRO, AppSection.NOTIFICHE)
+
+    // SPEC 603: the states of Notifiche (data in NotificationsParity.kt)
+    @Test fun notificationsApprovals() = shoot("notifications-approvals", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "approvals")
+    @Test fun notificationsEmpty() = shoot("notifications-empty", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "empty")
+    @Test fun notificationsOffline() = shoot("notifications-offline", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "offline")
+    @Test fun notificationsMore() = shoot("notifications-more", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "more")
+    @Test fun notificationsExpanded() = shoot("notifications-expanded", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "expanded")
 
     // SPEC 602: Contatti, Documenti, Wiki, Grafo (data in KnowledgeParity.kt)
     @Test fun contacts() = shoot("contacts", ShellTab.ALTRO, AppSection.CONTATTI, know = "contacts")
@@ -138,7 +145,6 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
 private object Fx {
     private val today = LocalDate.now()
     private fun d(plus: Long) = today.plusDays(plus).toString()
-    private val nowS = System.currentTimeMillis() / 1000.0
 
     fun todayUi(): TodayUi = TodayUi.Loaded(
         Today(
@@ -173,12 +179,6 @@ private object Fx {
         MemoryItem("m4", memory = "Library books are due every second Thursday", createdAt = d(-9)),
     )
 
-    fun notifications() = listOf(
-        InboxNotification("n1", "briefing", "Morning brief", "A quiet day: one meeting, two tasks.", createdAt = nowS - 3600),
-        InboxNotification("n2", "reminder", "Water the plants", "You asked to be reminded this evening.", createdAt = nowS - 7200),
-        InboxNotification("n3", "alert", "Backup finished with a warning", "One folder was skipped.", createdAt = nowS - 90000),
-        InboxNotification("n4", "message", "New message from Sam", "Are we still on for Friday?", createdAt = nowS - 180000, read = true),
-    )
 }
 
 /** The real Application, with WorkManager ready first: Robolectric starts content providers (androidx.startup) after onCreate. */

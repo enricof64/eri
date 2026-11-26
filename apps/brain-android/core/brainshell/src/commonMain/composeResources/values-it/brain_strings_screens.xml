@@ -120,4 +120,14 @@
     <string name="journal_noted">Annotato nel diario</string>
     <string name="journal_voice">Diario vocale</string>
     <string name="journal_voice_not_saved">Diario vocale non salvato: %1$s</string>
+    <string name="action_collapse">Riduci</string>
+    <string name="action_show_all">Mostra tutto</string>
+    <string name="notif_all_marked">Tutte segnate come lette</string>
+    <string name="notif_cat_alert">Allarmi</string>
+    <string name="notif_cat_approval">Approvazioni</string>
+    <string name="notif_cat_briefing">Briefing</string>
+    <string name="notif_cat_message">Messaggi</string>
+    <string name="notif_cat_reminder">Promemoria</string>
+    <string name="notif_cat_system">Sistema</string>
+    <string name="notif_yesterday">Ieri</string>
 </resources>

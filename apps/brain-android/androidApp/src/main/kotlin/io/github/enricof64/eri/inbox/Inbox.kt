@@ -4,15 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
+import io.github.enricof64.eri.brainshell.sections.InboxState
 import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.profile.KeyValueStorage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -26,20 +23,21 @@ import kotlinx.coroutines.launch
 object Inbox {
     private const val TAG = "BrainInbox"
 
-    private val _unread = MutableStateFlow(0)
-    val unread: StateFlow<Int> = _unread.asStateFlow()
+    /** Il contatore e il segnale vivono in `:core:brainshell` (li usa anche la sezione Notifiche, SPEC 603). */
+    val state = InboxState()
 
-    private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val unread: StateFlow<Int> get() = state.unread
+
     /** Emesso quando arriva una notifica nuova: la sezione aperta ricarica. */
-    val changes: SharedFlow<Unit> = _changes.asSharedFlow()
+    val changes: SharedFlow<Unit> get() = state.changes
 
-    fun setUnread(n: Int) { _unread.value = n.coerceAtLeast(0) }
+    fun setUnread(n: Int) = state.setUnread(n)
 
     /** Rilegge il contatore dal server; senza rete resta quello di prima. */
     suspend fun refresh(app: BrainServices) {
         try {
-            if (app.profiles.state.value.active == null) { _unread.value = 0; return }
-            _unread.value = app.sections.api().notificationsUnread()
+            if (app.profiles.state.value.active == null) { setUnread(0); return }
+            setUnread(app.sections.api().notificationsUnread())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -51,7 +49,7 @@ object Inbox {
 
     /** Un messaggio UnifiedPush è arrivato: contatore e sezione aperta si aggiornano. */
     fun onPush(app: BrainServices) {
-        _changes.tryEmit(Unit)
+        state.changed()
         refreshAsync(app)
     }
 
@@ -60,7 +58,7 @@ object Inbox {
         app.appScope.launch {
             try {
                 setUnread(app.sections.api().markNotificationRead(id).unread)
-                _changes.tryEmit(Unit)
+                state.changed()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

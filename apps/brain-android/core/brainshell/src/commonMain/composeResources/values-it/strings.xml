@@ -26,8 +26,6 @@
     <string name="more_blurb_journal">Giorno per giorno</string>
     <string name="more_blurb_settings">Profili, account, informazioni</string>
     <string name="sec_notifications_title">Notifiche</string>
-    <string name="sec_notifications_empty">Ancora nessuna notifica.</string>
-    <string name="sec_mark_all_read">Segna tutte come lette</string>
     <string name="sec_memories_title">Memorie</string>
     <string name="sec_agenda_title">Agenda</string>
     <string name="sec_agenda_empty">Niente nelle prossime due settimane.</string>
@@ -71,22 +69,6 @@
     <string name="ag_week_range">%1$d %2$s – %3$d %4$s</string>
     <string name="ag_month_year">%1$s %2$d</string>
     <!-- Notifiche -->
-    <string name="nt_filter_all">Tutte</string>
-    <string name="nt_filter_unread">Da leggere</string>
-    <string name="nt_cat_briefing">Brief</string>
-    <string name="nt_cat_reminder">Promemoria</string>
-    <string name="nt_cat_alert">Allarmi</string>
-    <string name="nt_cat_message">Messaggi</string>
-    <string name="nt_cat_job">Sistema</string>
-    <string name="nt_cat_approval">Approvazioni</string>
-    <string name="nt_all_read">Tutto letto</string>
-    <string name="nt_one_unread">1 da leggere</string>
-    <string name="nt_n_unread">%1$d da leggere</string>
-    <string name="nt_yesterday">Ieri</string>
-    <string name="nt_empty_filter">Niente qui con questo filtro</string>
-    <string name="nt_undelivered">Non consegnata</string>
-    <string name="nt_more">Mostra tutto</string>
-    <string name="nt_less">Riduci</string>
     <!-- Altro: altre sezioni -->
     <string name="more_group_knowledge">Conoscenza</string>
     <string name="more_blurb_health">Recupero, sonno, sforzo</string>

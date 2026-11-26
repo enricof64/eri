@@ -82,6 +82,8 @@ interface SectionsBackend {
     val journalPort: JournalBackend get() = SectionsJournalBackend(this)
     /** Chiamate as a whole (SPEC 604): the list and the detail, undo, delete, the task of a summary. The default only reads the list. */
     val callsPort: CallsBackend get() = SectionsCallsBackend(this)
+    /** Notifiche as a whole (SPEC 603): filters, load older, delete, approvals. The default reads the calls above. */
+    val inboxPort: InboxBackend get() = SectionsInboxBackend(this)
     /** Finanza, Salute and Sistema (SPEC 601): history length, integrations. The default reads the calls above. */
     val lifePort: LifeBackend get() = SectionsLifeBackend(this)
 }
@@ -122,6 +124,8 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun confirmMemory(id: String) { repository.sections().confirmMemory(id) }
     override suspend fun useDocument(id: String, docId: String?) { repository.sections().useDocument(id, docId) }
     override suspend fun deleteMemory(id: String) { repository.sections().deleteMemory(id) }
+    // iOS has no screen to answer an approval yet: the requests are not even asked for
+    override val inboxPort: InboxBackend = ApiInboxBackend(withApprovals = false) { repository.sections() }
     override val lifePort: LifeBackend = ApiLifeBackend { repository.sections() }
     override val memoriesPort: MemoriesBackend = ApiMemoriesBackend(
         api = { repository.sections() },

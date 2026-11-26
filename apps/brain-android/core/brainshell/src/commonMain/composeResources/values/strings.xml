@@ -26,8 +26,6 @@
     <string name="more_blurb_journal">Day by day</string>
     <string name="more_blurb_settings">Profiles, account, about</string>
     <string name="sec_notifications_title">Notifications</string>
-    <string name="sec_notifications_empty">No notifications yet.</string>
-    <string name="sec_mark_all_read">Mark all read</string>
     <string name="sec_memories_title">Memories</string>
     <string name="sec_agenda_title">Agenda</string>
     <string name="sec_agenda_empty">Nothing in the next two weeks.</string>
@@ -74,22 +72,6 @@
     <string name="ag_week_range">%1$d %2$s – %3$d %4$s</string>
     <string name="ag_month_year">%1$s %2$d</string>
     <!-- Notifications -->
-    <string name="nt_filter_all">All</string>
-    <string name="nt_filter_unread">Unread</string>
-    <string name="nt_cat_briefing">Brief</string>
-    <string name="nt_cat_reminder">Reminders</string>
-    <string name="nt_cat_alert">Alarms</string>
-    <string name="nt_cat_message">Messages</string>
-    <string name="nt_cat_job">System</string>
-    <string name="nt_cat_approval">Approvals</string>
-    <string name="nt_all_read">All read</string>
-    <string name="nt_one_unread">1 to read</string>
-    <string name="nt_n_unread">%1$d to read</string>
-    <string name="nt_yesterday">Yesterday</string>
-    <string name="nt_empty_filter">Nothing here with this filter</string>
-    <string name="nt_undelivered">Not delivered</string>
-    <string name="nt_more">Show all</string>
-    <string name="nt_less">Collapse</string>
     <!-- Altro: more sections -->
     <string name="more_group_knowledge">Knowledge</string>
     <string name="more_blurb_health">Recovery, sleep, strain</string>

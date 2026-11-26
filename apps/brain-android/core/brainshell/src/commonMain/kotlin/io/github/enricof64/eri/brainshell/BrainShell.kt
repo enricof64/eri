@@ -75,7 +75,7 @@ import io.github.enricof64.eri.brainshell.sections.JournalScreen
 import io.github.enricof64.eri.brainshell.sections.NewsSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesScreen
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
-import io.github.enricof64.eri.brainshell.sections.NotificationsSection
+import io.github.enricof64.eri.brainshell.sections.NotificationsScreen
 import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
 import io.github.enricof64.eri.brainshell.sections.SectionDates
 import io.github.enricof64.eri.brainshell.sections.SettingsWebCard
@@ -324,12 +324,10 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                         ShellBackRow(onBack = router::back)
                         Box(Modifier.weight(1f)) {
                             when (sub) {
-                                MoreSection.NOTIFICATIONS -> NotificationsSection(
-                                    sections.notifications, unread = unread,
-                                    onOpen = { n -> n.deepLink?.let { router.onLink(it) } },
-                                    onRead = sections::markRead,
-                                    today = SectionDates.epochDay(sections.todayIso()) ?: 0L,
-                                    onMarkAll = sections::markAllRead,
+                                MoreSection.NOTIFICATIONS -> NotificationsScreen(
+                                    sections.notifications,
+                                    onOpenLink = { _, link -> router.onLink(link); true },
+                                    refreshOnOpen = true,
                                 )
                                 MoreSection.JOURNAL -> JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso)
                                 MoreSection.NEWS -> NewsSection(backend, profileId)

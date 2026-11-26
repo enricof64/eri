@@ -3,11 +3,9 @@ package io.github.enricof64.eri.brainshell.sections
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,27 +14,37 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,29 +55,40 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.shared.model.ApprovalLogic
+import io.github.enricof64.eri.shared.model.ApprovalRequest
 import io.github.enricof64.eri.shared.model.InboxCategory
+import io.github.enricof64.eri.shared.model.InboxDay
+import io.github.enricof64.eri.shared.model.InboxLogic
 import io.github.enricof64.eri.shared.model.InboxNotification
+import io.github.enricof64.eri.shared.nav.BrainRoute
+import io.github.enricof64.eri.today.errorMessage
 import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.today.resources.Res as TodayRes
+import io.github.enricof64.eri.today.resources.nav_notifications
 
-/** The filters of the list: all, unread, or one category: the same set as Android's chip row. */
-enum class InboxFilter(val category: InboxCategory?) {
-    ALL(null), UNREAD(null), BRIEFING(InboxCategory.BRIEFING), REMINDER(InboxCategory.REMINDER), ALERT(InboxCategory.ALERT),
-    MESSAGE(InboxCategory.MESSAGE), JOB(InboxCategory.JOB), APPROVAL(InboxCategory.APPROVAL);
+// Notifiche: the archive of what ERI sent, as Android's screen drew it (SPEC 603): the filter chips, the requests waiting for an answer,
+// the offline banner, the day groups, swipe to delete, «load older».
 
-    fun keeps(n: InboxNotification): Boolean = when (this) {
-        ALL -> true
-        UNREAD -> !n.read
-        else -> n.kind == category
-    }
+private fun InboxCategory.labelRes(): StringResource = when (this) {
+    InboxCategory.BRIEFING -> Res.string.notif_cat_briefing
+    InboxCategory.REMINDER -> Res.string.notif_cat_reminder
+    InboxCategory.ALERT -> Res.string.notif_cat_alert
+    InboxCategory.MESSAGE -> Res.string.notif_cat_message
+    InboxCategory.JOB -> Res.string.notif_cat_system
+    InboxCategory.APPROVAL -> Res.string.notif_cat_approval
 }
 
 internal fun InboxCategory.icon(): ImageVector = when (this) {
@@ -82,99 +101,173 @@ internal fun InboxCategory.icon(): ImageVector = when (this) {
 }
 
 @Composable
-private fun InboxCategory.accent(): Color = when (this) {
-    InboxCategory.BRIEFING, InboxCategory.APPROVAL -> BrainTheme.colors.amber
-    InboxCategory.REMINDER, InboxCategory.ALERT -> BrainTheme.colors.rose
+private fun InboxCategory.color(): Color = when (this) {
+    InboxCategory.BRIEFING -> BrainTheme.colors.amber
+    InboxCategory.REMINDER -> BrainTheme.colors.rose
+    InboxCategory.ALERT -> BrainTheme.colors.rose
     InboxCategory.MESSAGE -> BrainTheme.colors.aqua
     InboxCategory.JOB -> BrainTheme.colors.lilac
+    InboxCategory.APPROVAL -> BrainTheme.colors.amber
 }
 
-private fun InboxCategory.labelRes(): StringResource = when (this) {
-    InboxCategory.BRIEFING -> Res.string.nt_cat_briefing
-    InboxCategory.REMINDER -> Res.string.nt_cat_reminder
-    InboxCategory.ALERT -> Res.string.nt_cat_alert
-    InboxCategory.MESSAGE -> Res.string.nt_cat_message
-    InboxCategory.JOB -> Res.string.nt_cat_job
-    InboxCategory.APPROVAL -> Res.string.nt_cat_approval
-}
+private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
-private fun InboxFilter.labelRes(): StringResource = when (this) {
-    InboxFilter.ALL -> Res.string.nt_filter_all
-    InboxFilter.UNREAD -> Res.string.nt_filter_unread
-    else -> category!!.labelRes()
-}
+/** The phone's day of an instant in epoch milliseconds, as `YYYY-MM-DD`. */
+private fun dayKey(millis: Long): String = SectionDates.fromEpochDay(SectionDates.localMoment(millis / 1000).day)
 
-/** Day header: «Today», «Yesterday», then the long date. */
+/** «Today», «Yesterday», then the long date (with the year when it is not this one). */
 @Composable
-private fun inboxDay(day: Long, today: Long, n: Names): String = when (day) {
-    today -> stringResource(Res.string.sec_today)
-    today - 1 -> stringResource(Res.string.nt_yesterday)
-    else -> dayLabel(day, n)
+private fun inboxDay(key: String, today: Long, n: Names): String {
+    val day = SectionDates.epochDay(key) ?: return key
+    return when {
+        day == today -> stringResource(Res.string.sec_today)
+        day == today - 1 -> stringResource(Res.string.notif_yesterday)
+        else -> {
+            val year = AgendaMath.ymd(day).first
+            dayLabel(day, n).let { if (year == AgendaMath.ymd(today).first) it else "$it $year" }
+        }
+    }
 }
 
-/** Notifications as on Android: title + unread line + «Mark all read», the filter chips, day groups, cards with an icon tile. */
 @Composable
-fun NotificationsSection(
-    loader: Loader<List<InboxNotification>>,
-    onOpen: (InboxNotification) -> Unit,
-    onMarkAll: () -> Unit,
-    unread: Int,
-    onRead: (String) -> Unit = {},
-    today: Long = 0,
-) {
-    val load by loader.state.collectAsState()
-    LaunchedEffect(loader) { loader.refresh() }
-    var filter by remember { mutableStateOf(InboxFilter.ALL) }
-    var expanded by remember { mutableStateOf(setOf<String>()) }
-    val names = rememberNames()
-    val c = BrainTheme.colors
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(Res.string.sec_notifications_title), style = BrainType.screenTitle, color = c.t1)
-                Text(
-                    when (unread) { 0 -> stringResource(Res.string.nt_all_read); 1 -> stringResource(Res.string.nt_one_unread); else -> stringResource(Res.string.nt_n_unread, unread) },
-                    style = BrainType.bodySmall, color = c.t2,
-                )
-            }
-            BrainButton(stringResource(Res.string.sec_mark_all_read), onMarkAll, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
+private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit, onOpen: (ApprovalRequest) -> Unit) {
+    var now by remember { mutableStateOf(nowMillis()) }
+    // Countdown; when a request expires (or every 15 s) the list is read again.
+    LaunchedEffect(list) {
+        var ticks = 0
+        var expiredSeen = false
+        while (true) {
+            delay(1000)
+            now = nowMillis()
+            ticks++
+            val expired = list.any { !ApprovalLogic.canDecide(it.status, it.expiresMillis, now) }
+            if (ticks % 15 == 0 || (expired && !expiredSeen)) onRefresh()
+            expiredSeen = expired
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            InboxFilter.entries.forEach { f -> BrainChip(stringResource(f.labelRes()), filter == f, { filter = f }) }
-        }
-        Box(Modifier.weight(1f)) {
-            LoadBox(load, loader::refresh) { all ->
-                val items = all.filter(filter::keeps)
-                if (items.isEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Rounded.Notifications, null, tint = c.t3, modifier = Modifier.size(36.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            stringResource(if (filter == InboxFilter.ALL) Res.string.sec_notifications_empty else Res.string.nt_empty_filter),
-                            style = BrainType.bodySmall, color = c.t2,
-                        )
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
+        Text(stringResource(Res.string.notif_permission_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = Space.xs))
+        list.forEach { r ->
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs).clickable { onOpen(r) },
+            ) {
+                Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Dns, null, tint = InboxCategory.APPROVAL.color(), modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(Space.md))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.text.replaceFirstChar { it.uppercase() } + "?", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(Res.string.notif_expires_in, r.requester, ApprovalLogic.countdown(r.expiresMillis, now)),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    TextButton(onClick = { onOpen(r) }) { Text(stringResource(Res.string.notif_reply)) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Notifiche. What is the platform's comes in as a slot:
+ * - [onOpenLink] opens the deep link of a card outside this screen; false = it could not (the app it names is not there), so the full
+ *   text opens in place instead. A card with no link, or one that leads back here, opens in place without asking.
+ * - [onOpenApproval] answers a request waiting for approval; null = this app has no screen for it, and the requests are not listed.
+ * - [refreshOnOpen]: load again each time the screen opens, not only the first (iOS has no view model that outlives the section).
+ *
+ * «Open notification X» from outside comes through [SectionNav].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NotificationsScreen(
+    controller: NotificationsController,
+    onOpenLink: (InboxNotification, String) -> Boolean,
+    onOpenApproval: ((ApprovalRequest) -> Unit)? = null,
+    refreshOnOpen: Boolean = false,
+) {
+    val ui by controller.state.collectAsStateWithLifecycle()
+    val unread by controller.unread.collectAsStateWithLifecycle()
+    LaunchedEffect(controller) { if (!controller.start() && refreshOnOpen) controller.reload() }
+    val sAllMarked = stringResource(Res.string.notif_all_marked)
+    val failed = (ui.notice as? InboxNotice.Failed)?.let { errorMessage(it.kind) }
+    SnackMessage(
+        when (ui.notice) { null -> null; InboxNotice.AllMarked -> sAllMarked; is InboxNotice.Failed -> failed.orEmpty() },
+        controller::noticeShown,
+    )
+
+    // brain://notifications/<id> (a tap on a notification without a deep link)
+    val navArg by SectionNav.arg.collectAsStateWithLifecycle()
+    LaunchedEffect(navArg) {
+        val r = navArg ?: return@LaunchedEffect
+        if (r.section == AppSection.NOTIFICHE) {
+            r.notificationId?.let { controller.focus(it) }
+            SectionNav.consumeArg(r)
+        }
+    }
+
+    fun open(n: InboxNotification) {
+        controller.markRead(n.id)
+        val link = n.deepLink
+        // A link that leads back here (or no link) opens the full text in place; so does a link whose app is not there.
+        if (link.isNullOrBlank() || BrainRoute.parse(link) is BrainRoute.Notifications || !onOpenLink(n, link)) controller.toggleExpand(n.id)
+    }
+
+    val names = rememberNames()
+    Column(Modifier.fillMaxSize()) {
+        SectionHeader(
+            stringResource(TodayRes.string.nav_notifications),
+            if (unread > 0) pluralStringResource(Res.plurals.notif_unread_count, unread, unread) else stringResource(Res.string.notif_all_read),
+        ) {
+            BrainButton(stringResource(Res.string.notif_mark_read), controller::markAllRead, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
+        }
+        val unreadLabel = stringResource(Res.string.notif_unread)
+        val catLabels = InboxCategory.entries.associate { it.key to stringResource(it.labelRes()) } + (INBOX_UNREAD to unreadLabel)
+        ChipRow(
+            items = listOf(INBOX_UNREAD) + InboxCategory.entries.map { it.key },
+            selected = ui.filter,
+            label = { catLabels[it] ?: it },
+            onSelect = controller::setFilter,
+            allLabel = stringResource(Res.string.notif_all),
+        )
+        if (onOpenApproval != null && ui.approvals.isNotEmpty()) {
+            PendingApprovals(ui.approvals, onRefresh = controller::refreshApprovals, onOpen = onOpenApproval)
+        }
+        if (ui.offline) OfflineBanner()
+        KnowledgeBox(ui.list, onRetry = controller::reload) { list, refreshing ->
+            PullToRefreshBox(isRefreshing = refreshing, onRefresh = controller::reload, modifier = Modifier.fillMaxSize()) {
+                if (list.isEmpty()) {
+                    EmptyHint(
+                        Icons.Rounded.Notifications,
+                        if (ui.filter == null) stringResource(Res.string.notif_empty)
+                        else stringResource(Res.string.notif_empty_filter),
+                    )
                 } else {
-                    val days = items.groupBy { SectionDates.localMoment(it.createdAt.toLong()).day }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xxl)) {
-                        days.forEach { (day, list) ->
-                            item(key = "h-$day") {
-                                Text(
-                                    inboxDay(day, today, names).uppercase(), style = BrainType.overline, color = c.t3,
-                                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
-                                )
+                    val days = remember(list) { InboxLogic.groupByDay(list, ::dayKey) }
+                    val today = remember(list) { SectionDates.localMoment(kotlin.time.Clock.System.now().epochSeconds).day }
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(ui.focus, days) {
+                        val id = ui.focus ?: return@LaunchedEffect
+                        indexOf(days, id)?.let { listState.animateScrollToItem(it); controller.clearFocus() }
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
+                        days.forEach { day ->
+                            item(key = "h-${day.key}") { InboxDayHeader(inboxDay(day.key, today, names)) }
+                            items(day.items, key = { it.id }) { n ->
+                                SwipeToDelete(onDelete = { controller.delete(n.id) }) {
+                                    InboxCard(
+                                        n,
+                                        expanded = n.id in ui.expanded,
+                                        onOpen = { open(n) },
+                                        onToggle = { controller.markRead(n.id); controller.toggleExpand(n.id) },
+                                    )
+                                }
                             }
-                            items(list, key = { it.id }) { n ->
-                                val link = n.deepLink
-                                val inPlace = link.isNullOrBlank() || link.startsWith("brain://notifications")
-                                InboxCard(
-                                    n, expanded = n.id in expanded,
-                                    onOpen = {
-                                        onRead(n.id)
-                                        if (inPlace) expanded = if (n.id in expanded) expanded - n.id else expanded + n.id else onOpen(n)
-                                    },
-                                    onToggle = { onRead(n.id); expanded = if (n.id in expanded) expanded - n.id else expanded + n.id },
-                                )
+                        }
+                        if (ui.nextBefore != null) item(key = "more") {
+                            Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
+                                if (ui.loadingMore) CircularProgressIndicator(Modifier.size(28.dp))
+                                else OutlinedButton(onClick = controller::loadMore) { Text(stringResource(Res.string.notif_load_older)) }
                             }
                         }
                     }
@@ -184,64 +277,120 @@ fun NotificationsSection(
     }
 }
 
+/** Position in the flat list (the day headers count). */
+private fun indexOf(days: List<InboxDay>, id: String): Int? {
+    var i = 0
+    for (d in days) {
+        i++ // header
+        val j = d.items.indexOfFirst { it.id == id }
+        if (j >= 0) return i + j
+        i += d.items.size
+    }
+    return null
+}
+
+@Composable
+private fun OfflineBanner() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)
+            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(Space.sm))
+        Text(stringResource(Res.string.notif_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun InboxDayHeader(label: String) {
+    Text(
+        label.uppercase(),
+        style = BrainType.overline,
+        color = BrainTheme.colors.t3,
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v == SwipeToDismissBoxValue.EndToStart) { onDelete(); true } else false
+    })
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = Space.gutter, vertical = Space.xs)
+                    .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = Space.lg),
+                contentAlignment = Alignment.CenterEnd,
+            ) { Icon(Icons.Rounded.Delete, contentDescription = stringResource(Res.string.action_delete), tint = MaterialTheme.colorScheme.onErrorContainer) }
+        },
+    ) { content() }
+}
+
 @Composable
 private fun InboxCard(n: InboxNotification, expanded: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
     val cat = n.kind
-    val c = BrainTheme.colors
+    val accent = cat.color()
     var overflows by remember(n.id) { mutableStateOf(false) }
+    // redesign v1: s1 card (radius 22, `line`); read = like the screen (bg) with t2 text; 36 dp s2 icon tile
+    val c = BrainTheme.colors
     val time = SectionDates.hm(SectionDates.localMoment(n.createdAt.toLong()).minute)
     Surface(
         shape = RoundedCornerShape(22.dp),
+        // opaque bg (not transparent): the swipe-to-delete background must not show through
         color = if (n.read) c.bg else c.s1,
         contentColor = if (n.read) c.t2 else c.t1,
         border = BorderStroke(1.dp, c.line),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).clickable(onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).widthIn(max = 900.dp).clickable(onClick = onOpen),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(c.s2), contentAlignment = Alignment.Center) {
-                Icon(cat.icon(), contentDescription = stringResource(cat.labelRes()), tint = c.t2, modifier = Modifier.size(20.dp))
-            }
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(c.s2),
+                contentAlignment = Alignment.Center,
+            ) { Icon(cat.icon(), contentDescription = stringResource(cat.labelRes()), tint = c.t2, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        n.title.ifBlank { n.body.take(60) }, style = BrainType.cardTitle.copy(fontSize = BrainType.body.fontSize),
-                        color = if (n.read) c.t2 else c.t1, fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold,
-                        maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        n.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (n.read) c.t2 else c.t1,
+                        fontWeight = if (n.read) FontWeight.Normal else FontWeight.SemiBold,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(Space.sm))
-                    Text(time, style = BrainType.meta, color = c.t3)
+                    Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!n.read) {
                         Spacer(Modifier.width(6.dp))
                         Box(Modifier.size(8.dp).clip(CircleShape).background(c.t1))
                     }
                 }
-                if (n.body.isNotBlank() && n.title.isNotBlank()) {
+                if (n.body.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        n.body, style = BrainType.bodySmall, color = c.t2,
-                        maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+                        n.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 3,
                         onTextLayout = { r -> if (!expanded) overflows = r.hasVisualOverflow },
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
-                    Pill(stringResource(cat.labelRes()), cat.accent())
-                    if (n.undelivered) Pill(stringResource(Res.string.nt_undelivered), c.rose)
+                    Tag(stringResource(cat.labelRes()), accent)
+                    if (n.undelivered) Tag(stringResource(Res.string.notif_undelivered), MaterialTheme.colorScheme.error)
                     Spacer(Modifier.weight(1f))
                     if (overflows || expanded) {
-                        TextButton(onClick = onToggle) { Text(stringResource(if (expanded) Res.string.nt_less else Res.string.nt_more)) }
+                        TextButton(onClick = onToggle) { Text(stringResource(if (expanded) Res.string.action_collapse else Res.string.action_show_all)) }
                     }
                 }
             }
         }
     }
-}
-
-/** Category tag: a tinted pill (the accent at 14 % behind its own text), as Android's `Tag`. */
-@Composable
-private fun Pill(text: String, accent: Color) {
-    Text(
-        text, style = BrainType.label.copy(fontSize = BrainType.meta.fontSize), color = accent, maxLines = 1,
-        modifier = Modifier.clip(CircleShape).background(accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 3.dp),
-    )
 }

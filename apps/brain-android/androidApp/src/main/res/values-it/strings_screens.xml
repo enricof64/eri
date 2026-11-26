@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nav_today">Oggi</string>
     <string name="nav_back">Indietro</string>
     <string name="greeting_morning">Buongiorno</string>
     <string name="greeting_afternoon">Buon pomeriggio</string>
@@ -22,17 +21,6 @@
     <string name="error_generic">Errore</string>
     <string name="action_close">Chiudi</string>
     <string name="no_app_for_link">Nessuna app per aprire questo link</string>
-    <string name="notif_unavailable">Notifiche non disponibili</string>
-    <string name="notif_all_marked">Tutte segnate come lette</string>
-    <string name="notif_yesterday">Ieri</string>
-    <string name="action_collapse">Riduci</string>
-    <string name="action_show_all">Mostra tutto</string>
-    <string name="notif_cat_briefing">Briefing</string>
-    <string name="notif_cat_reminder">Promemoria</string>
-    <string name="notif_cat_alert">Allarmi</string>
-    <string name="notif_cat_message">Messaggi</string>
-    <string name="notif_cat_system">Sistema</string>
-    <string name="notif_cat_approval">Approvazioni</string>
     <string name="prof_assistant_on">ERI Brain risponde al tasto laterale.</string>
     <string name="prof_assistant_off">Imposta ERI Brain come assistente predefinito per richiamare ERI dal tasto laterale.</string>
 </resources>

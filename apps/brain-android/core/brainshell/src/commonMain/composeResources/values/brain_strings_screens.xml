@@ -120,4 +120,14 @@
     <string name="journal_noted">Added to the journal</string>
     <string name="journal_voice">Voice journal</string>
     <string name="journal_voice_not_saved">Voice journal not saved: %1$s</string>
+    <string name="action_collapse">Collapse</string>
+    <string name="action_show_all">Show all</string>
+    <string name="notif_all_marked">All marked as read</string>
+    <string name="notif_cat_alert">Alerts</string>
+    <string name="notif_cat_approval">Approvals</string>
+    <string name="notif_cat_briefing">Briefing</string>
+    <string name="notif_cat_message">Messages</string>
+    <string name="notif_cat_reminder">Reminders</string>
+    <string name="notif_cat_system">System</string>
+    <string name="notif_yesterday">Yesterday</string>
 </resources>
