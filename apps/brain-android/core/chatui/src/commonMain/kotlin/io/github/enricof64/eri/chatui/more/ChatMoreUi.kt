@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,14 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,9 +45,6 @@ import io.github.enricof64.eri.chatui.ChatController
 import io.github.enricof64.eri.chatui.panel.PanelPageHeader
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.HistoryConversation
-import io.github.enricof64.eri.shared.history.HistoryProject
-import io.github.enricof64.eri.shared.history.TrashedConversation
-import io.github.enricof64.eri.shared.history.daysLeft
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.ErrorState
@@ -60,7 +53,6 @@ import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -118,61 +110,15 @@ private fun ArchivedPage(model: ChatLibraryModel, controller: ChatController, on
 
 // ── trash ────────────────────────────────────────────────────────────────────
 
+/** The shared «Cestino» page (SPEC 614) over the library model. */
 @Composable
 private fun TrashPage(model: ChatLibraryModel, onClose: () -> Unit) {
-    val c = BrainTheme.colors
     val s by model.trash.collectAsState()
-    LaunchedEffect(model) { model.loadTrash() }
-    var purging by remember { mutableStateOf<TrashedConversation?>(null) }
-    var emptying by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        PanelPageHeader(stringResource(Res.string.more_trash), onClose, subtitle = stringResource(Res.string.trash_sub, s.retentionDays),
-            action = if (s.items.isNotEmpty()) ({ TextButton(onClick = { emptying = true }) { Text(stringResource(Res.string.trash_empty_all), color = c.rose) } }) else null)
-        s.actionError?.let { Text(it, style = BrainType.bodySmall, color = c.rose, modifier = Modifier.padding(horizontal = 20.dp, vertical = Space.xs)) }
-        when {
-            s.error != null && s.items.isEmpty() -> ErrorState(
-                title = stringResource(Res.string.chat_error_title), message = s.error.orEmpty(),
-                actionLabel = stringResource(Res.string.chat_retry), onAction = { model.loadTrash() }, modifier = Modifier.padding(top = Space.xl),
-            )
-            !s.loaded -> Loading()
-            s.items.isEmpty() -> Empty(stringResource(Res.string.trash_empty))
-            else -> {
-                val now = kotlin.time.Clock.System.now().epochSeconds.toDouble()
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(s.items, key = { it.id }) { item ->
-                        val shape = RoundedCornerShape(16.dp)
-                        Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape).padding(14.dp)) {
-                            Text(item.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            daysLeft(item.purgeAfter, now)?.let { n ->
-                                Text(if (n == 0) stringResource(Res.string.trash_removed_today) else pluralStringResource(Res.plurals.trash_days_left, n, n), style = BrainType.meta, color = c.t3)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { model.restore(item) }) { Text(stringResource(Res.string.trash_restore), color = c.t1) }
-                                TextButton(onClick = { purging = item }) { Text(stringResource(Res.string.trash_purge), color = c.rose) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    purging?.let { item ->
-        Confirm(stringResource(Res.string.trash_purge), stringResource(Res.string.trash_purge_text, item.title.ifBlank { stringResource(Res.string.chat_untitled) }),
-            stringResource(Res.string.trash_purge), onDismiss = { purging = null }) { model.purge(item) }
-    }
-    if (emptying) Confirm(stringResource(Res.string.trash_empty_all), stringResource(Res.string.trash_empty_text),
-        stringResource(Res.string.trash_empty_all), onDismiss = { emptying = false }) { model.emptyTrash() }
-}
-
-@Composable
-private fun Confirm(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val c = BrainTheme.colors
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = c.rose) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.chat_cancel)) } },
+    io.github.enricof64.eri.chat.ui.TrashPage(
+        state = io.github.enricof64.eri.chat.history.TrashState(loading = !s.loaded, loaded = s.loaded, items = s.items, retentionDays = s.retentionDays),
+        actions = io.github.enricof64.eri.chat.ui.TrashActions(onClose = onClose, onLoad = { model.loadTrash() }, onRestore = model::restore,
+            onPurge = model::purge, onEmpty = model::emptyTrash),
+        error = s.error, actionError = s.actionError, onRetry = { model.loadTrash() }, removedToday = true,
     )
 }
 
@@ -272,45 +218,18 @@ private fun ChoiceRow(title: String, selected: String, options: List<Pair<String
 
 // ── move to project ──────────────────────────────────────────────────────────
 
-/** «Move to project»: the person's projects as radio rows, plus «No project». */
+/** «Move to project» (SPEC 614: Android's [MoveDialog], with the list read when it opens). */
 @Composable
 fun MoveToProjectDialog(controller: ChatController, cv: HistoryConversation, onDismiss: () -> Unit) {
-    val c = BrainTheme.colors
     var choices by remember(cv.id) { mutableStateOf<ProjectChoices?>(null) }
-    var choice by remember(cv.id) { mutableStateOf(cv.projectId) }
     LaunchedEffect(cv.id) { choices = controller.projectChoices() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.move_to_project)) },
-        text = {
-            val ch = choices
-            when {
-                ch == null -> Text(stringResource(Res.string.settings_loading), style = BrainType.bodySmall, color = c.t3)
-                ch.error != null -> Text(ch.error, style = BrainType.bodySmall, color = c.rose)
-                ch.targets.isEmpty() -> Text(stringResource(Res.string.move_empty), style = BrainType.bodySmall, color = c.t3)
-                else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    item("none") { RadioRow(stringResource(Res.string.move_no_project), choice == null) { choice = null } }
-                    items(ch.targets, key = { it.id }) { p -> RadioRow(projectLabel(p), choice == p.id) { choice = p.id } }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { controller.moveToProject(cv, choice); onDismiss() }, enabled = choices?.error == null && choices?.targets?.isNotEmpty() == true && choice != cv.projectId) {
-                Text(stringResource(Res.string.move_confirm))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.chat_cancel)) } },
+    val ch = choices
+    val loading = stringResource(Res.string.settings_loading)
+    val empty = stringResource(Res.string.move_empty)
+    io.github.enricof64.eri.chat.ui.MoveDialog(
+        projects = ch?.targets.orEmpty(), currentProjectId = cv.projectId, onDismiss = onDismiss,
+        onMove = { controller.moveToProject(cv, it) },
+        status = when { ch == null -> loading; ch.error != null -> ch.error; ch.targets.isEmpty() -> empty; else -> null },
+        statusIsError = ch?.error != null, requireChange = true,
     )
-}
-
-@Composable
-private fun projectLabel(p: HistoryProject): String =
-    (p.icon?.let { "$it " } ?: "") + p.name.ifBlank { p.id } + if (p.shared) " · " + stringResource(Res.string.move_shared) else ""
-
-@Composable
-private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(label, style = BrainType.body, color = BrainTheme.colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }

@@ -108,7 +108,14 @@ private fun SourceChip(s: ChatSource, onOpen: ((ChatSource) -> Unit)?) {
 
 /** A cited Brain document (SPEC §37.1): its title and text, with «Apri» when it has its own app. */
 @Composable
-fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismiss: () -> Unit, onOpenPdf: (() -> Unit)? = null) {
+fun SourcePreviewDialog(
+    p: SourcePreview,
+    onOpenLink: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onOpenPdf: (() -> Unit)? = null,
+    /** One line saying why something failed (the document or its PDF could not be opened); ERI Chat on iOS (SPEC 614). */
+    notice: String? = null,
+) {
     val scroll = rememberScrollState()
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var textTop by remember { mutableStateOf(0) }
@@ -134,6 +141,9 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(scroll)) {
                 Text(ChatSources.domain(p.source), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.sm))
+                notice?.let { n ->
+                    Text(n, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = Space.sm))
+                }
                 if (hit || p.page != null) {
                     val where = listOfNotNull(
                         if (hit) stringResource(if (p.atQuote) Res.string.source_at_quote else Res.string.source_at_passage) else null,

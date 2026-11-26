@@ -174,8 +174,9 @@ private fun ProjectDetail(ctx: PanelContext, p: HistoryProject, onBack: () -> Un
                 }
             }
         }
-        if (asking && workSpace != null) io.github.enricof64.eri.chatui.spaces.WorkChatVisibilityDialog(
-            projectName = p.name, spaceName = p.space?.name?.takeIf { ctx.controller.spaces?.workSpaces?.value?.size.let { n -> n != null && n > 1 } },
+        if (asking && workSpace != null) io.github.enricof64.eri.chat.ui.WorkChatVisibilityDialog(
+            projectName = p.name, spaceName = p.space?.name.orEmpty(),
+            showSpace = p.space?.name != null && ctx.controller.spaces?.workSpaces?.value?.size.let { n -> n != null && n > 1 },
             blocked = ctx.controller.workChatBlocked(),
             onStart = { private -> asking = false; ctx.controller.newWorkChat(workSpace, p.id, p.defaultAgentId, private, newIn) },
             onDismiss = { asking = false },

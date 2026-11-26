@@ -77,11 +77,9 @@ Connect a profile to start.</string>
     <string name="chat_voice_unmute">Unmute the microphone</string>
     <string name="chat_voice_end">End the voice conversation</string>
     <string name="chat_voice_stop_answer">Stop the answer</string>
-    <string name="chat_rename">Rename</string>
     <string name="chat_delete">Delete</string>
     <string name="chat_delete_title">Delete this chat?</string>
     <string name="chat_delete_body">The conversation and its messages are deleted for good.</string>
-    <string name="chat_save">Save</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_read_aloud_stop">Stop reading</string>
     <string name="chat_model_selector">Model</string>

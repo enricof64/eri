@@ -78,23 +78,43 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
     )
 }
 
-/** Moves a conversation into a project (or out of any). Shared/system projects are marked. */
+/**
+ * Moves a conversation into a project (or out of any). Shared/system projects are marked.
+ * The last three parameters are what ERI Chat on iOS adds (SPEC 614), where the list is read when the dialog opens:
+ * [status] is one line shown in place of the list (loading, the error, «no projects yet») and turns «Move» off, and
+ * [requireChange] keeps «Move» off until another project is chosen. The defaults are what Android does.
+ */
 @Composable
-fun MoveDialog(projects: List<HistoryProject>, currentProjectId: String?, onDismiss: () -> Unit, onMove: (String?) -> Unit) {
+fun MoveDialog(
+    projects: List<HistoryProject>,
+    currentProjectId: String?,
+    onDismiss: () -> Unit,
+    status: String? = null,
+    statusIsError: Boolean = false,
+    requireChange: Boolean = false,
+    onMove: (String?) -> Unit,
+) {
     var choice by rememberSaveable { mutableStateOf(currentProjectId) }
     val targets = projects.filter { !it.system }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.move_to_project)) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+            if (status != null) {
+                Text(status, style = MaterialTheme.typography.bodySmall,
+                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            } else LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 item("none") { RadioRow(stringResource(Res.string.no_project), choice == null) { choice = null } }
                 items(targets, key = { it.id }) { p ->
                     RadioRow((p.icon?.let { "$it " } ?: "") + p.name + if (p.shared) " · " + stringResource(Res.string.shared) else "", choice == p.id) { choice = p.id }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onMove(choice); onDismiss() }) { Text(stringResource(Res.string.move)) } },
+        confirmButton = {
+            TextButton(onClick = { onMove(choice); onDismiss() }, enabled = status == null && (!requireChange || choice != currentProjectId)) {
+                Text(stringResource(Res.string.move))
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }

@@ -19,11 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,30 +43,20 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chatui.ChatController
 import io.github.enricof64.eri.chatui.panel.PanelMarker
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.spaces_cancel
-import io.github.enricof64.eri.chatui.resources.spaces_chat_private
-import io.github.enricof64.eri.chatui.resources.spaces_create
 import io.github.enricof64.eri.chatui.resources.spaces_filter_all
 import io.github.enricof64.eri.chatui.resources.spaces_filter_personal
-import io.github.enricof64.eri.chatui.resources.spaces_new_chat_in
 import io.github.enricof64.eri.chatui.resources.spaces_new_project
-import io.github.enricof64.eri.chatui.resources.spaces_new_project_in
 import io.github.enricof64.eri.chatui.resources.spaces_new_work_chat
 import io.github.enricof64.eri.chatui.resources.spaces_new_work_chat_sub
-import io.github.enricof64.eri.chatui.resources.spaces_private_hint
 import io.github.enricof64.eri.chatui.resources.spaces_private_label
-import io.github.enricof64.eri.chatui.resources.spaces_project_name
 import io.github.enricof64.eri.chatui.resources.spaces_projects_empty
 import io.github.enricof64.eri.chatui.resources.spaces_projects_failed
 import io.github.enricof64.eri.chatui.resources.spaces_projects_loading
 import io.github.enricof64.eri.chatui.resources.spaces_retry
-import io.github.enricof64.eri.chatui.resources.spaces_shared_hint
-import io.github.enricof64.eri.chatui.resources.spaces_start
 import io.github.enricof64.eri.chatui.resources.spaces_work_chip
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -121,65 +109,6 @@ private fun SpaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.clip(shape).background(if (selected) c.t1 else c.s2).border(BorderStroke(1.dp, c.line), shape)
             .semantics { role = Role.Tab; this.selected = selected }
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
-
-/**
- * A new chat in a work project asks one thing: shared with the project (the default) or private to its author (SPEC §54.2).
- * [blocked] is the sentence for a server that cannot be reached: it replaces the choice, because the chat needs the server.
- */
-@Composable
-fun WorkChatVisibilityDialog(projectName: String, spaceName: String?, blocked: String?, onStart: (private: Boolean) -> Unit, onDismiss: () -> Unit) {
-    val c = BrainTheme.colors
-    var private by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.spaces_new_chat_in, projectName)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (spaceName != null) Text(spaceName, style = BrainType.meta, color = c.t3)
-                if (blocked != null) Text(blocked, style = BrainType.bodySmall, color = c.rose)
-                else Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Switch) { private = !private }.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.spaces_chat_private), style = BrainType.body, color = c.t1)
-                        Text(stringResource(if (private) Res.string.spaces_private_hint else Res.string.spaces_shared_hint), style = BrainType.meta, color = c.t3)
-                    }
-                    BrainSwitch(private, { private = it })
-                }
-            }
-        },
-        confirmButton = { TextButton(enabled = blocked == null, onClick = { onStart(private) }) { Text(stringResource(Res.string.spaces_start)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.spaces_cancel)) } },
-    )
-}
-
-/** A new project of a work space: a name, nothing of the personal «Belongs to» (SPEC §78.2). [onCreate] returns the reason it failed, or null. */
-@Composable
-fun NewWorkProjectDialog(spaceName: String, onCreate: suspend (name: String) -> String?, onDismiss: () -> Unit) {
-    val c = BrainTheme.colors
-    var name by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(Res.string.spaces_new_project_in, spaceName)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it; error = null }, singleLine = true, label = { Text(stringResource(Res.string.spaces_project_name)) }, modifier = Modifier.fillMaxWidth())
-                error?.let { Text(it, style = BrainType.bodySmall, color = c.rose) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank() && !busy, onClick = {
-                busy = true
-                scope.launch { val e = onCreate(name.trim()); busy = false; if (e == null) onDismiss() else error = e }
-            }) { Text(stringResource(Res.string.spaces_create)) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(Res.string.spaces_cancel)) } },
     )
 }
 
@@ -246,8 +175,8 @@ fun NewWorkChatSheet(controller: ChatController, onDismiss: () -> Unit, startAt:
         }
     }
     val picked = chosen
-    if (picked != null && space != null) WorkChatVisibilityDialog(
-        projectName = picked.name.ifBlank { picked.id }, spaceName = space.name.takeIf { workSpaces.size > 1 }, blocked = null,
+    if (picked != null && space != null) io.github.enricof64.eri.chat.ui.WorkChatVisibilityDialog(
+        projectName = picked.name.ifBlank { picked.id }, spaceName = space.name, showSpace = workSpaces.size > 1,
         onStart = { private ->
             chosen = null
             scope.launch {
@@ -257,14 +186,13 @@ fun NewWorkChatSheet(controller: ChatController, onDismiss: () -> Unit, startAt:
         },
         onDismiss = { chosen = null },
     )
-    if (creating && space != null) NewWorkProjectDialog(
-        spaceName = space.name.ifBlank { space.id },
-        onCreate = { name ->
+    if (creating && space != null) io.github.enricof64.eri.chat.ui.NewWorkProjectDialog(
+        spaceName = space.name.ifBlank { space.id }, onCreate = {}, onDismiss = { creating = false },
+        createAsync = { name ->
             val (created, err) = controller.createWorkProject(space.id, name)
             if (created != null) { attempt++; chosen = created }
             err
         },
-        onDismiss = { creating = false },
     )
 }
 

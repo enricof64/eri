@@ -1,10 +1,6 @@
 package io.github.enricof64.eri.chatui
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,14 +19,11 @@ import io.github.enricof64.eri.chat.ui.HistoryPane
 import io.github.enricof64.eri.chat.ui.HistoryPaneActions
 import io.github.enricof64.eri.chatui.more.ChatPage
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.chat_cancel
 import io.github.enricof64.eri.chatui.resources.chat_delete
 import io.github.enricof64.eri.chatui.resources.chat_delete_body
 import io.github.enricof64.eri.chatui.resources.chat_delete_title
 import io.github.enricof64.eri.chatui.resources.chat_offline_body
 import io.github.enricof64.eri.chatui.resources.chat_title
-import io.github.enricof64.eri.chatui.resources.chat_rename
-import io.github.enricof64.eri.chatui.resources.chat_save
 import io.github.enricof64.eri.chatui.resources.offline_banner_list
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -146,23 +139,9 @@ fun ChatListScreen(
         anonymousAvatar = true,
     )
     moving?.let { cv -> io.github.enricof64.eri.chatui.more.MoveToProjectDialog(controller, cv, onDismiss = { moving = null }) }
-    renaming?.let { cv ->
-        var title by remember(cv.id) { mutableStateOf(cv.title) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text(stringResource(Res.string.chat_rename)) },
-            text = { OutlinedTextField(title, { title = it }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { renaming = null; controller.rename(cv, title) }, enabled = title.isNotBlank()) { Text(stringResource(Res.string.chat_save)) } },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(Res.string.chat_cancel)) } },
-        )
-    }
+    renaming?.let { cv -> io.github.enricof64.eri.chat.ui.RenameDialog(cv.title, onDismiss = { renaming = null }, onSave = { controller.rename(cv, it) }) }
     deleting?.let { cv ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(stringResource(Res.string.chat_delete_title)) },
-            text = { Text(stringResource(Res.string.chat_delete_body)) },
-            confirmButton = { TextButton(onClick = { deleting = null; controller.delete(cv) }) { Text(stringResource(Res.string.chat_delete), color = BrainTheme.colors.rose) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(Res.string.chat_cancel)) } },
-        )
+        io.github.enricof64.eri.chat.ui.ConfirmDialog(stringResource(Res.string.chat_delete_title), stringResource(Res.string.chat_delete_body),
+            stringResource(Res.string.chat_delete), onDismiss = { deleting = null }, onConfirm = { controller.delete(cv) })
     }
 }

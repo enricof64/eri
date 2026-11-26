@@ -38,6 +38,7 @@ import io.github.enricof64.eri.shared.history.TrashedConversation
 import io.github.enricof64.eri.shared.history.daysLeft
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
@@ -51,9 +52,21 @@ class TrashActions(
     val onEmpty: () -> Unit,
 )
 
-/** «Recenti → Cestino»: the chats deleted in the last 30 days; restore, delete forever, empty. */
+/**
+ * «Recenti → Cestino»: the chats deleted in the last 30 days; restore, delete forever, empty.
+ * The three optional parameters are what ERI Chat on iOS adds (SPEC 614): the load error with its retry, the failed
+ * restore / delete line, and «Removed today» for a chat with no day left; the defaults are what Android draws.
+ */
 @Composable
-fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Modifier) {
+fun TrashPage(
+    state: TrashState,
+    actions: TrashActions,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    actionError: String? = null,
+    onRetry: (() -> Unit)? = null,
+    removedToday: Boolean = false,
+) {
     LaunchedEffect(Unit) { actions.onLoad() }
     var purging by remember { mutableStateOf<TrashedConversation?>(null) }
     var emptying by remember { mutableStateOf(false) }
@@ -64,7 +77,12 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
             action = if (state.items.isNotEmpty()) {
                 { TextButton(onClick = { emptying = true }) { Text(stringResource(Res.string.trash_empty_all), color = MaterialTheme.colorScheme.error) } }
             } else null)
+        actionError?.let { Text(it, style = BrainType.bodySmall, color = c.rose, modifier = Modifier.padding(horizontal = 20.dp, vertical = Space.xs)) }
         when {
+            error != null && state.items.isEmpty() && onRetry != null -> io.github.enricof64.eri.ui.components.ErrorState(
+                title = stringResource(Res.string.chat_error_title), message = error,
+                actionLabel = stringResource(Res.string.chat_retry), onAction = onRetry, modifier = Modifier.padding(top = Space.xl),
+            )
             !state.loaded -> Loading()
             state.items.isEmpty() -> Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.Delete, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -81,7 +99,8 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
                             Text(item.title.ifBlank { stringResource(Res.string.untitled) }, style = BrainType.cardTitle, color = c.t1,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             daysLeft(item.purgeAfter, now)?.let { n ->
-                                Text(pluralStringResource(Res.plurals.trash_days_left, n, n), style = BrainType.meta, color = c.t3)
+                                Text(if (removedToday && n == 0) stringResource(Res.string.trash_removed_today) else pluralStringResource(Res.plurals.trash_days_left, n, n),
+                                    style = BrainType.meta, color = c.t3)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(onClick = { actions.onRestore(item) }) { Text(stringResource(Res.string.trash_restore)) }

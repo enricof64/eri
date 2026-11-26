@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,9 +120,15 @@ class ChatSpaces(
 }
 
 
-/** SPEC §78: a new chat in a work project asks one thing, shared with the project (default) or private. */
+/**
+ * SPEC §78: a new chat in a work project asks one thing, shared with the project (default) or private.
+ * [blocked] (ERI Chat on iOS, SPEC 614) is the sentence for a server that cannot be reached: it replaces the choice, because the chat needs the server.
+ */
 @Composable
-fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: Boolean, onStart: (private: Boolean) -> Unit, onDismiss: () -> Unit) {
+fun WorkChatVisibilityDialog(
+    projectName: String, spaceName: String, showSpace: Boolean, onStart: (private: Boolean) -> Unit, onDismiss: () -> Unit,
+    blocked: String? = null,
+) {
     val c = BrainTheme.colors
     var private by remember { mutableStateOf(false) }
     AlertDialog(
@@ -130,7 +137,8 @@ fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showSpace) Text(spaceName, style = BrainType.meta, color = c.t3)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (blocked != null) Text(blocked, style = BrainType.bodySmall, color = c.rose)
+                else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(Res.string.space_chat_private), style = BrainType.body, color = c.t1)
                         Text(stringResource(ChatSpaces.visibilityHint(private)),
@@ -140,24 +148,45 @@ fun WorkChatVisibilityDialog(projectName: String, spaceName: String, showSpace: 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onStart(private) }) { Text(stringResource(Res.string.space_new_chat_start)) } },
+        confirmButton = { TextButton(enabled = blocked == null, onClick = { onStart(private) }) { Text(stringResource(Res.string.space_new_chat_start)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
 
-/** SPEC §78: a new project of a work space: a name, nothing of the personal «Appartiene a». */
+/**
+ * SPEC §78: a new project of a work space: a name, nothing of the personal «Appartiene a».
+ * [createAsync] (ERI Chat on iOS, SPEC 614) replaces [onCreate]: it returns the reason it failed, or null; the dialog
+ * waits for it, shows the reason under the field and closes itself on success. Android leaves it null and closes the dialog in [onCreate].
+ */
 @Composable
-fun NewWorkProjectDialog(spaceName: String, onCreate: (String) -> Unit, onDismiss: () -> Unit) {
+fun NewWorkProjectDialog(
+    spaceName: String, onCreate: (String) -> Unit, onDismiss: () -> Unit,
+    createAsync: (suspend (name: String) -> String?)? = null,
+) {
+    val c = BrainTheme.colors
     var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(Res.string.space_new_project_in, spaceName)) },
         text = {
-            OutlinedTextField(name, { name = it }, singleLine = true,
-                label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it; error = null }, singleLine = true,
+                    label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, style = BrainType.bodySmall, color = c.rose) }
+            }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text(stringResource(Res.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && !busy, onClick = {
+                if (createAsync == null) onCreate(name.trim())
+                else {
+                    busy = true
+                    scope.launch { val e = createAsync(name.trim()); busy = false; if (e == null) onDismiss() else error = e }
+                }
+            }) { Text(stringResource(Res.string.save)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
-

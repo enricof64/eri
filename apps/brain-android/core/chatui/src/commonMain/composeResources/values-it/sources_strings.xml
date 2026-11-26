@@ -1,16 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Chat su iOS: la scheda del documento citato e il lettore di pagine PDF (SPEC §400; le stesse parole dell'anteprima di Android). -->
+<!-- ERI Chat su iOS: il lettore di pagine PDF di un documento citato (il documento è la SourcePreviewDialog condivisa). -->
 <resources>
     <string name="sources_close">Chiudi</string>
-    <string name="sources_open">Apri</string>
-    <string name="sources_no_text">Nessun testo disponibile per questo documento.</string>
     <string name="sources_unavailable">Impossibile aprire la fonte: il server non ha restituito il documento. Controlla la VPN e riprova.</string>
-    <string name="sources_at_quote">Al passaggio citato</string>
-    <string name="sources_at_passage">Al passaggio usato</string>
-    <string name="sources_page">Pagina %1$d</string>
-    <string name="sources_open_pdf">Apri il PDF</string>
-    <string name="sources_open_pdf_at">Apri il PDF a pagina %1$d</string>
-    <string name="sources_pdf_unreadable">Il PDF non si può mostrare: il file è danneggiato o non è un PDF. Il testo qui sopra resta il documento.</string>
+    <string name="sources_pdf_unreadable">Il PDF non si può mostrare: il file è danneggiato o non è un PDF. Il testo del documento resta disponibile.</string>
     <string name="sources_pdf_prev">Pagina precedente</string>
     <string name="sources_pdf_next">Pagina successiva</string>
     <string name="sources_pdf_page_of">Pagina %1$d di %2$d</string>
