@@ -49,7 +49,7 @@ export function parseLatest(body: unknown): Latest | null {
 const M = {
   it: {
     noSource: "Non so da dove aggiornare: esegui `eri login` o imposta ERI_UPDATE_URL.",
-    unreachable: "Aggiornamenti non raggiungibili: {url}",
+    unreachable: "Aggiornamenti non raggiungibili ({url}): VPN accesa?",
     upToDate: "eri {v} è l'ultima versione.",
     available: "Disponibile eri {v} (hai {cur}).",
     badSum: "Il pacchetto scaricato non corrisponde allo sha256 pubblicato: niente installazione.",
@@ -59,7 +59,7 @@ const M = {
   },
   en: {
     noSource: "No update source: run `eri login` or set ERI_UPDATE_URL.",
-    unreachable: "Updates unreachable: {url}",
+    unreachable: "Updates unreachable ({url}): is the VPN on?",
     upToDate: "eri {v} is the latest version.",
     available: "eri {v} is available (you have {cur}).",
     badSum: "The downloaded package does not match the published sha256: not installing.",

@@ -277,8 +277,10 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       if (headless) return EXIT_AUTH;
       endpoint = null;
     } else if (fetched === null || fetched === "not_found") {
-      if (!offline) warn(msg(lang, "modelsUnreachable"));
       models = config.model ? [config.model] : [];
+      // nothing saved to fall back on: say it (VPN), not Pi's «No API key» / «Connection error»
+      if (!offline) warn(msg(lang, models.length ? "modelsUnreachable" : "noModelsOffline"));
+      if (!offline && !models.length && headless && mayChooseModel(a.piArgs)) return EXIT_AUTH;
     } else {
       models = fetched;
     }
