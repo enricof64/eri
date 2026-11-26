@@ -66,7 +66,12 @@ internal class IosJournalRecorder : JournalRecorder {
         true
     }
 
-    override fun stop(): ByteArray? {
+    override suspend fun stop(): ByteArray? = finish()
+
+    /** The screen went away while recording: what was recorded is dropped. */
+    override fun cancel() { finish() }
+
+    private fun finish(): ByteArray? {
         val r = recorder ?: return null
         r.stop()
         recorder = null

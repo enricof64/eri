@@ -33,14 +33,6 @@
     <string name="notif_cat_message">Messaggi</string>
     <string name="notif_cat_system">Sistema</string>
     <string name="notif_cat_approval">Approvazioni</string>
-    <string name="journal_unavailable">Diario non disponibile</string>
-    <string name="journal_noted">Annotato nel diario</string>
-    <string name="journal_voice_not_saved">Diario vocale non salvato: %1$s</string>
-    <string name="journal_mic_unavailable">Microfono non disponibile: %1$s</string>
-    <string name="journal_mic_needed">Serve il microfono per il diario vocale</string>
-    <string name="journal_file_bad">File illeggibile o oltre 25 MB</string>
-    <string name="journal_recording">Registrazione… %1$d:%2$02d</string>
-    <string name="journal_voice">Diario vocale</string>
     <string name="prof_assistant_on">ERI Brain risponde al tasto laterale.</string>
     <string name="prof_assistant_off">Imposta ERI Brain come assistente predefinito per richiamare ERI dal tasto laterale.</string>
 </resources>

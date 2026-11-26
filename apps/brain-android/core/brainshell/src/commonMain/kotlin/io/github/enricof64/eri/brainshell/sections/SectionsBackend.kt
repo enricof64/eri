@@ -78,6 +78,10 @@ interface SectionsBackend {
     val memoriesPort: MemoriesBackend get() = SectionsMemoriesBackend(this)
     /** Contatti, Documenti, Wiki and Grafo as a whole (SPEC 602): source filter, owner, birthdays, notes, the graph. The default reads the calls above. */
     val knowledgePort: KnowledgeBackend get() = SectionsKnowledgeBackend(this)
+    /** Diario as a whole (SPEC 604): the long page, the answer to a voice entry. The default reads the calls above. */
+    val journalPort: JournalBackend get() = SectionsJournalBackend(this)
+    /** Chiamate as a whole (SPEC 604): the list and the detail, undo, delete, the task of a summary. The default only reads the list. */
+    val callsPort: CallsBackend get() = SectionsCallsBackend(this)
     /** Finanza, Salute and Sistema (SPEC 601): history length, integrations. The default reads the calls above. */
     val lifePort: LifeBackend get() = SectionsLifeBackend(this)
 }
@@ -124,4 +128,6 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
         scopeUsersOf = { repository.profiles.state.value.active?.let { p -> p.scope.ifEmpty { listOfNotNull(p.userId) } }.orEmpty() },
     )
     override val knowledgePort: KnowledgeBackend = ApiKnowledgeBackend { repository.sections() }
+    override val journalPort: JournalBackend = ApiJournalBackend("brain-ios") { repository.sections() }
+    override val callsPort: CallsBackend = ApiCallsBackend { repository.sections() }
 }

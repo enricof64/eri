@@ -2,7 +2,6 @@ package io.github.enricof64.eri.brainshell.sections
 
 import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.InboxNotification
-import io.github.enricof64.eri.shared.model.JournalEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,15 +17,15 @@ class SectionLoaders(
     private val scope: CoroutineScope,
     /** Today's date `YYYY-MM-DD` in the phone's time zone. */
     val todayIso: () -> String,
-    /** The microphone of the voice Diario entry (SPEC §472); null = none. */
-    recorder: JournalRecorder? = null,
 ) {
     private val _unread = MutableStateFlow(0)
     val unread: StateFlow<Int> = _unread.asStateFlow()
 
     val notifications = Loader(scope) { backend.notifications().also { _unread.value = it.unread }.results }
-    val journal = Loader(scope) { backend.journal() }
-    val journalWriter = JournalWriter(backend, scope, journal, recorder)
+    /** Diario (SPEC 604): its entries by day, a written, recorded or chosen entry. The microphone comes with the screen. */
+    val journal = JournalController(backend.journalPort, scope)
+    /** Chiamate (SPEC 604). */
+    val calls = CallsController(backend.callsPort, scope)
     val agenda = AgendaController(backend, scope, todayIso)
 
     /** Search, open, edit, delete, add and the review queue of Memorie (SPEC §407, 552). */

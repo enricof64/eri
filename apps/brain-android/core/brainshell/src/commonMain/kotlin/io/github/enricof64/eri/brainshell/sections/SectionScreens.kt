@@ -34,7 +34,6 @@ import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.InboxCategory
 import io.github.enricof64.eri.shared.model.InboxNotification
-import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.MemoryItem
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainListRow
@@ -97,33 +96,3 @@ fun shortDate(iso: String): String {
     return stringResource(Res.string.sec_short_date, wd[p.weekday], p.day, mo[p.month - 1])
 }
 
-// ── Diario ──────────────────────────────────────────────────────────────────
-
-@Composable
-fun JournalSection(loader: Loader<List<JournalEntry>>, writer: JournalWriter? = null) {
-    val load by loader.state.collectAsState()
-    LaunchedEffect(loader) { loader.refresh() }
-    SectionFrame(stringResource(Res.string.sec_journal_title)) {
-        LoadBox(load, loader::refresh) { entries ->
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Space.margin, end = Space.margin, bottom = Space.xxl),
-                verticalArrangement = Arrangement.spacedBy(Space.cardGap),
-            ) {
-                // SPEC §408: write today's entry; SPEC §472: or record it
-                if (writer != null) item(key = "compose") { JournalComposer(writer) }
-                if (entries.isEmpty()) item(key = "empty") { EmptyText(stringResource(Res.string.sec_journal_empty)) }
-                items(entries, key = { it.id }) { e ->
-                    val c = BrainTheme.colors
-                    BrainCard {
-                        e.metadata?.date?.let { Overline(shortDate(it.take(10)), color = c.t2) }
-                        Text(e.metadata?.analysis?.summary?.takeIf { it.isNotBlank() } ?: e.memory, style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = 6.dp))
-                        e.metadata?.analysis?.mood?.takeIf { it.isNotBlank() }?.let {
-                            Text(it, style = BrainType.meta, color = c.lilac, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

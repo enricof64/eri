@@ -61,7 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.enricof64.eri.brainshell.sections.AgendaScreen
-import io.github.enricof64.eri.brainshell.sections.CallsSection
+import io.github.enricof64.eri.brainshell.sections.CallsScreen
 import io.github.enricof64.eri.brainshell.sections.ContactsScreen
 import io.github.enricof64.eri.brainshell.sections.FilesScreen
 import io.github.enricof64.eri.brainshell.sections.GraphScreen
@@ -71,7 +71,7 @@ import io.github.enricof64.eri.brainshell.sections.SystemScreen
 import io.github.enricof64.eri.brainshell.sections.WikiScreen
 import io.github.enricof64.eri.brainshell.sections.AgendaReminders
 import io.github.enricof64.eri.brainshell.sections.AgendaRemindersCard
-import io.github.enricof64.eri.brainshell.sections.JournalSection
+import io.github.enricof64.eri.brainshell.sections.JournalScreen
 import io.github.enricof64.eri.brainshell.sections.NewsSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesScreen
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
@@ -96,6 +96,7 @@ import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.brainshell.nav.SHELL_NAV_BAR_HEIGHT
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 import io.github.enricof64.eri.brainshell.nav.ShellBackRow
 import io.github.enricof64.eri.brainshell.nav.ShellTopBar
 import io.github.enricof64.eri.brainshell.voice.VoiceHost
@@ -275,7 +276,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }
     val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
     val backend = remember(env) { env.sections(env.repository) }
-    val sections = remember(backend) { SectionLoaders(backend, scope, env.today, env.journalRecorder) }
+    val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
     val unread by sections.unread.collectAsState()
     // SPEC §472: local notifications for the Agenda's events, planned again every time the app comes to the front (off until turned on in Settings)
     val agendaReminders = remember(backend, env.agendaReminderPlatform) { env.agendaReminderPlatform?.let { AgendaReminders(backend, it, env.prefs, env.today) } }
@@ -330,14 +331,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                     today = SectionDates.epochDay(sections.todayIso()) ?: 0L,
                                     onMarkAll = sections::markAllRead,
                                 )
-                                MoreSection.JOURNAL -> JournalSection(sections.journal, sections.journalWriter)
+                                MoreSection.JOURNAL -> JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso)
                                 MoreSection.NEWS -> NewsSection(backend, profileId)
                                 MoreSection.HEALTH -> HealthScreen(sections.health)
                                 MoreSection.FINANCE -> FinanceScreen(sections.finance)
                                 MoreSection.CONTACTS -> ContactsScreen(sections.contacts)
                                 MoreSection.WIKI -> WikiScreen(sections.wiki)
                                 MoreSection.GRAPH -> GraphScreen(sections.graph)
-                                MoreSection.CALLS -> CallsSection(backend)
+                                MoreSection.CALLS -> CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) })
                                 MoreSection.FILES -> FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId)
                                 MoreSection.SYSTEM -> SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri)
                                 MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend, agendaReminders)

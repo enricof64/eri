@@ -67,7 +67,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null) {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -81,6 +81,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                     val mem = viewModel(key = "memories-") { MemoriesViewModel(app, null) }
                     val notif = viewModel { NotificationsViewModel(app, ctx.applicationContext) }
                     val knowledge = rememberKnowledgePreview(know)
+                    val diaryCalls = rememberDiaryCallsPreview(diary)
                     if (section != null) SectionNav.open(SectionNav.Request(section))
                     LaunchedEffect(Unit) {
                         // The screens load on their own (and fail: no profile) at unpredictable moments; keep putting the fixture
@@ -92,6 +93,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                             mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
                             notif.preview(Fx.notifications())
                             knowledge?.invoke()
+                            diaryCalls?.invoke()
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
                         }
                     }
@@ -123,6 +125,13 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun wikiPage() = shoot("wiki-page", ShellTab.ALTRO, AppSection.WIKI, know = "wiki-page")
     @Test fun graph() = shoot("graph", ShellTab.ALTRO, AppSection.GRAFO, know = "graph")
     @Test fun graphEntity() = shoot("graph-entity", ShellTab.ALTRO, AppSection.GRAFO, know = "graph-entity")
+
+    // SPEC 604: Diario and Chiamate (data in DiaryCallsParity.kt)
+    @Test fun journal() = shoot("journal", ShellTab.ALTRO, AppSection.DIARIO, diary = "journal")
+    @Test fun journalVoice() = shoot("journal-voice", ShellTab.ALTRO, AppSection.DIARIO, diary = "journal-voice")
+    @Test fun calls() = shoot("calls", ShellTab.ALTRO, AppSection.CHIAMATE, diary = "calls")
+    @Test fun callDetail() = shoot("call-detail", ShellTab.ALTRO, AppSection.CHIAMATE, diary = "call-detail")
+    @Test fun callFailed() = shoot("call-failed", ShellTab.ALTRO, AppSection.CHIAMATE, diary = "call-failed")
 }
 
 /** The iOS fixtures' data (invented), dates relative to today. */

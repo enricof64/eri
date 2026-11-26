@@ -32,10 +32,6 @@
     <string name="sec_agenda_title">Agenda</string>
     <string name="sec_agenda_empty">Niente nelle prossime due settimane.</string>
     <string name="sec_journal_title">Diario</string>
-    <string name="sec_journal_empty">Ancora nessuna voce nel diario.</string>
-    <string name="journal_hint">Com'è andata la giornata?</string>
-    <string name="journal_save">Salva</string>
-    <string name="journal_saved">Voce salvata</string>
     <string name="settings_web_title">Altre impostazioni sul web</string>
     <string name="settings_web_blurb">Notifiche, ERI proattivo, accesso alla memoria e app collegate si modificano sul web.</string>
     <string name="settings_web_notifications">Notifiche ed ERI proattivo</string>
@@ -106,8 +102,6 @@
     <string name="sec_wiki_title">Wiki</string>
     <string name="sec_wiki_search">Cerca nella wiki…</string>
     <string name="sec_calls_title">Chiamate</string>
-    <string name="sec_calls_empty">Nessuna chiamata riassunta.</string>
-    <string name="sec_calls_nosummary">Nessun riassunto per questa chiamata.</string>
     <string name="sec_system_title">Sistema</string>
     <string name="sec_finance_title">Finanza</string>
     <string name="sec_health_title">Salute</string>
@@ -160,8 +154,6 @@
     <string name="mem_msg_confirmed">Memoria confermata</string>
     <string name="mem_msg_from_document">Memoria aggiornata col valore del documento</string>
     <string name="mem_msg_deleted">Memoria cancellata</string>
-    <string name="journal_voice">Registra una voce del diario</string>
-    <string name="journal_voice_stop">Ferma e salva la registrazione</string>
     <string name="journal_mic_denied">L'accesso al microfono è disattivato per ERI Brain. Consentilo nelle Impostazioni.</string>
     <string name="journal_voice_empty">Non è stato registrato nulla.</string>
     <string name="sec_news_title">Notizie</string>

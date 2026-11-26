@@ -116,4 +116,8 @@
     <string name="section_task_blurb">Cose da fare</string>
     <string name="section_wiki">Wiki</string>
     <string name="section_wiki_blurb">I taccuini di SiYuan</string>
+    <string name="journal_file_bad">File illeggibile o oltre 25 MB</string>
+    <string name="journal_noted">Annotato nel diario</string>
+    <string name="journal_voice">Diario vocale</string>
+    <string name="journal_voice_not_saved">Diario vocale non salvato: %1$s</string>
 </resources>

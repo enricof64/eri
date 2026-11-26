@@ -32,10 +32,6 @@
     <string name="sec_agenda_title">Agenda</string>
     <string name="sec_agenda_empty">Nothing in the next two weeks.</string>
     <string name="sec_journal_title">Journal</string>
-    <string name="sec_journal_empty">No journal entries yet.</string>
-    <string name="journal_hint">How was your day?</string>
-    <string name="journal_save">Save</string>
-    <string name="journal_saved">Entry saved</string>
     <string name="settings_web_title">More settings on the web</string>
     <string name="settings_web_blurb">Notifications, proactive ERI, memory access and linked apps are edited on the web.</string>
     <string name="settings_web_notifications">Notifications and proactive ERI</string>
@@ -109,8 +105,6 @@
     <string name="sec_wiki_title">Wiki</string>
     <string name="sec_wiki_search">Search the wiki…</string>
     <string name="sec_calls_title">Calls</string>
-    <string name="sec_calls_empty">No calls summarised yet.</string>
-    <string name="sec_calls_nosummary">No summary for this call.</string>
     <string name="sec_system_title">System</string>
     <string name="sec_finance_title">Finance</string>
     <string name="sec_health_title">Health</string>
@@ -163,8 +157,6 @@
     <string name="mem_msg_confirmed">Memory confirmed</string>
     <string name="mem_msg_from_document">Memory updated with the document value</string>
     <string name="mem_msg_deleted">Memory deleted</string>
-    <string name="journal_voice">Record a diary entry</string>
-    <string name="journal_voice_stop">Stop and save the recording</string>
     <string name="journal_mic_denied">Microphone access is off for ERI Brain. Allow it in Settings.</string>
     <string name="journal_voice_empty">Nothing was recorded.</string>
     <string name="sec_news_title">News</string>

@@ -33,14 +33,6 @@
     <string name="notif_cat_message">Messages</string>
     <string name="notif_cat_system">System</string>
     <string name="notif_cat_approval">Approvals</string>
-    <string name="journal_unavailable">Journal unavailable</string>
-    <string name="journal_noted">Added to the journal</string>
-    <string name="journal_voice_not_saved">Voice journal not saved: %1$s</string>
-    <string name="journal_mic_unavailable">Microphone unavailable: %1$s</string>
-    <string name="journal_mic_needed">The microphone is needed for the voice journal</string>
-    <string name="journal_file_bad">File unreadable or over 25 MB</string>
-    <string name="journal_recording">Recording… %1$d:%2$02d</string>
-    <string name="journal_voice">Voice journal</string>
     <string name="prof_assistant_on">ERI Brain answers to the side button.</string>
     <string name="prof_assistant_off">Set ERI Brain as the default assistant to call ERI with the side button.</string>
 </resources>

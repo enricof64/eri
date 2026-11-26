@@ -530,33 +530,10 @@ io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Non valido o già presen
 io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Per queste app l'Assist non manda né il testo dello schermo né lo screenshot. 
 io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Privacy dello schermo
 io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Vale su tutti i tuoi telefoni; si modifica anche sul web (Impostazioni → Telefono e app).
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Annulla salvataggio
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Apri contatto
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata eliminata
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata in arrivo
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata in uscita
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata non disponibile
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamate non disponibili
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Crea task
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Da fare
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Dalla chiamata con ${c.label}
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Eliminare la chiamata?
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Import spento: attivalo da Profili → Chiamate.
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:In coda
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:L'audio è stato cancellato dal server dopo la trascrizione.
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Mai controllato
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Nessun parlato
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Nessuna chiamata importata
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Non riuscita
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Riassunti nel Brain
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Riassunto e trascrizione spariscono dallo storico. La nota in Monica resta, se non l'hai annullata.
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Salvata in 
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Salvataggio annullato
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scansiona ora
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scegli la cartella delle registrazioni da Profili → Chiamate.
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scegli una chiamata
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task creato
-io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task proposti
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Ultimo controllo 
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:d MMM HH:mm
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:solo Wi-Fi

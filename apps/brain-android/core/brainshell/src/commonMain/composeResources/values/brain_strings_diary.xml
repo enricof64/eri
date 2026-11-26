@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Diario and Chiamate: Android's screens, now shared (SPEC 604) -->
+    <string name="jr_recording">Recording… %1$d:%2$s</string>
+    <string name="jr_undated">No date</string>
+    <string name="jr_today">today</string>
+    <string name="jr_yesterday">yesterday</string>
+    <string name="cl_subtitle">Summaries in the Brain</string>
+    <string name="cl_refresh">Refresh</string>
+    <string name="cl_none">No calls imported</string>
+    <string name="cl_pick">Pick a call</string>
+    <string name="cl_st_queued">Queued</string>
+    <string name="cl_st_processing">Transcribing…</string>
+    <string name="cl_st_done">Saved</string>
+    <string name="cl_st_empty">No speech</string>
+    <string name="cl_st_excluded">Excluded</string>
+    <string name="cl_st_failed">Failed</string>
+    <string name="cl_st_undone">Undone</string>
+    <string name="cl_minutes">%1$d min</string>
+    <string name="cl_seconds">%1$d s</string>
+    <string name="cl_unknown_number">Unknown number</string>
+    <string name="cl_outgoing">Outgoing call</string>
+    <string name="cl_incoming">Incoming call</string>
+    <string name="cl_where_monica">Monica</string>
+    <string name="cl_where_journal">journal</string>
+    <string name="cl_and">and</string>
+    <string name="cl_saved_in">Saved in %1$s</string>
+    <string name="cl_open_contact">Open contact</string>
+    <string name="cl_undo">Undo saving</string>
+    <string name="cl_summary">Summary</string>
+    <string name="cl_commitments">Commitments</string>
+    <string name="cl_to_do">To do</string>
+    <string name="cl_dates_amounts">Dates and figures</string>
+    <string name="cl_tasks">Proposed tasks</string>
+    <string name="cl_task_done">Created</string>
+    <string name="cl_task_create">Create task</string>
+    <string name="cl_transcript">Transcript</string>
+    <string name="cl_hide">Hide</string>
+    <string name="cl_show">Show</string>
+    <string name="cl_audio_deleted">The audio was deleted from the server after transcription.</string>
+    <string name="cl_delete_title">Delete the call?</string>
+    <string name="cl_delete_text">The summary and the transcript disappear from the history. The note in Monica stays, unless you undid it.</string>
+    <string name="cl_undone">Saving undone</string>
+    <string name="cl_deleted">Call deleted</string>
+    <string name="cl_task_created">Task created</string>
+    <string-array name="jr_weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
+</resources>

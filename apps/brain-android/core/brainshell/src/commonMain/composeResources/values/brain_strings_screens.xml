@@ -116,4 +116,8 @@
     <string name="section_task_blurb">Things to do</string>
     <string name="section_wiki">Wiki</string>
     <string name="section_wiki_blurb">Your SiYuan notebooks</string>
+    <string name="journal_file_bad">File unreadable or over 25 MB</string>
+    <string name="journal_noted">Added to the journal</string>
+    <string name="journal_voice">Voice journal</string>
+    <string name="journal_voice_not_saved">Voice journal not saved: %1$s</string>
 </resources>

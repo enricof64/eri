@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Diario and Chiamate: Android's screens, now shared (SPEC 604) -->
+    <string name="jr_recording">Registrazione… %1$d:%2$s</string>
+    <string name="jr_undated">Senza data</string>
+    <string name="jr_today">oggi</string>
+    <string name="jr_yesterday">ieri</string>
+    <string name="cl_subtitle">Riassunti nel Brain</string>
+    <string name="cl_refresh">Aggiorna</string>
+    <string name="cl_none">Nessuna chiamata importata</string>
+    <string name="cl_pick">Scegli una chiamata</string>
+    <string name="cl_st_queued">In coda</string>
+    <string name="cl_st_processing">Trascrivo…</string>
+    <string name="cl_st_done">Salvata</string>
+    <string name="cl_st_empty">Nessun parlato</string>
+    <string name="cl_st_excluded">Esclusa</string>
+    <string name="cl_st_failed">Non riuscita</string>
+    <string name="cl_st_undone">Annullata</string>
+    <string name="cl_minutes">%1$d min</string>
+    <string name="cl_seconds">%1$d s</string>
+    <string name="cl_unknown_number">Numero sconosciuto</string>
+    <string name="cl_outgoing">Chiamata in uscita</string>
+    <string name="cl_incoming">Chiamata in arrivo</string>
+    <string name="cl_where_monica">Monica</string>
+    <string name="cl_where_journal">diario</string>
+    <string name="cl_and">e</string>
+    <string name="cl_saved_in">Salvata in %1$s</string>
+    <string name="cl_open_contact">Apri contatto</string>
+    <string name="cl_undo">Annulla salvataggio</string>
+    <string name="cl_summary">Riassunto</string>
+    <string name="cl_commitments">Impegni</string>
+    <string name="cl_to_do">Da fare</string>
+    <string name="cl_dates_amounts">Date e cifre</string>
+    <string name="cl_tasks">Task proposti</string>
+    <string name="cl_task_done">Creato</string>
+    <string name="cl_task_create">Crea task</string>
+    <string name="cl_transcript">Trascrizione</string>
+    <string name="cl_hide">Nascondi</string>
+    <string name="cl_show">Mostra</string>
+    <string name="cl_audio_deleted">L'audio è stato cancellato dal server dopo la trascrizione.</string>
+    <string name="cl_delete_title">Eliminare la chiamata?</string>
+    <string name="cl_delete_text">Riassunto e trascrizione spariscono dallo storico. La nota in Monica resta, se non l'hai annullata.</string>
+    <string name="cl_undone">Salvataggio annullato</string>
+    <string name="cl_deleted">Chiamata eliminata</string>
+    <string name="cl_task_created">Task creato</string>
+    <string-array name="jr_weekdays_long"><item>lunedì</item><item>martedì</item><item>mercoledì</item><item>giovedì</item><item>venerdì</item><item>sabato</item><item>domenica</item></string-array>
+</resources>
