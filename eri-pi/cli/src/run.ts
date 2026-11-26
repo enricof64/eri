@@ -99,8 +99,7 @@ eri commands:
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
 
 eri tools: «task» delegates to a child agent in a separate session (scout, planner, reviewer, worker; yours in ~/.eri/agent/agents)
-eri slash commands: /access, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
-eri slash commands: /access, /permissions, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
+eri slash commands: /todos, /access, /permissions, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
   !<command>              Run a shell command directly on this machine, no approval, not sent
                           to the model (same as Claude Code's; SPEC §27.10)
 
@@ -345,6 +344,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           noAnim: a.noAnim,
           access: a.access,
           agentDir: dir,
+          workTools: true,
           subagents: true,
           startupNotice: noticeOff(io.env, headless, a.piArgs)
             ? undefined

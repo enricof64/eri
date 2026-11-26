@@ -122,6 +122,13 @@ At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, n
 **Phone control** (driving a running session from the app) does not exist yet; the design is in
 `docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
 
+## Checklist and questions (SPEC §662)
+
+The model has two more tools, only in the `eri` terminal (not in `-p` children of sub-agents): `todo` keeps its own checklist for
+multi-step work (shown under the editor, restored by `/resume`, `/todos` prints it), and `ask_user_question` puts one question with
+2-5 options (plus «Other», typed by you) instead of guessing. Without a terminal (`-p`, JSON, a web turn) the question never
+blocks: the model is told to ask in its reply and stop.
+
 ## Sub-agents
 
 The model can delegate with the `task` tool: a child `eri` in its own process and context (nothing saved), only its final

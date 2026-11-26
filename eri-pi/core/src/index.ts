@@ -32,6 +32,7 @@ import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { installApprovals } from "./approvals.ts";
+import { installWorkTools } from "./worktools.ts";
 import { installPlan } from "./plan.ts";
 import { installCommands } from "./commands.ts";
 import type { PermissionMode } from "./policy.ts";
@@ -96,6 +97,7 @@ export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, ID
 export { doctor, whoami } from "./commands.ts";
 export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 export { callSummary } from "./approvals.ts";
+export { ASK_TOOL, TODO_TOOL, installWorkTools, restoreTodos } from "./worktools.ts";
 export { EXIT_PLAN_TOOL, installPlan } from "./plan.ts";
 export { Permissions, formatRule, parseRule, projectRoot, ruleMatches, suggestRule, PERMISSIONS_FILE } from "./permissions.ts";
 export {
@@ -173,6 +175,8 @@ export interface EriExtensionOptions {
    * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
    */
   brain?: { personal?: boolean; ticket?: string; space?: string } | null;
+  /** `todo` and `ask_user_question` (SPEC §617): the CLI only; never in a sub-agent child (ERI_SUBAGENT_DEPTH). */
+  workTools?: boolean;
   /** A line to show once in the terminal at session start (the CLI: «a newer eri exists»); resolved off the critical path, null = nothing. */
   startupNotice?: () => Promise<string | null>;
   /** Hooks of the person (`<agentDir>/hooks.json`, never the workspace): the CLI turns them on, the runner and the default export never. */
@@ -237,6 +241,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     }
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
+    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active });
     if (o.startupNotice) {
       const notice = o.startupNotice;
       pi.on("session_start", (e, ctx) => {
