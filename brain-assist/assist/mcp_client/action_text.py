@@ -220,6 +220,90 @@ def opaque_only(args: Dict[str, Any]) -> bool:
     return not vals
 
 
+# ── §661: name an opaque id from a result this turn already received ───────
+# `aggiungi_film {tmdb_id: 603}` says nothing to the person approving it. The same turn almost always holds the
+# search that produced the id (`cerca_film` / `cerca_da_richiedere`: `{"tmdb_id": 603, "titolo": "Matrix",
+# "anno": 1999}`). The name is taken ONLY from a structured (JSON) tool result, from an object that carries the
+# SAME id key with the SAME value as the argument: never from prose, never from the model, never guessed. It is
+# added to the words of the sentence (it does not replace or hide a parameter: the card keeps every frozen one).
+_ID_KEY = re.compile(r"(?:^|_)id$", re.I)
+_NAME_KEYS = ("titolo", "title", "nome", "name")
+_YEAR_KEYS = ("anno", "year")
+_WRAP = re.compile(r"^\s*<dati_esterni\b[^>]*>\s*|\s*</dati_esterni>\s*$")
+_TARGET_KEY = "titolo"
+_MAX_TOOL_MSGS = 12
+
+
+def _json_values(text: str) -> List[Any]:
+    """The JSON values found in a tool result (the whole body, or the ones inside prose / a truncated tail)."""
+    body = _WRAP.sub("", text or "")
+    dec = json.JSONDecoder()
+    out: List[Any] = []
+    i = 0
+    while i < len(body) and len(out) < 4:
+        m = re.search(r"[\[{]", body[i:])
+        if not m:
+            break
+        i += m.start()
+        try:
+            v, end = dec.raw_decode(body, i)
+        except ValueError:
+            i += 1
+            continue
+        out.append(v)
+        i = end
+    return out
+
+
+def _objects(node: Any, depth: int = 0):
+    if depth > 5:
+        return
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _objects(v, depth + 1)
+    elif isinstance(node, list):
+        for v in node[:60]:
+            yield from _objects(v, depth + 1)
+
+
+def _name_of(o: Dict[str, Any]) -> str:
+    name = next((str(o[k]).strip() for k in _NAME_KEYS if isinstance(o.get(k), str) and str(o[k]).strip()), "")
+    if not name:
+        return ""
+    year = next((str(o[k]).strip() for k in _YEAR_KEYS if isinstance(o.get(k), (int, str)) and
+                 not isinstance(o.get(k), bool) and str(o[k]).strip()), "")
+    name = " ".join(name.split())[:80]
+    return f"{name} ({year[:4]})" if re.fullmatch(r"\d{4}", year[:4] or "") and year[:4] not in name else name
+
+
+def resolve_target(args: Dict[str, Any], messages: Optional[List[Dict[str, Any]]]) -> str:
+    """Title (and year) of the thing an opaque id argument points at, from the latest structured tool result of
+    this turn that names that very id; `""` when none does. Several different names for the same id: no name
+    (ambiguous is never resolved)."""
+    ids = {k: v for k, v in (args or {}).items()
+           if _ID_KEY.search(str(k)) and isinstance(v, (int, str)) and not isinstance(v, bool) and str(v).strip()}
+    if not ids or not messages:
+        return ""
+    tool_msgs = [m for m in messages if isinstance(m, dict) and m.get("role") == "tool"][-_MAX_TOOL_MSGS:]
+    for m in reversed(tool_msgs):
+        c = m.get("content")
+        if isinstance(c, list):
+            c = " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+        found = set()
+        for v in _json_values(str(c or "")):
+            for o in _objects(v):
+                if any(k in o and str(o[k]) == str(val) and isinstance(o[k], (int, str)) for k, val in ids.items()):
+                    n = _name_of(o)
+                    if n:
+                        found.add(n)
+        if len(found) == 1:
+            return found.pop()
+        if len(found) > 1:
+            return ""
+    return ""
+
+
 def _marked(text: str) -> str:
     return t("approval_unnamed", label=text[:100])
 
@@ -246,9 +330,13 @@ async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]
             secret_values.add(v)
 
     # Redact args before sending to model and use redacted args in cache key (2026-10-25)
+    messages = getattr(ctx, "messages", None)
+    if _TARGET_KEY not in args and not any(k in args for k in _NAME_KEYS):
+        named = resolve_target(args, messages)       # §661: an opaque id named by this turn's own search result
+        if named:
+            args = {_TARGET_KEY: named, **args}
     redacted_args = approvals.redact_params(args)
 
-    messages = getattr(ctx, "messages", None)
     context = _context(messages, getattr(ctx, "user_text", "") or "")
     # Scrub secret values from context (2026-10-25)
     context = _scrub_secrets(context, secret_values)

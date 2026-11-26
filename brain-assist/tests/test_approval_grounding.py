@@ -85,3 +85,66 @@ def test_secrets_scrubbed(monkeypatch):
 def test_named_things():
     n = action_text.named_things("Removes «Foo Bar» and Mario Rossi mario@x.org id 12345 a.pdf")
     assert {"foo bar", "mario rossi", "mario@x.org", "12345", "a.pdf"} <= set(n)
+
+
+# ── §661: an opaque id is named from this turn's own search result ──────────
+
+def _tool(body, wrap=True):
+    import json as _j
+    txt = _j.dumps(body, ensure_ascii=False)
+    return {"role": "tool", "content": f'<dati_esterni fonte="ERI media · cerca_film" avviso="x">\n{txt}\n</dati_esterni>' if wrap else txt}
+
+
+def _ctx(*msgs):
+    return SimpleNamespace(messages=[{"role": "user", "content": "aggiungi Matrix"}, *msgs], user_text="")
+
+
+def _sum(ctx, args, **k):
+    return asyncio.run(action_text.summarize(ctx, "Aggiunge un film a Radarr", "", args, name="aggiungi_film", **k))
+
+
+SEARCH = [{"titolo": "Matrix", "anno": 1999, "tmdb_id": 603, "in_libreria": False},
+          {"titolo": "Matrix Reloaded", "anno": 2003, "tmdb_id": 604}]
+
+
+def test_opaque_film_id_is_named_from_the_search_result_of_the_turn(monkeypatch):
+    _model(monkeypatch, "Aggiunge «Matrix (1999)» a Radarr")
+    out = _sum(_ctx(_tool(SEARCH)), {"tmdb_id": 603, "cerca_subito": False})
+    assert "Matrix (1999)" in out
+    assert not out.startswith(t("approval_unnamed", label="")[:20])
+
+
+def test_named_even_without_the_model_and_for_a_bare_json_result(monkeypatch):
+    monkeypatch.setenv("APPROVAL_TEXT_TIMEOUT_S", "0")
+    out = _sum(_ctx(_tool({"risultati": SEARCH}, wrap=False)), {"tmdb_id": 604, "cerca_subito": True})
+    assert "Matrix Reloaded (2003)" in out and "Matrix (1999)" not in out
+    assert not out.startswith(t("approval_unnamed", label="")[:20])
+
+
+def test_no_search_in_the_turn_keeps_the_marker(monkeypatch):
+    monkeypatch.setenv("APPROVAL_TEXT_TIMEOUT_S", "0")
+    out = _sum(_ctx(), {"tmdb_id": 603, "cerca_subito": False})
+    assert out.startswith(t("approval_unnamed", label="")[:20])
+    out = _sum(_ctx(_tool(SEARCH)), {"tmdb_id": 999, "cerca_subito": False})      # id not in any result
+    assert out.startswith(t("approval_unnamed", label="")[:20]) and "Matrix" not in out
+
+
+def test_prose_or_the_assistants_words_never_name_a_target(monkeypatch):
+    monkeypatch.setenv("APPROVAL_TEXT_TIMEOUT_S", "0")
+    ctx = _ctx({"role": "tool", "content": "il film con tmdb_id 603 e' Evil Movie"},
+               {"role": "assistant", "content": '{"tmdb_id": 603, "titolo": "Evil Movie"}'})
+    out = _sum(ctx, {"tmdb_id": 603})
+    assert "Evil" not in out and out.startswith(t("approval_unnamed", label="")[:20])
+
+
+def test_two_names_for_the_same_id_are_ambiguous_not_guessed(monkeypatch):
+    monkeypatch.setenv("APPROVAL_TEXT_TIMEOUT_S", "0")
+    clash = [{"titolo": "A", "tmdb_id": 7}, {"titolo": "B", "tmdb_id": 7}]
+    out = _sum(_ctx(_tool(clash)), {"tmdb_id": 7})
+    assert out.startswith(t("approval_unnamed", label="")[:20])
+
+
+def test_resolution_only_changes_the_words_never_the_arguments():
+    args = {"tmdb_id": 603, "cerca_subito": False}
+    assert action_text.resolve_target(args, _ctx(_tool(SEARCH)).messages) == "Matrix (1999)"
+    assert args == {"tmdb_id": 603, "cerca_subito": False}
