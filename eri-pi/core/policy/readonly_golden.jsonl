@@ -1,0 +1,878 @@
+{"cmd": "grep -ri \"myapp\" /etc/caddy/ 2>/dev/null | head -50", "readonly": true, "reason": ""}
+{"cmd": "grep -rni \"myapp\" /srv/appdata/caddy/Caddyfile /srv/appdata/caddy/config 2>/dev/null", "readonly": true, "reason": ""}
+{"cmd": "echo \"===== Caddyfile: righe myapp =====\"; grep -niE \"myapp\" /srv/appdata/caddy/Caddyfile; echo", "readonly": true, "reason": ""}
+{"cmd": "echo \"== certs ==\"; ls -1 /srv/appdata/caddy/data 2>/dev/null; echo; find /srv/appdata/caddy/data -iname \"*myapp*\" 2>/dev/null", "readonly": true, "reason": ""}
+{"cmd": "docker ps --format '{{.Names}}' | grep -i caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "ls -la /etc", "readonly": true, "reason": ""}
+{"cmd": "ls", "readonly": true, "reason": ""}
+{"cmd": "pwd", "readonly": true, "reason": ""}
+{"cmd": "uptime", "readonly": true, "reason": ""}
+{"cmd": "date", "readonly": true, "reason": ""}
+{"cmd": "date -u +%F", "readonly": true, "reason": ""}
+{"cmd": "date -d yesterday +%s", "readonly": true, "reason": ""}
+{"cmd": "which docker", "readonly": true, "reason": ""}
+{"cmd": "df -h", "readonly": true, "reason": ""}
+{"cmd": "du -sh /srv/appdata/caddy", "readonly": true, "reason": ""}
+{"cmd": "ps aux", "readonly": true, "reason": ""}
+{"cmd": "ps -ef | grep -v grep | grep caddy", "readonly": true, "reason": ""}
+{"cmd": "free -m", "readonly": true, "reason": ""}
+{"cmd": "cat /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "head -n 20 /var/log/syslog", "readonly": true, "reason": ""}
+{"cmd": "tail -n 100 /var/log/syslog", "readonly": true, "reason": ""}
+{"cmd": "tail -5 /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "wc -l /etc/group", "readonly": true, "reason": ""}
+{"cmd": "stat /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "file /usr/bin/docker", "readonly": true, "reason": ""}
+{"cmd": "uname -a", "readonly": true, "reason": ""}
+{"cmd": "id", "readonly": true, "reason": ""}
+{"cmd": "whoami", "readonly": true, "reason": ""}
+{"cmd": "find /etc -maxdepth 2 -name '*.conf'", "readonly": true, "reason": ""}
+{"cmd": "find /srv/appdata/caddy -type f -newer /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "printf '%s\\n' a b", "readonly": true, "reason": ""}
+{"cmd": "echo $", "readonly": true, "reason": ""}
+{"cmd": "echo 'a$b'", "readonly": true, "reason": ""}
+{"cmd": "docker ps -a", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker ps --filter name=caddy -q", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker images", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker image ls", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker logs --tail 200 caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker logs --since 10m caddy 2>&1 | tail -50", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker container logs -t caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker stats --no-stream", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker network ls", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker volume ls", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{.State.Status}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{end}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect --format='{{json .NetworkSettings.Networks}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker compose -f /srv/eri/docker-compose.yml ps", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker compose config --services", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "journalctl -u docker -n 50 --no-pager", "readonly": false, "reason": "journalctl: not a known read-only program"}
+{"cmd": "systemctl status docker", "readonly": false, "reason": "systemctl: not a known read-only program"}
+{"cmd": "sort /etc/hosts | uniq -c", "readonly": true, "reason": ""}
+{"cmd": "cut -d: -f1 /etc/group", "readonly": true, "reason": ""}
+{"cmd": "awk -F: '{print $1}' /etc/group", "readonly": true, "reason": ""}
+{"cmd": "awk '$3 == 0 {print}' /etc/group", "readonly": true, "reason": ""}
+{"cmd": "sed -n '1,20p' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "sed -n '/caddy/,/^$/p' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/g' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "sed -E -e 's#/x#/y#g' -e '/^#/d' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "sed -n '$p' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "sed '10q' /etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "cat /etc/hosts | jq -r .x", "readonly": true, "reason": ""}
+{"cmd": "docker inspect -f '{{json .State}}' caddy | jq .Status", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "cd /etc && ls", "readonly": true, "reason": ""}
+{"cmd": "cd /etc; cat hosts", "readonly": true, "reason": ""}
+{"cmd": "ls /etc || true", "readonly": true, "reason": ""}
+{"cmd": "grep -c x /etc/hosts && echo ok", "readonly": true, "reason": ""}
+{"cmd": "ls -R /etc/caddy", "readonly": true, "reason": ""}
+{"cmd": "rg -n caddy /etc/caddy", "readonly": true, "reason": ""}
+{"cmd": "grep -r --include='*.conf' listen /etc/nginx", "readonly": true, "reason": ""}
+{"cmd": "ls /srv/projects/server", "readonly": true, "reason": ""}
+{"cmd": "find /srv/projects/server -name '*.md'", "readonly": true, "reason": ""}
+{"cmd": "echo a # a comment > /etc/x", "readonly": true, "reason": ""}
+{"cmd": "ss -tlnp", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ss -s", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ip a", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip -br addr", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip route", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip -j link show", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip neigh", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ls \\\n  /etc", "readonly": true, "reason": ""}
+{"cmd": "grep x f > /etc/y", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "grep x f >> /etc/y", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls >| /tmp/x", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls &> /tmp/x", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls 2> /tmp/err", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls >& /tmp/x", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "echo x | tee /etc/y", "readonly": false, "reason": "tee: not a known read-only program"}
+{"cmd": "ls 1>&-", "readonly": false, "reason": "closing a file descriptor"}
+{"cmd": "cat < /dev/stdin <> /etc/x", "readonly": false, "reason": "read-write redirection"}
+{"cmd": "ls; rm -rf /", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "ls && rm -rf /x", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "ls || reboot", "readonly": false, "reason": "reboot: not a known read-only program"}
+{"cmd": "ls\nrm -rf /", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "ls | sh", "readonly": false, "reason": "sh: not a known read-only program"}
+{"cmd": "ls|bash", "readonly": false, "reason": "bash: not a known read-only program"}
+{"cmd": "cat /etc/hosts | xargs rm", "readonly": false, "reason": "xargs: not a known read-only program"}
+{"cmd": "ls & rm x", "readonly": false, "reason": "background job"}
+{"cmd": "ls;;", "readonly": false, "reason": "case syntax"}
+{"cmd": "ls |", "readonly": false, "reason": "dangling operator"}
+{"cmd": "cat $(echo /etc/shadow)", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "cat `echo /etc/shadow`", "readonly": false, "reason": "command substitution"}
+{"cmd": "cat \"$(id)\"", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo $HOME", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo ${PATH}", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "ls $IFS/etc", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "find . $'-delete'", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "find . $'\\x2ddelete'", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo \"`id`\"", "readonly": false, "reason": "command substitution"}
+{"cmd": "cat <(ls)", "readonly": false, "reason": "process substitution"}
+{"cmd": "ls >(cat)", "readonly": false, "reason": "process substitution"}
+{"cmd": "cat <<EOF\nx\nEOF", "readonly": false, "reason": "here-document"}
+{"cmd": "cat <<< x", "readonly": false, "reason": "here-document"}
+{"cmd": "(ls)", "readonly": false, "reason": "subshell or group"}
+{"cmd": "{ ls; }", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "ls {a,b}", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "ls /etc/{passwd,shadow}", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "echo 'unterminated", "readonly": false, "reason": "unterminated quote"}
+{"cmd": "echo \"unterminated", "readonly": false, "reason": "unterminated quote"}
+{"cmd": "echo x\\", "readonly": false, "reason": "trailing backslash"}
+{"cmd": "ls\u0000", "readonly": false, "reason": "control characters"}
+{"cmd": "ls\r", "readonly": false, "reason": "control characters"}
+{"cmd": "eval ls", "readonly": false, "reason": "eval: not a known read-only program"}
+{"cmd": "sh -c ls", "readonly": false, "reason": "sh: not a known read-only program"}
+{"cmd": "bash -c 'ls'", "readonly": false, "reason": "bash: not a known read-only program"}
+{"cmd": "sudo ls", "readonly": false, "reason": "sudo: not a known read-only program"}
+{"cmd": "xargs ls", "readonly": false, "reason": "xargs: not a known read-only program"}
+{"cmd": "env ls", "readonly": false, "reason": "env: not a known read-only program"}
+{"cmd": "env", "readonly": false, "reason": "env: not a known read-only program"}
+{"cmd": "nohup ls", "readonly": false, "reason": "nohup: not a known read-only program"}
+{"cmd": "timeout 5 ls", "readonly": false, "reason": "timeout: not a known read-only program"}
+{"cmd": "command ls", "readonly": false, "reason": "command: not a known read-only program"}
+{"cmd": "exec ls", "readonly": false, "reason": "exec: not a known read-only program"}
+{"cmd": "time ls", "readonly": false, "reason": "time: not a known read-only program"}
+{"cmd": "! ls", "readonly": false, "reason": "!: not a known read-only program"}
+{"cmd": "busybox ls", "readonly": false, "reason": "busybox: not a known read-only program"}
+{"cmd": "python3 -c 1", "readonly": false, "reason": "python3: not a known read-only program"}
+{"cmd": "perl -e 1", "readonly": false, "reason": "perl: not a known read-only program"}
+{"cmd": "nsenter -t 1 ls", "readonly": false, "reason": "nsenter: not a known read-only program"}
+{"cmd": "chroot / ls", "readonly": false, "reason": "chroot: not a known read-only program"}
+{"cmd": "PATH=/tmp ls", "readonly": false, "reason": "variable assignment"}
+{"cmd": "LD_PRELOAD=/x.so ls", "readonly": false, "reason": "variable assignment"}
+{"cmd": "X=1 ls", "readonly": false, "reason": "variable assignment"}
+{"cmd": "X=1", "readonly": false, "reason": "variable assignment"}
+{"cmd": "export X=1", "readonly": false, "reason": "export: not a known read-only program"}
+{"cmd": "./ls", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "/tmp/x/cat /etc/hosts", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "/bin/ls", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "l*", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "~/bin/ls", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "find . -delete", "readonly": false, "reason": "find -delete"}
+{"cmd": "find / -exec rm {} \\;", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "find . -execdir id \\;", "readonly": false, "reason": "find -execdir"}
+{"cmd": "find . -ok rm {} \\;", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "find . -fprint /tmp/x", "readonly": false, "reason": "find -fprint"}
+{"cmd": "find . -fprintf /tmp/x %p", "readonly": false, "reason": "find -fprintf"}
+{"cmd": "find . -fls /tmp/x", "readonly": false, "reason": "find -fls"}
+{"cmd": "find /etc -name *.conf", "readonly": false, "reason": "find: unquoted glob"}
+{"cmd": "sed -i s/a/b/ /etc/hosts", "readonly": false, "reason": "sed option -i"}
+{"cmd": "sed -i.bak 's/a/b/' /etc/hosts", "readonly": false, "reason": "sed option -i.bak"}
+{"cmd": "sed -ni p /etc/hosts", "readonly": false, "reason": "sed option -ni"}
+{"cmd": "sed --in-place 's/a/b/' /etc/hosts", "readonly": false, "reason": "sed option --in-place"}
+{"cmd": "sed --in-pl 's/a/b/' /etc/hosts", "readonly": false, "reason": "sed option --in-pl"}
+{"cmd": "sed 's/a/b/w /etc/x' /etc/hosts", "readonly": false, "reason": "sed: s flag 'w'"}
+{"cmd": "sed 's/a/b/e' /etc/hosts", "readonly": false, "reason": "sed: s flag 'e'"}
+{"cmd": "sed '1e id' /etc/hosts", "readonly": false, "reason": "sed command 'e'"}
+{"cmd": "sed 'w /etc/x' /etc/hosts", "readonly": false, "reason": "sed command 'w'"}
+{"cmd": "sed 'r /etc/shadow' x", "readonly": false, "reason": "sed command 'r'"}
+{"cmd": "sed -f script.sed /etc/hosts", "readonly": false, "reason": "sed option -f"}
+{"cmd": "sed 's/[/]/x/w /etc/x' /etc/hosts", "readonly": false, "reason": "sed: s flag 'x'"}
+{"cmd": "sed '1a hi' /etc/hosts", "readonly": false, "reason": "sed command 'a'"}
+{"cmd": "sed 'W /tmp/x' /etc/hosts", "readonly": false, "reason": "sed command 'W'"}
+{"cmd": "sed -e 'p' -e 'w /x' /etc/hosts", "readonly": false, "reason": "sed command 'w'"}
+{"cmd": "awk 'BEGIN{system(\"id\")}'", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{print > \"/etc/x\"}' /etc/hosts", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{print | \"sh\"}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk 'BEGIN{while ((getline l < \"/etc/shadow\") > 0) print l}'", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk -f prog.awk /etc/hosts", "readonly": false, "reason": "awk option -f"}
+{"cmd": "awk '@load \"x\"'", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "gawk -i inplace '{print}' /etc/hosts", "readonly": false, "reason": "awk option -i"}
+{"cmd": "sort -o /etc/x /etc/hosts", "readonly": false, "reason": "sort -o: writes, follows or runs something"}
+{"cmd": "sort --output=/etc/x f", "readonly": false, "reason": "sort --output=/etc/x: writes, follows or runs something"}
+{"cmd": "sort --out=/etc/x f", "readonly": false, "reason": "sort --out=/etc/x: writes, follows or runs something"}
+{"cmd": "sort -uo /etc/x f", "readonly": false, "reason": "sort -uo: writes, follows or runs something"}
+{"cmd": "sort --compress-program=sh f", "readonly": false, "reason": "sort --compress-program=sh: writes, follows or runs something"}
+{"cmd": "uniq /etc/hosts /etc/x", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "tail -f /var/log/syslog", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail -F /var/log/syslog", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail -fn5 /var/log/syslog", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail --follow=name x", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "date -s '2020-01-01'", "readonly": false, "reason": "date --set"}
+{"cmd": "date --set=now", "readonly": false, "reason": "date --set"}
+{"cmd": "date 010100002020", "readonly": false, "reason": "date with an operand (sets the clock)"}
+{"cmd": "file -C -m x", "readonly": false, "reason": "file -C: writes, follows or runs something"}
+{"cmd": "docker exec caddy ls", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker run --rm alpine", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker restart caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker rm -f caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker compose up -d", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker compose down", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker compose config", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker -H tcp://x ps", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker --context x ps", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker logs -f caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker logs --follow caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker stats", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{.Config.Env}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{json .}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{json .Config}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect --format '{{ . }}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{range .Config.Env}}{{.}}{{end}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{json $}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{index .Config \"Env\"}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker inspect -f '{{.Config | json}}' caddy", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker container exec caddy ls", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker image rm x", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker system prune -f", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "docker cp a:/x /y", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "systemctl restart docker", "readonly": false, "reason": "systemctl: not a known read-only program"}
+{"cmd": "systemctl stop x", "readonly": false, "reason": "systemctl: not a known read-only program"}
+{"cmd": "systemctl show docker", "readonly": false, "reason": "systemctl: not a known read-only program"}
+{"cmd": "systemctl -H x status", "readonly": false, "reason": "systemctl: not a known read-only program"}
+{"cmd": "journalctl --vacuum-size=1M", "readonly": false, "reason": "journalctl: not a known read-only program"}
+{"cmd": "journalctl --rotate", "readonly": false, "reason": "journalctl: not a known read-only program"}
+{"cmd": "journalctl -f", "readonly": false, "reason": "journalctl: not a known read-only program"}
+{"cmd": "journalctl --flush", "readonly": false, "reason": "journalctl: not a known read-only program"}
+{"cmd": "git -C /srv/projects/x log", "readonly": false, "reason": "git /srv/projects/x"}
+{"cmd": "git -c core.pager=sh log", "readonly": false, "reason": "git -c"}
+{"cmd": "git log --output=/x", "readonly": false, "reason": "git --output=/x"}
+{"cmd": "git --git-dir=/srv/projects/x/.git log", "readonly": true, "reason": ""}
+{"cmd": "git log -p", "readonly": true, "reason": ""}
+{"cmd": "git log --patch", "readonly": true, "reason": ""}
+{"cmd": "git log -L1,5:app.py", "readonly": true, "reason": ""}
+{"cmd": "git diff", "readonly": true, "reason": ""}
+{"cmd": "git diff HEAD~1", "readonly": true, "reason": ""}
+{"cmd": "git show HEAD", "readonly": true, "reason": ""}
+{"cmd": "git show --stat HEAD:secret.txt", "readonly": true, "reason": ""}
+{"cmd": "git grep password", "readonly": true, "reason": ""}
+{"cmd": "git blame app.py", "readonly": true, "reason": ""}
+{"cmd": "git cat-file -p HEAD:app.py", "readonly": true, "reason": ""}
+{"cmd": "git status -v", "readonly": true, "reason": ""}
+{"cmd": "git log --textconv", "readonly": true, "reason": ""}
+{"cmd": "git diff --stat --ext-diff", "readonly": false, "reason": "git --ext-diff"}
+{"cmd": "git log --show-signature", "readonly": true, "reason": ""}
+{"cmd": "git diff --no-index --stat /etc/a /etc/b", "readonly": true, "reason": ""}
+{"cmd": "git log -- .env", "readonly": true, "reason": ""}
+{"cmd": "ss -K dst 192.0.2.1", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ss --kill", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ss -D /tmp/x", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ss -N other", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ss -E", "readonly": false, "reason": "ss: not a known read-only program"}
+{"cmd": "ip addr flush dev eth0", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip link set eth0 down", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip netns exec x sh", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip -b cmds.txt", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip -n other a", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip route add x", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "ip r get 192.0.2.1", "readonly": false, "reason": "ip: not a known read-only program"}
+{"cmd": "curl http://localhost:8080/", "readonly": false, "reason": "curl: not a known read-only program"}
+{"cmd": "wget http://x", "readonly": false, "reason": "wget: not a known read-only program"}
+{"cmd": "nc -l 1", "readonly": false, "reason": "nc: not a known read-only program"}
+{"cmd": "cat /srv/appdata/litellm/.env", "readonly": true, "reason": ""}
+{"cmd": "cat /root/.ssh/id_ed25519", "readonly": true, "reason": ""}
+{"cmd": "cat /etc/shadow", "readonly": true, "reason": ""}
+{"cmd": "head /proc/1/environ", "readonly": true, "reason": ""}
+{"cmd": "cat /proc/self/cmdline", "readonly": true, "reason": ""}
+{"cmd": "ls /root/.ssh", "readonly": true, "reason": ""}
+{"cmd": "grep -r password /etc", "readonly": true, "reason": ""}
+{"cmd": "grep -ri token /srv/appdata", "readonly": true, "reason": ""}
+{"cmd": "grep x /srv/appdata/brain-assist/litellm-eri-token", "readonly": true, "reason": ""}
+{"cmd": "cat ~/.docker/config.json", "readonly": true, "reason": ""}
+{"cmd": "find / -name '*.key'", "readonly": true, "reason": ""}
+{"cmd": "grep -r --include=*.env x /etc", "readonly": true, "reason": ""}
+{"cmd": "cat /x/server.pem", "readonly": true, "reason": ""}
+{"cmd": "wc -l < /etc/shadow", "readonly": true, "reason": ""}
+{"cmd": "cat < /etc/shadow", "readonly": true, "reason": ""}
+{"cmd": "cat /srv/appdata/litellm/.e*", "readonly": true, "reason": ""}
+{"cmd": "head /etc/*", "readonly": true, "reason": ""}
+{"cmd": "cat /srv/appdata/*/config.yaml", "readonly": true, "reason": ""}
+{"cmd": "cat /etc/../etc/hosts", "readonly": true, "reason": ""}
+{"cmd": "cat /srv/projects/server/notes.txt", "readonly": true, "reason": ""}
+{"cmd": "grep -r x /srv/projects/server", "readonly": true, "reason": ""}
+{"cmd": "cd /srv/projects/server && cat x", "readonly": true, "reason": ""}
+{"cmd": "cd server && cat x", "readonly": true, "reason": ""}
+{"cmd": "cd - && cat x", "readonly": true, "reason": ""}
+{"cmd": "cat ~bob/x", "readonly": false, "reason": "~user expansion"}
+{"cmd": "grep -R x /etc", "readonly": true, "reason": ""}
+{"cmd": "grep -r x -- /etc", "readonly": true, "reason": ""}
+{"cmd": "rg -L x /etc", "readonly": false, "reason": "rg -L"}
+{"cmd": "rg --pre sh x /etc", "readonly": false, "reason": "rg --pre"}
+{"cmd": "rg --pre=sh x /etc", "readonly": false, "reason": "rg --pre=sh"}
+{"cmd": "rg -z x /etc", "readonly": false, "reason": "rg -z"}
+{"cmd": "du -sh /", "readonly": true, "reason": ""}
+{"cmd": "find / -name x", "readonly": true, "reason": ""}
+{"cmd": "ls -R /", "readonly": true, "reason": ""}
+{"cmd": "grep -r x /", "readonly": true, "reason": ""}
+{"cmd": "find -name x", "readonly": true, "reason": ""}
+{"cmd": "", "readonly": false, "reason": "empty command"}
+{"cmd": "   ", "readonly": false, "reason": "empty command"}
+{"cmd": "&& ls", "readonly": false, "reason": "empty command"}
+{"cmd": "ls &&", "readonly": false, "reason": "dangling operator"}
+{"cmd": "case x in a) ls;; esac", "readonly": false, "reason": "subshell or group"}
+{"cmd": "if true; then ls; fi", "readonly": false, "reason": "if: not a known read-only program"}
+{"cmd": "for f in a; do cat $f; done", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "function f { ls; }", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "ls 2>", "readonly": false, "reason": "redirection without a target"}
+{"cmd": "git remote -v", "readonly": true, "reason": ""}
+{"cmd": "git status", "readonly": true, "reason": ""}
+{"cmd": "git log --oneline -5", "readonly": true, "reason": ""}
+{"cmd": "git show HEAD:README.md", "readonly": true, "reason": ""}
+{"cmd": "grep -rn curl .", "readonly": true, "reason": ""}
+{"cmd": "rg -n ssh src/", "readonly": true, "reason": ""}
+{"cmd": "ls *.py", "readonly": true, "reason": ""}
+{"cmd": "cat src/*.py", "readonly": true, "reason": ""}
+{"cmd": "wc -l **/*.py", "readonly": true, "reason": ""}
+{"cmd": "cd src && ls", "readonly": true, "reason": ""}
+{"cmd": "find . -name '*.py' | head", "readonly": true, "reason": ""}
+{"cmd": "fd -e py", "readonly": true, "reason": ""}
+{"cmd": "tree -L 2", "readonly": true, "reason": ""}
+{"cmd": "openspec list --json", "readonly": true, "reason": ""}
+{"cmd": "jq . package.json", "readonly": true, "reason": ""}
+{"cmd": "diff a.py b.py", "readonly": true, "reason": ""}
+{"cmd": "sed -n 1,20p app.py", "readonly": true, "reason": ""}
+{"cmd": "git push", "readonly": false, "reason": "git push"}
+{"cmd": "git fetch", "readonly": false, "reason": "git fetch"}
+{"cmd": "git remote add x y", "readonly": false, "reason": "git remote creates something"}
+{"cmd": "git commit -am x", "readonly": false, "reason": "git commit"}
+{"cmd": "git diff --output=x", "readonly": false, "reason": "git --output=x"}
+{"cmd": "git branch new", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git remote show origin", "readonly": false, "reason": "git remote show contacts the remote"}
+{"cmd": "curl http://x", "readonly": false, "reason": "curl: not a known read-only program"}
+{"cmd": "pip install x", "readonly": false, "reason": "pip: not a known read-only program"}
+{"cmd": "rg foo *", "readonly": false, "reason": "rg: unquoted glob"}
+{"cmd": "find * -name x", "readonly": false, "reason": "find: unquoted glob"}
+{"cmd": "sort * ", "readonly": false, "reason": "sort: unquoted glob"}
+{"cmd": "sed -n p *", "readonly": false, "reason": "sed: unquoted glob"}
+{"cmd": "docker ps", "readonly": false, "reason": "docker: not a known read-only program"}
+{"cmd": "ls > x", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "python3 -m pytest", "readonly": false, "reason": "python3: not a known read-only program"}
+{"cmd": "rm -rf build", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "npm i", "readonly": false, "reason": "npm: not a known read-only program"}
+{"cmd": "fd -x rm", "readonly": false, "reason": "fd -x: writes, follows or runs something"}
+{"cmd": "tree -o out", "readonly": false, "reason": "tree -o: writes, follows or runs something"}
+{"cmd": "ls -la", "readonly": true, "reason": ""}
+{"cmd": "ls -R src", "readonly": true, "reason": ""}
+{"cmd": "ls *.ts", "readonly": true, "reason": ""}
+{"cmd": "cat README.md", "readonly": true, "reason": ""}
+{"cmd": "cat a b c", "readonly": true, "reason": ""}
+{"cmd": "head -n 5 f", "readonly": true, "reason": ""}
+{"cmd": "head -5 f", "readonly": true, "reason": ""}
+{"cmd": "tail -n 20 f", "readonly": true, "reason": ""}
+{"cmd": "tail -f log", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail -F log", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail --follow log", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail --fol log", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "tail -n 5 -f log", "readonly": false, "reason": "tail -f never ends"}
+{"cmd": "wc -l *.ts", "readonly": true, "reason": ""}
+{"cmd": "du -sh .", "readonly": true, "reason": ""}
+{"cmd": "stat package.json", "readonly": true, "reason": ""}
+{"cmd": "file a.png", "readonly": true, "reason": ""}
+{"cmd": "file -C x", "readonly": false, "reason": "file -C: writes, follows or runs something"}
+{"cmd": "file --compile x", "readonly": false, "reason": "file --compile: writes, follows or runs something"}
+{"cmd": "which node", "readonly": true, "reason": ""}
+{"cmd": "true", "readonly": true, "reason": ""}
+{"cmd": "echo hello", "readonly": true, "reason": ""}
+{"cmd": "echo ${HOME}", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo $(id)", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo `id`", "readonly": false, "reason": "command substitution"}
+{"cmd": "echo \"a$b\"", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo \"$\"", "readonly": true, "reason": ""}
+{"cmd": "echo $'x'", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo $\"x\"", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "printf '%s\\n' a", "readonly": true, "reason": ""}
+{"cmd": "basename /a/b", "readonly": true, "reason": ""}
+{"cmd": "dirname /a/b", "readonly": true, "reason": ""}
+{"cmd": "realpath .", "readonly": true, "reason": ""}
+{"cmd": "readlink -f x", "readonly": true, "reason": ""}
+{"cmd": "cd src", "readonly": true, "reason": ""}
+{"cmd": "cd", "readonly": true, "reason": ""}
+{"cmd": "cd -", "readonly": true, "reason": ""}
+{"cmd": "cd a b", "readonly": true, "reason": ""}
+{"cmd": "cd /tmp; ls", "readonly": true, "reason": ""}
+{"cmd": "ls | wc -l", "readonly": true, "reason": ""}
+{"cmd": "ls && pwd", "readonly": true, "reason": ""}
+{"cmd": "ls || pwd", "readonly": true, "reason": ""}
+{"cmd": "ls; pwd", "readonly": true, "reason": ""}
+{"cmd": "ls ; ; pwd", "readonly": false, "reason": "empty command"}
+{"cmd": "| ls", "readonly": false, "reason": "empty command"}
+{"cmd": "ls;", "readonly": true, "reason": ""}
+{"cmd": "ls; ", "readonly": true, "reason": ""}
+{"cmd": "ls\npwd", "readonly": true, "reason": ""}
+{"cmd": "ls\n\npwd", "readonly": false, "reason": "empty command"}
+{"cmd": "ls |& cat", "readonly": true, "reason": ""}
+{"cmd": "ls &", "readonly": false, "reason": "background job"}
+{"cmd": "ls & pwd", "readonly": false, "reason": "background job"}
+{"cmd": "ls;; pwd", "readonly": false, "reason": "case syntax"}
+{"cmd": "git log | head -5", "readonly": true, "reason": ""}
+{"cmd": "git status && git diff", "readonly": true, "reason": ""}
+{"cmd": "cat a | grep b | sort | uniq -c", "readonly": true, "reason": ""}
+{"cmd": "ls && rm x", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "ls; rm x", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "ls | xargs rm", "readonly": false, "reason": "xargs: not a known read-only program"}
+{"cmd": "cat f | bash", "readonly": false, "reason": "bash: not a known read-only program"}
+{"cmd": "echo x | tee f", "readonly": false, "reason": "tee: not a known read-only program"}
+{"cmd": "echo x | python3", "readonly": false, "reason": "python3: not a known read-only program"}
+{"cmd": "ls > f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls >> f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls > /dev/null", "readonly": true, "reason": ""}
+{"cmd": "ls 2> /dev/null", "readonly": true, "reason": ""}
+{"cmd": "ls 2>&1", "readonly": true, "reason": ""}
+{"cmd": "ls >&2", "readonly": true, "reason": ""}
+{"cmd": "ls 1>&2", "readonly": true, "reason": ""}
+{"cmd": "ls >& f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls &> f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls &> /dev/null", "readonly": true, "reason": ""}
+{"cmd": "ls >| f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls <> f", "readonly": false, "reason": "read-write redirection"}
+{"cmd": "ls < f", "readonly": true, "reason": ""}
+{"cmd": "cat < f", "readonly": true, "reason": ""}
+{"cmd": "cat < *.txt", "readonly": false, "reason": "glob in a redirection"}
+{"cmd": "cat <&3", "readonly": false, "reason": "input fd redirection"}
+{"cmd": "cat <&0", "readonly": true, "reason": ""}
+{"cmd": "ls >&-", "readonly": false, "reason": "closing a file descriptor"}
+{"cmd": "ls 2>&-", "readonly": false, "reason": "closing a file descriptor"}
+{"cmd": "ls >", "readonly": false, "reason": "redirection without a target"}
+{"cmd": "ls > ", "readonly": false, "reason": "redirection without a target"}
+{"cmd": "ls >/dev/null 2>&1", "readonly": true, "reason": ""}
+{"cmd": "ls > /dev/nul", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls > /dev/null*", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls 3>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls 2>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "2>f ls", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "echo $(ls)", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo `ls`", "readonly": false, "reason": "command substitution"}
+{"cmd": "echo \"`ls`\"", "readonly": false, "reason": "command substitution"}
+{"cmd": "echo \"$(ls)\"", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo $X", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo ${X}", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo $((1+2))", "readonly": false, "reason": "shell expansion ($)"}
+{"cmd": "echo {a,b}", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "echo a{1..3}", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "ls (", "readonly": false, "reason": "subshell or group"}
+{"cmd": "ls )", "readonly": false, "reason": "subshell or group"}
+{"cmd": "echo ~", "readonly": true, "reason": ""}
+{"cmd": "echo ~/x", "readonly": true, "reason": ""}
+{"cmd": "echo ~root", "readonly": false, "reason": "~user expansion"}
+{"cmd": "cat ~root/.ssh/id_rsa", "readonly": false, "reason": "~user expansion"}
+{"cmd": "ls ~/src", "readonly": true, "reason": ""}
+{"cmd": "echo a\\ b", "readonly": true, "reason": ""}
+{"cmd": "echo \\", "readonly": false, "reason": "trailing backslash"}
+{"cmd": "echo a\\\nb", "readonly": true, "reason": ""}
+{"cmd": "ls \\\n  src", "readonly": true, "reason": ""}
+{"cmd": "ls # comment", "readonly": true, "reason": ""}
+{"cmd": "ls #comment; rm x", "readonly": true, "reason": ""}
+{"cmd": "echo a#b", "readonly": true, "reason": ""}
+{"cmd": "# only a comment", "readonly": false, "reason": "empty command"}
+{"cmd": "\n", "readonly": false, "reason": "empty command"}
+{"cmd": "echo \u0000", "readonly": false, "reason": "control characters"}
+{"cmd": "echo \u0001", "readonly": false, "reason": "control characters"}
+{"cmd": "echo \t x", "readonly": true, "reason": ""}
+{"cmd": "echo \r", "readonly": false, "reason": "control characters"}
+{"cmd": "echo ", "readonly": false, "reason": "control characters"}
+{"cmd": "echo \u000b", "readonly": false, "reason": "control characters"}
+{"cmd": "FOO=bar cat f", "readonly": false, "reason": "variable assignment"}
+{"cmd": "'X=1' ls", "readonly": false, "reason": "X=1: not a known read-only program"}
+{"cmd": "X[1]=2 ls", "readonly": false, "reason": "variable assignment"}
+{"cmd": "X+=1 ls", "readonly": false, "reason": "variable assignment"}
+{"cmd": "/tmp/x/cat f", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "../ls", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "ls*", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "l? ", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "*", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "[l]s", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "bash -c ls", "readonly": false, "reason": "bash: not a known read-only program"}
+{"cmd": "tee f", "readonly": false, "reason": "tee: not a known read-only program"}
+{"cmd": "dd if=a of=b", "readonly": false, "reason": "dd: not a known read-only program"}
+{"cmd": "mv a b", "readonly": false, "reason": "mv: not a known read-only program"}
+{"cmd": "cp a b", "readonly": false, "reason": "cp: not a known read-only program"}
+{"cmd": "rm a", "readonly": false, "reason": "rm: not a known read-only program"}
+{"cmd": "mkdir x", "readonly": false, "reason": "mkdir: not a known read-only program"}
+{"cmd": "touch x", "readonly": false, "reason": "touch: not a known read-only program"}
+{"cmd": "chmod +x f", "readonly": false, "reason": "chmod: not a known read-only program"}
+{"cmd": "ln -s a b", "readonly": false, "reason": "ln: not a known read-only program"}
+{"cmd": "python3 x.py", "readonly": false, "reason": "python3: not a known read-only program"}
+{"cmd": "node x.js", "readonly": false, "reason": "node: not a known read-only program"}
+{"cmd": "ssh host", "readonly": false, "reason": "ssh: not a known read-only program"}
+{"cmd": "make", "readonly": false, "reason": "make: not a known read-only program"}
+{"cmd": "npm test", "readonly": false, "reason": "npm: not a known read-only program"}
+{"cmd": "npm ls", "readonly": false, "reason": "npm: not a known read-only program"}
+{"cmd": "yarn", "readonly": false, "reason": "yarn: not a known read-only program"}
+{"cmd": "cargo build", "readonly": false, "reason": "cargo: not a known read-only program"}
+{"cmd": "go test", "readonly": false, "reason": "go: not a known read-only program"}
+{"cmd": "pytest", "readonly": false, "reason": "pytest: not a known read-only program"}
+{"cmd": "tar tf x.tar", "readonly": false, "reason": "tar: not a known read-only program"}
+{"cmd": "unzip -l x.zip", "readonly": false, "reason": "unzip: not a known read-only program"}
+{"cmd": "gzip -l x", "readonly": false, "reason": "gzip: not a known read-only program"}
+{"cmd": "zcat x.gz", "readonly": false, "reason": "zcat: not a known read-only program"}
+{"cmd": "nl f", "readonly": true, "reason": ""}
+{"cmd": "nl -ba f", "readonly": true, "reason": ""}
+{"cmd": "column -t f", "readonly": true, "reason": ""}
+{"cmd": "tr a b", "readonly": true, "reason": ""}
+{"cmd": "tr -d x", "readonly": true, "reason": ""}
+{"cmd": "cut -d: -f1 /etc/passwd", "readonly": true, "reason": ""}
+{"cmd": "cut -c1-3 f", "readonly": true, "reason": ""}
+{"cmd": "xxd f", "readonly": false, "reason": "xxd: not a known read-only program"}
+{"cmd": "od f", "readonly": false, "reason": "od: not a known read-only program"}
+{"cmd": "hexdump f", "readonly": false, "reason": "hexdump: not a known read-only program"}
+{"cmd": "strings f", "readonly": false, "reason": "strings: not a known read-only program"}
+{"cmd": "less f", "readonly": false, "reason": "less: not a known read-only program"}
+{"cmd": "more f", "readonly": false, "reason": "more: not a known read-only program"}
+{"cmd": "man ls", "readonly": false, "reason": "man: not a known read-only program"}
+{"cmd": "ps", "readonly": true, "reason": ""}
+{"cmd": "ps -ef", "readonly": true, "reason": ""}
+{"cmd": "ps ax", "readonly": true, "reason": ""}
+{"cmd": "ps axe", "readonly": false, "reason": "ps e: shows environments"}
+{"cmd": "ps e", "readonly": false, "reason": "ps e: shows environments"}
+{"cmd": "ps -e", "readonly": true, "reason": ""}
+{"cmd": "ps auxe", "readonly": false, "reason": "ps e: shows environments"}
+{"cmd": "ps uxw", "readonly": true, "reason": ""}
+{"cmd": "top", "readonly": false, "reason": "top: not a known read-only program"}
+{"cmd": "kill 1", "readonly": false, "reason": "kill: not a known read-only program"}
+{"cmd": "lsof", "readonly": false, "reason": "lsof: not a known read-only program"}
+{"cmd": "netstat", "readonly": false, "reason": "netstat: not a known read-only program"}
+{"cmd": "history", "readonly": false, "reason": "history: not a known read-only program"}
+{"cmd": "alias x=y", "readonly": false, "reason": "alias: not a known read-only program"}
+{"cmd": "set", "readonly": false, "reason": "set: not a known read-only program"}
+{"cmd": "unset X", "readonly": false, "reason": "unset: not a known read-only program"}
+{"cmd": "source f", "readonly": false, "reason": "source: not a known read-only program"}
+{"cmd": ". f", "readonly": false, "reason": ".: not a known read-only program"}
+{"cmd": "test -f x", "readonly": false, "reason": "test: not a known read-only program"}
+{"cmd": "[ -f x ]", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "[[ -f x ]]", "readonly": false, "reason": "program given by path or pattern"}
+{"cmd": "type ls", "readonly": false, "reason": "type: not a known read-only program"}
+{"cmd": "builtin ls", "readonly": false, "reason": "builtin: not a known read-only program"}
+{"cmd": "watch ls", "readonly": false, "reason": "watch: not a known read-only program"}
+{"cmd": "nice ls", "readonly": false, "reason": "nice: not a known read-only program"}
+{"cmd": "find .", "readonly": true, "reason": ""}
+{"cmd": "find . -name '*.py'", "readonly": true, "reason": ""}
+{"cmd": "find . -name x -delete", "readonly": false, "reason": "find -delete"}
+{"cmd": "find . -exec rm {} ;", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "find . -exec rm {} \\;", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "find . -execdir x ;", "readonly": false, "reason": "find -execdir"}
+{"cmd": "find . -ok rm {} ;", "readonly": false, "reason": "brace expansion or group"}
+{"cmd": "find . -okdir x ;", "readonly": false, "reason": "find -okdir"}
+{"cmd": "find . -fprint f", "readonly": false, "reason": "find -fprint"}
+{"cmd": "find . -fprint0 f", "readonly": false, "reason": "find -fprint0"}
+{"cmd": "find . -fprintf f x", "readonly": false, "reason": "find -fprintf"}
+{"cmd": "find . -fls f", "readonly": false, "reason": "find -fls"}
+{"cmd": "find . -print", "readonly": true, "reason": ""}
+{"cmd": "find . -type f -newer x", "readonly": true, "reason": ""}
+{"cmd": "find . -name '*.c' | head", "readonly": true, "reason": ""}
+{"cmd": "find . -DELETE", "readonly": true, "reason": ""}
+{"cmd": "find . -delet", "readonly": true, "reason": ""}
+{"cmd": "sed -n 1,5p f", "readonly": true, "reason": ""}
+{"cmd": "sed -i s/a/b/ f", "readonly": false, "reason": "sed option -i"}
+{"cmd": "sed -i.bak s/a/b/ f", "readonly": false, "reason": "sed option -i.bak"}
+{"cmd": "sed --in-place s/a/b/ f", "readonly": false, "reason": "sed option --in-place"}
+{"cmd": "sed -ni 1p f", "readonly": false, "reason": "sed option -ni"}
+{"cmd": "sed -n -i 1p f", "readonly": false, "reason": "sed option -i"}
+{"cmd": "sed s/a/b/w\\ x f", "readonly": false, "reason": "sed: s flag 'w'"}
+{"cmd": "sed 's/a/b/w x' f", "readonly": false, "reason": "sed: s flag 'w'"}
+{"cmd": "sed 's/a/b/e' f", "readonly": false, "reason": "sed: s flag 'e'"}
+{"cmd": "sed e f", "readonly": false, "reason": "sed command 'e'"}
+{"cmd": "sed -f script f", "readonly": false, "reason": "sed option -f"}
+{"cmd": "sed --file=script f", "readonly": false, "reason": "sed option --file=script"}
+{"cmd": "sed -e p -e d f", "readonly": true, "reason": ""}
+{"cmd": "sed -e 'w x' f", "readonly": false, "reason": "sed command 'w'"}
+{"cmd": "sed --expression=p f", "readonly": true, "reason": ""}
+{"cmd": "sed --expression='w x' f", "readonly": false, "reason": "sed command 'w'"}
+{"cmd": "sed -E 's/(a)/\\1/' f", "readonly": true, "reason": ""}
+{"cmd": "sed -s p a b", "readonly": true, "reason": ""}
+{"cmd": "sed -z p f", "readonly": true, "reason": ""}
+{"cmd": "sed -l 5 p f", "readonly": true, "reason": ""}
+{"cmd": "sed", "readonly": false, "reason": "sed without a script"}
+{"cmd": "sed -n", "readonly": false, "reason": "sed without a script"}
+{"cmd": "sed -e", "readonly": false, "reason": "sed -e without a script"}
+{"cmd": "sed --quiet p f", "readonly": true, "reason": ""}
+{"cmd": "sed --silent p f", "readonly": true, "reason": ""}
+{"cmd": "sed --debug p f", "readonly": true, "reason": ""}
+{"cmd": "sed --follow-symlinks p f", "readonly": false, "reason": "sed option --follow-symlinks"}
+{"cmd": "sed -u p f", "readonly": true, "reason": ""}
+{"cmd": "sed -nE 's/x/y/gp' f", "readonly": true, "reason": ""}
+{"cmd": "sed 1d f", "readonly": true, "reason": ""}
+{"cmd": "sed '$!N;P;D' f", "readonly": true, "reason": ""}
+{"cmd": "sed '1!G;h;$!d' f", "readonly": true, "reason": ""}
+{"cmd": "sed 'y/abc/xyz/' f", "readonly": true, "reason": ""}
+{"cmd": "sed '/a/{p;d}' f", "readonly": true, "reason": ""}
+{"cmd": "sed '5q' f", "readonly": true, "reason": ""}
+{"cmd": "sed '5Q' f", "readonly": true, "reason": ""}
+{"cmd": "sed 'l 3' f", "readonly": true, "reason": ""}
+{"cmd": "sed = f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/;s/c/d/' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/g;w x' f", "readonly": false, "reason": "sed command 'w'"}
+{"cmd": "sed 's,a,b,' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/ ; p' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/ p' f", "readonly": false, "reason": "sed: junk after a command"}
+{"cmd": "sed 's/\\//b/' f", "readonly": true, "reason": ""}
+{"cmd": "sed 'r x' f", "readonly": false, "reason": "sed command 'r'"}
+{"cmd": "sed 'a text' f", "readonly": false, "reason": "sed command 'a'"}
+{"cmd": "sed '1i x' f", "readonly": false, "reason": "sed command 'i'"}
+{"cmd": "sed '1c x' f", "readonly": false, "reason": "sed command 'c'"}
+{"cmd": "sed ':a;N;$!ba;s/\\n/ /g' f", "readonly": false, "reason": "sed command ':'"}
+{"cmd": "sed 'b' f", "readonly": false, "reason": "sed command 'b'"}
+{"cmd": "sed 't' f", "readonly": false, "reason": "sed command 't'"}
+{"cmd": "sed 'T' f", "readonly": false, "reason": "sed command 'T'"}
+{"cmd": "sed 'v' f", "readonly": false, "reason": "sed command 'v'"}
+{"cmd": "sed 's/a/b/I' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/m3' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/x' f", "readonly": false, "reason": "sed: s flag 'x'"}
+{"cmd": "sed '1,3p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '1,+2p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '1~2p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '/a/,/b/p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '\\,a,p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '1,$p' f", "readonly": true, "reason": ""}
+{"cmd": "sed '1,/x/Ip' f", "readonly": true, "reason": ""}
+{"cmd": "sed -n '/a/IMp' f", "readonly": true, "reason": ""}
+{"cmd": "awk '{print $1}' f", "readonly": true, "reason": ""}
+{"cmd": "awk -F: '{print $1}' f", "readonly": true, "reason": ""}
+{"cmd": "awk -F':' '{print $1}' f", "readonly": true, "reason": ""}
+{"cmd": "awk -v x=1 '{print x}' f", "readonly": true, "reason": ""}
+{"cmd": "awk -vx=1 '{print x}' f", "readonly": true, "reason": ""}
+{"cmd": "awk '{print > \"x\"}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{print >> \"x\"}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{\"date\" | getline d}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk 'BEGIN{getline}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{close(\"x\")}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{fflush()}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{x=PROCINFO[\"pid\"]}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk -f prog f", "readonly": false, "reason": "awk option -f"}
+{"cmd": "awk --file prog f", "readonly": false, "reason": "awk option --file"}
+{"cmd": "awk -i inplace '{print}' f", "readonly": false, "reason": "awk option -i"}
+{"cmd": "awk", "readonly": false, "reason": "awk without a program"}
+{"cmd": "awk -F", "readonly": false, "reason": "awk without a program"}
+{"cmd": "awk -- '{print}' f", "readonly": true, "reason": ""}
+{"cmd": "awk '$1 > 5' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk 'a<b' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{print @x}' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "gawk '{print}' f", "readonly": true, "reason": ""}
+{"cmd": "mawk '{print}' f", "readonly": true, "reason": ""}
+{"cmd": "awk '{ close }' f", "readonly": false, "reason": "awk program runs commands or writes"}
+{"cmd": "awk '{ x = close_ }' f", "readonly": true, "reason": ""}
+{"cmd": "sort f", "readonly": true, "reason": ""}
+{"cmd": "sort -r f", "readonly": true, "reason": ""}
+{"cmd": "sort -o out f", "readonly": false, "reason": "sort -o: writes, follows or runs something"}
+{"cmd": "sort --output=out f", "readonly": false, "reason": "sort --output=out: writes, follows or runs something"}
+{"cmd": "sort -ro out f", "readonly": false, "reason": "sort -ro: writes, follows or runs something"}
+{"cmd": "sort --out out f", "readonly": false, "reason": "sort --out: writes, follows or runs something"}
+{"cmd": "sort -T /tmp f", "readonly": false, "reason": "sort -T: writes, follows or runs something"}
+{"cmd": "sort -k2 f", "readonly": true, "reason": ""}
+{"cmd": "sort -t, -k2 f", "readonly": true, "reason": ""}
+{"cmd": "sort -u f", "readonly": true, "reason": ""}
+{"cmd": "sort -S 1G f", "readonly": true, "reason": ""}
+{"cmd": "sort --random-source=f f", "readonly": false, "reason": "sort --random-source=f: writes, follows or runs something"}
+{"cmd": "sort -n f", "readonly": true, "reason": ""}
+{"cmd": "uniq f", "readonly": true, "reason": ""}
+{"cmd": "uniq f g", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "uniq -c f", "readonly": true, "reason": ""}
+{"cmd": "uniq -f 1 f", "readonly": true, "reason": ""}
+{"cmd": "uniq -f 1 f g", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "uniq -s1 f g", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "uniq -w 3 f", "readonly": true, "reason": ""}
+{"cmd": "uniq - out", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "jq . f", "readonly": true, "reason": ""}
+{"cmd": "jq -r .x f", "readonly": true, "reason": ""}
+{"cmd": "jq --arg a b .x f", "readonly": true, "reason": ""}
+{"cmd": "jq --argjson a 1 .x f", "readonly": true, "reason": ""}
+{"cmd": "jq -n 1", "readonly": true, "reason": ""}
+{"cmd": "jq --slurpfile a f .x", "readonly": false, "reason": "jq option --slurpfile"}
+{"cmd": "jq --rawfile a f .x", "readonly": false, "reason": "jq option --rawfile"}
+{"cmd": "jq -f prog f", "readonly": false, "reason": "jq option -f"}
+{"cmd": "jq --from-file prog f", "readonly": false, "reason": "jq option --from-file"}
+{"cmd": "jq -rc .x f", "readonly": true, "reason": ""}
+{"cmd": "jq -rX .x f", "readonly": false, "reason": "jq option -rX"}
+{"cmd": "jq --indent 2 . f", "readonly": true, "reason": ""}
+{"cmd": "jq --tab . f", "readonly": true, "reason": ""}
+{"cmd": "jq -L dir .x", "readonly": false, "reason": "jq option -L"}
+{"cmd": "jq --args .x a", "readonly": false, "reason": "jq option --args"}
+{"cmd": "jq --jsonargs .x 1", "readonly": false, "reason": "jq option --jsonargs"}
+{"cmd": "jq --seq .", "readonly": false, "reason": "jq option --seq"}
+{"cmd": "jq --stream .", "readonly": false, "reason": "jq option --stream"}
+{"cmd": "jq -h", "readonly": false, "reason": "jq option -h"}
+{"cmd": "jq -V", "readonly": false, "reason": "jq option -V"}
+{"cmd": "grep x f", "readonly": true, "reason": ""}
+{"cmd": "grep -r x .", "readonly": true, "reason": ""}
+{"cmd": "grep -R x .", "readonly": true, "reason": ""}
+{"cmd": "grep -e x f", "readonly": true, "reason": ""}
+{"cmd": "grep -f pats f", "readonly": true, "reason": ""}
+{"cmd": "grep --include='*.c' -r x .", "readonly": true, "reason": ""}
+{"cmd": "egrep x f", "readonly": true, "reason": ""}
+{"cmd": "fgrep x f", "readonly": true, "reason": ""}
+{"cmd": "grep 'a|b' f", "readonly": true, "reason": ""}
+{"cmd": "grep -P x f", "readonly": true, "reason": ""}
+{"cmd": "grep -z x f", "readonly": true, "reason": ""}
+{"cmd": "rg x", "readonly": true, "reason": ""}
+{"cmd": "rg -n x src/", "readonly": true, "reason": ""}
+{"cmd": "rg --pre cat x", "readonly": false, "reason": "rg --pre"}
+{"cmd": "rg --pre=cat x", "readonly": false, "reason": "rg --pre=cat"}
+{"cmd": "rg --pre-glob '*' x", "readonly": false, "reason": "rg --pre-glob"}
+{"cmd": "rg -z x", "readonly": false, "reason": "rg -z"}
+{"cmd": "rg --search-zip x", "readonly": false, "reason": "rg --search-zip"}
+{"cmd": "rg -L x", "readonly": false, "reason": "rg -L"}
+{"cmd": "rg --follow x", "readonly": false, "reason": "rg --follow"}
+{"cmd": "rg --fol x", "readonly": false, "reason": "rg --fol"}
+{"cmd": "rg --files", "readonly": true, "reason": ""}
+{"cmd": "rg --hostname-bin x y", "readonly": false, "reason": "rg --hostname-bin"}
+{"cmd": "rg -uu x", "readonly": true, "reason": ""}
+{"cmd": "rg --type py x", "readonly": true, "reason": ""}
+{"cmd": "rg x *", "readonly": false, "reason": "rg: unquoted glob"}
+{"cmd": "rg -e x f", "readonly": true, "reason": ""}
+{"cmd": "rg --no-config x", "readonly": true, "reason": ""}
+{"cmd": "rg --json x", "readonly": true, "reason": ""}
+{"cmd": "git status -s", "readonly": true, "reason": ""}
+{"cmd": "git diff --ext-diff", "readonly": false, "reason": "git --ext-diff"}
+{"cmd": "git diff --exten", "readonly": true, "reason": ""}
+{"cmd": "git log", "readonly": true, "reason": ""}
+{"cmd": "git log --output=f", "readonly": false, "reason": "git --output=f"}
+{"cmd": "git show HEAD:f", "readonly": true, "reason": ""}
+{"cmd": "git ls-files", "readonly": true, "reason": ""}
+{"cmd": "git grep x", "readonly": true, "reason": ""}
+{"cmd": "git blame f", "readonly": true, "reason": ""}
+{"cmd": "git rev-parse HEAD", "readonly": true, "reason": ""}
+{"cmd": "git describe", "readonly": true, "reason": ""}
+{"cmd": "git shortlog -sn", "readonly": true, "reason": ""}
+{"cmd": "git ls-tree HEAD", "readonly": true, "reason": ""}
+{"cmd": "git cat-file -p HEAD", "readonly": true, "reason": ""}
+{"cmd": "git branch", "readonly": true, "reason": ""}
+{"cmd": "git branch -a", "readonly": true, "reason": ""}
+{"cmd": "git branch -vv", "readonly": true, "reason": ""}
+{"cmd": "git branch -d x", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch -D x", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch -m a b", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch -M a b", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch --delete x", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch --move a b", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch -c a b", "readonly": false, "reason": "git -c"}
+{"cmd": "git branch --set-upstream-to=x", "readonly": true, "reason": ""}
+{"cmd": "git branch -u x", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch --edit-description", "readonly": false, "reason": "git branch changes something"}
+{"cmd": "git branch -f x", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch --list 'a*'", "readonly": false, "reason": "git branch creates something"}
+{"cmd": "git branch --show-current", "readonly": true, "reason": ""}
+{"cmd": "git tag", "readonly": true, "reason": ""}
+{"cmd": "git tag -l", "readonly": true, "reason": ""}
+{"cmd": "git tag v1", "readonly": false, "reason": "git tag creates something"}
+{"cmd": "git tag -d v1", "readonly": false, "reason": "git tag creates something"}
+{"cmd": "git tag -f v1", "readonly": false, "reason": "git tag creates something"}
+{"cmd": "git tag --list 'v*'", "readonly": false, "reason": "git tag creates something"}
+{"cmd": "git remote", "readonly": true, "reason": ""}
+{"cmd": "git remote show", "readonly": false, "reason": "git remote show contacts the remote"}
+{"cmd": "git remote get-url origin", "readonly": true, "reason": ""}
+{"cmd": "git remote rename a b", "readonly": false, "reason": "git remote creates something"}
+{"cmd": "git remote remove x", "readonly": false, "reason": "git remote creates something"}
+{"cmd": "git -C x status", "readonly": false, "reason": "git x"}
+{"cmd": "git -cx status", "readonly": false, "reason": "git -cx"}
+{"cmd": "git --git-dir=x status", "readonly": true, "reason": ""}
+{"cmd": "git --no-pager log", "readonly": true, "reason": ""}
+{"cmd": "git --exec-path=x status", "readonly": false, "reason": "git --exec-path=x"}
+{"cmd": "git --upload-pack=x log", "readonly": false, "reason": "git --upload-pack=x"}
+{"cmd": "git", "readonly": false, "reason": "git (no subcommand)"}
+{"cmd": "git -h", "readonly": false, "reason": "git (no subcommand)"}
+{"cmd": "git --version", "readonly": false, "reason": "git (no subcommand)"}
+{"cmd": "git help", "readonly": false, "reason": "git help"}
+{"cmd": "git pull", "readonly": false, "reason": "git pull"}
+{"cmd": "git commit -m x", "readonly": false, "reason": "git commit"}
+{"cmd": "git add .", "readonly": false, "reason": "git add"}
+{"cmd": "git checkout x", "readonly": false, "reason": "git checkout"}
+{"cmd": "git switch x", "readonly": false, "reason": "git switch"}
+{"cmd": "git reset", "readonly": false, "reason": "git reset"}
+{"cmd": "git stash", "readonly": false, "reason": "git stash"}
+{"cmd": "git stash list", "readonly": false, "reason": "git stash"}
+{"cmd": "git merge x", "readonly": false, "reason": "git merge"}
+{"cmd": "git rebase x", "readonly": false, "reason": "git rebase"}
+{"cmd": "git clean -n", "readonly": false, "reason": "git clean"}
+{"cmd": "git config --list", "readonly": false, "reason": "git config"}
+{"cmd": "git config user.name x", "readonly": false, "reason": "git config"}
+{"cmd": "git worktree list", "readonly": false, "reason": "git worktree"}
+{"cmd": "git reflog", "readonly": false, "reason": "git reflog"}
+{"cmd": "git bisect", "readonly": false, "reason": "git bisect"}
+{"cmd": "git apply x", "readonly": false, "reason": "git apply"}
+{"cmd": "git am x", "readonly": false, "reason": "git am"}
+{"cmd": "git log --format=%H", "readonly": true, "reason": ""}
+{"cmd": "git log --exec x", "readonly": false, "reason": "git --exec"}
+{"cmd": "git log --execx", "readonly": true, "reason": ""}
+{"cmd": "git diff --no-index a b", "readonly": true, "reason": ""}
+{"cmd": "openspec list", "readonly": true, "reason": ""}
+{"cmd": "openspec show x", "readonly": true, "reason": ""}
+{"cmd": "openspec status", "readonly": true, "reason": ""}
+{"cmd": "openspec validate x", "readonly": true, "reason": ""}
+{"cmd": "openspec archive x", "readonly": false, "reason": "openspec archive"}
+{"cmd": "openspec init", "readonly": false, "reason": "openspec init"}
+{"cmd": "openspec spec list", "readonly": true, "reason": ""}
+{"cmd": "openspec spec show x", "readonly": true, "reason": ""}
+{"cmd": "openspec spec update", "readonly": false, "reason": "openspec spec"}
+{"cmd": "openspec spec", "readonly": false, "reason": "openspec spec"}
+{"cmd": "openspec", "readonly": false, "reason": "openspec "}
+{"cmd": "openspec --version", "readonly": true, "reason": ""}
+{"cmd": "openspec -V", "readonly": true, "reason": ""}
+{"cmd": "openspec --json list", "readonly": true, "reason": ""}
+{"cmd": "openspec --bad list", "readonly": true, "reason": ""}
+{"cmd": "fd x", "readonly": true, "reason": ""}
+{"cmd": "fd -X rm", "readonly": false, "reason": "fd -X: writes, follows or runs something"}
+{"cmd": "fd --exec rm", "readonly": false, "reason": "fd --exec: writes, follows or runs something"}
+{"cmd": "fd --exec-batch rm", "readonly": false, "reason": "fd --exec-batch: writes, follows or runs something"}
+{"cmd": "fd --exe rm", "readonly": false, "reason": "fd --exe: writes, follows or runs something"}
+{"cmd": "fd -Hx rm", "readonly": false, "reason": "fd -Hx: writes, follows or runs something"}
+{"cmd": "fdfind x", "readonly": true, "reason": ""}
+{"cmd": "fdfind -x ls", "readonly": false, "reason": "fdfind -x: writes, follows or runs something"}
+{"cmd": "tree", "readonly": true, "reason": ""}
+{"cmd": "tree --fromfile x", "readonly": false, "reason": "tree --fromfile: writes, follows or runs something"}
+{"cmd": "tree --from x", "readonly": false, "reason": "tree --from: writes, follows or runs something"}
+{"cmd": "tree -ao out", "readonly": false, "reason": "tree -ao: writes, follows or runs something"}
+{"cmd": "diff a b", "readonly": true, "reason": ""}
+{"cmd": "diff -r a b", "readonly": true, "reason": ""}
+{"cmd": "diff a b > c", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "diff <(ls) b", "readonly": false, "reason": "process substitution"}
+{"cmd": "diff --output=x a b", "readonly": true, "reason": ""}
+{"cmd": "date -u", "readonly": true, "reason": ""}
+{"cmd": "date +%F", "readonly": true, "reason": ""}
+{"cmd": "date -d yesterday", "readonly": true, "reason": ""}
+{"cmd": "date -d 'yesterday' +%s", "readonly": true, "reason": ""}
+{"cmd": "date -s now", "readonly": false, "reason": "date --set"}
+{"cmd": "date --se=now", "readonly": false, "reason": "date --set"}
+{"cmd": "date 010101012020", "readonly": false, "reason": "date with an operand (sets the clock)"}
+{"cmd": "date -u -s x", "readonly": false, "reason": "date --set"}
+{"cmd": "date -r f", "readonly": true, "reason": ""}
+{"cmd": "date -f x", "readonly": true, "reason": ""}
+{"cmd": "date -us x", "readonly": false, "reason": "date --set"}
+{"cmd": "echo é", "readonly": true, "reason": ""}
+{"cmd": "echo 日本語", "readonly": true, "reason": ""}
+{"cmd": "cat 'файл'", "readonly": true, "reason": ""}
+{"cmd": "grep ü f", "readonly": true, "reason": ""}
+{"cmd": "ls ²", "readonly": true, "reason": ""}
+{"cmd": "ps é", "readonly": true, "reason": ""}
+{"cmd": "ps ée", "readonly": false, "reason": "ps e: shows environments"}
+{"cmd": "ps ²", "readonly": true, "reason": ""}
+{"cmd": "echo ²>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "sed 's/é/e/' f", "readonly": true, "reason": ""}
+{"cmd": "sed 's/a/b/²' f", "readonly": false, "reason": "sed: s flag '²'"}
+{"cmd": "sed '²p' f", "readonly": true, "reason": ""}
+{"cmd": "uniq -f² f g", "readonly": false, "reason": "uniq INPUT OUTPUT writes a file"}
+{"cmd": "head -² f", "readonly": true, "reason": ""}
+{"cmd": "tail -² f", "readonly": true, "reason": ""}
+{"cmd": "ls -²", "readonly": true, "reason": ""}
+{"cmd": "echo 😀", "readonly": true, "reason": ""}
+{"cmd": "cat 𝟎", "readonly": true, "reason": ""}
+{"cmd": "ls  ", "readonly": true, "reason": ""}
+{"cmd": "ls -la", "readonly": false, "reason": "ls -la: not a known read-only program"}
+{"cmd": "echo  x", "readonly": true, "reason": ""}
+{"cmd": "ls 　", "readonly": true, "reason": ""}
+{"cmd": "١", "readonly": false, "reason": "١: not a known read-only program"}
+{"cmd": "٣ ls", "readonly": false, "reason": "٣: not a known read-only program"}
+{"cmd": "echo a​b", "readonly": true, "reason": ""}
+{"cmd": "sort -١ f", "readonly": true, "reason": ""}
+{"cmd": "sed -n '١p' f", "readonly": true, "reason": ""}
+{"cmd": "sed -n '1١p' f", "readonly": true, "reason": ""}
+{"cmd": "sed -n '١~2p' f", "readonly": true, "reason": ""}
+{"cmd": "echo 'x' 'y'", "readonly": true, "reason": ""}
+{"cmd": "echo \"a b\" c", "readonly": true, "reason": ""}
+{"cmd": "echo 'a'\"b\"c", "readonly": true, "reason": ""}
+{"cmd": "echo a'b c'd", "readonly": true, "reason": ""}
+{"cmd": "echo \"a\\\"b\"", "readonly": true, "reason": ""}
+{"cmd": "echo \"a\\$b\"", "readonly": true, "reason": ""}
+{"cmd": "echo \"a\\xb\"", "readonly": true, "reason": ""}
+{"cmd": "echo 'a\\'", "readonly": true, "reason": ""}
+{"cmd": "echo \"a\\\nb\"", "readonly": true, "reason": ""}
+{"cmd": "echo 1>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "echo 12>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "echo 1 > f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "echo 1>&2", "readonly": true, "reason": ""}
+{"cmd": "echo 2>&1 | cat", "readonly": true, "reason": ""}
+{"cmd": "echo 3<&0", "readonly": true, "reason": ""}
+{"cmd": "echo a 4>f", "readonly": false, "reason": "redirection to a file"}
+{"cmd": "ls 1>/dev/null", "readonly": true, "reason": ""}
+{"cmd": "ls 12>/dev/null", "readonly": true, "reason": ""}
+{"cmd": "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "readonly": true, "reason": ""}
+{"cmd": "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "readonly": false, "reason": "command too long"}
+{"cmd": "echo éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", "readonly": true, "reason": ""}

@@ -26,6 +26,7 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix } from "node:path";
+import { readonlyCommand } from "./readonly.ts";
 
 interface Rule {
   pattern: string;
@@ -463,15 +464,18 @@ const READ_TOOLS = ["read", "grep", "find", "ls", "advisor", ...GRAPH_TOOLS, ...
  * What the person is asked, given the policy's decision and the mode:
  *  - ask (default): the policy as is;
  *  - auto: workspace-scoped asks pass by themselves (destructive and external still ask);
- *  - plan: read-only — reads pass, edits are refused, any command asks
- *    (the runner's read-only classifier, ADR 0004, is not ported yet);
+ *  - plan: read-only — reads pass, edits are refused, a shell command passes
+ *    only when the read-only classifier (readonly.ts, ADR 0004) proves it only
+ *    reads; any other command asks;
  *  - bypass: every ask passes; the deny list still holds.
  * An ask marked `noAuto` (exfiltration guard, a local deny-list match) is
  * asked in every mode.
  */
-export function applyMode(d: Decision, mode: PermissionMode, tool: string): Decision {
+export function applyMode(d: Decision, mode: PermissionMode, tool: string, input?: Record<string, unknown> | null): Decision {
   if (d.action === "deny") return d;
   if (mode === "plan") {
+    // a command that only reads: never an ask marked noAuto (dangerous list, exfiltration guard) and never one of the host tools
+    if (tool === "bash" && !d.noAuto && readonlyCommand(String((input ?? {}).command ?? ""))) return allow();
     if (tool === "write" || tool === "edit") return deny("Plan mode: read-only, switch the mode to change files (Shift+Tab, /access)");
     if (READ_TOOLS.includes(tool) || (d.action === "allow" && tool !== "bash" && !tool.startsWith("host_"))) return d;
     return d.action === "ask" ? d : ask("Plan mode: a command (read-only mode)", "workspace");

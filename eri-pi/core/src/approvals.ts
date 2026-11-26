@@ -205,7 +205,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     let base = policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.());
     // a saved «always» turns an ordinary ask into a yes; never the dangerous list or the exfiltration guard (noAuto), never a web turn
     if (!remote && rules && base.action === "ask" && !base.noAuto && rules.allowed(event.toolName, input)) base = { action: "allow", reason: "", scope: base.scope };
-    const d: Decision = applyMode(base, remote ? "plan" : mode, event.toolName);
+    const d: Decision = applyMode(base, remote ? "plan" : mode, event.toolName, input);
     const mark = () => {
       if (policy!.readsPrivate(event.toolName, input)) privateRead = true;
     };
