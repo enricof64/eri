@@ -47,7 +47,7 @@ interface VoiceChatSession {
  * Android implements it (`AndroidChatHomePlatform` in `:app-chat`). iOS does not draw [ChatHome] yet (its chat keeps
  * `ChatScreens`), so there is no iOS implementation and nothing here is called on iOS.
  */
-interface ChatHomePlatform {
+interface ChatHomePlatform : StudioPlatform {
     /** The profile in use; null while there is none. */
     @Composable fun activeProfile(): HomeProfile?
 
@@ -98,10 +98,7 @@ interface ChatHomePlatform {
     /** A PDF page of a source (the system's PDF renderer on Android). */
     @Composable fun PdfViewerDialog(v: PdfView, onDismiss: () -> Unit)
 
-    // The Agent Studio's file parts (the system's file pickers) and the skills panel.
-    @Composable fun StudioSkills()
-    @Composable fun StudioExportDialog(agentName: String, fileName: String, text: String, onDismiss: () -> Unit)
-    @Composable fun StudioImportDialog(busy: Boolean, onDismiss: () -> Unit, onImport: (String) -> Unit)
+    // The Agent Studio's file parts (the system's file pickers) and the skills panel: see [StudioPlatform].
 
     /** A work project's «Apri in ERI Work»: ERI Brain, else the web [webUrl]. False = neither could be opened (Brain not installed, no address). */
     fun openWorkProject(appUri: String, webUrl: String?): Boolean

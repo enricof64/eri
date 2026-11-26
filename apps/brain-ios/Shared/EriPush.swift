@@ -52,6 +52,8 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         claimCenter()
+        // DEBUG SEAM: the fixture run (`-eriDevFixture YES`, screenshots on a simulator that cannot be tapped) never asks
+        if UserDefaults.standard.bool(forKey: "eriDevFixture") { return true }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
             DispatchQueue.main.async { application.registerForRemoteNotifications() }

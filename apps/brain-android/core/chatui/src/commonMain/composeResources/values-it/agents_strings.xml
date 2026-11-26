@@ -4,7 +4,6 @@
     <string name="proposals_sub">Cosa vogliono fare i tuoi agenti. Non parte niente finché non approvi.</string>
     <string name="proposals_entry">Proposte</string>
     <string name="proposals_entry_count">%1$d in attesa di te</string>
-    <string name="proposals_entry_none">Niente in attesa</string>
     <string name="proposals_empty">Non c'è niente in attesa. Quando un agente propone qualcosa, compare qui.</string>
     <string name="proposals_only_agent">Solo %1$s</string>
     <string name="proposals_show_all">Mostra tutti gli agenti</string>

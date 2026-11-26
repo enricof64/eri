@@ -18,14 +18,7 @@
     <string name="panel_project_folders">Linked folders</string>
     <string name="panel_project_chats">Chats</string>
     <string name="panel_project_no_chats">No chats in this project yet.</string>
-    <string name="panel_agents_sub">Pick an agent to start a chat with it.</string>
     <string name="panel_agents_empty">No agents yet. Create one in Studio on the web.</string>
-    <string name="panel_agents_group_mine">Mine</string>
-    <string name="panel_agents_group_shared">Shared accounts</string>
-    <string name="panel_agents_group_published">Published</string>
-    <string name="panel_agent_starters">Try asking</string>
-    <string name="panel_agent_new_chat">New chat</string>
-    <string name="panel_agent_continue">Continue last chat</string>
     <string name="panel_sched_edit_web">Create and edit schedules on the web.</string>
     <string name="panel_sched_empty">No scheduled tasks.</string>
     <string name="panel_sched_daily">Every day at %1$s</string>
@@ -53,17 +46,4 @@
     <string name="panel_studio_tools">%1$d tools</string>
     <string name="panel_studio_off">Off</string>
     <string name="panel_studio_empty">Nothing here yet.</string>
-    <string name="panel_roster_title">Live status</string>
-    <string name="panel_roster_state_working">Working</string>
-    <string name="panel_roster_state_waiting">Waiting for you</string>
-    <string name="panel_roster_state_idle">Idle</string>
-    <string name="panel_roster_state_paused">Paused</string>
-    <string name="panel_roster_working_on">Working on: %1$s</string>
-    <string name="panel_roster_pending">%1$d to approve, %2$d proposals</string>
-    <string name="panel_roster_usage_runs">Runs today: %1$d of %2$d</string>
-    <string name="panel_roster_usage_blocked">Limit reached: automatic runs are paused until the period ends. Your messages still get an answer.</string>
-    <string name="panel_roster_usage_warn">Close to a limit.</string>
-    <string name="panel_roster_open_home">Open home</string>
-    <string name="panel_roster_open_board">Open board</string>
-    <string name="panel_roster_limits_web">Limits are set on the web.</string>
 </resources>

@@ -22,7 +22,7 @@ import kotlin.native.Platform
  *   ... -eriDevPick photos|camera|files   run that pick at launch (with -eriDevCanned: no picker, canned items)
  *   ... -eriDevDictate recording|done start a dictation at launch (`recording` stays recording; `done` also stops it)
  *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
- *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
+ *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start; `studio:` / `agents:` + new|edit|delete|export|import|tab=presets|roster|roster-home|proposals|resume also does that step (SPEC 635)
  *   ... -eriDevCodeSession <id>      open that ERI Code session in the Code area at start (`fx-code-1` in the fixture)
  *   ... -eriDevCodeTab changes|files  select that tab of the open Code session (with -eriDevCodeSession)
  *   ... -eriDevCodeNew YES            open the Code area's «New session» page at start

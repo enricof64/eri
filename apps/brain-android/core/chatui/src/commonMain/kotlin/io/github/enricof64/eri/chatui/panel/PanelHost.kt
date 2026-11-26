@@ -61,6 +61,8 @@ class PanelContext(
     val backend: PanelBackend,
     /** Back to the list. */
     val close: () -> Unit,
+    /** DEBUG SEAM (`-eriDevPanel studio:edit`): what the page does once it is open, e.g. `edit`, `new`, `tab=presets`; null = nothing. */
+    val devStep: String? = null,
 )
 
 /**
@@ -116,24 +118,28 @@ class ChatPanel(
     val registry: PanelRegistry = PanelRegistry.standard(),
 ) : ChatPanelHost {
     private var openId by mutableStateOf<String?>(null)
+    private var devStep by mutableStateOf<String?>(null)
 
     override val pageOpen: Boolean get() = registry.find(openId) != null
 
-    /** Opens an area's page (a dev seam and the tiles use it). */
-    fun open(id: String?) { openId = id }
+    /** Opens an area's page (a dev seam and the tiles use it). `studio:edit` = the area, then a step of the page (the debug seam). */
+    fun open(id: String?) {
+        openId = id?.substringBefore(':')
+        devStep = id?.substringAfter(':', "")?.takeIf { it.isNotBlank() }
+    }
 
     @Composable
     override fun Tiles() {
         // another part of the app asked for a page (the «Needs you» card → the proposals): open the agents area, which reads the request
         val request = controller.panelRequest.collectAsState().value
-        LaunchedEffect(request) { if (request == ChatController.PANEL_PROPOSALS) openId = PanelRegistry.AGENTS }
+        LaunchedEffect(request) { if (request == ChatController.PANEL_PROPOSALS) open(PanelRegistry.AGENTS) }
         PanelTiles(registry.areas, onOpen = { openId = it.id })
     }
 
     @Composable
     override fun Page() {
         val area = registry.find(openId) ?: return
-        area.Page(PanelContext(controller, backend, close = { openId = null }))
+        area.Page(PanelContext(controller, backend, close = { openId = null; devStep = null }, devStep = devStep))
     }
 }
 

@@ -75,16 +75,7 @@ private sealed interface Dialog {
     data class Delete(val conversation: HistoryConversation, val fromPane: Boolean) : Dialog
     data class Project(val existing: HistoryProject?) : Dialog
     data class DeleteProject(val project: HistoryProject) : Dialog
-    /** The Studio's builder: an agent, or a new one ([draft] = pre-filled from a template or a tool source). */
-    data class EditAgent(val existing: ChatAgent?, val draft: io.github.enricof64.eri.chat.agents.AgentForm? = null) : Dialog
-    data class DeleteAgent(val agent: ChatAgent) : Dialog
     data object PushPrompt : Dialog
-}
-
-/** The Agent Studio's own dialogs, over the builder too (export, import). */
-private sealed interface StudioDialog {
-    data class Export(val agent: ChatAgent, val fileName: String, val text: String) : StudioDialog
-    data object Import : StudioDialog
 }
 
 /**
@@ -192,10 +183,7 @@ fun ChatHome(
     }
     val needsYouCard = needsYou?.card?.collectLifecycle()?.value
     LifecycleResumedEffect { needsYou?.refresh() }
-    var studioTab by remember { mutableStateOf(io.github.enricof64.eri.chat.studio.StudioTab.AGENTS) }
-    var studioDialog by remember { mutableStateOf<StudioDialog?>(null) }
     val sts = studio?.state?.collectLifecycle()?.value
-    val studioLang = remember { studioLang() }
     // An artifact picked on the Artifacts page: opened once its conversation is on screen.
     var pendingArtifact by remember { mutableStateOf<ArtifactRef?>(null) }
     // The project chosen in the project dialog's "Default agent" field (SPEC §17).
@@ -461,12 +449,7 @@ fun ChatHome(
     val chatTitle = cs.conversation?.title?.ifBlank { null } ?: appName
     val agent = cs.agentId?.let { id -> ags.agents.firstOrNull { it.id == id } }
     val agentNameOf: (String?) -> String? = { id -> id?.let { i -> ags.agents.firstOrNull { it.id == i }?.name?.ifBlank { null } } }
-    val savedText = stringResource(Res.string.agents_saved)
-    val hiddenText = stringResource(Res.string.gallery_hidden_done)
-    val shownText = stringResource(Res.string.gallery_shown_done)
-    val copyOfText = stringResource(Res.string.gallery_copy_of)
     var agentPicker by remember { mutableStateOf(false) }
-    var shareReport by remember { mutableStateOf<io.github.enricof64.eri.shared.history.AgentPublish?>(null) }
     // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): the person's choice, on the server (§182.5)
     val prefsRev by platform.prefsRevision.collectLifecycle()
     var galleryResume by remember(prefsRev) { mutableStateOf(platform.galleryResume()) }
@@ -539,6 +522,20 @@ fun ChatHome(
         settings = null
         scope.launch { drawer.close() }
     }
+    // SPEC 635: the builder, the Studio's dialogs and what the gallery and the Studio do are the shared AgentStudio
+    val agentStudio = rememberAgentStudio(
+        agents, studio, sharedAccounts, ::toast,
+        AgentStudioHooks(
+            onChat = { a ->
+                newChatIn(null)
+                conversation.selectAgent(a.id)
+                agents.markUsed(a)
+            },
+            // a new agent made from an empty chat (not from the gallery) is picked for it
+            onSaved = { existing, saved -> if (existing == null && cs.conversation == null) conversation.selectAgent(saved.id) },
+            onDeleted = { a -> if (cs.conversation == null && cs.newChatAgentId == a.id) conversation.selectAgent(null) },
+        ),
+    )
     workStart?.let { folder ->
         val sp = spaces
         val sid = spaceOf(folder)
@@ -653,7 +650,7 @@ fun ChatHome(
         onMove = { c -> inItsSpace(c) { dialog = Dialog.Move(c, fromPane = false) } },
         onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
         onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
-        onOpenStudio = studio?.let { { studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
+        onOpenStudio = studio?.let { { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
         onProjectFiles = projectFolders?.let { vm -> { p: HistoryProject -> vm.openFiles(p); scope.launch { drawer.close() } } },
@@ -866,21 +863,6 @@ fun ChatHome(
         else closePage()
     }
 
-    val installedText = stringResource(Res.string.studio_installed)
-    val importedText = stringResource(Res.string.studio_imp_done)
-    val restoredText = stringResource(Res.string.studio_v_restored)
-    val notFoundText = stringResource(Res.string.error_not_found)
-
-    /** The builder of an agent known by id (an installed preset): from the list, else after a reload. */
-    fun openAgent(id: String) {
-        val a = agents.find(id)
-        if (a != null) dialog = Dialog.EditAgent(a) else { agents.refresh(); toast(notFoundText) }
-    }
-
-    fun exportAgent(a: ChatAgent) {
-        studio?.export(a) { name, text -> studioDialog = StudioDialog.Export(a, name, text) }
-    }
-
     /** A page of the side panel (projects, artifacts, code, scheduled tasks, MCP); false = none open. */
     @Composable
     fun Page(modifier: Modifier): Boolean {
@@ -1003,17 +985,8 @@ fun ChatHome(
                             }
                         }
                     },
-                    onNew = { dialog = Dialog.EditAgent(null) },
-                    onAction = { a, act ->
-                        when (act) {
-                            io.github.enricof64.eri.chat.agents.GalleryAction.EDIT -> dialog = Dialog.EditAgent(a)
-                            io.github.enricof64.eri.chat.agents.GalleryAction.DUPLICATE ->
-                                agents.duplicate(a, copyOfText.fill(a.name)) { copy -> dialog = Dialog.EditAgent(copy) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.HIDE -> agents.setHidden(a, true) { toast(hiddenText.fill(a.name)) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.SHOW -> agents.setHidden(a, false) { toast(shownText.fill(a.name)) }
-                            io.github.enricof64.eri.chat.agents.GalleryAction.DELETE -> dialog = Dialog.DeleteAgent(a)
-                        }
-                    },
+                    onNew = { agentStudio.edit(null) },
+                    onAction = agentStudio::galleryAction,
                     onRetry = { agents.refresh(); if (roster != null) agents.loadCatalogue() },
                     onResume = { on -> galleryResume = on; platform.setGalleryResume(on) },
                     // SPEC §425: only when the server says it has the roster on (never inferred)
@@ -1023,51 +996,15 @@ fun ChatHome(
                 modifier = modifier,
             )
             SettingsPage.STUDIO -> if (studio != null && sts != null) {
-                val studioActions = StudioActions(
-                    onClose = closePage,
-                    onTab = { studioTab = it },
-                    onChat = { a ->
-                        newChatIn(null)
-                        conversation.selectAgent(a.id)
-                        agents.markUsed(a)
-                    },
-                    onEdit = { a, form -> dialog = Dialog.EditAgent(a, form) },
-                    onOpen = { id -> openAgent(id) },
-                    onDuplicate = { a -> agents.duplicate(a, copyOfText.fill(a.name)) { copy -> dialog = Dialog.EditAgent(copy) } },
-                    onExport = { a -> exportAgent(a) },
-                    onImport = { studioDialog = StudioDialog.Import },
-                    onInstall = { presetId ->
-                        studio.install(presetId, studioLang) { a ->
-                            agents.upsert(a)
-                            toast(installedText.fill(a.name))
-                            dialog = Dialog.EditAgent(a)
-                        }
-                    },
-                    onMakeAgent = { s ->
-                        studio.agentFromServer(s.id, studioLang, find = agents::find) { target ->
-                            when (target) {
-                                is io.github.enricof64.eri.chat.studio.DraftTarget.Form -> dialog = Dialog.EditAgent(null, target.form)
-                                is io.github.enricof64.eri.chat.studio.DraftTarget.Agent -> {
-                                    target.agent?.let { agents.upsert(it) }
-                                    if (target.installed) toast(installedText.fill(target.agent?.name.orEmpty()))
-                                    if (target.agent != null) dialog = Dialog.EditAgent(target.agent) else openAgent(target.id)
-                                }
-                            }
-                        }
-                    },
-                    onLoad = { studio.loadTemplates(studioLang); agents.refresh() },
-                    onNotice = ::toast,
-                    onHide = { a, on -> agents.setHidden(a, on) { toast((if (on) hiddenText else shownText).fill(a.name)) } },
-                    onDelete = { a -> dialog = Dialog.DeleteAgent(a) },
-                )
+                val studioActions = agentStudio.studioActions(onClose = closePage)
                 StudioPage(
-                    tab = studioTab, agents = ags, studio = sts,
+                    tab = agentStudio.tab, agents = ags, studio = sts,
                     sources = mcp?.let { m ->
                         {
                             McpScreen(
                                 m, onClose = studioActions.onClose, onNotice = studioActions.onNotice, embedded = true,
                                 agents = ags.agents, onMakeAgent = studioActions.onMakeAgent, integrations = sts.integrations,
-                                lang = studioLang, back = { h -> host.BackHandler(true, h) },
+                                lang = studioLang(), back = { h -> host.BackHandler(true, h) },
                             )
                         }
                     },
@@ -1205,56 +1142,6 @@ fun ChatHome(
             confirm = stringResource(Res.string.delete),
             onDismiss = { dialog = null },
         ) { history.deleteProject(d.project) }
-        is Dialog.EditAgent -> AgentEditor(
-            existing = d.existing,
-            catalogue = ags.catalogue,
-            sharedAccounts = sharedAccounts,
-            saving = ags.saving,
-            // a source may have been added since the last time: the tools are fetched again
-            onLoadCatalogue = { agents.loadCatalogue(force = studio != null) },
-            share = ags.share,
-            onLoadShare = { tools, people -> agents.loadSharePlan(tools, people) },
-            initial = d.draft,
-            studio = if (studio != null && sts != null) AgentEditorStudio(
-                templates = sts.templates?.templates.orEmpty(),
-                writing = sts.writing,
-                busy = sts.busy,
-                onLoad = { studio.loadTemplates(studioLang) },
-                onWrite = { form, done -> studio.write(form, studioLang, done) },
-                versions = sts.versions,
-                versionsLoading = sts.versionsLoading,
-                onVersions = { a -> studio.loadVersions(a.id) },
-                onCloseVersions = studio::closeVersions,
-                onRestore = { a, n ->
-                    studio.restore(a.id, n) { restored ->
-                        agents.upsert(restored)
-                        toast(restoredText.fill(n))
-                        dialog = Dialog.EditAgent(restored)
-                    }
-                },
-                onExport = { a -> exportAgent(a) },
-            ) else null,
-            onDismiss = { dialog = null; studio?.closeVersions() },
-            onSave = { form ->
-                agents.save(d.existing, form) { saved ->
-                    toast(savedText)
-                    saved.publish?.takeIf { it.issues().isNotEmpty() }?.let { shareReport = it }
-                    // a new agent made from an empty chat (not from the gallery) is picked for it
-                    if (d.existing == null && cs.conversation == null) conversation.selectAgent(saved.id)
-                    dialog = null
-                }
-            },
-            onDelete = d.existing?.let { a -> { dialog = Dialog.DeleteAgent(a) } },
-        )
-        is Dialog.DeleteAgent -> ConfirmDialog(
-            title = stringResource(Res.string.agents_delete),
-            text = stringResource(Res.string.agents_delete_text, d.agent.name),
-            confirm = stringResource(Res.string.delete),
-            onDismiss = { dialog = null },
-        ) {
-            agents.delete(d.agent)
-            if (cs.conversation == null && cs.newChatAgentId == d.agent.id) conversation.selectAgent(null)
-        }
         Dialog.PushPrompt -> platform.PushPromptDialog(onDismiss = { dialog = null }, onEnable = {
             dialog = null
             platform.pushRefresh()
@@ -1262,7 +1149,7 @@ fun ChatHome(
         null -> Unit
     }
 
-    shareReport?.let { AgentShareReport(it) { shareReport = null } }
+    agentStudio.Dialogs()
 
     if (agentPicker) {
         AgentPickerSheet(
@@ -1275,7 +1162,7 @@ fun ChatHome(
                 conversation.selectAgent(a?.id)
                 a?.let { agents.markUsed(it) }
             },
-            onManage = studio?.let { { agentPicker = false; studioTab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO } },
+            onManage = studio?.let { { agentPicker = false; agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO } },
             onDismiss = { agentPicker = false }
         )
     }
@@ -1301,26 +1188,7 @@ fun ChatHome(
         }
     }
 
-    when (val sd = studioDialog) {
-        is StudioDialog.Export -> platform.StudioExportDialog(sd.agent.name, sd.fileName, sd.text, onDismiss = { studioDialog = null })
-        StudioDialog.Import -> if (studio != null) {
-            val invalid = mapOf(
-                "size" to stringResource(Res.string.studio_imp_size),
-                "json" to stringResource(Res.string.studio_imp_json),
-                "shape" to stringResource(Res.string.studio_imp_shape),
-                "name" to stringResource(Res.string.studio_imp_name),
-            )
-            platform.StudioImportDialog(busy = sts?.busy == true, onDismiss = { studioDialog = null }) { text ->
-                studio.import(text, onInvalid = { r -> toast(invalid[r] ?: invalid.getValue("shape")) }, lang = studioLang) { a ->
-                    agents.upsert(a)
-                    studioDialog = null
-                    toast(importedText.fill(a.name))
-                    dialog = Dialog.EditAgent(a)
-                }
-            }
-        }
-        null -> Unit
-    }
+    agentStudio.FileDialogs(platform)
 }
 
 /** «Cartella Nextcloud» in the project dialog: shown only when the owner's account has the provider. */

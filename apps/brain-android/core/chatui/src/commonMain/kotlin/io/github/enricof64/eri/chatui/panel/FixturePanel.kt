@@ -1,19 +1,16 @@
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.chat.data.AgentSource
+import io.github.enricof64.eri.chat.studio.StudioSource
 import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.ScheduleKind
 import io.github.enricof64.eri.shared.automation.ScheduleSpec
 import io.github.enricof64.eri.chatui.proposals.ProposalsSource
 import io.github.enricof64.eri.shared.history.AgentProposal
-import io.github.enricof64.eri.shared.history.AgentRosterEntry
-import io.github.enricof64.eri.shared.history.ProposalAgentCount
-import io.github.enricof64.eri.shared.history.ProposalSummary
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import io.github.enricof64.eri.shared.history.ChatAgent
-import io.github.enricof64.eri.shared.history.RosterPending
-import io.github.enricof64.eri.shared.history.RosterUsage
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
@@ -31,7 +28,12 @@ class FixturePanelBackend : PanelBackend {
             HistoryConversation(id = "fx-bills", title = "Utilities this month", preview = "Electricity is slightly up.", updatedAt = now() - 100_000, projectId = projectId),
         )
 
-    override suspend fun agents(): List<ChatAgent> = FIXTURE_AGENTS
+    private val studioFixture = FixtureStudio(FIXTURE_AGENTS)
+
+    override suspend fun agents(): List<ChatAgent> = studioFixture.agents.list()
+
+    override val agentSource: AgentSource = studioFixture.agents
+    override val studioSource: StudioSource = studioFixture.studio
 
     override suspend fun schedules(): List<Schedule> = schedules.toList()
 
@@ -49,23 +51,12 @@ class FixturePanelBackend : PanelBackend {
 
     override suspend fun webUrl(): String? = "https://eri.example"
 
-    override suspend fun roster(): List<AgentRosterEntry>? = listOf(
-        AgentRosterEntry(id = "a-chef", name = "Chef", emoji = "\uD83C\uDF73", state = "working", detail = "Weekly menu", autonomy = "propose",
-            homeConversation = "fx-trip", usage = RosterUsage(runsToday = 3, capRuns = 6)),
-        AgentRosterEntry(id = "a-coach", name = "Writing coach", state = "waiting_for_you", autonomy = "propose", pending = RosterPending(proposals = 2)),
-    )
-
-    override suspend fun openHome(agentId: String): String? = "fx-trip"
-
     private val fixtureProposals = listOf(
         AgentProposal(id = "fx-p1", agentId = "a-coach", agentName = "Writing coach", label = "Notes: create «Draft outline»", tool = "create_note",
             params = JsonObject(mapOf("title" to JsonPrimitive("Draft outline"), "text" to JsonPrimitive("Three sections, one example each."))), created = now() - 5400, ageSeconds = 5400),
         AgentProposal(id = "fx-p2", agentId = "a-coach", agentName = "Writing coach", label = "Tasks: add «Send the draft»", tool = "create_task",
             params = JsonObject(mapOf("title" to JsonPrimitive("Send the draft"))), created = now() - 900, ageSeconds = 900),
     )
-
-    override suspend fun proposalsSummary(): ProposalSummary? = ProposalSummary(pending = 2,
-        byAgent = listOf(ProposalAgentCount(agentId = "a-coach", name = "Writing coach", pending = 2)))
 
     override val proposals: ProposalsSource = object : ProposalsSource {
         override suspend fun pending(): List<AgentProposal> = fixtureProposals

@@ -1,70 +1,58 @@
 package io.github.enricof64.eri.chatui.panel
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.viewModelScope
+import io.github.enricof64.eri.chat.agents.AgentGallery
+import io.github.enricof64.eri.chat.agents.GalleryPick
+import io.github.enricof64.eri.chat.agents.RosterViewModel
+import io.github.enricof64.eri.chat.ui.AgentGalleryActions
+import io.github.enricof64.eri.chat.ui.AgentGalleryPage
+import io.github.enricof64.eri.chat.ui.AgentHomeActions
+import io.github.enricof64.eri.chat.ui.AgentHomeScreen
+import io.github.enricof64.eri.chat.ui.AgentStudioHooks
+import io.github.enricof64.eri.chat.ui.ProposalsScreen
+import io.github.enricof64.eri.chat.ui.RosterActions
+import io.github.enricof64.eri.chat.ui.RosterScreen
+import io.github.enricof64.eri.chat.ui.rememberAgentStudio
 import io.github.enricof64.eri.chatui.ChatController
-import io.github.enricof64.eri.chatui.proposals.ProposalsList
 import io.github.enricof64.eri.chatui.proposals.ProposalsModel
+import io.github.enricof64.eri.chatui.rememberChatErrorTexts
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.proposals_entry
-import io.github.enricof64.eri.chatui.resources.proposals_entry_count
-import io.github.enricof64.eri.chatui.resources.proposals_entry_none
-import io.github.enricof64.eri.chatui.resources.proposals_sub
-import io.github.enricof64.eri.chatui.resources.proposals_title
-import kotlinx.coroutines.CancellationException
-import io.github.enricof64.eri.chatui.resources.panel_agent_continue
-import io.github.enricof64.eri.chatui.resources.panel_agent_new_chat
-import io.github.enricof64.eri.chatui.resources.panel_agent_starters
+import io.github.enricof64.eri.chatui.resources.chat_reply_assistant
 import io.github.enricof64.eri.chatui.resources.panel_agents_empty
-import io.github.enricof64.eri.chatui.resources.panel_agents_group_mine
-import io.github.enricof64.eri.chatui.resources.panel_agents_group_published
-import io.github.enricof64.eri.chatui.resources.panel_agents_group_shared
-import io.github.enricof64.eri.chatui.resources.panel_agents_sub
 import io.github.enricof64.eri.chatui.resources.panel_nav_agents
-import io.github.enricof64.eri.chatui.resources.panel_roster_title
-import io.github.enricof64.eri.shared.history.ChatAgent
-import io.github.enricof64.eri.shared.history.RosterState
-import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
+import kotlinx.coroutines.cancel
 import org.jetbrains.compose.resources.stringResource
 
+/** What the Agents page shows instead of the gallery: the live roster, the proposals inbox (SPEC §425, §423). */
+private enum class AgentsSub { ROSTER, PROPOSALS }
+
 /**
- * «Agents»: the gallery of the agents the person can use (own, of a shared account, published by others; archived and
- * hidden ones left out) and a sheet to start a chat with one or continue the last one.
+ * «Agents» (SPEC 635): the gallery of Android (`AgentGalleryPage`: search, recent, hidden, the card menu, «resume the last
+ * chat»), the builder and its dialogs (`AgentStudio`), the live roster with the agents' home pages and the proposals
+ * inbox, all the shared screens over [PanelBackend.agentSource]. Roster and inbox appear only when the server's catalogue
+ * says so (never inferred).
  */
 class AgentsArea : PanelArea {
     override val id: String get() = PanelRegistry.AGENTS
@@ -73,120 +61,108 @@ class AgentsArea : PanelArea {
     @Composable
     override fun label(): String = stringResource(Res.string.panel_nav_agents)
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Page(ctx: PanelContext) {
-        val c = BrainTheme.colors
-        val load = rememberPanelLoad("agents") { PanelRules.galleryAgents(ctx.backend.agents()) }
-        var picked by remember { mutableStateOf<ChatAgent?>(null) }
-        // SPEC §425: the live roster, only when the server has it on (null/empty = this page is exactly as before)
-        val roster = rememberPanelLoad("roster") { ctx.backend.rosterOrEmpty() }
-        val live = RosterState.sorted((roster.state as? PanelLoad.Ok)?.value.orEmpty())
-        // SPEC §423: the proposals inbox, only when the catalogue says so (null = hidden, the page is exactly as before)
-        val inbox = rememberPanelLoad("proposals-summary") { try { ctx.backend.proposalsSummary() } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
-        val inboxCount = (inbox.state as? PanelLoad.Ok)?.value?.pending
-        // null = the list; "" = every agent's proposals; an id = that agent's
-        var proposalsOf by remember { mutableStateOf<String?>(null) }
-        val request = ctx.controller.panelRequest.collectAsState().value
-        LaunchedEffect(request) {
-            if (request == ChatController.PANEL_PROPOSALS) { proposalsOf = ""; ctx.controller.consumePanelRequest() }
-        }
-        proposalsOf?.let { who ->
-            ProposalsPage(ctx, agentId = who.ifBlank { null }, onBack = { proposalsOf = null; inbox.reload() })
+        val source = ctx.backend.agentSource
+        if (source == null) {
+            Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+                PanelPageHeader(stringResource(Res.string.panel_nav_agents), ctx.close)
+                Text(stringResource(Res.string.panel_agents_empty), style = BrainType.body, color = BrainTheme.colors.t3, modifier = Modifier.padding(Space.xl))
+            }
             return
         }
-        Column(Modifier.fillMaxSize().background(c.bg)) {
-            PanelPageHeader(stringResource(Res.string.panel_nav_agents), ctx.close, subtitle = stringResource(Res.string.panel_agents_sub))
-            load.Body { agents ->
-                if (agents.isEmpty()) Text(stringResource(Res.string.panel_agents_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(Space.xl))
-                else LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (inboxCount != null) item("proposals") { ProposalsEntry(inboxCount) { proposalsOf = "" } }
-                    if (live.isNotEmpty()) {
-                        item("live-h") { Overline(stringResource(Res.string.panel_roster_title), Modifier.padding(top = 10.dp, bottom = 2.dp)) }
-                        items(live, key = { "live-" + it.id }) { e -> RosterRow(e, ctx, onProposals = if (inboxCount != null && e.pending.proposals > 0) ({ proposalsOf = e.id }) else null) }
-                    }
-                    agents.groupBy { PanelRules.group(it) }.entries.sortedBy { it.key }.forEach { (g, list) ->
-                        item("h$g") {
-                            Overline(stringResource(when (g) {
-                                0 -> Res.string.panel_agents_group_mine
-                                1 -> Res.string.panel_agents_group_shared
-                                else -> Res.string.panel_agents_group_published
-                            }), Modifier.padding(top = 10.dp, bottom = 2.dp))
-                        }
-                        items(list, key = { it.id }) { a -> AgentRow(a) { picked = a } }
-                    }
-                }
+        val (agentsVm, studioVm) = rememberAgentsAndStudio(source, ctx.backend.studioSource)
+        val errors = rememberChatErrorTexts()
+        val errorsNow by rememberUpdatedState(errors)
+        val rosterVm = remember(source) { RosterViewModel(source) { e -> errorsNow.text(e) } }
+        DisposableEffect(rosterVm) { onDispose { rosterVm.viewModelScope.cancel() } }
+        val scope = rememberCoroutineScope()
+        val gate = ctx.controller.deviceGate
+        val proposals = remember(ctx.backend.proposals, gate) { ctx.backend.proposals?.let { ProposalsModel(it, scope, gate) } }
+        val ags by agentsVm.state.collectAsState()
+        val rs by rosterVm.state.collectAsState()
+        val assistantName = stringResource(Res.string.chat_reply_assistant)
+        val uri = LocalUriHandler.current
+        val web = rememberPanelLoad("web") { ctx.backend.webUrl() }
+        val notice = rememberPanelNotice()
+        LaunchedEffect(agentsVm) { agentsVm.notices.collect { notice.text = it } }
+        LaunchedEffect(studioVm) { studioVm?.notices?.collect { notice.text = it } }
+        LaunchedEffect(rosterVm) { rosterVm.notices.collect { notice.text = it } }
+        // «Resume the last chat» is the person's choice for this visit (Android keeps it on the server; iOS does not read it yet)
+        var resume by remember { mutableStateOf(false) }
+        var sub by remember { mutableStateOf<AgentsSub?>(null) }
+        var rosterAgent by remember { mutableStateOf<String?>(null) }
+        var proposalsAgent by remember { mutableStateOf<String?>(null) }
+        // the «Needs you» card of the chat list asks for the proposals page
+        val request = ctx.controller.panelRequest.collectAsState().value
+        LaunchedEffect(request) {
+            if (request == ChatController.PANEL_PROPOSALS) { proposalsAgent = null; sub = AgentsSub.PROPOSALS; ctx.controller.consumePanelRequest() }
+        }
+        val studio = rememberAgentStudio(
+            agentsVm, studioVm, rememberSharedAccounts(ctx.backend.repository), toast = { notice.text = it },
+            hooks = AgentStudioHooks(onChat = { a ->
+                agentsVm.markUsed(a)
+                ctx.controller.newChat(null, a.id, a.name)
+                ctx.close()
+            }),
+        )
+        val autonomy = ags.catalogue?.autonomy
+        // DEBUG SEAM (`-eriDevPanel agents:roster`, `agents:proposals`, `agents:resume`, or a step of the builder)
+        LaunchedEffect(ctx.devStep, ags.loaded, autonomy) {
+            val step = ctx.devStep ?: return@LaunchedEffect
+            if (!ags.loaded) return@LaunchedEffect
+            when (step) {
+                "roster" -> if (autonomy?.roster == true) { rosterVm.refresh(); sub = AgentsSub.ROSTER }
+                "roster-home" -> if (autonomy?.roster == true) { rosterVm.refresh(); rosterAgent = "a-coach"; sub = AgentsSub.ROSTER }
+                "proposals" -> if (proposals != null && autonomy?.proposalsInbox == true) { proposalsAgent = null; sub = AgentsSub.PROPOSALS }
+                "resume" -> resume = true
+                else -> studio.devStep(step, ags.agents)
             }
         }
-        picked?.let { a ->
-            ModalBottomSheet(onDismissRequest = { picked = null }, containerColor = c.bg) { AgentSheet(a, ctx) { picked = null } }
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            when (sub) {
+                AgentsSub.ROSTER -> {
+                    val open = rs.find(rosterAgent)
+                    if (open == null) RosterScreen(rs, RosterActions(onClose = { sub = null }, onRetry = rosterVm::refresh, onOpen = { e -> rosterAgent = e.id }))
+                    else AgentHomeScreen(open, AgentHomeActions(
+                        onBack = { rosterAgent = null },
+                        onOpenHome = { e -> rosterVm.openHome(e) { id -> rosterAgent = null; sub = null; ctx.controller.open(id); ctx.close() } },
+                        // SPEC §423: only when the catalogue says the inbox is on (never inferred)
+                        onProposals = if (proposals != null && autonomy?.proposalsInbox == true) { { e -> proposalsAgent = e.id; sub = AgentsSub.PROPOSALS } } else null,
+                        onEditOnWeb = (web.state as? PanelLoad.Ok)?.value?.let { base -> { runCatching { uri.openUri(base.trimEnd('/') + "/chat.html") }; Unit } },
+                    ))
+                }
+                AgentsSub.PROPOSALS -> if (proposals != null) ProposalsScreen(
+                    proposals, proposalsAgent, onShowAll = { proposalsAgent = null },
+                    onClose = { if (proposalsAgent != null) sub = AgentsSub.ROSTER else sub = null },
+                )
+                null -> AgentGalleryPage(
+                    ags, assistantName, currentId = null, resume = resume,
+                    actions = AgentGalleryActions(
+                        onClose = ctx.close,
+                        onPick = { a ->
+                            when (val pick = AgentGallery.pick(a, resume)) {
+                                is GalleryPick.Resume -> { ctx.controller.open(pick.conversationId); ctx.close() }
+                                is GalleryPick.NewChat -> {
+                                    a?.let { agentsVm.markUsed(it) }
+                                    ctx.controller.newChat(null, pick.agentId, a?.name)
+                                    ctx.close()
+                                }
+                            }
+                        },
+                        onNew = { studio.edit(null) },
+                        onAction = studio::galleryAction,
+                        onRetry = { agentsVm.refresh(); agentsVm.loadCatalogue() },
+                        onResume = { on -> resume = on },
+                        // SPEC §425: only when the server says it has the roster on (never inferred)
+                        onRoster = if (autonomy?.roster == true) { { rosterVm.refresh(); sub = AgentsSub.ROSTER } } else null,
+                        onProposals = if (proposals != null && autonomy?.proposalsInbox == true) { { proposalsAgent = null; sub = AgentsSub.PROPOSALS } } else null,
+                    ),
+                )
+            }
+            PanelNoticeLine(notice, Modifier.align(Alignment.BottomCenter))
         }
-    }
-}
-
-/** «Proposals · N waiting for you»: the way into the inbox, drawn only when the server has it on. */
-@Composable
-private fun ProposalsEntry(pending: Int, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, if (pending > 0) c.rose else c.line), shape).clickable(onClick = onClick).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(stringResource(Res.string.proposals_entry), style = BrainType.cardTitle, color = c.t1)
-        Text(if (pending > 0) stringResource(Res.string.proposals_entry_count, pending) else stringResource(Res.string.proposals_entry_none),
-            style = BrainType.meta, color = if (pending > 0) c.rose else c.t3)
-    }
-}
-
-/** The inbox as a page of the Agents area: header, then [ProposalsList]; Approve is after the device unlock when the host has one. */
-@Composable
-private fun ProposalsPage(ctx: PanelContext, agentId: String?, onBack: () -> Unit) {
-    val c = BrainTheme.colors
-    val source = ctx.backend.proposals
-    val scope = rememberCoroutineScope()
-    val model = remember(source) { source?.let { ProposalsModel(it, scope, ctx.controller.deviceGate) } }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        PanelPageHeader(stringResource(Res.string.proposals_title), onBack, subtitle = stringResource(Res.string.proposals_sub))
-        if (model != null) ProposalsList(model, agentId, onShowAll = null)
-    }
-}
-
-@Composable
-private fun AgentRow(a: ChatAgent, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape).clickable(onClick = onClick).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        PanelBadge(PanelRules.glyph(a), a.color, 44)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(a.name, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (a.description.isNotBlank()) Text(a.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun AgentSheet(a: ChatAgent, ctx: PanelContext, dismiss: () -> Unit) {
-    val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PanelBadge(PanelRules.glyph(a), a.color, 52)
-            Text(a.name, style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
-        }
-        if (a.description.isNotBlank()) Text(a.description, style = BrainType.body, color = c.t2)
-        if (a.starters.isNotEmpty()) {
-            Overline(stringResource(Res.string.panel_agent_starters))
-            a.starters.forEach { Text("• $it", style = BrainType.bodySmall, color = c.t2) }
-        }
-        BrainButton(stringResource(Res.string.panel_agent_new_chat), onClick = { dismiss(); ctx.controller.newChat(null, a.id, a.name) }, icon = Icons.Rounded.Add, height = 44.dp)
-        a.lastConversationId?.let { last ->
-            BrainButton(stringResource(Res.string.panel_agent_continue), onClick = { dismiss(); ctx.controller.open(last) }, filled = false, icon = Icons.Rounded.History, height = 44.dp)
-        }
+        studio.Dialogs()
+        studio.FileDialogs(remember { PanelStudioPlatform(ctx.backend.repository, null) })
     }
 }

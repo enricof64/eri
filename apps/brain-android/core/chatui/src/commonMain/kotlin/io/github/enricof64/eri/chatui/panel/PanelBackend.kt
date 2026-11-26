@@ -1,13 +1,15 @@
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.chat.data.AgentSource
+import io.github.enricof64.eri.chat.data.ApiAgentSource
+import io.github.enricof64.eri.chat.studio.ApiStudioSource
+import io.github.enricof64.eri.chat.studio.StudioSource
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.SchedulePatch
 import io.github.enricof64.eri.chatui.proposals.ProposalsSource
 import io.github.enricof64.eri.chatui.proposals.RepositoryProposalsSource
-import io.github.enricof64.eri.shared.history.AgentRosterEntry
-import io.github.enricof64.eri.shared.history.ProposalSummary
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -38,20 +40,17 @@ interface PanelBackend {
     /** The address of the web app of this profile (for «open on the web»), or null. */
     suspend fun webUrl(): String?
 
-    /** SPEC §425: the agents with their live state, or null when the server has the roster off (the page is then as before). */
-    suspend fun roster(): List<AgentRosterEntry>? = null
-
-    /** SPEC §425: the id of the agent's home conversation (created and pinned if missing), or null when the server has it off. */
-    suspend fun openHome(agentId: String): String? = null
-
-    /** SPEC §423: what waits in the proposals inbox, or null when the server's catalogue does not say the inbox is on (never inferred). */
-    suspend fun proposalsSummary(): ProposalSummary? = null
-
     /** The proposals the inbox page reads and decides; null on a backend without one. */
     val proposals: ProposalsSource? get() = null
 
     /** The repository behind the calls, for the pages that edit (the Agent Studio); null on a fixture, which keeps the read-only page. */
     val repository: BrainRepository? get() = null
+
+    /** The agents API behind the shared gallery and Studio (SPEC 635): the server's, or a fixture's; null = the read-only pages. */
+    val agentSource: AgentSource? get() = repository?.let { ApiAgentSource(it) }
+
+    /** The Studio's API (templates, presets, versions, import / export); null = no Studio. */
+    val studioSource: StudioSource? get() = repository?.let { r -> ApiStudioSource(r) { r.sections() } }
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -81,21 +80,6 @@ class RepositoryPanelBackend(override val repository: BrainRepository) : PanelBa
     override suspend fun sources(): List<McpServer> = repository.automation().mcpServers().servers
 
     override suspend fun webUrl(): String? = repository.profiles.state.value.active?.serverUrl
-
-    override suspend fun roster(): List<AgentRosterEntry>? {
-        val api = repository.agents()
-        if (!api.catalogue().autonomy.roster) return null        // the flag is the server's, never inferred
-        return api.roster().agents
-    }
-
-    override suspend fun openHome(agentId: String): String? =
-        repository.agents().openHome(agentId).conversationId.ifBlank { null }
-
-    override suspend fun proposalsSummary(): ProposalSummary? {
-        val api = repository.agents()
-        if (!api.catalogue().autonomy.proposalsInbox) return null   // the flag is the server's, never inferred
-        return api.proposalSummary()
-    }
 
     override val proposals: ProposalsSource = RepositoryProposalsSource(repository)
 }
