@@ -1109,6 +1109,9 @@ class ChatController(
         }
     }
 
+    /** SPEC §313: the signed URL of a stored attachment, to hand to the system (throws when it is gone). */
+    suspend fun attachmentUrl(id: String): String = backend.attachmentUrl(id)
+
     /** The open chat's active branch as Markdown, for the share sheet; null = nothing to share (the reason is then in the notice line). */
     suspend fun exportMarkdown(): String? {
         val c = _state.value.conversation.conversation ?: return null

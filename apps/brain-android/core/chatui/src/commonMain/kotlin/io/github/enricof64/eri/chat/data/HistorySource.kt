@@ -60,6 +60,9 @@ interface HistorySource {
         throw UnsupportedOperationException("feedback")
     suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedback? =
         throw UnsupportedOperationException("feedback")
+    /** SPEC §313: the absolute signed URL that opens stored attachment [id] (5 min); never log or keep it. */
+    suspend fun attachmentUrl(id: String): String =
+        throw UnsupportedOperationException("attachments")
     /** «Annulla» on a timer card (SPEC §33): `POST /v1/timers/{id}/{action}`. */
     suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =
         throw UnsupportedOperationException("timers")
@@ -128,6 +131,7 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun timerAction(id: String, action: String) = api().timerAction(id, action)
     override suspend fun feedback(id: String, messageId: String) = api().feedback(id, messageId).feedback
     override suspend fun sendFeedback(id: String, messageId: String, note: String) = api().sendFeedback(id, messageId, note).feedback
+    override suspend fun attachmentUrl(id: String): String { val a = api(); return a.baseUrl + a.attachmentLink(id).url }
     override suspend fun timerPhone(id: String, state: String) = api().timerPhone(id, state)
     override suspend fun condense(id: String) = api().condense(id)
     override suspend fun secondOpinion(id: String, model: String) = api().secondOpinion(id, model)

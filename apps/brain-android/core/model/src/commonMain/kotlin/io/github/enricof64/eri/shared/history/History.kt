@@ -243,6 +243,19 @@ data class HistoryAttachment(
     val mime: String? = null,
     val size: Long? = null,
     val kind: String? = null,
+    /** SPEC §313.1: false = the server keeps no copy (old chat, over the cap): the chip stays plain, nothing opens. */
+    val available: Boolean = false,
+    /** SPEC §313.1: `variant=thumb` exists (raster images only). */
+    val thumb: Boolean = false,
+    val width: Int? = null,
+    val height: Int? = null,
+)
+
+/** SPEC §313.1 `POST /v1/history/attachments/{id}/link`: [url] is a path to prefix with the server base; a capability, never log or store it. */
+@Serializable
+data class AttachmentLink(
+    val url: String = "",
+    @kotlinx.serialization.SerialName("expires_at") val expiresAt: Double? = null,
 )
 
 /**

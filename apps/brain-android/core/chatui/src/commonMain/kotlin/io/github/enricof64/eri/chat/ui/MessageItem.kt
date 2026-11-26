@@ -128,6 +128,8 @@ class MessageActions(
     val onReply: ((UiMessage) -> Unit)? = null,
     /** The answer being read aloud now (its action shows «Stop», iOS only so far); null = none, or the host cannot tell. */
     val readingId: String? = null,
+    /** SPEC §313: tap on a sent attachment with a stored copy; null = chips are plain (nothing opens). */
+    val onOpenAttachment: ((io.github.enricof64.eri.shared.history.HistoryAttachment) -> Unit)? = null,
 )
 
 @Composable
@@ -188,7 +190,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
             if (m.attachments.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.widthIn(max = maxBubble)) {
-                    m.attachments.forEach { AttachmentChip(it) }
+                    m.attachments.forEach { a -> AttachmentChip(a, actions.onOpenAttachment?.takeIf { a.available }?.let { open -> { open(a) } }) }
                 }
             }
             if (m.text.isNotEmpty() || m.replyTo != null) {
@@ -476,10 +478,14 @@ fun codeTaskMode(mode: String): StringResource? = when (mode) {
 }
 
 @Composable
-fun AttachmentChip(a: HistoryAttachment) {
+fun AttachmentChip(a: HistoryAttachment, onOpen: (() -> Unit)? = null) {
     val c = BrainTheme.colors
+    val openCd = if (onOpen != null) stringResource(Res.string.attachment_open_cd, a.name) else null
+    // SPEC §313: with a stored copy the chip is a button; without one it stays exactly as before
+    val tap = if (onOpen != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = openCd, onClick = onOpen)
+        .semantics { contentDescription = openCd.orEmpty() } else Modifier
     Row(
-        Modifier.height(32.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).clip(CircleShape).background(c.s2).then(tap).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(if (a.kind == "image" || a.mime?.startsWith("image/") == true) Icons.Rounded.Image else Icons.Rounded.AttachFile,

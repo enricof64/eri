@@ -1232,6 +1232,9 @@ class ConversationViewModel(
         }
     }
 
+    /** SPEC §313: the signed URL of a stored attachment, to hand to the system (throws when it is gone). */
+    suspend fun attachmentUrl(id: String): String = source.attachmentUrl(id)
+
     // ── conversation actions (top bar) ──────────────────────────────────────
 
     fun rename(title: String) {

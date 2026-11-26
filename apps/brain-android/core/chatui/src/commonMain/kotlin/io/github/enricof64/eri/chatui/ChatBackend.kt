@@ -128,6 +128,9 @@ interface ChatBackend {
     /** «Not right» on an answer, with an optional note (`POST …/messages/{id}/feedback`): the server queues the diagnosis. */
     suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedback? = throw IllegalStateException("this backend has no feedback")
 
+    /** SPEC §313: the absolute signed URL that opens stored attachment [id] (5 min); never log or keep it. */
+    suspend fun attachmentUrl(id: String): String = throw IllegalStateException("this backend has no stored attachments")
+
     /** A second opinion from another API model, which joins the chat (`POST …/second-opinion`); the caller reloads the page. */
     suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult = throw IllegalStateException("this backend has no second opinion")
 
@@ -268,6 +271,8 @@ class RepositoryChatBackend(
     override suspend fun feedback(id: String, messageId: String) = repository.history().feedback(id, messageId).feedback
 
     override suspend fun sendFeedback(id: String, messageId: String, note: String) = repository.history().sendFeedback(id, messageId, note).feedback
+
+    override suspend fun attachmentUrl(id: String): String { val h = repository.history(); return h.baseUrl + h.attachmentLink(id).url }
 
     override suspend fun secondOpinion(id: String, model: String) = repository.history().secondOpinion(id, model)
 

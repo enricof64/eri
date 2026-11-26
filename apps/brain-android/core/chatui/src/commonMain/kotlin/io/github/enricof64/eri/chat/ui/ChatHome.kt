@@ -189,6 +189,7 @@ fun ChatHome(
     // The project chosen in the project dialog's "Default agent" field (SPEC §17).
     var dialogAgent by remember { mutableStateOf<String?>(null) }
     val copiedText = stringResource(Res.string.copied)
+    val attachmentGone = stringResource(Res.string.attachment_gone)
     val pfs = projectFolders?.state?.collectLifecycle()?.value
     val uriHandler = LocalUriHandler.current
     val savedFileText = stringResource(Res.string.pf_saved)
@@ -457,6 +458,13 @@ fun ChatHome(
     val messageActions = MessageActions(
         animations = animations,
         onCopy = { m -> host.copyText(assistantName, m.text); toast(copiedText) },
+        // SPEC §313: a signed link, opened by the system; «no longer available» when it fails
+        onOpenAttachment = if (!cs.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
+            scope.launch {
+                io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { conversation.attachmentUrl(it) },
+                    open = { uriHandler.openUri(it) }, unavailable = { toast(attachmentGone) })
+            }
+        } else null,
         onShare = { m -> platform.shareText(cs.conversation?.title ?: appName, m.text) },
         onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,
         // SPEC §350: no «Rispondi» in a read-only chat (canSend is false there)

@@ -318,6 +318,7 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     val speaker = stringResource(Res.string.chat_reply_assistant)
     val stillAnswering = stringResource(Res.string.still_answering, speaker)
     val copiedText = stringResource(Res.string.chat_copied)
+    val attachmentGone = stringResource(Res.string.attachment_gone)
     var feedbackFor by remember { mutableStateOf<String?>(null) }
     // one line over the list: «Copied», or what the feedback dialog says (iOS has no toast)
     var flash by remember { mutableStateOf<String?>(null) }
@@ -345,6 +346,13 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     // what a row may do; the shared `MessageItem` draws only the actions that are not null
     fun actionsFor(m: UiMessage): MessageActions = MessageActions(
         onCopy = { x: UiMessage -> clipboard.setText(AnnotatedString(x.text)); flash = copiedText },
+        // SPEC §313: a signed link, opened by the system; «no longer available» when it fails
+        onOpenAttachment = if (!s.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
+            scope.launch {
+                io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { controller.attachmentUrl(it) },
+                    open = { uri.openUri(it) }, unavailable = { flash = attachmentGone })
+            }
+        } else null,
         onShare = { x: UiMessage -> share(x.text) },
         onEdit = if (full && io.github.enricof64.eri.chat.conversation.MessageRules.canEdit(s, m)) { x: UiMessage -> controller.startEdit(x) } else null,
         // «Regenerate» only under the newest answer of a chat the person can write in

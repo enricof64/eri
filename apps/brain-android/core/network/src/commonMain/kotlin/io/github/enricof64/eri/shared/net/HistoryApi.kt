@@ -311,6 +311,13 @@ class HistoryApi(
             BrainJson.encodeToString(io.github.enricof64.eri.shared.history.ChatPrefs.serializer(), prefs),
             io.github.enricof64.eri.shared.history.ChatPrefs.serializer())
 
+    /**
+     * SPEC §313.1: a signed link (5 min) to the stored attachment [id], for the system viewer, which cannot send `Authorization`.
+     * 404 = no stored copy any more. The returned `url` is a path: prefix it with [baseUrl]; never log or keep it.
+     */
+    suspend fun attachmentLink(id: String): io.github.enricof64.eri.shared.history.AttachmentLink =
+        send("/v1/history/attachments/${seg(id)}/link", Verb.POST, "{}", io.github.enricof64.eri.shared.history.AttachmentLink.serializer())
+
     // ── in-chat timers (SPEC §33) ───────────────────────────────────────────
     /** `cancel` (and, for timers without a phone behind them, `pause` / `resume` / `add`). */
     suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =

@@ -772,4 +772,6 @@
     <string name="delete_conversation_text">Spostare «%1$s» nel cestino? Dopo 30 giorni viene eliminata per sempre.</string>
     <string name="delete_shared_conversation_text">«%1$s» è condivisa: eliminarla la toglie a tutti i membri. Resta nel cestino 30 giorni.</string>
     <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>
+    <string name="attachment_open_cd">Apri allegato: %1$s</string>
+    <string name="attachment_gone">Questo allegato non è più disponibile</string>
 </resources>

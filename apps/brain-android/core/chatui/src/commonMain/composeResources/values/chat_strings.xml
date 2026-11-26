@@ -772,4 +772,6 @@
     <string name="delete_conversation_text">Move «%1$s» to the trash? It is deleted for good after 30 days.</string>
     <string name="delete_shared_conversation_text">«%1$s» is shared: deleting it removes it for every member. It stays in the trash for 30 days.</string>
     <string name="space_opened_first">Opened in its space: do it from here.</string>
+    <string name="attachment_open_cd">Open attachment: %1$s</string>
+    <string name="attachment_gone">This attachment is no longer available</string>
 </resources>
