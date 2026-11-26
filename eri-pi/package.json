@@ -15,7 +15,7 @@
   "scripts": {
     "lint": "tsc -p tsconfig.json",
     "build": "tsc -b core/tsconfig.build.json cli/tsconfig.build.json",
-    "test": "npm run build && rm -rf .test-dist && tsc -p tsconfig.test.json && mkdir -p .test-dist/core .test-dist/cli && cp core/package.json .test-dist/core/ && cp -r core/policy core/prompts core/themes .test-dist/core/ && cp cli/package.json .test-dist/cli/ && node --enable-source-maps --test \".test-dist/**/*.test.js\"",
+    "test": "npm run build && rm -rf .test-dist && tsc -p tsconfig.test.json && mkdir -p .test-dist/core .test-dist/cli && cp core/package.json .test-dist/core/ && cp -r core/policy core/prompts core/themes core/agents .test-dist/core/ && cp cli/package.json .test-dist/cli/ && node --enable-source-maps --test \".test-dist/**/*.test.js\"",
     "clean": "rm -rf core/dist cli/dist .test-dist core/tsconfig.build.tsbuildinfo cli/tsconfig.build.tsbuildinfo",
     "pack": "npm run build && node scripts/pack.mjs"
   },

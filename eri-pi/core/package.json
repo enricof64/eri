@@ -26,7 +26,8 @@
     "dist",
     "policy",
     "prompts",
-    "themes"
+    "themes",
+    "agents"
   ],
   "pi": {
     "extensions": [

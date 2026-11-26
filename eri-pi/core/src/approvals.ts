@@ -147,6 +147,8 @@ export interface ApprovalOptions {
    * does not allow outright is blocked: that turn can only read.
    */
   remoteTurn?: () => boolean;
+  /** The `task` tool (sub-agents): null = allowed (a child never gets more than this session has), else why it is blocked. */
+  taskGate?: (input: Record<string, unknown>, cwd: string) => string | null;
   /** Where `permissions.json` lives (the agent directory): persistent allow/deny rules and «Yes, always». Unset = none. */
   permissionsDir?: string;
   home?: string;
@@ -199,6 +201,10 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     const remote = o.remoteTurn?.() === true;
     if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {
       return { block: true, reason: fill(s.blocked, { reason: `${event.toolName}: not available in a remote turn (read-only)` }) };
+    }
+    if (event.toolName === "task" && o.taskGate) {
+      const why = o.taskGate(input, ctx.cwd);
+      return why ? { block: true, reason: fill(s.blocked, { reason: why }) } : undefined;
     }
     const rules = permsFor(ctx.cwd);
     const deniedBy = rules?.denied(event.toolName, input);
@@ -320,5 +326,5 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     },
   });
 
-  return { mode: () => mode, setMode };
+  return { mode: () => mode, setMode, isPrivate: () => privateRead };
 }

@@ -122,11 +122,20 @@ At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, n
 **Phone control** (driving a running session from the app) does not exist yet; the design is in
 `docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
 
+## Sub-agents
+
+The model can delegate with the `task` tool: a child `eri` in its own process and context (nothing saved), only its final
+answer comes back; several at once run in parallel. Built-in agents: `scout`, `planner`, `reviewer` (read-only) and `worker`.
+Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`, `tools`, optional `model`, `readonly: true`).
+A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
+`.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
+
 ## Update notice
 
 At the start of a terminal session eri tells you, in one line, when a newer version is published (same `latest.json` as `eri update`; checked at most once a day, 2 s timeout, never blocks, never prints in `-p`/pipes/CI/child agents or with `--offline`). Switch it off with `ERI_NO_UPDATE_CHECK=1`.
 
 Without an ERI server (a raw endpoint, `eri login --local`) there is no address built in: set `updateUrl` (an https `latest.json`) in the profile's `eri.json`, or `ERI_UPDATE_URL`. A base URL of the form `…/v1/code/llm/v1` gives its server's address by itself.
+
 ## Hooks
 
 Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`. They live **only** in `~/.eri/agent/hooks.json` (never in the project folder: a cloned repo or the model must not be able to plant shell commands there, and eri's policy refuses any model write into that directory):
