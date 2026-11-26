@@ -33,6 +33,7 @@ import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.
 import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
+import { noticeOff, updateEnv, updateNotice } from "./update-notice.ts";
 import { LOCAL_PROVIDER, localDoctorLines } from "./local.ts";
 import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
@@ -229,7 +230,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       return logout(dir, lang, io);
     case "update":
       return update(
-        { lang, current: ERI_VERSION, server: io.env.ERI_SERVER ?? readConfig(dir).server, env: io.env, check: !!a.check, fetch: io.fetch },
+        { lang, current: ERI_VERSION, server: io.env.ERI_SERVER ?? readConfig(dir).server, env: updateEnv(io.env, readConfig(dir)), check: !!a.check, fetch: io.fetch },
         (s) => io.stdout.write(`${s}\n`),
         (s) => warn(s),
       );
@@ -342,6 +343,9 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           noAnim: a.noAnim,
           access: a.access,
           agentDir: dir,
+          startupNotice: noticeOff(io.env, headless, a.piArgs)
+            ? undefined
+            : () => updateNotice({ lang, current: ERI_VERSION, dir, server: io.env.ERI_SERVER ?? config.server, env: updateEnv(io.env, config), fetch: io.fetch }),
           hooks: true,
           advisor,
           env: io.env,

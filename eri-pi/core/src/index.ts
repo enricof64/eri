@@ -170,6 +170,8 @@ export interface EriExtensionOptions {
    * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
    */
   brain?: { personal?: boolean; ticket?: string; space?: string } | null;
+  /** A line to show once in the terminal at session start (the CLI: «a newer eri exists»); resolved off the critical path, null = nothing. */
+  startupNotice?: () => Promise<string | null>;
   /** Hooks of the person (`<agentDir>/hooks.json`, never the workspace): the CLI turns them on, the runner and the default export never. */
   hooks?: boolean;
   /** The named profile of this run (SPEC §484), shown in the status line; unset for the default one. */
@@ -225,6 +227,14 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     });
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
+    if (o.startupNotice) {
+      const notice = o.startupNotice;
+      pi.on("session_start", (e, ctx) => {
+        // at startup only (not /reload, /new, /resume), TUI only; fire and forget: the prompt never waits
+        if (ctx.mode !== "tui" || (e as { reason?: string }).reason !== "startup") return;
+        void notice().then((text) => text && ctx.ui.notify(text, "info")).catch(() => {});
+      });
+    }
     if (o.profile) {
       const label = `${lang === "it" ? "profilo" : "profile"}: ${o.profile}`;
       pi.on("session_start", (_e, ctx) => {

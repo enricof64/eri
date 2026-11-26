@@ -24,6 +24,8 @@ export interface EriConfig {
   brainPersonal?: boolean;
   /** The work space the shell commands (`eri ask|task|note|agenda`) use by default (SPEC §483). */
   space?: string;
+  /** The `latest.json` of this eri, when the profile has no ERI server (a raw endpoint): checked for the update notice and `eri update`. https only. */
+  updateUrl?: string;
   /** The one-time confirmation of `--personal` was given (SPEC §483). */
   personalConfirmed?: boolean;
   /** A model on this machine or network, no ERI server (`eri login --local`): Pi's provider `local` in models.json. */
@@ -66,7 +68,7 @@ function ensureDir(dir: string): void {
 
 export const DEFAULT_PROFILE = "default";
 export const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const FIELDS = ["server", "baseUrl", "model", "space", "local"] as const;
+const FIELDS = ["server", "baseUrl", "model", "space", "local", "updateUrl"] as const;
 
 let current: string | null = null;
 
@@ -104,7 +106,7 @@ function entry(raw: Raw, name: string): Raw {
 
 function clean(e: Raw): EriConfig {
   const out: EriConfig = {};
-  for (const k of ["server", "baseUrl", "model"] as const) {
+  for (const k of ["server", "baseUrl", "model", "updateUrl"] as const) {
     if (typeof e[k] === "string" && e[k]) out[k] = e[k] as string;
   }
   if (typeof e.space === "string" && /^[A-Za-z0-9_:-]{1,80}$/.test(e.space)) out.space = e.space;
