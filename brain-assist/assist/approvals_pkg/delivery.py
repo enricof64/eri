@@ -1,0 +1,244 @@
+"""Getting a pending request in front of the person: the push to the right app, the in-chat card,
+the reminder and the hand-over when a viewer leaves."""
+from __future__ import annotations
+
+import json
+import time
+from typing import Any, Dict, Optional
+
+from .. import notify, approvals as _ap  # facade: tests patch seams there
+from ..auth import Principal
+from .rules import log
+
+
+REMIND_AFTER_S = 300.0        # a pending push nobody answered gets ONE reminder (SPEC §225)
+REMIND_MIN_LEFT_S = 120.0
+
+
+async def remind(now: Optional[float] = None) -> int:
+    """One reminder push for a request that is still pending after
+    REMIND_AFTER_S, was pushed (not shown in a chat) and has time left."""
+    now = now if now is not None else time.time()
+    n = 0
+    for r in _ap._rows("SELECT * FROM approvals WHERE status='pending' AND pushed=1 AND inline=0 "
+                   "AND created<=? AND expires>?", (now - REMIND_AFTER_S, now + REMIND_MIN_LEFT_S)):
+        meta = _ap._meta(r)
+        if meta.get("reminded") or (r.get("kind") == "code" and _code_viewers(r)):
+            continue
+        meta["reminded"] = True
+        if _ap._write("UPDATE approvals SET params=? WHERE id=? AND status='pending'",
+                  (json.dumps(meta, ensure_ascii=False), r["id"])) != 1:
+            continue
+        r = {**r, "title": "Ancora in attesa: " + str(r.get("title") or _ap._text(r))}
+        try:
+            res = await _ap._push_request(r, "reminder")
+            n += 1 if res.delivered else 0
+        except Exception:  # noqa: BLE001 - a reminder never breaks the sweeper
+            log.exception("APPROVAZIONE %s: reminder failed", r["id"])
+    return n
+
+
+def _approver_app(owner: str, app: str) -> str:
+    """`app` if a phone of that app is registered with an approver token
+    (else its Approva would get a 403), otherwise Second Brain."""
+    if app == "brain":
+        return app
+    from .. import ops_devices, push
+    try:
+        regs = [r for r in push.store().load() if r.get("user_id") == owner
+                and push.app_of(r) == app and not r.get("stale")]
+    except Exception:  # noqa: BLE001
+        return "brain"
+    for r in regs:
+        pr = Principal(user_id=owner, scopes=(owner,), token_name=r.get("token_name") or "",
+                       declared_scope=owner)
+        if ops_devices.has(pr, "approve"):
+            return app
+    return "brain"
+
+
+async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryResult":
+    """The push with Approva/Nega, to the request's app."""
+    aid = row["id"]
+    meta = _ap._meta(row)
+    push = {
+        "type": "approval",
+        "title": row.get("title") or f"{_ap.assistant_name()} vuole {_ap._text(row)}",
+        "body": row.get("body") or "",
+        "deep_link": f"brain://approvals/{aid}",
+        # Data for the Approve/Deny buttons. They do NOT end up in the notification
+        # archive (the inbox records only title/body/link) nor on WhatsApp.
+        "approval": {"id": aid, "nonce": row["nonce"], "verb": row["verb"], "arg": row["arg"],
+                     "text": _ap._text(row), "requester": row["requester"], "expires": int(row["expires"])},
+    }
+    if meta.get("open_link"):
+        # where «Apri» leads (e.g. the ERI Code session asking): the phone adds
+        # it next to Approva/Nega (SPEC §25.14)
+        push["approval"]["open_link"] = meta["open_link"]
+    push["approval"].update(_ap._extras(row, meta))
+    app = _approver_app(_ap.target(row), row.get("app") or "brain")
+    res = await notify.notify(_ap.target(row), push, channel="push", category="approval",
+                              source=source, app=app, **_ap._sp_kw(row))
+    if res.delivered:
+        _ap._write("UPDATE approvals SET notification_id=?, pushed=1 WHERE id=?", (res.notification_id, aid))
+        if row.get("group_id"):
+            # one push for the whole group (also for the members that join later)
+            _ap._write("UPDATE approvals SET pushed=1 WHERE group_id=? AND status='pending'", (row["group_id"],))
+    return res
+
+
+# ── in-chat display (SPEC §26.3) ────────────────────────────────────────────
+
+def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
+    if not _ap.mine(row, p):
+        return False
+    pp = _ap._as_person(p)
+    if (row.get("kind") or "ops") == "ops":
+        return _ap.can_approve(pp)
+    if (row.get("kind") or "") == "credential":
+        # SPEC §232: only the owner's phone; the web login never (the key is on the phone)
+        return _ap.can_approve(pp) and not _ap.web_approver(pp)
+    return _ap.is_approver_token(pp) or _ap.web_approver(pp)
+
+
+def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
+    """What a chat client shows: the request, texts, parameters, and — only
+    for a client whose token can approve — the nonce."""
+    meta = _ap._meta(row)
+    d = _ap.public(row)
+    d.update({"title": row.get("title") or "", "body": row.get("body") or "",
+              "agent": row.get("agent") or _ap.assistant_name(), "params": meta.get("params") or {},
+              "params_text": _ap.params_text(meta.get("params") or {}),
+              "conversation_id": row.get("conversation_id"), "can_approve": False})
+    if meta.get("open_link"):
+        d["open_link"] = meta["open_link"]
+    d.update(_ap._extras(row, meta))
+    if row["status"] == "pending" and viewer_can_approve(row, p):
+        d["can_approve"] = True
+        d["nonce"] = row["nonce"]
+        if row.get("fp"):
+            d["fingerprint"] = row["fp"]
+    if row.get("group_id"):
+        d["group_title"] = str(meta.get("batch_title") or "")[:120]
+    return d
+
+
+def _viewers(row: Dict[str, Any]) -> list:
+    from .. import turns
+    return turns.viewers(row["owner"], row.get("conversation_id"), row.get("session_id"))
+
+
+def _code_session(row: Dict[str, Any]) -> Optional[str]:
+    """The ERI Code session a `code` request belongs to (None otherwise, or gc)."""
+    if (row.get("kind") or "") != "code":
+        return None
+    try:
+        d = json.loads(row.get("payload") or "{}")
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or d.get("action") == "gc":
+        return None
+    sid = d.get("session_id")
+    return str(sid) if sid else None
+
+
+def _code_viewers(row: Dict[str, Any]) -> list:
+    """Principals with the request's Code session on screen (SSE view=1):
+    that screen shows the card itself (SPEC §26.3)."""
+    sid = _code_session(row)
+    if not sid:
+        return []
+    from ..code import service as code_svc
+    return code_svc.viewers_of(sid)
+
+
+async def show_inline(row: Dict[str, Any]) -> bool:
+    """Send the card to the clients viewing the conversation the request
+    comes from. True if at least one of them can approve (push not needed)."""
+    if not row or row.get("status") != "pending":
+        return False
+    approver = False
+    for conn in _viewers(row):
+        c = card(row, getattr(conn, "p", None))
+        try:
+            await conn.send({"type": "approval_request", "conversation_id": row.get("conversation_id"),
+                             "approval": c})
+        except Exception:  # noqa: BLE001 — a dead socket is not a viewer
+            continue
+        if c["can_approve"]:
+            approver = True
+            shown = getattr(conn, "shown_approvals", None)
+            if isinstance(shown, set):
+                shown.add(row["id"])
+    if not approver and any(viewer_can_approve(row, p) for p in _code_viewers(row)):
+        approver = True        # the Code screen shows the card (it reads it on `approval_pending`)
+    return approver
+
+
+async def replay_pending(conn: Any, cid: Optional[str] = None) -> None:
+    """A client (re)opened a conversation: show its requests still pending."""
+    p = getattr(conn, "p", None)
+    cid = cid or getattr(conn, "conversation_id", None)
+    if p is None or not cid or not _ap.available():
+        return
+    _ap.expire_old()
+    rows = _ap._rows("SELECT * FROM approvals WHERE owner=? AND conversation_id=? AND status='pending'",
+                 (p.user_id, cid))
+    for r in rows:
+        c = card(r, p)
+        try:
+            await conn.send({"type": "approval_request", "conversation_id": cid, "approval": c,
+                             "replay": True})
+        except Exception:  # noqa: BLE001
+            return
+        if c["can_approve"] and cid == getattr(conn, "conversation_id", None):
+            conn.shown_approvals.add(r["id"])
+
+
+async def viewer_changed(conn: Any) -> None:
+    """A client closed, went to background or left the conversation: the
+    requests it was showing (and nobody else who can approve is showing) now
+    go to the phone as a push."""
+    shown = getattr(conn, "shown_approvals", None)
+    if not shown:
+        return
+    from .. import turns
+    for aid in list(shown):
+        r = _ap.get(aid)
+        if r is None or r["status"] != "pending" or r.get("pushed"):
+            shown.discard(aid)
+            continue
+        if conn in _viewers(r) and turns.is_live(conn):
+            continue                                   # still looking at it
+        shown.discard(aid)
+        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r) if v is not conn):
+            continue
+        if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
+            continue
+        res = await _ap._push_request(r, "approval_deferred")
+        log.info("APPROVAZIONE %s: chi la vedeva in chat se n'e' andato, push %s", aid,
+                 "inviato" if res.delivered else "NON consegnato")
+
+
+async def code_viewer_gone(sid: str) -> int:
+    """The Code screen of session `sid` closed or went to background: its
+    requests shown only there (inline, never pushed) go to the phone now,
+    once, unless another approving viewer still shows them. Returns how
+    many were pushed."""
+    if not _ap.available():
+        return 0
+    _ap.expire_old()
+    n = 0
+    for r in _ap._rows("SELECT * FROM approvals WHERE kind='code' AND status='pending' AND inline=1 "
+                   "AND pushed=0", ()):
+        if _code_session(r) != sid:
+            continue
+        if any(viewer_can_approve(r, q) for q in _code_viewers(r)):
+            continue
+        if any(viewer_can_approve(r, getattr(v, "p", None)) for v in _viewers(r)):
+            continue
+        res = await _ap._push_request(r, "approval_deferred")
+        n += 1 if res.delivered else 0
+        log.info("APPROVAZIONE %s: la schermata Code non e' piu' aperta, push %s", r["id"],
+                 "inviato" if res.delivered else "NON consegnato")
+    return n
