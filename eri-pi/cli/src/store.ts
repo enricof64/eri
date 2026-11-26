@@ -26,6 +26,8 @@ export interface EriConfig {
   space?: string;
   /** The one-time confirmation of `--personal` was given (SPEC §483). */
   personalConfirmed?: boolean;
+  /** A model on this machine or network, no ERI server (`eri login --local`): Pi's provider `local` in models.json. */
+  local?: { baseUrl: string; model: string };
 }
 
 /** Pi's agent directory for eri: ERI_CODING_AGENT_DIR, else ~/.eri/agent. */
@@ -64,7 +66,7 @@ function ensureDir(dir: string): void {
 
 export const DEFAULT_PROFILE = "default";
 export const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const FIELDS = ["server", "baseUrl", "model", "space"] as const;
+const FIELDS = ["server", "baseUrl", "model", "space", "local"] as const;
 
 let current: string | null = null;
 
@@ -106,6 +108,8 @@ function clean(e: Raw): EriConfig {
     if (typeof e[k] === "string" && e[k]) out[k] = e[k] as string;
   }
   if (typeof e.space === "string" && /^[A-Za-z0-9_:-]{1,80}$/.test(e.space)) out.space = e.space;
+  const lo = obj(e.local);
+  if (typeof lo.baseUrl === "string" && lo.baseUrl && typeof lo.model === "string" && lo.model) out.local = { baseUrl: lo.baseUrl, model: lo.model };
   if (e.brainPersonal === true) out.brainPersonal = true;
   if (e.personalConfirmed === true) out.personalConfirmed = true;
   return out;

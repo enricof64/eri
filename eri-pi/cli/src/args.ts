@@ -22,6 +22,8 @@ export interface LoginArgs {
   provider?: string;
   /** `--no-provider`: only the paste, never the provider. */
   noProvider?: boolean;
+  /** `--local`: a model on this machine or network, no ERI server (`--base-url`, `--model` pick it). */
+  local?: boolean;
 }
 
 export interface EriArgs {
@@ -269,6 +271,7 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
       if (a === "--token-stdin") login.tokenStdin = true;
       else if (a === "--no-verify") login.verify = false;
       else if (a === "--no-provider") login.noProvider = true;
+      else if (a === "--local") login.local = true;
       else if (!a.startsWith("-") && !login.server) login.server = a;
       else out.error ??= a;
       i++;

@@ -123,6 +123,8 @@ export async function doctorCommand(dir: string, lang: Lang, io: Io, extra: stri
   const rawBase = io.env.ERI_BASE_URL ?? (server ? llmBase(server) : cfg.baseUrl);
   const endpoint = token && rawBase ? { baseUrl: rawBase.replace(/\/+$/, ""), token } : null;
   const lines = await doctor({ lang, eriVersion: ERI_VERSION, eriPiVersion: ERI_PI_VERSION, server, endpoint, doctor: () => extra, fetch: io.fetch });
+  // a local model needs no ERI server: «not connected» is information, not a problem
+  if (cfg.local && !endpoint) for (let i = 0; i < lines.length; i++) if (lines[i].startsWith("✗") && lines[i].includes("eri login")) lines[i] = `·${lines[i].slice(1)}`;
   const st = readSyncState(dir, io.env);
   const client = server && token ? new SyncClient({ server, token, dir, env: io.env, version: ERI_VERSION, fetch: io.fetch }) : null;
   const en = client ? await client.enabled() : null;

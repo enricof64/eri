@@ -45,6 +45,7 @@ import {
 } from "@enricof64/eri-pi";
 import type { LoginArgs } from "./args.ts";
 import { llmBase, parseInvite } from "./invite.ts";
+import { localLogin } from "./local.ts";
 import { msg } from "./messages.ts";
 import { deleteToken, readConfig, readToken, writeConfig, writeToken } from "./store.ts";
 
@@ -132,6 +133,7 @@ async function redeem(server: string, code: string, io: Io): Promise<string | "i
 }
 
 export async function login(args: LoginArgs, dir: string, lang: Lang, io: Io): Promise<number> {
+  if (args.local) return localLogin(args, dir, lang, io);
   const say = (s: string) => io.stdout.write(`${s}\n`);
   const fail = (s: string, code = EXIT_USAGE) => {
     io.stderr.write(`eri: ${s}\n`);

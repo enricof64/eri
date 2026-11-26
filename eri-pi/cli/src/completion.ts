@@ -31,7 +31,7 @@ export const GLOBAL_FLAGS: readonly Flag[] = [
 ];
 
 export const COMMANDS: readonly Cmd[] = [
-  { name: "login", desc: "connect to an ERI server", flags: [{ name: "--provider", value: true }, { name: "--no-provider" }, { name: "--pair", value: true }, { name: "--model", value: true }, { name: "--base-url", value: true }, { name: "--token-stdin" }, { name: "--no-verify" }] },
+  { name: "login", desc: "connect to an ERI server", flags: [{ name: "--provider", value: true }, { name: "--no-provider" }, { name: "--pair", value: true }, { name: "--model", value: true }, { name: "--base-url", value: true }, { name: "--token-stdin" }, { name: "--no-verify" }, { name: "--local" }] },
   { name: "logout", desc: "revoke the token and forget it" },
   { name: "update", desc: "install the latest eri", flags: [{ name: "--check" }] },
   { name: "doctor", desc: "check server, token, models, spend and the mirror" },

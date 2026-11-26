@@ -30,6 +30,28 @@ token in a 0600 file, `advisor.json`); a project's own settings in `.eri/`.
 Your own `~/.pi` or `PI_CODING_AGENT_DIR`, if you also use Pi, are never read
 or touched.
 
+## Use eri without a server
+
+No ERI server, no VPN, no token: point eri at a model that runs on your machine or
+network (llama.cpp's `llama-server`, Ollama, LM Studio, vLLM, any OpenAI-compatible endpoint).
+
+```bash
+eri login --local                                         # llama-server on http://127.0.0.1:8080/v1, first model it lists
+eri login --local --base-url http://127.0.0.1:11434/v1 --model qwen2.5-coder:7b   # Ollama
+eri                                                       # interactive
+eri -p "explain this repository" </dev/null               # one answer; no --provider/--model needed
+```
+
+`eri login --local` checks the endpoint (`GET /models`; `--no-verify --model ID` skips it), adds a provider
+called `local` to the agent engine's `models.json` in `~/.eri/agent` (your other entries stay) and remembers
+the choice in `eri.json`. The ERI server's models, the advisor, the Brain, the spend line and the session
+mirror are off: this is the plain terminal agent with ERI's approval policy. An ERI login, when you have
+one, wins over the local model; `--provider` / `--model` still pick anything per run. `eri doctor`
+shows the local model. Without any configuration, `eri -p` still exits 4 and says to run `eri login`.
+
+`eri -p "prompt"` with a pipe on stdin that stays open and sends nothing no longer hangs: after 3 s
+without a byte it continues without stdin (and says so); `cmd | eri -p "explain"` still reads the data.
+
 ## After 0.3.0: linked to the Brain, for work
 
 `eri` stays a work tool and is **linked** to your ERI Brain when it has the network and a login (SPEC §482); offline it starts exactly as before, with a

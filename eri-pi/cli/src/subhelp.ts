@@ -36,7 +36,8 @@ const IT: Texts = {
   doctor: `uso: eri doctor
   Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
   login: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
-  Collega eri a un server ERI. Vedi \`eri --help\`.`,
+       eri login --local [--base-url URL] [--model ID]
+  Collega eri a un server ERI, o a un modello locale (--local: llama.cpp, Ollama… senza server né token). Vedi \`eri --help\`.`,
   logout: `uso: eri logout
   Revoca l'accesso sul server e lo dimentica qui.`,
   update: `uso: eri update [--check]
@@ -75,7 +76,8 @@ const EN: Texts = {
   doctor: `usage: eri doctor
   Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).`,
   login: `usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
-  Connect eri to an ERI server. See \`eri --help\`.`,
+       eri login --local [--base-url URL] [--model ID]
+  Connect eri to an ERI server, or to a local model (--local: llama.cpp, Ollama… no server, no token). See \`eri --help\`.`,
   logout: `usage: eri logout
   Revoke the token on the server and forget it here.`,
   update: `usage: eri update [--check]

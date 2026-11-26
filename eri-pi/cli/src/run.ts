@@ -24,6 +24,7 @@ import {
   readRemoteState,
   readSyncState,
   type EriEndpoint,
+  type Lang,
   type ModelInfo,
 } from "@enricof64/eri-pi";
 import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "./args.ts";
@@ -32,6 +33,8 @@ import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.
 import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
+import { LOCAL_PROVIDER, localDoctorLines } from "./local.ts";
+import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
 import { brainCommand } from "./brain-cmd.ts";
@@ -57,6 +60,9 @@ eri commands:
                           Connect to an ERI server: sign in with its identity provider (a code to
                           confirm in any browser), or paste the «Link the app» QR, its code, or a token
   eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
+  eri login --local [--base-url URL] [--model ID]
+                          A model on this machine or network, no ERI server, no token: llama.cpp, Ollama,
+                          LM Studio, vLLM… (default http://127.0.0.1:8080/v1); then just eri or eri -p "…"
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
   eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
@@ -132,8 +138,8 @@ function seedSettings(dir: string): void {
 }
 
 /** `/doctor` lines only the CLI knows: where its state is, and how the token is kept. */
-function doctorLines(dir: string, fromEnv: boolean): string[] {
-  const out = [`config: ${dir}`];
+function doctorLines(dir: string, fromEnv: boolean, lang: Lang = "en"): string[] {
+  const out = [`config: ${dir}`, ...localDoctorLines(dir, lang)];
   const adv = readAdvisorFile(dir);
   if (adv?.provider === "eri" && adv.model) out.push(`advisor: ${adv.model} (${adv.enabled ? "on" : "off"})`);
   if (fromEnv) out.push("token: ERI_TOKEN");
@@ -244,7 +250,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
     case "brain":
       return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":
-      return doctorCommand(dir, lang, io, doctorLines(dir, io.envToken !== null), ERI_VERSION);
+      return doctorCommand(dir, lang, io, doctorLines(dir, io.envToken !== null, lang), ERI_VERSION);
     case "run":
       break;
   }
@@ -296,7 +302,9 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   }
 
   const choose = mayChooseModel(a.piArgs);
-  if (!endpoint && headless && choose && !isPiUtility(a.piArgs)) {
+  // `eri login --local`: a model on this machine or network, no ERI server (Pi's provider `local`)
+  const local = !endpoint ? config.local : undefined;
+  if (!endpoint && !local && headless && choose && !isPiUtility(a.piArgs)) {
     warn(msg(lang, "needLogin"));
     return EXIT_AUTH;
   }
@@ -306,6 +314,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   const sub = isPiSubcommand(piArgs);
   // one session, one profile: a named profile keeps its sessions apart, so `-c`/`--resume` never cross spaces
   if (!sub && profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
+  if (!sub && local && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", LOCAL_PROVIDER, "--model", local.model);
   const start = endpoint ? pickModel(models, config.model) : null;
   if (!sub && start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
   // the themes must be known when Pi starts its terminal, before extensions
@@ -315,6 +324,10 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   const advisor = endpoint ? planAdvisor(dir, models, io.env) : null;
   if (!sub && advisor?.extension) piArgs.unshift("-e", advisor.extension);
 
+  // an open pipe that never sends anything must not hang `eri -p "prompt"`
+  if (!sub && headless && !io.stdin.isTTY && printWithPromptArg(piArgs) && (await settleIdleStdin(io.stdin, Number(io.env.ERI_STDIN_WAIT_MS) || 3000)) === "idle") {
+    warn(lang === "it" ? "nessun dato su stdin dopo 3 s: vado avanti senza (con </dev/null non aspetta)" : "no data on stdin after 3s: continuing without it (use </dev/null to skip the wait)");
+  }
   await (io.piMain ?? piMain)(piArgs, {
     extensionFactories: [
       {
@@ -340,7 +353,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           // on, never in a headless run and never with a token from the environment (CI)
           profile: profile === DEFAULT_PROFILE ? undefined : profile,
           brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
-          doctor: () => doctorLines(dir, io.envToken !== null),
+          doctor: () => doctorLines(dir, io.envToken !== null, lang),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
           refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),
         }),
