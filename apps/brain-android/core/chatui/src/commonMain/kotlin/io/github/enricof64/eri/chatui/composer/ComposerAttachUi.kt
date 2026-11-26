@@ -149,17 +149,3 @@ fun AttachmentNoticeLine(controller: io.github.enricof64.eri.chatui.ChatControll
         modifier = Modifier.fillMaxWidth().clickable { notice = null }.padding(horizontal = Space.md + 4.dp, vertical = Space.xs),
     )
 }
-
-/** An attachment of a message already sent (or loaded from history): the name with an icon, like Android's. */
-@Composable
-fun SentAttachmentChip(a: io.github.enricof64.eri.shared.history.HistoryAttachment) {
-    val c = BrainTheme.colors
-    Row(
-        Modifier.height(32.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(if (a.kind == "image" || a.mime?.startsWith("image/") == true) Icons.Rounded.Image else Icons.Rounded.AttachFile, null, Modifier.size(15.dp), tint = c.t2)
-        androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
-        Text(a.name, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
-    }
-}

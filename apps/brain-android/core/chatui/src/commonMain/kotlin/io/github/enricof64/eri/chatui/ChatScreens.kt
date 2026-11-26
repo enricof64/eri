@@ -1,14 +1,8 @@
 package io.github.enricof64.eri.chatui
 
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import io.github.enricof64.eri.chatui.resources.chat_copy_answer
-import io.github.enricof64.eri.chatui.resources.chat_read_aloud
-import io.github.enricof64.eri.chatui.resources.chat_read_aloud_stop
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
@@ -16,11 +10,6 @@ import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.ThumbDown
-import io.github.enricof64.eri.chatui.extras.FeedbackDialog
-import io.github.enricof64.eri.chatui.extras.AssistantAskCard
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.input.ImeAction
 import io.github.enricof64.eri.chatui.resources.chat_search_clear
@@ -71,6 +60,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
+import io.github.enricof64.eri.chat.ui.FeedbackDialog
+import io.github.enricof64.eri.chat.ui.MessageActions
+import io.github.enricof64.eri.chat.ui.MessageItem
+import io.github.enricof64.eri.chat.ui.ReplySwipe
+import io.github.enricof64.eri.chat.ui.ReplyChip
+import io.github.enricof64.eri.chat.ui.chatOrbLink
+import io.github.enricof64.eri.chat.ui.rememberReplyReduceMotion
+import io.github.enricof64.eri.chat.conversation.AskCards
 import io.github.enricof64.eri.chatui.approval.approvalItems
 import io.github.enricof64.eri.chatui.offline.pendingItems
 import androidx.compose.ui.Alignment
@@ -86,16 +83,13 @@ import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.ReplyQuote
 import io.github.enricof64.eri.chat.conversation.Role
-import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.UiMessage
-import io.github.enricof64.eri.chat.conversation.Waiting
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
-import io.github.enricof64.eri.ui.components.ChatMarkdown
 import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
 import io.github.enricof64.eri.ui.components.ErrorState
 import io.github.enricof64.eri.ui.components.EriOrb
@@ -532,12 +526,30 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     val lang = controller.language
     val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(lang) }
     val animations by controller.animations.collectAsState()
-    // SPEC §381: edit, reply and the branch switcher; null on a host without them (ERI Brain's Chat tab)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var highlightId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val actions = if (controller.messageActions) MessageActionsUi(controller, highlightId) { id ->
-        // SPEC §390: an older quote is paged in first, then scrolled to
+    // SPEC §381: edit, reply and the branch switcher; none on a host without them (ERI Brain's Chat tab keeps copy, share, regenerate)
+    val full = controller.messageActions
+    val c = BrainTheme.colors
+    val clipboard = LocalClipboardManager.current
+    val share = rememberShareText()
+    val readAloud = rememberReadAloud()
+    val reading = readAloud?.playing?.collectAsState()?.value
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val sourceOpener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
+    val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
+    val openArtifactId = artifacts?.viewer?.state?.collectAsState()?.value?.ref?.id
+    val speaker = stringResource(Res.string.chat_reply_assistant)
+    val stillAnswering = stringResource(Res.string.still_answering, speaker)
+    val copiedText = stringResource(Res.string.chat_copied)
+    var feedbackFor by remember { mutableStateOf<String?>(null) }
+    // one line over the list: «Copied», or what the feedback dialog says (iOS has no toast)
+    var flash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(flash) { if (flash != null) { delay(2200); flash = null } }
+    val reduceMotion = rememberReplyReduceMotion(animations)
+    // SPEC §390: a tap on a quote → the older page is read in first, then the list scrolls to it
+    val openQuote: ((String) -> Unit)? = if (full) { id: String ->
         scope.launch {
             when (val w = controller.revealQuote(id)) {
                 is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> {
@@ -552,142 +564,89 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
             }
         }
     } else null
+    val canCancelTimer = controller.timersEnabled && s.conversation?.readOnly != true && !s.offlineCopy
+    val lastId = s.messages.lastOrNull()?.id
+    val busy = ConversationReducer.running(s)
+    // what a row may do; the shared `MessageItem` draws only the actions that are not null
+    fun actionsFor(m: UiMessage): MessageActions = MessageActions(
+        onCopy = { x: UiMessage -> clipboard.setText(AnnotatedString(x.text)); flash = copiedText },
+        onShare = { x: UiMessage -> share(x.text) },
+        onEdit = if (full && io.github.enricof64.eri.chat.conversation.MessageRules.canEdit(s, m)) { x: UiMessage -> controller.startEdit(x) } else null,
+        // «Regenerate» only under the newest answer of a chat the person can write in
+        onRegenerate = if (m.id == lastId && s.canSend && !busy && !m.local) { x: UiMessage -> controller.regenerate(x) } else null,
+        onReadAloud = readAloud?.let { r -> { x: UiMessage -> r.toggle(x.id, x.text) } },
+        onSwitchBranch = if (full && io.github.enricof64.eri.chat.conversation.MessageRules.showsSwitcher(s, m)) { id: String -> controller.switchBranch(id) } else null,
+        onPromote = null,
+        onOpenArtifact = artifacts?.let { host -> { ref: io.github.enricof64.eri.shared.history.ArtifactRef -> host.open(ref) } },
+        openArtifactId = openArtifactId,
+        inlineCards = artifacts?.inlineCards,
+        onReconnect = { _: UiMessage -> controller.retry() },
+        onCancelTimer = if (canCancelTimer) { t: io.github.enricof64.eri.shared.history.ChatTimer -> controller.cancelTimer(t) } else null,
+        // SPEC §37, §400: a Brain document opens in the app's own sheet where the host has one, a web page in the browser
+        onSource = { src: io.github.enricof64.eri.shared.history.ChatSource ->
+            if (sourceOpener != null && io.github.enricof64.eri.chat.conversation.ChatSources.action(src) is io.github.enricof64.eri.chat.conversation.SourceAction.OpenDocument) sourceOpener.open(src)
+            else sourceUrl(src)?.let { u -> runCatching { uri.openUri(u) } }
+        },
+        animations = animations,
+        onFeedback = if (full && controller.canReport(m)) { x: UiMessage -> feedbackFor = x.id } else null,
+        onReply = if (full) { x: UiMessage -> controller.startReply(x) } else null,
+        readingId = reading,
+    )
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
         pendingItems(waiting, errs, controller)
         approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
-            when (m.role) {
-                // SPEC §312.4: the outcome of an approval is a compact row (also a batch, from the history)
-                Role.USER, Role.ASSISTANT -> if (m.outcomes.isNotEmpty()) io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
-                    remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(lang) },
-                    Modifier.padding(horizontal = Space.gutter, vertical = Space.xs),
-                    progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) }) else MessageRow(m, s, actions) {
-                    if (m.role == Role.USER) UserBubble(m, s, actions) else AssistantMessage(m, s, labels, lang, actions, onRetry = controller::retry,
-                        // «Regenerate» only under the newest answer of a chat the person can write in
-                        onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
+            // the next message in time (the list is reversed): the reply that followed a question card
+            val next = if (m.ask != null) s.messages.indexOfFirst { it.id == m.id }.let { i -> if (i >= 0) s.messages.getOrNull(i + 1) else null } else null
+            val replyOk = full && ReplyQuote.canReply(s, m, editing = controller.drafts.editing.value != null)
+            val flashBg by androidx.compose.animation.animateColorAsState(
+                if (highlightId == m.id) c.s3 else androidx.compose.ui.graphics.Color.Transparent,
+                if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(250), label = "reply-flash")
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 820.dp)) {
+                    ReplySwipe(enabled = replyOk, reduceMotion = reduceMotion, onReply = { controller.startReply(m) },
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(flashBg)) {
+                        MessageItem(
+                            m = m,
+                            assistantName = speaker,
+                            isLastAssistant = m.id == lastId,
+                            actions = actionsFor(m),
+                            status = when { !m.streaming -> null; s.reattaching -> stillAnswering; else -> s.status },
+                            markdownLabels = labels,
+                            reasoningModel = null,
+                            orbLink = chatOrbLink(s, online = true),
+                            askAnswerable = m.ask != null && AskCards.answerable(s, m) && !s.loading,
+                            onAnswerAsk = { d -> m.ask?.let { controller.answerAsk(it, d) } },
+                            askAnswer = next?.takeIf { it.role == Role.USER }?.text,
+                            statusFresh = s.statusFresh || s.reattaching,
+                            turnStartedAt = s.turnStartedAt,
+                            replyable = replyOk,
+                            onOpenQuote = openQuote,
+                        )
+                    }
                 }
             }
         }
         // SPEC §390: the top of the loaded part; older pages come in as it scrolls into view (hosts with message actions only)
         if (controller.messageActions && s.hasMore && !s.offlineCopy) item("older") { OlderMessagesRow(s.loadingOlder, s.nextBeforeSeq, onLoad = controller::loadOlder) }
     }
+    flash?.let { t ->
+        Text(t, style = BrainType.meta, color = c.t1,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Space.sm).clip(CircleShape).background(c.s3).padding(horizontal = 14.dp, vertical = 8.dp))
+    }
+    feedbackFor?.let { mid ->
+        FeedbackDialog(load = { done -> controller.loadFeedback(mid, done) }, send = { note, done -> controller.sendFeedback(mid, note, done) },
+            onNotice = { flash = it }, onDismiss = { feedbackFor = null })
+    }
+    }
     }
 }
 
-/** A row of the list: with message actions, swipe right to reply and a flash when a quote led here. */
-@Composable
-private fun MessageRow(m: UiMessage, s: ConversationState, actions: MessageActionsUi?, content: @Composable () -> Unit) {
-    if (actions == null) { content(); return }
-    val flash = actions.highlightId == m.id
-    val replyable = ReplyQuote.canReply(s, m, editing = actions.controller.drafts.editing.value != null)
-    ReplySwipe(enabled = replyable, onReply = { actions.controller.startReply(m) },
-        modifier = Modifier.fillMaxWidth().background(if (flash) BrainTheme.colors.s2.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)) { content() }
-}
-
-@Composable
-private fun UserBubble(m: UiMessage, s: ConversationState, actions: MessageActionsUi?) {
-    val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        m.attachments.forEach { io.github.enricof64.eri.chatui.composer.SentAttachmentChip(it) }
-        if (m.text.isNotBlank() || m.replyTo != null) Column(
-            Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            m.replyTo?.let { q -> ReplyQuoteBlock(q, actions?.onOpenQuote) }
-            if (m.text.isNotBlank()) Text(m.text, style = BrainType.body, color = c.t1)
-        }
-        if (actions != null) UserMessageActions(m, actions, s)
-    }
-}
-
-@Composable
-private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, lang: String, actions: MessageActionsUi?, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
-    val c = BrainTheme.colors
-    var feedbackFor by remember { mutableStateOf<String?>(null) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm)) {
-        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = m.streaming, mode = if (m.streaming) OrbMode.THINKING else OrbMode.IDLE)
-        Spacer(Modifier.size(Space.md))
-        Column(Modifier.weight(1f)) {
-            m.replyTo?.let { q -> ReplyQuoteBlock(q, actions?.onOpenQuote, Modifier.padding(bottom = Space.xs)) }
-            // SPEC §312.5: ONE «Thinking» toggle, ONE «N steps» row (live), the interim text inline, then the final answer
-            val timeline = remember(m.steps) { io.github.enricof64.eri.chat.conversation.TurnTimeline.of(m.steps, m.totalMs) }
-            if (m.steps.isNotEmpty()) io.github.enricof64.eri.chatui.approval.TurnTimelineView(
-                timeline, remember { io.github.enricof64.eri.chatui.approval.TimelineStrings.forLanguage(lang) }, labels,
-                stateKey = "steps-" + (m.turnId ?: m.id), live = m.streaming, totalMs = m.totalMs,
-                turnStartedAt = if (m.streaming) s.turnStartedAt else 0, modifier = Modifier.padding(bottom = Space.xs),
-                progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) })
-            when {
-                m.isError -> Text(m.text, style = BrainType.body, color = c.rose)
-                m.text.isBlank() && m.streaming && timeline.work == null && timeline.texts.isEmpty() -> Text(waitingLabel(m, s), style = BrainType.bodySmall, color = c.t3)
-                m.text.isBlank() && m.streaming -> Unit
-                else -> ChatMarkdown(m.text, labels, citations = remember(m.sources) { m.sources.map { it.n }.toSet() })
-            }
-            // SPEC §281: the email ERI prepared; the person's tap on Send is the only way it leaves
-            m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = Space.sm)) }
-            // SPEC §18: the artifacts of this answer (a chip each, a `ui` card inline); only the host that provides the slot draws them
-            io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
-            // SPEC §33, §400: the timers ERI started (a card each, with «Cancel» in a chat the person can write in)
-            if (actions != null && actions.controller.timersEnabled) m.timers.forEach { t ->
-                io.github.enricof64.eri.chatui.phone.TimerCard(t, if (s.conversation?.readOnly == true || s.offlineCopy) null else actions.controller::cancelTimer, Modifier.padding(top = Space.sm))
-            }
-            // SPEC §22, §391: the questions ERI asked, as tappable chips (the last message of a chat the person can write in)
-            if (actions != null) m.ask?.let { ask -> AssistantAskCard(ask, m, s, actions.controller, Modifier.padding(top = Space.sm)) }
-            if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
-            if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
-            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.id, m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null,
-                onFeedback = if (actions != null && actions.controller.canReport(m)) ({ feedbackFor = m.id }) else null)
-            feedbackFor?.let { mid -> FeedbackDialog(load = { done -> actions?.controller?.loadFeedback(mid, done) }, send = { note, done -> actions?.controller?.sendFeedback(mid, note, done) }, onDismiss = { feedbackFor = null }) }
-            if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
-        }
-    }
-}
-
-/** The actions under a finished answer, as on Android: Copy, Regenerate (newest answer only), Share. */
-@Composable
-private fun AnswerActions(id: String, text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null, onFeedback: (() -> Unit)? = null) {
-    val c = BrainTheme.colors
-    val clipboard = LocalClipboardManager.current
-    val share = rememberShareText()
-    val readAloud = rememberReadAloud()
-    var copied by remember(text) { mutableStateOf(false) }
-    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
-    Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        lead?.invoke()
-        IconButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, Modifier.size(32.dp)) {
-            Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, stringResource(Res.string.chat_copy_answer), Modifier.size(18.dp), tint = c.t3)
-        }
-        if (onRegenerate != null) IconButton(onClick = onRegenerate, Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.Refresh, stringResource(Res.string.chat_regenerate), Modifier.size(18.dp), tint = c.t3)
-        }
-        readAloud?.let { r ->
-            val reading = r.playing.collectAsState().value == id
-            IconButton(onClick = { r.toggle(id, text) }, Modifier.size(32.dp)) {
-                Icon(if (reading) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp, stringResource(if (reading) Res.string.chat_read_aloud_stop else Res.string.chat_read_aloud), Modifier.size(18.dp), tint = c.t3)
-            }
-        }
-        IconButton(onClick = { share(text) }, Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.IosShare, stringResource(Res.string.chat_share), Modifier.size(18.dp), tint = c.t3)
-        }
-        // SPEC §152, §391: «Not right» → note + the server's diagnosis
-        if (onFeedback != null) IconButton(onClick = onFeedback, Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.ThumbDown, stringResource(Res.string.feedback_action), Modifier.size(18.dp), tint = c.t3)
-        }
-        if (copied) Text(stringResource(Res.string.chat_copied), style = BrainType.meta, color = c.t3)
-    }
-}
-
-@Composable
-private fun waitingLabel(m: UiMessage, s: ConversationState): String {
-    s.status?.takeIf { it.isNotBlank() }?.let { return it }
-    return stringResource(
-        when (StepTimeline.waiting(m.steps, m.reasoning)) {
-            Waiting.THINKING -> Res.string.chat_thinking
-            Waiting.WORKING -> Res.string.chat_working
-            Waiting.WRITING -> Res.string.chat_writing
-        },
-    )
-}
+/** Only an http(s) address is ever opened from a source chip. */
+private fun sourceUrl(s: io.github.enricof64.eri.shared.history.ChatSource): String? =
+    listOfNotNull(s.url, s.link).firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
 
 // ── composer ─────────────────────────────────────────────────────────────────
 
@@ -713,7 +672,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
     LaunchedEffect(dictation) { dictation?.texts?.collect { said -> text = io.github.enricof64.eri.chatui.composer.ComposerDictation.insert(text, said) } }
     Column {
     if (editing != null) EditBanner(onCancel = { controller.drafts.cancelEdit(); text = "" }, modifier = Modifier.padding(horizontal = Space.md))
-    reply?.let { ReplyChip(it.quote, ReplyQuote.isWhatsApp(s.conversation), onCancel = controller.drafts::cancelReply, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs)) }
+    reply?.let { ReplyChip(it.quote, stringResource(Res.string.chat_reply_assistant), ReplyQuote.isWhatsApp(s.conversation), onCancel = controller.drafts::cancelReply, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs)) }
     if (dictation != null) io.github.enricof64.eri.chatui.composer.DictationStatus(dictation)
     val tools = controller.tools
     if (tools != null) {

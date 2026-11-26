@@ -228,7 +228,7 @@ private const val GESTURE_WINDOW_MS = 2000L
 private val MEASURE_AT = listOf(200L, 700L, 1600L, 3200L)
 /** Debug builds only: what the gate saw (the simulator run reads it with `log show`). Never prints page content. */
 @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
-private fun log(line: String) { if (kotlin.native.Platform.isDebugBinary) platform.Foundation.NSLog("ERIArtifact: %@", line) }
+private fun log(line: String) { if (kotlin.native.Platform.isDebugBinary) platform.Foundation.NSLog("ERIArtifact: " + line.replace("%", "%%")) }
 private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
 /** Notes when a finger is on the card (it never takes the touch: `cancelsTouchesInView = false`, simultaneous recognition). */

@@ -57,10 +57,6 @@
     <string name="chat_err_what_share">Sharing with ERI</string>
     <string name="chat_err_lead">%1$s: %2$s</string>
     <string name="chat_err_code">(code: %1$s)</string>
-    <string name="chat_thinking">ERI is thinking…</string>
-    <string name="chat_working">ERI is working…</string>
-    <string name="chat_writing">ERI is writing…</string>
-    <string name="chat_reattaching">ERI is still answering…</string>
     <string name="chat_connection_lost">Connection lost. The answer may still be arriving.</string>
     <string name="chat_reconnect_failed">Could not reconnect to the answer.</string>
     <string name="chat_read_only">This conversation is read-only.</string>
@@ -75,7 +71,6 @@ Connect a profile to start.</string>
     <string name="chat_search_hint">Search chats</string>
     <string name="chat_search_empty">No chat matches.</string>
     <string name="chat_search_clear">Clear search</string>
-    <string name="chat_copy_answer">Copy answer</string>
     <string name="chat_voice_connecting">Connecting…</string>
     <string name="chat_voice_idle">Tap the microphone to talk</string>
     <string name="chat_voice_listening">Listening…</string>
@@ -90,7 +85,6 @@ Connect a profile to start.</string>
     <string name="chat_voice_unmute">Unmute the microphone</string>
     <string name="chat_voice_end">End the voice conversation</string>
     <string name="chat_voice_stop_answer">Stop the answer</string>
-    <string name="chat_sources">Sources</string>
     <string name="chat_more">More actions</string>
     <string name="chat_pin">Pin</string>
     <string name="chat_unpin">Unpin</string>
@@ -102,10 +96,7 @@ Connect a profile to start.</string>
     <string name="chat_delete_body">The conversation and its messages are deleted for good.</string>
     <string name="chat_save">Save</string>
     <string name="chat_cancel">Cancel</string>
-    <string name="chat_regenerate">Regenerate</string>
-    <string name="chat_read_aloud">Read aloud</string>
     <string name="chat_read_aloud_stop">Stop reading</string>
-    <string name="chat_share">Share</string>
     <string name="chat_model_selector">Model</string>
     <string name="chat_model_auto">Automatic</string>
     <string name="chat_model_auto_short">Auto</string>
@@ -187,20 +178,10 @@ Connect a profile to start.</string>
     <string name="chat_folder_nc_setup">To use it, connect your Nextcloud in ERI Brain: Settings, My connections, Nextcloud (address, user and app password). Then come back here and pick the folder.</string>
     <string name="chat_folder_local_setup">Server folders are available only to the people the administrator enabled.</string>
     <string name="chat_folders_failed">I could not link the folders. Try again.</string>
-    <string name="chat_edit">Edit</string>
-    <string name="chat_copy_message">Copy message</string>
     <string name="chat_editing_banner">Editing: sending creates a new branch</string>
     <string name="chat_edit_cancel">Cancel editing</string>
-    <string name="chat_reply">Reply</string>
-    <string name="chat_reply_to_name">Replying to %1$s</string>
-    <string name="chat_reply_cancel">Cancel reply</string>
-    <string name="chat_reply_you">You</string>
     <string name="chat_reply_assistant">ERI</string>
-    <string name="chat_reply_quote_open">Go to the original message</string>
-    <string name="chat_reply_whatsapp_note">Replying here only: it is not sent on WhatsApp</string>
     <string name="chat_reply_not_found">Reply not sent: the quoted message is no longer in this chat. Your text is back in the field; send it again without the quote.</string>
     <string name="chat_reply_not_shown">The original message could not be found: it is on another branch or was removed. Use the arrows next to a message to change branch.</string>
-    <string name="chat_branch_previous">Previous version</string>
-    <string name="chat_branch_next">Next version</string>
     <string name="chat_notice_dismiss">Dismiss</string>
 </resources>

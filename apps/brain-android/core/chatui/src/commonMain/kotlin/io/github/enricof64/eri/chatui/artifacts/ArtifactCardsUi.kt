@@ -45,7 +45,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.chat.artifacts.InlineCardSlot
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.artifact_card_subtitle
 import io.github.enricof64.eri.chatui.resources.artifact_inline_pending
@@ -61,42 +61,16 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
-/** The artifact cards under an assistant message: a chip per artifact (opens the viewer), an inline page for a `ui` card. */
-@Composable
-internal fun ArtifactCards(host: ArtifactsHost, m: UiMessage, modifier: Modifier) {
-    val refs = m.artifacts
-    val pending = InlineCards.pending(m)
-    if (refs.isEmpty() && !pending) return
-    val open by host.viewer.state.collectAsState()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        refs.forEach { ref ->
-            if (InlineCards.isInline(ref)) InlineArtifactCard(host, ref)
-            else ArtifactChip(ref, selected = open.ref?.id == ref.id, onOpen = host::open)
-        }
-        if (pending) InlineCardPending()
-    }
-}
+/**
+ * What the shared message row (`MessageItem`) asks for the OpenUI cards of an answer: the page in this host's sandboxed web
+ * view, with the budget of live ones. The other artifact types stay a chip (the shared `ArtifactCard`), opening [ArtifactsHost.open].
+ */
+internal class HostInlineCards(private val host: ArtifactsHost) : InlineCardSlot {
+    @Composable
+    override fun Card(ref: ArtifactRef, onOpenFull: (ArtifactRef) -> Unit) = InlineArtifactCard(host, ref, onOpenFull)
 
-/** The card under an assistant message: icon by type, title, version, «Open». */
-@Composable
-fun ArtifactChip(ref: ArtifactRef, selected: Boolean, onOpen: (ArtifactRef) -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
-    val label = artifactTypeLabel(ref.type, ref.language)
-    Row(
-        modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, if (selected) c.t1 else c.line), shape)
-            .clickable(role = Role.Button) { onOpen(ref) }
-            .padding(start = Space.md, end = Space.xs, top = Space.sm, bottom = Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(artifactIcon(ref.type), null, Modifier.size(22.dp), tint = c.t2)
-        Spacer(Modifier.width(Space.md))
-        Column(Modifier.weight(1f)) {
-            Text(ref.title.ifBlank { label }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(Res.string.artifact_card_subtitle, label, ref.version), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        TextButton(onClick = { onOpen(ref) }) { Text(stringResource(Res.string.artifact_open), color = if (selected) c.t1 else c.t2) }
-    }
+    @Composable
+    override fun Pending() = InlineCardPending()
 }
 
 /**
@@ -105,7 +79,7 @@ fun ArtifactChip(ref: ArtifactRef, selected: Boolean, onOpen: (ArtifactRef) -> U
  * placeholder and a tap brings the card back.
  */
 @Composable
-internal fun InlineArtifactCard(host: ArtifactsHost, ref: ArtifactRef) {
+internal fun InlineArtifactCard(host: ArtifactsHost, ref: ArtifactRef, onOpenFull: (ArtifactRef) -> Unit = host::open) {
     val c = BrainTheme.colors
     val k = host.viewer.inlineKey(ref)
     val states by host.viewer.inline.collectAsState()
@@ -152,7 +126,7 @@ internal fun InlineArtifactCard(host: ArtifactsHost, ref: ArtifactRef) {
         }
         Row(Modifier.fillMaxWidth().padding(start = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Text(ref.title.ifBlank { stringResource(Res.string.artifact_type_ui) }, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            TextButton(onClick = { host.open(ref) }) {
+            TextButton(onClick = { onOpenFull(ref) }) {
                 Icon(Icons.Rounded.OpenInFull, null, Modifier.size(14.dp), tint = c.t2)
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(Res.string.artifact_open_full), style = BrainType.meta, color = c.t2)

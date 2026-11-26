@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
@@ -125,6 +126,8 @@ class MessageActions(
     val onFeedback: ((UiMessage) -> Unit)? = null,
     /** «Rispondi» (SPEC §350): quote this message in the next turn; null = not offered (read-only, offline, Code). */
     val onReply: ((UiMessage) -> Unit)? = null,
+    /** The answer being read aloud now (its action shows «Stop», iOS only so far); null = none, or the host cannot tell. */
+    val readingId: String? = null,
 )
 
 @Composable
@@ -309,7 +312,7 @@ private fun AssistantMessage(
         CitationChips(m.citations) { ct -> actions.onCitation?.invoke(ct) }
         // SPEC §263: the email ERI prepared; the person's click on Send is the only way it leaves
         m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = 8.dp)) }
-        m.ask?.let { ask -> AskCard(ask, askAnswerable, onSend = { d -> onAnswerAsk?.invoke(d) }, answer = askAnswer) }
+        m.ask?.takeIf { it.questions.isNotEmpty() }?.let { ask -> AskCard(ask, askAnswerable, onSend = { d -> onAnswerAsk?.invoke(d) }, answer = askAnswer) }
         m.timers.forEach { t -> TimerCard(t, actions.onCancelTimer) }
         if (m.steps.isEmpty()) ToolsUsed(m)
         m.paid?.let { p ->
@@ -323,7 +326,10 @@ private fun AssistantMessage(
                 m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
                 MessageAction(Icons.Rounded.ContentCopy, stringResource(Res.string.action_copy), { actions.onCopy(m) })
                 if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply), { r(m) }) }
-                actions.onReadAloud?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(Res.string.action_read_aloud), { r(m) }) }
+                actions.onReadAloud?.let { r ->
+                    if (actions.readingId == m.id) MessageAction(Icons.Rounded.Stop, stringResource(Res.string.chat_read_aloud_stop), { r(m) })
+                    else MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(Res.string.action_read_aloud), { r(m) })
+                }
                 MessageAction(Icons.Rounded.Share, stringResource(Res.string.action_share), { actions.onShare(m) })
                 if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(Res.string.action_regenerate), { r(m) }) }
                 if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.action_promote), { p(m) }) }

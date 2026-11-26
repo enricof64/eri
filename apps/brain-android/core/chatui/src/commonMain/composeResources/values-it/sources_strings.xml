@@ -14,5 +14,4 @@
     <string name="sources_pdf_prev">Pagina precedente</string>
     <string name="sources_pdf_next">Pagina successiva</string>
     <string name="sources_pdf_page_of">Pagina %1$d di %2$d</string>
-    <string name="sources_chip_page">p. %1$d</string>
 </resources>

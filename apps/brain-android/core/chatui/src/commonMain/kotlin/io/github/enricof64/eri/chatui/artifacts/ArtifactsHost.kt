@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chatui.artifacts
 
+import io.github.enricof64.eri.chat.artifacts.InlineCardSlot
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,13 +61,8 @@ interface ArtifactPlatform {
     fun shareFile(name: String, mime: String, bytes: ByteArray)
 }
 
-/** The slot a chat message draws its artifact cards in; ERI Brain's Chat tab provides none (null) and is unchanged. */
-interface ArtifactCardsSlot {
-    @Composable
-    fun Cards(m: UiMessage, modifier: Modifier)
-}
-
-val LocalArtifactCards = staticCompositionLocalOf<ArtifactCardsSlot?> { null }
+/** The artifacts of this chat screen, for the message rows (chips that open the viewer, OpenUI cards); null = the host has none. */
+val LocalArtifactCards = staticCompositionLocalOf<ArtifactsHost?> { null }
 
 /**
  * Everything the artifacts feature of ERI Chat on iOS holds: the viewer, the library, the inline cards' budget, and the
@@ -82,7 +78,7 @@ class ArtifactsHost(
     /** A tapped follow-up becomes the person's next message. */
     private val sendFollowUp: (String) -> Unit,
     private val actionTexts: Triple<String, String, String> = Triple("", "", ""),
-) : ArtifactCardsSlot {
+) {
     val viewer = ArtifactViewerModel(scope, source, describe, lang, if (dark) "dark" else "light")
     val library = ArtifactLibraryModel(scope, source, describe)
     internal val budget = InlineWebViewBudget()
@@ -114,8 +110,8 @@ class ArtifactsHost(
         }
     }
 
-    @Composable
-    override fun Cards(m: UiMessage, modifier: Modifier) = ArtifactCards(this, m, modifier)
+    /** The OpenUI cards of an answer, for `MessageItem`. */
+    internal val inlineCards: InlineCardSlot = HostInlineCards(this)
 
     /** The full-screen viewer, drawn above the chat while an artifact is open. */
     @Composable
