@@ -1,5 +1,5 @@
 /**
- * Windows paths for the permission layer (SPEC §624).
+ * Windows paths for the permission layer (SPEC §638).
  *
  * `Policy` (policy.ts) reasons about posix paths only, and its rules are shared
  * with the runner, so it is left alone: this layer sits above it and turns
