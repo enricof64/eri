@@ -6,8 +6,8 @@ import io.github.enricof64.eri.chat.studio.ApiStudioSource
 import io.github.enricof64.eri.chat.studio.StudioSource
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.McpServer
-import io.github.enricof64.eri.shared.automation.Schedule
-import io.github.enricof64.eri.shared.automation.SchedulePatch
+import io.github.enricof64.eri.chat.automation.ApiAutomationSource
+import io.github.enricof64.eri.chat.automation.AutomationSource
 import io.github.enricof64.eri.chatui.proposals.ProposalsSource
 import io.github.enricof64.eri.chatui.proposals.RepositoryProposalsSource
 import io.github.enricof64.eri.shared.history.ChatAgent
@@ -28,11 +28,8 @@ interface PanelBackend {
     /** The agents the person can use (the server returns the ones visible to them). */
     suspend fun agents(): List<ChatAgent>
 
-    /** The person's scheduled / recurring tasks. */
-    suspend fun schedules(): List<Schedule>
-
-    /** Pauses or resumes a schedule; returns the stored one. */
-    suspend fun setScheduleEnabled(id: String, enabled: Boolean): Schedule
+    /** The automation API (scheduled tasks, SPEC 615): what Android's `SchedulesViewModel` reads and writes; null on a backend without one. */
+    val automation: AutomationSource? get() = null
 
     /** The tool sources (MCP / OpenAPI servers) of the person, for the Studio list. */
     suspend fun sources(): List<McpServer>
@@ -72,10 +69,7 @@ class RepositoryPanelBackend(override val repository: BrainRepository) : PanelBa
 
     override suspend fun agents(): List<ChatAgent> = repository.agents().list()
 
-    override suspend fun schedules(): List<Schedule> = repository.automation().schedules().schedules
-
-    override suspend fun setScheduleEnabled(id: String, enabled: Boolean): Schedule =
-        repository.automation().patchSchedule(id, SchedulePatch(enabled = enabled))
+    override val automation: AutomationSource = ApiAutomationSource(repository)
 
     override suspend fun sources(): List<McpServer> = repository.automation().mcpServers().servers
 

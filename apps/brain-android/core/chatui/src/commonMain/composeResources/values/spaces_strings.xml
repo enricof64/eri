@@ -15,5 +15,4 @@
     <string name="spaces_hint_offline">Work chats and projects need the server. Reconnect (VPN) to start one.</string>
     <string name="focus_on">Hide the list (focus)</string>
     <string name="focus_off">Show the list</string>
-    <string name="panel_sched_open_web">Open Scheduled on the web</string>
 </resources>

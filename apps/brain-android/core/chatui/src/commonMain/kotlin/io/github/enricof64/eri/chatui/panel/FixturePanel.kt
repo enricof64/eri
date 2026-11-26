@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.chat.automation.AutomationSource
 import io.github.enricof64.eri.chat.data.AgentSource
 import io.github.enricof64.eri.chat.studio.StudioSource
 import io.github.enricof64.eri.shared.automation.McpServer
@@ -18,7 +19,7 @@ import io.github.enricof64.eri.shared.history.SpaceRef
 
 /** Sample projects, agents and schedules for the iOS app's `-eriDevFixture` run and for tests; everything here is invented. */
 class FixturePanelBackend : PanelBackend {
-    private val schedules = FIXTURE_SCHEDULES.toMutableList()
+    override val automation: AutomationSource = FixtureAutomationSource(FIXTURE_SCHEDULES)
 
     override suspend fun projects(): List<HistoryProject> = PanelRules.projectList(FIXTURE_PROJECTS)
 
@@ -34,15 +35,6 @@ class FixturePanelBackend : PanelBackend {
 
     override val agentSource: AgentSource = studioFixture.agents
     override val studioSource: StudioSource = studioFixture.studio
-
-    override suspend fun schedules(): List<Schedule> = schedules.toList()
-
-    override suspend fun setScheduleEnabled(id: String, enabled: Boolean): Schedule {
-        val i = schedules.indexOfFirst { it.id == id }
-        val n = schedules[i].copy(enabled = enabled)
-        schedules[i] = n
-        return n
-    }
 
     override suspend fun sources(): List<McpServer> = listOf(
         McpServer(id = "s1", slug = "calendar", name = "Calendar", url = "https://calendar.example", toolsCount = 8),
@@ -86,9 +78,9 @@ class FixturePanelBackend : PanelBackend {
 
         val FIXTURE_SCHEDULES = listOf(
             Schedule(id = "sc1", name = "Morning brief", prompt = "Summarise my day", schedule = ScheduleSpec(kind = ScheduleKind.DAILY, time = "07:30"),
-                nextRunLocal = "Tomorrow 07:30", lastStatus = "ok", conversationId = "fx-trip"),
+                nextRun = now() + 3 * 3600, nextRunLocal = "Tomorrow 07:30", lastStatus = "ok", conversationId = "fx-trip"),
             Schedule(id = "sc2", name = "Weekly review", prompt = "What did I do this week?",
-                schedule = ScheduleSpec(kind = ScheduleKind.WEEKLY, time = "18:00", days = listOf("fri")), nextRunLocal = "Friday 18:00", lastStatus = "failed"),
+                schedule = ScheduleSpec(kind = ScheduleKind.WEEKLY, time = "18:00", days = listOf("fri")), nextRun = now() + 30 * 3600, nextRunLocal = "Friday 18:00", lastStatus = "failed"),
             Schedule(id = "sc3", name = "Bills check", prompt = "Any new bills?", schedule = ScheduleSpec(kind = ScheduleKind.HOURLY, everyHours = 6, minute = 0), enabled = false),
         )
     }

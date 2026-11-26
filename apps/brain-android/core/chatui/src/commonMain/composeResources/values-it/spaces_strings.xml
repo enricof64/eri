@@ -15,5 +15,4 @@
     <string name="spaces_hint_offline">Le chat e i progetti di lavoro hanno bisogno del server. Riconnettiti (VPN) per iniziarne uno.</string>
     <string name="focus_on">Nascondi l'elenco (focus)</string>
     <string name="focus_off">Mostra l'elenco</string>
-    <string name="panel_sched_open_web">Apri le attività sul web</string>
 </resources>
