@@ -21,16 +21,6 @@
     <string name="channel_should_popup">should pop up</string>
     <!-- Spaces (SPEC §56) -->
     <string name="space_unavailable">That space is not available on this profile.</string>
-    <string name="spaces_create">Create a work space</string>
-    <string name="spaces_create_more">Create another work space</string>
-    <string name="spaces_admin_reads_yes">The server administrators can read this space (read-only, recorded).</string>
-    <string name="spaces_admin_reads_no">The server administrators cannot read this space.</string>
-    <string name="spaces_code_by_role">Owners and admins always have it.</string>
-    <string name="spaces_code_hint">Coding sessions on the space\'s repositories.</string>
-    <string name="spaces_role_owner">Owner</string>
-    <string name="spaces_role_admin">Admin</string>
-    <string name="spaces_role_member">Member</string>
-    <string name="spaces_role_guest">Guest</string>
     <!-- Lavoro shell (SPEC §77) -->
     <string name="work_launcher_label">ERI Work</string>
     <string name="work_assigned_none">Nothing assigned to you.</string>

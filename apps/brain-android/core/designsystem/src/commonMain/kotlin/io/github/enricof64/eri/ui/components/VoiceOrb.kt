@@ -370,6 +370,10 @@ internal expect fun rememberPowerSaver(visible: Boolean): Boolean
 @Composable
 internal expect fun rememberHapticTick(): () -> Unit
 
+/** The tick of a long press that has just counted (Android: the system «long press» haptic; iOS: the same light impact). */
+@Composable
+internal expect fun rememberLongPressTick(): () -> Unit
+
 /** Monotonic milliseconds. */
 internal fun nowMillis(): Long = kotlin.time.TimeSource.Monotonic.markNow().let { _ -> MONO.elapsedNow().inWholeMilliseconds }
 private val MONO = kotlin.time.TimeSource.Monotonic.markNow()

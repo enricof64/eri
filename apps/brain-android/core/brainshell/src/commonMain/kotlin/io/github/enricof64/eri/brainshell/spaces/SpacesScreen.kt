@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.spaces
+package io.github.enricof64.eri.brainshell.spaces
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,13 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.enricof64.eri.R
-import io.github.enricof64.eri.container
+import io.github.enricof64.eri.brainshell.sections.SectionCard
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
+import io.github.enricof64.eri.brainshell.sections.SnackMessage
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceMember
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -54,9 +52,6 @@ import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.components.SpaceOption
 import io.github.enricof64.eri.ui.components.spaceTint
-import io.github.enricof64.eri.ui.sections.SectionCard
-import io.github.enricof64.eri.ui.sections.SectionHeader
-import io.github.enricof64.eri.ui.sections.SnackMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
@@ -72,9 +67,7 @@ import io.github.enricof64.eri.brainshell.resources.*
  * skills) and, for a server administrator, «admin can read all spaces».
  */
 @Composable
-fun SpacesScreen() {
-    val app = LocalContext.current.container
-    val vm = viewModel { SpacesViewModel(app) }
+fun SpacesScreen(vm: SpacesController) {
     val ui by vm.state.collectAsStateWithLifecycle()
     // Every time Spazi is shown or the app comes back: the ViewModel outlives the
     // visit (activity-scoped), and spaces may have been turned on meanwhile.
@@ -111,7 +104,7 @@ fun SpacesScreen() {
                 }
                 if (ui.enabled && ui.canCreate) {
                     Spacer(Modifier.height(8.dp))
-                    BrainButton(stringResource(if (ui.spaces.any { it.isWork }) R.string.spaces_create_more else R.string.spaces_create), { creating = true },
+                    BrainButton(stringResource(if (ui.spaces.any { it.isWork }) Res.string.spaces_create_more else Res.string.spaces_create), { creating = true },
                         filled = false, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -142,13 +135,13 @@ fun SpacesScreen() {
             }
         }
     }
-    if (creating) NameDialog(stringResource(R.string.spaces_create), stringResource(Res.string.spaces_default_name), onDismiss = { creating = false }) {
+    if (creating) NameDialog(stringResource(Res.string.spaces_create), stringResource(Res.string.spaces_default_name), onDismiss = { creating = false }) {
         creating = false; vm.create(it)
     }
 }
 
 @Composable
-private fun SpaceDetail(s: Space, ui: SpacesUi, vm: SpacesViewModel) {
+private fun SpaceDetail(s: Space, ui: SpacesUi, vm: SpacesController) {
     val c = BrainTheme.colors
     var renaming by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }
@@ -161,7 +154,7 @@ private fun SpaceDetail(s: Space, ui: SpacesUi, vm: SpacesViewModel) {
             if (s.canManage) TextButton(onClick = { renaming = true }) { Text(stringResource(Res.string.spaces_rename)) }
         }
         s.adminReadAll?.let { on ->
-            Text(stringResource(if (on) R.string.spaces_admin_reads_yes else R.string.spaces_admin_reads_no), style = BrainType.meta, color = c.t2)
+            Text(stringResource(if (on) Res.string.spaces_admin_reads_yes else Res.string.spaces_admin_reads_no), style = BrainType.meta, color = c.t2)
         }
         SectionCard(stringResource(Res.string.spaces_members), Icons.Rounded.Group, c.aqua) {
             ui.members.forEach { m ->
@@ -281,7 +274,7 @@ private fun MemberDialog(
                     }
                 }
                 val codeByRole = role == "owner" || role == "admin"
-                SwitchLine(stringResource(Res.string.spaces_code), stringResource(if (codeByRole) R.string.spaces_code_by_role else R.string.spaces_code_hint),
+                SwitchLine(stringResource(Res.string.spaces_code), stringResource(if (codeByRole) Res.string.spaces_code_by_role else Res.string.spaces_code_hint),
                     codeByRole || code, enabled = !codeByRole) { code = it }
                 if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(Res.string.spaces_remove_member), color = c.rose) }
             }
@@ -320,9 +313,9 @@ private fun SwitchLine(title: String, hint: String, checked: Boolean, enabled: B
 @Composable
 private fun roleLabel(role: String?): String = stringResource(
     when (role) {
-        "owner" -> R.string.spaces_role_owner
-        "admin" -> R.string.spaces_role_admin
-        "guest" -> R.string.spaces_role_guest
-        else -> R.string.spaces_role_member
+        "owner" -> Res.string.spaces_role_owner
+        "admin" -> Res.string.spaces_role_admin
+        "guest" -> Res.string.spaces_role_guest
+        else -> Res.string.spaces_role_member
     },
 )

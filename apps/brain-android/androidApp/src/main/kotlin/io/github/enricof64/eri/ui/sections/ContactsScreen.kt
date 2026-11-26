@@ -63,6 +63,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.MonthDay
 import java.time.temporal.ChronoUnit
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.SectionNav
+import io.github.enricof64.eri.brainshell.sections.SectionCard
+import io.github.enricof64.eri.brainshell.sections.LeadingTile
+import io.github.enricof64.eri.brainshell.sections.DirectoryRow
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
+import io.github.enricof64.eri.brainshell.sections.SnackMessage
 
 data class ContactsUi(
     val query: String = "",
@@ -158,8 +165,9 @@ fun ContactsScreen() {
     val navArg by SectionNav.arg.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(navArg) {
         val r = navArg ?: return@LaunchedEffect
-        if (r.section == AppSection.CONTATTI && r.contactId != null) {
-            vm.open(ContactSummary(id = r.contactId, name = r.contactName))
+        val contactId = r.contactId
+        if (r.section == AppSection.CONTATTI && contactId != null) {
+            vm.open(ContactSummary(id = contactId, name = r.contactName))
             SectionNav.consumeArg(r)
         }
     }

@@ -1,6 +1,4 @@
-package io.github.enricof64.eri.ui
-
-import io.github.enricof64.eri.ui.sections.AppSection
+package io.github.enricof64.eri.brainshell.nav
 
 /** The five slots of the nav bar (redesign v1): Oggi · Agenda · [ERI orb] · Memorie · Altro. */
 enum class ShellTab { OGGI, AGENDA, ERI, MEMORIE, ALTRO }

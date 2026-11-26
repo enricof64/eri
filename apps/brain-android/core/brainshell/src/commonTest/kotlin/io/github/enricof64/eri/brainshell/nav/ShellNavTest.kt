@@ -1,6 +1,5 @@
-package io.github.enricof64.eri.ui
+package io.github.enricof64.eri.brainshell.nav
 
-import io.github.enricof64.eri.ui.sections.AppSection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,8 +19,8 @@ class ShellNavTest {
             AppSection.entries.filter { ShellNav.tabOf(it) != null }.toSet())
         assertTrue(AppSection.entries.filter { ShellNav.tabOf(it) == null }.all { !it.inBar })
         // the «Altro» grid shows them all, in the design's order first
-        assertEquals(AppSection.entries.filter { !it.inBar }.toSet(), io.github.enricof64.eri.ui.sections.ALTRO_ORDER.toSet())
-        assertEquals(AppSection.NOTIFICHE, io.github.enricof64.eri.ui.sections.ALTRO_ORDER.first())
+        assertEquals(AppSection.entries.filter { !it.inBar }.toSet(), io.github.enricof64.eri.brainshell.nav.ALTRO_ORDER.toSet())
+        assertEquals(AppSection.NOTIFICHE, io.github.enricof64.eri.brainshell.nav.ALTRO_ORDER.first())
     }
 
     @Test fun backFromASubSectionReturnsWhereItWasOpened() {
@@ -58,5 +57,11 @@ class ShellNavTest {
         assertEquals(start, ShellNav.restore(ShellNav.save(start)))
         assertEquals(start, ShellNav.restore(listOf("bogus", "OGGI", "?")).copy(from = ShellTab.ALTRO))
         assertEquals(450L, ShellNav.LONG_PRESS_MS)
+    }
+
+    @Test fun personalBarIsUnchanged() {
+        // the personal shell's tabs, in order: a work space must not have touched them (from WorkShellTest, SPEC 562)
+        assertEquals(listOf("OGGI", "AGENDA", "ERI", "MEMORIE", "ALTRO"), ShellTab.entries.map { it.name })
+        assertEquals(ShellState(), ShellNav.restore(ShellNav.save(ShellState())))
     }
 }

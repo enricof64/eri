@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                             // «ERI Work» icon: the lens on (with a work space; else it is just Second Brain)
                             io.github.enricof64.eri.ui.work.WorkLauncher.Entry.WORK -> {
                                 runCatching { app.repository.refreshSpaces() }
-                                if (io.github.enricof64.eri.ui.work.WorkLens.available(app.spaces.snapshot(pid))) app.workLens.set(pid, true)
+                                if (io.github.enricof64.eri.shared.spaces.WorkLens.available(app.spaces.snapshot(pid))) app.workLens.set(pid, true)
                                 sheet = false
                             }
                             // «ERI Brain» icon: the lens as this device has it (SPEC §131: the switch,
@@ -180,11 +180,11 @@ class MainActivity : ComponentActivity() {
                             if (pid == null) return false
                             if (target != null && app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
                             val snap = app.spaces.snapshot(pid)
-                            return when (io.github.enricof64.eri.ui.work.WorkLens.forLink(target, snap)) {
-                                io.github.enricof64.eri.ui.work.WorkLens.Link.UNAVAILABLE -> { toast(getString(R.string.space_unavailable)); false }
-                                io.github.enricof64.eri.ui.work.WorkLens.Link.ON -> { app.workLens.set(pid, true); true }
-                                io.github.enricof64.eri.ui.work.WorkLens.Link.KEEP -> {
-                                    if (io.github.enricof64.eri.ui.work.WorkLens.available(snap)) app.workLens.set(pid, true)
+                            return when (io.github.enricof64.eri.shared.spaces.WorkLens.forLink(target, snap)) {
+                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.UNAVAILABLE -> { toast(getString(R.string.space_unavailable)); false }
+                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.ON -> { app.workLens.set(pid, true); true }
+                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.KEEP -> {
+                                    if (io.github.enricof64.eri.shared.spaces.WorkLens.available(snap)) app.workLens.set(pid, true)
                                     true
                                 }
                             }
@@ -194,24 +194,24 @@ class MainActivity : ComponentActivity() {
                             is BrainRoute.Eri -> { sheet = false; tabRequest = TabRequest(1, n.nonce) }
                             BrainRoute.Profiles -> if (profiles.profiles.isNotEmpty()) sheet = true
                             // P7: chiamate e scheda di un numero
-                            is BrainRoute.Calls -> { sheet = false; io.github.enricof64.eri.ui.sections.SectionNav.openCall(r.id) }
+                            is BrainRoute.Calls -> { sheet = false; io.github.enricof64.eri.brainshell.nav.SectionNav.openCall(r.id) }
                             is BrainRoute.Caller -> {
                                 sheet = false
                                 val hit = io.github.enricof64.eri.calls.CallsCore.index(this@MainActivity).lookup(r.number).firstOrNull()
-                                if (hit != null && hit.contactId.isNotBlank()) io.github.enricof64.eri.ui.sections.SectionNav.openContact(hit.contactId, hit.name)
-                                else io.github.enricof64.eri.ui.sections.SectionNav.openCall(null)
+                                if (hit != null && hit.contactId.isNotBlank()) io.github.enricof64.eri.brainshell.nav.SectionNav.openContact(hit.contactId, hit.name)
+                                else io.github.enricof64.eri.brainshell.nav.SectionNav.openCall(null)
                             }
                             is BrainRoute.Notifications -> {
                                 sheet = false
-                                io.github.enricof64.eri.ui.sections.SectionNav.open(
-                                    io.github.enricof64.eri.ui.sections.SectionNav.Request(io.github.enricof64.eri.ui.sections.AppSection.NOTIFICHE, notificationId = r.id),
+                                io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE, notificationId = r.id),
                                 )
                             }
                             // P9 ops: richiesta di approvazione (dal link nell'archivio delle notifiche)
                             is BrainRoute.Approvals -> {
                                 val id = r.id
                                 if (id != null) startActivity(io.github.enricof64.eri.approvals.ApprovalsCore.detailIntent(this@MainActivity, id, profiles.active?.id))
-                                else io.github.enricof64.eri.ui.sections.SectionNav.open(io.github.enricof64.eri.ui.sections.SectionNav.Request(io.github.enricof64.eri.ui.sections.AppSection.NOTIFICHE))
+                                else io.github.enricof64.eri.brainshell.nav.SectionNav.open(io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE))
                             }
                             is BrainRoute.AddProfile -> acceptInvite(r.parse)
                             // SPEC §77: a work ticket (notification, ERI Task) opens in the Lavoro shell of its space
@@ -237,8 +237,8 @@ class MainActivity : ComponentActivity() {
                             is BrainRoute.Chat -> if (!io.github.enricof64.eri.chat.ChatHandoff.open(this@MainActivity, r.conversationId)) {
                                 sheet = false
                                 if (n.notificationId != null) {
-                                    io.github.enricof64.eri.ui.sections.SectionNav.open(
-                                        io.github.enricof64.eri.ui.sections.SectionNav.Request(io.github.enricof64.eri.ui.sections.AppSection.NOTIFICHE, notificationId = n.notificationId),
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                        io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE, notificationId = n.notificationId),
                                     )
                                 } else {
                                     tabRequest = TabRequest(0, n.nonce)
@@ -251,8 +251,8 @@ class MainActivity : ComponentActivity() {
                                 sheet = false
                                 val sec = r.section
                                 if (sec != null) {
-                                    io.github.enricof64.eri.ui.sections.SectionNav.open(
-                                        io.github.enricof64.eri.ui.sections.SectionNav.Request(io.github.enricof64.eri.ui.sections.AppSection.valueOf(sec.name)),
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                        io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.valueOf(sec.name)),
                                     )
                                 } else {
                                     tabRequest = TabRequest(0, n.nonce)

@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.spaces
+package io.github.enricof64.eri.brainshell.spaces
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -15,20 +15,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.enricof64.eri.R
-import io.github.enricof64.eri.container
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
-import io.github.enricof64.eri.ui.sections.AppSection
+import io.github.enricof64.eri.shared.spaces.WorkLens
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import io.github.enricof64.eri.ui.work.WorkLens
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -46,8 +43,7 @@ object SecondBrainSpaces {
 
 /** The active profile's spaces, refreshed from the server when the profile changes. */
 @Composable
-fun rememberSpaces(): SpaceSnapshot {
-    val app = LocalContext.current.container
+fun rememberSpaces(app: BrainServices): SpaceSnapshot {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val all by app.spaces.state.collectAsStateWithLifecycle()
     val pid = profiles.active?.id
@@ -61,8 +57,7 @@ fun rememberSpaces(): SpaceSnapshot {
  * the web) is the default.
  */
 @Composable
-fun rememberWorkLens(snap: SpaceSnapshot): Boolean {
-    val app = LocalContext.current.container
+fun rememberWorkLens(app: BrainServices, snap: SpaceSnapshot): Boolean {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val all by app.workLens.state.collectAsStateWithLifecycle()
     val pid = profiles.active?.id
@@ -77,9 +72,8 @@ fun rememberWorkLens(snap: SpaceSnapshot): Boolean {
 
 /** The «Modalità Lavoro» switch, where the space switcher was: shown only with at least one work space. */
 @Composable
-fun WorkLensToggle(modifier: Modifier = Modifier) {
-    val app = LocalContext.current.container
-    val snap = rememberSpaces()
+fun WorkLensToggle(app: BrainServices, modifier: Modifier = Modifier) {
+    val snap = rememberSpaces(app)
     if (!WorkLens.available(snap)) return
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val all by app.workLens.state.collectAsStateWithLifecycle()

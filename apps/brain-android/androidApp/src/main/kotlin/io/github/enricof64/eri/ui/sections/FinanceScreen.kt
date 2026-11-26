@@ -64,6 +64,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
+import io.github.enricof64.eri.brainshell.sections.SectionCard
+import io.github.enricof64.eri.brainshell.sections.Pill
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
 
 /** Amounts in the device locale («12,345 €»), with cents only where they matter. */
 object Money {

@@ -59,9 +59,7 @@ import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.ui.components.BrainNavBar
 import io.github.enricof64.eri.ui.components.NavSlot
 import io.github.enricof64.eri.ui.components.Overline
-import io.github.enricof64.eri.ui.sections.SnackMessage
-import io.github.enricof64.eri.ui.spaces.WorkLensToggle
-import io.github.enricof64.eri.ui.sections.AppSection
+import io.github.enricof64.eri.brainshell.spaces.WorkLensToggle
 import io.github.enricof64.eri.ui.sections.SectionContent
 import io.github.enricof64.eri.ui.components.BrainChip
 import androidx.compose.foundation.horizontalScroll
@@ -73,6 +71,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.sections.SnackMessage
 
 /** A ticket asked from outside (a notification's `brain://work/…/tickets/<id>`); `nonce` = twice counts twice. */
 data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
@@ -243,7 +243,7 @@ private fun WorkTopBar(kicker: String, title: String, profile: Profile?, onProfi
             Overline(kicker)
             Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        WorkLensToggle()
+        WorkLensToggle(androidx.compose.ui.platform.LocalContext.current.container)
         val cd = stringResource(Res.string.work_profile_cd)
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfileClick).semantics { contentDescription = cd },

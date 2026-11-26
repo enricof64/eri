@@ -391,4 +391,14 @@
     <string name="work_webhook_manual">webhook da installare a mano</string>
     <string name="work_webhook_off">polling, nessun webhook</string>
     <string name="work_webhook_on">webhook attivo · %1$d consegne</string>
+    <string name="spaces_admin_reads_no">Gli amministratori del server non possono leggere questo spazio.</string>
+    <string name="spaces_admin_reads_yes">Gli amministratori del server possono leggere questo spazio (sola lettura, registrata).</string>
+    <string name="spaces_code_by_role">Proprietari e amministratori lo hanno sempre.</string>
+    <string name="spaces_code_hint">Sessioni di codice sui repository dello spazio.</string>
+    <string name="spaces_create">Crea spazio di lavoro</string>
+    <string name="spaces_create_more">Crea un altro spazio di lavoro</string>
+    <string name="spaces_role_admin">Amministratore</string>
+    <string name="spaces_role_guest">Ospite</string>
+    <string name="spaces_role_member">Membro</string>
+    <string name="spaces_role_owner">Proprietario</string>
 </resources>

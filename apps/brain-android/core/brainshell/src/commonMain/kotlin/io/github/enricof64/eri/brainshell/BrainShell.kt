@@ -93,6 +93,9 @@ import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
+import io.github.enricof64.eri.brainshell.nav.SHELL_NAV_BAR_HEIGHT
+import io.github.enricof64.eri.brainshell.nav.ShellBackRow
+import io.github.enricof64.eri.brainshell.nav.ShellTopBar
 import io.github.enricof64.eri.brainshell.voice.VoiceHost
 import io.github.enricof64.eri.brainshell.voice.VoiceOverlay
 import io.github.enricof64.eri.brainshell.voice.VoicePlatform
@@ -310,12 +313,12 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
             // With the bar shown, the bottom insets (home indicator) are the bar's: consumed, so the content does not pad twice.
             // With the keyboard up the bar is gone and NOTHING is consumed: the chat's own safeDrawing padding then lifts the
             // composer above the keyboard (consuming the IME here left the composer under it).
-            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else NAV_BAR_HEIGHT + inset).consumeWindowInsets(if (imeVisible) WindowInsets(0) else bottomOnly)) {
+            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else SHELL_NAV_BAR_HEIGHT + inset).consumeWindowInsets(if (imeVisible) WindowInsets(0) else bottomOnly)) {
                 val top = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 val sub = state.sub
                 when {
                     sub != null -> Column(top.fillMaxSize()) {
-                        BackRow(onBack = router::back)
+                        ShellBackRow(onBack = router::back)
                         Box(Modifier.weight(1f)) {
                             when (sub) {
                                 MoreSection.NOTIFICATIONS -> NotificationsSection(
@@ -341,7 +344,8 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     state.tab == ShellTab.TODAY -> Box(top) {
                         TodayScreen(today, displayName, onOpenConversation = router::openConversation, onOpenChat = { router.onLink("brain://eri") },
                             unread = unread, onOpenNotifications = { router.open(MoreSection.NOTIFICATIONS) }, onOpenJournal = { router.open(MoreSection.JOURNAL) }, topBar = {
-                            TodayTopBar(visuals, tod, unread, initials, onBell = { router.open(MoreSection.NOTIFICATIONS) }, onAvatar = { router.open(MoreSection.SETTINGS) })
+                            ShellTopBar(initials.take(2).ifBlank { "?" }, unread, visuals, tod, onProfileClick = { router.open(MoreSection.SETTINGS) },
+                                onInbox = { router.open(MoreSection.NOTIFICATIONS) }, start = 4.dp, end = 0.dp)
                         })
                     }
                     state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
@@ -377,47 +381,6 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
             // the voice conversation covers everything (bar included) until it is ended
             if (voiceSession != null && voiceHost != null) VoiceOverlay(voiceSession, onEnd = voiceHost::end)
         }
-    }
-}
-
-/** Height of the glass bar without the system inset: the same 78 dp as Android's. */
-private val NAV_BAR_HEIGHT = 78.dp
-
-@Composable
-private fun BackRow(onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.shell_back), tint = BrainTheme.colors.t1)
-        }
-    }
-}
-
-/** Oggi's top bar, as Android's: the 28 dp orb with the time-of-day bias, the name, the bell with its badge, the avatar. */
-@Composable
-private fun TodayTopBar(visuals: VoiceVisuals, tod: TimeOfDay, unread: Int, initials: String, onBell: () -> Unit, onAvatar: () -> Unit) {
-    val c = BrainTheme.colors
-    val bell = stringResource(Res.string.shell_bell)
-    val profiles = stringResource(Res.string.shell_profiles_and_settings)
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp, top = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        VoiceOrb(visuals, size = 28.dp, style = OrbStyle.TopBar.copy(bias = tod.bias))
-        Text(
-            stringResource(Res.string.shell_app_name),
-            style = BrainType.cardTitle.copy(fontSize = BrainType.body.fontSize, letterSpacing = BrainType.cardTitle.letterSpacing),
-            color = c.t1, maxLines = 1, modifier = Modifier.weight(1f),
-        )
-        Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBell).semantics { contentDescription = bell }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Notifications, null, tint = c.t1, modifier = Modifier.size(22.dp))
-            BrainBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = (-3).dp, y = 6.dp), height = 16.dp)
-        }
-        Box(
-            Modifier.size(34.dp).clip(CircleShape).background(c.s2).border(1.dp, c.line2, CircleShape)
-                .clickable(onClick = onAvatar).semantics { contentDescription = profiles },
-            contentAlignment = Alignment.Center,
-        ) { Text(initials.take(2).ifBlank { "?" }, style = BrainType.label.copy(fontSize = BrainType.label.fontSize * 1.04f), color = c.t1) }
     }
 }
 

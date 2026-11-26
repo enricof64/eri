@@ -1,11 +1,12 @@
-package io.github.enricof64.eri.ui.sections
+package io.github.enricof64.eri.brainshell.sections
 
-import io.github.enricof64.eri.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
+import io.github.enricof64.eri.ui.platform.rememberToaster
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -126,5 +127,36 @@ fun DirectoryRow(
             trailing?.invoke()
         }
         androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
+    }
+}
+
+/**
+ * Intestazione di sezione (redesign v1): titolo grande 600 30 + sottotitolo
+ * t2 13.5, azioni a destra.
+ */
+@Composable
+fun SectionHeader(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = BrainType.screenTitle, color = c.t1)
+            subtitle?.let { Text(it, style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2) }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Messaggio breve (esito di un'azione) come toast, poi consumato. */
+@Composable
+fun SnackMessage(message: String?, consume: () -> Unit) {
+    val toast = rememberToaster()
+    LaunchedEffect(message) {
+        if (message != null) {
+            toast(message)
+            consume()
+        }
     }
 }

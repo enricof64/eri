@@ -1,9 +1,8 @@
-package io.github.enricof64.eri.ui
+package io.github.enricof64.eri.brainshell.nav
 
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
-import io.github.enricof64.eri.ui.sections.AppSection
-import io.github.enricof64.eri.ui.spaces.SecondBrainSpaces
+import io.github.enricof64.eri.brainshell.spaces.SecondBrainSpaces
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

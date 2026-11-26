@@ -46,7 +46,6 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.Overline
-import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.sections.JournalScreen
 import io.github.enricof64.eri.ui.sections.MemoriesScreen
 import io.github.enricof64.eri.ui.sections.MoreScreen
@@ -58,6 +57,7 @@ import io.github.enricof64.eri.ui.theme.Space as Gap
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.brainshell.nav.AppSection
 
 /**
  * ERI in Lavoro (mockup «ERI»): pick the project, shared or private, write;
@@ -154,9 +154,9 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, onSection: (AppSection
     if (sub == MoreSub.MEMBERS) {
         // Sistema → Spazi, opened on this space: members, invitations, projects, connections, settings
         val svm = viewModel { SpacesViewModel(app) }
-        LaunchedEffect(space.id) { svm.open(space.id) }
+        LaunchedEffect(space.id) { svm.controller.open(space.id) }
         Column(Modifier.fillMaxSize()) {
-            IconButton(onClick = { svm.close(); sub = null }) {
+            IconButton(onClick = { svm.controller.close(); sub = null }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
             }
             Column(Modifier.weight(1f)) { SpacesScreen() }

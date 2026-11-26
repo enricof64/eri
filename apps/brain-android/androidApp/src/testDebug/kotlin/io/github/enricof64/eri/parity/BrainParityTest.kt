@@ -25,16 +25,13 @@ import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.ui.AssistViewModel
 import io.github.enricof64.eri.today.Extra
 import io.github.enricof64.eri.ui.HomeScreen
-import io.github.enricof64.eri.ui.ShellTab
 import io.github.enricof64.eri.today.full.TodayExtras
 import io.github.enricof64.eri.today.full.TodayUi
 import io.github.enricof64.eri.ui.TodayViewModel
 import io.github.enricof64.eri.brainshell.sections.AgendaView
-import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.sections.CalendarViewModel
 import io.github.enricof64.eri.ui.sections.MemoriesViewModel
 import io.github.enricof64.eri.ui.sections.NotificationsViewModel
-import io.github.enricof64.eri.ui.sections.SectionNav
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import org.junit.Before
@@ -45,6 +42,9 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.ShellTab
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 
 /**
  * ERI Brain, the real Android shell (HomeScreen with its bottom bar and orb, Today, Agenda, Memorie, Altro, Notifiche; Diario has no preview hook, so it is not rendered) on

@@ -64,6 +64,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.enricof64.eri.brainshell.sections.LeadingTile
+import io.github.enricof64.eri.brainshell.sections.DirectoryRow
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
 
 /** Un passo del percorso nella wiki: dove si è entrati e con che nome. */
 data class WikiCrumb(val path: String, val name: String)

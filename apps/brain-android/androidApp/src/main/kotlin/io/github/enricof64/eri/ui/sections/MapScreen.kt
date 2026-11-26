@@ -82,6 +82,7 @@ import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 import java.time.LocalDate
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
 
 /** Intervallo della traccia: un giorno preciso (dalle foto) o gli ultimi N giorni. */
 data class TrackRange(val label: String, val from: LocalDate, val to: LocalDate)

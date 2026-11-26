@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.sections
+package io.github.enricof64.eri.brainshell.nav
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * legge il suo argomento e lo consuma.
  */
 object SectionNav {
+    private var seq = 0L
+    /** Distinguishes two equal requests in a row (a StateFlow drops an equal value); the bus lives on the main thread. */
+    private fun nextNonce(): Long = ++seq
+
     data class Request(
         val section: AppSection,
         val callId: String? = null,
@@ -17,7 +21,7 @@ object SectionNav {
         val contactName: String? = null,
         /** Notifiche: quella da aprire (tocco su una notifica senza deep link). */
         val notificationId: String? = null,
-        val nonce: Long = System.nanoTime(),
+        val nonce: Long = nextNonce(),
     )
 
     private val _section = MutableStateFlow<Request?>(null)

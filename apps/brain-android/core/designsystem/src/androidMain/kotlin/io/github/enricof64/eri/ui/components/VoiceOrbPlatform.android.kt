@@ -50,6 +50,12 @@ internal actual fun rememberHapticTick(): () -> Unit {
     return remember(view) { { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); Unit } }
 }
 
+@Composable
+internal actual fun rememberLongPressTick(): () -> Unit {
+    val view = LocalView.current
+    return remember(view) { { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); Unit } }
+}
+
 private fun Context.powerSave(): Boolean =
     (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 

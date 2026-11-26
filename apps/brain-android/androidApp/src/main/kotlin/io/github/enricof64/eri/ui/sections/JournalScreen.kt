@@ -94,6 +94,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
+import io.github.enricof64.eri.brainshell.sections.SnackMessage
 
 data class JournalUi(
     val days: Load<List<JournalDay>> = Load.Loading,
@@ -194,7 +196,7 @@ fun JournalScreen(space: String? = null) {
     SnackMessage(ui.message, vm::consumeMessage)
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader(stringResource(R.string.section_journal), stringResource(Res.string.journal_subtitle))
+        SectionHeader(stringResource(Res.string.section_journal), stringResource(Res.string.journal_subtitle))
         Composer(ui, vm)
         AnimatedVisibility(ui.uploading || ui.lastVoice != null) { VoiceResult(ui, vm::dismissVoice) }
         LoadBox(ui.days, onRetry = vm::reload) { days, refreshing ->

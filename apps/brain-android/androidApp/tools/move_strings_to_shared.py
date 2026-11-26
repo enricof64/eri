@@ -12,6 +12,9 @@ Italian text, and Compose Resources would show exactly the Android text. Keys re
 Where a key goes (the module that will own the screens):
   * used by a file under ui/today/  -> :core:today   (composeResources/.../today_strings*.xml, package ...today.resources)
   * everything else                 -> :core:brainshell (brain_strings*.xml, package ...brainshell.resources)
+
+`--also REGEX` (SPEC 562): keys whose name matches REGEX move to :core:brainshell even when no Kotlin file of androidApp reads them any
+more (the screen that read them is now common code and names them as `Res.string.x`), as long as nothing else in androidApp does.
 A key that already exists in the target module with the SAME text in both languages is not copied (the Android copy is deleted
 and the call sites read the shared one). A key whose text DIFFERS is left alone, in res/, and listed: which wording wins is a
 product decision, not a refactor.
@@ -28,6 +31,7 @@ TARGETS = {
 KT_DIRS = [ROOT + '/androidApp/src/main/kotlin']
 OTHER_DIRS = [ROOT + '/androidApp/src/test', ROOT + '/androidApp/src/testDebug', ROOT + '/androidApp/src/androidTest']
 LANGS = ('values', 'values-it')
+ALSO = None
 TODAY_FILES = '/ui/today/'
 KINDS = {'string': 'string', 'plurals': 'plurals', 'array': 'string-array'}
 
@@ -149,12 +153,13 @@ def classify():
     move, drop, differ = {}, {}, []   # key -> target
     for k, (e, _) in sorted(A['values'].items()):
         c, o = uses.get(k, [0, 0])
-        if not c or o or e.tag == 'string-array':
+        wanted = ALSO is not None and ALSO.search(k) is not None
+        if (not c and not wanted) or o or e.tag == 'string-array':
             continue
         if any(k not in A[l] or A[l][k][0].tag != e.tag or 'formatted' in A[l][k][0].attrib
                or A[l][k][0].get('translatable') == 'false' or not movable_text(A[l][k][0]) for l in LANGS):
             continue
-        t = owner_of_files(files[k])
+        t = owner_of_files(files.get(k, ()))
         # a key that already lives in the OTHER module is read from there when the text is the same
         found = [x for x in TARGETS if k in S[x]['values']]
         if found:
@@ -190,7 +195,8 @@ def write_shared(A, move):
                 p = f'{tg["dir"]}/{l}/{tg["prefix"]}{f}'
                 add = '\n'.join(lines)
                 if os.path.exists(p):
-                    open(p, 'w').write(open(p).read().replace('</resources>', add + '\n</resources>', 1))
+                    cur = open(p).read()   # read first: open(p, 'w') truncates (found with the second run, SPEC 562)
+                    open(p, 'w').write(cur.replace('</resources>', add + '\n</resources>', 1))
                 else:
                     open(p, 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + add + '\n</resources>\n')
 
@@ -265,6 +271,8 @@ def rewrite_kotlin(owner, moved):
 
 
 if __name__ == '__main__':
+    if '--also' in sys.argv:
+        ALSO = re.compile(sys.argv[sys.argv.index('--also') + 1])
     A, move, drop, differ = classify()
     print(f'move {len(move)} (bs {sum(1 for v in move.values() if v == "bs")}, td {sum(1 for v in move.values() if v == "td")})  drop-duplicate {len(drop)}  differ {len(differ)}')
     print('differ (text differs from the shared one, left in res/):', ' '.join(differ))

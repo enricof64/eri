@@ -14,10 +14,8 @@ import io.github.enricof64.eri.shared.model.MemoryProvenance
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.ui.AssistViewModel
 import io.github.enricof64.eri.ui.HomeScreen
-import io.github.enricof64.eri.ui.ShellTab
 import io.github.enricof64.eri.ui.TodayViewModel
 import io.github.enricof64.eri.ui.sections.MemoriesViewModel
-import io.github.enricof64.eri.ui.sections.SectionNav
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import kotlinx.serialization.json.JsonArray
@@ -32,6 +30,8 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+import io.github.enricof64.eri.brainshell.nav.ShellTab
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 
 /**
  * Memorie beyond the plain list of [BrainParityTest]: the category / tag chips, a memory open with its provenance card

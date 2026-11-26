@@ -26,7 +26,7 @@ const val NAV_ORB_LONG_PRESS_MS = 450L
 
 /**
  * The orb of the nav bar as a button (the common twin of Android's `NavOrb` in `HomeScreen`, for the iOS shell): tap → [onTap],
- * hold → [onLongPress] with a haptic tick (the system's long-press time). A finger on it swells the core (press), no pull
+ * hold → [onLongPress] with a haptic tick (the system's long-press haptic on Android). A finger on it swells the core (press), no pull
  * and no ripples: it is a button, not the interactive hero. [bias] is the time-of-day colour bias (`TimeOfDay.bias`).
  */
 @Composable
@@ -43,7 +43,7 @@ fun NavOrb(
 ) {
     val tap by rememberUpdatedState(onTap)
     val long by rememberUpdatedState(onLongPress)
-    val tick = rememberHapticTick()
+    val tick = rememberLongPressTick()
     VoiceOrb(
         visuals,
         size = size.dp,

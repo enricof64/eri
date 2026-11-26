@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared
 import io.github.enricof64.eri.shared.profile.ProfileStore
 import io.github.enricof64.eri.shared.sections.SectionsRepository
 import io.github.enricof64.eri.shared.spaces.SpaceStore
+import io.github.enricof64.eri.shared.spaces.WorkLensStore
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 
@@ -15,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 interface BrainServices {
     val profiles: ProfileStore
     val spaces: SpaceStore
+    /** «Modalità Lavoro» per profile on this device (SPEC §131). */
+    val workLens: WorkLensStore
     val http: HttpClient
     val repository: BrainRepository
     /** The sections' client of the active profile (Memorie, Agenda, Notifiche, the sections of «Altro»). */

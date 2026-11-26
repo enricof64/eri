@@ -58,6 +58,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.enricof64.eri.brainshell.sections.SectionCard
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
 
 class SystemViewModel(app: AppContainer) : SectionViewModel(app) {
     private val _state = MutableStateFlow<Load<SystemStatus>>(Load.Loading)

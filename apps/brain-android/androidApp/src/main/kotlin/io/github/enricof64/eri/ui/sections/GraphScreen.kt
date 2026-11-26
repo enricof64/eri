@@ -55,6 +55,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import io.github.enricof64.eri.brainshell.sections.LeadingTile
+import io.github.enricof64.eri.brainshell.sections.DirectoryRow
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
 
 data class GraphUi(
     val query: String = "",

@@ -1,6 +1,5 @@
-package io.github.enricof64.eri.ui.spaces
+package io.github.enricof64.eri.brainshell.spaces
 
-import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.net.AgendaApi
@@ -13,14 +12,15 @@ import io.github.enricof64.eri.shared.spaces.SpaceMemberBody
 import io.github.enricof64.eri.shared.spaces.SpaceMemberPatch
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.spaces.SpaceRules
-import io.github.enricof64.eri.ui.sections.SectionViewModel
-import io.github.enricof64.eri.ui.sections.short
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -48,16 +48,27 @@ data class SpacesUi(
  * Sistema → Spazi. Every call goes through the gateway as the person (SPEC §56):
  * management, preferences and the administrator's setting never carry the
  * work-space header ([SpaceRules.sendsHeader]).
+ *
+ * Common code (SPEC 562): it was Android's `SpacesViewModel`; the host owns [scope] (Android: the view model's, so the state
+ * lives as long as the activity) and [describe] turns an error into the line shown to the person.
  */
-class SpacesViewModel(app: BrainServices) : SectionViewModel(app) {
+class SpacesController(
+    private val app: BrainServices,
+    private val scope: CoroutineScope,
+    private val describe: (Throwable) -> String,
+) {
     private val _state = MutableStateFlow(SpacesUi())
     val state: StateFlow<SpacesUi> = _state.asStateFlow()
 
     init {
+        // a new profile: the data is another person's (SPEC §131: no active space to follow)
+        scope.launch {
+            app.profiles.state.map { it.active?.id }.distinctUntilChanged().drop(1).collect { onProfileChanged() }
+        }
         // The list mirrors the profile's SpaceStore snapshot, whoever refreshed
         // it (this screen, the lens, a deep link): a value read before the
         // server turned spaces on never stays on screen.
-        viewModelScope.launch {
+        scope.launch {
             combine(app.profiles.state, app.spaces.state) { p, all -> p.active?.id?.let { all[it] } }
                 .distinctUntilChanged()
                 .collect { snap ->
@@ -72,7 +83,7 @@ class SpacesViewModel(app: BrainServices) : SectionViewModel(app) {
         // every resume instead ([SpacesScreen]).
     }
 
-    override fun onProfileChanged() { _state.value = SpacesUi(); reload() }
+    private fun onProfileChanged() { _state.value = SpacesUi(); reload() }
 
     private suspend fun api(): SpacesApi = app.repository.spacesApi()
 
@@ -84,10 +95,10 @@ class SpacesViewModel(app: BrainServices) : SectionViewModel(app) {
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
-    private fun fail(e: Throwable) = _state.update { it.copy(message = e.short()) }
+    private fun fail(e: Throwable) = _state.update { it.copy(message = describe(e)) }
 
     private fun run(block: suspend () -> Unit) {
-        viewModelScope.launch {
+        scope.launch {
             try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
         }
     }

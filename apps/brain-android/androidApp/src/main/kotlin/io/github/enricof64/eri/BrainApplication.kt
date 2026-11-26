@@ -45,7 +45,7 @@ class AppContainer(context: Context) : BrainServices {
      */
     override val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
     /** «Modalità Lavoro» per profile on this device (SPEC §131). */
-    val workLens = io.github.enricof64.eri.ui.work.WorkLensStore(PrefsKeyValueStorage(context))
+    override val workLens = io.github.enricof64.eri.shared.spaces.WorkLensStore(PrefsKeyValueStorage(context))
     override val http = brainHttpClient()
     override val repository = BrainRepository(profiles, http, spaces)
     /** The sections' client, one per container. */

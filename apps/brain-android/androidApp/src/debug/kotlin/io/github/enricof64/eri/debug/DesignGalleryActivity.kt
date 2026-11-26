@@ -32,7 +32,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.ui.AssistViewModel
 import io.github.enricof64.eri.ui.HomeScreen
-import io.github.enricof64.eri.ui.ShellTab
 import io.github.enricof64.eri.ui.TodayViewModel
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
@@ -46,8 +45,6 @@ import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.components.VoiceOrb
 import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
-import io.github.enricof64.eri.ui.sections.AppSection
-import io.github.enricof64.eri.ui.sections.SectionNav
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -56,6 +53,9 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.ShellTab
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 
 /**
  * DEBUG ONLY — design gallery for emulator screenshots of the redesign

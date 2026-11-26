@@ -17,16 +17,6 @@
     <string name="channel_should_popup">dovrebbe comparire in primo piano</string>
     <!-- Spazi (SPEC §56) -->
     <string name="space_unavailable">Questo spazio non è disponibile su questo profilo.</string>
-    <string name="spaces_create">Crea spazio di lavoro</string>
-    <string name="spaces_create_more">Crea un altro spazio di lavoro</string>
-    <string name="spaces_admin_reads_yes">Gli amministratori del server possono leggere questo spazio (sola lettura, registrata).</string>
-    <string name="spaces_admin_reads_no">Gli amministratori del server non possono leggere questo spazio.</string>
-    <string name="spaces_code_by_role">Proprietari e amministratori lo hanno sempre.</string>
-    <string name="spaces_code_hint">Sessioni di codice sui repository dello spazio.</string>
-    <string name="spaces_role_owner">Proprietario</string>
-    <string name="spaces_role_admin">Amministratore</string>
-    <string name="spaces_role_member">Membro</string>
-    <string name="spaces_role_guest">Ospite</string>
     <!-- Lavoro shell (SPEC §77) -->
     <string name="work_launcher_label">ERI Work</string>
     <string name="work_assigned_none">Niente assegnato a te.</string>

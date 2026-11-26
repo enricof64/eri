@@ -45,6 +45,9 @@ internal actual fun rememberHapticTick(): () -> Unit = remember {
     tick
 }
 
+@Composable
+internal actual fun rememberLongPressTick(): () -> Unit = rememberHapticTick()
+
 private fun rgba(rgb: Int, a: Float) = Color(withAlpha(rgb, a))
 
 /**

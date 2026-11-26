@@ -14,8 +14,8 @@ import io.github.enricof64.eri.shared.needsyou.NeedsYouItem
 import io.github.enricof64.eri.today.full.TodayFullScreen
 import io.github.enricof64.eri.today.full.TodayLink
 import io.github.enricof64.eri.ui.TodayViewModel
-import io.github.enricof64.eri.ui.sections.AppSection
-import io.github.enricof64.eri.ui.sections.SectionNav
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 
 /** Opens a section from the home (the same channel as the deep links). */
 fun openSection(s: AppSection) = SectionNav.open(SectionNav.Request(s))

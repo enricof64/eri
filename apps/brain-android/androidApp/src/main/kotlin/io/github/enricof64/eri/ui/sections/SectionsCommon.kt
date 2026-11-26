@@ -176,25 +176,6 @@ fun ListDetail(
     }
 }
 
-/**
- * Intestazione di sezione (redesign v1): titolo grande 600 30 + sottotitolo
- * t2 13.5, azioni a destra.
- */
-@Composable
-fun SectionHeader(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
-    val c = BrainTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = BrainType.screenTitle, color = c.t1)
-            subtitle?.let { Text(it, style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2) }
-        }
-        trailing?.invoke()
-    }
-}
-
 /** Barra del dettaglio sullo schermo stretto: Indietro + titolo + azioni. */
 @Composable
 fun DetailTopBar(title: String, wide: Boolean, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
@@ -375,18 +356,6 @@ fun openLink(context: Context, url: String) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, context.getString(R.string.no_app_for_link), Toast.LENGTH_SHORT).show()
-    }
-}
-
-/** Messaggio breve (esito di un'azione) come toast, poi consumato. */
-@Composable
-fun SnackMessage(message: String?, consume: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(message) {
-        if (message != null) {
-            Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
-            consume()
-        }
     }
 }
 

@@ -97,6 +97,7 @@ import java.time.LocalTime
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.brainshell.sections.SnackMessage
 
 data class NewsUi(
     val snapshot: NewsSnapshot? = null,
