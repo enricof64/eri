@@ -417,6 +417,8 @@ export function installContextFit(pi: ExtensionAPI, o: ContextFitOptions = {}): 
 
   pi.on("session_compact_failed", async (event: any, ctx: any) => {
     if (event?.aborted || !event?.errorMessage) return;
+    // «Nothing to compact» / «Already compacted»: Pi already said so, and the context is NOT full: do not add «run /compact»
+    if (/nothing to compact|already compacted|too small/i.test(String(event.errorMessage))) return;
     ctx?.ui?.notify?.(NOTES[lang].failed.replace("{error}", String(event.errorMessage).slice(0, 160)), "error");
   });
 }

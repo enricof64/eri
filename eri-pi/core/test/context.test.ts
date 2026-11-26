@@ -263,4 +263,15 @@ describe("ERI's compaction", () => {
     await pi.on.get("session_compact_failed")!({ errorMessage: "boom", aborted: false }, { ui: { notify: (m: string) => notes.push(m) } });
     assert.match(notes[0], /\/compact o apri una nuova sessione/);
   });
+
+  it("says nothing more when /compact finds nothing to compact (the context is not full)", async () => {
+    const pi = fakePi();
+    installContextFit(pi.api, { lang: "en" });
+    const notes: string[] = [];
+    const ctx = { ui: { notify: (m: string) => notes.push(m) } };
+    for (const errorMessage of ["Nothing to compact (session too small)", "Already compacted"]) {
+      await pi.on.get("session_compact_failed")!({ errorMessage, aborted: false }, ctx);
+    }
+    assert.deepEqual(notes, []);
+  });
 });
