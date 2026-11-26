@@ -160,14 +160,14 @@ export const ACTIVITY_STRINGS: Record<Lang, Record<string, string>> = {
     thinking: "Ragiono",
     generating: "Scrivo",
     tool: "Eseguo {tool}",
-    compacting: "Condenso il contesto",
+    compacting: "Compatto il contesto",
   },
   en: {
     requesting: "Waiting for the model",
     thinking: "Thinking",
     generating: "Writing",
     tool: "Running {tool}",
-    compacting: "Condensing the context",
+    compacting: "Compacting the context",
   },
 };
 
