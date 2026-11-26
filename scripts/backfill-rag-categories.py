@@ -18,7 +18,7 @@ Classification is per DOCUMENT, not per chunk: auto_tag() reads the title plus a
 be dozens of identical LLM calls. All chunks of a document get the same verdict,
 which is exactly what the live path produces.
 
-The prompt and the allowed categories are READ FROM ingest.py at runtime rather
+The prompt and the allowed categories are READ FROM mem0-ingest/ingest_core/autotag.py at runtime rather
 than copied here. If the production prompt changes, this script follows it — a
 backfill that classifies by different rules than the live path is worse than no
 backfill, because the inconsistency is invisible afterwards.
@@ -40,7 +40,7 @@ Default is a DRY RUN. Pass --apply to write.
 import argparse, json, os, re, subprocess, time, urllib.request
 import _secrets
 
-INGEST_PY = os.path.join(os.getenv("BRAIN_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mem0-ingest", "ingest.py")
+INGEST_PY = os.path.join(os.getenv("BRAIN_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mem0-ingest", "ingest_core", "autotag.py")
 LLM_URL = _secrets.llm_chat_url()
 LLM_KEY = _secrets.llm_key()
 LLM_MODEL = _secrets.llm_model()
@@ -51,11 +51,11 @@ def load_production_prompt():
     src = open(INGEST_PY, encoding="utf-8").read()
     m = re.search(r'AUTOTAG_PROMPT = """(.*?)"""', src, re.DOTALL)
     if not m:
-        raise RuntimeError("AUTOTAG_PROMPT non trovato in ingest.py")
+        raise RuntimeError("AUTOTAG_PROMPT non trovato in autotag.py")
     c = re.search(r"AUTOTAG_CATEGORIES = \((.*?)\)", src, re.DOTALL)
     cats = tuple(re.findall(r'"([a-z]+)"', c.group(1))) if c else ()
     if not cats:
-        raise RuntimeError("AUTOTAG_CATEGORIES non trovate in ingest.py")
+        raise RuntimeError("AUTOTAG_CATEGORIES non trovate in autotag.py")
     return m.group(1), cats
 
 
@@ -110,7 +110,7 @@ def main():
     args = ap.parse_args()
 
     prompt_tpl, categories = load_production_prompt()
-    print(f"prompt e categorie letti da ingest.py: {', '.join(categories)}")
+    print(f"prompt e categorie letti da autotag.py: {', '.join(categories)}")
 
     docs = fetch_documents(args.limit)
     print(f"documenti senza categoria: {len(docs)}\n")

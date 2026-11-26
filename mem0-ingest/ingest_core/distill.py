@@ -1,0 +1,337 @@
+"""Distillation of documents into long-term memories (weekly curator and per-document distillation)."""
+
+import json
+import logging
+import os
+import re
+
+import httpx
+
+from brain_core.facts import classes as fact_classes
+from brain_core.facts import policy as fact_policy
+from ingest_core.config import (
+    _REST_H,
+    DISTILL_FULL_DOC_MAX_CHARS,
+    DISTILL_MAX_DOCS,
+    DISTILL_MODEL,
+    DISTILL_VERSION,
+    INGEST_USER,
+    LLM_API_KEY,
+    LLM_BASE_URL,
+    LLM_MODEL,
+    MAX_CHARS,
+    MEM0_API,
+    RAG_API,
+    SHARED_SCOPE,
+)
+from ingest_core.files import md_path
+from ingest_core.text import _doc_date
+
+log = logging.getLogger("ingest")
+
+# Suffixes that give away an umbrella key, i.e. a TOPIC disguised as a single-valued
+# fact. See the comment at the point of use in run_weekly_distill().
+UMBRELLA_KEY = re.compile(r"(_terms|_details|_info|_conditions|_clauses|_data|_settings)$")
+
+DISTILL_PROMPT = """You are a personal memory assistant. Read the following document and extract ONLY facts that are personally important for {user} to remember long-term.
+
+Focus on: financial commitments (loans, insurance, subscriptions), legal obligations, important dates/deadlines, key relationships (people and organizations), personal assets, recurring payments.
+
+Skip: generic information, boilerplate text, instructions, marketing content.
+
+Return a JSON array of strings, each being one important fact. Max 5 facts. If nothing is personally important, return [].
+Example: ["{user} has a mortgage with Banque Exemple for property at 12 rue des Lilas", "Monthly payment is 900€ until 2040"]
+
+Document:
+{text}
+
+JSON array only, no other text:"""
+
+DISTILL_WEEKLY_PROMPT = """You are the conservative curator of {user}'s long-term personal memory.
+
+Review ONE complete source document. Extract facts ONLY when they are explicitly about {user} (or their household/agent context) and materially useful long-term: financial/legal obligations, owned assets, durable preferences, important relationships, medical facts explicitly stated, significant commitments or dated events.
+
+Never extract generic knowledge, course/book/manual content, instructions, professional reference material, document boilerplate, opinions of third parties, or facts merely mentioned in a document. A technical document, textbook, receipt without a durable commitment, or generic scan normally produces no memory.
+
+NEVER extract a one-off amount. A single month's electricity bill, one quarter's condo charges, one invoice total, one payment already made: these are already searchable in the document archive and do not belong in memory. Extract the durable thing behind them instead — the subscription, the contract, the recurring obligation, the rate — or nothing at all. If the only thing you can say is "X cost N euros on date D", return nothing.
+
+`fact_key`: a stable snake_case identifier that says WHICH fact a memory is, so that a newer value of the SAME fact replaces the old one and nothing else does. Return the exact same key for the same fact in every document, even when the value differs.
+
+{key_policy_rules}
+
+A fact_key names ONE ATOMIC VALUE — a number, an amount, a date, an address, a single name — never a topic, a category, or a bundle of clauses. Test it like this: two facts may share a key ONLY if they are different VALUES of the same measurable thing, such that stating both at once would be a contradiction. "Salary is 2800" and "salary is 2900" contradict: same key. "The probation period is 4 months" and "the contract forbids competing employment" do NOT contradict — they are separate clauses that coexist, so they get NO key, even though both concern the employment contract. Never invent umbrella keys like `employment_contract_terms`, `insurance_details`, `account_info`: collapsing those destroys real facts. When in doubt, return null — a duplicate is a nuisance, a deleted fact is a loss.
+
+REUSE AN EXISTING KEY WHENEVER ONE FITS. Below is the list of keys already in use in this brain. If the fact you are extracting is the same measurable thing as one of them, you MUST return that exact key, character for character. Inventing `favorite_protein_brand` when `favorite_nutrition_brand` already exists defeats the entire mechanism: the two never collapse and both stay live, contradicting each other.
+
+CLASSES ALREADY IN USE (reuse the class name; add the `:<period/identifier>` part yourself when its policy needs it):
+{known_keys}
+
+If none fits, pick a class from this vocabulary (the shape of the key is in brackets; a class that is not listed here never replaces anything):
+{key_vocabulary}
+
+Singular and stable: `phone_mobile` not `phone_numbers`. Distinguish gross from net, monthly from annual, home from work — they are different facts, not different values of one. A payslip is `payslip_net:<YYYY-MM>`, never `salary_net_monthly`: that one is only for the GENERAL monthly salary.
+
+For facts that legitimately accumulate (separate commitments, distinct assets, distinct relationships, distinct contractual clauses), return null.
+
+`valid_from`: the date the fact became true IN THE REAL WORLD, read from the document — the month a payslip covers, the date a contract takes effect, the day a subscription starts. Return null if the document gives no such evidence; the ingest will then fall back to the document's own date. Never guess, and never use the upload or scan time.
+
+Return JSON only: an array of objects with keys `fact` (Italian, concise), `category` (finance|legal|relationship|asset|health|commitment|preference|technical), `fact_key` (snake_case or null), `valid_from` (YYYY-MM-DD or null), `confidence` (0..1), and `evidence` (short quote or description). Return [] unless every fact is direct, personal, durable and confidence >= 0.85.
+
+Source: {source}
+Title: {title}
+Source timestamp: {source_date}
+Owner: {user}
+
+Document:
+{text}
+"""
+
+async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_hash: str,
+                                 user: str, source_date: str = ""):
+    """Durably queue only new/changed eligible documents; no immediate LLM call."""
+    try:
+        async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+            r = await c.post(f"{RAG_API}/v1/distill/candidates", json={
+                "user_id": user or INGEST_USER, "source": source, "title": title,
+                "doc_id": doc_id, "content_hash": content_hash, "source_date": source_date or ""})
+            r.raise_for_status()
+        log.info(f"Distill weekly queued: {source}/{title}")
+    except Exception as e:
+        # RAG remains correct; a later content change retries candidate registration.
+        log.warning(f"Distill candidate enqueue failed '{title}': {e}")
+
+def _distill_fact_key(raw, fact: str, date: str, has_doc: bool) -> str:
+    """The `fact_key` to send for a distilled fact. Plain keys are cleaned as ever; a key with a discriminator, or of a class
+    that needs one, goes through the registry: an IBAN/plate/mandate id is replaced by a salted hash verified against the
+    fact text BEFORE the key is logged or sent (SPEC §287), a period is validated, anything unverifiable is dropped."""
+    k = str(raw or "").strip().lower().replace(" ", "_")
+    base = k.split(":", 1)[0]
+    cls = fact_classes.lookup(base)
+    if ":" in k or (cls is not None and cls.disc):
+        return fact_policy.canonicalize(k, fact, date, has_doc, rewrite_aliases=cls is not None and base == cls.name)
+    return re.sub(r"[^a-z0-9_]", "", k)[:60]
+
+def _parse_facts(out: str) -> list:
+    """Extract the list of facts from the model's response, tolerating the three
+    shapes it actually produces.
+
+    The original parser only looked for `\\[.*\\]`. Measured on 2026-07-28: after
+    lengthening the prompt with the list of existing fact_keys, the model started
+    returning the objects separated by commas WITHOUT the square brackets. The
+    result was that perfectly valid facts — with correctly reused keys and the
+    right dates — were silently discarded: no error, zero memories, and no way to
+    notice by looking at the logs.
+
+    A rigid parser on LLM output is data loss disguised as correctness.
+    """
+    out = re.sub(r"```(?:json)?\s*|\s*```", "", out).strip()
+    # 1) a real array
+    m = re.search(r"\[.*\]", out, re.DOTALL)
+    if m:
+        try:
+            v = json.loads(m.group())
+            if isinstance(v, list):
+                return v
+        except json.JSONDecodeError:
+            pass
+    # 2) comma-separated objects, without square brackets
+    if out.startswith("{"):
+        try:
+            v = json.loads("[" + out.rstrip(",") + "]")
+            if isinstance(v, list):
+                return v
+        except json.JSONDecodeError:
+            pass
+    # 3) last resort: collect the balanced objects one by one
+    facts, depth, start = [], 0, None
+    for i, ch in enumerate(out):
+        if ch == "{":
+            if depth == 0: start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0 and start is not None:
+                try:
+                    o = json.loads(out[start:i + 1])
+                    if isinstance(o, dict): facts.append(o)
+                except json.JSONDecodeError:
+                    pass
+                start = None
+    if facts:
+        return facts
+    raise RuntimeError("weekly distill: nessun JSON riconoscibile nella risposta")
+
+async def run_weekly_distill():
+    """Consume new/changed documents once per week, preserving semantic dates."""
+    worker_id = f"weekly-distill-{os.getenv('HOSTNAME', 'local')}-{os.getpid()}"
+    processed = 0
+    log.info(f"=== Distillazione settimanale avviata (modello={DISTILL_MODEL}, "
+             f"max={DISTILL_MAX_DOCS or 'illimitato'}) ===")
+    # The fact_keys already in use, read ONCE per run: if the model cannot see
+    # them, it invents a new one for every document and supersession no longer
+    # collapses anything (measured: three different keys for the same brand of
+    # supplements). If the call fails we carry on with the prompt's canonical
+    # vocabulary: worse, but not a reason to stop the distillation.
+    known_keys_block = "(nessuna ancora)"
+    try:
+        async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+            r = await c.get(f"{MEM0_API}/v1/memories/fact-keys", params={"limit": 250})
+            r.raise_for_status()
+            keys = [k["key"] for k in r.json().get("fact_keys", []) if k.get("key")]
+            if keys:
+                # class names only: a key with a discriminator in the list would get copied onto another account or month
+                known_keys_block = ", ".join(fact_classes.class_names_only(keys))
+                log.info(f"Distill: {len(keys)} fact_key gia' in uso passate al modello")
+    except Exception as e:
+        log.warning(f"Distill: impossibile leggere le fact_key esistenti ({e}), uso solo il vocabolario canonico")
+    while True:
+        if DISTILL_MAX_DOCS and processed >= DISTILL_MAX_DOCS:
+            log.info(f"Distill weekly: raggiunto il tetto di {DISTILL_MAX_DOCS} documenti, mi fermo")
+            break
+        try:
+            async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+                r = await c.post(f"{RAG_API}/v1/distill/candidates/claim", json={
+                    "worker_id": worker_id, "lease_seconds": 14400})
+                r.raise_for_status(); candidate = r.json().get("candidate")
+            if not candidate:
+                break
+            cid = str(candidate["id"])
+            try:
+                path = md_path(candidate["source"], candidate["title"], candidate["doc_id"], candidate["user_id"])
+                if not os.path.exists(path):
+                    raise RuntimeError("markdown mirror missing")
+                raw = open(path, encoding="utf-8", errors="ignore").read()
+                text = raw.split("---", 2)[-1].strip() if raw.startswith("---") else raw
+                if len(text) > DISTILL_FULL_DOC_MAX_CHARS:
+                    log.warning(f"Distill weekly skip '{candidate['title']}': {len(text)} chars exceeds full-doc ceiling")
+                    facts = []
+                else:
+                    prompt = DISTILL_WEEKLY_PROMPT.format(
+                        user="the household" if candidate["user_id"] == SHARED_SCOPE else candidate["user_id"].title(),
+                        source=candidate["source"], title=candidate["title"],
+                        known_keys=known_keys_block,
+                        key_policy_rules=fact_classes.render_prompt_rules(),
+                        key_vocabulary=fact_classes.render_prompt_vocabulary(),
+                        source_date=candidate.get("source_date") or "unknown", text=text)
+                    async with httpx.AsyncClient(timeout=900) as c:
+                        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
+                            "model": DISTILL_MODEL, "messages": [{"role":"user","content":prompt}],
+                            # same reason as auto_tag: extracting facts from a document
+                            # is structured reading, not deliberation. Measured on the
+                            # benchmark payslip: 41.5s with thinking vs 10.9s without,
+                            # same amounts, same dates, valid JSON both ways.
+                            "chat_template_kwargs": {"enable_thinking": False},
+                            "max_tokens": 4000, "temperature": 0.0})
+                        r.raise_for_status(); msg=r.json()["choices"][0]["message"]
+                    out=(msg.get("content") or msg.get("reasoning_content") or "").strip()
+                    facts=_parse_facts(out)
+                accepted=0
+                for item in facts[:5]:
+                    if not isinstance(item,dict): continue
+                    fact=(item.get("fact") or "").strip(); confidence=float(item.get("confidence") or 0)
+                    date=(item.get("valid_from") or "").strip()
+                    if len(fact)<10 or confidence < .85 or (date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",date)):
+                        continue
+                    # Fact date, in order of trust: what the document says → the
+                    # document's own date → nothing. Never ingestion time: mem0-api
+                    # stamps today when valid_from is absent, which is how many
+                    # contradictory salary memories all ended up dated on the day
+                    # of the backfill instead of the months their payslips covered.
+                    if not date:
+                        date = _doc_date(candidate.get("source_date"))
+                    # an identifier (IBAN, licence plate, mandate) never stays in the key: canonicalize() replaces it with
+                    # a salted hash verified against the text, BEFORE any logging. The class part is normalised as before.
+                    fact_key=_distill_fact_key(item.get("fact_key"), fact, date, bool(candidate.get("doc_id")))
+                    # Safety net against umbrella keys. The prompt forbids them, but the
+                    # model falls back into them: in a pilot it produced
+                    # `education_contract_details` on an enrolment contract.
+                    # Such a key groups clauses that COEXIST (duration, fees,
+                    # competent court) and supersession would archive all of
+                    # them but one. A duplicate is a nuisance, a deleted fact
+                    # is a loss: when in doubt, no key.
+                    if fact_key and UMBRELLA_KEY.search(fact_key.split(":", 1)[0]):
+                        log.info(f"Distill: scartata chiave ombrello '{fact_key}'")
+                        fact_key=""
+                    meta={"source":candidate["source"],"source_doc_id":candidate["doc_id"],"title":candidate["title"],
+                          "content_hash":candidate["content_hash"],"distilled":True,"distill_version":DISTILL_VERSION,
+                          "category":(item.get("category") or "personal").lower(),"confidence":confidence,
+                          "evidence":(item.get("evidence") or "")[:500],"tags":["distilled",candidate["source"]]}
+                    if date: meta["valid_from"]=date
+                    if fact_key: meta["fact_key"]=fact_key
+                    async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
+                        # infer=False: the fact has ALREADY been extracted and curated by the
+                        # distiller, it is an atomic sentence. With the default
+                        # True, mem0 runs a SECOND LLM pass on it — useless
+                        # (there is nothing left to extract from an already atomic
+                        # sentence), and expensive: up to 5 facts per document, i.e.
+                        # thousands of redundant calls over the 731 in the queue.
+                        # But above all it breaks runs on an alternative model:
+                        # that second call goes to LLM_MODEL=eri-nothink, and if the
+                        # distillation runs on the 26B (exclusive group) gemma CANNOT
+                        # start — measured 2026-07-28, every write failed with
+                        # 500 "upstream command exited prematurely".
+                        # Deduplication is not lost: fact_key in mem0-api does it,
+                        # better than infer did.
+                        mr=await c.post(f"{MEM0_API}/v1/memories/",json={"messages":[{"role":"user","content":fact}],"user_id":candidate["user_id"],"metadata":meta,"infer":False})
+                        mr.raise_for_status()
+                    accepted+=1
+                async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+                    r=await c.post(f"{RAG_API}/v1/distill/candidates/{cid}/complete",json={"success":True}); r.raise_for_status()
+                log.info(f"Distill weekly: '{candidate['title']}' → {accepted} memorie")
+                processed+=1
+            except Exception as e:
+                log.warning(f"Distill weekly failed '{candidate.get('title','?')}': {e}")
+                async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+                    await c.post(f"{RAG_API}/v1/distill/candidates/{cid}/complete",json={"success":False,"error":str(e)[:1000]})
+        except Exception as e:
+            log.error(f"Distill weekly worker error: {e}"); break
+    log.info(f"=== Distillazione settimanale completata: {processed} documenti ===")
+
+async def distill_to_memory(text: str, title: str, source: str, user: str = ""):
+    user = user or INGEST_USER
+    if len(text) > MAX_CHARS:
+        text = text[:MAX_CHARS]
+    prompt = DISTILL_PROMPT.format(
+        text=text, user="the household" if user == SHARED_SCOPE else user.title())
+    try:
+        async with httpx.AsyncClient(timeout=300) as c:
+            r = await c.post(f"{LLM_BASE_URL}/chat/completions",
+                headers={"Authorization": f"Bearer {LLM_API_KEY}"},
+                json={
+                    "model": LLM_MODEL,
+                    "messages": [{"role": "user", "content": prompt}],
+                    # Qwopus is a reasoning model: thinking tokens count toward
+                    # max_tokens, so leave enough headroom or content comes back null
+                    "max_tokens": 8000,
+                    "temperature": 0.1,
+                })
+            r.raise_for_status()
+            msg = r.json()["choices"][0]["message"]
+            # content can still be null if thinking exhausts the budget —
+            # fall back to reasoning_content (the array often appears there)
+            content = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            if not content:
+                log.warning(f"Distill empty LLM response for '{title}'")
+                return
+            content = re.sub(r'```json\s*|\s*```', '', content).strip()
+            match = re.search(r'\[.*\]', content, re.DOTALL)
+            if not match:
+                return
+            facts = json.loads(match.group())
+            if not isinstance(facts, list) or not facts:
+                return
+            log.info(f"Distilled {len(facts)} facts from '{title}'")
+            for fact in facts[:5]:
+                if not isinstance(fact, str) or len(fact.strip()) < 10:
+                    continue
+                async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c2:
+                    await c2.post(f"{MEM0_API}/v1/memories/", json={
+                        "messages": [{"role": "user", "content": fact}],
+                        "user_id": user,
+                        "metadata": {"source": source, "title": title, "distilled": True}
+                    })
+                log.info(f"  → Memory: {fact[:80]}")
+    except json.JSONDecodeError as e:
+        log.warning(f"Distill JSON parse failed for '{title}': {e}")
+    except Exception as e:
+        log.warning(f"Distill failed for '{title}': {e}")

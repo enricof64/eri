@@ -11,7 +11,7 @@ import tempfile
 import types
 import unittest
 
-from test_ingest import _async_stub, _repoint, _run, load_ingest
+from test_support import _async_stub, _repoint, _run, load_ingest
 
 
 class _Resp:

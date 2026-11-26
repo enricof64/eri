@@ -6,7 +6,7 @@ ERI legge i **metadati** delle tue foto Immich, giorno per giorno. Le foto in s√
 
 ## Cosa ci fa ERI
 
-- L'ingest (`ingest_immich` in `mem0-ingest/ingest.py`) chiede a Immich le foto scattate negli ultimi
+- L'ingest (`ingest_immich` in `mem0-ingest/ingest_core/sources/immich.py`) chiede a Immich le foto scattate negli ultimi
   *Giorni da importare* giorni (`POST /api/search/metadata`, con `x-api-key`). Scrive un documento per
   giorno, `immich-AAAA-MM-GG`, con luoghi, persone e didascalie.
 - L'app mostra le miniature passando da un proxy sul server (`GET /v1/app/photos/thumb/{asset_id}`,

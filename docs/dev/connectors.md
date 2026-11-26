@@ -112,7 +112,7 @@ Rules that bite:
 ## Making the data actually arrive (current state)
 
 The `list()`/`fetch()` interface is the target design, but **the scheduler in
-`mem0-ingest/ingest.py` does not call it generically yet**. Today `run_all()`
+`mem0-ingest/ingest_core/cycle.py` does not call it generically yet**. Today `run_all()`
 runs one hand-written function per source (`ingest_paperless`,
 `ingest_nextcloud`, `ingest_dawarich`…). Linkding, Miniflux and Karakeep
 implement `list()`/`fetch()` and are tested, but no scheduled job calls them

@@ -90,7 +90,7 @@ WebDAV server, a `psycopg2` that answers by inspecting the SQL — so they run
 anywhere, in under a second:
 
 ```bash
-python3 -m pytest mem0-ingest/test_ingest.py -q       # the ingest pipeline
+python3 -m pytest mem0-ingest -q                       # the ingest pipeline
 python3 -m pytest eri-rag-api/test_search.py -q    # chunking, RRF, reranking
 ```
 

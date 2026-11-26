@@ -352,8 +352,8 @@ def test_msg_extract_msg_is_opt_in_and_degrades_gracefully(monkeypatch):
 # ── wiring in ingest.py ───────────────────────────────────────────────────
 
 def _ingest():
-    import test_ingest  # the offline loader: no network, no database
-    return test_ingest
+    import test_support  # the offline loader: no network, no database
+    return test_support
 
 
 def test_ingest_routes_pdf_epub_msg_to_the_new_extractors():

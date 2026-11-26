@@ -17,7 +17,7 @@ import os
 import unittest
 from tempfile import TemporaryDirectory
 
-from test_ingest import _FakeResponse, _FakeWebDAV, _repoint, _run, load_ingest
+from test_support import _FakeResponse, _FakeWebDAV, _repoint, _run, load_ingest, service_source
 
 
 class _RecordingDAV(_FakeWebDAV):
@@ -91,7 +91,7 @@ class TestTlsAndScheme(unittest.TestCase):
         self.assertEqual(dav.client_kwargs[0].get("verify"), "/etc/ssl/private-ca.pem")
 
     def test_no_connector_disables_verification_in_the_source(self):
-        src = open(os.path.join(os.path.dirname(__file__), "ingest.py"), encoding="utf-8").read()
+        src = service_source()
         self.assertNotIn("verify=False", src)
         self.assertNotIn('replace("https://", "http://")', src)
 

@@ -15,7 +15,7 @@ import re
 import unittest
 from tempfile import TemporaryDirectory
 
-from test_ingest import (_FakeResponse, _repoint, _run, _ErrorCollector,
+from test_support import (_FakeResponse, _repoint, _run, _ErrorCollector,
                          _WarningCollector, load_ingest)
 
 NC_ENV = dict(NEXTCLOUD_URL="http://nc.example", NEXTCLOUD_USER="admin",

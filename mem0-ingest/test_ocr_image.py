@@ -132,11 +132,11 @@ def _client(posted):
 
 @pytest.mark.parametrize("cap,want", [("2800", (2800, 2100)), ("0", (4000, 3000))])
 def test_ingest_sends_the_shrunk_photo(monkeypatch, cap, want):
-    import test_ingest
+    import test_support
     monkeypatch.setenv("OCR_MAX_SIDE", cap)
-    ING = test_ingest.load_ingest()
+    ING = test_support.load_ingest()
     posted = []
     ING.httpx = types.SimpleNamespace(AsyncClient=_client(posted))
-    text = test_ingest._run(ING._extract_image_ocr(_img(4000, 3000), "photo.jpg"))
+    text = test_support._run(ING._extract_image_ocr(_img(4000, 3000), "photo.jpg"))
     assert text == "ok"
     assert _size(posted[0])[0] == want

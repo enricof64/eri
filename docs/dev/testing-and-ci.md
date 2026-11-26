@@ -20,7 +20,7 @@ code. A suite runs in seconds, anywhere, on Python 3.14.
 | `packages/brain_core` | `cd packages && python -m pytest brain_core -q` | each `test_*.py` |
 | Repo-level (`shared/`, cross-service rules) | `cd tests && PYTHONPATH=$PWD/../shared python -m pytest . -q` | the tests pull functions out of servers by AST |
 | Hermes plugin (optional add-on) | `cd integrations/hermes && python -m pytest tests -q` | stdlib + pytest only; HTTP client and LLM are doubles |
-| Ingest pipeline | `cd mem0-ingest && python -m pytest . -q` | `test_ingest.py`: an `httpx` that raises, a fake WebDAV, a `psycopg2` that answers by reading the SQL |
+| Ingest pipeline | `cd mem0-ingest && python -m pytest . -q` | `test_ingest*.py`: an `httpx` that raises, a fake WebDAV, a `psycopg2` that answers by reading the SQL |
 | RAG search | `cd eri-rag-api && python -m pytest . -q` | `test_search.py` |
 | mem0-api (multi-user isolation matrix) | `cd mem0-api && python -m pytest tests -q` | `tests/conftest.py`: mem0, psycopg2 and the user registry are doubles |
 | brain-assist | `cd brain-assist && python -m pytest tests -q` | `tests/conftest.py` `Fake` (routes, LLM replies, tokens), `tests/fake_*.py` |

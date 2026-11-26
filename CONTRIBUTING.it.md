@@ -92,7 +92,7 @@ I due servizi con più parti in movimento hanno una suite a loro volta. Simulano
 la rete al confine dei moduli, quindi girano ovunque in meno di un secondo:
 
 ```bash
-python3 -m pytest mem0-ingest/test_ingest.py -q       # la pipeline di ingest
+python3 -m pytest mem0-ingest -q                       # la pipeline di ingest
 python3 -m pytest eri-rag-api/test_search.py -q    # chunking, RRF, reranking
 ```
 

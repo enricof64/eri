@@ -8,7 +8,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from test_ingest import _run, load_ingest
+from test_support import _run, load_ingest
 from test_pages import make_pdf, page_lines
 
 HERE = Path(__file__).resolve().parent

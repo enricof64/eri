@@ -23,7 +23,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_ingest import _FakeResponse, _run, load_ingest
+from test_support import _FakeResponse, _run, load_ingest
 
 _HERE = Path(__file__).resolve().parent
 BACKFILL_PY = _HERE / "backfill_meta.py"

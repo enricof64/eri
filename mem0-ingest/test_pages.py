@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE))
 
 import pages  # noqa: E402
 from extractors import pdf as pdfx  # noqa: E402
-from test_ingest import _run, load_ingest  # noqa: E402
+from test_support import _run, load_ingest  # noqa: E402
 
 
 def make_pdf(pages_lines: list[list[str]]) -> bytes:

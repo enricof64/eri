@@ -423,7 +423,7 @@ author's host. Specifically:
   numbers (`8769`, `8770`, `8050`, `8771`, `4180`) come from the image and the
   code ([`Dockerfile:36`](../../mem0-dashboard/Dockerfile),
   [`mem0-api/Dockerfile:24`](../../mem0-api/Dockerfile),
-  [`mem0-ingest/ingest.py:21-22`](../../mem0-ingest/ingest.py)); the mappings
+  [`mem0-ingest/ingest_core/config.py:11-13`](../../mem0-ingest/ingest_core/config.py)); the mappings
   are yours to choose.
 - **TLS, certificate issuance and DNS are out of scope.** Nothing in this
   project depends on how you obtain a certificate.

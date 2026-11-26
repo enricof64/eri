@@ -83,7 +83,7 @@ jobs:
       #                    (brain-assist/, code-runner/ requirements.txt)
       #   code-docker-proxy → code-docker-proxy/docker_proxy (stdlib only)
       #   noop-bridge    → noop-bridge/noop_bridge (stdlib + tzdata)
-      # I test che vivono accanto al codice (mem0-ingest/test_ingest.py,
+      # I test che vivono accanto al codice (mem0-ingest/test_*.py,
       # brain-assist/tests/) NON entrano nell'immagine e non la ricostruiscono.
       - name: Decidi cosa costruire e cosa promuovere
         id: piano
