@@ -1,6 +1,5 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,23 +43,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.enricof64.eri.R
-import io.github.enricof64.eri.container
+import androidx.compose.runtime.remember
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.ui.components.BrainNavBar
 import io.github.enricof64.eri.ui.components.NavSlot
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.brainshell.spaces.WorkLensToggle
-import io.github.enricof64.eri.ui.sections.SectionContent
+import io.github.enricof64.eri.chat.ui.PlatformBackHandler
+import io.github.enricof64.eri.shared.BrainServices
 import io.github.enricof64.eri.ui.components.BrainChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -75,13 +71,13 @@ import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.brainshell.sections.SnackMessage
 
 /** A ticket asked from outside (a notification's `brain://work/…/tickets/<id>`); `nonce` = twice counts twice. */
-data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
+data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = workStamp())
 
 /** A project asked from outside (a deep link `brain://work/…/projects/<id>`); `nonce` = twice counts twice. */
-data class WorkProjectRequest(val projectId: String, val spaceId: String? = null, val nonce: Long = System.nanoTime())
+data class WorkProjectRequest(val projectId: String, val spaceId: String? = null, val nonce: Long = workStamp())
 
 /** A personal section asked from outside while the lens is on (SectionNav); `nonce` = twice counts twice. */
-data class WorkSectionRequest(val section: AppSection, val nonce: Long = System.nanoTime())
+data class WorkSectionRequest(val section: AppSection, val nonce: Long = workStamp())
 
 private val WorkSaver = listSaver<WorkState, String>(save = { WorkNav.save(it) }, restore = { WorkNav.restore(it) })
 
@@ -101,19 +97,24 @@ private val NAV_BAR_HEIGHT = 78.dp
  */
 @Composable
 fun WorkShell(
+    app: BrainServices,
     spaces: List<Space>,
     profile: Profile?,
     onProfileClick: () -> Unit,
     ticketRequest: WorkTicketRequest? = null,
     projectRequest: WorkProjectRequest? = null,
     sectionRequest: WorkSectionRequest? = null,
+    /** A personal section of «Altro» drawn inside this shell (the platform's own screens, SPEC 605's table). */
+    sectionContent: @Composable (section: AppSection, modifier: Modifier) -> Unit = { _, _ -> },
+    screens: WorkScreens = WorkScreens(),
+    /** The view model of a work space: Android's keeps it across a rotation (`viewModel(key)`), the default lives as long as the shell. */
+    viewModelFor: @Composable (spaceId: String) -> WorkViewModel = { id -> remember(app, id) { WorkViewModel(app, id) } },
     orb: @Composable (onTap: () -> Unit) -> Unit,
 ) {
     if (spaces.isEmpty()) return
-    val app = LocalContext.current.container
-    val ctx = LocalContext.current
-    val vms = spaces.map { s -> key(s.id) { viewModel(key = "work-${s.id}") { WorkViewModel(app, s.id) } } }
-    val uis = vms.map { v -> key(v.spaceId) { v.describe = { describeWorkError(ctx, it) }; v.state.collectAsStateWithLifecycle().value } }
+    val errors = rememberWorkErrorTexts()
+    val vms = spaces.map { s -> key(s.id) { viewModelFor(s.id) } }
+    val uis = vms.map { v -> key(v.spaceId) { v.describe = errors::of; v.state.collectAsStateWithLifecycle().value } }
     val merged = WorkMerge.merge(vms.map { it.spaceId }.zip(uis))
     var nav by rememberSaveable(stateSaver = WorkSaver) { mutableStateOf(WorkState()) }
     /** ERI and Altro with two or more work spaces: the one shown (null = the first). */
@@ -131,7 +132,7 @@ fun WorkShell(
     LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId, space = it.spaceId ?: spaceFor(it.projectId)) } }
     LaunchedEffect(sectionRequest) { sectionRequest?.let { nav = WorkNav.openSection(nav, it.section.name) } }
     LaunchedEffect(spaces.map { it.id }) { vms.forEach { it.refreshToday() } }
-    BackHandler(enabled = WorkNav.back(nav) != null) { WorkNav.back(nav)?.let { nav = it } }
+    if (WorkNav.back(nav) != null) PlatformBackHandler { WorkNav.back(nav)?.let { nav = it } }
     vms.forEachIndexed { i, v -> key(v.spaceId) { SnackMessage(uis[i].message, v::consumeMessage) } }
 
     val openTicket: (String) -> Unit = { ref -> nav = WorkNav.openTicket(nav, ref, spaceFor(ref)) }
@@ -157,7 +158,7 @@ fun WorkShell(
                 nav.project != null -> ({ nav = WorkState(tab = WorkTab.PROGETTI) })
                 else -> null
             }
-            WorkTopBar(kicker, title, profile, onProfileClick, onBack = back)
+            WorkTopBar(app, kicker, title, profile, onProfileClick, onBack = back)
             AnimatedContent(
                 targetState = nav.copy(ticket = null),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -168,7 +169,7 @@ fun WorkShell(
                 val tab = st.tab
                 val sec = st.section?.let { n -> AppSection.entries.firstOrNull { it.name == n } }
                 when {
-                    sec != null -> SectionContent(sec, Modifier.fillMaxSize())
+                    sec != null -> sectionContent(sec, Modifier.fillMaxSize())
                     pid != null -> ProjectPage(vm, ui, focus, pid, st.projectTab, onTab = { nav = WorkNav.projectTab(nav, it) }, onTicket = { nav = WorkNav.openTicket(nav, it) })
                     tab == WorkTab.OGGI -> WorkToday(primaryVm, merged, primary, onTicket = openTicket,
                         onEri = { nav = WorkNav.go(nav, WorkTab.ERI) }, onProject = openProject,
@@ -184,7 +185,7 @@ fun WorkShell(
                     else -> Column(Modifier.fillMaxSize()) {
                         if (many) WorkSpaceChips(spaces, focus.id) { picked = it }
                         Box(Modifier.weight(1f)) {
-                            WorkMore(vm, ui, focus,
+                            WorkMore(vm, ui, focus, screens,
                                 onSection = { nav = WorkNav.openSection(nav, it.name) },
                                 onPersonal = { profile?.id?.let { id -> app.workLens.set(id, false) } })
                         }
@@ -229,7 +230,7 @@ private fun WorkSpaceChips(spaces: List<Space>, selected: String, onPick: (Strin
 
 /** Kicker (mono, uppercase) + title, the space chip and the avatar; a back arrow on a project page. */
 @Composable
-private fun WorkTopBar(kicker: String, title: String, profile: Profile?, onProfileClick: () -> Unit, onBack: (() -> Unit)?) {
+private fun WorkTopBar(app: BrainServices, kicker: String, title: String, profile: Profile?, onProfileClick: () -> Unit, onBack: (() -> Unit)?) {
     val c = BrainTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(start = if (onBack != null) 6.dp else 20.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
@@ -243,7 +244,7 @@ private fun WorkTopBar(kicker: String, title: String, profile: Profile?, onProfi
             Overline(kicker)
             Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        WorkLensToggle(androidx.compose.ui.platform.LocalContext.current.container)
+        WorkLensToggle(app)
         val cd = stringResource(Res.string.work_profile_cd)
         Box(
             Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfileClick).semantics { contentDescription = cd },

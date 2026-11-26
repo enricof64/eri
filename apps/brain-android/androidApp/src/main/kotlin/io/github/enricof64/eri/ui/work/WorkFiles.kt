@@ -1,17 +1,16 @@
 package io.github.enricof64.eri.ui.work
 
-import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import io.github.enricof64.eri.R
+import android.content.Context
+import io.github.enricof64.eri.brainshell.work.WorkErrorTexts
+import io.github.enricof64.eri.brainshell.work.WorkViewModel
+import io.github.enricof64.eri.brainshell.work.rememberWorkErrorTexts
+import io.github.enricof64.eri.ui.components.FileDownloads
 import io.github.enricof64.eri.shared.history.CodeFileEntry
 import io.github.enricof64.eri.shared.history.CodeFiles
-import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
 import io.github.enricof64.eri.ui.components.FileBrowser
 import io.github.enricof64.eri.ui.components.FileBrowserLabels
-import io.github.enricof64.eri.ui.components.FileDownloads
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -24,7 +23,9 @@ import io.github.enricof64.eri.brainshell.resources.*
  */
 @Composable
 fun ProjectFilesTab(vm: WorkViewModel, pid: String, rootName: String) {
-    val ctx = LocalContext.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val errors = rememberWorkErrorTexts()
+    val savedText = stringResource(Res.string.work_files_saved)
     val src = CodeFiles.project(pid)
     val labels = fileBrowserLabels()
     if (src == null) return
@@ -34,24 +35,24 @@ fun ProjectFilesTab(vm: WorkViewModel, pid: String, rootName: String) {
         labels = labels,
         load = { path, folder -> vm.codeApi().files(src.copy(folder = folder), path) },
         preview = { e, folder -> vm.codeApi().filePreview(src.copy(folder = folder), e.path) },
-        download = { e, folder -> saveFile(ctx, vm, e) { api, sink -> api.downloadFile(src.copy(folder = folder), e.path, sink) } },
-        errorText = { describeFileError(ctx, it) },
+        download = { e, folder -> saveFile(ctx, vm, e, savedText, errors) { api, sink -> api.downloadFile(src.copy(folder = folder), e.path, sink) } },
+        errorText = errors::file,
     )
 }
 
 private suspend fun saveFile(
-    ctx: Context, vm: WorkViewModel, e: CodeFileEntry,
+    ctx: Context, vm: WorkViewModel, e: CodeFileEntry, savedText: String, errors: WorkErrorTexts,
     fetch: suspend (io.github.enricof64.eri.shared.net.CodeApi, suspend (ByteArray, Int) -> Unit) -> Long,
 ) {
     try {
         val api = vm.codeApi()
         val uri = FileDownloads.save(ctx, e.name, e.mime) { out -> fetch(api) { b, n -> out.write(b, 0, n) } }
-        vm.tell(ctx.getString(R.string.work_files_saved, CodeFiles.safeName(e.name)))
+        vm.tell(savedText.replace("%1\$s", CodeFiles.safeName(e.name)))
         FileDownloads.open(ctx, e.name, e.mime, uri)
     } catch (x: kotlinx.coroutines.CancellationException) {
         throw x
     } catch (x: Throwable) {
-        vm.tell(describeFileError(ctx, x))
+        vm.tell(errors.file(x))
     }
 }
 
@@ -61,14 +62,14 @@ fun fileBrowserLabels(): FileBrowserLabels = FileBrowserLabels(
     up = stringResource(Res.string.work_files_up),
     empty = stringResource(Res.string.work_files_empty),
     loading = stringResource(Res.string.work_loading),
-    noFolder = stringResource(R.string.work_files_no_folder),
+    noFolder = stringResource(Res.string.work_files_no_folder),
     truncated = stringResource(Res.string.work_files_truncated),
-    locked = stringResource(R.string.work_files_locked),
+    locked = stringResource(Res.string.work_files_locked),
     ignored = stringResource(Res.string.work_files_ignored),
     download = stringResource(Res.string.work_files_download),
     downloading = stringResource(Res.string.work_files_downloading),
     close = stringResource(Res.string.work_files_close),
-    tooLarge = stringResource(R.string.work_files_too_large),
+    tooLarge = stringResource(Res.string.work_files_too_large),
     hint = stringResource(Res.string.work_files_hint),
     textCut = stringResource(Res.string.work_files_text_cut),
     markdown = ChatMarkdownLabels(
@@ -77,15 +78,3 @@ fun fileBrowserLabels(): FileBrowserLabels = FileBrowserLabels(
         code = stringResource(Res.string.work_md_code),
     ),
 )
-
-/** The browser's errors in words; the rest as every Lavoro error. */
-fun describeFileError(ctx: Context, e: Throwable): String {
-    val api = e as? BrainApiException
-    return when {
-        api?.code == "browse.locked" -> ctx.getString(R.string.work_files_locked)
-        api?.code == "browse.too_large" || api?.status == 413 -> ctx.getString(R.string.work_files_too_large)
-        api?.code == "browse.binary" || api?.status == 415 -> ctx.getString(R.string.work_files_binary)
-        api?.code == "code.no_folder" -> ctx.getString(R.string.work_files_no_folder)
-        else -> describeWorkError(ctx, e)
-    }
-}

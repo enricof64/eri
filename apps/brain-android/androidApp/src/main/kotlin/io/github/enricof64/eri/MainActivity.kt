@@ -137,8 +137,8 @@ class MainActivity : ComponentActivity() {
 
                     val showOnboarding = profiles.profiles.isEmpty() || adding
                     var tabRequest by remember { mutableStateOf<TabRequest?>(null) }
-                    var workTicket by remember { mutableStateOf<io.github.enricof64.eri.ui.work.WorkTicketRequest?>(null) }
-                    var workProject by remember { mutableStateOf<io.github.enricof64.eri.ui.work.WorkProjectRequest?>(null) }
+                    var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
+                    var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
                     val launched by launcherEntry.collectAsStateWithLifecycle()
                     LaunchedEffect(launched, profiles.active?.id) {
                         val pid = profiles.active?.id ?: return@LaunchedEffect
@@ -218,13 +218,13 @@ class MainActivity : ComponentActivity() {
                             is BrainRoute.WorkTicket -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (openInLens(target)) workTicket = io.github.enricof64.eri.ui.work.WorkTicketRequest(r.ticketId, target)
+                                if (openInLens(target)) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(r.ticketId, target)
                             }
                             // A work project from a deep link opens in the Lavoro shell of its space
                             is BrainRoute.WorkProject -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (openInLens(target)) workProject = io.github.enricof64.eri.ui.work.WorkProjectRequest(r.projectId, target)
+                                if (openInLens(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target)
                             }
                             // ERI Code lives in the chat app («Code»): the end-of-run notification lands there
                             is BrainRoute.Code -> if (!io.github.enricof64.eri.chat.ChatHandoff.openCode(this@MainActivity, r.sessionId, n.space)) {

@@ -1,18 +1,5 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
-import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,11 +66,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,14 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import io.github.enricof64.eri.R
-import io.github.enricof64.eri.assist.vision.Jpeg
-import io.github.enricof64.eri.assist.vision.PhotoFiles
-import io.github.enricof64.eri.shared.assist.vision.ImageSizing
-import io.github.enricof64.eri.shared.assist.vision.ImageSource
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketAttachment
@@ -119,9 +95,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.InputStream
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -137,14 +111,15 @@ import io.github.enricof64.eri.brainshell.resources.*
 @Composable
 fun TicketSheet(vm: WorkViewModel, ui: WorkUi, space: Space, ref: String, onDismiss: () -> Unit) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     LaunchedEffect(ref) { vm.openTicket(ref) }
-    DisposableEffect(ref) { onDispose { TicketFiles.clear(ctx) } }
+    DisposableEffect(ref) { onDispose { host.closeAttachments() } }
+    val errors = rememberWorkErrorTexts()
     var editing by remember { mutableStateOf(false) }
     val t = ui.ticket.data
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = workFullScreenDialog(),
     ) {
         Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
             TicketTopBar(
@@ -156,7 +131,7 @@ fun TicketSheet(vm: WorkViewModel, ui: WorkUi, space: Space, ref: String, onDism
             HorizontalDivider(thickness = 1.dp, color = c.line)
             when {
                 t == null && ui.ticket.error != null -> Text(
-                    describeWorkError(ctx, ui.ticket.error), style = BrainType.body, color = c.t1,
+                    errors.of(ui.ticket.error), style = BrainType.body, color = c.t1,
                     modifier = Modifier.padding(20.dp),
                 )
                 t == null -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { SkeletonLine(0.5f); SkeletonLine(0.9f) }
@@ -183,7 +158,9 @@ private enum class PickFor { TICKET, COMMENT }
 @Composable
 private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
+    val errors = rememberWorkErrorTexts()
+    val noApp = stringResource(Res.string.work_att_open_none)
     val scope = rememberCoroutineScope()
     val pid = t.project?.id
     val wf = pid?.let { ui.workflows[it] } ?: WorkRules.DEFAULT_WORKFLOW
@@ -205,12 +182,12 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             if (pickFor == PickFor.COMMENT) pending.addAll(files) else vm.attach(ref, files, attached)
         }
     }
-    val picker = rememberFilePicker(onPicked = onPicked, onTooBig = { name -> vm.tell(tooBig.format(name)) })
+    val picker = host.rememberFilePicker(onPicked = onPicked, onTooBig = { name -> vm.tell(tooBig.replace("%1\$s", name)) })
     var viewing by remember { mutableStateOf<TicketAttachment?>(null) }
     var closing by remember { mutableStateOf<WorkflowStatus?>(null) }
     var toDelete by remember { mutableStateOf<TicketAttachment?>(null) }
     val open: (TicketAttachment) -> Unit = { a ->
-        if (a.isImage) viewing = a else scope.launch { openFile(ctx, vm, a) }
+        if (a.isImage) viewing = a else scope.launch { openFile(host, vm, a, noApp, errors) }
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -237,8 +214,8 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             EriCard(vm, ui, t)
             DescriptionCard(t.body, canEdit, onEdit)
             AttachmentsSection(
-                vm, WorkRules.ownFiles(t), canAdd = canEdit, canDelete = canEdit, uploading = ui.uploading,
-                onAdd = { pickFor = PickFor.TICKET; picker.choose() }, onOpen = open, onDelete = { toDelete = it },
+                vm, WorkRules.ownFiles(t), canAdd = canEdit && picker != null, canDelete = canEdit, uploading = ui.uploading,
+                onAdd = { pickFor = PickFor.TICKET; picker?.choose() }, onOpen = open, onDelete = { toDelete = it },
             )
             Overline(stringResource(Res.string.work_comments) + if (t.comments.isNotEmpty()) " · ${t.comments.size}" else "")
             if (t.comments.isEmpty()) Text(stringResource(Res.string.work_comments_none), style = BrainType.meta, color = c.t3)
@@ -255,7 +232,7 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             HorizontalDivider(thickness = 1.dp, color = c.line)
             Composer(
                 pending = pending,
-                onAttach = { pickFor = PickFor.COMMENT; picker.choose() },
+                onAttach = picker?.let { p -> { pickFor = PickFor.COMMENT; p.choose() } },
                 onRemove = { pending.remove(it) },
                 onSend = { text ->
                     vm.comment(ref, text, commented, pending.toList())
@@ -264,7 +241,7 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
             )
         }
     }
-    picker.Menu()
+    picker?.Menu()
     closing?.let { st ->
         val closedPr = stringResource(Res.string.work_close_pr_done)
         ClosePrDialog(
@@ -441,7 +418,7 @@ private val ERI_ENDED = setOf("finished", "discarded", "denied", "deleted", "err
 private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
     val e: EriStatus = ui.eri ?: return
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val ref = t.id.ifBlank { t.key }
     val s = e.session
     val onIt = s != null && s.status !in ERI_ENDED
@@ -458,10 +435,10 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
         Overline(ERI_NAME)
         if (onIt && s != null) {
             val line = when {
-                s.canExecute || s.planState == "proposed" -> R.string.work_eri_plan_ready
-                s.sessionMode == "plan" && s.planState in setOf(null, "exploring", "revising") -> R.string.work_eri_planning
-                s.working -> R.string.work_eri_working
-                else -> R.string.work_eri_idle
+                s.canExecute || s.planState == "proposed" -> Res.string.work_eri_plan_ready
+                s.sessionMode == "plan" && s.planState in setOf(null, "exploring", "revising") -> Res.string.work_eri_planning
+                s.working -> Res.string.work_eri_working
+                else -> Res.string.work_eri_idle
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DataDot(if (s.working) c.lilac else c.t3, size = 8.dp)
@@ -472,7 +449,7 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
                 val id = s.id
                 if (s.canOpen && id != null) {
                     BrainButton(stringResource(Res.string.work_eri_open), {
-                        if (!WorkHandoff.code(ctx, vm.spaceId, t.project?.id.orEmpty(), id)) vm.tell(missing)
+                        if (!host.openCode(vm.spaceId, t.project?.id.orEmpty(), id)) vm.tell(missing)
                     }, filled = !s.canExecute, height = 44.dp)
                 }
             }
@@ -492,15 +469,15 @@ private fun EriCard(vm: WorkViewModel, ui: WorkUi, t: Ticket) {
     }
 }
 
-private fun eriReason(reason: String?): Int = when (reason) {
-    "closed" -> R.string.work_eri_r_closed
-    "read_only" -> R.string.work_eri_r_read_only
-    "not_configured" -> R.string.work_eri_r_not_configured
-    "no_code_permission" -> R.string.work_eri_r_no_code
-    "client" -> R.string.work_eri_r_client
-    "no_repo" -> R.string.work_eri_r_no_repo
-    "no_checkout" -> R.string.work_eri_r_no_checkout
-    else -> R.string.work_eri_r_unavailable
+private fun eriReason(reason: String?): StringResource = when (reason) {
+    "closed" -> Res.string.work_eri_r_closed
+    "read_only" -> Res.string.work_eri_r_read_only
+    "not_configured" -> Res.string.work_eri_r_not_configured
+    "no_code_permission" -> Res.string.work_eri_r_no_code
+    "client" -> Res.string.work_eri_r_client
+    "no_repo" -> Res.string.work_eri_r_no_repo
+    "no_checkout" -> Res.string.work_eri_r_no_checkout
+    else -> Res.string.work_eri_r_unavailable
 }
 
 /** «Fatto» on a project with a repository: link the PR that solves it (the session's is suggested). */
@@ -629,12 +606,13 @@ private fun AttachmentStrip(
 @Composable
 private fun RemoteAttachmentImage(vm: WorkViewModel, a: TicketAttachment, maxSide: Int, contentScale: ContentScale, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
+    val host = LocalWorkHost.current
     var bmp by remember(a.id, maxSide) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(a.id, maxSide) { mutableStateOf(false) }
     LaunchedEffect(a.id, maxSide) {
         try {
             val bytes = vm.attachmentBytes(a)
-            bmp = withContext(Dispatchers.Default) { decodeSampled(bytes, maxSide) }
+            bmp = withContext(Dispatchers.Default) { host.decodeImage(bytes, maxSide) }
             failed = bmp == null
         } catch (e: CancellationException) {
             throw e
@@ -652,14 +630,6 @@ private fun RemoteAttachmentImage(vm: WorkViewModel, a: TicketAttachment, maxSid
     }
 }
 
-private fun decodeSampled(bytes: ByteArray, maxSide: Int): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    val opts = BitmapFactory.Options().apply { inSampleSize = ImageSizing.sampleSize(bounds.outWidth, bounds.outHeight, maxSide) }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
-}
-
 /** The image full screen: pinch to zoom, drag to move, a tap on ✕ or back to close. */
 @Composable
 private fun ImageViewer(vm: WorkViewModel, a: TicketAttachment, onDismiss: () -> Unit) {
@@ -669,7 +639,7 @@ private fun ImageViewer(vm: WorkViewModel, a: TicketAttachment, onDismiss: () ->
         scale = (scale * zoom).coerceIn(1f, 5f)
         offset = if (scale > 1f) offset + pan else androidx.compose.ui.geometry.Offset.Zero
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = workFullScreenDialog()) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             RemoteAttachmentImage(
                 vm, a, maxSide = 2048, contentScale = ContentScale.Fit,
@@ -711,7 +681,7 @@ private fun CommentRow(author: String?, createdAt: String?, body: String, files:
 
 /** Pinned at the bottom: attach, the text, send (off while the text is empty). */
 @Composable
-private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: (PickedFile) -> Unit, onSend: (String) -> Unit) {
+private fun Composer(pending: List<PickedFile>, onAttach: (() -> Unit)?, onRemove: (PickedFile) -> Unit, onSend: (String) -> Unit) {
     val c = BrainTheme.colors
     var text by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -734,7 +704,7 @@ private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: 
             }
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            IconButton(onClick = onAttach) { Icon(Icons.Rounded.AttachFile, stringResource(Res.string.work_attach_cd), tint = c.t2) }
+            if (onAttach != null) IconButton(onClick = onAttach) { Icon(Icons.Rounded.AttachFile, stringResource(Res.string.work_attach_cd), tint = c.t2) }
             OutlinedTextField(
                 text, { text = it },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -756,174 +726,6 @@ private fun Composer(pending: List<PickedFile>, onAttach: () -> Unit, onRemove: 
                 }
             }
         }
-    }
-}
-
-// ── picking files on the phone ───────────────────────────────────────────────
-
-/** The system pickers (photos and screenshots, camera, any file) behind one small menu. */
-class FilePicker internal constructor(private val show: () -> Unit, private val menu: @Composable () -> Unit) {
-    fun choose() = show()
-
-    @Composable
-    fun Menu() = menu()
-}
-
-@Composable
-fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit, onTooBig: (String) -> Unit): FilePicker {
-    val ctx = LocalContext.current
-    val c = BrainTheme.colors
-    val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
-    val picked by rememberUpdatedState(onPicked)
-    val refused by rememberUpdatedState(onTooBig)
-    fun read(uris: List<Uri>, camera: Boolean = false) = scope.launch {
-        val out = mutableListOf<PickedFile>()
-        uris.forEachIndexed { i, u ->
-            val r = readPicked(ctx, u, "foto-${System.currentTimeMillis()}-$i", camera)
-            r.file?.let { out += it }
-            if (r.tooBig) refused(r.name ?: u.lastPathSegment.orEmpty())
-        }
-        if (camera) PhotoFiles.clear(ctx)
-        picked(out)
-    }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris -> read(uris) }
-    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> read(uris.take(MAX_PICK)) }
-    var shot by remember { mutableStateOf<Uri?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = shot
-        if (ok && u != null) read(listOf(u), camera = true) else PhotoFiles.clear(ctx)
-    }
-    val denied = stringResource(Res.string.work_camera_denied)
-    val noCamera = stringResource(Res.string.work_camera_none)
-    fun takePhoto() {
-        val u = PhotoFiles.newUri(ctx).also { shot = it }
-        try { camera.launch(u) } catch (_: ActivityNotFoundException) { Toast.makeText(ctx, noCamera, Toast.LENGTH_SHORT).show() }
-    }
-    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) takePhoto() else Toast.makeText(ctx, denied, Toast.LENGTH_LONG).show()
-    }
-    return run {
-        FilePicker(show = { open = true }) {
-            Box {
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.s1) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.work_att_gallery), color = c.t1) },
-                        leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, tint = c.t2) },
-                        onClick = { open = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.work_att_camera), color = c.t1) },
-                        leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null, tint = c.t2) },
-                        onClick = {
-                            open = false
-                            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) takePhoto()
-                            else askCamera.launch(Manifest.permission.CAMERA)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.work_att_file), color = c.t1) },
-                        leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, null, tint = c.t2) },
-                        onClick = {
-                            open = false
-                            try { documents.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { }
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private const val MAX_PICK = 10
-/** A camera shot is re-encoded: its long side at most this, and no EXIF (no position) leaves the phone. */
-private const val CAMERA_MAX_SIDE = 2560
-
-/** What reading a picked file gave: the file, or why not. */
-class PickedRead(val file: PickedFile?, val tooBig: Boolean, val name: String?)
-
-/** Reads a content URI off the main thread; never more than the server would take. */
-suspend fun readPicked(ctx: Context, uri: Uri, stem: String, camera: Boolean = false): PickedRead = withContext(Dispatchers.IO) {
-    val cr = ctx.contentResolver
-    var name: String? = null
-    var size = -1L
-    runCatching {
-        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cur ->
-            if (cur.moveToFirst()) {
-                val ni = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (ni >= 0 && !cur.isNull(ni)) name = cur.getString(ni)
-                val si = cur.getColumnIndex(OpenableColumns.SIZE)
-                if (si >= 0 && !cur.isNull(si)) size = cur.getLong(si)
-            }
-        }
-    }
-    if (camera) {
-        val jpeg = runCatching {
-            val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, uri)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val fit = ImageSizing.fit(info.size.width, info.size.height, CAMERA_MAX_SIDE)
-                decoder.setTargetSize(fit.width, fit.height)
-            }
-            try { Jpeg.encode(bmp, ImageSource.CAMERA, maxLongSide = CAMERA_MAX_SIDE, quality = 85).jpeg } finally { bmp.recycle() }
-        }.getOrNull() ?: return@withContext PickedRead(null, false, name)
-        if (jpeg.size > WorkRules.MAX_FILE_BYTES) return@withContext PickedRead(null, true, name)
-        return@withContext PickedRead(PickedFile(WorkRules.fileName(null, "image/jpeg", stem), "image/jpeg", jpeg), false, name)
-    }
-    if (size > WorkRules.MAX_FILE_BYTES) return@withContext PickedRead(null, true, name)
-    val mime = cr.getType(uri) ?: "application/octet-stream"
-    val bytes = runCatching { cr.openInputStream(uri)?.use { readCapped(it, WorkRules.MAX_FILE_BYTES + 1) } }.getOrNull()
-        ?: return@withContext PickedRead(null, false, name)
-    if (bytes.size > WorkRules.MAX_FILE_BYTES) return@withContext PickedRead(null, true, name)
-    if (bytes.isEmpty()) return@withContext PickedRead(null, false, name)
-    PickedRead(PickedFile(WorkRules.fileName(name, mime, stem), mime, bytes), false, name)
-}
-
-private fun readCapped(input: InputStream, limit: Long): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(64 * 1024)
-    var total = 0L
-    while (total < limit) {
-        val n = input.read(buf, 0, minOf(buf.size.toLong(), limit - total).toInt())
-        if (n < 0) break
-        out.write(buf, 0, n)
-        total += n
-    }
-    return out.toByteArray()
-}
-
-// ── opening a file in another app ────────────────────────────────────────────
-
-/** Copies of files opened elsewhere, in the cache only, gone when the ticket closes. */
-object TicketFiles {
-    private const val DIR = "ticket-files"
-
-    fun clear(ctx: Context) {
-        File(ctx.cacheDir, DIR).listFiles()?.forEach { it.delete() }
-    }
-
-    fun write(ctx: Context, name: String, bytes: ByteArray): Uri {
-        val dir = File(ctx.cacheDir, DIR).apply { mkdirs() }
-        val f = File(dir, WorkRules.fileName(name, null, "file"))
-        f.writeBytes(bytes)
-        return FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-    }
-}
-
-private suspend fun openFile(ctx: Context, vm: WorkViewModel, a: TicketAttachment) {
-    try {
-        val bytes = vm.attachmentBytes(a)
-        val uri = withContext(Dispatchers.IO) { TicketFiles.write(ctx, a.name.ifBlank { a.id }, bytes) }
-        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, a.mime.ifBlank { "application/octet-stream" })
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            ctx.startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            vm.tell(ctx.getString(R.string.work_att_open_none))
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        vm.tell(describeWorkError(ctx, e))
     }
 }
 
@@ -960,5 +762,18 @@ fun PendingFiles(files: List<PickedFile>, onAdd: () -> Unit, onRemove: (PickedFi
             }
         }
         Spacer(Modifier.height(2.dp))
+    }
+}
+
+// ── opening a file in another app ────────────────────────────────────────────
+
+private suspend fun openFile(host: WorkHost, vm: WorkViewModel, a: TicketAttachment, noApp: String, errors: WorkErrorTexts) {
+    try {
+        val bytes = vm.attachmentBytes(a)
+        if (!host.openAttachment(a.name.ifBlank { a.id }, a.mime.ifBlank { "application/octet-stream" }, bytes)) vm.tell(noApp)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        vm.tell(errors.of(e))
     }
 }

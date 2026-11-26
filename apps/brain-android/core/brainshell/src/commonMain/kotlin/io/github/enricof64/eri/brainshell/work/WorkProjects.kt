@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
 import io.github.enricof64.eri.core.onboarding.generated.resources.work_project_tab_maps
@@ -27,16 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.chatui.relativeTimeSpan
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainCard
@@ -72,7 +69,7 @@ fun WorkProjects(
         val ps = ui.projects.data
         when {
             ps == null && ui.projects.error != null -> item {
-                Text(describeWorkError(LocalContext.current, ui.projects.error), style = BrainType.bodySmall, color = c.t2)
+                Text(describeWorkError(ui.projects.error), style = BrainType.bodySmall, color = c.t2)
             }
             ps == null -> item { BrainCard { SkeletonLine(0.6f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.4f) } }
             ps.isEmpty() -> item { Text(stringResource(Res.string.work_projects_none), style = BrainType.bodySmall, color = c.t2) }
@@ -119,7 +116,7 @@ fun WorkProjects(
             title = { Text(stringResource(Res.string.work_new_project)) },
             text = {
                 Column {
-                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.work_project_name)) })
+                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.work_project_name)) })
                     Spacer(Modifier.height(Gap.sm))
                     NewProjectKindChips(kind) { kind = it }
                 }
@@ -129,7 +126,7 @@ fun WorkProjects(
                     creating = false
                     val k = kind
                     if (k == null) vm.createProject(name.trim()) { onOpen(it) } else vm.openNewProject(k, name.trim())
-                }) { Text(stringResource(if (kind == null) R.string.work_create else R.string.work_np_continue)) }
+                }) { Text(stringResource(if (kind == null) Res.string.work_create else Res.string.work_np_continue)) }
             },
             dismissButton = { TextButton({ creating = false }) { Text(stringResource(Res.string.work_cancel)) } },
         )
@@ -157,20 +154,21 @@ fun repoShort(url: String): String {
 
 @Composable
 fun relative(iso: String): String = runCatching {
-    val t = java.time.OffsetDateTime.parse(iso).toInstant()
-    android.text.format.DateUtils.getRelativeTimeSpanString(t.toEpochMilli(), System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
+    relativeTimeSpan(kotlin.time.Instant.parse(iso).toEpochMilliseconds() / 1000.0)
 }.getOrDefault(iso.take(10))
 
 /** One project (mockup «Progetto»): Panoramica · Ticket · Codice · File (SPEC §147) · Note · Documenti · Chat · Membri. */
 @Composable
 fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
     LaunchedEffect(pid) { vm.openProject(pid) }
+    val host = LocalWorkHost.current
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Gap.margin, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ProjectTab.entries.forEach { t ->
+            // Architettura and Mappe need the platform's locked web view: a platform without one does not offer them
+            ProjectTab.entries.filter { (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) }.forEach { t ->
                 BrainChip(projectTabLabel(t), selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
             }
         }
@@ -179,9 +177,9 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
                 ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
                 ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
-                ProjectTab.FILE -> ProjectFilesTab(vm, pid, ui.projects.data?.firstOrNull { it.id == pid }?.name.orEmpty())
+                ProjectTab.FILE -> host.files?.invoke(vm, pid, ui.projects.data?.firstOrNull { it.id == pid }?.name.orEmpty())
                 ProjectTab.ARCHITETTURA -> ProjectArchitectureTab(vm, ui, pid)
-                ProjectTab.MAPPE -> ProjectMapsTab(space.id, pid)
+                ProjectTab.MAPPE -> host.maps?.invoke(space.id, pid)
                 ProjectTab.NOTE -> ProjectFolderTab(vm, ui, space, pid, "note_folder")
                 ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
                 ProjectTab.CHAT -> ProjectChats(ui, space, pid)
@@ -198,7 +196,7 @@ private fun projectTabLabel(t: ProjectTab): String = when (t) {
     ProjectTab.CODICE -> stringResource(Res.string.work_ptab_code)
     ProjectTab.FILE -> stringResource(Res.string.work_ptab_files)
     ProjectTab.ARCHITETTURA -> stringResource(Res.string.work_ptab_architecture)
-    ProjectTab.MAPPE -> org.jetbrains.compose.resources.stringResource(CoreRes.string.work_project_tab_maps)
+    ProjectTab.MAPPE -> stringResource(CoreRes.string.work_project_tab_maps)
     ProjectTab.NOTE -> stringResource(Res.string.work_ptab_notes)
     ProjectTab.DOCUMENTI -> stringResource(Res.string.work_ptab_docs)
     ProjectTab.CHAT -> stringResource(Res.string.work_ptab_chat)

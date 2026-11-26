@@ -27,4 +27,12 @@
     <string name="work_graph_empty">Nessun commit in questa finestra.</string>
     <string name="work_graph_title">Grafo dei fork</string>
     <string name="work_graph_wip">Modifiche non salvate (%1$d)</string>
+    <string name="work_fork_state_abandoned">abbandonato</string>
+    <string name="work_fork_state_active">attivo</string>
+    <string name="work_fork_state_merged">già unito</string>
+    <string name="work_graph_abandoned">abbandonati</string>
+    <string name="work_graph_active">attivi</string>
+    <string name="work_graph_hide">Nascondi il grafo</string>
+    <string name="work_graph_merged">già uniti</string>
+    <string name="work_graph_show">Mostra il grafo</string>
 </resources>

@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,14 +45,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.Ticket
 import io.github.enricof64.eri.shared.work.TicketDraft
@@ -80,19 +77,19 @@ fun statusName(status: String, category: String, workflow: List<io.github.enrico
     workflow?.firstOrNull { it.id == status }?.name?.takeIf { it.isNotBlank() && workflow !== WorkRules.DEFAULT_WORKFLOW }?.let { return it }
     return stringResource(
         when (status.ifBlank { category }) {
-            "backlog" -> R.string.work_st_backlog
-            "todo", "unstarted" -> R.string.work_st_todo
-            "in_progress", "started" -> R.string.work_st_in_progress
-            "in_review", "review" -> R.string.work_st_in_review
-            "done" -> R.string.work_st_done
-            "cancelled" -> R.string.work_st_cancelled
+            "backlog" -> Res.string.work_st_backlog
+            "todo", "unstarted" -> Res.string.work_st_todo
+            "in_progress", "started" -> Res.string.work_st_in_progress
+            "in_review", "review" -> Res.string.work_st_in_review
+            "done" -> Res.string.work_st_done
+            "cancelled" -> Res.string.work_st_cancelled
             else -> when (category) {
-                "started" -> R.string.work_st_in_progress
-                "review" -> R.string.work_st_in_review
-                "done" -> R.string.work_st_done
-                "cancelled" -> R.string.work_st_cancelled
-                "backlog" -> R.string.work_st_backlog
-                else -> R.string.work_st_todo
+                "started" -> Res.string.work_st_in_progress
+                "review" -> Res.string.work_st_in_review
+                "done" -> Res.string.work_st_done
+                "cancelled" -> Res.string.work_st_cancelled
+                "backlog" -> Res.string.work_st_backlog
+                else -> Res.string.work_st_todo
             }
         },
     )
@@ -108,7 +105,7 @@ private fun categoryName(cat: String): String = statusName("", cat)
 @Composable
 fun NewTicketFab(space: Space, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tint = workTint(space)
-    val label = stringResource(R.string.work_new_ticket)
+    val label = stringResource(Res.string.work_new_ticket)
     Row(
         modifier.heightIn(min = 52.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(tint)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }
@@ -155,9 +152,9 @@ fun WorkTickets(
                     BrainCard {
                         val list = part.data
                         when {
-                            list == null && part.error != null -> Text(describeWorkError(LocalContext.current, part.error), style = BrainType.bodySmall, color = c.t2)
+                            list == null && part.error != null -> Text(describeWorkError(part.error), style = BrainType.bodySmall, color = c.t2)
                             list == null -> { SkeletonLine(0.9f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.6f) }
-                            list.isEmpty() -> Text(stringResource(if (view == 0) R.string.work_assigned_none else R.string.work_tickets_none), style = BrainType.bodySmall, color = c.t2)
+                            list.isEmpty() -> Text(stringResource(if (view == 0) Res.string.work_assigned_none else Res.string.work_tickets_none), style = BrainType.bodySmall, color = c.t2)
                             else -> list.sortedWith(compareBy<Ticket> { it.due ?: "9999" }.thenByDescending { it.updatedAt.orEmpty() }).forEach { t ->
                                 TicketRow(t, listOfNotNull(t.key, names[t.project?.id], statusName(t.status, t.statusCategory)).joinToString(" · ")) { onTicket(t.id.ifBlank { t.key }) }
                             }
@@ -195,7 +192,7 @@ fun Board(
     ) {
         item { header() }
         when {
-            tickets == null && error != null -> item { Text(describeWorkError(LocalContext.current, error), style = BrainType.bodySmall, color = c.t2) }
+            tickets == null && error != null -> item { Text(describeWorkError(error), style = BrainType.bodySmall, color = c.t2) }
             tickets == null -> item { BrainCard { SkeletonLine(0.8f) } }
             else -> WorkRules.board(tickets).forEach { (cat, list) ->
                 if (list.isEmpty() && cat == "backlog") return@forEach
@@ -221,12 +218,12 @@ fun Board(
 
 @Composable
 internal fun typeName(t: String): String = stringResource(
-    when (t) { "bug" -> R.string.work_type_bug; "feature" -> R.string.work_type_feature; "chore" -> R.string.work_type_chore; "question" -> R.string.work_type_question; else -> R.string.work_type_task },
+    when (t) { "bug" -> Res.string.work_type_bug; "feature" -> Res.string.work_type_feature; "chore" -> Res.string.work_type_chore; "question" -> Res.string.work_type_question; else -> Res.string.work_type_task },
 )
 
 @Composable
 internal fun priorityName(p: String): String = stringResource(
-    when (p) { "low" -> R.string.work_prio_low; "medium" -> R.string.work_prio_medium; "high" -> R.string.work_prio_high; "urgent" -> R.string.work_prio_urgent; else -> R.string.work_prio_none },
+    when (p) { "low" -> Res.string.work_prio_low; "medium" -> Res.string.work_prio_medium; "high" -> Res.string.work_prio_high; "urgent" -> Res.string.work_prio_urgent; else -> Res.string.work_prio_none },
 )
 
 /**
@@ -251,7 +248,7 @@ fun TicketEditor(
     var due by rememberSaveable { mutableStateOf(ticket?.due?.take(10).orEmpty()) }
     var preview by rememberSaveable { mutableStateOf(false) }
     // one key per sheet: a retried «Crea» returns the first ticket instead of a second one
-    val idem = rememberSaveable { "app-" + java.util.UUID.randomUUID().toString() }
+    val idem = rememberSaveable { "app-" + newIdempotencyKey() }
     val created = stringResource(Res.string.work_ticket_created)
     val saved = stringResource(Res.string.work_ticket_saved)
     val savedAt by rememberUpdatedState(ui.saved)
@@ -260,9 +257,9 @@ fun TicketEditor(
     // ticket #46: a draft of the create form, kept on the device across an
     // accidental dismiss (back, outside tap, ✕) and offered back on reopen.
     // Not for the editor (an existing ticket is already saved server-side).
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val draftKey = remember(space.id, projectId) { TicketDraftRules.key(space.id, projectId) }
-    val draftStore = remember(vm) { TicketDraftStore(ctx, vm.profileId) }
+    val draftStore = remember(vm) { host.ticketDrafts(vm.profileId) }
     val existingDraft = remember(draftKey) { if (ticket == null) draftStore.load(draftKey) else null }
     var draftPending by remember(draftKey) { mutableStateOf(existingDraft != null) }
     // true once the draft should no longer be written: created, or «Nuovo» explicitly discarded it
@@ -312,13 +309,13 @@ fun TicketEditor(
     // SPEC §84: files chosen while creating go up right after the ticket exists
     val files = remember { mutableStateListOf<PickedFile>() }
     val tooBig = stringResource(Res.string.work_att_too_big)
-    val picker = rememberFilePicker(onPicked = { files.addAll(it) }, onTooBig = { vm.tell(tooBig.format(it)) })
+    val picker = host.rememberFilePicker(onPicked = { files.addAll(it) }, onTooBig = { vm.tell(tooBig.replace("%1\$s", it)) })
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(if (ticket == null) R.string.work_new_ticket else R.string.work_edit_ticket), style = BrainType.cardTitle, color = c.t1)
+            Text(stringResource(if (ticket == null) Res.string.work_new_ticket else Res.string.work_edit_ticket), style = BrainType.cardTitle, color = c.t1)
             if (ticket == null) {
                 Overline(stringResource(Res.string.work_f_project))
                 if (projects.isEmpty()) Text(stringResource(Res.string.work_projects_none), style = BrainType.meta, color = c.t3)
@@ -352,11 +349,13 @@ fun TicketEditor(
             OutlinedTextField(due, { due = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true, isError = !dueOk,
                 label = { Text(stringResource(Res.string.work_f_due_hint)) })
             if (ticket == null) {
-                PendingFiles(files, onAdd = { picker.choose() }, onRemove = { files.remove(it) })
-                picker.Menu()
+                if (picker != null) {
+                    PendingFiles(files, onAdd = { picker.choose() }, onRemove = { files.remove(it) })
+                    picker.Menu()
+                }
             }
             BrainButton(
-                stringResource(if (ticket == null) R.string.work_create else R.string.work_save),
+                stringResource(if (ticket == null) Res.string.work_create else Res.string.work_save),
                 {
                     val p = pid
                     if (ticket == null && p != null) {
@@ -379,3 +378,7 @@ fun TicketEditor(
         }
     }
 }
+
+/** One key per «Nuovo ticket» sheet: a retried «Crea» returns the first ticket instead of a second one. */
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+private fun newIdempotencyKey(): String = kotlin.uuid.Uuid.random().toString()

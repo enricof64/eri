@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 /** The five slots of the Lavoro bar: Oggi · Progetti · [ERI orb] · Ticket · Altro. */
 enum class WorkTab { OGGI, PROGETTI, ERI, TICKET, ALTRO }

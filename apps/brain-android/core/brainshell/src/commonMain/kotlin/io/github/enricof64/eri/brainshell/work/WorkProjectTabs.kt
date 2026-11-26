@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,16 +30,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.brainshell.sections.formatDecimal
+import io.github.enricof64.eri.chat.ui.deviceLanguage
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.ProjectHub
 import io.github.enricof64.eri.shared.work.WorkRules
@@ -51,6 +47,7 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import io.github.enricof64.eri.brainshell.resources.Res
@@ -67,7 +64,7 @@ private fun TabColumn(hub: Part<ProjectHub>?, content: androidx.compose.foundati
     ) {
         val h = hub?.data
         if (h == null && hub?.error != null) item {
-            Text(describeWorkError(LocalContext.current, hub.error), style = BrainType.bodySmall, color = c.t2)
+            Text(describeWorkError(hub.error), style = BrainType.bodySmall, color = c.t2)
         }
         if (h == null && hub?.error == null) item { BrainCard { SkeletonLine(0.7f); Spacer(Modifier.height(8.dp)); SkeletonLine(0.5f) } }
         content(h)
@@ -90,7 +87,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
     val budgetResumedMsg = stringResource(Res.string.work_budget_resumed)
     val budgetSavedMsg = stringResource(Res.string.work_budget_saved)
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val hub = ui.hubs[pid]
     LaunchedEffect(pid) {
         vm.loadStatus(pid)
@@ -261,13 +258,13 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                     bv == null -> Text(stringResource(Res.string.work_loading), style = BrainType.bodySmall, color = c.t2)
                     else -> {
                         if (bv.usage.tokens > 0) {
-                            Text("${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())}" + (if (bv.usage.amount > 0) " · ${String.format("%.2f", bv.usage.amount)} ${bv.usage.currency}" else ""),
+                            Text("${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())}" + (if (bv.usage.amount > 0) " · ${formatDecimal(bv.usage.amount, 2, false)} ${bv.usage.currency}" else ""),
                                 style = BrainType.body, color = c.t1)
                             Spacer(Modifier.height(8.dp))
                             bv.byModel.forEach { model ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(model.model, style = BrainType.meta, color = c.t2)
-                                    Text(io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(model.tokens.toLong()) + (if (model.amount > 0) " · ${String.format("%.2f", model.amount)}" else ""), style = BrainType.meta, color = c.t3)
+                                    Text(io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(model.tokens.toLong()) + (if (model.amount > 0) " · ${formatDecimal(model.amount, 2, false)}" else ""), style = BrainType.meta, color = c.t3)
                                 }
                             }
                             val frac = io.github.enricof64.eri.shared.work.WorkProjectRules.budgetFraction(bv)
@@ -280,7 +277,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                                 )
                                 Text(
                                     "${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.usage.tokens.toLong())} / ${io.github.enricof64.eri.shared.work.WorkProjectRules.formatTokens(bv.limits.monthlyTokens?.toLong() ?: 0)}" +
-                                    (if (bv.limits.monthlyAmount ?: 0.0 > 0) " · ${String.format("%.2f", bv.usage.amount)} / ${String.format("%.2f", bv.limits.monthlyAmount ?: 0.0)}" else ""),
+                                    (if (bv.limits.monthlyAmount ?: 0.0 > 0) " · ${formatDecimal(bv.usage.amount, 2, false)} / ${formatDecimal(bv.limits.monthlyAmount ?: 0.0, 2, false)}" else ""),
                                     style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp)
                                 )
                             }
@@ -288,7 +285,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                             Text(stringResource(Res.string.work_budget_no_usage), style = BrainType.bodySmall, color = c.t2)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(stringResource(when(bv.state) { "alert" -> R.string.work_budget_alert; "over" -> R.string.work_budget_over; "paused" -> R.string.work_budget_paused; else -> R.string.work_budget_ok }),
+                        Text(stringResource(when(bv.state) { "alert" -> Res.string.work_budget_alert; "over" -> Res.string.work_budget_over; "paused" -> Res.string.work_budget_paused; else -> Res.string.work_budget_ok }),
                             style = BrainType.meta, color = when(bv.state) { "alert" -> c.amber; "over", "paused" -> c.rose; else -> c.aqua })
                         Text(stringResource(Res.string.work_budget_attribution_note), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -357,7 +354,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                         u?.ahead?.let { stringResource(Res.string.work_commits_ahead, it) },
                         u?.behind?.let { stringResource(Res.string.work_commits_behind, it) },
                     ).joinToString(" · ")
-                    LinkRow(stringResource(Res.string.work_fork_of, up), counts, c.lilac) { openWeb(ctx, repo.parent?.url) }
+                    LinkRow(stringResource(Res.string.work_fork_of, up), counts, c.lilac) { host.openWeb(repo.parent?.url) }
                 }
                 val ci = WorkRules.ciState(code?.forge)
                 if (ci != null) {
@@ -377,7 +374,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                 if (commits.isNotEmpty()) {
                     Text(stringResource(Res.string.work_last_commits), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(vertical = 4.dp))
                     commits.forEach { cm ->
-                        LinkRow(cm.short.ifBlank { cm.sha.take(7) }, cm.message.take(40) + (if (cm.message.length > 40) "…" else ""), c.t3) { openWeb(ctx, cm.url) }
+                        LinkRow(cm.short.ifBlank { cm.sha.take(7) }, cm.message.take(40) + (if (cm.message.length > 40) "…" else ""), c.t3) { host.openWeb(cm.url) }
                     }
                 }
             }
@@ -405,7 +402,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                             "pending" -> c.amber
                             else -> c.t3
                         }
-                    ) { openWeb(ctx, pr.url) }
+                    ) { host.openWeb(pr.url) }
                 }
             }
         }
@@ -423,7 +420,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                             WorkRules.str(s, "title") ?: WorkRules.str(s, "path") ?: (id ?: ""),
                             listOfNotNull(WorkRules.str(s, "visibility")?.let { if (it == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared) }).joinToString(" · "),
                             c.lilac,
-                        ) { WorkHandoff.code(ctx, space.id, pid, id) }
+                        ) { host.openCode(space.id, pid, id) }
                     }
                 }
             }
@@ -521,7 +518,7 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
                             title = item.title ?: groupKind,
                             meta = listOfNotNull(actorLabel, item.at?.let { relative(it) }).joinToString(" · "),
                             dot = dotColor
-                        ) { openWeb(ctx, item.url) }
+                        ) { host.openWeb(item.url) }
                     }
 
                     if (displayCount < items.size || next != null) {
@@ -742,7 +739,7 @@ private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetVie
             Column(verticalArrangement = Arrangement.spacedBy(Gap.margin), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(value = monthlyTokens, onValueChange = { monthlyTokens = it }, label = { Text(stringResource(Res.string.work_budget_monthly_tokens)) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = monthlyAmount, onValueChange = { monthlyAmount = it }, label = { Text(stringResource(Res.string.work_budget_monthly_amount)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = alertPct, onValueChange = { alertPct = it }, label = { Text(stringResource(R.string.work_budget_alert_pct)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = alertPct, onValueChange = { alertPct = it }, label = { Text(stringResource(Res.string.work_budget_alert_pct)) }, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(checked = hardStop, onCheckedChange = { hardStop = it })
                     Text(stringResource(Res.string.work_budget_hard_stop))
@@ -771,12 +768,12 @@ private fun BudgetLimitsDialog(bv: io.github.enricof64.eri.shared.work.BudgetVie
 @Composable
 private fun eventVerb(kind: String): String = stringResource(
     when (kind) {
-        "created" -> R.string.work_ev_created
-        "comment" -> R.string.work_ev_comment
-        "status" -> R.string.work_ev_status
-        "link" -> R.string.work_ev_link
-        "sync_in" -> R.string.work_ev_sync
-        else -> R.string.work_ev_changed
+        "created" -> Res.string.work_ev_created
+        "comment" -> Res.string.work_ev_comment
+        "status" -> Res.string.work_ev_status
+        "link" -> Res.string.work_ev_link
+        "sync_in" -> Res.string.work_ev_sync
+        else -> Res.string.work_ev_changed
     },
 )
 
@@ -799,7 +796,7 @@ fun ProjectBoard(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTic
 @Composable
 fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val hub = ui.hubs[pid]
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
@@ -819,12 +816,12 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                             else -> ""
                         },
                         if (ci == "failed") c.rose else c.aqua,
-                    ) { openWeb(ctx, code?.forge?.repo?.url ?: p.ref) }
+                    ) { host.openWeb(code?.forge?.repo?.url ?: p.ref) }
                 }
-                mirrors.forEach { m -> LinkRow(stringResource(Res.string.work_repo_mirror, repoShort(m.ref)), "", c.t3) { openWeb(ctx, m.ref) } }
+                mirrors.forEach { m -> LinkRow(stringResource(Res.string.work_repo_mirror, repoShort(m.ref)), "", c.t3) { host.openWeb(m.ref) } }
                 code?.forge?.let { f ->
                     if (!f.available) Text(
-                        stringResource(if (f.reason == "no_connection") R.string.work_forge_no_connection else R.string.work_forge_unavailable),
+                        stringResource(if (f.reason == "no_connection") Res.string.work_forge_no_connection else Res.string.work_forge_unavailable),
                         style = BrainType.meta, color = c.t3,
                     )
                     if (f.stale) Text(stringResource(Res.string.work_forge_stale), style = BrainType.meta, color = c.t3)
@@ -867,7 +864,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                             Text(meta, style = BrainType.meta, color = ciColor)
                         }
                         pr.url?.let {
-                            BrainButton(stringResource(Res.string.work_open), { openWeb(ctx, it) }, filled = false, height = 32.dp)
+                            BrainButton(stringResource(Res.string.work_open), { host.openWeb(it) }, filled = false, height = 32.dp)
                         }
                         val session = pr.sessionId
                         if (pr.mergeReady && session != null) {
@@ -889,7 +886,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
             LabeledCard(stringResource(Res.string.work_ci)) {
                 runs.take(5).forEach { r ->
                     val col = when { r.status != null && r.status != "completed" -> c.amber; r.conclusion == "success" -> c.aqua; else -> c.rose }
-                    LinkRow(r.name ?: "CI", listOfNotNull(r.branch, r.conclusion ?: r.status).joinToString(" · "), col) { openWeb(ctx, r.url) }
+                    LinkRow(r.name ?: "CI", listOfNotNull(r.branch, r.conclusion ?: r.status).joinToString(" · "), col) { host.openWeb(r.url) }
                 }
             }
         }
@@ -902,7 +899,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                         stringResource(Res.string.work_fork_of, p.fullName ?: ""),
                         "",
                         c.lilac,
-                    ) { openWeb(ctx, p.url ?: "") }
+                    ) { host.openWeb(p.url ?: "") }
                 }
                 val upstreamState = io.github.enricof64.eri.shared.work.WorkProjectRules.upstreamLine(code?.forge?.upstream)
                 upstreamState?.let { u ->
@@ -925,7 +922,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                         cm.short.ifBlank { cm.sha.take(7) },
                         cm.message.take(60) + (if (cm.message.length > 60) "…" else ""),
                         c.t3,
-                    ) { openWeb(ctx, cm.url) }
+                    ) { host.openWeb(cm.url) }
                     cm.author?.let { a ->
                         Text(listOfNotNull(a, cm.date?.let { relative(it) }).joinToString(" · "),
                             style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 2.dp))
@@ -956,7 +953,7 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                         f.fullName ?: "",
                         listOfNotNull(f.owner, f.updatedAt?.let { relative(it) }).joinToString(" · "),
                         c.t3,
-                    ) { openWeb(ctx, f.url) }
+                    ) { host.openWeb(f.url) }
                 }
             }
         }
@@ -970,12 +967,12 @@ fun ProjectCodeTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String) {
                         WorkRules.str(s, "title") ?: WorkRules.str(s, "path") ?: (id ?: ""),
                         listOfNotNull(WorkRules.str(s, "visibility")?.let { v -> if (v == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared) }, WorkRules.str(s, "author")).joinToString(" · "),
                         c.lilac,
-                    ) { WorkHandoff.code(ctx, space.id, pid, id) }
+                    ) { host.openCode(space.id, pid, id) }
                 }
                 if (code?.eriCode == true && primary != null) {
                     Spacer(Modifier.height(8.dp))
                     val missing = stringResource(Res.string.work_chat_app_missing)
-                    BrainButton(stringResource(Res.string.work_code_open_session), { if (!WorkHandoff.code(ctx, space.id, pid)) vm.tell(missing) }, height = 44.dp, modifier = Modifier.fillMaxWidth())
+                    BrainButton(stringResource(Res.string.work_code_open_session), { if (!host.openCode(space.id, pid)) vm.tell(missing) }, height = 44.dp, modifier = Modifier.fillMaxWidth())
                 }
             }
         }
@@ -997,7 +994,7 @@ private fun ProjectForksCard(vm: WorkViewModel, ui: WorkUi, pid: String) {
     LabeledCard(stringResource(Res.string.work_forks)) {
         val d = part?.data
         when {
-            d == null && part?.error != null -> Text(describeWorkError(LocalContext.current, part.error), style = BrainType.bodySmall, color = c.t2)
+            d == null && part?.error != null -> Text(describeWorkError(part.error), style = BrainType.bodySmall, color = c.t2)
             d == null -> SkeletonLine(0.6f)
             !d.available -> Text(stringResource(Res.string.work_forks_no_local), style = BrainType.bodySmall, color = c.t2)
             else -> {
@@ -1008,7 +1005,7 @@ private fun ProjectForksCard(vm: WorkViewModel, ui: WorkUi, pid: String) {
                     io.github.enricof64.eri.shared.history.CodeForks.count(rows, "abandoned")), style = BrainType.meta, color = c.t3)
                 rows.forEach { fk -> WorkForkRow(fk, canClean = d.canClean && !busy) { confirm = fk.path to 1 } }
                 if (rows.isNotEmpty()) TextButton(onClick = { vm.toggleGraph(pid) }) {
-                    Text(stringResource(if (pid in ui.graphOpen) R.string.work_graph_hide else R.string.work_graph_show))
+                    Text(stringResource(if (pid in ui.graphOpen) Res.string.work_graph_hide else Res.string.work_graph_show))
                 }
                 ui.forksDone[pid]?.let { r ->
                     Text(stringResource(Res.string.work_forks_done, r.removed.size, r.skipped.size, r.errors.size), style = BrainType.meta, color = c.t2)
@@ -1028,7 +1025,7 @@ private fun ProjectForksCard(vm: WorkViewModel, ui: WorkUi, pid: String) {
             title = { Text(stringResource(Res.string.work_forks_confirm_title)) },
             text = { Text(pluralStringResource(Res.plurals.work_forks_confirm, n, n)) },
             confirmButton = { TextButton(onClick = { confirm = null; vm.cleanForks(pid, fork) }) { Text(stringResource(Res.string.work_fork_clean_one)) } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.work_cancel)) } },
         )
     }
 }
@@ -1040,8 +1037,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.forkGraphItems(vm: Wo
         val c = BrainTheme.colors
         LabeledCard(stringResource(Res.string.work_graph_title)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("active" to R.string.work_graph_active, "merged" to R.string.work_graph_merged,
-                    "abandoned" to R.string.work_graph_abandoned).forEach { (st, label) ->
+                listOf("active" to Res.string.work_graph_active, "merged" to Res.string.work_graph_merged,
+                    "abandoned" to Res.string.work_graph_abandoned).forEach { (st, label) ->
                     val on = st in ui.graphInclude
                     TextButton(onClick = { vm.toggleGraphState(pid, st) }) {
                         Text((if (on) "✓ " else "") + stringResource(label), color = if (on) c.t1 else c.t3, style = BrainType.meta)
@@ -1049,7 +1046,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.forkGraphItems(vm: Wo
                 }
             }
             when {
-                part?.data == null && part?.error != null -> Text(describeWorkError(LocalContext.current, part.error), style = BrainType.bodySmall, color = c.t2)
+                part?.data == null && part?.error != null -> Text(describeWorkError(part.error), style = BrainType.bodySmall, color = c.t2)
                 part?.data == null -> SkeletonLine(0.5f)
                 part.data.rows.isEmpty() -> Text(stringResource(Res.string.work_graph_empty), style = BrainType.bodySmall, color = c.t2)
             }
@@ -1113,9 +1110,9 @@ private fun ForkGraphRowView(vm: WorkViewModel, g: io.github.enricof64.eri.share
             confirmButton = {
                 if (fork.cleanable && g.canClean && !busy) TextButton(onClick = { open = false; vm.cleanForks(pid, fork.path) }) {
                     Text(stringResource(Res.string.work_fork_clean_one))
-                } else TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.ok)) }
+                } else TextButton(onClick = { open = false }) { Text(stringResource(Res.string.work_ok)) }
             },
-            dismissButton = { if (fork.cleanable && g.canClean) TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } },
+            dismissButton = { if (fork.cleanable && g.canClean) TextButton(onClick = { open = false }) { Text(stringResource(Res.string.work_cancel)) } },
         )
     }
 }
@@ -1126,11 +1123,11 @@ private fun WorkForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, can
     val c = BrainTheme.colors
     val tone = when (fk.state) { "merged" -> c.aqua; "abandoned" -> c.amber; else -> c.t3 }
     val state = stringResource(when (fk.state) {
-        "merged" -> R.string.work_fork_state_merged
-        "abandoned" -> R.string.work_fork_state_abandoned
-        else -> R.string.work_fork_state_active
+        "merged" -> Res.string.work_fork_state_merged
+        "abandoned" -> Res.string.work_fork_state_abandoned
+        else -> Res.string.work_fork_state_active
     })
-    val now = System.currentTimeMillis() / 1000
+    val now = kotlin.time.Clock.System.now().epochSeconds
     val meta = listOfNotNull(
         fk.branch ?: fk.head?.let { "@$it" },
         io.github.enricof64.eri.shared.history.CodeForks.ageDays(fk, now)?.let { stringResource(Res.string.work_fork_days, it.toInt()) },
@@ -1155,17 +1152,17 @@ private fun WorkForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, can
 @Composable
 fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, kind: String) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val hub = ui.hubs[pid]
     var linking by remember { mutableStateOf(false) }
-    val notConfigured = stringResource(R.string.work_nextcloud_missing)
+    val notConfigured = stringResource(Res.string.work_nextcloud_missing)
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
         val ref = WorkRules.folder(h.project.links, kind)
         val check = ui.folders["$pid/$kind"]
         val isNotes = kind == "note_folder"
         item {
-            LabeledCard(stringResource(if (isNotes) R.string.work_note_folder else R.string.work_nc_folder)) {
+            LabeledCard(stringResource(if (isNotes) Res.string.work_note_folder else Res.string.work_nc_folder)) {
                 when {
                     check?.reason == "not_configured" -> {
                         Text(notConfigured, style = BrainType.bodySmall, color = c.t1)
@@ -1173,7 +1170,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                         Text(stringResource(Res.string.work_nextcloud_missing_hint), style = BrainType.meta, color = c.t3)
                     }
                     ref == null -> {
-                        Text(stringResource(if (isNotes) R.string.work_note_none else R.string.work_nc_none), style = BrainType.bodySmall, color = c.t2)
+                        Text(stringResource(if (isNotes) Res.string.work_note_none else Res.string.work_nc_none), style = BrainType.bodySmall, color = c.t2)
                         Spacer(Modifier.height(8.dp))
                         BrainButton(stringResource(Res.string.work_link_folder), { linking = true }, filled = false, height = 44.dp)
                     }
@@ -1183,12 +1180,12 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                         if (check?.ok == false) Text(stringResource(Res.string.work_folder_missing), style = BrainType.meta, color = c.rose)
                         check?.link?.let { l ->
                             Spacer(Modifier.height(8.dp))
-                            BrainButton(stringResource(Res.string.work_open_web), { openWeb(ctx, l) }, filled = false, height = 44.dp)
+                            BrainButton(stringResource(Res.string.work_open_web), { host.openWeb(l) }, filled = false, height = 44.dp)
                         }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(if (isNotes) R.string.work_note_hint else R.string.work_nc_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(if (isNotes) Res.string.work_note_hint else Res.string.work_nc_hint), style = BrainType.meta, color = c.t3)
             }
         }
         if (!isNotes) {
@@ -1217,7 +1214,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                 Column {
                     if (!manualMode) {
                         // Folder picker mode
-                        Text(stringResource(if (kind == "note_folder") R.string.work_folder_picker_hint else R.string.work_folder_picker_hint), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(if (kind == "note_folder") Res.string.work_folder_picker_hint else Res.string.work_folder_picker_hint), style = BrainType.meta, color = c.t3)
                         Spacer(Modifier.height(8.dp))
 
                         // Current path display
@@ -1235,9 +1232,9 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                         // Scrollable folder list
                         when {
                             browse?.loading == true -> Text(stringResource(Res.string.work_loading), style = BrainType.meta, color = c.t3)
-                            browse?.error != null -> Text(browse.error?.message ?: stringResource(R.string.work_error), style = BrainType.meta, color = c.rose)
+                            browse?.error != null -> Text(browse.error?.message ?: stringResource(Res.string.work_error), style = BrainType.meta, color = c.rose)
                             browse_data?.reason == "not_configured" -> Text(notConfigured, style = BrainType.meta, color = c.t2)
-                            browse_data?.ok == false -> Text(stringResource(if (browse_data.reason == "not_found") R.string.work_folder_not_found else R.string.work_error), style = BrainType.meta, color = c.rose)
+                            browse_data?.ok == false -> Text(stringResource(if (browse_data.reason == "not_found") Res.string.work_folder_not_found else Res.string.work_error), style = BrainType.meta, color = c.rose)
                             else -> {
                                 val folders = browse_data?.folders.orEmpty()
                                 if (folders.isEmpty()) {
@@ -1287,7 +1284,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
                         }
                     } else {
                         // Manual path entry mode
-                        Text(stringResource(if (kind == "note_folder") R.string.work_link_note_hint else R.string.work_link_nc_hint), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(if (kind == "note_folder") Res.string.work_link_note_hint else Res.string.work_link_nc_hint), style = BrainType.meta, color = c.t3)
                         OutlinedTextField(path, { path = it }, singleLine = true, label = { Text(stringResource(Res.string.work_folder_path)) })
                     }
                 }
@@ -1307,7 +1304,7 @@ fun ProjectFolderTab(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, k
 @Composable
 fun ProjectChats(ui: WorkUi, space: Space, pid: String) {
     val c = BrainTheme.colors
-    val ctx = LocalContext.current
+    val host = LocalWorkHost.current
     val hub = ui.hubs[pid]
     TabColumn(hub) { h ->
         if (h == null) return@TabColumn
@@ -1317,12 +1314,12 @@ fun ProjectChats(ui: WorkUi, space: Space, pid: String) {
                 if (chats.isEmpty()) Text(stringResource(Res.string.work_chats_none), style = BrainType.bodySmall, color = c.t2)
                 chats.forEach { ch ->
                     LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
-                        WorkHandoff.chat(ctx, ch.id)
+                        host.openChat(ch.id)
                     }
                 }
                 SectionFailed(h, "chats")
                 Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(Res.string.work_new_chat), { WorkHandoff.newChat(ctx, space.id, pid, "project", null) }, filled = false, height = 44.dp)
+                BrainButton(stringResource(Res.string.work_new_chat), { host.newChat(space.id, pid, "project", null) }, filled = false, height = 44.dp)
             }
         }
     }
@@ -1357,10 +1354,10 @@ fun ProjectMembers(ui: WorkUi, pid: String) {
 @Composable
 fun roleName(role: String): String = stringResource(
     when (role) {
-        "owner" -> R.string.work_role_owner
-        "admin" -> R.string.work_role_admin
-        "guest" -> R.string.work_role_guest
-        else -> R.string.work_role_member
+        "owner" -> Res.string.work_role_owner
+        "admin" -> Res.string.work_role_admin
+        "guest" -> Res.string.work_role_guest
+        else -> Res.string.work_role_member
     },
 )
 
@@ -1373,7 +1370,7 @@ fun roleName(role: String): String = stringResource(
 fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
     val c = BrainTheme.colors
     val dark = isSystemInDarkTheme()
-    val lang = LocalConfiguration.current.locales[0]?.language ?: "it"
+    val lang = deviceLanguage().ifBlank { "it" }
     LaunchedEffect(pid, dark, lang) { vm.loadArchitecture(pid, dark, lang) }
     val view = ui.architecture[pid]
     val html = ui.architectureHtml[pid]
@@ -1387,7 +1384,7 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
         when {
             v == null && view?.error != null -> item {
                 LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
-                    Text(describeWorkError(LocalContext.current, view.error), style = BrainType.bodySmall, color = c.t2)
+                    Text(describeWorkError(view.error), style = BrainType.bodySmall, color = c.t2)
                     TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(Res.string.work_retry)) }
                 }
             }
@@ -1395,12 +1392,12 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
             !v.available -> item {
                 val text = stringResource(
                     when (io.github.enricof64.eri.shared.work.WorkProjectRules.archNotice(v.reason)) {
-                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_READY -> R.string.work_arch_not_ready
-                        io.github.enricof64.eri.shared.work.ArchNotice.NO_REPO -> R.string.work_arch_no_repo
-                        io.github.enricof64.eri.shared.work.ArchNotice.NO_PERMISSION -> R.string.work_arch_no_permission
-                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_CONFIGURED -> R.string.work_arch_not_configured
-                        io.github.enricof64.eri.shared.work.ArchNotice.EMPTY_SCOPE -> R.string.work_arch_empty_scope
-                        io.github.enricof64.eri.shared.work.ArchNotice.UNAVAILABLE -> R.string.work_arch_unavailable
+                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_READY -> Res.string.work_arch_not_ready
+                        io.github.enricof64.eri.shared.work.ArchNotice.NO_REPO -> Res.string.work_arch_no_repo
+                        io.github.enricof64.eri.shared.work.ArchNotice.NO_PERMISSION -> Res.string.work_arch_no_permission
+                        io.github.enricof64.eri.shared.work.ArchNotice.NOT_CONFIGURED -> Res.string.work_arch_not_configured
+                        io.github.enricof64.eri.shared.work.ArchNotice.EMPTY_SCOPE -> Res.string.work_arch_empty_scope
+                        io.github.enricof64.eri.shared.work.ArchNotice.UNAVAILABLE -> Res.string.work_arch_unavailable
                     },
                 )
                 LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
@@ -1416,13 +1413,13 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
                         Modifier.fillMaxWidth().height(480.dp)
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
                     ) {
-                        ArchitectureWebView(page, key = "$pid-$dark-$lang", modifier = Modifier.fillMaxSize())
+                        LocalWorkHost.current.architecture?.invoke(page, "$pid-$dark-$lang", Modifier.fillMaxSize())
                     }
                 }
             }
             html?.error != null -> item {
                 LabeledCard(stringResource(Res.string.work_ptab_architecture)) {
-                    Text(describeWorkError(LocalContext.current, html.error), style = BrainType.bodySmall, color = c.t2)
+                    Text(describeWorkError(html.error), style = BrainType.bodySmall, color = c.t2)
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { vm.loadArchitecture(pid, dark, lang) }) { Text(stringResource(Res.string.work_retry)) }
                 }

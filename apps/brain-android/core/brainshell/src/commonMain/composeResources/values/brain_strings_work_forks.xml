@@ -25,4 +25,12 @@
     <string name="work_graph_empty">No commits in this window.</string>
     <string name="work_graph_title">Fork graph</string>
     <string name="work_graph_wip">Uncommitted changes (%1$d)</string>
+    <string name="work_fork_state_abandoned">abandoned</string>
+    <string name="work_fork_state_active">active</string>
+    <string name="work_fork_state_merged">already merged</string>
+    <string name="work_graph_abandoned">abandoned</string>
+    <string name="work_graph_active">active</string>
+    <string name="work_graph_hide">Hide the graph</string>
+    <string name="work_graph_merged">merged</string>
+    <string name="work_graph_show">Show the graph</string>
 </resources>

@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A file chosen on the phone, read and ready to send (SPEC §84). */
 class PickedFile(val name: String, val mime: String, val bytes: ByteArray) {
@@ -122,6 +124,9 @@ data class WorkUi(
 class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewModel() {
     private val _state = MutableStateFlow(WorkUi())
     val state: StateFlow<WorkUi> = _state.asStateFlow()
+
+    /** Test hook (the parity shots): shows [ui] as the state, whatever the server said. */
+    fun preview(ui: WorkUi) { _state.value = ui }
 
     /** Turns an error into words (set by the screen: strings live in resources). */
     var describe: (Throwable) -> String = { it.message ?: "Errore" }
@@ -513,7 +518,7 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
     }
 
     private fun afterWrite(t: Ticket, text: String) {
-        _state.update { it.copy(ticket = Part(t), message = text, saved = System.nanoTime()) }
+        _state.update { it.copy(ticket = Part(t), message = text, saved = workStamp()) }
         refreshAllOpen()
         t.project?.id?.let { loadProjectTickets(it) }
         refreshTodayQuiet()
@@ -567,24 +572,14 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
 
     // ── attachments (SPEC §84) ───────────────────────────────────────────────
     /** Thumbnails and full views already fetched (memory only: the device may be shared). */
-    private val images = object : LinkedHashMap<String, ByteArray>(32, 0.75f, true) {
-        private var bytes = 0L
-        override fun put(key: String, value: ByteArray): ByteArray? {
-            bytes += value.size
-            return super.put(key, value)?.also { bytes -= it.size }
-        }
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean {
-            val drop = bytes > MAX_IMAGE_CACHE && size > 1
-            if (drop && eldest != null) bytes -= eldest.value.size
-            return drop
-        }
-    }
+    private val images = ImageCache(MAX_IMAGE_CACHE)
+    private val imagesLock = Mutex()
 
     /** The bytes of an attachment (an image asked inline), cached in memory. */
     suspend fun attachmentBytes(a: TicketAttachment): ByteArray {
-        synchronized(images) { images[a.id] }?.let { return it }
+        imagesLock.withLock { images.get(a.id) }?.let { return it }
         val b = api().attachment(a.id, inline = a.isImage)
-        if (a.isImage) synchronized(images) { images[a.id] = b }
+        if (a.isImage) imagesLock.withLock { images.put(a.id, b) }
         return b
     }
 
@@ -599,7 +594,7 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
 
     fun deleteAttachment(ref: String, id: String, done: String) = launchSafe {
         api().deleteAttachment(id)
-        synchronized(images) { images.remove(id) }
+        imagesLock.withLock { images.remove(id) }
         val t = api().ticket(ref)
         _state.update { it.copy(ticket = Part(t), message = done) }
     }
@@ -758,3 +753,27 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
         const val MAX_IMAGE_CACHE = 24L * 1024 * 1024
     }
 }
+
+/** Pictures kept in memory for the ticket sheet, the oldest used dropped first once they pass [limit] bytes. */
+private class ImageCache(private val limit: Long) {
+    private val map = LinkedHashMap<String, ByteArray>()
+    private var bytes = 0L
+
+    fun get(id: String): ByteArray? = map.remove(id)?.also { map[id] = it }
+
+    fun put(id: String, value: ByteArray) {
+        map.remove(id)?.let { bytes -= it.size }
+        map[id] = value
+        bytes += value.size
+        while (bytes > limit && map.size > 1) {
+            val eldest = map.entries.first()
+            bytes -= eldest.value.size
+            map.remove(eldest.key)
+        }
+    }
+
+    fun remove(id: String) { map.remove(id)?.let { bytes -= it.size } }
+}
+
+/** A number that grows with every call (the wall clock in nanoseconds): «twice counts twice» for a request, «saved again» for a ticket. */
+internal fun workStamp(): Long = kotlin.time.Clock.System.now().let { it.epochSeconds * 1_000_000_000L + it.nanosecondsOfSecond }

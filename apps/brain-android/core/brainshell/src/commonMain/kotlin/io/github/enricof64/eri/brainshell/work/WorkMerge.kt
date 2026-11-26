@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 
 /**
@@ -7,25 +7,28 @@ package io.github.enricof64.eri.ui.work
  * [WorkUi.spaceOf] telling the shell the space of whatever is opened from them.
  * With one work space it is that space's state (plus the index).
  */
+/** `putIfAbsent` of the JVM: the first space that names an id keeps it. */
+private fun MutableMap<String, String>.putNew(k: String, v: String) { if (!containsKey(k)) put(k, v) }
+
 object WorkMerge {
     fun merge(parts: List<Pair<String, WorkUi>>): WorkUi {
         val uis = parts.map { it.second }
         val first = uis.firstOrNull() ?: return WorkUi()
         val index = LinkedHashMap<String, String>()
         for ((sid, u) in parts) {
-            u.projects.data.orEmpty().forEach { index.putIfAbsent(it.id, sid) }
+            u.projects.data.orEmpty().forEach { index.putNew(it.id, sid) }
             (u.allOpen.data.orEmpty() + u.mine.data.orEmpty()).forEach { t ->
                 val s = t.spaceId ?: sid
-                if (t.id.isNotBlank()) index.putIfAbsent(t.id, s)
-                if (t.key.isNotBlank()) index.putIfAbsent(t.key, s)
+                if (t.id.isNotBlank()) index.putNew(t.id, s)
+                if (t.key.isNotBlank()) index.putNew(t.key, s)
             }
-            u.held.forEach { if (it.commentId.isNotBlank()) index.putIfAbsent(it.commentId, sid) }
+            u.held.forEach { if (it.commentId.isNotBlank()) index.putNew(it.commentId, sid) }
         }
         // «my work» is the person's, across spaces: its tickets say where they live
         first.myWork.data?.spaces?.forEach { w ->
             (w.assigned + w.inReview).forEach { t ->
-                if (t.id.isNotBlank()) index.putIfAbsent(t.id, t.spaceId ?: w.space.id)
-                if (t.key.isNotBlank()) index.putIfAbsent(t.key, t.spaceId ?: w.space.id)
+                if (t.id.isNotBlank()) index.putNew(t.id, t.spaceId ?: w.space.id)
+                if (t.key.isNotBlank()) index.putNew(t.key, t.spaceId ?: w.space.id)
             }
         }
         if (uis.size == 1) return first.copy(spaceOf = index)

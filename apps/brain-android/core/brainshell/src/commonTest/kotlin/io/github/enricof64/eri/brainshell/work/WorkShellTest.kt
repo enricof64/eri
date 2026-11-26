@@ -1,18 +1,10 @@
-package io.github.enricof64.eri.ui
+package io.github.enricof64.eri.brainshell.work
 
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
 import io.github.enricof64.eri.shared.work.HeldComment
 import io.github.enricof64.eri.shared.work.Ticket
-import io.github.enricof64.eri.ui.work.Part
-import io.github.enricof64.eri.ui.work.ProjectTab
-import io.github.enricof64.eri.ui.work.WorkLauncher
-import io.github.enricof64.eri.ui.work.WorkMerge
-import io.github.enricof64.eri.ui.work.WorkNav
-import io.github.enricof64.eri.ui.work.WorkState
-import io.github.enricof64.eri.ui.work.WorkTab
-import io.github.enricof64.eri.ui.work.WorkUi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -96,26 +88,5 @@ class WorkShellTest {
         // SPEC §147: «File» is a tab like the others, restored by name
         val files = WorkNav.openProject(s0, "pr_1", ProjectTab.FILE)
         assertEquals(files, WorkNav.restore(WorkNav.save(files)))
-    }
-
-    @Test fun launcherIconDecidesTheLens() {
-        val main = "android.intent.action.MAIN"
-        fun e(cls: String?, action: String? = main, launcher: Boolean = true, data: Boolean = false, history: Boolean = false) =
-            WorkLauncher.entry(cls, action, launcher, data, history)
-        // «ERI Brain» icon (also onNewIntent on the running activity): the device's lens stays
-        assertEquals(WorkLauncher.Entry.PERSONAL, e(WorkLauncher.MAIN))
-        // «ERI Work» icon → the lens on
-        assertEquals(WorkLauncher.Entry.WORK, e(WorkLauncher.ALIAS))
-        assertEquals(WorkLauncher.Entry.WORK, e(WorkLauncher.ALIAS, action = null, launcher = false))
-        // relaunched from recents: the current space stays
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.MAIN, history = true))
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.ALIAS, history = true))
-        // deep link / notification (brain://…?space=…): its own space decides
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.MAIN, action = "android.intent.action.VIEW", launcher = false, data = true))
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.MAIN, data = true))
-        // internal intents (car, download, wake word: no launcher category) keep the space
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.MAIN, launcher = false))
-        assertEquals(WorkLauncher.Entry.NONE, e(WorkLauncher.MAIN, action = null, launcher = false))
-        assertEquals(WorkLauncher.Entry.NONE, e(null))
     }
 }

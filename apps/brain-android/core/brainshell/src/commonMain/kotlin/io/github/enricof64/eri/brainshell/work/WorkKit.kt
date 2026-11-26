@@ -1,7 +1,5 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,16 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
-import io.github.enricof64.eri.R
-import io.github.enricof64.eri.shared.nav.BrainUri
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.Ticket
@@ -42,7 +36,12 @@ import io.github.enricof64.eri.ui.components.SpaceOption
 import io.github.enricof64.eri.ui.components.spaceTint
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import java.time.LocalDate
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -84,8 +83,8 @@ fun statusColor(category: String): Color {
 @Composable
 fun dueLabel(due: String?): Pair<String, Color>? {
     val c = BrainTheme.colors
-    val today = LocalDate.now()
-    val kind = WorkRules.due(due, today.toString(), today.plusDays(1).toString(), today.plusDays(3).toString())
+    val today = workToday()
+    val kind = WorkRules.due(due, today.toString(), today.plus(1, DateTimeUnit.DAY).toString(), today.plus(3, DateTimeUnit.DAY).toString())
     return when (kind) {
         WorkRules.Due.NONE -> null
         WorkRules.Due.OVERDUE -> stringResource(Res.string.work_due_overdue) to c.rose
@@ -95,10 +94,10 @@ fun dueLabel(due: String?): Pair<String, Color>? {
     }
 }
 
-private fun shortDate(iso: String): String = runCatching {
-    val d = LocalDate.parse(iso.take(10))
-    d.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
-}.getOrDefault(iso.take(10))
+/** Today on the phone's calendar. */
+fun workToday(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
+
+private fun shortDate(iso: String): String = runCatching { workShortDate(LocalDate.parse(iso.take(10))) }.getOrDefault(iso.take(10))
 
 /** One ticket row: status dot, title, «KEY · status/project», due on the right. 48 dp min (touch target). */
 @Composable
@@ -158,64 +157,63 @@ fun initials(name: String): String {
     }
 }
 
-/** An error in the person's words (SPEC §77: codes mapped, never HTTP jargon). */
-fun describeWorkError(ctx: Context, e: Throwable): String {
-    val api = e as? BrainApiException
-    return when (WorkRules.problem(api?.status ?: -1, api?.code)) {
-        WorkRules.Problem.CONFLICT -> ctx.getString(R.string.work_err_conflict)
-        WorkRules.Problem.FORBIDDEN -> ctx.getString(R.string.work_err_forbidden)
-        WorkRules.Problem.NOT_FOUND -> ctx.getString(R.string.work_err_not_found)
-        WorkRules.Problem.ARCHIVED -> ctx.getString(R.string.work_err_archived)
-        WorkRules.Problem.BAD_ASSIGNEE -> ctx.getString(R.string.work_err_assignee)
-        WorkRules.Problem.NOT_CONFIGURED -> ctx.getString(R.string.work_nextcloud_missing)
-        WorkRules.Problem.OFFLINE -> ctx.getString(R.string.work_err_offline)
-        WorkRules.Problem.SPACES_OFF -> ctx.getString(R.string.work_err_spaces_off)
-        WorkRules.Problem.FILE_TOO_LARGE -> ctx.getString(R.string.work_err_file_too_large)
-        WorkRules.Problem.TOO_MANY_FILES -> ctx.getString(R.string.work_err_too_many)
-        null -> api?.message?.takeIf { it.isNotBlank() } ?: (e.message ?: ctx.getString(R.string.work_err_generic))
+/** The words of the errors of Lavoro, read once in composition so that a view model (which has no composition) can use them. */
+class WorkErrorTexts(
+    val conflict: String, val forbidden: String, val notFound: String, val archived: String, val badAssignee: String,
+    val nextcloudMissing: String, val offline: String, val spacesOff: String, val fileTooLarge: String, val tooManyFiles: String,
+    val generic: String,
+    val filesLocked: String, val filesTooLarge: String, val filesBinary: String, val filesNoFolder: String,
+) {
+    /** An error in the person's words (SPEC §77: codes mapped, never HTTP jargon). */
+    fun of(e: Throwable): String {
+        val api = e as? BrainApiException
+        return when (WorkRules.problem(api?.status ?: -1, api?.code)) {
+            WorkRules.Problem.CONFLICT -> conflict
+            WorkRules.Problem.FORBIDDEN -> forbidden
+            WorkRules.Problem.NOT_FOUND -> notFound
+            WorkRules.Problem.ARCHIVED -> archived
+            WorkRules.Problem.BAD_ASSIGNEE -> badAssignee
+            WorkRules.Problem.NOT_CONFIGURED -> nextcloudMissing
+            WorkRules.Problem.OFFLINE -> offline
+            WorkRules.Problem.SPACES_OFF -> spacesOff
+            WorkRules.Problem.FILE_TOO_LARGE -> fileTooLarge
+            WorkRules.Problem.TOO_MANY_FILES -> tooManyFiles
+            null -> api?.message?.takeIf { it.isNotBlank() } ?: (e.message ?: generic)
+        }
+    }
+
+    /** The files browser's errors in words; the rest as every Lavoro error. */
+    fun file(e: Throwable): String {
+        val api = e as? BrainApiException
+        return when {
+            api?.code == "browse.locked" -> filesLocked
+            api?.code == "browse.too_large" || api?.status == 413 -> filesTooLarge
+            api?.code == "browse.binary" || api?.status == 415 -> filesBinary
+            api?.code == "code.no_folder" -> filesNoFolder
+            else -> of(e)
+        }
     }
 }
 
-/** Opens an http(s) link in the browser (repo, PR, CI run, Nextcloud folder). */
-fun openWeb(ctx: Context, url: String?) {
-    val u = url?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}
+@Composable
+fun rememberWorkErrorTexts(): WorkErrorTexts = WorkErrorTexts(
+    conflict = stringResource(Res.string.work_err_conflict), forbidden = stringResource(Res.string.work_err_forbidden),
+    notFound = stringResource(Res.string.work_err_not_found), archived = stringResource(Res.string.work_err_archived),
+    badAssignee = stringResource(Res.string.work_err_assignee), nextcloudMissing = stringResource(Res.string.work_nextcloud_missing),
+    offline = stringResource(Res.string.work_err_offline), spacesOff = stringResource(Res.string.work_err_spaces_off),
+    fileTooLarge = stringResource(Res.string.work_err_file_too_large), tooManyFiles = stringResource(Res.string.work_err_too_many),
+    generic = stringResource(Res.string.work_err_generic),
+    filesLocked = stringResource(Res.string.work_files_locked), filesTooLarge = stringResource(Res.string.work_files_too_large),
+    filesBinary = stringResource(Res.string.work_files_binary), filesNoFolder = stringResource(Res.string.work_files_no_folder),
+)
 
-/**
- * Hand-off to ERI Chat in the work space (SPEC §54.6 links carry the space):
- * a new chat in [projectId] (shared or private) with [draft] in the composer,
- * or ERI Code on the project. An ERI Chat without the project parameters
- * still switches to the space and opens.
- */
-object WorkHandoff {
-    fun newChat(ctx: Context, spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean {
-        val q = buildList {
-            add("space=" + BrainUri.percentEncode(spaceId))
-            projectId?.let { add("project=" + BrainUri.percentEncode(it)) }
-            add("visibility=" + BrainUri.percentEncode(visibility))
-        }.joinToString("&")
-        val intent = Intent(Intent.ACTION_VIEW, "brain://chat?$q".toUri()).setPackage(io.github.enricof64.eri.chat.ChatHandoff.chatPackage)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        draft?.takeIf { it.isNotBlank() }?.let { intent.putExtra(Intent.EXTRA_TEXT, it) }
-        return runCatching { ctx.startActivity(intent) }.isSuccess
-    }
-
-    fun code(ctx: Context, spaceId: String, projectId: String, sessionId: String? = null): Boolean {
-        if (sessionId != null && io.github.enricof64.eri.chat.ChatHandoff.openCode(ctx, sessionId, spaceId)) return true
-        val uri = "brain://code?space=" + BrainUri.percentEncode(spaceId) + "&project=" + BrainUri.percentEncode(projectId)
-        val intent = Intent(Intent.ACTION_VIEW, uri.toUri()).setPackage(io.github.enricof64.eri.chat.ChatHandoff.chatPackage)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return runCatching { ctx.startActivity(intent) }.isSuccess
-    }
-
-    fun chat(ctx: Context, conversationId: String): Boolean = io.github.enricof64.eri.chat.ChatHandoff.open(ctx, conversationId)
-}
+/** An error in the person's words (SPEC §77), for a screen: only the strings of this one are read. */
+@Composable
+fun describeWorkError(e: Throwable): String = rememberWorkErrorTexts().of(e)
 
 /** «LAVORO · GIOVEDÌ 15»: the kicker of Oggi. */
 @Composable
 fun todayKicker(name: String): String {
-    val d = LocalDate.now()
-    val day = d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d"))
+    val day = workWeekdayDay(workToday())
     return "$name · $day"
 }

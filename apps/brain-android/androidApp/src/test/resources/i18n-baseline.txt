@@ -547,5 +547,3 @@ io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione — ${c.ageHuman ?: 
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Video: qui solo l'anteprima
 io/github/enricof64/eri/ui/sections/MapScreen.kt:© OpenStreetMap contributors
-io/github/enricof64/eri/ui/work/WorkMore.kt:${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: 
-io/github/enricof64/eri/ui/work/WorkViewModel.kt:too large

@@ -23,127 +23,14 @@
     <string name="space_unavailable">That space is not available on this profile.</string>
     <!-- Lavoro shell (SPEC §77) -->
     <string name="work_launcher_label">ERI Work</string>
-    <string name="work_assigned_none">Nothing assigned to you.</string>
-    <string name="work_project_name">Project name</string>
-    <string name="work_create">Create</string>
-    <string name="work_save">Save</string>
-    <string name="work_files_no_folder">This project has no local folder on the server.</string>
-    <string name="work_files_locked">Looks like a credential: never shown or downloaded</string>
-    <string name="work_files_too_large">Too large to preview: download it.</string>
-    <string name="work_files_binary">No preview for this file: download it.</string>
-    <string name="work_files_saved">%1$s saved in Downloads</string>
-    <string name="work_ev_created">created</string>
-    <string name="work_ev_comment">commented on</string>
-    <string name="work_ev_status">moved</string>
-    <string name="work_ev_link">linked</string>
-    <string name="work_ev_sync">synced</string>
-    <string name="work_ev_changed">changed</string>
-    <string name="work_new_ticket">New ticket</string>
-    <string name="work_forge_no_connection">Link a GitHub or Forgejo connection to Lavoro to see PRs and CI.</string>
-    <string name="work_forge_unavailable">PRs and CI are not available right now.</string>
-    <string name="work_note_folder">ERI Note folder</string>
-    <string name="work_nc_folder">Nextcloud folder</string>
-    <string name="work_nextcloud_missing">Link Nextcloud to Lavoro</string>
-    <string name="work_note_none">No ERI Note folder linked.</string>
-    <string name="work_nc_none">No Nextcloud folder linked.</string>
-    <string name="work_note_hint">The same notes you open in ERI Note: edit on one side, see them on the other.</string>
-    <string name="work_nc_hint">ERI searches and reads here when you talk about the project. A linked folder, no copies.</string>
-    <string name="work_link_note_hint">An ERI Note folder, e.g. Lavoro/Acme. It is created by its first note.</string>
-    <string name="work_link_nc_hint">A folder of the space\'s Nextcloud, e.g. /Lavoro/Acme.</string>
-    <string name="work_role_owner">owner</string>
-    <string name="work_role_admin">admin</string>
-    <string name="work_role_member">member</string>
-    <string name="work_role_guest">guest</string>
-    <string name="work_st_backlog">Backlog</string>
-    <string name="work_st_todo">To do</string>
-    <string name="work_st_in_progress">In progress</string>
-    <string name="work_st_in_review">In review</string>
-    <string name="work_st_done">Done</string>
-    <string name="work_st_cancelled">Cancelled</string>
-    <string name="work_tickets_none">No open tickets.</string>
-    <string name="work_edit_ticket">Edit ticket</string>
-    <string name="work_comment_send">Comment</string>
-    <string name="work_type_task">Task</string>
-    <string name="work_type_bug">Bug</string>
-    <string name="work_type_feature">Feature</string>
-    <string name="work_type_chore">Chore</string>
-    <string name="work_type_question">Question</string>
-    <string name="work_prio_none">None</string>
-    <string name="work_prio_low">Low</string>
-    <string name="work_prio_medium">Medium</string>
-    <string name="work_prio_high">High</string>
-    <string name="work_prio_urgent">Urgent</string>
-    <string name="work_err_conflict">Someone changed this ticket meanwhile: here is the latest version, try again.</string>
-    <string name="work_err_forbidden">You cannot do this in this project.</string>
-    <string name="work_err_not_found">Not found, or no longer visible to you.</string>
-    <string name="work_err_archived">The project is archived: it takes no new tickets.</string>
-    <string name="work_err_assignee">That person cannot see this project.</string>
-    <string name="work_err_offline">No connection to the server.</string>
-    <string name="work_err_spaces_off">Work spaces are off on this server.</string>
-    <string name="work_err_generic">Something went wrong.</string>
     <!-- Markdown rendering in ticket descriptions and comments -->
     <!-- ticket attachments and sheet (SPEC §84) -->
-    <string name="work_att_open_none">No app on this phone opens this file.</string>
-    <string name="work_err_file_too_large">The file is too big (at most 20 MB).</string>
-    <string name="work_err_too_many">This ticket already has the most files it can hold.</string>
     <!-- SPEC §85: ERI on a ticket -->
-    <string name="work_eri_working">ERI is working on it</string>
-    <string name="work_eri_planning">ERI is preparing a plan</string>
-    <string name="work_eri_plan_ready">ERI\'s plan is ready: run it, or open the session to review it</string>
-    <string name="work_eri_idle">ERI worked on this ticket: its session is still open</string>
-    <string name="work_eri_r_closed">The ticket is closed</string>
-    <string name="work_eri_r_read_only">You cannot edit this ticket</string>
-    <string name="work_eri_r_not_configured">ERI Code is not configured on this server</string>
-    <string name="work_eri_r_no_code">You cannot use ERI Code in this project</string>
-    <string name="work_eri_r_client">ERI Code is not enabled for this app</string>
-    <string name="work_eri_r_no_repo">ERI needs a repository: the project has none</string>
-    <string name="work_eri_r_no_checkout">The repository is neither on the server nor reachable through a connection of the space</string>
-    <string name="work_eri_r_unavailable">ERI Code is not answering right now</string>
-    <string name="work_arch_not_ready">This project\'s code graph is not ready yet: it is updated tonight.</string>
-    <string name="work_arch_no_repo">This project does not have a linked repository.</string>
-    <string name="work_arch_no_permission">You do not have permission on this project\'s code.</string>
-    <string name="work_arch_not_configured">The code graph is not configured on this server.</string>
-    <string name="work_arch_empty_scope">Nothing to show in this folder.</string>
-    <string name="work_arch_unavailable">The diagram is not available right now: try again later.</string>
-    <string name="work_folder_picker_hint">Select a folder to link</string>
-    <string name="work_error">Error</string>
-    <string name="work_folder_not_found">Folder not found</string>
     <!-- Field labels -->
     <!-- Goals (SPEC §106) -->
-    <string name="work_goal_max_reached">Maximum number of goals reached</string>
     <!-- Routines (SPEC §106) -->
-    <string name="work_routine_schedule">Schedule</string>
-    <string name="work_routine_pause">Pause</string>
-    <string name="work_routine_resume">Resume</string>
-    <string name="work_routine_frequency">Frequency</string>
-    <string name="work_routine_agent_label">Agent</string>
     <!-- Budget (SPEC §106) -->
-    <string name="work_budget_usage">Usage this month</string>
-    <string name="work_budget_tokens">Tokens</string>
-    <string name="work_budget_amount">Amount</string>
-    <string name="work_budget_by_model">By model</string>
-    <string name="work_budget_by_source">By source</string>
-    <string name="work_budget_ok">OK</string>
-    <string name="work_budget_alert">Alert</string>
-    <string name="work_budget_over">Over limit</string>
-    <string name="work_budget_paused">Paused</string>
-    <string name="work_budget_currency">Currency</string>
-    <string name="work_budget_alert_pct">Alert threshold (%)</string>
     <!-- «Nuovo progetto» with code (SPEC §112) -->
-    <string name="work_np_plain">Project only</string>
-    <string name="work_np_scratch">From scratch</string>
-    <string name="work_np_fork">From a fork</string>
-    <string name="work_np_local">Local only</string>
-    <string name="work_np_continue">Continue</string>
-    <string name="work_np_source">Repository URL to fork</string>
-    <string name="work_np_description">Description</string>
-    <string name="work_np_private">Private repository</string>
-    <string name="work_np_git_init">Initialise git</string>
-    <string name="work_np_err_name">Write a name</string>
-    <string name="work_np_err_name_invalid">Letters, digits, \'.\', \'_\' or \'-\' only (it starts with a letter or a digit)</string>
-    <string name="work_np_err_source">Paste the URL of the repository to fork</string>
-    <string name="work_np_err_connection">Choose a connection</string>
-    <string name="work_np_err_git">A session needs git</string>
     <!-- SPEC §179: Android Auto lives only in ERI Chat -->
     <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
 </resources>

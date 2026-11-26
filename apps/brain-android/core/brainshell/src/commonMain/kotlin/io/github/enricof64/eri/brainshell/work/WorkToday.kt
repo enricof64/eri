@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,12 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -38,6 +34,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space as Gap
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.pluralStringResource
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
 
@@ -65,9 +63,9 @@ fun WorkToday(
     // PRs to review and red CI, from the projects' «Codice» (only where a forge is linked)
     val pulls = ui.code.flatMap { (pid, code) -> code.forge?.pulls.orEmpty().filter { !it.draft }.map { pid to it } }.take(5)
     val redCi = ui.code.filter { (_, code) -> WorkRules.ciState(code.forge) == "failed" }.keys.toList()
-    val today = java.time.LocalDate.now()
+    val today = workToday()
     val dueSoon = mine.filter {
-        WorkRules.due(it.due, today.toString(), today.plusDays(1).toString(), today.plusDays(3).toString()) in
+        WorkRules.due(it.due, today.toString(), today.plus(1, DateTimeUnit.DAY).toString(), today.plus(3, DateTimeUnit.DAY).toString()) in
             setOf(WorkRules.Due.OVERDUE, WorkRules.Due.TODAY, WorkRules.Due.TOMORROW, WorkRules.Due.SOON)
     }
     LazyColumn(
@@ -102,9 +100,9 @@ fun WorkToday(
         item {
             LabeledCard(stringResource(Res.string.work_assigned_to_me)) {
                 when {
-                    work == null && ui.myWork.error != null -> Text(describeWorkError(LocalContext.current, ui.myWork.error), style = BrainType.bodySmall, color = c.t2)
+                    work == null && ui.myWork.error != null -> Text(describeWorkError(ui.myWork.error), style = BrainType.bodySmall, color = c.t2)
                     work == null -> { SkeletonLine(0.9f); SkeletonLine(0.7f) }
-                    mine.isEmpty() -> Text(stringResource(R.string.work_assigned_none), style = BrainType.bodySmall, color = c.t2)
+                    mine.isEmpty() -> Text(stringResource(Res.string.work_assigned_none), style = BrainType.bodySmall, color = c.t2)
                     else -> mine.take(8).forEach { t ->
                         TicketRow(t, "${t.key} · ${statusName(t.status, t.statusCategory)}") { onTicket(t.id.ifBlank { t.key }) }
                     }
@@ -113,13 +111,13 @@ fun WorkToday(
         }
         if (pulls.isNotEmpty() || redCi.isNotEmpty() || review.isNotEmpty()) item {
             LabeledCard(stringResource(Res.string.work_to_review)) {
-                val ctx = LocalContext.current
+                val host = LocalWorkHost.current
                 pulls.forEach { (pid, pr) ->
                     LinkRow(
                         title = "PR #${pr.number} · ${pr.title}",
                         meta = listOfNotNull(projectsById[pid]?.name, pr.author).joinToString(" · "),
                         dot = c.lilac,
-                    ) { openWeb(ctx, pr.url) }
+                    ) { host.openWeb(pr.url) }
                 }
                 redCi.forEach { pid ->
                     val run = ui.code[pid]?.forge?.ci?.firstOrNull()

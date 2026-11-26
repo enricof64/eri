@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ui.work
+package io.github.enricof64.eri.brainshell.work
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,15 +21,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.history.NewProjectFormError
 import io.github.enricof64.eri.shared.history.NewProjectFormLogic
 import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.history.NewProjectPhase
 import io.github.enricof64.eri.shared.history.NewProjectUi
 import io.github.enricof64.eri.ui.theme.Space as Gap
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -45,19 +44,19 @@ fun NewProjectKindChips(kind: NewProjectKind?, onPick: (NewProjectKind?) -> Unit
     }
 }
 
-private fun kindLabel(k: NewProjectKind?): Int = when (k) {
-    null -> R.string.work_np_plain
-    NewProjectKind.SCRATCH -> R.string.work_np_scratch
-    NewProjectKind.FORK -> R.string.work_np_fork
-    NewProjectKind.LOCAL -> R.string.work_np_local
+private fun kindLabel(k: NewProjectKind?): StringResource = when (k) {
+    null -> Res.string.work_np_plain
+    NewProjectKind.SCRATCH -> Res.string.work_np_scratch
+    NewProjectKind.FORK -> Res.string.work_np_fork
+    NewProjectKind.LOCAL -> Res.string.work_np_local
 }
 
-private fun errorText(e: NewProjectFormError): Int = when (e) {
-    NewProjectFormError.NAME_REQUIRED -> R.string.work_np_err_name
-    NewProjectFormError.NAME_INVALID -> R.string.work_np_err_name_invalid
-    NewProjectFormError.SOURCE_REQUIRED -> R.string.work_np_err_source
-    NewProjectFormError.CONNECTION_REQUIRED -> R.string.work_np_err_connection
-    NewProjectFormError.SESSION_NEEDS_GIT -> R.string.work_np_err_git
+private fun errorText(e: NewProjectFormError): StringResource = when (e) {
+    NewProjectFormError.NAME_REQUIRED -> Res.string.work_np_err_name
+    NewProjectFormError.NAME_INVALID -> Res.string.work_np_err_name_invalid
+    NewProjectFormError.SOURCE_REQUIRED -> Res.string.work_np_err_source
+    NewProjectFormError.CONNECTION_REQUIRED -> Res.string.work_np_err_connection
+    NewProjectFormError.SESSION_NEEDS_GIT -> Res.string.work_np_err_git
 }
 
 /**
@@ -81,12 +80,12 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
                     }
                 }
                 if (f.kind == NewProjectKind.FORK) {
-                    Field(f.sourceUrl, R.string.work_np_source, editable) { v -> vm.editNewProject { it.copy(sourceUrl = v.trim()) } }
+                    Field(f.sourceUrl, Res.string.work_np_source, editable) { v -> vm.editNewProject { it.copy(sourceUrl = v.trim()) } }
                 }
-                Field(f.name, R.string.work_project_name, editable,
+                Field(f.name, Res.string.work_project_name, editable,
                     placeholder = if (f.kind == NewProjectKind.FORK) NewProjectFormLogic.repoNameFromUrl(f.sourceUrl) else null) { v ->
                     vm.editNewProject { it.copy(name = v.trim()) } }
-                Field(f.description, R.string.work_np_description, editable) { v -> vm.editNewProject { it.copy(description = v.take(350)) } }
+                Field(f.description, Res.string.work_np_description, editable) { v -> vm.editNewProject { it.copy(description = v.take(350)) } }
                 if (f.kind != NewProjectKind.LOCAL) {
                     Text(stringResource(Res.string.work_np_connection), style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = Gap.sm))
@@ -102,10 +101,10 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
                     }
                 }
                 if (f.kind == NewProjectKind.SCRATCH) {
-                    Toggle(R.string.work_np_private, f.private, editable) { v -> vm.editNewProject { it.copy(private = v) } }
+                    Toggle(Res.string.work_np_private, f.private, editable) { v -> vm.editNewProject { it.copy(private = v) } }
                 }
                 if (f.kind == NewProjectKind.LOCAL) {
-                    Toggle(R.string.work_np_git_init, f.gitInit, editable) { v -> vm.editNewProject { it.copy(gitInit = v) } }
+                    Toggle(Res.string.work_np_git_init, f.gitInit, editable) { v -> vm.editNewProject { it.copy(gitInit = v) } }
                 }
                 np.formError?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
                 when (np.phase) {
@@ -139,7 +138,7 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
         },
         confirmButton = {
             when (np.phase) {
-                NewProjectPhase.FORM -> TextButton(vm::submitNewProject) { Text(stringResource(R.string.work_create)) }
+                NewProjectPhase.FORM -> TextButton(vm::submitNewProject) { Text(stringResource(Res.string.work_create)) }
                 NewProjectPhase.ERROR -> TextButton(vm::submitNewProject) { Text(stringResource(Res.string.work_np_retry)) }
                 NewProjectPhase.DONE -> TextButton({
                     val pid = np.result?.projectId
@@ -154,14 +153,14 @@ fun WorkNewProjectDialog(np: NewProjectUi, vm: WorkViewModel, onOpen: (String) -
 }
 
 @Composable
-private fun Field(value: String, label: Int, enabled: Boolean, placeholder: String? = null, onChange: (String) -> Unit) {
+private fun Field(value: String, label: StringResource, enabled: Boolean, placeholder: String? = null, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(stringResource(label)) }, enabled = enabled,
         singleLine = true, placeholder = placeholder?.let { p -> { Text(p) } },
         modifier = Modifier.fillMaxWidth().padding(top = Gap.xs))
 }
 
 @Composable
-private fun Toggle(label: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(label: StringResource, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = Gap.xs), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(label), modifier = Modifier.weight(1f))

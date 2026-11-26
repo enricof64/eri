@@ -40,10 +40,13 @@ import io.github.enricof64.eri.ui.sections.MoreScreen
 import io.github.enricof64.eri.ui.sections.SectionContent
 import io.github.enricof64.eri.ui.theme.TimeOfDay
 import io.github.enricof64.eri.ui.today.TodayScreen
-import io.github.enricof64.eri.ui.work.WorkProjectRequest
-import io.github.enricof64.eri.ui.work.WorkSectionRequest
-import io.github.enricof64.eri.ui.work.WorkShell
-import io.github.enricof64.eri.ui.work.WorkTicketRequest
+import io.github.enricof64.eri.brainshell.work.LocalWorkHost
+import io.github.enricof64.eri.brainshell.work.WorkProjectRequest
+import io.github.enricof64.eri.brainshell.work.WorkSectionRequest
+import io.github.enricof64.eri.brainshell.work.WorkShell
+import io.github.enricof64.eri.brainshell.work.WorkTicketRequest
+import io.github.enricof64.eri.ui.work.AndroidWorkHost
+import io.github.enricof64.eri.ui.work.androidWorkScreens
 
 /** `nonce` distingue due richieste uguali di fila (due notifiche che aprono ERI). */
 data class TabRequest(val tab: Int, val nonce: Long)
@@ -109,8 +112,16 @@ fun HomeScreen(
     val talk: () -> Unit = { nav = ShellNav.go(nav, ShellTab.ERI); assistVm.requestListen() }
 
     if (work) {
-        WorkShell(SpaceRules.workSpaces(spaces), profile, onProfileClick, workTicket, workProject, workSection) { onTap ->
-            ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap)
+        val host = remember(context, app) { AndroidWorkHost(context, app) }
+        androidx.compose.runtime.CompositionLocalProvider(LocalWorkHost provides host) {
+            WorkShell(
+                app, SpaceRules.workSpaces(spaces), profile, onProfileClick, workTicket, workProject, workSection,
+                sectionContent = { section, modifier -> SectionContent(section, modifier) },
+                screens = androidWorkScreens(app),
+                viewModelFor = { id -> androidx.lifecycle.viewmodel.compose.viewModel(key = "work-$id") { io.github.enricof64.eri.brainshell.work.WorkViewModel(app, id) } },
+            ) { onTap ->
+                ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap)
+            }
         }
         return
     }
