@@ -54,7 +54,9 @@ TOOL_KEYS = {"mealie",
              # SPEC §36: where the caller's tasks live (CalDAV / Vikunja)
              "tasks",
              # SPEC §96: the caller's FreshRSS feeds for ERI News
-             "freshrss"}
+             "freshrss",
+             # SPEC §640: the caller's own TRIP token (header mapped by the operator)
+             "trip"}
 
 # Tutto ciò che il catalogo storico non ha.
 NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS
@@ -314,12 +316,30 @@ class TestBaseTypes(unittest.TestCase):
         self.assertTrue(registry.is_secret("mealie", "token"))
         self.assertEqual(registry.mask("mealie", {"token": "abcdefghijkl"})["token"], "abcd…")
 
+    def test_trip_is_one_token_per_person_without_a_fallback(self):
+        """SPEC §640: `trip` holds the person's own TRIP token. Unlike Mealie it
+        has NO environment fallback: the primary user's token is never lent to
+        anybody, and nobody inherits it either."""
+        meta = registry.CONNECTORS["trip"]
+        self.assertEqual(meta["scope"], registry.SCOPE_PER_USER)
+        self.assertEqual(meta["env"], {})
+        self.assertFalse(meta.get("routing"))
+        self.assertEqual([f["key"] for f in meta["fields"]], ["url", "token"])
+        self.assertEqual(registry.missing_required("trip", {}), ["API token"])
+        self.assertEqual(registry.missing_required("trip", {"token": "t"}), [])
+        self.assertTrue(registry.is_secret("trip", "token"))
+        self.assertFalse(registry.is_secret("trip", "url"))
+        self.assertEqual(registry.mask("trip", {"token": "abcdefghijkl"})["token"], "abcd…")
+        self.assertEqual(registry.validate("trip", {"url": "http://trip:8000", "token": "x"}), [])
+        self.assertEqual(registry.validate("trip", {"url": "trip:8000"}),
+                         ["URL istanza: deve iniziare con http:// o https://"])
+
     def test_caller_credential_connectors(self):
         """SPEC §31.3/§31.4: Home Assistant, Jellyfin and the ERI media
         services are per-person credential holders. No `env` mapping: their
         legacy keys live in brain-assist / media-agent, which apply them to the
         primary user only. Secrets masked; key-only services require the key."""
-        for key in TOOL_KEYS - {"mealie", "email"}:      # email: test_email.py
+        for key in TOOL_KEYS - {"mealie", "email", "trip"}:      # email: test_email.py
             meta = registry.CONNECTORS[key]
             self.assertEqual(meta["scope"], registry.SCOPE_PER_USER, key)
             self.assertEqual(meta["env"], {}, key)

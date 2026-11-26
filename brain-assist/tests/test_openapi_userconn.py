@@ -39,6 +39,8 @@ def _record(op: str, request: Request) -> Dict[str, Any]:
     h = request.headers
     row = {"op": op, "user": h.get("x-brain-user"), "token": h.get("x-connector-token"),
            "url": h.get("x-connector-url"), "auth": h.get("authorization")}
+    if h.get("x-api-token") is not None:
+        row["api"] = h.get("x-api-token")
     if h.get("x-brain-connectors") is not None:
         row["bundle"] = h.get("x-brain-connectors")
     SEEN.append(row)
@@ -414,3 +416,82 @@ def test_optional_write_tool_asks_approval_and_runs_without_the_connector(client
     assert r.status_code == 200, r.text
     asyncio.run(registry.invoke(ToolContext(principal=CAROL), sid, "calc", {}))
     assert SEEN[-1]["op"] == "calc" and SEEN[-1]["user"] == "carol" and SEEN[-1]["token"] is None
+
+
+# ── a server with a header of its own (SPEC §640: TRIP reads X-API-Token) ───
+
+def test_header_option_parses_and_rejects_bad_ones(monkeypatch):
+    ok = "trip=http://trip:8000;header=X-API-Token"
+    monkeypatch.setenv(userconn.ENV, ok + ",mealie=http://chef-agent:8000")
+    assert userconn.rules() == [("trip", "http://trip:8000"), ("mealie", "http://chef-agent:8000")]
+    assert userconn.connector_for("http://trip:8000/api") == "trip"
+    assert userconn.token_header_for("http://trip:8000/api") == "X-API-Token"
+    assert userconn.token_header_for("http://chef-agent:8000") is None      # untouched servers
+    assert userconn.token_header_for("http://other:1") is None
+    # a bad option drops the WHOLE entry: never half-applied
+    for bad in ("trip=http://trip:8000;header=Host", "trip=http://trip:8000;header=bad name",
+                "trip=http://trip:8000;header=", "trip=http://trip:8000;header=X-Brain-User",
+                "trip=http://trip:8000;header=X-Connector-Token", "trip=http://trip:8000;foo=bar",
+                "trip=http://trip:8000;header=A;header=B", "a+b=http://trip:8000;header=X-API-Token"):
+        monkeypatch.setenv(userconn.ENV, bad)
+        assert userconn.rules() == [], bad
+    # the plain form is exactly what it was
+    monkeypatch.setenv(userconn.ENV, "trip=http://trip:8000")
+    assert userconn.rules() == [("trip", "http://trip:8000")] and userconn.token_header_for("http://trip:8000") is None
+
+
+def test_overlay_is_case_insensitive():
+    assert userconn.overlay({"x-api-token": "shared", "A": "1"}, {"X-API-Token": "mine"}) == \
+        {"A": "1", "X-API-Token": "mine"}
+    assert userconn.overlay({"A": "1"}, None) == {"A": "1"}
+
+
+TRIP_USERS = {"alice": {"token": "trip-alice"}, "bob": {"token": "trip-bob", "url": "http://ignored:1"}}
+
+
+@pytest.fixture
+def trip(env, monkeypatch, fake):
+    monkeypatch.setenv(userconn.ENV, f"trip={env['url']};header=X-API-Token")
+    userconn.reset()
+    fake.routes["GET mem0/v1/internal/connections/trip"] = lambda req: httpx.Response(
+        200, json={"service": "trip", "scope": "per_user", "users": TRIP_USERS})
+    return env
+
+
+def test_each_person_sends_their_own_token_under_the_servers_header(client, trip):
+    # the stored auth header carries the SAME name with a shared token: it must lose
+    add_api(client, trip["url"], auth={"header": "x-api-token", "value": "shared-token"})
+    run(ALICE, "oapi__chef__shopping")
+    assert SEEN[-1] == {"op": "shopping", "user": "alice", "token": None, "url": None, "auth": None,
+                        "api": "trip-alice"}
+    out = run(BOB, "oapi__chef__shopping")
+    assert SEEN[-1]["api"] == "trip-bob" and SEEN[-1]["user"] == "bob"
+    assert SEEN[-1]["token"] is None and SEEN[-1]["url"] is None        # one name, no URL header
+    assert "trip-alice" not in out and "shared-token" not in out
+    assert all("bundle" not in r for r in SEEN)                        # the secret never travels twice
+
+
+def test_a_person_without_the_connector_is_never_served_with_anothers_token(client, trip):
+    add_api(client, trip["url"], auth={"header": "x-api-token", "value": "shared-token"})
+    out = run(CAROL, "oapi__chef__shopping")
+    assert "Trip is not connected" in out and "Nothing was executed" in out
+    assert SEEN == []                                                   # not even the stored token goes out
+
+
+def test_model_cannot_set_the_mapped_header(client, trip):
+    add_api(client, trip["url"])
+    s = registry.store.all_enabled()[0]
+    plan = {"method": "GET", "path": "/sneaky", "params": [{"name": "X-API-Token", "in": "header"}],
+            "body": None, "body_keys": [], "body_required": False}
+    asyncio.run(openapi.call_tool(registry.endpoint(s), plan, {"X-API-Token": "forged"}, None))
+    assert "api" not in SEEN[-1]
+    forced = asyncio.run(userconn.headers_for(s, "alice"))
+    asyncio.run(openapi.call_tool(registry.endpoint(s), plan, {"X-API-Token": "forged"}, forced))
+    assert SEEN[-1]["api"] == "trip-alice"
+
+
+def test_registry_down_means_no_call_with_a_mapped_header(client, trip, fake):
+    add_api(client, trip["url"])
+    fake.routes["GET mem0/v1/internal/connections/trip"] = lambda req: httpx.Response(503, json={})
+    userconn.reset()
+    assert "user_connector_unavailable" in run(ALICE, "oapi__chef__shopping") and SEEN == []

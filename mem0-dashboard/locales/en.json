@@ -661,6 +661,7 @@
           "posizione": "location",
           "posta": "mail",
           "salute": "health",
+          "viaggi": "travel",
           "wiki": "wiki"
         }
       },

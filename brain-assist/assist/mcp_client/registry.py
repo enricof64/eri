@@ -757,7 +757,7 @@ async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
                     # Per-person headers: one MCP session per (server, caller), so a
                     # session opened with somebody's identity is never reused for
                     # somebody else.
-                    ep = dataclasses.replace(ep, headers={**ep.headers, **forced},
+                    ep = dataclasses.replace(ep, headers=userconn.overlay(ep.headers, forced),
                                              key=f"{ep.key}|{forced.get(userconn.HEADER_USER, '')}")
                 return await protocol.call_tool(ep, tool, args)
             res = await _authed(s, _go)

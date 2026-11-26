@@ -361,12 +361,13 @@ async def call_tool(ep: Endpoint, plan: Dict[str, Any], args: Dict[str, Any],
     `forced`: headers set by brain-assist (the caller's identity/credentials,
     `userconn`); they win over the stored auth header and the arguments."""
     url, extra, body = build_request(ep.url, plan, args or {})
-    extra = {k: v for k, v in extra.items() if k.lower() not in userconn.RESERVED}
+    mapped = (userconn.token_header_for(ep.url) or "").lower()     # SPEC §640
+    extra = {k: v for k, v in extra.items() if k.lower() not in userconn.RESERVED and k.lower() != mapped}
     if _origin(url) != _origin(ep.url):           # cannot happen, but never leak the secret
         raise McpError("mcp.blocked", "the operation URL left the server's origin")
     try:
         status, ctype, data = await asyncio.wait_for(
-            _request(plan["method"], url, {**extra, **ep.headers, **(forced or {})}, body, ep.timeout_s),
+            _request(plan["method"], url, userconn.overlay({**extra, **ep.headers}, forced), body, ep.timeout_s),
             timeout=ep.timeout_s * 2 + 5)
     except asyncio.TimeoutError:
         raise McpError("mcp.timeout", "the server did not answer in time")

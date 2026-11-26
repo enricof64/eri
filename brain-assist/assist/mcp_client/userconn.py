@@ -28,6 +28,23 @@ the base URL (same origin, path prefix), the exact URL the server was saved with
 The headers are reserved: an OpenAPI operation cannot declare them as
 model-filled parameters, and they override anything else with the same name.
 
+A server that authenticates with a header of its own (TRIP wants `X-API-Token`)
+gets the SAME per-person token under that name, chosen by the operator with a
+`;header=<Name>` option on the entry (SPEC §640):
+
+    MCP_USER_CONNECTORS=trip=http://trip:8000;header=X-API-Token
+
+Then the call carries `X-Brain-User` and `<Name>: <the caller's token>` and
+NOT `X-Connector-Token` (the secret travels under one name only, the one the
+server reads); `X-Connector-Url` is not sent. The name is reserved for that
+server like the standard ones: the model cannot set it and it overrides the
+stored auth header. Anyone without the connector gets the usual clear error and
+the server is not called, so nobody ever acts with somebody else's token (a
+shared token in the server's stored auth header would defeat that: leave it
+empty). Several `;key=value` options may follow in the future; an unknown
+option or a bad header name makes the entry ignored, never half-applied. The
+`;` is also valid in a URL path, but a base URL for tool servers has none.
+
 BUNDLES (SPEC §31.4). A server that works over several services, each with a
 per-person account (ERI media: Radarr, Sonarr, Jellyfin, SABnzbd...), is listed
 once with its connectors joined by `+`:
@@ -98,32 +115,84 @@ def _base(url: str) -> Optional[Tuple[Tuple[str, str, int], str]]:
     return origin, path
 
 
-def rules() -> List[Tuple[str, str]]:
-    """(connector, base URL) pairs from `MCP_USER_CONNECTORS`
-    (`connector=url`, comma separated; malformed entries are ignored)."""
+HEADER_NAME_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
+# never a credential header: protocol/hop-by-hop names and brain-assist's own
+NOT_A_TOKEN_HEADER = {"host", "content-length", "content-type", "accept", "connection", "transfer-encoding",
+                      "te", "upgrade", "cookie", "proxy-authorization", "set-cookie"}
+
+
+def _entries() -> List[Tuple[str, str, Optional[str]]]:
+    """(connector, base URL, token header or None) from `MCP_USER_CONNECTORS`
+    (`connector=url[;header=Name]`, comma separated; malformed entries are
+    ignored)."""
     out = []
     for item in os.getenv(ENV, "").split(","):
-        conn, sep, url = item.strip().partition("=")
-        conn, url = conn.strip().lower(), url.strip()
+        conn, sep, rest = item.strip().partition("=")
+        conn = conn.strip().lower()
+        url, *opts = [x.strip() for x in rest.split(";")]
+        header: Optional[str] = None
+        ok = True
+        for o in opts:
+            k, _, v = o.partition("=")
+            if k.strip().lower() == "header" and v.strip() and header is None:
+                header = v.strip()
+            elif o:
+                ok = False                       # unknown or repeated option: ignore the entry
+        if header is not None and (not HEADER_NAME_RX.match(header)
+                                   or header.lower() in NOT_A_TOKEN_HEADER or header.lower() in RESERVED):
+            ok = False
         parts = [c.strip() for c in conn.split("+")]
-        if sep and all(CONNECTOR_RX.match(c) for c in parts) and _base(url) is not None:
-            out.append(("+".join(parts), url))
+        if ok and sep and all(CONNECTOR_RX.match(c) for c in parts) and _base(url) is not None \
+                and (header is None or len(parts) == 1):
+            out.append(("+".join(parts), url, header))
     return out
+
+
+def rules() -> List[Tuple[str, str]]:
+    """(connector, base URL) pairs from `MCP_USER_CONNECTORS`."""
+    return [(c, u) for c, u, _h in _entries()]
+
+
+def _match(server_url: str) -> Optional[Tuple[str, Optional[str]]]:
+    got = _base(server_url or "")
+    if got is None:
+        return None
+    for conn, url, header in _entries():
+        want = _base(url)
+        if want is None or want[0] != got[0]:
+            continue
+        if got[1] == want[1] or got[1].startswith(want[1] + "/"):
+            return conn, header
+    return None
 
 
 def connector_for(server_url: str) -> Optional[str]:
     """The connector whose credentials a server at `server_url` receives, or
     None. Same origin and the configured path is a prefix (by segments)."""
-    got = _base(server_url or "")
-    if got is None:
-        return None
-    for conn, url in rules():
-        want = _base(url)
-        if want is None or want[0] != got[0]:
-            continue
-        if got[1] == want[1] or got[1].startswith(want[1] + "/"):
-            return conn
-    return None
+    m = _match(server_url)
+    return m[0] if m else None
+
+
+def token_header_for(server_url: str) -> Optional[str]:
+    """The header name this server reads the caller's token from when the
+    operator mapped one (`;header=X-API-Token`), else None (the standard
+    `X-Connector-Token`)."""
+    m = _match(server_url)
+    return m[1] if m else None
+
+
+def overlay(base: Dict[str, str], forced: Optional[Dict[str, str]]) -> Dict[str, str]:
+    """`base` with `forced` on top, header names compared case-insensitively
+    (a stored `x-api-token` must not travel next to the forced `X-API-Token`)."""
+    low = {k.lower() for k in (forced or {})}
+    return {**{k: v for k, v in base.items() if k.lower() not in low}, **(forced or {})}
+
+
+def carries_token(headers: Dict[str, str], server_url: str) -> bool:
+    """Do these per-call headers already carry the caller's token for the
+    server (under the standard or the mapped name)?"""
+    mapped = token_header_for(server_url)
+    return HEADER_TOKEN in headers or bool(mapped and mapped in headers)
 
 
 async def _users(connector: str) -> Dict[str, Any]:
@@ -170,6 +239,10 @@ async def headers_for(server: Dict[str, Any], user_id: Optional[str]) -> Dict[st
     token = _clean(cfg.get("token"))
     if not token:
         raise MissingConnection(conn, user)
+    mapped = token_header_for(str(server.get("url") or ""))
+    if mapped:
+        # the server reads its own header: the secret goes under that name only
+        return {HEADER_USER: user, mapped: token}
     out = {HEADER_USER: user, HEADER_TOKEN: token}
     url = _clean(cfg.get("url"))
     if url:

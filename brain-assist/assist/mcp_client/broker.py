@@ -315,7 +315,7 @@ async def _with_bundle(server: Dict[str, Any], p: Dict[str, Any], decl: List[str
             sent = []
     # A #115 server that declares nothing already has its token headers: the
     # same secret is not sent twice.
-    legacy_only = bool(userconn.HEADER_TOKEN in out and not decl)
+    legacy_only = bool(userconn.carries_token(out, str(server.get("url") or "")) and not decl)
     if p["connectors"] and not bundle and not legacy_only:
         try:
             bundle, sent = await _bundle(p["connectors"], user)

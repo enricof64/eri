@@ -375,7 +375,7 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `MCP_MAX_TOOLS` | no | `40` | Strumenti MCP offerti per turno |
 | `MCP_MAX_SERVERS` | no | `20` | Server MCP per account |
 | `MCP_RESULT_MAX_CHARS` | no | `4000` | Caratteri massimi di un risultato MCP |
-| `MCP_USER_CONNECTORS` | no | `(example in file)` | Server di strumenti OpenAPI che agiscono come chi chiama (connettore=URL base); solo operatore |
+| `MCP_USER_CONNECTORS` | no | `(example in file)` | Server di strumenti OpenAPI che agiscono come chi chiama (connettore=URL base, `;header=Nome` facoltativo per inviare il token nell'intestazione che il server legge, SPEC §640); solo operatore |
 
 ## brain-assist: connector credential broker (SPEC §32)
 

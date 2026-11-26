@@ -668,6 +668,7 @@
           "posizione": "posizione",
           "posta": "posta",
           "salute": "salute",
+          "viaggi": "viaggi",
           "wiki": "wiki"
         }
       },
@@ -6597,6 +6598,9 @@
     },
     "freshrss": {
       "unlocks": "ERI News: il flusso di notizie filtrate e la newsletter curata."
+    },
+    "trip": {
+      "unlocks": "TRIP: i tuoi viaggi, luoghi e itinerari in chat."
     }
   },
   "common": {

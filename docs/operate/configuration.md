@@ -374,7 +374,7 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `MCP_MAX_TOOLS` | no | `40` | MCP tools offered per turn |
 | `MCP_MAX_SERVERS` | no | `20` | MCP servers per account |
 | `MCP_RESULT_MAX_CHARS` | no | `4000` | Max characters of an MCP result |
-| `MCP_USER_CONNECTORS` | no | `(example in file)` | OpenAPI tool servers that act as the caller (connector=base URL); operator-only |
+| `MCP_USER_CONNECTORS` | no | `(example in file)` | OpenAPI tool servers that act as the caller (connector=base URL, optional `;header=Name` to send the token under the header the server reads, SPEC §640); operator-only |
 
 ## brain-assist: connector credential broker (SPEC §32)
 
