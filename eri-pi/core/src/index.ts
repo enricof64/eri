@@ -42,6 +42,7 @@ import { withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
 import { RemoteGate, installRemote, type RemoteOptions } from "./remote/remote.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
+import { installLoopGuard } from "./loopguard.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 
@@ -51,6 +52,7 @@ export { toEvents, type MirrorEvent } from "./sync/events.ts";
 export { RemoteClient, RemoteGate, cleanMessage, installRemote, readRemoteState, writeRemoteState, type RemoteOptions, type RemoteState } from "./remote/remote.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
 
+export { LoopGuard, gitFingerprint, installLoopGuard } from "./loopguard.ts";
 export { advisorDir, planAdvisor, readAdvisorFile, installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 export { fetchBudget, installBudget, statusText, type BudgetResult, type BudgetSummary } from "./budget.ts";
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
@@ -192,6 +194,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");
     const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
     const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    installLoopGuard(pi, { lang, env });
     const brainState: BrainState = { recalled: false };
     const remoteGate = new RemoteGate();
     installApprovals(pi, {
