@@ -139,3 +139,25 @@ describe("helpers", () => {
     assert.equal(shellWords("'open"), null);
   });
 });
+
+describe("policy: read-only gh on a person's own machine", () => {
+  const local = new Policy({ workspace: "/work", writableExtra: [], agentDir: "/home/a/.eri/agent", fullAccess: true, writeOutside: "ask", denyAsAsk: true });
+  const bash = (command: string, p = local, priv = false) => p.decide("bash", { command }, priv);
+
+  it("lets viewing and listing through without asking", () => {
+    for (const c of ["gh pr view 12", "gh pr view 12 --json title,state,reviews", "gh pr diff 12", "gh pr checks 12", "gh pr list --state open --limit 20", "gh run list --branch main", "gh run view 123456 --log-failed", "gh issue view 7", "gh release list", "gh repo view owner/name"]) {
+      assert.equal(bash(c).action, "allow", c);
+    }
+  });
+
+  it("keeps asking for everything that writes, goes through the shell, or is not plainly read-only", () => {
+    for (const c of ["gh pr create --title x", "gh pr merge 12", "gh pr comment 12 -b hi", "gh issue close 7", "gh api repos/o/r/pulls", "gh pr view 12 --web", "gh pr view 12; gh pr merge 12", "gh pr view $(cat x)", "gh pr view 12 | sh", "gh pr view 12 --jq '.title'", "gh auth login", "gh release create v1", "gh pr checkout 12"]) {
+      assert.equal(bash(c).action, "ask", c);
+    }
+  });
+
+  it("asks again once the session has read private data (exfiltration guard), and in the sandbox", () => {
+    assert.equal(bash("gh pr view 12", local, true).action, "ask");
+    assert.equal(bash("gh pr view 12", sandbox(true)).action, "ask");
+  });
+});

@@ -116,6 +116,21 @@ export function gitFetchOnly(cmd: string): boolean {
   return !pending;
 }
 
+/**
+ * `gh <noun> view|list|diff|checks|status [simple args]` and nothing else: the
+ * read-only half of the forge CLI, which a person's own machine would otherwise
+ * ask about every single time (`gh pr view`, `gh run list`…). No shell syntax,
+ * no `gh api`, no `--web`, no quoted or templated argument.
+ */
+const GH_READ_RX = /^gh\s+(pr|issue|run|release|workflow|repo|label|cache|ruleset)\s+(view|list|diff|checks|status)(?:\s|$)/;
+const GH_ARG_RX = /^[A-Za-z0-9_.\/#:=,@+-]+$/;
+export function ghReadOnly(cmd: string): boolean {
+  if (!cmd || [...cmd].some((c) => SHELL_META.has(c))) return false;
+  const w = cmd.trim().split(/\s+/);
+  if (!GH_READ_RX.test(cmd.trim())) return false;
+  return w.every((a) => GH_ARG_RX.test(a)) && !w.some((a) => a === "--web" || a === "-w" || a.startsWith("--web="));
+}
+
 const EGRESS_REASONS = [
   "network tool",
   "inline interpreter code",
@@ -366,6 +381,8 @@ export class Policy {
 
   decide(tool: string, args: Record<string, unknown> | null | undefined, privateRead = false): Decision {
     const d = this.decideBase(tool, args ?? {});
+    // a person's own machine: reading a pull request or a CI run is no reason to interrupt (never after private data was read)
+    if (this.c.denyAsAsk && tool === "bash" && d.action === "ask" && d.reason === "forge CLI" && !privateRead && ghReadOnly(String((args ?? {}).command ?? ""))) return allow();
     if (this.c.fullAccess && privateRead && d.action !== "deny") {
       const why = "this session has read private data (exfiltration guard)";
       if (EGRESS_TOOLS.includes(tool)) return ask(`${tool}: ${why}`, "external", true);
