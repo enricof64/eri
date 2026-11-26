@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsPalette
+import io.github.enricof64.eri.brainshell.news.NewsTokens
+
 import io.github.enricof64.eri.brainshell.news.NewsView
 
 import android.content.Context

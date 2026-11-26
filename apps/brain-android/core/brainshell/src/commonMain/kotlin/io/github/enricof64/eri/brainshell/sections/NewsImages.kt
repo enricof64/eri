@@ -1,23 +1,11 @@
 package io.github.enricof64.eri.brainshell.sections
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -109,16 +97,5 @@ object NewsImages {
         }
         if (bmp == null) none += id else if (owner == profileKey) cache.put(id, bmp)   // a profile switch while decoding drops it
         return bmp
-    }
-}
-
-/** The image of a story, cropped to fill [modifier] ([wide] = the top story's 2:1 crop); the placeholder colour shows while it loads or when there is none. */
-@Composable
-internal fun NewsImage(backend: SectionsBackend, profileKey: String, id: Long, modifier: Modifier = Modifier, wide: Boolean = false, radius: Int = 10) {
-    val bmp by produceState<ImageBitmap?>(null, backend, profileKey, id, wide) {
-        value = NewsImages.peek(profileKey, id, wide) ?: NewsImages.load(backend, profileKey, id, wide)
-    }
-    Box(modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(radius.dp)).background(BrainTheme.colors.s2)) {
-        bmp?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }

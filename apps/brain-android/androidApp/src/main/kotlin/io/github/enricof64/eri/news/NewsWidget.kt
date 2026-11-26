@@ -1,5 +1,9 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsDesign
+import io.github.enricof64.eri.brainshell.news.NewsPalette
+import io.github.enricof64.eri.brainshell.news.NewsTokens
+
 import kotlinx.datetime.toKotlinLocalTime
 
 import io.github.enricof64.eri.brainshell.news.NewsSnapshot
@@ -268,7 +272,7 @@ private fun Header(context: Context, subtitle: String?, orb: Int, titleSp: Int, 
 private fun MediumLayout(context: Context, st: NewsWidget.WidgetState, now: LocalTime, nowMs: Long) {
     Column(GlanceModifier.fillMaxSize()) {
         val sub = if (st.view == WidgetView.BRIEFING) st.brief?.day?.let { BriefingView.dateTitle(it.date) }
-        else st.snap?.let { s -> NewsDesign.editionShort(NewsView.edition(s.editions, now.toKotlinLocalTime())) }
+        else st.snap?.let { s -> NewsText.editionShort(NewsView.edition(s.editions, now.toKotlinLocalTime())) }
         Header(context, sub, orb = 28, titleSp = 15, switch = st.view)
         Spacer(GlanceModifier.height(10.dp))
         if (st.view == WidgetView.BRIEFING) {
@@ -330,7 +334,7 @@ private fun LazyListScope.mediumNewsItems(context: Context, page: NewsDesign.Pag
                         ),
                     )
                     Text(
-                        NewsDesign.meta(featured, nowMs),
+                        NewsText.meta(featured, nowMs),
                         maxLines = 1,
                         style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
                     )
@@ -362,7 +366,7 @@ private fun LazyListScope.mediumNewsItems(context: Context, page: NewsDesign.Pag
             }
             Spacer(GlanceModifier.width(10.dp))
             Text(
-                NewsView.ago(story.published, nowMs),
+                NewsText.ago(story.published, nowMs),
                 maxLines = 1,
                 style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
             )
@@ -377,12 +381,12 @@ private fun LargeLayout(context: Context, st: NewsWidget.WidgetState, now: Local
     val today = st.brief?.day?.date ?: java.time.LocalDate.now().toString()
     val subtitle = listOfNotNull(
         st.brief?.day?.let { BriefingView.dateTitle(it.date) },
-        st.snap?.let { NewsDesign.updatedAgo(it.updatedAt, nowMs) }?.takeIf { it.isNotBlank() },
+        st.snap?.let { NewsText.updatedAgo(it.updatedAt, nowMs) }?.takeIf { it.isNotBlank() },
         if (st.snap?.failed == true || st.brief?.failed == true) "offline" else null,
     ).joinToString(" · ")
     val snap = st.snap
     val edition = snap?.lastEdition
-    val footer = snap?.let { NewsDesign.footer(it, now) }
+    val footer = snap?.let { NewsText.footer(it, now) }
 
     Column(GlanceModifier.fillMaxSize()) {
         Header(context, subtitle, orb = 36, titleSp = 17, switch = null)
@@ -426,7 +430,7 @@ private fun LargeLayout(context: Context, st: NewsWidget.WidgetState, now: Local
 /** The section chips («Per te · Italia · … · Altre ▾»), each tap through [NewsSectionPickerActivity]. */
 @Composable
 private fun NewsChips(context: Context, snap: NewsSnapshot, filter: String?, widthDp: Float) {
-    val rows = NewsDesign.chipRows(
+    val rows = NewsText.chipRows(
         NewsView.filterChoices(snap),
         selected = filter,
         widthDp = widthDp,
@@ -441,13 +445,13 @@ private fun NewsChips(context: Context, snap: NewsSnapshot, filter: String?, wid
                 row.forEachIndexed { i, chip ->
                     if (i > 0) Spacer(GlanceModifier.width(8.dp))
                     val isSelected = when (chip) {
-                        NewsDesign.FOR_YOU_CHIP -> filter == null
-                        NewsDesign.MORE_CHIP -> false
+                        NewsText.FOR_YOU_CHIP -> filter == null
+                        NewsText.MORE_CHIP -> false
                         else -> chip.equals(filter, ignoreCase = true)
                     }
                     val label = when (chip) {
-                        NewsDesign.FOR_YOU_CHIP -> context.getString(R.string.news_for_you)
-                        NewsDesign.MORE_CHIP -> context.getString(R.string.news_more_sections)
+                        NewsText.FOR_YOU_CHIP -> context.getString(R.string.news_for_you)
+                        NewsText.MORE_CHIP -> context.getString(R.string.news_more_sections)
                         else -> chip
                     }
                     Box(
@@ -457,10 +461,10 @@ private fun NewsChips(context: Context, snap: NewsSnapshot, filter: String?, wid
                             .background(if (isSelected) cp { it.chipSelectedBg } else cp { it.buttonBg })
                             .padding(horizontal = 12.dp)
                             .clickable(
-                                if (chip == NewsDesign.MORE_CHIP) {
+                                if (chip == NewsText.MORE_CHIP) {
                                     actionStartActivity(NewsSectionPickerActivity.intent(context))
                                 } else {
-                                    actionStartActivity(NewsSectionPickerActivity.applyIntent(context, if (chip == NewsDesign.FOR_YOU_CHIP) "" else chip))
+                                    actionStartActivity(NewsSectionPickerActivity.applyIntent(context, if (chip == NewsText.FOR_YOU_CHIP) "" else chip))
                                 }
                             ),
                         contentAlignment = Alignment.Center,
@@ -506,6 +510,7 @@ private fun LazyListScope.largeNews(context: Context, st: NewsWidget.WidgetState
 
     // Compute topic labels
     val topicLabels = NewsDesign.topicLabels(snap, filter, listOfNotNull(page.featured) + page.rest)
+        .map { l -> l?.let { it.topic?.uppercase() ?: "ALTRO IN ${filter?.uppercase()}" } }
 
     // Featured card
     page.featured?.let { featured ->
@@ -598,7 +603,7 @@ private fun LazyListScope.largeNews(context: Context, st: NewsWidget.WidgetState
                             Spacer(GlanceModifier.width(6.dp))
                         }
                         Text(
-                            NewsDesign.meta(featured, nowMs),
+                            NewsText.meta(featured, nowMs),
                             maxLines = 1,
                             style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
                             modifier = GlanceModifier.defaultWeight(),
@@ -687,7 +692,7 @@ private fun LazyListScope.largeNews(context: Context, st: NewsWidget.WidgetState
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            NewsDesign.meta(story, nowMs),
+                            NewsText.meta(story, nowMs),
                             maxLines = 1,
                             style = TextStyle(color = cp { it.text3 }, fontSize = 12.sp),
                             modifier = GlanceModifier.defaultWeight(),
@@ -740,9 +745,9 @@ private fun SmallLayout(
     page: NewsDesign.Page?,
     now: LocalTime,
 ) {
-    if (page?.featured == null) return
+    val featured = page?.featured ?: return
 
-    val intent = NewsOpenActivity.intent(context, page.featured.id, page.featured.url)
+    val intent = NewsOpenActivity.intent(context, featured.id, featured.url)
     Column(
         GlanceModifier
             .fillMaxSize()
@@ -759,14 +764,14 @@ private fun SmallLayout(
             )
             Spacer(GlanceModifier.width(8.dp))
             Text(
-                NewsDesign.smallHeader(snap),
+                NewsText.smallHeader(snap),
                 style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp, fontWeight = FontWeight.Bold),
             )
         }
         Spacer(GlanceModifier.height(8.dp))
 
         Text(
-            page.featured.title,
+            featured.title,
             maxLines = 3,
             style = TextStyle(
                 color = cp { it.text },

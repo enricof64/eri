@@ -11,7 +11,6 @@
     <string name="news_more_actions">Altre azioni</string>
     <string name="news_more_sections">Altre ▾</string>
     <string name="news_sections_title">Sezioni</string>
-    <string name="news_topics_error">Impossibile salvare gli argomenti</string>
 
     <!-- States -->
     <string name="news_loading">Carico le notizie…</string>

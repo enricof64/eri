@@ -108,8 +108,8 @@ class BriefingTest {
     @Test
     fun newsletterTitle() {
         val ed = NewsLastEdition(date = "2026-10-13", edition = "morning")
-        assertEquals("Edizione del mattino", NewsDesign.newsletterTitle(ed, "2026-10-13"))
-        assertEquals("Edizione della sera · ieri", NewsDesign.newsletterTitle(ed.copy(edition = "evening", date = "2026-10-12"), "2026-10-13"))
+        assertEquals("Edizione del mattino", NewsText.newsletterTitle(ed, "2026-10-13"))
+        assertEquals("Edizione della sera · ieri", NewsText.newsletterTitle(ed.copy(edition = "evening", date = "2026-10-12"), "2026-10-13"))
     }
 
     // ── fetch and redraw decisions ──────────────────────────────────────────

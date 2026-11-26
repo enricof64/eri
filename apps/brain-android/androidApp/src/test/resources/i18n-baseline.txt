@@ -348,17 +348,18 @@ io/github/enricof64/eri/news/Briefing.kt:lunedì
 io/github/enricof64/eri/news/Briefing.kt:martedì
 io/github/enricof64/eri/news/Briefing.kt:mercoledì
 io/github/enricof64/eri/news/Briefing.kt:venerdì
-io/github/enricof64/eri/news/NewsDesign.kt:$which è pronta · $n ${if (n == 1) 
-io/github/enricof64/eri/news/NewsDesign.kt:ALTRO IN ${filter.uppercase()}
-io/github/enricof64/eri/news/NewsDesign.kt:Edizione del mattino
-io/github/enricof64/eri/news/NewsDesign.kt:Edizione della sera
-io/github/enricof64/eri/news/NewsDesign.kt:La newsletter
-io/github/enricof64/eri/news/NewsDesign.kt:La newsletter del mattino
-io/github/enricof64/eri/news/NewsDesign.kt:La newsletter della sera
-io/github/enricof64/eri/news/NewsDesign.kt:Per te
-io/github/enricof64/eri/news/NewsDesign.kt:Ultima edizione
-io/github/enricof64/eri/news/NewsDesign.kt:aggiornato $mins min fa
-io/github/enricof64/eri/news/NewsDesign.kt:aggiornato ora
+io/github/enricof64/eri/news/NewsText.kt:$which è pronta · $n ${if (n == 1) 
+io/github/enricof64/eri/news/NewsText.kt:ERI News
+io/github/enricof64/eri/news/NewsText.kt:Edizione del mattino
+io/github/enricof64/eri/news/NewsText.kt:Edizione della sera
+io/github/enricof64/eri/news/NewsText.kt:La newsletter
+io/github/enricof64/eri/news/NewsText.kt:La newsletter del mattino
+io/github/enricof64/eri/news/NewsText.kt:La newsletter della sera
+io/github/enricof64/eri/news/NewsText.kt:Per te
+io/github/enricof64/eri/news/NewsText.kt:Ultima edizione
+io/github/enricof64/eri/news/NewsText.kt:aggiornato ${a.n} min fa
+io/github/enricof64/eri/news/NewsText.kt:aggiornato ora
+io/github/enricof64/eri/news/NewsWidget.kt:ALTRO IN ${filter?.uppercase()}
 io/github/enricof64/eri/news/NewsWidget.kt:${featured.section.uppercase()} · IN PRIMO PIANO
 io/github/enricof64/eri/news/NewsWidget.kt:IN PRIMO PIANO
 io/github/enricof64/eri/places/PlacesSettingsCard.kt:Aggiungi un luogo
@@ -546,21 +547,5 @@ io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione — ${c.ageHuman ?: 
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Video: qui solo l'anteprima
 io/github/enricof64/eri/ui/sections/MapScreen.kt:© OpenStreetMap contributors
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:${story.section.uppercase()} · IN PRIMO PIANO
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni: ${story.title}
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Configura un profilo per vedere le notizie.
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:ERI News
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:IN PRIMO PIANO
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Leggi la newsletter
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Meno così
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Mi piace
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Nessuna notizia in questa sezione.
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Nessuna notizia. Collega FreshRSS dalla dashboard web: Impostazioni → I miei collegamenti.
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Non mi piace
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Offline: mostro le ultime notizie salvate
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:Per te
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:}👍 Mi piace
-io/github/enricof64/eri/ui/sections/NewsScreen.kt:👎 Non mi piace
 io/github/enricof64/eri/ui/work/WorkMore.kt:${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: 
 io/github/enricof64/eri/ui/work/WorkViewModel.kt:too large

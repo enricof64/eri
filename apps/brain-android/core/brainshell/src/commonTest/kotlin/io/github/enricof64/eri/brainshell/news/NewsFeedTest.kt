@@ -298,14 +298,6 @@ class NewsFeedTest {
     }
 
     @Test
-    fun editionLabel() {
-        assertEquals("Edizione del mattino", NewsView.editionLabel("morning"))
-        assertEquals("Edizione della sera", NewsView.editionLabel("evening"))
-        assertEquals("ERI News", NewsView.editionLabel("unknown"))
-        assertEquals("ERI News", NewsView.editionLabel(null))
-    }
-
-    @Test
     fun minutesUntil() {
         assertEquals(40L, NewsView.minutesUntil("07:30", LocalTime(7, 0), 10))
         val after = NewsView.minutesUntil("07:30", LocalTime(8, 0), 10)
@@ -314,15 +306,18 @@ class NewsFeedTest {
     }
 
     @Test
-    fun ago() {
+    fun age() {
         val now = 5000L
-        assertEquals("", NewsView.ago(null, now))
-        assertEquals("", NewsView.ago(0L, now))
-        assertEquals("ora", NewsView.ago(4L, now)) // 1 sec ago
-        assertEquals("5 min", NewsView.ago((now - 5 * 60_000) / 1000, now))
-        assertEquals("3 h", NewsView.ago((now - 3 * 60 * 60_000) / 1000, now))
-        assertEquals("ieri", NewsView.ago((now - 30 * 60 * 60_000) / 1000, now))
-        assertEquals("3 g", NewsView.ago((now - 72 * 60 * 60_000) / 1000, now))
+        assertNull(NewsView.age(null, now))
+        assertNull(NewsView.age(0L, now))
+        assertEquals(NewsView.Age.Now, NewsView.age(4L, now)) // 1 sec ago
+        assertEquals(NewsView.Age.Minutes(5), NewsView.age((now - 5 * 60_000) / 1000, now))
+        assertEquals(NewsView.Age.Hours(3), NewsView.age((now - 3 * 60 * 60_000) / 1000, now))
+        assertEquals(NewsView.Age.Yesterday, NewsView.age((now - 30 * 60 * 60_000) / 1000, now))
+        assertEquals(NewsView.Age.Days(3), NewsView.age((now - 72 * 60 * 60_000) / 1000, now))
+        // the «updated» line has no «yesterday»
+        assertEquals(NewsView.Age.Days(1), NewsView.ageOfMs(30 * 60 * 60_000L, yesterday = false))
+        assertNull(NewsView.ageOfMs(-1))
     }
 
     @Test

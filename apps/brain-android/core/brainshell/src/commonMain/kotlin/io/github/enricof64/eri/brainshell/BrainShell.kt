@@ -72,7 +72,14 @@ import io.github.enricof64.eri.brainshell.sections.WikiScreen
 import io.github.enricof64.eri.brainshell.sections.AgendaReminders
 import io.github.enricof64.eri.brainshell.sections.AgendaRemindersCard
 import io.github.enricof64.eri.brainshell.sections.JournalScreen
-import io.github.enricof64.eri.brainshell.sections.NewsSection
+import io.github.enricof64.eri.brainshell.news.NewsController
+import io.github.enricof64.eri.brainshell.news.NewsFeedRepository
+import io.github.enricof64.eri.brainshell.news.NewsHooks
+import io.github.enricof64.eri.brainshell.news.NewsView
+import io.github.enricof64.eri.brainshell.sections.NewsImages
+import io.github.enricof64.eri.brainshell.sections.NewsScreen
+import io.github.enricof64.eri.brainshell.sections.SectionsNewsRemote
+import io.github.enricof64.eri.brainshell.sections.StorageNewsKv
 import io.github.enricof64.eri.brainshell.sections.MemoriesScreen
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
 import io.github.enricof64.eri.brainshell.sections.appSection
@@ -335,7 +342,22 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                     refreshOnOpen = true,
                                 ) },
                                 journal = { JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso) },
-                                news = { NewsSection(backend, profileId) },
+                                news = {
+                                    val uri = LocalUriHandler.current
+                                    // only an http(s) address is opened (an iOS device has no other app to hand a javascript: or a file: link to)
+                                    val news = remember(backend, profileId) {
+                                        NewsController(
+                                            NewsFeedRepository(SectionsNewsRemote(backend) { profileId }, StorageNewsKv(env.prefs)), scope,
+                                            NewsHooks(openUrl = { url -> if (NewsView.isWebUrl(url)) runCatching { uri.openUri(url) } }),
+                                        )
+                                    }
+                                    NewsScreen(
+                                        news,
+                                        image = { id, wide -> NewsImages.load(backend, profileId, id, wide) },
+                                        onOpenEdition = { id -> router.onLink(if (id != null) "brain://chat/$id" else "brain://news") },
+                                        refreshOnOpen = true,
+                                    )
+                                },
                                 health = { HealthScreen(sections.health) },
                                 finance = { FinanceScreen(sections.finance) },
                                 contacts = { ContactsScreen(sections.contacts) },

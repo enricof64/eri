@@ -10,6 +10,8 @@ import io.github.enricof64.eri.shared.model.FileSearch
 import io.github.enricof64.eri.shared.model.Finance
 import io.github.enricof64.eri.shared.model.Health
 import io.github.enricof64.eri.shared.model.SystemStatus
+import io.github.enricof64.eri.brainshell.news.NewsKv
+import io.github.enricof64.eri.brainshell.news.NewsRemote
 import io.github.enricof64.eri.shared.news.NewsPage
 import io.github.enricof64.eri.shared.news.NewsPrefs
 import io.github.enricof64.eri.shared.model.WikiDoc
@@ -56,14 +58,16 @@ interface SectionsBackend {
     suspend fun calls(): List<CallRecord> = emptyList()
     /** ERI News (SPEC §472): the ranked stories; throws the server's error (e.g. not linked) for the screen to say. */
     suspend fun news(): NewsPage = NewsPage()
-    /** Tells the server the story was opened. */
-    suspend fun newsRead(id: Long) {}
     /** SPEC §501: the story's image through the server (`/v1/news/image/{id}`, the phone never contacts the image's site); null = none. */
     suspend fun newsImage(id: Long): ByteArray? = null
-    /** SPEC §501: thumbs up / down / «less like this» (`up`, `down`, `less`); throws the server's error. */
+    /** SPEC §501: `read` (opened), thumbs up / down / «less like this» (`up`, `down`, `less`); throws the server's error. */
     suspend fun newsFeedback(id: Long, action: String) {}
-    /** SPEC §501: the person's News prefs, for the latest newsletter edition; null = not known. */
+    /** SPEC §501: the person's News prefs (sections, editions, subtopics, the latest newsletter); null = not known. */
     suspend fun newsPrefs(): NewsPrefs? = null
+    /** SPEC 606: the server polls its feeds now. */
+    suspend fun newsRefresh() {}
+    /** SPEC 606: sets the subtopics of the sections; the prefs after it, null = the source does not say. */
+    suspend fun newsSetSubtopics(subtopics: Map<String, List<String>>): NewsPrefs? = null
 
     // Memorie, the part that changes things (SPEC §407); the defaults are for fakes that do not care
     suspend fun memoryReview(): List<MemoryItem> = emptyList()
@@ -113,10 +117,11 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun health(): Health = repository.sections().health(limit = 14)
     override suspend fun calls(): List<CallRecord> = repository.sections().calls()
     override suspend fun news(): NewsPage = repository.sections().newsItems()
-    override suspend fun newsRead(id: Long) { repository.sections().newsFeedback(id, "read") }
     override suspend fun newsImage(id: Long): ByteArray? = repository.sections().newsImage(id)
     override suspend fun newsFeedback(id: Long, action: String) { repository.sections().newsFeedback(id, action) }
     override suspend fun newsPrefs(): NewsPrefs? = repository.sections().newsPrefs()
+    override suspend fun newsRefresh() { repository.sections().newsRefresh() }
+    override suspend fun newsSetSubtopics(subtopics: Map<String, List<String>>): NewsPrefs? = repository.sections().newsSetSubtopics(subtopics)
     override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections().memoryReview().results)
     override suspend fun memory(id: String): MemoryItem = repository.sections().memory(id)
     override suspend fun addMemory(text: String) { repository.sections().addMemory(MemoryAdd(text = text.trim())) }
@@ -134,4 +139,23 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override val knowledgePort: KnowledgeBackend = ApiKnowledgeBackend { repository.sections() }
     override val journalPort: JournalBackend = ApiJournalBackend("brain-ios") { repository.sections() }
     override val callsPort: CallsBackend = ApiCallsBackend { repository.sections() }
+}
+
+/** ERI News over a plain [SectionsBackend] (SPEC 606): the feed of the active profile, [profileId] null = no profile. */
+class SectionsNewsRemote(private val b: SectionsBackend, private val profileId: () -> String?) : NewsRemote {
+    override fun profileId(): String? = profileId.invoke()
+    override suspend fun items(): NewsPage = b.news()
+    override suspend fun prefs(): NewsPrefs = b.newsPrefs() ?: NewsPrefs()
+    override suspend fun refresh() = b.newsRefresh()
+    override suspend fun feedback(storyId: Long, action: String) = b.newsFeedback(storyId, action)
+    override suspend fun setSubtopics(subtopics: Map<String, List<String>>): NewsPrefs = b.newsSetSubtopics(subtopics) ?: NewsPrefs(subtopics = subtopics)
+}
+
+/** The News feed's small store over the shell's preferences (in memory when there are none: the feed is then read again on each start). */
+class StorageNewsKv(private val prefs: io.github.enricof64.eri.shared.profile.KeyValueStorage?) : NewsKv {
+    private val mem = HashMap<String, String>()
+    override fun get(key: String): String? = prefs?.getString(key) ?: mem[key]
+    override fun put(key: String, value: String?) {
+        if (prefs != null) prefs.putString(key, value) else if (value == null) mem.remove(key) else mem[key] = value
+    }
 }

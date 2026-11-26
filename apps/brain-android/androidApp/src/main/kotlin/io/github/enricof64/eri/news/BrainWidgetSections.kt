@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsPalette
+import io.github.enricof64.eri.brainshell.news.NewsTokens
+
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -216,7 +219,7 @@ fun LazyListScope.newsletterItem(context: Context, ed: NewsLastEdition?, fallbac
                     Spacer(GlanceModifier.width(8.dp))
                     Column(GlanceModifier.defaultWeight()) {
                         SectionLabel(context.getString(R.string.newsletter_title).uppercase())
-                        Text(ed?.let { NewsDesign.newsletterTitle(it, today) } ?: fallbackText.orEmpty(), maxLines = 1,
+                        Text(ed?.let { NewsText.newsletterTitle(it, today) } ?: fallbackText.orEmpty(), maxLines = 1,
                             style = TextStyle(color = cp { it.text }, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif))
                     }
                     Box(

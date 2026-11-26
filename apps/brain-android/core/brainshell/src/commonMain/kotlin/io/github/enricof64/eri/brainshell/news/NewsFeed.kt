@@ -170,15 +170,6 @@ object NewsView {
         return pastToday.lastOrNull()?.first ?: parsed.lastOrNull()?.first
     }
 
-    /**
-     * Human-readable label for an edition key.
-     */
-    fun editionLabel(key: String?): String = when (key) {
-        "morning" -> "Edizione del mattino"
-        "evening" -> "Edizione della sera"
-        else -> "ERI News"
-    }
-
     private const val NANOS_PER_MINUTE = 60_000_000_000L
 
     /** «HH:mm» (two digits each, as the server writes it); null when it is anything else. */
@@ -200,20 +191,34 @@ object NewsView {
         return if (mins > 0) mins else mins + 24 * 60
     }
 
+    /** How long ago, in the unit a sentence needs; the words are the screen's (resources) or the widget's. */
+    sealed interface Age {
+        data object Now : Age
+        data class Minutes(val n: Long) : Age
+        data class Hours(val n: Long) : Age
+        data object Yesterday : Age
+        data class Days(val n: Long) : Age
+    }
+
     /**
-     * Human-readable time since published: null/0 → "", < 60s → "ora", < 60m → "N min", < 24h → "N h", < 48h → "ieri", else "N g".
+     * Time since [publishedSec] (epoch seconds): null for null/0/the future; under a minute Now, under an hour Minutes, under a day
+     * Hours, under two days Yesterday ([yesterday] = false: Days from 24 h on, as the «updated» line says it), else Days.
      */
-    fun ago(publishedSec: Long?, nowMs: Long): String {
-        if (publishedSec == null || publishedSec == 0L) return ""
-        val ageMs = nowMs - publishedSec * 1000
-        if (ageMs < 0) return ""
-        val ageMins = ageMs / 60_000
+    fun age(publishedSec: Long?, nowMs: Long, yesterday: Boolean = true): Age? {
+        if (publishedSec == null || publishedSec == 0L) return null
+        return ageOfMs(nowMs - publishedSec * 1000, yesterday)
+    }
+
+    /** [age] of a span in milliseconds; null when negative. */
+    fun ageOfMs(ageMs: Long, yesterday: Boolean = true): Age? {
+        if (ageMs < 0) return null
+        val mins = ageMs / 60_000
         return when {
-            ageMins < 1 -> "ora"
-            ageMins < 60 -> "$ageMins min"
-            ageMins < 24 * 60 -> "${ageMins / 60} h"
-            ageMins < 48 * 60 -> "ieri"
-            else -> "${ageMins / (24 * 60)} g"
+            mins < 1 -> Age.Now
+            mins < 60 -> Age.Minutes(mins)
+            mins < 24 * 60 -> Age.Hours(mins / 60)
+            yesterday && mins < 48 * 60 -> Age.Yesterday
+            else -> Age.Days(mins / (24 * 60))
         }
     }
 
