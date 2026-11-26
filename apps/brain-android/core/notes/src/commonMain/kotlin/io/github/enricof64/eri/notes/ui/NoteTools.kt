@@ -33,4 +33,7 @@ interface NoteTools {
 /** Drawings: the sheet's pixels as a PNG, the one thing Compose cannot do in common code. */
 interface NoteInk {
     fun encodePng(bitmap: androidx.compose.ui.graphics.ImageBitmap): ByteArray?
+
+    /** The PNG that goes to the server for [doc], whose sheet was already painted as [sheet]; a platform with its own painter ignores [sheet]. */
+    fun png(doc: io.github.enricof64.eri.notes.ink.InkDoc, sheet: androidx.compose.ui.graphics.ImageBitmap): ByteArray? = encodePng(sheet)
 }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.notes.data.Folder
 import io.github.enricof64.eri.notes.data.LocalNote
@@ -42,10 +43,10 @@ import io.github.enricof64.eri.notes.ui.ListToggle
 import io.github.enricof64.eri.notes.ui.ListState
 import io.github.enricof64.eri.notes.ui.LocalNoteScale
 import io.github.enricof64.eri.notes.ui.NoteEditorContent
-import io.github.enricof64.eri.notes.ui.NoteImageBlock
-import io.github.enricof64.eri.notes.ui.NoteListScreen
+import io.github.enricof64.eri.notes.ui.NoteImageView
+import io.github.enricof64.eri.notes.ui.NotesListContent
 import io.github.enricof64.eri.notes.ui.NoteTextState
-import io.github.enricof64.eri.notes.ui.NotesDrawer
+import io.github.enricof64.eri.notes.ui.NotesDrawerContent
 import io.github.enricof64.eri.notes.ui.SaveState
 import io.github.enricof64.eri.notes.ui.NoteSettingsContent
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -107,14 +108,15 @@ private fun Gallery(screen: String) {
         "drawer" -> {
             val drawer = rememberDrawerState(DrawerValue.Open)
             ModalNavigationDrawer(drawerState = drawer, scrimColor = Color.Black.copy(alpha = 0.45f), drawerContent = {
-                NotesDrawer(listState, synced, online = true, onPick = {}, onNewFolder = {}, onSettings = {})
+                NotesDrawerContent(listState, synced, onPick = {}, onNewFolder = {}, trash = true, settings = true, online = true,
+                    title = androidx.compose.ui.res.stringResource(io.github.enricof64.eri.notes.R.string.app_name),
+                    orb = { io.github.enricof64.eri.ui.components.EriOrb(size = 28.dp, mode = io.github.enricof64.eri.ui.components.OrbMode.IDLE, style = io.github.enricof64.eri.ui.components.OrbStyle.TopBar) })
             }) { ListScreen() }
         }
         "note", "eri", "eri-tasks", "eri-thinking" -> Editor(screen)
         // unfolded foldable: list + editor, and focus mode (the list hidden)
         "wide" -> Row(Modifier.fillMaxSize()) {
-            NoteListScreen(listState, synced, online = true, selected = notes[1].localId, nowSeconds = now,
-                onSearch = {}, onOpen = {}, onNew = {}, onMenu = {}, onSettings = {}, modifier = Modifier.width(400.dp).fillMaxHeight())
+            GalleryList(selected = notes[1].localId, modifier = Modifier.width(400.dp).fillMaxHeight())
             VerticalDivider(color = BrainTheme.colors.line)
             Box(Modifier.weight(1f).fillMaxHeight()) { Editor("note", ListToggle(hidden = false) {}) }
         }
@@ -136,14 +138,24 @@ private fun Gallery(screen: String) {
 
 @Composable
 private fun ListScreen() {
-    NoteListScreen(listState, synced, online = true, selected = null, nowSeconds = now,
-        onSearch = {}, onOpen = {}, onNew = {}, onMenu = {}, onSettings = {}, modifier = Modifier.fillMaxSize())
+    GalleryList(selected = null, modifier = Modifier.fillMaxSize())
+}
+
+/** The list as the app draws it: the reachability rule, edge-to-edge scrolling, «0 minutes ago» (SPEC §504, §623). */
+@Composable
+private fun GalleryList(selected: String?, modifier: Modifier) {
+    NotesListContent(
+        state = listState, status = synced, now = now, dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(relativeByCalendarDay = true),
+        onSearch = {}, onOpen = {}, onNew = {}, onMenu = {}, onSettings = {}, modifier = modifier,
+        online = true, selected = selected, scrollUnderBars = true, justNowSeconds = 0,
+    )
 }
 
 @Composable
 private fun Editor(screen: String, listToggle: ListToggle? = null) {
     val note = if (screen == "note-drawing") notes[1].copy(content = DRAWING_NOTE) else notes[1]
     val text = remember { NoteTextState(note.content) {} }
+    val galleryEdit = androidx.compose.ui.res.stringResource(io.github.enricof64.eri.notes.R.string.drawing_edit)
     val eri = when (screen) {
         "eri" -> EriState(open = true, brief = "In breve: la nota propone modalità di sessione per ERI Code (plan, build, review), " +
             "ognuna con strumenti e permessi propri. Una cosa è fatta, due restano aperte.", answers = 1)
@@ -159,8 +171,8 @@ private fun Editor(screen: String, listToggle: ListToggle? = null) {
             dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(relativeByCalendarDay = true),
             onBack = {}, onStar = {}, onTogglePreview = {}, onMoveFolder = {}, onDelete = {}, onResolveConflict = {},
             image = { img, remove ->
-                if (InkPaths.isDrawing(img.path)) NoteImageBlock(img, "gallery:${img.path}", { InkRender.png(sampleInk()) }, remove, onOpen = {})
-                else NoteImageBlock(img, null, null, remove)
+                if (InkPaths.isDrawing(img.path)) NoteImageView(img, "gallery:${img.path}", { InkRender.png(sampleInk()) }, remove, onOpen = {}, editLabel = galleryEdit, decode = galleryDecode)
+                else NoteImageView(img, null, null, remove, editLabel = galleryEdit, decode = galleryDecode)
             },
             showBack = listToggle == null, listToggle = listToggle,
             onShare = {}, onAskEri = {}, onAskChat = {}, onImage = {}, onDraw = {}, onMic = {}, onOrb = {}, justNow = "", justNowSeconds = 0,
@@ -208,3 +220,5 @@ private fun sampleInk(): InkDoc {
     }
     return InkDoc(height = 640, strokes = strokes)
 }
+
+private val galleryDecode: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { io.github.enricof64.eri.notes.ui.NoteImages.decode(it)?.asImageBitmap() }

@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.notes.data.Folder
 import io.github.enricof64.eri.notes.data.LocalNote
@@ -21,10 +23,11 @@ import io.github.enricof64.eri.notes.ui.EditorChrome
 import io.github.enricof64.eri.notes.ui.NoteEriActions
 import io.github.enricof64.eri.notes.ui.ListState
 import io.github.enricof64.eri.notes.ui.NoteEditorContent
-import io.github.enricof64.eri.notes.ui.NoteImageBlock
-import io.github.enricof64.eri.notes.ui.NoteListScreen
+import io.github.enricof64.eri.notes.ui.NoteImageView
+import io.github.enricof64.eri.notes.ui.NotesListContent
+import io.github.enricof64.eri.notes.ui.NotesDrawerContent
+import io.github.enricof64.eri.notes.ui.AndroidNoteDates
 import io.github.enricof64.eri.notes.ui.NoteTextState
-import io.github.enricof64.eri.notes.ui.NotesDrawer
 import io.github.enricof64.eri.notes.ui.SaveState
 import io.github.enricof64.eri.notes.ui.NoteSettingsContent
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -61,6 +64,8 @@ class NotesParityTest(private val lang: String, private val dark: Boolean) {
                 androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { content() }
             }
         }
+        // the list loads through the main looper after the search debounce (view model)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
         Parity.shoot(rule, "notes", state, lang, dark)
     }
 
@@ -69,12 +74,19 @@ class NotesParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun drawer() = shoot("drawer") {
         val drawer = rememberDrawerState(DrawerValue.Open)
         ModalNavigationDrawer(drawerState = drawer, scrimColor = Color.Black.copy(alpha = 0.45f), drawerContent = {
-            NotesDrawer(listState, synced, online = true, onPick = {}, onNewFolder = {}, onSettings = {})
+            NotesDrawerContent(listState, synced, onPick = {}, onNewFolder = {}, trash = true, settings = true, online = true, title = androidx.compose.ui.res.stringResource(io.github.enricof64.eri.notes.R.string.app_name), orb = { Orb() })
         }) { ListScreen() }
     }
 
     @Test fun editor() = shoot("editor") { Editor(preview = false) }
     @Test fun preview() = shoot("preview") { Editor(preview = true) }
+
+    // The wide layout (tablet, unfolded foldable) through the real shared app and Android's panes: list | divider | editor, the focus mode,
+    // the empty editor, the drawer over all (SPEC §623). The same four states were shot before the move, from the old composables.
+    @Test @Config(qualifiers = "w840dp-h600dp-xxhdpi") fun wideList() = shoot("wide-list") { App(open = true, focus = false, drawer = false) }
+    @Test @Config(qualifiers = "w840dp-h600dp-xxhdpi") fun wideEmpty() = shoot("wide-empty") { App(open = false, focus = false, drawer = false) }
+    @Test @Config(qualifiers = "w840dp-h600dp-xxhdpi") fun wideFocus() = shoot("wide-focus") { App(open = true, focus = true, drawer = false) }
+    @Test @Config(qualifiers = "w840dp-h600dp-xxhdpi") fun wideDrawer() = shoot("wide-drawer") { App(open = true, focus = false, drawer = true) }
 
     @Test fun settings() = shoot("settings") {
         NoteSettingsContent(
@@ -113,8 +125,9 @@ private val synced = SyncStatus(lastSyncAt = now - 120)
 
 @Composable
 private fun ListScreen() {
-    NoteListScreen(listState, synced, online = true, selected = null, nowSeconds = now,
-        onSearch = {}, onOpen = {}, onNew = {}, onMenu = {}, onSettings = {}, modifier = Modifier.fillMaxSize())
+    NotesListContent(state = listState, status = synced, now = now, dates = AndroidNoteDates(relativeByCalendarDay = true),
+        onSearch = {}, onOpen = {}, onNew = {}, onMenu = {}, onSettings = {}, modifier = Modifier.fillMaxSize(),
+        online = true, selected = null, scrollUnderBars = true, justNowSeconds = 0)
 }
 
 @Composable
@@ -126,8 +139,64 @@ private fun Editor(preview: Boolean) {
             note = note, text = text, save = SaveState.SYNCED, syncing = false, preview = preview, chrome = EditorChrome(), eri = EriState(),
             eriActions = NoteEriActions(), assistantName = "ERI", nowSeconds = now, dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(relativeByCalendarDay = true),
             onBack = {}, onStar = {}, onTogglePreview = {}, onMoveFolder = {}, onDelete = {}, onResolveConflict = {},
-            image = { img, remove -> NoteImageBlock(img, null, null, remove) },
+            image = { img, remove -> NoteImageView(img, null, null, remove, editLabel = androidx.compose.ui.res.stringResource(io.github.enricof64.eri.notes.R.string.drawing_edit), decode = { io.github.enricof64.eri.notes.ui.NoteImages.decode(it)?.asImageBitmap() }) },
             onShare = {}, onAskEri = {}, onAskChat = {}, onImage = {}, onDraw = {}, onMic = {}, onOrb = {}, justNow = "", justNowSeconds = 0,
         )
     }
+}
+
+@Composable
+private fun Orb() = io.github.enricof64.eri.ui.components.EriOrb(
+    size = 28.dp, mode = io.github.enricof64.eri.ui.components.OrbMode.IDLE, style = io.github.enricof64.eri.ui.components.OrbStyle.TopBar,
+)
+
+/** The host of the app without the container: what the screen shows is the same (panes, wording, drawer title and orb). */
+private class TestHost(context: android.content.Context) : io.github.enricof64.eri.notes.ui.NotesHost {
+    override val panes = io.github.enricof64.eri.notes.ui.AndroidNotesPanes(context)
+    override val assistantName = "ERI"
+    override val drawerTitle: String = context.getString(io.github.enricof64.eri.notes.R.string.app_name)
+    override val drawerOrb: (@Composable () -> Unit) = { Orb() }
+    override val androidLists = true
+    override val scopeKey = "p"
+    override val cacheScope = "p"
+    @Composable override fun eriReads() = true
+    @Composable override fun dictation(online: Boolean, onText: (String) -> Unit) =
+        io.github.enricof64.eri.notes.ui.NoteDictationUi(recording = false, transcribing = false, partial = "", toggle = {})
+    @Composable override fun askChat(): (String, String) -> Unit = { _, _ -> }
+    override val reminderDialog: @Composable (Long, String, Boolean, () -> Unit) -> Unit = { _, _, _, _ -> }
+    override val settingsScreen: @Composable (() -> Unit) -> Unit = {}
+}
+
+private val stubRemote = object : io.github.enricof64.eri.notes.sync.NotesRemote {
+    override suspend fun list(pruneBefore: Long?, ifNoneMatch: String?): io.github.enricof64.eri.shared.notes.NoteList? = throw UnsupportedOperationException()
+    override suspend fun get(id: Long): io.github.enricof64.eri.shared.notes.RemoteNote = throw UnsupportedOperationException()
+    override suspend fun create(note: io.github.enricof64.eri.shared.notes.NoteWrite): io.github.enricof64.eri.shared.notes.RemoteNote = throw UnsupportedOperationException()
+    override suspend fun update(id: Long, note: io.github.enricof64.eri.shared.notes.NoteWrite, ifMatch: String?): io.github.enricof64.eri.shared.notes.RemoteNote = throw UnsupportedOperationException()
+    override suspend fun delete(id: Long) = throw UnsupportedOperationException()
+}
+
+@Composable
+private fun App(open: Boolean, focus: Boolean, drawer: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val env = remember {
+        io.github.enricof64.eri.notes.NotesPrefs.setListHidden(context, focus)
+        val store = io.github.enricof64.eri.notes.data.InMemoryNoteStore()
+        kotlinx.coroutines.runBlocking { notes.forEach { store.insert(it) } }
+        io.github.enricof64.eri.notes.ui.NotesEnv(
+            store = store, sync = null, scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined),
+            clock = { now }, newId = { "new" }, dates = AndroidNoteDates(relativeByCalendarDay = true), share = { _, _ -> },
+            remote = stubRemote,
+            eri = object : io.github.enricof64.eri.notes.eri.EriBackend {
+                override suspend fun ask(action: String, title: String, content: String): io.github.enricof64.eri.shared.notes.NoteEriAnswer = throw UnsupportedOperationException()
+                override suspend fun addTask(title: String, description: String) = Unit
+                override suspend fun remember(text: String) = Unit
+            },
+            tools = object : io.github.enricof64.eri.notes.ui.NoteTools {
+                override val canPickImage = true
+                override val ink = object : io.github.enricof64.eri.notes.ui.NoteInk { override fun encodePng(bitmap: androidx.compose.ui.graphics.ImageBitmap): ByteArray? = null }
+            },
+            devOpen = if (open) "1" else null, devDrawer = drawer, host = TestHost(context),
+        )
+    }
+    io.github.enricof64.eri.notes.ui.NotesApp(env)
 }

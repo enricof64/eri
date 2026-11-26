@@ -4,11 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.stringResource
-import io.github.enricof64.eri.notes.R
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,24 +46,4 @@ object NoteImages {
         bmp.recycle()
         out.toByteArray() to "image/jpeg"
     }
-}
-
-/**
- * An image line of the note: the shared [NoteImageView] with Android's decoder (downsampled) and strings; see there.
- * [load] fetches the bytes (null = not available).
- */
-@Composable
-fun NoteImageBlock(
-    image: NoteDoc.Image,
-    cacheKey: String?,
-    load: (suspend () -> ByteArray?)?,
-    onRemove: (() -> Unit)?,
-    /** A drawing: tap opens it in the drawing editor (null = not editable here). */
-    onOpen: (() -> Unit)? = null,
-) {
-    NoteImageView(
-        image, cacheKey, load, onRemove, onOpen,
-        editLabel = stringResource(R.string.drawing_edit),
-        decode = { NoteImages.decode(it)?.asImageBitmap() },
-    )
 }

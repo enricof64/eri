@@ -8,7 +8,6 @@
     <string name="qr_invalid">Non è il QR di un profilo: %1$s</string>
 
     <string name="untitled">Senza titolo</string>
-    <string name="select_note">Scegli una nota, o scrivine una nuova.</string>
 
     <string name="cancel">Annulla</string>
     <string name="conflict_title">%1$s (conflitto %2$s)</string>

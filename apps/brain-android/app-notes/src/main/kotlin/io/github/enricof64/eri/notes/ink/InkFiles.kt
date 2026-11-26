@@ -11,7 +11,7 @@ import java.io.File
  * app or a failed save loses nothing) and the strokes of saved drawings (re-opened
  * without the network).
  */
-class InkFiles(context: Context, profileId: String) {
+class InkFiles(context: Context, profileId: String) : io.github.enricof64.eri.notes.ui.NoteInkDrafts {
     private val dir = File(context.filesDir, "ink/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_"))
 
     private fun draftFile(noteLocalId: String, drawingId: String?) =
@@ -19,15 +19,15 @@ class InkFiles(context: Context, profileId: String) {
 
     private fun savedFile(drawingId: String) = File(dir, "$drawingId.ink.json")
 
-    suspend fun draft(noteLocalId: String, drawingId: String?): InkDoc? = read(draftFile(noteLocalId, drawingId))
+    override suspend fun draft(noteLocalId: String, drawingId: String?): InkDoc? = read(draftFile(noteLocalId, drawingId))
 
-    suspend fun saveDraft(noteLocalId: String, drawingId: String?, doc: InkDoc) = write(draftFile(noteLocalId, drawingId), doc.toJson())
+    override suspend fun saveDraft(noteLocalId: String, drawingId: String?, doc: InkDoc) = write(draftFile(noteLocalId, drawingId), doc.toJson())
 
-    suspend fun dropDraft(noteLocalId: String, drawingId: String?) = withContext(Dispatchers.IO) { draftFile(noteLocalId, drawingId).delete(); Unit }
+    override suspend fun dropDraft(noteLocalId: String, drawingId: String?) = withContext(Dispatchers.IO) { draftFile(noteLocalId, drawingId).delete(); Unit }
 
-    suspend fun saved(drawingId: String): InkDoc? = read(savedFile(drawingId))
+    override suspend fun saved(drawingId: String): InkDoc? = read(savedFile(drawingId))
 
-    suspend fun keep(drawingId: String, json: String) = write(savedFile(drawingId), json)
+    override suspend fun keep(drawingId: String, json: String) = write(savedFile(drawingId), json)
 
     private suspend fun read(f: File): InkDoc? = withContext(Dispatchers.IO) {
         runCatching { if (f.isFile) InkDoc.parse(f.readText()) else null }.getOrNull()

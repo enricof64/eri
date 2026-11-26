@@ -23,6 +23,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +46,7 @@ import io.github.enricof64.eri.notes.resources.*
 import io.github.enricof64.eri.notes.sync.NotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.eri.NoteEri
 import androidx.compose.material.icons.rounded.Image
@@ -95,14 +102,19 @@ class NotesEnv(
     val devRemind: Boolean = false,
     /** SPEC §470: the texts the share extension left for this app (already the note's content); each call hands them over once. Null = no extension. */
     val shareDrain: (suspend () -> List<String>)? = null,
+    /** What the host app adds (SPEC §623): two panes, back gesture, its settings page, dictation, drawing drafts. Null = iOS. */
+    val host: NotesHost? = null,
+    /** Runs after every local edit instead of the plain «sync soon» (Android also schedules the background sync). */
+    val afterLocalChange: (() -> Unit)? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
 @Composable
 fun NotesApp(env: NotesEnv) {
-    var openId by remember { mutableStateOf<String?>(null) }
-    var screen by remember { mutableStateOf(env.devScreen) }
-    val onChange = remember(env) { { env.sync?.requestSoon(); Unit } }
+    val host = env.host
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var screen by rememberSaveable { mutableStateOf(env.devScreen) }
+    val onChange = remember(env) { { if (env.afterLocalChange != null) env.afterLocalChange.invoke() else env.sync?.requestSoon(); Unit } }
     var notice by remember { mutableStateOf<ConflictNotice?>(null) }
     // Sync at launch, whenever the app comes back to the foreground and when the server is back; say when a sync made conflict copies.
     NotesSyncEffects(env) { notice = it }
@@ -132,10 +144,16 @@ fun NotesApp(env: NotesEnv) {
         openId = newNote(env, text, onChange)
     }
     // SPEC §470: what the share extension left in the App Group; looked at on opening and every time the app comes back to the front
-    suspend fun takeShares() { env.shareDrain?.invoke()?.forEach { openId = newNote(env, it, onChange) } }
+    suspend fun takeShares() { env.shareDrain?.invoke()?.forEach { openId = newNote(env, it, onChange); screen = null } }
     LaunchedEffect(env) { takeShares() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { env.scope.launch { takeShares() } }
-    CompositionLocalProvider(LocalNoteScale provides (env.settings?.textSize?.scale ?: 1f)) {
+    // the host keeps the person's text size in its own place: without settings of ours the scale it provided stays
+    CompositionLocalProvider(LocalNoteScale provides (env.settings?.textSize?.scale ?: LocalNoteScale.current)) {
+    val panes = host?.panes
+    if (host != null && panes != null) {
+        PanesHome(env, host, panes, openId, { openId = it }, screen, { screen = it }, onChange, notice) { notice = null }
+        return@CompositionLocalProvider
+    }
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         val id = openId
         val settings = env.settings
@@ -165,6 +183,112 @@ fun NotesApp(env: NotesEnv) {
     }
 }
 
+/**
+ * The home of a host with two panes (SPEC §623, Android): the drawer wraps everything, as the app has always had it; inside it
+ * the host's settings page, the trash, or the list and the editor laid out by [panes].
+ */
+@Composable
+private fun PanesHome(
+    env: NotesEnv,
+    host: NotesHost,
+    panes: NotesPanes,
+    openId: String?,
+    setOpen: (String?) -> Unit,
+    screen: String?,
+    setScreen: (String?) -> Unit,
+    onChange: () -> Unit,
+    notice: ConflictNotice?,
+    dismissNotice: () -> Unit,
+) {
+    val vm = rememberScreenViewModel(env, { NotesListViewModel(env.store, onChange, env.clock, env.newId) }, NotesListViewModel::class, host, "list")
+    val st by vm.state.collectAsState()
+    val sync = env.sync?.status?.collectAsState()?.value
+    val online = env.reachability?.onlineFlow?.collectAsState()?.value
+    var search by remember { mutableStateOf(env.devSearch.orEmpty()) }
+    LaunchedEffect(search) { vm.search(search) }
+    var newFolder by remember { mutableStateOf(false) }
+    val drawer = rememberDrawerState(if (env.devDrawer) DrawerValue.Open else DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val hostSettings = host.settingsScreen
+    val hasSettings = hostSettings != null || env.settings != null
+    host.BackHandler(enabled = screen == "settings") { setScreen(null) }
+    host.BackHandler(enabled = screen == "trash") { setScreen(null) }
+    host.BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    fun newNote(category: String? = null) = scope.launch { setOpen(vm.newNote(category = category)); setScreen(null) }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        drawerContent = {
+            NotesDrawerContent(
+                st, sync,
+                onPick = { pick ->
+                    when (pick) {
+                        DrawerChoice.All -> vm.showFolder(null)
+                        DrawerChoice.Favorites -> vm.showFavorites()
+                        is DrawerChoice.Folder -> vm.showFolder(pick.path)
+                        DrawerChoice.Trash -> Unit
+                        DrawerChoice.Settings -> Unit
+                    }
+                    setScreen(when (pick) { DrawerChoice.Trash -> "trash"; DrawerChoice.Settings -> "settings"; else -> null })
+                    search = ""
+                    scope.launch { drawer.close() }
+                },
+                onNewFolder = { newFolder = true; scope.launch { drawer.close() } },
+                trash = env.remote != null, settings = hasSettings,
+                online = online ?: true, title = host.drawerTitle, orb = host.drawerOrb,
+            )
+        },
+    ) {
+        host.Wrap {
+            Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+                val remote = env.remote
+                when {
+                    screen == "settings" && hostSettings != null -> hostSettings { setScreen(null) }
+                    screen == "trash" && remote != null -> {
+                        val trash = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class, host, "trash")
+                        TrashScreen(trash, env.clock(), onBack = { setScreen(null) })
+                    }
+                    else -> panes.Layout(
+                        openId = openId,
+                        list = { m, selected ->
+                            NotesListContent(
+                                state = st, status = sync, now = env.clock(), dates = env.dates,
+                                onSearch = { search = it }, onOpen = { setOpen(it) }, onNew = { newNote() },
+                                onMenu = { scope.launch { drawer.open() } },
+                                onSettings = if (hasSettings) ({ setScreen("settings") }) else null,
+                                modifier = m, online = online, selected = selected,
+                                scrollUnderBars = host.androidLists, justNowSeconds = if (host.androidLists) 0 else 60,
+                            )
+                        },
+                        editor = { id, m, showBack, toggle ->
+                            NoteEditorScreen(env, id, onChange = onChange, onClose = { if (openId == id) setOpen(null) }, modifier = m, showBack = showBack, listToggle = toggle)
+                        },
+                        empty = { m -> EmptyEditor(m) },
+                        onClose = { setOpen(null) },
+                    )
+                }
+                notice?.let { host.ConflictNotice(it.count, it.at, Modifier.align(Alignment.BottomCenter), dismissNotice) }
+            }
+        }
+    }
+    if (newFolder) {
+        // a folder on Nextcloud Notes is a note's category: the new folder starts with a note in it
+        NewFolderDialog(onDismiss = { newFolder = false }) { path -> vm.showFolder(path); newNote(category = path) }
+    }
+}
+
+/** The editor's place while no note is open (wide screens). */
+@Composable
+internal fun EmptyEditor(modifier: Modifier) {
+    val c = BrainTheme.colors
+    Box(modifier.background(c.bg), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            EriOrb(size = 52.dp, mode = OrbMode.IDLE, style = OrbStyle.Status)
+            Text(stringResource(Res.string.select_note), style = BrainType.body, color = c.t2)
+        }
+    }
+}
+
 private suspend fun newNote(env: NotesEnv, text: String, onChange: () -> Unit): String {
     val note = LocalNote(
         localId = env.newId(),
@@ -180,7 +304,16 @@ private suspend fun newNote(env: NotesEnv, text: String, onChange: () -> Unit): 
 }
 
 @Composable
-private fun <T : androidx.lifecycle.ViewModel> rememberScreenViewModel(key: Any?, make: () -> T, kind: kotlin.reflect.KClass<T>): T {
+private fun <T : ViewModel> rememberScreenViewModel(
+    key: Any?, make: () -> T, kind: kotlin.reflect.KClass<T>, host: NotesHost? = null, name: String = "",
+): T {
+    // the host's own store (Android: the activity's) keeps it when the screen is recreated, e.g. a foldable unfolding
+    val shared = host?.viewModelStoreOwner()
+    if (shared != null) {
+        return remember(shared, name) {
+            ViewModelProvider.create(shared, viewModelFactory { addInitializer(kind) { make() } }).get("$name-${host?.scopeKey}", kind)
+        }
+    }
     val owner = remember(key) { ViewModelStore() }
     val vm = remember(owner) { ViewModelProvider.create(owner, viewModelFactory { addInitializer(kind) { make() } }).get(kind) }
     DisposableEffect(owner) { onDispose { owner.clear() } }
@@ -252,9 +385,12 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
 }
 
 @Composable
-private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Unit, onClose: () -> Unit) {
-    val c = BrainTheme.colors
-    val vm = rememberScreenViewModel(localId, { EditorViewModel(env.store, localId, onChange, env.clock, env.scope) }, EditorViewModel::class)
+internal fun NoteEditorScreen(
+    env: NotesEnv, localId: String, onChange: () -> Unit, onClose: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize(), showBack: Boolean = true, listToggle: ListToggle? = null,
+) {
+    val host = env.host
+    val vm = rememberScreenViewModel(localId, { EditorViewModel(env.store, localId, onChange, env.clock, env.scope) }, EditorViewModel::class, host, "editor-$localId")
     val st by vm.state.collectAsState()
     // Leaving the note saves it; so does leaving the app.
     DisposableEffect(vm) { onDispose { vm.close() } }
@@ -263,20 +399,25 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     val text = rememberNoteTextState(localId, st.text) { vm.onText(it) }
     LaunchedEffect(st.externalRev) { if (st.note != null) text.external(st.text) }
     LaunchedEffect(env.devPreview) { if (env.devPreview) vm.togglePreview() }
-    var confirmDelete by remember { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf(false) }
     var remindDialog by remember { mutableStateOf(false) }
     LaunchedEffect(env.devRemind, st.note != null) { if (env.devRemind && st.note != null) remindDialog = true }
-    var menu by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(folderDialog) { if (folderDialog) folders = env.store.folders().map { it.path } }
     val note = st.note
     val readOnly = note?.readonly == true
     val untitled = stringResource(Res.string.untitled)
     val syncing = env.sync?.status?.collectAsState()?.value?.running == true
+    // ── what the host decides: «ERI may read», the reachability rule, where a line to the person goes ──
+    val eriOn = host?.eriReads() ?: env.settings?.eriReads ?: true
+    val hostOnline = if (host != null) env.reachability?.onlineFlow?.collectAsState()?.value else null
+    fun offline() = if (hostOnline != null) !hostOnline else env.sync?.status?.value?.offline == true
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4500); notice = null } }
+    /** [long]: the longer toast where the host shows toasts; otherwise the notice line under the note. */
+    fun say(line: String, long: Boolean = true) { val toast = host?.toast; if (toast != null) toast(line, long) else notice = line }
     val preview = st.preview || readOnly
     // ── ERI: «Ask ERI» on the open note (the same NoteEri as Android) ──
-    val eriOn = env.settings?.eriReads ?: true
     val summaryHeading = stringResource(Res.string.eri_summary_heading)
     val taskFrom = stringResource(Res.string.eri_task_from, "\u0000")
     val memoryText = stringResource(Res.string.eri_memory_text, "\u0000", "\u0001")
@@ -292,16 +433,16 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     }
     val eriState by (eri?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(EriState()) }).collectAsState()
     LaunchedEffect(eri, env.devEri, st.note != null) { if (env.devEri && st.note != null) eri?.open() }
+    // «Ask ERI» may open the chat app with the note instead (Android)
+    val askChat = host?.askChat()
     // ── images (stored next to the note on the server, SPEC §24.6) ──
     var uploading by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4500); notice = null } }
     val tools = env.tools
     val remoteApi = env.remote
     val addImage: (() -> Unit)? = if (tools != null && tools.canPickImage && remoteApi != null) {
         {
-            if (env.sync?.status?.value?.offline == true) {
-                env.scope.launch { notice = getString(Res.string.image_offline) }
+            if (offline()) {
+                env.scope.launch { say(getString(Res.string.image_offline), long = false) }
             } else tools.pickImage { picked ->
                 if (picked == null) return@pickImage
                 uploading = true
@@ -309,13 +450,13 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                     try {
                         // the image lives next to the note on the server: a new note is sent first
                         val remote = ensureRemoteId(env.store, env.sync, localId, vm::flush)
-                        if (remote == null) { notice = getString(Res.string.image_needs_sync); return@launch }
+                        if (remote == null) { say(getString(Res.string.image_needs_sync)); return@launch }
                         val img = remoteApi.addImage(remote, picked.bytes, picked.mime)
                         text.insertLines(listOf(img.markdown))
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        notice = getString(Res.string.image_failed, e.message ?: e::class.simpleName.orEmpty())
+                        say(getString(Res.string.image_failed, e.message ?: e::class.simpleName.orEmpty()))
                     } finally {
                         uploading = false
                     }
@@ -323,11 +464,12 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             }
         }
     } else null
-    // ── dictation (the server's speech-to-text, online only) ──
+    // ── dictation: the host's live stream, or the server's speech-to-text after recording (online only) ──
     var recording by remember { mutableStateOf(false) }
     var transcribing by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { if (recording) tools?.stopRecording() } }
-    val toggleDictation: (() -> Unit)? = if (tools != null && tools.canDictate && remoteApi != null) {
+    val hostDictation = host?.dictation(!offline()) { said -> if (said.isNotBlank()) text.insertLines(listOf(said)) }
+    val toggleDictation: (() -> Unit)? = if (hostDictation != null) hostDictation.toggle else if (tools != null && tools.canDictate && remoteApi != null) {
         {
             if (recording) {
                 recording = false
@@ -337,85 +479,115 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                     env.scope.launch {
                         try {
                             val said = remoteApi.transcribe(wav, "audio/wav", tools.language).trim()
-                            if (said.isBlank()) notice = getString(Res.string.dictation_no_speech) else text.insertLines(listOf(said))
+                            if (said.isBlank()) say(getString(Res.string.dictation_no_speech)) else text.insertLines(listOf(said))
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            notice = getString(Res.string.dictation_failed)
+                            say(getString(Res.string.dictation_failed))
                         } finally {
                             transcribing = false
                         }
                     }
                 }
-            } else if (env.sync?.status?.value?.offline == true) {
-                env.scope.launch { notice = getString(Res.string.dictation_offline) }
+            } else if (offline()) {
+                env.scope.launch { say(getString(Res.string.dictation_offline), long = false) }
             } else tools.startRecording { ok ->
-                if (ok) recording = true else env.scope.launch { notice = getString(Res.string.mic_denied) }
+                if (ok) recording = true else env.scope.launch { say(getString(Res.string.mic_denied)) }
             }
         }
     } else null
-    // ── drawings (SPEC §24.7): PNG + strokes next to the note ──
+    // ── drawings (SPEC §24.7): PNG + strokes next to the note; the host may keep drafts and the strokes of saved ones ──
     var drawing by remember(localId) { mutableStateOf<Pair<String?, io.github.enricof64.eri.notes.ink.InkDoc>?>(null) }
     var drawingSaving by remember { mutableStateOf(false) }
     val inkPng = tools?.ink
+    val drafts = host?.inkDrafts
+    val cacheScope = host?.cacheScope ?: env.hashCode().toString()
     fun openDrawing(path: String?) {
-        if (path == null) { drawing = null to io.github.enricof64.eri.notes.ink.InkDoc(); return }
+        if (path == null && drafts == null) { drawing = null to io.github.enricof64.eri.notes.ink.InkDoc(); return }
         env.scope.launch {
-            val remote = env.store.get(localId)?.remoteId
-            val doc = if (remote == null || remoteApi == null || env.sync?.status?.value?.offline == true) null
-            else runCatching { io.github.enricof64.eri.notes.ink.InkDoc.parse(remoteApi.drawing(remote, NoteImagesCache.decodePath(path))) }.getOrNull()
-            if (doc == null) notice = getString(Res.string.drawing_unavailable) else drawing = path to doc
+            val id = path?.let { io.github.enricof64.eri.notes.ink.InkPaths.id(it) }
+            val draft = drafts?.draft(localId, id)
+            if (path == null) { drawing = null to (draft ?: io.github.enricof64.eri.notes.ink.InkDoc()); return@launch }
+            // an edited drawing: the draft of an unsaved edit, else its strokes (on the phone, else the server's)
+            val doc = draft ?: id?.let { drafts?.saved(it) } ?: run {
+                val remote = env.store.get(localId)?.remoteId
+                if (remote == null || remoteApi == null || offline()) null
+                else runCatching { io.github.enricof64.eri.notes.ink.InkDoc.parse(remoteApi.drawing(remote, NoteImagesCache.decodePath(path))) }.getOrNull()
+            }
+            if (doc == null) say(getString(Res.string.drawing_unavailable)) else drawing = path to doc
         }
     }
     fun saveDrawing(oldPath: String?, doc: io.github.enricof64.eri.notes.ink.InkDoc) {
-        if (doc.strokes.isEmpty() && oldPath == null) { drawing = null; return }
-        if (env.sync?.status?.value?.offline == true) { env.scope.launch { notice = getString(Res.string.drawing_offline) }; return }
+        val oldId = oldPath?.let { io.github.enricof64.eri.notes.ink.InkPaths.id(it) }
+        if (doc.strokes.isEmpty() && oldPath == null) { env.scope.launch { drafts?.dropDraft(localId, null) }; drawing = null; return }
+        if (offline()) { env.scope.launch { say(getString(Res.string.drawing_offline)) }; return }
         drawingSaving = true
         env.scope.launch {
             try {
-                val sheet = io.github.enricof64.eri.notes.ink.renderInkSheet(doc)
-                val png = inkPng?.encodePng(sheet) ?: return@launch
+                // painting and encoding are CPU work: off the main thread
+                val (sheet, png) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val sheet = io.github.enricof64.eri.notes.ink.renderInkSheet(doc)
+                    sheet to inkPng?.png(doc, sheet)
+                }
+                if (png == null) return@launch
                 val remote = ensureRemoteId(env.store, env.sync, localId, vm::flush)
-                if (remote == null || remoteApi == null) { notice = getString(Res.string.drawing_needs_sync); return@launch }
-                val saved = remoteApi.saveDrawing(remote, png, doc.toJson())
-                NoteImagesCache.put("${env.hashCode()}:$remote:${saved.path}", sheet)
+                if (remote == null || remoteApi == null) { say(getString(Res.string.drawing_needs_sync)); return@launch }
+                val json = doc.toJson()
+                val saved = remoteApi.saveDrawing(remote, png, json)
+                io.github.enricof64.eri.notes.ink.InkPaths.id(saved.path)?.let { drafts?.keep(it, json) }
+                NoteImagesCache.put("$cacheScope:$remote:${saved.path}", sheet)
                 val swapped = oldPath != null && text.replaceImage(oldPath, saved.markdown)
                 if (!swapped) text.insertLines(listOf(saved.markdown))
+                drafts?.dropDraft(localId, oldId)
                 drawing = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                notice = getString(Res.string.drawing_failed, e.message ?: e::class.simpleName.orEmpty())
+                say(getString(Res.string.drawing_failed, e.message ?: e::class.simpleName.orEmpty()))
             } finally {
                 drawingSaving = false
             }
         }
     }
     val addDrawing: (() -> Unit)? = if (inkPng != null && remoteApi != null) ({ openDrawing(null) }) else null
+    val decodeImage = host?.decodeImage
     val imageBlock: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit = { img, remove ->
         val remote = note?.remoteId
         val local = !img.path.contains("://") && remote != null && remoteApi != null
         NoteImageView(
             img,
-            cacheKey = if (local) "${env.hashCode()}:$remote:${img.path}" else null,
+            cacheKey = if (local) "$cacheScope:$remote:${img.path}" else null,
             load = if (local) ({ remoteApi!!.image(remote!!, NoteImagesCache.decodePath(img.path)) }) else null,
             onRemove = remove,
             // a drawing of this note opens in the drawing editor (edit mode only: remove != null)
             onOpen = if (local && remove != null && io.github.enricof64.eri.notes.ink.InkPaths.isDrawing(img.path)) ({ openDrawing(img.path) }) else null,
             editLabel = stringResource(Res.string.drawing_edit),
+            decode = decodeImage ?: { it.decodeToImageBitmap() },
         )
     }
     drawing?.let { (path, doc) ->
-        DrawingScreen(initial = doc, saving = drawingSaving, onDone = { saveDrawing(path, it) }, onDiscard = { drawing = null })
+        val oldId = path?.let { io.github.enricof64.eri.notes.ink.InkPaths.id(it) }
+        DrawingScreen(
+            initial = doc, saving = drawingSaving, onDone = { saveDrawing(path, it) },
+            onDiscard = { env.scope.launch { drafts?.dropDraft(localId, oldId) }; drawing = null },
+            modifier = if (host != null) modifier else Modifier,
+            stylusKnown = remember { host?.stylusKnown ?: false },
+            onStylusSeen = { host?.stylusSeen() },
+            onChange = { d -> env.scope.launch { drafts?.saveDraft(localId, oldId, d) } },
+            backHandler = { onBack -> host?.BackHandler(true, onBack) },
+        )
         return
     }
+    val noteTitle = note?.title?.ifBlank { untitled } ?: untitled
+    val androidWording = host?.androidLists == true
     NoteEditorContent(
         note = note, text = text, save = st.save, syncing = syncing, preview = st.preview, chrome = EditorChrome(
-            recording = recording, transcribing = transcribing, uploading = uploading, eriEnabled = eriOn, notice = notice,
+            recording = hostDictation?.recording ?: recording, transcribing = hostDictation?.transcribing ?: transcribing, uploading = uploading,
+            partial = hostDictation?.partial.orEmpty(), eriEnabled = eriOn, notice = notice,
         ),
         eri = eriState,
         eriActions = noteEriActions(eri, eriState, text, summaryHeading),
-        assistantName = ERI_NAME, nowSeconds = env.clock(), dates = env.dates,
+        assistantName = host?.assistantName ?: ERI_NAME, nowSeconds = env.clock(), dates = env.dates,
         onBack = { vm.flush(); onClose() },
         onStar = vm::toggleFavorite,
         onTogglePreview = vm::togglePreview,
@@ -423,15 +595,28 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
         onDelete = { vm.delete(); onClose() },
         onResolveConflict = vm::resolveConflict,
         image = imageBlock,
-        modifier = Modifier.fillMaxSize(),
-        onShare = env.share?.let { share -> { share(note?.title?.ifBlank { untitled } ?: untitled, text.content) } },
-        onAskEri = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
-        onRemind = if (note != null && !readOnly && env.reminders?.available == true) ({ remindDialog = true }) else null,
+        modifier = modifier,
+        showBack = showBack,
+        listToggle = listToggle,
+        onShare = env.share?.let { share -> { share(noteTitle, text.content) } },
+        onAskEri = askChat?.let { open -> { open(noteTitle, text.content) } }
+            ?: eri?.let { e -> { if (eriOn) e.open() else e.show() } },
+        onAskChat = askChat?.let { open -> { open(noteTitle, text.content) } },
+        onRemind = if (host?.reminderDialog != null) (if (host.canRemind(note)) ({ remindDialog = true }) else null)
+            else if (note != null && !readOnly && env.reminders?.available == true) ({ remindDialog = true }) else null,
         onImage = addImage, onDraw = addDrawing, onMic = toggleDictation,
         onOrb = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
+        // «0 minutes ago» where iOS says «now»: the card's wording on Android
+        justNow = if (androidWording) "" else stringResource(Res.string.age_now), justNowSeconds = if (androidWording) 0 else 60,
+        backHandler = { enabled, onBack -> host?.BackHandler(enabled, onBack) },
+        keepScreenOn = { awake -> host?.KeepScreenOn(awake) },
     )
     val remind = env.reminders
-    if (remindDialog && remind != null && note != null) {
+    val hostRemind = host?.reminderDialog
+    val remoteId = note?.remoteId
+    if (remindDialog && hostRemind != null && note != null && remoteId != null) {
+        hostRemind(remoteId, noteTitle, !offline()) { remindDialog = false }
+    } else if (remindDialog && hostRemind == null && remind != null && note != null) {
         NoteReminderDialog(
             remind, localId = localId, remoteId = note.remoteId, title = note.title.ifBlank { untitled },
             online = env.sync?.status?.value?.offline != true, now = env.clock, dates = env.dates,

@@ -220,4 +220,5 @@
     <string name="remind_denied">Salvato, ma le notifiche di ERI Note sono spente su questo telefono: accendile in Impostazioni → Notifiche → ERI Note.</string>
     <string name="remind_needs_server">Questo promemoria è anche sul server: collegati per annullarlo, altrimenti tornerebbe.</string>
     <string name="remind_past">Scegli un momento nel futuro.</string>
+    <string name="select_note">Scegli una nota, o scrivine una nuova.</string>
 </resources>

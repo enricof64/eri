@@ -216,4 +216,5 @@
     <string name="remind_denied">Saved, but notifications are off for ERI Note on this phone: turn them on in Settings → Notifications → ERI Note.</string>
     <string name="remind_needs_server">This reminder is also on the server: connect to cancel it, or it would come back.</string>
     <string name="remind_past">Pick a time in the future.</string>
+    <string name="select_note">Pick a note, or write a new one.</string>
 </resources>

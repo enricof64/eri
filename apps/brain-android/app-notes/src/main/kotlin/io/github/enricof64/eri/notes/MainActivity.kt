@@ -30,7 +30,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.notes.sync.SyncScheduler
 import io.github.enricof64.eri.notes.ui.LocalNoteScale
 import io.github.enricof64.eri.notes.ui.NoteTextSize
-import io.github.enricof64.eri.notes.ui.NotesHome
+import io.github.enricof64.eri.notes.ui.AndroidNotes
 import io.github.enricof64.eri.profileshare.ImportSharedProfile
 import io.github.enricof64.eri.profileshare.ProfileSharePlatform
 import io.github.enricof64.eri.shared.profile.InviteParse
@@ -149,7 +149,7 @@ private fun NotesApp(app: NotesContainer, shareRequests: MutableStateFlow<String
         runCatching { app.repository.api().me() }.getOrNull()?.assistantName?.trim()?.takeIf { it.isNotEmpty() }
             ?.let { assistantName = it }
     }
-    NotesHome(
+    AndroidNotes(
         app = app,
         profile = active,
         account = account,

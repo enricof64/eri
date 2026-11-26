@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.notes
 
 import io.github.enricof64.eri.notes.ui.NoteTextState
-import io.github.enricof64.eri.notes.ui.editorChromeForDictation
+import io.github.enricof64.eri.notes.ui.noteDictationUi
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.shared.assist.voice.DictationState
@@ -11,35 +11,25 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Ticket #44: [editorChromeForDictation] is what decides `View.keepScreenOn`
- * (via [io.github.enricof64.eri.notes.ui.EditorChrome.recording]) and what the
+ * Ticket #44: [noteDictationUi] is what decides `View.keepScreenOn`
+ * (via [io.github.enricof64.eri.notes.ui.NoteDictationUi.recording]) and what the
  * live partial shown to the user is. Pure, so it is tested without Compose or
  * a real microphone.
  */
 class EditorChromeDictationTest {
     @Test fun recordingKeepsTheScreenOnAndShowsThePartial() {
-        val chrome = editorChromeForDictation(
-            DictationState(phase = DictationPhase.RECORDING, partial = "stavo dicendo"),
-            uploading = false,
-            eriEnabled = true,
-        )
-        // this is exactly what the editor passes to View.keepScreenOn
-        assertTrue(chrome.recording, "the screen must stay on while recording")
-        assertFalse(chrome.transcribing)
-        assertEquals("stavo dicendo", chrome.partial)
+        val ui = noteDictationUi(DictationState(phase = DictationPhase.RECORDING, partial = "stavo dicendo")) {}
+        // this is exactly what the editor passes to keepScreenOn (EditorChrome.recording)
+        assertTrue(ui.recording, "the screen must stay on while recording")
+        assertFalse(ui.transcribing)
+        assertEquals("stavo dicendo", ui.partial)
     }
 
     @Test fun idleAndTranscribingDoNotKeepTheScreenOn() {
-        assertFalse(editorChromeForDictation(DictationState(phase = DictationPhase.IDLE), false, true).recording)
-        val transcribing = editorChromeForDictation(DictationState(phase = DictationPhase.TRANSCRIBING), false, true)
+        assertFalse(noteDictationUi(DictationState(phase = DictationPhase.IDLE)) {}.recording)
+        val transcribing = noteDictationUi(DictationState(phase = DictationPhase.TRANSCRIBING)) {}
         assertFalse(transcribing.recording)
         assertTrue(transcribing.transcribing)
-    }
-
-    @Test fun uploadingAndEriFlagsPassThroughUnchanged() {
-        val chrome = editorChromeForDictation(DictationState(), uploading = true, eriEnabled = false)
-        assertTrue(chrome.uploading)
-        assertFalse(chrome.eriEnabled)
     }
 
     // Ticket #44 (SPEC §91): the final dictated text replaces the partial and lands in the note body

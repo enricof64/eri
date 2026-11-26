@@ -14,7 +14,7 @@ sealed interface NoteRequest {
     data class Remote(val remoteId: Long) : NoteRequest
 }
 
-/** One pending request; NotesHome takes it when it is on screen. */
+/** One pending request; the app takes it when it is on screen (AndroidNotes turns it into a key of the shared `NotesApp`). */
 object NoteRequests {
     private val _pending = MutableStateFlow<NoteRequest?>(null)
     val pending: StateFlow<NoteRequest?> = _pending.asStateFlow()
