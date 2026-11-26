@@ -5,8 +5,8 @@ Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
 
 ```bash
-npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.2.tgz   # Node ≥ 22.19 (also Termux)
-npm install -g ./enricof64-eri-0.3.2.tgz                               # or from a downloaded file
+npm install -g https://<your-server>/app/eri/enricof64-eri-0.4.0.tgz   # Node ≥ 22.19 (also Termux)
+npm install -g ./enricof64-eri-0.4.0.tgz                               # or from a downloaded file
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
@@ -138,6 +138,14 @@ Zechner, Earendil Works), the coding agent it runs as a dependency, not a fork.
 Its licence text ships in this package (`eri about --license`), and so does the
 one of pi-advisor (MIT, RimuruW), the advisor tool. `THIRD_PARTY_NOTICES.md` of
 the ERI repository lists everything else.
+
+## 0.4.0
+
+Closes the gaps of the audit against Claude Code (SPEC §614-§625):
+saved permissions («Yes, always», `/permissions`), plan mode with an approval (`exit_plan`, `/plan`) and a read-only shell
+classifier, sub-agents (the `task` tool), hooks, `todo` and `ask_user_question`, a loop guard, Windows paths in the permission
+layer, use without an ERI server (`eri login --local`), `.claude/commands`, your own commit rules (`~/.eri/agent/AGENTS.md`,
+`commitTrailers`), and a one-line notice when a newer eri is published.
 
 ## 0.3.2
 
