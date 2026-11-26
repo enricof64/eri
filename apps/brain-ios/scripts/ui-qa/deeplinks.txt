@@ -1,4 +1,4 @@
-args -eriDevFixture YES -AppleLanguages (en) -AppleLocale en_US
+args -eriDevFixture YES -eriDevServer https://brain.example.org -eriDevToken x -AppleLanguages (en) -AppleLocale en_US
 launch
 sleep 6
 shot dl-0-start
@@ -25,3 +25,19 @@ openurl brain://today
 sleep 3
 expect Good
 shot dl-6-today
+openurl brain://calls/k2
+sleep 3
+expect Booked the dentist
+shot dl-7-call-k2
+openurl brain://calls/k1
+sleep 3
+expect Agreed to meet on Thursday
+shot dl-8-call-k1
+openurl brain://notifications/n3
+sleep 3
+expect Backup finished
+shot dl-9-notification-n3
+openurl brain://approvals/ap1
+sleep 3
+expect Notifications
+shot dl-10-approvals

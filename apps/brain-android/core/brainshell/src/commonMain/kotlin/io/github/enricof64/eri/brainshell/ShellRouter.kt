@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.brainshell
 
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 import io.github.enricof64.eri.shared.nav.BrainRoute
 import io.github.enricof64.eri.shared.profile.InviteParse
 import io.github.enricof64.eri.shared.profile.ProfileInvite
@@ -48,6 +50,12 @@ class ShellRouter {
     /** `false` = not a `brain://` link, nothing changed. */
     fun onLink(raw: String?): Boolean {
         val route = BrainRoute.parse(raw) ?: return false
+        // SPEC 626: the item a link names goes to its section through SectionNav (the section consumes it), outside the state update
+        when (route) {
+            is BrainRoute.Calls -> route.id?.let { SectionNav.openCall(it) }
+            is BrainRoute.Notifications -> route.id?.let { SectionNav.open(SectionNav.Request(AppSection.NOTIFICHE, notificationId = it)) }
+            else -> Unit
+        }
         _state.update { cur ->
             when (route) {
                 is BrainRoute.Today, is BrainRoute.Checkin -> cur.go(ShellTab.TODAY)
@@ -59,9 +67,14 @@ class ShellRouter {
                 is BrainRoute.Journal -> cur.open(MoreSection.JOURNAL)
                 is BrainRoute.News -> cur.open(MoreSection.NEWS)
                 is BrainRoute.Contacts -> cur.open(MoreSection.CONTACTS)
+                // SPEC 626: `brain://calls/<id>` opens that call; the section reads the request through SectionNav, as on Android
                 is BrainRoute.Calls -> cur.open(MoreSection.CALLS)
+                // the phone's call index (number -> contact) is Android's; here the number opens the list, Android's own fallback
+                is BrainRoute.Caller -> cur.open(MoreSection.CALLS)
                 is BrainRoute.Notes -> cur.open(MoreSection.FILES)
                 is BrainRoute.Notifications -> cur.open(MoreSection.NOTIFICATIONS)
+                // approvals are cards of the notification archive on iOS (Android opens its own screen for one)
+                is BrainRoute.Approvals -> cur.open(MoreSection.NOTIFICATIONS)
                 is BrainRoute.Profiles -> cur.open(MoreSection.SETTINGS)
                 is BrainRoute.AddProfile -> when (val p = route.parse) {
                     is InviteParse.Ok -> cur.copy(invite = p.invite, addingProfile = true, linkProblem = null)

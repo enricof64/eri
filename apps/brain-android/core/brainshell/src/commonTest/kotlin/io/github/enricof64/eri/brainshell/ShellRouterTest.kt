@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.brainshell
 
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.SectionNav
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -130,5 +132,47 @@ class ShellRouterTest {
         assertTrue(r.state.value.addingProfile)
         r.addProfileFinished()
         assertFalse(r.state.value.addingProfile)
+    }
+
+    // SPEC 626: the links Android handles that iOS used to drop on the floor
+    @Test fun aCallLinkOpensThatCall() {
+        val r = ShellRouter()
+        r.onLink("brain://calls/k7")
+        assertEquals(MoreSection.CALLS, r.state.value.sub)
+        val a = SectionNav.arg.value
+        assertEquals(AppSection.CHIAMATE, a?.section)
+        assertEquals("k7", a?.callId)
+        SectionNav.consumeArg(a!!)
+        r.onLink("brain://calls?id=k8")
+        assertEquals("k8", SectionNav.arg.value?.callId)
+        SectionNav.consumeArg(SectionNav.arg.value!!)
+    }
+
+    @Test fun theCallsLinkWithoutAnIdOnlyOpensTheList() {
+        SectionNav.arg.value?.let(SectionNav::consumeArg)
+        val r = ShellRouter()
+        r.onLink("brain://calls")
+        assertEquals(MoreSection.CALLS, r.state.value.sub)
+        assertNull(SectionNav.arg.value)
+        r.onLink("brain://caller?number=%2B33123456789")
+        assertEquals(MoreSection.CALLS, r.state.value.sub)
+        assertNull(SectionNav.arg.value)
+    }
+
+    @Test fun aNotificationLinkFocusesThatNotification() {
+        val r = ShellRouter()
+        r.onLink("brain://notifications/n42")
+        assertEquals(MoreSection.NOTIFICATIONS, r.state.value.sub)
+        val a = SectionNav.arg.value
+        assertEquals(AppSection.NOTIFICHE, a?.section)
+        assertEquals("n42", a?.notificationId)
+        SectionNav.consumeArg(a!!)
+    }
+
+    @Test fun anApprovalLinkOpensTheNotificationArchive() {
+        val r = ShellRouter()
+        r.onLink("brain://approvals/ap1")
+        assertEquals(ShellTab.MORE, r.state.value.tab)
+        assertEquals(MoreSection.NOTIFICATIONS, r.state.value.sub)
     }
 }
