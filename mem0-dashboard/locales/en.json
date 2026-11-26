@@ -1,6 +1,7 @@
 {
   "chatpage": {
     "open_dashboard": "Open the dashboard in its own window",
+    "quick_open": "Open in the full chat",
     "apps": "ERI apps",
     "app_brain": "ERI Brain",
     "app_note": "ERI Note",

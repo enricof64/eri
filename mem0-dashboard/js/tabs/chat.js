@@ -386,7 +386,9 @@ async function boot() {
     return;
   }
   const last = store.get('sb-chat-conv', '');
-  if (last && !S.current && !studioLink) openConversation(last, { quiet: true });
+  // the desktop quick bar (SPEC §560) starts empty, like a launcher; the other pages go back to the last chat
+  const quickBar = document.documentElement.getAttribute('data-quick') === 'bar';
+  if (last && !S.current && !studioLink && !quickBar) openConversation(last, { quiet: true });
 }
 
 async function refreshLists() {

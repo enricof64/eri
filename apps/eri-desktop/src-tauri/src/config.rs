@@ -34,6 +34,16 @@ pub struct Config {
     /// SPEC §518. macOS: no Dock icon, tray only (the quick chat then also shows above full-screen apps). Off by default.
     #[serde(default)]
     pub menu_bar_only: bool,
+    /// SPEC §560. `"bar"` (default): the quick chat is a single frameless bar. `"classic"`: the old 440x640 chat window.
+    #[serde(default = "bar_style")]
+    pub pill_style: String,
+    /// SPEC §560. Where the person dragged the bar (physical pixels, top-left). Never set unless they moved it.
+    #[serde(default)]
+    pub pill_bar_pos: Option<(i32, i32)>,
+}
+
+fn bar_style() -> String {
+    "bar".into()
 }
 
 fn yes() -> bool {
@@ -50,6 +60,8 @@ impl Default for Config {
             pill_pos: None,
             pill_context: false,
             menu_bar_only: false,
+            pill_style: bar_style(),
+            pill_bar_pos: None,
         }
     }
 }
@@ -61,6 +73,11 @@ impl Config {
         } else {
             self.shortcut.trim()
         }
+    }
+
+    /// The new bar unless the person asked for the old window (any other value, a typo included, is the default).
+    pub fn pill_is_bar(&self) -> bool {
+        self.pill_style != "classic"
     }
 
     pub fn server(&self) -> Option<Url> {
@@ -217,6 +234,12 @@ mod tests {
         let p: Config = serde_json::from_str(r#"{"pill_pos":[10,-20],"pill_context":true}"#).unwrap();
         assert_eq!(p.pill_pos, Some((10, -20)));
         assert!(p.pill_context);
+        // SPEC §560: the bar is the default, `classic` is the way back, a typo does not break anything
+        assert!(old.pill_is_bar() && old.pill_bar_pos.is_none());
+        let c: Config = serde_json::from_str(r#"{"pill_style":"classic","pill_bar_pos":[5,6]}"#).unwrap();
+        assert!(!c.pill_is_bar() && c.pill_bar_pos == Some((5, 6)));
+        let c: Config = serde_json::from_str(r#"{"pill_style":"nonsense"}"#).unwrap();
+        assert!(c.pill_is_bar());
     }
 
     #[test]

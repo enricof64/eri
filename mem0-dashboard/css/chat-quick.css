@@ -1,0 +1,58 @@
+/* SPEC §560: the quick bar of the ERI Chat desktop app. Only `html[data-quick="bar"]` (js/quick-boot.js, URL `?quick=bar`)
+ * is touched: every rule below is scoped to it, the normal chat page is unchanged.
+ *
+ * One rounded bar with a text field: the orb on the left, attach / microphone / send / «open in the big chat» on the right.
+ * The window is transparent (the shell), the bar draws its own outline and, on macOS, lets the system blur show through. */
+html[data-quick="bar"], html[data-quick="bar"] body { background: transparent; }
+html[data-quick="bar"] body { overflow: hidden; }
+html[data-quick="bar"] {
+  --quick-bg: color-mix(in srgb, var(--bg, #0c0d0f) 94%, transparent);   /* no blur behind (Windows, Linux): nearly opaque */
+  --quick-line: color-mix(in srgb, var(--t1, #888) 22%, transparent);
+}
+html[data-quick="bar"][data-quick-fx="blur"] { --quick-bg: color-mix(in srgb, var(--bg, #0c0d0f) 42%, transparent); }
+
+html[data-quick="bar"] #center {
+  position: relative; box-sizing: border-box; height: 100dvh; overflow: hidden;
+  border: 1px solid var(--quick-line); border-radius: 18px; background: var(--quick-bg);
+}
+
+/* what is NOT in the bar: the strip, the history column, the title row, the pickers, the big greeting, the artifact panel */
+html[data-quick="bar"] #chatbar,
+html[data-quick="bar"] .chat-side, html[data-quick="bar"] .chat-scrim,
+html[data-quick="bar"] .chat-head, html[data-quick="bar"] .chat-folderbar,
+html[data-quick="bar"] .chat-code-head, html[data-quick="bar"] .chat-code-live,
+html[data-quick="bar"] .chat-art, html[data-quick="bar"] .chat-drop,
+html[data-quick="bar"] .chat-hello, html[data-quick="bar"] .chat-earlier,
+html[data-quick="bar"] .chat-compose-bar > :not([data-act="attach"]):not([data-act="dictate"]):not(.chat-send):not(.chat-file):not(.chat-grow),
+html[data-quick="bar"] .chat-send:not(.chat-send--ready):not(.chat-stop) { display: none; }
+html[data-quick="bar"] .chat-grow { display: none; }
+
+html[data-quick="bar"] #main { padding: 0; }
+html[data-quick="bar"] .chat-host { height: 100%; }
+html[data-quick="bar"] .chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+html[data-quick="bar"] .chat-main { flex: 1 1 auto; min-height: 0; }
+
+/* the field row on top, the answer below it (the DOM has them the other way round) */
+html[data-quick="bar"] .chat-composer {
+  order: -1; flex: 0 0 auto; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  min-height: 56px; box-sizing: border-box; padding: 0 56px 0 52px;
+  flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px;
+}
+html[data-quick="bar"] .chat-composer:focus-within { border-color: transparent; }
+html[data-quick="bar"] .chat-compose-row { flex: 1 1 0; min-width: 0; }
+html[data-quick="bar"] .chat-compose-bar { display: contents; }
+html[data-quick="bar"] .chat-input { max-height: 120px; font-size: 16px; padding: 14px 2px; }
+html[data-quick="bar"] .chat-composer > :not(.chat-compose-row):not(.chat-compose-bar) { order: 5; flex: 1 0 100%; padding-bottom: 8px; }
+html[data-quick="bar"] .chat-send { flex: 0 0 auto; }
+
+/* the answer: scrolls inside, up to the height the window has */
+html[data-quick="bar"] .chat-log {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--quick-line);
+  padding: 12px 20px; gap: 12px;
+}
+html[data-quick="bar"]:not([data-quick-msgs]) .chat-log { display: none; }
+
+/* the orb (left of the field) and «open in the big chat» (right): both sit over the composer's reserved padding */
+html[data-quick="bar"] #pill-orb { position: absolute; left: 14px; top: 14px; width: 28px; height: 28px; line-height: 0; }
+html[data-quick="bar"] #pill-open { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; }
+html:not([data-quick="bar"]) #pill-orb, html:not([data-quick="bar"]) #pill-open { display: none; }

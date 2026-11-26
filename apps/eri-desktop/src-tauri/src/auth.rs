@@ -395,11 +395,11 @@ fn delete_session_cookies(w: &WebviewWindow, server: &Url) {
     }
 }
 
-fn page_for(label: &str) -> Option<&'static str> {
+fn page_for(app: &AppHandle, label: &str) -> Option<&'static str> {
     match label {
         "chat" => Some("/chat.html"),
         "dashboard" => Some("/"),
-        "quick" => Some("/chat.html?quick=1"),
+        "quick" => Some(crate::quick_page(app)), // the bar or the classic window, as set (SPEC §560)
         _ => None,
     }
 }
@@ -407,7 +407,7 @@ fn page_for(label: &str) -> Option<&'static str> {
 /// Loads every server window again (they hold the page of the old session).
 fn reload_windows(app: &AppHandle, server: &Url) {
     for (label, w) in app.webview_windows() {
-        if let Some(url) = page_for(&label).and_then(|p| server.join(p).ok()) {
+        if let Some(url) = page_for(app, &label).and_then(|p| server.join(p).ok()) {
             let _ = w.navigate(url);
         }
     }
@@ -498,7 +498,7 @@ pub fn sign_out(app: &AppHandle) {
 /// «Reload»: every server window loads its page again.
 pub fn reload(app: &AppHandle) {
     for (label, w) in app.webview_windows() {
-        if page_for(&label).is_some() {
+        if page_for(app, &label).is_some() {
             let _ = w.eval("location.reload()");
         }
     }

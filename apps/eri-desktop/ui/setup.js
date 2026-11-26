@@ -4,7 +4,7 @@ const TEXT = {
   en: { title: 'Connect to your ERI server', lead: 'Type the address you use in the browser. It is kept on this computer only.',
         url: 'Server address', shortcut: 'Quick chat shortcut', save: 'Connect', saving: 'Connecting…',
         hint: 'Sign-in happens in this window, with the same account you use on the web.',
-        pill: 'Quick chat', autostart: 'Open at login (off by default)',
+        pill: 'Quick chat', classic: 'Old look: the whole chat in a window (default: a single bar)', autostart: 'Open at login (off by default)',
         keep: 'Keep it open when I click elsewhere (close with Esc or the shortcut)', remember: 'Reopen where I left it',
         context: 'Offer the front app and the selected text to the quick chat (off by default)',
         contextHint: 'Only shown as chips you can add or remove; nothing is sent unless you add it. The selected text needs the Accessibility permission.',
@@ -14,7 +14,7 @@ const TEXT = {
   it: { title: 'Collegati al tuo server ERI', lead: 'Scrivi l’indirizzo che usi nel browser. Resta solo su questo computer.',
         url: 'Indirizzo del server', shortcut: 'Scorciatoia chat rapida', save: 'Collega', saving: 'Collego…',
         hint: 'L’accesso avviene in questa finestra, con lo stesso account che usi sul web.',
-        pill: 'Chat rapida', autostart: 'Apri all’accesso (spento di default)',
+        pill: 'Chat rapida', classic: 'Aspetto vecchio: tutta la chat in una finestra (predefinito: una sola barra)', autostart: 'Apri all’accesso (spento di default)',
         keep: 'Tienila aperta quando clicco altrove (si chiude con Esc o la scorciatoia)', remember: 'Riaprila dove l’ho lasciata',
         context: 'Offri alla chat rapida l’app in primo piano e il testo selezionato (spento di default)',
         contextHint: 'Compaiono solo come etichette che puoi aggiungere o togliere; non viene inviato nulla se non lo aggiungi. Il testo selezionato richiede il permesso Accessibilità.',
@@ -24,7 +24,7 @@ const TEXT = {
 };
 const L = TEXT[(navigator.language || 'en').slice(0, 2)] || TEXT.en;
 for (const [id, key] of [['t-title', 'title'], ['t-lead', 'lead'], ['t-url', 'url'], ['t-shortcut', 'shortcut'],
-                         ['t-save', 'save'], ['t-hint', 'hint'], ['t-pill', 'pill'], ['t-autostart', 'autostart'], ['t-keep', 'keep'],
+                         ['t-save', 'save'], ['t-hint', 'hint'], ['t-pill', 'pill'], ['t-classic', 'classic'], ['t-autostart', 'autostart'], ['t-keep', 'keep'],
                          ['t-remember', 'remember'], ['t-context', 'context'], ['t-context-hint', 'contextHint'], ['t-menubar', 'menubar'],
                          ['ax-grant', 'axGrant']]) document.getElementById(id).textContent = L[key];
 
@@ -40,6 +40,7 @@ invoke('get_config').then(c => {
   // SPEC §518: the quick chat's settings, only in the app that has one
   if (c.quick) {
     $('pill').hidden = false;
+    $('classic').checked = c.pill_style === 'classic';
     $('autostart').checked = !!c.autostart;
     $('keep-open').checked = !!c.pill_keep_open;
     $('remember').checked = c.pill_remember_position !== false;
@@ -65,7 +66,7 @@ $('form').addEventListener('submit', async e => {
   err.hidden = true; btn.disabled = true; btn.textContent = L.saving;
   try {
     const pill = $('pill').hidden ? {} : {
-      autostart: $('autostart').checked, keepOpen: $('keep-open').checked, rememberPosition: $('remember').checked,
+      pillStyle: $('classic').checked ? 'classic' : 'bar', autostart: $('autostart').checked, keepOpen: $('keep-open').checked, rememberPosition: $('remember').checked,
       context: $('context').checked, menuBarOnly: $('menubar-row').hidden ? undefined : $('menubar').checked,
     };
     await invoke('save_config', { serverUrl: $('url').value, shortcut: $('shortcut').value, ...pill });

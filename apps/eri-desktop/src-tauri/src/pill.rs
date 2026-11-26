@@ -40,18 +40,78 @@ pub fn should_hide_on_blur(keep_open: bool, busy: bool, since_shown: Duration) -
 pub enum Report {
     Busy(bool),
     Hide,
+    /// SPEC §560: the bar page wants this inner height (logical pixels, already clamped to `BAR_MIN_H..=BAR_MAX_H`).
+    Height(u32),
+    /// SPEC §560: the person pressed on the bar's own surface: start moving the window.
+    Drag,
+    /// SPEC §560: «open in the big chat», with the id of the conversation when the page knows it.
+    OpenBig(Option<String>),
+    /// SPEC §560: the server's page does not know the bar yet (older server): fall back to the classic window.
+    Legacy,
 }
 
 const PREFIX: &str = "eri-pill:";
 
-/// `eri-pill:busy:1`, `eri-pill:busy:0`, `eri-pill:hide`; any other title is the page's own and is ignored.
+/// `eri-pill:busy:1`, `eri-pill:busy:0`, `eri-pill:hide`, and (SPEC §560) `eri-pill:h:<px>`, `eri-pill:drag`,
+/// `eri-pill:open[:<conversation id>]`, `eri-pill:legacy`; any other title is the page's own and is ignored.
+/// Numbers and ids are validated here: the page is not trusted with anything but a hint.
 pub fn parse_report(title: &str) -> Option<Report> {
-    match title.strip_prefix(PREFIX)? {
-        "busy:1" => Some(Report::Busy(true)),
-        "busy:0" => Some(Report::Busy(false)),
-        "hide" => Some(Report::Hide),
-        _ => None,
+    let rest = title.strip_prefix(PREFIX)?;
+    match rest {
+        "busy:1" => return Some(Report::Busy(true)),
+        "busy:0" => return Some(Report::Busy(false)),
+        "hide" => return Some(Report::Hide),
+        "drag" => return Some(Report::Drag),
+        "open" => return Some(Report::OpenBig(None)),
+        "legacy" => return Some(Report::Legacy),
+        _ => {}
     }
+    if let Some(n) = rest.strip_prefix("h:") {
+        if !n.is_empty() && n.len() <= 5 && n.bytes().all(|b| b.is_ascii_digit()) {
+            return n.parse::<u32>().ok().map(|h| Report::Height(clamp_bar_height(h)));
+        }
+        return None;
+    }
+    if let Some(id) = rest.strip_prefix("open:") {
+        if (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+            return Some(Report::OpenBig(Some(id.to_string())));
+        }
+    }
+    None
+}
+
+// ── the bar (SPEC §560) ─────────────────────────────────────────────────────
+
+/// Width of the bar, logical pixels.
+pub const BAR_W: f64 = 640.0;
+/// Height with only the text field, and the most it grows to when ERI answers (long answers scroll inside).
+pub const BAR_MIN_H: u32 = 60;
+pub const BAR_MAX_H: u32 = 480;
+/// Corner radius of the bar (the page draws the same one in CSS; macOS uses it for the blurred layer).
+pub const BAR_RADIUS: f64 = 18.0;
+
+pub fn clamp_bar_height(h: u32) -> u32 {
+    h.clamp(BAR_MIN_H, BAR_MAX_H)
+}
+
+/// Where the bar opens: the place the person dragged it to (when remembering is on and it is still on a monitor), otherwise
+/// centred horizontally, its top at 20% of the height of the monitor under the cursor (like Spotlight).
+pub fn bar_position(
+    mons: &[Rect],
+    dragged_to: Option<(i32, i32)>,
+    remember: bool,
+    cursor: Option<(i32, i32)>,
+    size: (i32, i32),
+) -> Option<(i32, i32)> {
+    if remember {
+        if let Some(p) = dragged_to {
+            if position_usable(mons, p, size) {
+                return Some(p);
+            }
+        }
+    }
+    let mon = cursor.and_then(|(cx, cy)| monitor_at(mons, cx, cy)).or_else(|| mons.first().copied())?;
+    Some((mon.x + (mon.w - size.0).max(0) / 2, mon.y + mon.h / 5))
 }
 
 /// The monitor under the point, if any.
@@ -136,15 +196,25 @@ pub const PILL_SCRIPT: &str = r#"
 (function () {
   if (window.__eriPill) return;
   window.__eriPill = true;
-  var last = null, restoreTimer = null;
-  function report(msg) {
+  var last = null;
+  // Reports go out one at a time (the title is the only channel, and two sets within 60 ms would swallow one).
+  // A queued height is replaced by a newer one; a drag jumps the queue (the mouse button is down right now).
+  var queue = [], pumping = false;
+  function report(msg, urgent) {
+    if (msg.indexOf('h:') === 0) queue = queue.filter(function (m) { return m.indexOf('h:') !== 0; });
+    if (urgent) queue.unshift(msg); else queue.push(msg);
+    if (!pumping) pump();
+  }
+  function pump() {
+    var msg = queue.shift();
+    if (msg === undefined) { pumping = false; return; }
+    pumping = true;
     try {
       var real = document.title.indexOf('eri-pill:') === 0 ? (window.__eriRealTitle || '') : document.title;
       window.__eriRealTitle = real;
       document.title = 'eri-pill:' + msg;
-      clearTimeout(restoreTimer);
-      restoreTimer = setTimeout(function () { document.title = window.__eriRealTitle || ''; }, 60);
-    } catch (e) { /* never break the page */ }
+      setTimeout(function () { document.title = window.__eriRealTitle || ''; setTimeout(pump, 25); }, 60);
+    } catch (e) { pumping = false; /* never break the page */ }
   }
   var picking = false, mic = 0;
   document.addEventListener('click', function (e) {
@@ -180,6 +250,40 @@ pub const PILL_SCRIPT: &str = r#"
     if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], [role=dialog]:not([hidden])')) report('hide');
   });
 
+  // ── the bar (SPEC §560): the page draws it (html[data-quick="bar"]); this script only carries its hints to the shell ──
+  var wantsBar = /[?&]quick=bar(&|$)/.test(location.search), barSeen = false, lastH = '';
+  function barOn() { return document.documentElement && document.documentElement.getAttribute('data-quick') === 'bar'; }
+  function pushHeight() {
+    var h = document.documentElement.getAttribute('data-quick-h') || '';
+    if (h && h !== lastH && /^[0-9]{1,5}$/.test(h)) { lastH = h; report('h:' + h); }
+  }
+  if (wantsBar) {
+    var started = Date.now();
+    setInterval(function () {
+      if (barSeen) return;
+      if (barOn()) {
+        barSeen = true;
+        try { new MutationObserver(pushHeight).observe(document.documentElement, { attributes: true, attributeFilter: ['data-quick-h'] }); } catch (e) { setInterval(pushHeight, 200); }
+        pushHeight();
+      } else if (Date.now() - started > 8000) { barSeen = true; report('legacy'); } // an older server page: the shell goes back to the classic window
+    }, 150);
+    document.addEventListener('mousedown', function (e) {
+      if (!barOn() || e.button !== 0 || !e.target || !e.target.closest) return;
+      if (e.target.closest('button, a, textarea, input, select, [contenteditable], [role=menu], [role=dialog], .chat-log')) return;
+      report('drag', true);
+    }, true);
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('[data-pill="open"]');
+      if (!b) return;
+      var id = document.documentElement.getAttribute('data-quick-conv') || '';
+      report(/^[A-Za-z0-9_-]{1,64}$/.test(id) ? 'open:' + id : 'open', true);
+    }, true);
+    window.addEventListener('focus', function () {
+      var ta = document.querySelector('textarea.chat-input');
+      if (barOn() && ta && !ta.disabled) setTimeout(function () { ta.focus(); }, 30);
+    });
+  }
+
   // ── the chip bar (context offered by the app, only when the person turned it on in the settings) ──
   var it = /^it/i.test(navigator.language || '');
   var L = it ? { app: 'App in primo piano', sel: 'Selezione', add: 'Aggiungi', rm: 'Togli', chars: 'caratteri' }
@@ -190,7 +294,7 @@ pub const PILL_SCRIPT: &str = r#"
     if (!b) {
       b = document.createElement('div');
       b.id = 'eri-pill-ctx';
-      b.setAttribute('style', 'position:fixed;left:8px;right:8px;top:8px;z-index:2147483000;display:flex;flex-wrap:wrap;gap:6px;font:12px -apple-system,system-ui,sans-serif');
+      b.setAttribute('style', 'position:fixed;left:8px;right:8px;' + (wantsBar ? 'bottom:8px;' : 'top:8px;') + 'z-index:2147483000;display:flex;flex-wrap:wrap;gap:6px;font:12px -apple-system,system-ui,sans-serif');
       (document.body || document.documentElement).appendChild(b);
     }
     return b;
@@ -253,6 +357,38 @@ mod tests {
         for other in ["ERI", "", "eri-pill:", "eri-pill:run", "eri-pill:busy:2", " eri-pill:hide", "x eri-pill:hide"] {
             assert_eq!(parse_report(other), None, "{other:?}");
         }
+    }
+
+    #[test]
+    fn bar_reports_are_validated() {
+        assert_eq!(parse_report("eri-pill:h:200"), Some(Report::Height(200)));
+        assert_eq!(parse_report("eri-pill:h:5"), Some(Report::Height(BAR_MIN_H)), "clamped up");
+        assert_eq!(parse_report("eri-pill:h:99999"), Some(Report::Height(BAR_MAX_H)), "clamped down");
+        assert_eq!(parse_report("eri-pill:drag"), Some(Report::Drag));
+        assert_eq!(parse_report("eri-pill:legacy"), Some(Report::Legacy));
+        assert_eq!(parse_report("eri-pill:open"), Some(Report::OpenBig(None)));
+        assert_eq!(parse_report("eri-pill:open:abc_12-X"), Some(Report::OpenBig(Some("abc_12-X".into()))));
+        for bad in ["eri-pill:h:", "eri-pill:h:-3", "eri-pill:h:1e3", "eri-pill:h:123456", "eri-pill:h: 9", "eri-pill:open:", "eri-pill:open:a/b",
+                    "eri-pill:open:a b", "eri-pill:open:../x", "eri-pill:drag:1", "eri-pill:legacy2"] {
+            assert_eq!(parse_report(bad), None, "{bad:?}");
+        }
+        let long = format!("eri-pill:open:{}", "a".repeat(65));
+        assert_eq!(parse_report(&long), None);
+    }
+
+    #[test]
+    fn the_bar_opens_a_fifth_down_unless_it_was_dragged() {
+        let mons = [A, B];
+        let size = (640, 64);
+        // centred horizontally, top at 20% of the monitor under the cursor
+        assert_eq!(bar_position(&mons, None, true, Some((10, 10)), size), Some(((1920 - 640) / 2, 1080 / 5)));
+        assert_eq!(bar_position(&mons, None, true, Some((3000, 10)), size), Some((1920 + (2560 - 640) / 2, 1440 / 5)));
+        assert_eq!(bar_position(&mons, None, true, None, size), Some(((1920 - 640) / 2, 1080 / 5)), "no cursor: first monitor");
+        // only a place the person chose is remembered, and only while it is reachable and remembering is on
+        assert_eq!(bar_position(&mons, Some((100, 300)), true, Some((3000, 10)), size), Some((100, 300)));
+        assert_eq!(bar_position(&mons, Some((100, 300)), false, Some((10, 10)), size), Some(((1920 - 640) / 2, 1080 / 5)));
+        assert_eq!(bar_position(&[A], Some((2500, 300)), true, Some((10, 10)), size), Some(((1920 - 640) / 2, 1080 / 5)), "monitor unplugged");
+        assert_eq!(bar_position(&[], None, true, None, size), None);
     }
 
     #[test]
@@ -323,5 +459,8 @@ mod tests {
         assert_eq!(count('{'), count('}'));
         assert_eq!(count('('), count(')'));
         assert!(PILL_SCRIPT.contains("eri-pill:"));
+        for hint in ["data-quick", "data-quick-h", "data-pill=\"open\"", "'legacy'", "'drag'"] {
+            assert!(PILL_SCRIPT.contains(hint), "{hint}");
+        }
     }
 }

@@ -56,6 +56,17 @@ struct PillState {
     /// Numbering of context deliveries, so the page ignores a repeat.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     ctx_seq: AtomicU64,
+    /// SPEC §560: the person pressed on the bar to move it since it was last placed; only then is its place remembered.
+    dragged: AtomicBool,
+}
+
+/// SPEC §560: the page of the quick window: the bar (default) or, with the setting `pill_style = "classic"`, the old chat.
+pub(crate) fn quick_page(app: &AppHandle) -> &'static str {
+    if app.state::<State>().cfg.lock().unwrap().pill_is_bar() {
+        "/chat.html?quick=bar"
+    } else {
+        Kind::Quick.page()
+    }
 }
 
 pub(crate) fn product(app: &AppHandle) -> &'static Product {
@@ -179,6 +190,7 @@ async fn save_config(
     context: Option<bool>,
     menu_bar_only: Option<bool>,
     autostart: Option<bool>,
+    pill_style: Option<String>,
 ) -> Result<String, String> {
     let origin = config::normalize_server_url(&server_url)?;
     // only the app with a quick chat owns a shortcut
@@ -197,6 +209,13 @@ async fn save_config(
         pill_pos: old.pill_pos,
         pill_context: if quick { context.unwrap_or(old.pill_context) } else { false },
         menu_bar_only: if quick { menu_bar_only.unwrap_or(old.menu_bar_only) } else { false },
+        // SPEC §560: only the two known styles are stored
+        pill_style: match pill_style.as_deref() {
+            Some("classic") if quick => "classic".into(),
+            Some("bar") if quick => "bar".into(),
+            _ => old.pill_style.clone(),
+        },
+        pill_bar_pos: old.pill_bar_pos,
     };
     config::save(&state.path, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
@@ -296,7 +315,10 @@ fn not_found_guard(origin: &str, name: &str, setup: &str) -> String {
 }
 
 fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow> {
-    let url = base.join(kind.page()).expect("a known page joins an origin");
+    // SPEC §560: the quick window is the bar unless the setting says «classic»
+    let bar = kind == Kind::Quick && app.state::<State>().cfg.lock().unwrap().pill_is_bar();
+    let page = if kind == Kind::Quick { quick_page(app) } else { kind.page() };
+    let url = base.join(page).expect("a known page joins an origin");
     let origin = base.origin();
     let origin_string = origin.ascii_serialization();
     let handle = app.clone();
@@ -310,9 +332,15 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
             Kind::Chat | Kind::Dashboard => product(app).name,
             Kind::Quick => "ERI",
         })
-        .inner_size(if quick { 440.0 } else { 1100.0 }, if quick { 640.0 } else { 780.0 })
-        // the docked history column of the chat (SPEC §291) needs room: never smaller than this
-        .min_inner_size(if quick { 360.0 } else { 800.0 }, if quick { 420.0 } else { 560.0 })
+        .inner_size(
+            if bar { pill::BAR_W } else if quick { 440.0 } else { 1100.0 },
+            if bar { pill::BAR_MIN_H as f64 } else if quick { 640.0 } else { 780.0 },
+        )
+        .min_inner_size(
+            if bar { pill::BAR_W } else if quick { 360.0 } else { 800.0 },
+            // the docked history column of the chat (SPEC §291) needs room: never smaller than this
+            if bar { pill::BAR_MIN_H as f64 } else if quick { 420.0 } else { 560.0 },
+        )
         .initialization_script(&not_found_guard(&origin_string, product(app).name, setup_label(product(app))))
         // SPEC §208: a lost session shows up as a redirect to the identity provider; always allowed
         .on_navigation(move |to| {
@@ -345,11 +373,22 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
             .visible_on_all_workspaces(true)
             .initialization_script(pill::PILL_SCRIPT)
             // the page reports «in use» / Esc through its title; this app's own script does it, the server page needs no change
-            .on_document_title_changed(move |_w, title| match pill::parse_report(&title) {
+            .on_document_title_changed(move |w, title| match pill::parse_report(&title) {
                 Some(pill::Report::Busy(b)) => title_app.state::<State>().pill.busy.store(b, Ordering::Relaxed),
                 Some(pill::Report::Hide) => hide_quick(&title_app),
+                Some(r) => bar_report(&title_app, &w, r),
                 None => {}
             });
+        if bar {
+            // SPEC §560: one bar, no title bar, see-through (macOS: blurred behind it, drawn by the system); the page draws the
+            // rounded outline. Moved by the page's own surface (`eri-pill:drag`), so the person can still place it.
+            b = b.decorations(false).transparent(true).resizable(false).shadow(true);
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::window::{Effect, EffectState, EffectsBuilder};
+                b = b.effects(EffectsBuilder::new().effect(Effect::Popover).state(EffectState::Active).radius(pill::BAR_RADIUS).build());
+            }
+        }
     }
     let w = b.build()?;
     if quick {
@@ -384,16 +423,61 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
 fn hide_quick(app: &AppHandle) {
     let Some(w) = app.get_webview_window(Kind::Quick.label()) else { return };
     let st = app.state::<State>();
-    if st.cfg.lock().unwrap().pill_remember_position && w.is_visible().unwrap_or(false) {
-        if let Ok(p) = w.outer_position() {
+    let (remember, bar) = {
+        let cfg = st.cfg.lock().unwrap();
+        (cfg.pill_remember_position, cfg.pill_is_bar())
+    };
+    if remember && w.is_visible().unwrap_or(false) {
+        // SPEC §560: the bar remembers its place ONLY when the person moved it; otherwise it always opens at the top centre.
+        // The classic window keeps the §518 behaviour.
+        let moved = !bar || st.pill.dragged.swap(false, Ordering::Relaxed);
+        if let (true, Ok(p)) = (moved, w.outer_position()) {
             let mut cfg = st.cfg.lock().unwrap();
-            if cfg.pill_pos != Some((p.x, p.y)) {
-                cfg.pill_pos = Some((p.x, p.y));
+            let slot = if bar { &mut cfg.pill_bar_pos } else { &mut cfg.pill_pos };
+            if *slot != Some((p.x, p.y)) {
+                *slot = Some((p.x, p.y));
                 let _ = config::save(&st.path, &cfg);
             }
         }
     }
     let _ = w.hide();
+}
+
+/// What the bar page asked for through its title (SPEC §560); every value was validated by `pill::parse_report`.
+fn bar_report(app: &AppHandle, w: &WebviewWindow, r: pill::Report) {
+    match r {
+        pill::Report::Height(h) => {
+            // grows downward from the top edge; only the bar (a classic window has its own size)
+            if app.state::<State>().cfg.lock().unwrap().pill_is_bar() {
+                let _ = w.set_size(tauri::LogicalSize::new(pill::BAR_W, h as f64));
+            }
+        }
+        pill::Report::Drag => {
+            if w.start_dragging().is_ok() {
+                app.state::<State>().pill.dragged.store(true, Ordering::Relaxed);
+            }
+        }
+        pill::Report::OpenBig(id) => {
+            hide_quick(app);
+            let h = app.clone();
+            spawn(move || {
+                show(&h, main_kind(&h));
+                // the same conversation in the big window (`?c=` is the page's own link format)
+                if let (Some(id), Some(base), Some(main)) = (id, server(&h), h.get_webview_window(main_kind(&h).label())) {
+                    if let Ok(url) = base.join(&format!("/chat.html?c={id}")) {
+                        let _ = main.navigate(url);
+                    }
+                }
+            });
+        }
+        pill::Report::Legacy => {
+            // an older server page does not draw the bar: give the window its frame back instead of leaving a bare rectangle
+            let _ = w.set_decorations(true);
+            let _ = w.set_resizable(true);
+            let _ = w.set_size(tauri::LogicalSize::new(440.0, 640.0));
+        }
+        pill::Report::Busy(_) | pill::Report::Hide => {}
+    }
 }
 
 /// Puts the quick chat where it belongs before it is shown: the remembered position while it is still on a monitor,
@@ -406,12 +490,17 @@ fn place_quick(app: &AppHandle, w: &WebviewWindow) {
         .collect();
     let size = w.outer_size().map(|s| (s.width as i32, s.height as i32)).unwrap_or((440, 640));
     let cursor = app.cursor_position().ok().map(|c| (c.x as i32, c.y as i32));
-    let (remembered, remember) = {
+    let (remembered, remember, bar) = {
         let st = app.state::<State>();
         let cfg = st.cfg.lock().unwrap();
-        (cfg.pill_pos, cfg.pill_remember_position)
+        (if cfg.pill_is_bar() { cfg.pill_bar_pos } else { cfg.pill_pos }, cfg.pill_remember_position, cfg.pill_is_bar())
     };
-    if let Some((x, y)) = pill::choose_position(&rects, remembered, remember, cursor, size) {
+    let spot = if bar {
+        pill::bar_position(&rects, remembered, remember, cursor, size)
+    } else {
+        pill::choose_position(&rects, remembered, remember, cursor, size)
+    };
+    if let Some((x, y)) = spot {
         let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
 }

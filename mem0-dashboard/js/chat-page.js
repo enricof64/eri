@@ -22,6 +22,9 @@ import * as webpush from './webpush.js';
 
 const main = document.getElementById('main');
 
+// SPEC §560: the desktop app's quick bar (`?quick=bar`, marked by js/quick-boot.js). Everything else about the page is the same chat.
+if (document.documentElement.getAttribute('data-quick') === 'bar') import('./chat-quick.js').then(m => m.init()).catch(() => {});
+
 function mount() {
   main.innerHTML = '';
   const container = document.createElement('div');
