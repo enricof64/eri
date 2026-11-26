@@ -161,6 +161,12 @@ At the start of a terminal session eri tells you, in one line, when a newer vers
 
 Without an ERI server (a raw endpoint, `eri login --local`) there is no address built in: set `updateUrl` (an https `latest.json`) in the profile's `eri.json`, or `ERI_UPDATE_URL`. A base URL of the form `…/v1/code/llm/v1` gives its server's address by itself.
 
+## Checkpoints and /undo (SPEC §663)
+
+In a git folder `eri` snapshots your files before each message (a private ref under `refs/eri/checkpoints`, your index, branch and stash
+are not touched; ignored and >5 MB untracked files are left out). `/checkpoints` lists them, `/undo [N]` shows the diff and puts the
+files back as before the N-th last turn, asking first; `/undo` again undoes the undo. `ERI_NO_CHECKPOINTS=1` turns it off.
+
 ## Hooks
 
 Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`. They live **only** in `~/.eri/agent/hooks.json` (never in the project folder: a cloned repo or the model must not be able to plant shell commands there, and eri's policy refuses any model write into that directory):
