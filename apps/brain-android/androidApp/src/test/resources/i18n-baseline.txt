@@ -566,12 +566,5 @@ io/github/enricof64/eri/ui/sections/NewsScreen.kt:Offline: mostro le ultime noti
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:Per te
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:}👍 Mi piace
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:👎 Non mi piace
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Cosa c'è da fare?
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Le tue liste
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nessun task completato
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Niente da fare. Davvero.
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nuovo task
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task creato
-io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task non disponibili
 io/github/enricof64/eri/ui/work/WorkMore.kt:${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: 
 io/github/enricof64/eri/ui/work/WorkViewModel.kt:too large

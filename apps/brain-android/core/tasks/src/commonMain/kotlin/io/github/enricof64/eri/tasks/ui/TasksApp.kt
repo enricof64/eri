@@ -121,6 +121,8 @@ class TasksEnv(
     val profileKey: String = "tasks",
     /** SPEC §561: ids of new things (the shopping queue). */
     @OptIn(ExperimentalUuidApi::class) val newId: () -> String = { Uuid.random().toString() },
+    /** SPEC 605: the system Back key while a screen of the tasks is open (the editor, the settings, the drawer); iOS has none, Android's ERI Brain gives it. */
+    val backHandler: @Composable (onBack: () -> Unit) -> Unit = { },
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -186,7 +188,7 @@ fun TasksApp(env: TasksEnv) {
     val voiceSnack = remember { SnackbarHostState() }
     val assistant = env.assistantName.ifBlank { stringResource(Res.string.assistant_fallback_name) }
     val slots = TasksHomeSlots(
-        backHandler = { },
+        backHandler = env.backHandler,
         withBanner = { content -> content() },
         uriHandler = { LocalUriHandler.current },
         voice = { _, onHeard -> rememberTaskVoice(env, onHeard) { msg -> env.scope.launch { voiceSnack.showSnackbar(msg) } } },

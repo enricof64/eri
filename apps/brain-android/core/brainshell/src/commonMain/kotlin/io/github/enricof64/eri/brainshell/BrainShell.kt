@@ -75,6 +75,7 @@ import io.github.enricof64.eri.brainshell.sections.JournalScreen
 import io.github.enricof64.eri.brainshell.sections.NewsSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesScreen
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
+import io.github.enricof64.eri.brainshell.sections.appSection
 import io.github.enricof64.eri.brainshell.sections.NotificationsScreen
 import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
 import io.github.enricof64.eri.brainshell.sections.SectionDates
@@ -96,7 +97,9 @@ import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.brainshell.nav.SHELL_NAV_BAR_HEIGHT
+import io.github.enricof64.eri.brainshell.nav.SectionContent
 import io.github.enricof64.eri.brainshell.nav.SectionNav
+import io.github.enricof64.eri.brainshell.nav.SectionScreens
 import io.github.enricof64.eri.brainshell.nav.ShellBackRow
 import io.github.enricof64.eri.brainshell.nav.ShellTopBar
 import io.github.enricof64.eri.brainshell.voice.VoiceHost
@@ -323,24 +326,25 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     sub != null -> Column(top.fillMaxSize()) {
                         ShellBackRow(onBack = router::back)
                         Box(Modifier.weight(1f)) {
-                            when (sub) {
-                                MoreSection.NOTIFICATIONS -> NotificationsScreen(
+                            val section = sub.appSection()
+                            if (section == null) Settings(env, router, account, theme, onTheme, backend, agendaReminders)
+                            else SectionContent(section, SectionScreens(
+                                notifications = { NotificationsScreen(
                                     sections.notifications,
                                     onOpenLink = { _, link -> router.onLink(link); true },
                                     refreshOnOpen = true,
-                                )
-                                MoreSection.JOURNAL -> JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso)
-                                MoreSection.NEWS -> NewsSection(backend, profileId)
-                                MoreSection.HEALTH -> HealthScreen(sections.health)
-                                MoreSection.FINANCE -> FinanceScreen(sections.finance)
-                                MoreSection.CONTACTS -> ContactsScreen(sections.contacts)
-                                MoreSection.WIKI -> WikiScreen(sections.wiki)
-                                MoreSection.GRAPH -> GraphScreen(sections.graph)
-                                MoreSection.CALLS -> CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) })
-                                MoreSection.FILES -> FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId)
-                                MoreSection.SYSTEM -> SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri)
-                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend, agendaReminders)
-                            }
+                                ) },
+                                journal = { JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso) },
+                                news = { NewsSection(backend, profileId) },
+                                health = { HealthScreen(sections.health) },
+                                finance = { FinanceScreen(sections.finance) },
+                                contacts = { ContactsScreen(sections.contacts) },
+                                wiki = { WikiScreen(sections.wiki) },
+                                graph = { GraphScreen(sections.graph) },
+                                calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },
+                                files = { FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId) },
+                                system = { SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri) },
+                            ), Modifier.fillMaxSize())
                         }
                     }
                     state.tab == ShellTab.TODAY -> Box(top) {

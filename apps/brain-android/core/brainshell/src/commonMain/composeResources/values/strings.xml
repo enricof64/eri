@@ -20,11 +20,6 @@
     <string name="more_title">Your Brain</string>
     <string name="more_subtitle">All sections</string>
     <string name="more_search">Search a section…</string>
-    <string name="more_group_today">Today</string>
-    <string name="more_group_system">System</string>
-    <string name="more_blurb_notifications">Alerts and ERI's briefs</string>
-    <string name="more_blurb_journal">Day by day</string>
-    <string name="more_blurb_settings">Profiles, account, about</string>
     <string name="sec_notifications_title">Notifications</string>
     <string name="sec_memories_title">Memories</string>
     <string name="sec_agenda_title">Agenda</string>
@@ -73,14 +68,6 @@
     <string name="ag_month_year">%1$s %2$d</string>
     <!-- Notifications -->
     <!-- Altro: more sections -->
-    <string name="more_group_knowledge">Knowledge</string>
-    <string name="more_blurb_health">Recovery, sleep, strain</string>
-    <string name="more_blurb_finance">Net worth, accounts, trend</string>
-    <string name="more_blurb_contacts">People, notes, birthdays</string>
-    <string name="more_blurb_wiki">Your notebooks</string>
-    <string name="more_blurb_calls">Summaries of phone calls</string>
-    <string name="more_blurb_files">Paperless, Nextcloud, notes</string>
-    <string name="more_blurb_system">Services and connectors</string>
     <string name="sec_contacts_title">Contacts</string>
     <string name="sec_files_title">Documents</string>
     <string name="sec_files_search">Search your documents…</string>
@@ -142,7 +129,6 @@
     <string name="journal_mic_denied">Microphone access is off for ERI Brain. Allow it in Settings.</string>
     <string name="journal_voice_empty">Nothing was recorded.</string>
     <string name="sec_news_title">News</string>
-    <string name="more_blurb_news">Stories ERI picked for you</string>
     <string name="sec_news_all">All</string>
     <string name="sec_news_empty">No stories right now.</string>
     <string name="news_open">Open</string>

@@ -50,6 +50,8 @@ class AppContainer(context: Context) : BrainServices {
     override val repository = BrainRepository(profiles, http, spaces)
     /** The sections' client, one per container. */
     override val sections = SectionsRepository(profiles, http)
+    /** The tasks of Task (SPEC 605): one local copy and sync per profile, ERI Task's engine. */
+    val tasks = io.github.enricof64.eri.ui.sections.BrainTasks(context, this)
     val deviceAgent: DeviceAgent = androidDeviceAgent(context)
     /** P3: app di cui l'Assist non manda mai testo dello schermo né screenshot (resta sul telefono). */
     val excludedApps = ExcludedAppsStore(PrefsKeyValueStorage(context))

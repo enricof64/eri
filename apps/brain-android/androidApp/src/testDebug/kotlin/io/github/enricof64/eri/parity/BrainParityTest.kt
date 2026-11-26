@@ -67,7 +67,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null, notifState: String = "default") {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null, tasks: String? = null, notifState: String = "default") {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -82,6 +82,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                     val notif = viewModel { NotificationsViewModel(app, ctx.applicationContext) }
                     val knowledge = rememberKnowledgePreview(know)
                     val diaryCalls = rememberDiaryCallsPreview(diary)
+                    if (tasks != null) TasksParity.install(app)
                     if (section != null) SectionNav.open(SectionNav.Request(section))
                     LaunchedEffect(Unit) {
                         // The screens load on their own (and fail: no profile) at unpredictable moments; keep putting the fixture
@@ -132,6 +133,9 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun wikiPage() = shoot("wiki-page", ShellTab.ALTRO, AppSection.WIKI, know = "wiki-page")
     @Test fun graph() = shoot("graph", ShellTab.ALTRO, AppSection.GRAFO, know = "graph")
     @Test fun graphEntity() = shoot("graph-entity", ShellTab.ALTRO, AppSection.GRAFO, know = "graph-entity")
+
+    // SPEC 605: the Task section of Altro
+    @Test fun tasks() = shoot("tasks", ShellTab.ALTRO, AppSection.TASK, tasks = "open")
 
     // SPEC 604: Diario and Chiamate (data in DiaryCallsParity.kt)
     @Test fun journal() = shoot("journal", ShellTab.ALTRO, AppSection.DIARIO, diary = "journal")

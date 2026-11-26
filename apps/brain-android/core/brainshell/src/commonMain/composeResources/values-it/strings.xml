@@ -20,11 +20,6 @@
     <string name="more_title">Il tuo Brain</string>
     <string name="more_subtitle">Tutte le sezioni</string>
     <string name="more_search">Cerca una sezione…</string>
-    <string name="more_group_today">Oggi</string>
-    <string name="more_group_system">Sistema</string>
-    <string name="more_blurb_notifications">Avvisi e brief di ERI</string>
-    <string name="more_blurb_journal">Giorno per giorno</string>
-    <string name="more_blurb_settings">Profili, account, informazioni</string>
     <string name="sec_notifications_title">Notifiche</string>
     <string name="sec_memories_title">Memorie</string>
     <string name="sec_agenda_title">Agenda</string>
@@ -70,14 +65,6 @@
     <string name="ag_month_year">%1$s %2$d</string>
     <!-- Notifiche -->
     <!-- Altro: altre sezioni -->
-    <string name="more_group_knowledge">Conoscenza</string>
-    <string name="more_blurb_health">Recupero, sonno, sforzo</string>
-    <string name="more_blurb_finance">Patrimonio, conti, andamento</string>
-    <string name="more_blurb_contacts">Persone, note, compleanni</string>
-    <string name="more_blurb_wiki">I tuoi taccuini</string>
-    <string name="more_blurb_calls">Riassunti delle telefonate</string>
-    <string name="more_blurb_files">Paperless, Nextcloud, note</string>
-    <string name="more_blurb_system">Servizi e connettori</string>
     <string name="sec_contacts_title">Contatti</string>
     <string name="sec_files_title">Documenti</string>
     <string name="sec_files_search">Cerca nei documenti…</string>
@@ -139,7 +126,6 @@
     <string name="journal_mic_denied">L'accesso al microfono è disattivato per ERI Brain. Consentilo nelle Impostazioni.</string>
     <string name="journal_voice_empty">Non è stato registrato nulla.</string>
     <string name="sec_news_title">Notizie</string>
-    <string name="more_blurb_news">Le storie scelte da ERI per te</string>
     <string name="sec_news_all">Tutte</string>
     <string name="sec_news_empty">Nessuna notizia al momento.</string>
     <string name="news_open">Apri</string>

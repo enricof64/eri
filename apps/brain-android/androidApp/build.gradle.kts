@@ -143,6 +143,7 @@ dependencies {
     // the shared screens and strings of ERI Brain (SPEC 520): the strings of this app live in their Compose resources
     implementation(project(":core:brainshell"))
     implementation(project(":core:today"))
+    implementation(project(":core:tasks"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
