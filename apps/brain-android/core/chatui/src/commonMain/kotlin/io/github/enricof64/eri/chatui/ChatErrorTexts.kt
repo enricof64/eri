@@ -8,6 +8,7 @@ import io.github.enricof64.eri.shared.net.ChatErrorKind
 import io.github.enricof64.eri.shared.net.ChatErrorKinds
 import io.github.enricof64.eri.shared.net.ChatErrorWhat
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -24,6 +25,12 @@ class ChatErrorTexts(
     /** The sentence for [e]; [at] says what was being done (blank = only the cause). */
     fun text(e: Throwable, at: ChatErrorWhat? = null): String = sentence(ChatErrorKinds.of(e), at)
 
+    /** Same, for an already classified [info]; [detail] (see [note]) is appended to the cause in brackets. */
+    fun text(info: ChatErrorInfo, at: ChatErrorWhat? = null, detail: String? = null): String = sentence(info, at, detail)
+
+    /** The server's own note for a failure nobody here has a sentence for: one short line, never just the code or `HTTP n`. */
+    fun note(info: ChatErrorInfo, message: String): String? = noteOf(info, message)
+
     /** A turn's error frame ([code] as the server sent it), or null when nobody has a sentence for it. */
     fun frame(code: String, at: ChatErrorWhat? = ChatErrorWhat.SEND): String? {
         val info = ChatErrorKinds.ofFrame(code)
@@ -36,12 +43,19 @@ class ChatErrorTexts(
         return sentence(ChatErrorInfo(k, code, retry = false, relogin = false), at)
     }
 
-    private fun sentence(info: ChatErrorInfo, at: ChatErrorWhat?): String {
-        val c = cause[info.kind].orEmpty()
+    private fun sentence(info: ChatErrorInfo, at: ChatErrorWhat?, detail: String? = null): String {
+        val c = cause[info.kind].orEmpty() + (detail?.let { " ($it)" } ?: "")
         val body = if (at == null) c
         else lead.replace("%1\$s", what[at].orEmpty()).replace("%2\$s", c.replaceFirstChar { it.lowercaseChar() })
         return if (info.code.isBlank()) body else body + "\n" + code.replace("%1\$s", info.code)
     }
+}
+
+internal fun noteOf(info: ChatErrorInfo, message: String): String? {
+    if (info.kind != ChatErrorKind.UNKNOWN && info.kind != ChatErrorKind.BAD_REQUEST) return null
+    val m = message.replace(Regex("\\s+"), " ").trim()
+    if (m.isEmpty() || m.startsWith("<") || m == info.code || m.startsWith("HTTP ") || m.all { it.isDigit() }) return null
+    return if (m.length > 140) m.take(137) + "..." else m
 }
 
 private fun causeRes(k: ChatErrorKind): StringResource = when (k) {
@@ -85,6 +99,14 @@ private fun whatRes(w: ChatErrorWhat): StringResource = when (w) {
     ChatErrorWhat.SAVE -> Res.string.chat_err_what_save
     ChatErrorWhat.SHARE -> Res.string.chat_err_what_share
 }
+
+/** The same sentences outside composition (a toast, a notification, a view model callback), in the current locale. */
+suspend fun loadChatErrorTexts(): ChatErrorTexts = ChatErrorTexts(
+    cause = ChatErrorKind.entries.associateWith { getString(causeRes(it)) },
+    what = ChatErrorWhat.entries.associateWith { getString(whatRes(it)) },
+    lead = getString(Res.string.chat_err_lead),
+    code = getString(Res.string.chat_err_code),
+)
 
 @Composable
 fun rememberChatErrorTexts(): ChatErrorTexts {

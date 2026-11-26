@@ -225,7 +225,7 @@ fun personalName(context: Context, s: io.github.enricof64.eri.shared.spaces.Spac
 
 /**
  * Server errors in the user's language, without HTTP jargon: what failed ([what], when the caller knows), the likely
- * cause, what to do, and the code to quote ([ChatErrorText]).
+ * cause, what to do, and the code to quote (the shared [ChatErrorTexts]).
  */
 fun describeError(context: Context, e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat? = null): String = when {
     e is BrainApiException && e.code == "no_profile" -> context.getString(R.string.error_no_profile)
@@ -237,9 +237,24 @@ fun describeError(context: Context, e: Throwable, what: io.github.enricof64.eri.
         context.getString(io.github.enricof64.eri.chat.ui.condenseErrorRes(io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code)!!))
     e is BrainApiException && e.code == "history.forbidden" -> context.getString(R.string.error_forbidden)
     e is BrainApiException -> io.github.enricof64.eri.shared.net.ChatErrorKinds.of(e).let { info ->
-        ChatErrorText.text(context, info, what, detail = ChatErrorText.note(info, e.message))
+        chatErrorTexts().let { it.text(info, what, detail = it.note(info, e.message)) }
     }
-    else -> ChatErrorText.text(context, io.github.enricof64.eri.shared.net.ChatErrorKinds.of(e), what)
+    else -> chatErrorTexts().text(io.github.enricof64.eri.shared.net.ChatErrorKinds.of(e), what)
+}
+
+private var errorTextsCache: Pair<java.util.Locale, io.github.enricof64.eri.chatui.ChatErrorTexts>? = null
+
+/**
+ * The shared error sentences for toasts and view-model callbacks (outside composition), rebuilt when the locale changes.
+ * Resources are read on the IO dispatcher, so blocking here (errors are rare, ~30 short strings) cannot deadlock.
+ */
+@Synchronized
+private fun chatErrorTexts(): io.github.enricof64.eri.chatui.ChatErrorTexts {
+    val locale = java.util.Locale.getDefault()
+    errorTextsCache?.takeIf { it.first == locale }?.let { return it.second }
+    val texts = kotlinx.coroutines.runBlocking { io.github.enricof64.eri.chatui.loadChatErrorTexts() }
+    errorTextsCache = locale to texts
+    return texts
 }
 
 /** A deep link into a space: the space, then the conversation or the Code session it opens. */
@@ -306,7 +321,7 @@ private fun ChatApp(
         replyNotFound = stringResource(Res.string.reply_not_found),
         errorText = { code ->
             io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorStringRes(it)) }
-                ?: ChatErrorText.forFrame(context, code)
+                ?: chatErrorTexts().frame(code)
         },
     )
     val offlineTexts = offlineTexts(context, BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) })

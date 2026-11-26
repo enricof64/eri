@@ -7,8 +7,9 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Every kind of chat failure and every action has its sentence in English and Italian, in the Android app and in the
- * shared Compose resources (iOS Chat): an exhaustive `when` covers the code, this covers the XML.
+ * Every kind of chat failure and every action has its sentence in English and Italian in the shared Compose resources
+ * (the one copy Android and iOS read): an exhaustive `when` covers the code, this covers the XML. The network is a
+ * «VPN» to the user, never a product name.
  */
 class ChatErrorStringsTest {
     private fun root(rel: String): File = listOf(File(rel), File("../$rel"), File("apps/brain-android/$rel")).firstOrNull { it.isDirectory }
@@ -31,20 +32,11 @@ class ChatErrorStringsTest {
                 assertTrue(v.length > 20, "$lang ${k.name} too short")
                 assertTrue(!v.contains("Qualcosa è andato storto", ignoreCase = true) && !v.contains("Something went wrong", ignoreCase = true), "$lang ${k.name} is generic")
                 assertTrue(!v.contains("LAN o VPN"), "$lang ${k.name}")
+                assertTrue(!v.contains("Tailscale", ignoreCase = true), "$lang ${k.name} names Tailscale")
             }
             assertTrue("%1\$s" in s.getValue(extra[0]) && "%2\$s" in s.getValue(extra[0]), "$lang lead needs both arguments")
             assertTrue("%1\$s" in s.getValue(extra[1]), "$lang code needs its argument")
         }
-    }
-
-    @Test fun theAndroidAppHasEverySentence() {
-        val res = File(root("app-chat/src/main/res").path)
-        // kinds that reuse an older string keep its name
-        val reused = mapOf(
-            ChatErrorKind.NETWORK to "error_network", ChatErrorKind.AUTH to "error_auth", ChatErrorKind.NOT_FOUND to "error_not_found",
-            ChatErrorKind.READ_ONLY to "error_read_only", ChatErrorKind.SERVER to "error_server",
-        )
-        check(res, { reused[it] ?: "error_c_" + it.name.lowercase() }, { "error_what_" + it.name.lowercase() }, listOf("error_lead", "error_code"))
     }
 
     @Test fun theSharedChatHasEverySentence() {
