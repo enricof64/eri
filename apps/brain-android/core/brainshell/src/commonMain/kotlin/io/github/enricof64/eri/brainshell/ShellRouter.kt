@@ -86,6 +86,9 @@ class ShellRouter {
         return true
     }
 
+    /** The shared frame moved (a tap on a slot, a section opened or closed): the router follows (SPEC 622). */
+    fun frameMoved(f: io.github.enricof64.eri.brainshell.nav.ShellState) = _state.update { ShellMap.fromFrame(it, f) }
+
     /** A tap on a bar slot: that tab at its root. */
     fun select(tab: ShellTab) = _state.update { it.go(tab) }
 

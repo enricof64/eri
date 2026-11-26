@@ -103,7 +103,9 @@ import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
-import io.github.enricof64.eri.brainshell.nav.SHELL_NAV_BAR_HEIGHT
+import io.github.enricof64.eri.brainshell.nav.AppSection
+import io.github.enricof64.eri.brainshell.nav.ShellFrame
+import io.github.enricof64.eri.brainshell.nav.ShellSlots
 import io.github.enricof64.eri.brainshell.nav.SectionContent
 import io.github.enricof64.eri.brainshell.nav.SectionNav
 import io.github.enricof64.eri.brainshell.nav.SectionScreens
@@ -318,94 +320,83 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
 
     AccountDialogs(account, secondBrainPackage = null, logoutBody = stringResource(Res.string.shell_logout_body))
     WithTokenBanner(account) {
-        val bottomOnly = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-        val inset = with(LocalDensity.current) { WindowInsets.safeDrawing.getBottom(this).toDp() }
-        // the keyboard owns the bottom of the screen while the person types in the chat
+        // the keyboard owns the bottom of the screen while the person types: the bar goes away, the content keeps the whole height
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val sectionContent: @Composable (AppSection, Modifier) -> Unit = { section, modifier ->
+            Box(modifier) {
+                when (section) {
+                    AppSection.CALENDARIO -> AgendaScreen(sections.agenda)
+                    AppSection.MEMORIE -> MemoriesScreen(sections.memoryActions, imePadding = true)
+                    else -> SectionContent(section, SectionScreens(
+                        notifications = { NotificationsScreen(
+                            sections.notifications,
+                            onOpenLink = { _, link -> router.onLink(link); true },
+                            refreshOnOpen = true,
+                        ) },
+                        journal = { JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso) },
+                        news = {
+                            val uri = LocalUriHandler.current
+                            // only an http(s) address is opened (an iOS device has no other app to hand a javascript: or a file: link to)
+                            val news = remember(backend, profileId) {
+                                NewsController(
+                                    NewsFeedRepository(SectionsNewsRemote(backend) { profileId }, StorageNewsKv(env.prefs)), scope,
+                                    NewsHooks(openUrl = { url -> if (NewsView.isWebUrl(url)) runCatching { uri.openUri(url) } }),
+                                )
+                            }
+                            NewsScreen(
+                                news,
+                                image = { id, wide -> NewsImages.load(backend, profileId, id, wide) },
+                                onOpenEdition = { id -> router.onLink(if (id != null) "brain://chat/$id" else "brain://news") },
+                                refreshOnOpen = true,
+                            )
+                        },
+                        health = { HealthScreen(sections.health) },
+                        finance = { FinanceScreen(sections.finance) },
+                        contacts = { ContactsScreen(sections.contacts) },
+                        wiki = { WikiScreen(sections.wiki) },
+                        graph = { GraphScreen(sections.graph) },
+                        calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },
+                        files = { FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId) },
+                        system = { SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri) },
+                    ), Modifier.fillMaxSize())
+                }
+            }
+        }
         Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
-            // With the bar shown, the bottom insets (home indicator) are the bar's: consumed, so the content does not pad twice.
-            // With the keyboard up the bar is gone and NOTHING is consumed: the chat's own safeDrawing padding then lifts the
-            // composer above the keyboard (consuming the IME here left the composer under it).
-            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else SHELL_NAV_BAR_HEIGHT + inset).consumeWindowInsets(if (imeVisible) WindowInsets(0) else bottomOnly)) {
-                val top = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                val sub = state.sub
-                when {
-                    sub != null -> Column(top.fillMaxSize()) {
-                        ShellBackRow(onBack = router::back)
-                        Box(Modifier.weight(1f)) {
-                            val section = sub.appSection()
-                            if (section == null) Settings(env, router, account, theme, onTheme, backend, agendaReminders)
-                            else SectionContent(section, SectionScreens(
-                                notifications = { NotificationsScreen(
-                                    sections.notifications,
-                                    onOpenLink = { _, link -> router.onLink(link); true },
-                                    refreshOnOpen = true,
-                                ) },
-                                journal = { JournalScreen(sections.journal, recorder = env.journalRecorder, todayIso = sections.todayIso) },
-                                news = {
-                                    val uri = LocalUriHandler.current
-                                    // only an http(s) address is opened (an iOS device has no other app to hand a javascript: or a file: link to)
-                                    val news = remember(backend, profileId) {
-                                        NewsController(
-                                            NewsFeedRepository(SectionsNewsRemote(backend) { profileId }, StorageNewsKv(env.prefs)), scope,
-                                            NewsHooks(openUrl = { url -> if (NewsView.isWebUrl(url)) runCatching { uri.openUri(url) } }),
-                                        )
-                                    }
-                                    NewsScreen(
-                                        news,
-                                        image = { id, wide -> NewsImages.load(backend, profileId, id, wide) },
-                                        onOpenEdition = { id -> router.onLink(if (id != null) "brain://chat/$id" else "brain://news") },
-                                        refreshOnOpen = true,
-                                    )
-                                },
-                                health = { HealthScreen(sections.health) },
-                                finance = { FinanceScreen(sections.finance) },
-                                contacts = { ContactsScreen(sections.contacts) },
-                                wiki = { WikiScreen(sections.wiki) },
-                                graph = { GraphScreen(sections.graph) },
-                                calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },
-                                files = { FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId) },
-                                system = { SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri) },
-                            ), Modifier.fillMaxSize())
+            // SPEC 622: the frame of Android's shell (bar, rail on an iPad, back row, transitions) with iOS' slots
+            ShellFrame(
+                nav = ShellMap.toFrame(state),
+                onNav = router::frameMoved,
+                initials = initials.take(2).ifBlank { "?" },
+                unread = unread,
+                visuals = visuals,
+                tod = tod,
+                onProfileClick = { router.open(MoreSection.SETTINGS) },
+                // tap = ERI; hold (450 ms) = the voice conversation, in the app (iOS has no side-key assistant)
+                onTalk = { if (voiceHost != null) voiceHost.start(null) else router.select(ShellTab.CHAT) },
+                barVisible = !imeVisible,
+                platformInsets = true,
+                topBarStart = 4.dp,
+                topBarEnd = 0.dp,
+                contentOverride = if (state.sub == MoreSection.SETTINGS) {
+                    { modifier ->
+                        Column(modifier) {
+                            ShellBackRow(onBack = router::back)
+                            Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders) }
                         }
                     }
-                    state.tab == ShellTab.TODAY -> Box(top) {
-                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, onOpenChat = { router.onLink("brain://eri") },
-                            unread = unread, onOpenNotifications = { router.open(MoreSection.NOTIFICATIONS) }, onOpenJournal = { router.open(MoreSection.JOURNAL) }, topBar = {
-                            ShellTopBar(initials.take(2).ifBlank { "?" }, unread, visuals, tod, onProfileClick = { router.open(MoreSection.SETTINGS) },
-                                onInbox = { router.open(MoreSection.NOTIFICATIONS) }, start = 4.dp, end = 0.dp)
-                        })
-                    }
-                    state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
-                    state.tab == ShellTab.CHAT -> if (full != null) ChatFull(chat, chatBackend, env.repository, env.hello, full) else ChatRoot(chat)
-                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesScreen(sections.memoryActions, imePadding = true) }
-                    else -> Box(top) { MoreScreen(unread) { router.open(it) } }
-                }
-            }
-            if (!imeVisible) {
-                BrainNavBar(
-                    left = listOf(
-                        NavSlot(stringResource(Res.string.shell_tab_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
-                        NavSlot(stringResource(Res.string.shell_tab_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
-                    ),
-                    right = listOf(
-                        NavSlot(stringResource(Res.string.shell_tab_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology),
-                        // the notification inbox sits under «Altro»: the unread badge goes here
-                        NavSlot(stringResource(Res.string.shell_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread),
-                    ),
-                    selected = when (state.tab) {
-                        ShellTab.TODAY -> 0; ShellTab.AGENDA -> 1; ShellTab.MEMORIES -> 2; ShellTab.MORE -> 3; ShellTab.CHAT -> null
+                } else null,
+                slots = ShellSlots(
+                    today = { modifier, topBar ->
+                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, modifier = modifier, onOpenChat = { router.onLink("brain://eri") },
+                            unread = unread, onOpenNotifications = { router.open(MoreSection.NOTIFICATIONS) }, onOpenJournal = { router.open(MoreSection.JOURNAL) },
+                            topBar = topBar ?: {})
                     },
-                    onSelect = { i -> router.select(listOf(ShellTab.TODAY, ShellTab.AGENDA, ShellTab.MEMORIES, ShellTab.MORE)[i]) },
-                    centerLabel = stringResource(Res.string.shell_tab_chat),
-                    centerSelected = state.tab == ShellTab.CHAT,
-                    bottomInset = inset,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    // tap = ERI; hold (450 ms) = the voice conversation, in the app (iOS has no side-key assistant)
-                    NavOrb(visuals, onTap = { router.select(ShellTab.CHAT) }, onLongPress = { if (voiceHost != null) voiceHost.start(null) else router.select(ShellTab.CHAT) }, size = 84, bias = tod.bias, description = "ERI")
-                }
-            }
+                    eri = { modifier -> Box(modifier) { if (full != null) ChatFull(chat, chatBackend, env.repository, env.hello, full) else ChatRoot(chat) } },
+                    section = sectionContent,
+                    more = { _ -> MoreScreen(unread) { router.open(it) } },
+                ),
+            )
             // the voice conversation covers everything (bar included) until it is ended
             if (voiceSession != null && voiceHost != null) VoiceOverlay(voiceSession, onEnd = voiceHost::end)
         }

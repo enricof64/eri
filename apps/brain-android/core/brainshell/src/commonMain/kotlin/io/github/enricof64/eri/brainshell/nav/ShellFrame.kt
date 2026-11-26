@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -118,6 +123,18 @@ fun ShellFrame(
     slots: ShellSlots,
     banner: (@Composable () -> Unit)? = null,
     lensToggle: @Composable () -> Unit = {},
+    /** Phone: false hides the bar (iOS: while the keyboard is up; the content then keeps the whole height). */
+    barVisible: Boolean = true,
+    /**
+     * iOS' way with the system insets (SPEC 622): the content sits under the safe area (top and sides), the insets the bar covers are
+     * consumed (no double padding), and the ERI tab pads itself (the chat knows its own top and keyboard). Android: false.
+     */
+    platformInsets: Boolean = false,
+    /** Replaces what the current destination shows, the bar staying (iOS: Settings, which is no [AppSection]); null = the destination. */
+    contentOverride: (@Composable (modifier: Modifier) -> Unit)? = null,
+    /** Side padding of Oggi's top bar: iOS' Oggi lines it up with its own cards. */
+    topBarStart: Dp = 20.dp,
+    topBarEnd: Dp = 14.dp,
 ) {
     val openSection: (AppSection) -> Unit = { onNav(ShellNav.open(nav, it)) }
     val back: () -> Unit = { ShellNav.back(nav)?.let(onNav) }
@@ -142,20 +159,30 @@ fun ShellFrame(
                     }
                 } else {
                     Box(content.statusBarsPadding().navigationBarsPadding()) {
-                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back)
+                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back, contentOverride, topBarStart, topBarEnd)
                     }
                 }
             }
         } else {
-            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val navInset = if (platformInsets) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+                else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val chat = platformInsets && nav.tab == ShellTab.ERI && nav.sub == null && contentOverride == null
+            val top = when {
+                chat -> Modifier
+                platformInsets -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                else -> Modifier.statusBarsPadding()
+            }
+            val bottom = if (barVisible) SHELL_NAV_BAR_HEIGHT + navInset else 0.dp
+            // with the bar shown its insets (home indicator) are the bar's: consumed, so the content does not pad them twice; with the keyboard up NOTHING is consumed
+            val consume = if (platformInsets && barVisible) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = SHELL_NAV_BAR_HEIGHT + navInset)) {
+                Column(Modifier.fillMaxSize().then(top).padding(bottom = bottom).then(consume)) {
                     banner?.invoke()
                     Box(Modifier.fillMaxSize()) {
-                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back)
+                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back, contentOverride, topBarStart, topBarEnd)
                     }
                 }
-                BrainNavBar(
+                if (barVisible) BrainNavBar(
                     left = listOf(
                         NavSlot(stringResource(Res.string.shell_tab_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
                         NavSlot(stringResource(Res.string.nav_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
@@ -208,7 +235,14 @@ private fun ShellContent(
     openSection: (AppSection) -> Unit,
     lensToggle: @Composable () -> Unit,
     onBack: () -> Unit,
+    override: (@Composable (modifier: Modifier) -> Unit)? = null,
+    topBarStart: Dp = 20.dp,
+    topBarEnd: Dp = 14.dp,
 ) {
+    if (override != null) {
+        override(Modifier.fillMaxSize())
+        return
+    }
     AnimatedContent(
         targetState = nav,
         contentKey = { it.tab to it.sub },
@@ -226,7 +260,7 @@ private fun ShellContent(
             }
             // the top bar scrolls with Oggi, over its time-of-day halo
             st.tab == ShellTab.OGGI -> slots.today(Modifier.fillMaxSize()) {
-                ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) }, lensToggle = lensToggle)
+                ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) }, lensToggle = lensToggle, start = topBarStart, end = topBarEnd)
             }
             st.tab == ShellTab.ERI -> slots.eri(Modifier.fillMaxSize())
             st.tab == ShellTab.AGENDA -> slots.section(AppSection.CALENDARIO, Modifier.fillMaxSize())
