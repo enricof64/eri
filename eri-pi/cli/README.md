@@ -122,6 +122,11 @@ At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, n
 **Phone control** (driving a running session from the app) does not exist yet; the design is in
 `docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
 
+## Plan mode with an approval (SPEC §616)
+
+`/plan` (or Shift+Tab, `--access plan`) puts the session in read-only Plan mode: the model investigates and ends with a plan.
+You get «Yes, carry out the plan», «Yes (Auto)» or «No, stay in Plan and revise» (type what to change). Yes leaves Plan mode and the
+same turn carries the plan out. Without a terminal (`-p`) the mode never changes by itself.
 ## Saved permissions (SPEC §614)
 
 At an approval prompt, «Yes, always in this project: Bash(npm test:*)» saves a rule in `~/.eri/agent/permissions.json`

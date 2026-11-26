@@ -32,6 +32,7 @@ import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { installApprovals } from "./approvals.ts";
+import { installPlan } from "./plan.ts";
 import { installCommands } from "./commands.ts";
 import type { PermissionMode } from "./policy.ts";
 import { detectLang, type Lang } from "./i18n.ts";
@@ -90,6 +91,7 @@ export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, ID
 export { doctor, whoami } from "./commands.ts";
 export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 export { callSummary } from "./approvals.ts";
+export { EXIT_PLAN_TOOL, installPlan } from "./plan.ts";
 export { Permissions, formatRule, parseRule, projectRoot, ruleMatches, suggestRule, PERMISSIONS_FILE } from "./permissions.ts";
 export {
   deviceProviders,
@@ -197,7 +199,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installLoopGuard(pi, { lang, env });
     const brainState: BrainState = { recalled: false };
     const remoteGate = new RemoteGate();
-    installApprovals(pi, {
+    const approvals = installApprovals(pi, {
       lang,
       remoteTurn: () => remoteGate.active,
       startsPrivate: () => brainState.recalled,
@@ -215,6 +217,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         denyAsAsk: true,
       },
     });
+    installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.profile) {
       const label = `${lang === "it" ? "profilo" : "profile"}: ${o.profile}`;

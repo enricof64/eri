@@ -16,6 +16,7 @@
  * Shift+Tab cycles Ask → Plan → Auto, `/access` sets any mode.
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { EXIT_PLAN_TOOL } from "./plan.ts";
 import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
 import { PERMISSION_MODES, Policy, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
@@ -169,9 +170,9 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     if (ctx.mode === "tui") ctx.ui.setStatus("eri.access", `${labels[mode]}`);
   };
 
-  const setMode = async (next: PermissionMode, ctx: ExtensionContext): Promise<boolean> => {
+  const setMode = async (next: PermissionMode, ctx: ExtensionContext, opts?: { confirmed?: boolean }): Promise<boolean> => {
     if (next === mode) return true;
-    if ((next === "auto" || next === "bypass") && ctx.hasUI) {
+    if ((next === "auto" || next === "bypass") && ctx.hasUI && !opts?.confirmed) {
       const ok = await ctx.ui.confirm(labels[next], next === "auto" ? labels.confirm_auto : s.confirm_bypass);
       if (!ok) return false;
     }
@@ -190,6 +191,8 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   });
 
   pi.on("tool_call", async (event, ctx) => {
+    // the plan prompt is the person's own approval (plan.ts); outside Plan mode or with no terminal the tool refuses by itself
+    if (event.toolName === EXIT_PLAN_TOOL && o.remoteTurn?.() !== true) return undefined;
     policy ??= new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
     const input = (event.input ?? {}) as Record<string, unknown>;
     const remote = o.remoteTurn?.() === true;
@@ -316,5 +319,5 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     },
   });
 
-  return { mode: () => mode };
+  return { mode: () => mode, setMode };
 }

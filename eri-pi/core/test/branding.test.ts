@@ -22,6 +22,7 @@ function fakePi() {
   const providers: [string, { name?: string; oauth?: { name: string } }][] = [];
   const api = {
     registerShortcut() {},
+    registerTool() {},
     registerCommand(name: string, c: { description?: string; handler: (args: string, ctx: unknown) => Promise<void> }) {
       commands.set(name, c);
     },

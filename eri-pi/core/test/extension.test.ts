@@ -22,6 +22,7 @@ function fakePi() {
     registerShortcut(key: string, sc: { handler: (ctx: unknown) => Promise<void> }) {
       shortcuts.set(key, sc);
     },
+    registerTool() {},
     registerCommand(name: string, c: { handler: (args: string, ctx: unknown) => Promise<void> }) {
       commands.set(name, c);
     },
