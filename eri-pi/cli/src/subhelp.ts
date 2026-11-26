@@ -31,6 +31,8 @@ const IT: Texts = {
   Accende o spegne i dati personali (task, note, agenda, memorie) per questo profilo. Spento di default.`,
   sync: `uso: eri sync status|pause|resume|enable|disable|purge  (--here per questa cartella, enable --ci per CI)
   Lo specchio in sola lettura delle sessioni di questo terminale verso il tuo server ERI.`,
+  remote: `uso: eri remote enable|disable|status
+  Controllo remoto di questa macchina dal web (SPEC §580): spento di default, conferma digitata, turni in SOLA LETTURA.`,
   doctor: `uso: eri doctor
   Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
   login: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
@@ -68,6 +70,8 @@ const EN: Texts = {
   Turns personal data (tasks, notes, agenda, memories) on or off for this profile. Off by default.`,
   sync: `usage: eri sync status|pause|resume|enable|disable|purge  (--here for this folder, enable --ci for CI)
   The read-only mirror of this terminal's sessions to your ERI server.`,
+  remote: `usage: eri remote enable|disable|status
+  Remote control of this machine from the web (SPEC §580): off by default, typed confirmation, READ-ONLY turns.`,
   doctor: `usage: eri doctor
   Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).`,
   login: `usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]

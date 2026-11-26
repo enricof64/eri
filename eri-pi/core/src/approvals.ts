@@ -18,7 +18,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
-import { PERMISSION_MODES, Policy, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
+import { PERMISSION_MODES, Policy, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 
 /** The web's labels and confirmations (`tab.chat.code.perm.*`; a test compares). */
 export const PERM_STRINGS: Record<Lang, Record<string, string>> = {
@@ -114,6 +114,12 @@ export interface ApprovalOptions {
   bus?: ActivityBus;
   /** The session already holds private data before any tool ran (the Brain's recall in the prompt). */
   startsPrivate?: () => boolean;
+  /**
+   * SPEC §580: true while a turn that a message from the WEB started is running. Then the terminal's mode is ignored
+   * (Auto and Bypass included), the «yes for this session» list is ignored, nobody is asked, and anything the policy
+   * does not allow outright is blocked: that turn can only read.
+   */
+  remoteTurn?: () => boolean;
 }
 
 export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
@@ -150,7 +156,11 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("tool_call", async (event, ctx) => {
     policy ??= new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
     const input = (event.input ?? {}) as Record<string, unknown>;
-    const d: Decision = applyMode(policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.()), mode, event.toolName);
+    const remote = o.remoteTurn?.() === true;
+    if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {
+      return { block: true, reason: fill(s.blocked, { reason: `${event.toolName}: not available in a remote turn (read-only)` }) };
+    }
+    const d: Decision = applyMode(policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.()), remote ? "plan" : mode, event.toolName);
     const mark = () => {
       if (policy!.readsPrivate(event.toolName, input)) privateRead = true;
     };
@@ -159,6 +169,8 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       return undefined;
     }
     if (d.action === "deny") return { block: true, reason: fill(s.blocked, { reason: d.reason }) };
+    // a remote turn never asks and never reuses a «yes»: ask becomes deny (approvals from the web are a later phase)
+    if (remote) return { block: true, reason: fill(s.blocked, { reason: `${d.reason} (remote turn: read-only)` }) };
     const key = approvalKey(d.reason, event.toolName, input);
     if (remembered.has(key)) {
       mark();

@@ -23,6 +23,12 @@ html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom))
 .code-cli-ev pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .9em; max-height: 24em; overflow: auto; }
 .code-cli-ev--user { border-left: 3px solid var(--accent, #F4B860); }
 .code-cli-ev--tool, .code-cli-ev--result { font-family: ui-monospace, monospace; font-size: .85em; }
+/* SPEC §580: the remote composer is visibly NOT a normal chat: dashed frame, a read-only banner */
+.code-cli-remote { margin-top: 14px; padding: 10px 12px; border: 2px dashed var(--accent, #F4B860); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.code-cli-remote--off { border-style: dotted; border-color: var(--line, rgba(127,127,127,.35)); }
+.code-cli-remote-banner { margin: 0; font-size: .9em; }
+.code-cli-remote textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.code-cli-remote-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .code-cli-ev--bad { border-color: var(--err, #c0392b); }
 
 /* «apps» control: Brain, Note, Task (the same round button as the theme and the dashboard) */

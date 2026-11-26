@@ -21,6 +21,7 @@ import {
   pickModel,
   planAdvisor,
   readAdvisorFile,
+  readRemoteState,
   readSyncState,
   type EriEndpoint,
   type ModelInfo,
@@ -31,6 +32,7 @@ import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.
 import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
+import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
 import { brainCommand } from "./brain-cmd.ts";
 import { shellCommand } from "./shell-cmd.ts";
@@ -62,6 +64,9 @@ eri commands:
                           The read-only mirror of this terminal's sessions to your ERI server
                           (SPEC §253): on by default when the server enables it; --here = this folder
                           (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
+  eri remote enable|disable|status
+                          Let a signed-in web session send a message to this terminal's session (SPEC §580):
+                          off by default, typed confirmation, READ-ONLY turns, «disable» or «Revoke» on the web ends it
   eri ask "…" [--json]    One answer on stdout (pipe-friendly; reads stdin); work space by default
   eri task add "…" [--due DATE] | list [--when today|overdue|week] | done REF
   eri note add "…" | search WORDS
@@ -148,7 +153,9 @@ function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: s
   const server = io.env.ERI_SERVER ?? cfgServer;
   if (!server || !token || io.env.ERI_NO_SYNC === "1") return null;
   if (io.envToken && !readSyncState(dir, io.env).ci) return null;
-  return { server, token, dir, env: io.env, secrets: io.envToken ? [io.envToken] : [], version: ERI_VERSION, fetch: io.fetch, ticket };
+  return { server, token, dir, env: io.env, secrets: io.envToken ? [io.envToken] : [], version: ERI_VERSION, fetch: io.fetch, ticket,
+    // remote control watches the mirror live: flush every ~4 s instead of every 10 s (the server allows 20 uploads a minute)
+    minIntervalMs: readRemoteState(dir).enabled ? 4000 : undefined };
 }
 
 export interface RunIo extends Io {
@@ -222,6 +229,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       );
     case "sync":
       return syncCommand(a.sub ?? "status", { here: a.here, ci: a.ci }, dir, lang, io, ERI_VERSION);
+    case "remote":
+      return remoteCommand(a.sub ?? "status", dir, lang, io);
     case "ask":
     case "task":
     case "note":
@@ -323,6 +332,10 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           advisor,
           env: io.env,
           sync: syncOptions(dir, token, io, config.server, a.ticket),
+          // remote control: only a logged-in CLI session in a terminal (never CI / ERI_TOKEN), and only if this machine enabled it
+          remote: !headless && !io.envToken && token && (io.env.ERI_SERVER ?? config.server) && readRemoteState(dir).enabled
+            ? { server: (io.env.ERI_SERVER ?? config.server)!, token, dir, env: io.env, fetch: io.fetch }
+            : null,
           // the Brain is optional: no server or no login = nothing happens. Personal data only when the person turned it
           // on, never in a headless run and never with a token from the environment (CI)
           profile: profile === DEFAULT_PROFILE ? undefined : profile,

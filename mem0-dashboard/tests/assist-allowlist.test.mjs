@@ -68,6 +68,7 @@ const IDS = {
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
   timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
   cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
+  machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',
   'my-skill', 'agent', 'skill', 'cancel', 'ERI-12', '42', 'abc'];

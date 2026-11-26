@@ -50,6 +50,16 @@ existed before it was turned on.
 - `eri sync status` · `eri sync pause|resume` · `eri sync disable|enable` (add `--here` for this folder only: it creates `.eri/no-sync`).
 - `eri sync purge` deletes every session uploaded with this login from the server (after a re-login under another name the old ones stay: delete them from the dashboard).
 - `eri doctor` checks versions, server, token and the mirror (exit 1 on a problem).
+
+## Writing to a terminal session from the web (read-only, off by default)
+
+When the server also sets `CODE_CLI_REMOTE=1`, you can type one message to an `eri` session that is open on your machine, from ERI Code in the browser
+(signed in with your identity provider; not from the phone yet). It is **read-only**: the message starts a turn that can read the project and answer, and nothing
+else (no command, no edit, no approval from remote), whatever mode the terminal is in. It is off until you run `eri remote enable` in that terminal and type «yes».
+
+- `eri remote enable|disable|status`. The connection is outbound to your own server: no port is opened on your machine.
+- In the session's page in ERI Code: the composer appears only while that session is open and connected; «Revoke this machine» switches it off at once.
+- Not verified yet against a real terminal session; see SPEC §580.
 - `ERI_NO_SYNC=1` turns it off. With `ERI_TOKEN` in the environment (CI) it is off, unless `eri sync enable --ci`.
 
 ## API models and budgets

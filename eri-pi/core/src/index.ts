@@ -40,6 +40,7 @@ import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
 import { withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
+import { RemoteGate, installRemote, type RemoteOptions } from "./remote/remote.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
@@ -47,6 +48,7 @@ import { installBrain, type BrainState } from "./brain.ts";
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
+export { RemoteClient, RemoteGate, cleanMessage, installRemote, readRemoteState, writeRemoteState, type RemoteOptions, type RemoteState } from "./remote/remote.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
 
 export { advisorDir, planAdvisor, readAdvisorFile, installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
@@ -152,6 +154,8 @@ export interface EriExtensionOptions {
   oauth?: ProviderConfig["oauth"];
   /** The session mirror (SPEC §253): installed by the CLI only, never by the default export or the runner. */
   sync?: SyncOptions | null;
+  /** Remote control of this session, read-only turns (SPEC §580): installed by the CLI only, and only after `eri remote enable`. */
+  remote?: Omit<RemoteOptions, "gate" | "lang"> | null;
   /** The advisor (SPEC §480): what `planAdvisor` decided; the CLI loads pi-advisor itself with `-e`. */
   advisor?: AdvisorPlan | null;
   /**
@@ -188,8 +192,10 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
     const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const brainState: BrainState = { recalled: false };
+    const remoteGate = new RemoteGate();
     installApprovals(pi, {
       lang,
+      remoteTurn: () => remoteGate.active,
       startsPrivate: () => brainState.recalled,
       mode: o.access,
       bus,
@@ -211,6 +217,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       });
     }
     if (o.sync) installSync(pi, { ...o.sync, lang });
+    if (o.remote && o.sync) installRemote(pi, { ...o.remote, lang, gate: remoteGate }); // no mirror, nothing to watch: never without sync
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
     else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });

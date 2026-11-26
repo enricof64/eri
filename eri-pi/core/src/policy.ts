@@ -451,6 +451,9 @@ function escapeRx(s: string): string {
 export type PermissionMode = "ask" | "auto" | "plan" | "bypass";
 export const PERMISSION_MODES: PermissionMode[] = ["ask", "auto", "plan", "bypass"];
 
+/** SPEC §580: the ONLY tools a turn started from the web may call (and only when the policy allows them outright). */
+export const REMOTE_TURN_TOOLS: readonly string[] = ["read", "grep", "find", "ls"];
+
 const READ_TOOLS = ["read", "grep", "find", "ls", "advisor", ...GRAPH_TOOLS, ...WEB_READ_TOOLS.filter((t) => !EGRESS_TOOLS.includes(t))];
 
 /**

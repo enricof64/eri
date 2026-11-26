@@ -25,7 +25,7 @@ function io(env: NodeJS.ProcessEnv = {}) {
   return { x, out: () => out, err: () => err };
 }
 
-const COMMANDS = ["ask", "task", "note", "agenda", "profile", "completion", "brain", "sync", "doctor", "login", "logout", "update", "about"];
+const COMMANDS = ["ask", "task", "note", "agenda", "profile", "completion", "brain", "sync", "remote", "doctor", "login", "logout", "update", "about"];
 
 describe("eri <command> --help", () => {
   for (const c of COMMANDS) {

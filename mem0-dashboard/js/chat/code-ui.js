@@ -154,11 +154,13 @@ export function unmount() {
 }
 
 function stopIo() {
+  if (liveCli) { clearInterval(liveCli); liveCli = null; }
   if (stream) { stream.abort(); stream = null; }
   timers.forEach(clearTimeout); timers = [];
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
 }
 
+let liveCli = null;
 const alive = () => host && host.isConnected;
 const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
 
@@ -268,19 +270,96 @@ function renderCli() {
     + `<button type="button" class="btn chat-page-btn" data-code-cli-del>${escHtml(t('tab.chat.code.cli.delete'))}</button>`)
     + '<p class="code-muted">' + CLI.cliBadge(s, t, escHtml, queriSvg())
     + ` ${escHtml(t('tab.chat.code.cli.note'))} ${escHtml(CLI.cliMeta(s, t, ''))}</p>`
-    + (M.cli.error ? `<p class="code-err">${escHtml(t('tab.chat.code.cli.error'))}</p>` : CLI.transcriptHtml(M.cli.events || [], t, escHtml));
+    + (M.cli.error ? `<p class="code-err">${escHtml(t('tab.chat.code.cli.error'))}</p>` : '<div data-code-cli-log>' + CLI.transcriptHtml(M.cli.events || [], t, escHtml) + '</div>')
+    + CLI.remoteHtml(M.cli.remote || { state: 'off' }, t, escHtml, M.cli.last);
 }
 
 async function openCli(id) {
   const s = M.sessions.find(x => x.id === id);
   if (!s) return;
-  M.page = 'cli'; M.cli = { session: s, events: [], error: false };
+  M.page = 'cli'; M.cli = { session: s, events: [], error: false, remote: { state: 'off' }, last: null };
   render();
   try {
     const d = await cfg.assist(`/v1/code/cli/sessions/${encodeURIComponent(id)}/events?limit=500`);
     M.cli.events = d.results || [];
   } catch { M.cli.error = true; }
+  await loadCliRemote();
   if (alive() && M.page === 'cli') render();
+  startCliLive(id);
+}
+
+/** SPEC §580: can this session be messaged from here? Off (and invisible) unless the server says so. */
+async function loadCliRemote() {
+  const c = M.cli;
+  if (!c) return;
+  try {
+    const conf = await cfg.assist('/v1/code/cli/remote/config');
+    if (!conf || !conf.enabled) { c.remote = { state: 'off' }; return; }
+    const ms = await cfg.assist('/v1/code/cli/remote/machines');
+    c.remote = CLI.remoteView(conf, ms.results || [], c.session);
+    if (c.remote.machine) {
+      const st = await cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(c.remote.machine.id)}/messages?limit=1`);
+      c.last = (st.results || [])[0] || null;
+    }
+  } catch { c.remote = { state: 'off' }; }
+}
+
+/** Live view: while the page is open, every 3 s the new events and the machine's state; only the log and the status line are redrawn (a draft stays). */
+function startCliLive(id) {
+  if (liveCli) clearInterval(liveCli);
+  liveCli = setInterval(async () => {
+    if (!alive() || M.page !== 'cli' || !M.cli || M.cli.session.id !== id) { clearInterval(liveCli); liveCli = null; return; }
+    try {
+      const evs = M.cli.events || [];
+      const after = evs.length ? evs[evs.length - 1].seq : -1;
+      const d = await cfg.assist(`/v1/code/cli/sessions/${encodeURIComponent(id)}/events?after=${after}&limit=200`);
+      const fresh = d.results || [];
+      const before = M.cli.remote && M.cli.remote.state;
+      await loadCliRemote();
+      if (!alive() || M.page !== 'cli' || !M.cli) return;
+      if (fresh.length) {
+        M.cli.events = evs.concat(fresh);
+        const log = host.querySelector('[data-code-cli-log]');
+        if (log) log.innerHTML = CLI.transcriptHtml(M.cli.events, t, escHtml);
+      }
+      if ((M.cli.remote && M.cli.remote.state) !== before) {
+        const box = host.querySelector('[data-code-cli-remote]');
+        const draft = box && box.querySelector('textarea') ? box.querySelector('textarea').value : '';
+        if (box) box.outerHTML = CLI.remoteHtml(M.cli.remote, t, escHtml, M.cli.last) || '<div data-code-cli-remote></div>';
+        const ta = host.querySelector('[data-code-cli-remote] textarea');
+        if (ta && draft) ta.value = draft;
+      } else {
+        const st = host.querySelector('[data-code-cli-remote-status]');
+        if (st) st.textContent = CLI.remoteStatus(M.cli.last, t);
+      }
+    } catch { /* a missed tick is fine */ }
+  }, 3000);
+}
+
+async function sendCliRemote(form) {
+  const c = M.cli;
+  const ta = form.querySelector('textarea');
+  const text = ta ? ta.value.trim() : '';
+  if (!c || !c.remote || c.remote.state !== 'ready' || !text) return;
+  try {
+    const r = await cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(c.remote.machine.id)}/message`,
+      { method: 'POST', body: { session: c.session.id, text, nonce: CLI.newNonce() } });
+    c.last = { status: r && r.status };
+    if (ta) ta.value = '';
+    const st = host.querySelector('[data-code-cli-remote-status]');
+    if (st) st.textContent = t('tab.chat.code.cli.remote.sent');
+  } catch (e) { cfg.toast(cfg.errorText(e)); }
+}
+
+async function revokeCliMachine() {
+  const c = M.cli;
+  if (!c || !c.remote || !c.remote.machine || !window.confirm(t('tab.chat.code.cli.remote.revoke_confirm'))) return;
+  try {
+    await cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(c.remote.machine.id)}/revoke`, { method: 'POST', body: {} });
+    cfg.toast(t('tab.chat.code.cli.remote.revoked'));
+    await loadCliRemote();
+    render();
+  } catch (e) { cfg.toast(cfg.errorText(e)); }
 }
 
 async function deleteCli() {
@@ -2028,8 +2107,9 @@ function onClick(e) {
   if (M.open && M.open.ctxOpen && !x.closest('.code-ctx')) { M.open.ctxOpen = false; renderHeadline(); }
   const cliOpen = x.closest('[data-code-cli-open]');
   if (cliOpen) { openCli(cliOpen.dataset.codeCliOpen); return; }
-  if (x.closest('[data-code-cli-back]')) { M.page = 'home'; M.cli = null; render(); return; }
+  if (x.closest('[data-code-cli-back]')) { M.page = 'home'; M.cli = null; if (liveCli) { clearInterval(liveCli); liveCli = null; } render(); return; }
   if (x.closest('[data-code-cli-del]')) { deleteCli(); return; }
+  if (x.closest('[data-code-cli-revoke]')) { revokeCliMachine(); return; }
   const open = x.closest('[data-code-open]');
   if (open) { openInChat(open.dataset.codeOpen); return; }
   const tab = x.closest('[data-code-tab]');
@@ -2227,6 +2307,7 @@ function onSubmit(e) {
   if (form.dataset.codeForm === 'new') create();
   else if (form.dataset.codeForm === 'revise') review('revise');
   else if (form.dataset.codeForm === 'message') send(form.querySelector('textarea').value);
+  else if (form.dataset.codeForm === 'cli-remote') sendCliRemote(form);
 }
 
 function onKey(e) {

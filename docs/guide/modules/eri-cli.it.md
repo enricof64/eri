@@ -50,6 +50,17 @@ i modelli ERI, e non quelle già esistenti prima dell'attivazione.
 - `eri sync status` · `eri sync pause|resume` · `eri sync disable|enable` (aggiungi `--here` per la sola cartella: crea `.eri/no-sync`).
 - `eri sync purge` cancella dal server tutte le sessioni caricate con questo accesso (se ti sei ricollegato con un altro nome, quelle vecchie restano: cancellale dalla dashboard).
 - `eri doctor` controlla versioni, server, token e mirror (esce con 1 se qualcosa non va).
+
+## Scrivere a una sessione del terminale dal web (sola lettura, spento di default)
+
+Se il server imposta anche `CODE_CLI_REMOTE=1`, da ERI Code nel browser (con il tuo accesso del provider di identita'; non ancora dal telefono) puoi scrivere
+un messaggio a una sessione `eri` aperta sulla tua macchina. E' in **sola lettura**: il messaggio avvia un turno che puo' leggere il progetto e rispondere, nient'altro
+(nessun comando, nessuna modifica, nessuna approvazione da remoto), qualunque sia la modalita' del terminale. Resta spento finche' non lanci `eri remote enable` in quel
+terminale e scrivi «si».
+
+- `eri remote enable|disable|status`. La connessione e' in uscita verso il tuo server: sulla macchina non si apre nessuna porta.
+- Nella pagina della sessione in ERI Code: il compositore compare solo mentre la sessione e' aperta e collegata; «Revoca questa macchina» lo spegne subito.
+- Non ancora verificato con una sessione reale di terminale: vedi SPEC §580.
 - `ERI_NO_SYNC=1` lo spegne. Con `ERI_TOKEN` nell'ambiente (CI) è spento, salvo `eri sync enable --ci`.
 
 ## Modelli API e budget

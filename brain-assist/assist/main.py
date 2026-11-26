@@ -334,6 +334,7 @@ app.include_router(code_mod.local_llm.router)  # the eri CLI's models, relayed t
 app.include_router(code_mod.cli_work.router)  # tickets and work context of one work space for the eri CLI (SPEC §497)
 app.include_router(code_mod.cli_brain.router)  # a narrow window on the Second Brain for the eri CLI (SPEC §482)
 app.include_router(code_mod.cli_sync.router)  # the eri CLI's sessions mirrored read-only (SPEC §253)
+app.include_router(code_mod.cli_remote.router)  # remote control of the eri CLI, read-only turns (SPEC §580), off by default
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)
