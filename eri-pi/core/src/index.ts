@@ -88,6 +88,7 @@ export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, ID
 export { doctor, whoami } from "./commands.ts";
 export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 export { callSummary } from "./approvals.ts";
+export { Permissions, formatRule, parseRule, projectRoot, ruleMatches, suggestRule, PERMISSIONS_FILE } from "./permissions.ts";
 export {
   deviceProviders,
   exchangeIdToken,
@@ -198,6 +199,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       remoteTurn: () => remoteGate.active,
       startsPrivate: () => brainState.recalled,
       mode: o.access,
+      permissionsDir: agentDir,
+      home,
       bus,
       policy: {
         workspace: "",

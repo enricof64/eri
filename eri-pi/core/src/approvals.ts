@@ -19,6 +19,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
 import { PERMISSION_MODES, Policy, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
+import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 
 /** The web's labels and confirmations (`tab.chat.code.perm.*`; a test compares). */
 export const PERM_STRINGS: Record<Lang, Record<string, string>> = {
@@ -47,7 +48,19 @@ const LOCAL = {
     scope: { workspace: "progetto", external: "esterno", destructive: "distruttivo" },
     yes: "Sì",
     session: "Sì per la sessione",
+    always: "Sì, sempre in questo progetto: {rule}",
     no: "No",
+    ruleDenied: "Bloccato da una tua regola: {rule}",
+    permUsage: "uso: /permissions [allow|deny REGOLA [--user]] | rm REGOLA   (es. Bash(npm test:*), Edit(/tmp/x/**))",
+    permNone: "Nessuna regola salvata. Rispondi «Sì, sempre» a una richiesta, oppure /permissions allow \"Bash(npm test:*)\".",
+    permSaved: "Salvata: {list} {rule} ({where})",
+    permExists: "C'è già: {rule}",
+    permBad: "Regola non valida: {rule} (un prefisso non può contenere ; & | $ ` ( ) < >)",
+    permRemoved: "Tolta: {rule}",
+    permMissing: "Nessuna regola così: {rule}",
+    permDesc: "Permessi salvati: elenco, allow/deny, rm",
+    whereProject: "questo progetto",
+    whereUser: "tutti i progetti",
     denied: "Non approvato dalla persona",
     headless: "Serve un'approvazione ({reason}) e non c'è un terminale: rilancia senza -p, o con --access {mode}",
     blocked: "Bloccato dalla policy: {reason}",
@@ -62,7 +75,19 @@ const LOCAL = {
     scope: { workspace: "project", external: "external", destructive: "destructive" },
     yes: "Yes",
     session: "Yes for this session",
+    always: "Yes, always in this project: {rule}",
     no: "No",
+    ruleDenied: "Blocked by a rule of yours: {rule}",
+    permUsage: "usage: /permissions [allow|deny RULE [--user]] | rm RULE   (e.g. Bash(npm test:*), Edit(/tmp/x/**))",
+    permNone: "No saved rules. Answer «Yes, always» to a prompt, or /permissions allow \"Bash(npm test:*)\".",
+    permSaved: "Saved: {list} {rule} ({where})",
+    permExists: "Already there: {rule}",
+    permBad: "Invalid rule: {rule} (a prefix cannot contain ; & | $ ` ( ) < >)",
+    permRemoved: "Removed: {rule}",
+    permMissing: "No such rule: {rule}",
+    permDesc: "Saved permissions: list, allow/deny, rm",
+    whereProject: "this project",
+    whereUser: "every project",
     denied: "Not approved by the person",
     headless: "Needs an approval ({reason}) and there is no terminal: run without -p, or with --access {mode}",
     blocked: "Blocked by the policy: {reason}",
@@ -120,6 +145,9 @@ export interface ApprovalOptions {
    * does not allow outright is blocked: that turn can only read.
    */
   remoteTurn?: () => boolean;
+  /** Where `permissions.json` lives (the agent directory): persistent allow/deny rules and «Yes, always». Unset = none. */
+  permissionsDir?: string;
+  home?: string;
 }
 
 export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
@@ -129,6 +157,13 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   let mode: PermissionMode = o.mode ?? "ask";
   let privateRead = false;
   const remembered = new Set<string>();
+  let perms: Permissions | null = null;
+  const permsFor = (cwd: string): Permissions | null => {
+    if (!o.permissionsDir) return null;
+    const workspace = o.policy.workspace || cwd;
+    if (!perms) perms = new Permissions(o.permissionsDir, { workspace, home: o.home ?? defaultHome(process.env) });
+    return perms;
+  };
 
   const showMode = (ctx: ExtensionContext) => {
     if (ctx.mode === "tui") ctx.ui.setStatus("eri.access", `${labels[mode]}`);
@@ -150,6 +185,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     // a new, resumed or forked session starts without the previous one's yeses
     remembered.clear();
     policy = new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
+    perms = null;
     showMode(ctx);
   });
 
@@ -160,7 +196,13 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {
       return { block: true, reason: fill(s.blocked, { reason: `${event.toolName}: not available in a remote turn (read-only)` }) };
     }
-    const d: Decision = applyMode(policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.()), remote ? "plan" : mode, event.toolName);
+    const rules = permsFor(ctx.cwd);
+    const deniedBy = rules?.denied(event.toolName, input);
+    if (deniedBy) return { block: true, reason: fill(s.ruleDenied, { rule: deniedBy }) };
+    let base = policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.());
+    // a saved «always» turns an ordinary ask into a yes; never the dangerous list or the exfiltration guard (noAuto), never a web turn
+    if (!remote && rules && base.action === "ask" && !base.noAuto && rules.allowed(event.toolName, input)) base = { action: "allow", reason: "", scope: base.scope };
+    const d: Decision = applyMode(base, remote ? "plan" : mode, event.toolName);
     const mark = () => {
       if (policy!.readsPrivate(event.toolName, input)) privateRead = true;
     };
@@ -184,10 +226,12 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     }
     o.bus?.emit({ type: "approval", waiting: true });
     let choice: string | undefined;
+    const suggestion = rules ? suggestRule(event.toolName, input, d, { workspace: o.policy.workspace || ctx.cwd, home: o.home ?? defaultHome(process.env) }) : null;
+    const alwaysLabel = suggestion ? fill(s.always, { rule: suggestion }) : null;
     try {
       choice = await ctx.ui.select(
         `⚠ ${s.asks}: ${callSummary(event.toolName, input, true)}\n  ${s.rule}: ${d.reason} · ${s.scope[d.scope]}`,
-        [s.yes, s.session, s.no],
+        [s.yes, s.session, ...(alwaysLabel ? [alwaysLabel] : []), s.no],
         { signal: ctx.signal },
       );
     } catch {
@@ -196,7 +240,15 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       o.bus?.emit({ type: "approval", waiting: false });
     }
     if (choice === s.session) remembered.add(key);
-    if (choice === s.yes || choice === s.session) {
+    if (alwaysLabel && choice === alwaysLabel && suggestion) {
+      try {
+        rules!.add("allow", suggestion, "project");
+      } catch (e) {
+        ctx.ui.notify(String((e as Error).message ?? e), "warning");
+      }
+      remembered.add(key);
+    }
+    if (choice === s.yes || choice === s.session || (alwaysLabel !== null && choice === alwaysLabel)) {
       mark();
       return undefined;
     }
@@ -218,6 +270,40 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
         return;
       }
       await setMode(want as PermissionMode, ctx);
+    },
+  });
+
+  pi.registerCommand("permissions", {
+    description: s.permDesc,
+    getArgumentCompletions: (prefix: string) => ["allow", "deny", "rm"].filter((m) => m.startsWith(prefix)).map((m) => ({ value: m, label: m })),
+    handler: async (args, ctx) => {
+      const rules = permsFor(ctx.cwd);
+      if (!rules) return;
+      const words = args.trim();
+      if (!words) {
+        const all = rules.list();
+        if (!all.length) {
+          ctx.ui.notify(s.permNone, "info");
+          return;
+        }
+        const origin = { user: s.whereUser, project: s.whereProject, repo: ".eri/permissions.json" };
+        ctx.ui.notify(all.map((e) => `${e.list === "allow" ? "+" : "-"} ${e.rule}  (${origin[e.origin]})`).join("\n"), "info");
+        return;
+      }
+      const m = /^(allow|deny|rm)\s+(.+?)(\s+--user)?$/s.exec(words);
+      if (!m) {
+        ctx.ui.notify(s.permUsage, "warning");
+        return;
+      }
+      const rule = m[2].trim().replace(/^(["'])(.*)\1$/s, "$2");
+      if (m[1] === "rm") {
+        ctx.ui.notify(fill(rules.remove(rule) ? s.permRemoved : s.permMissing, { rule }), "info");
+        return;
+      }
+      const where = m[3] ? "user" : "project";
+      const r = rules.add(m[1] as "allow" | "deny", rule, where);
+      const text = r === "added" ? s.permSaved : r === "exists" ? s.permExists : s.permBad;
+      ctx.ui.notify(fill(text, { rule, list: m[1], where: where === "user" ? s.whereUser : s.whereProject }), r === "invalid" ? "warning" : "info");
     },
   });
 

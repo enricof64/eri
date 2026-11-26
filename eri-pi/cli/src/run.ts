@@ -91,7 +91,7 @@ eri commands:
   --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
 
-eri slash commands: /access, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
+eri slash commands: /access, /permissions, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
   !<command>              Run a shell command directly on this machine, no approval, not sent
                           to the model (same as Claude Code's; SPEC §27.10)
 

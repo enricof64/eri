@@ -100,6 +100,15 @@ At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, n
 **Phone control** (driving a running session from the app) does not exist yet; the design is in
 `docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
 
+## Saved permissions (SPEC §614)
+
+At an approval prompt, «Yes, always in this project: Bash(npm test:*)» saves a rule in `~/.eri/agent/permissions.json`
+(0600, kept per project, never inside the repository). `/permissions` lists the rules, `/permissions allow|deny "Bash(make build:*)" [--user]`
+adds one, `/permissions rm RULE` takes it away. Rules: `Bash(prefix:*)`, `Bash(exact command)`, `Read(/dir/**)`, `Edit(/dir/**)`, `mcp(tool)`.
+A saved yes never covers a command with `;`, `&&`, `|`, `$(…)` or a redirection, never lifts the dangerous-command list or the
+guard after private data, and does nothing for a turn started from the web. A repository may add a `deny` list in
+`.eri/permissions.json`; its `allow` is ignored (the agent could write it).
+
 ## Built on Pi
 
 eri is built on [Pi](https://github.com/earendil-works/pi) (MIT, © 2025 Mario
