@@ -18,7 +18,7 @@ from test_card_actions import A, card, env, tap, wait_executed  # noqa: F401  (`
 ASSIST = pathlib.Path(card_actions.__file__).parent
 # Files allowed to call `<tool>.handler(...)`: the dispatcher itself, and the agenda brief
 # (read-only sources, no write, no idempotency to keep).
-HANDLER_CALLERS = {"orchestrator.py", "agenda/brief.py"}
+HANDLER_CALLERS = {"orchestration/tooling.py", "agenda/brief.py"}
 
 
 def row(rid, tool, args, owner="alice"):
@@ -162,4 +162,4 @@ def test_no_code_calls_a_tool_handler_directly():
     new path) that does `REGISTRY[tool].handler(...)` skips idempotency, the log and undo hooks."""
     bad = [(f, n) for f, n in _direct_handler_calls() if f not in HANDLER_CALLERS]
     assert not bad, f"call orchestrator._exec_tool instead of .handler(): {bad}"
-    assert any(f == "orchestrator.py" for f, _ in _direct_handler_calls())     # the guard still sees the dispatcher
+    assert any(f == "orchestration/tooling.py" for f, _ in _direct_handler_calls())     # the guard still sees the dispatcher

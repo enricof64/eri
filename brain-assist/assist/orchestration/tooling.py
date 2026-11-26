@@ -1,0 +1,466 @@
+"""Tool execution: argument parsing, the guarded `_exec_tool` entry point, device-tool
+round trips, idempotency settlement and the per-turn tool visibility checks."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import uuid
+from typing import Any, Dict, List, Optional
+
+from .. import agents, idempotency, steps, toollog, undo_log
+from .. import spaces as spaces_mod
+from ..tools import packs as packs_mod
+from ..mcp_client import broker as broker_mod
+from ..config import settings
+from ..errors import ApiError
+from ..tools import REGISTRY, ToolContext, close_report, open_report
+from .. import timers, untrusted
+from .. import here as here_mod
+from ..eval import policy as eval_policy
+
+from .. import orchestrator as _orch  # facade: tests patch these seams there
+from .state import Session, TurnState, _confirm_text, log
+
+
+PHONE_WAIT_TEXT = "In attesa della posizione dal telefono…"
+
+
+async def _phone_location_outcome(st: TurnState, call: Dict[str, Any], res: Dict[str, Any]) -> None:
+    """The phone's `current_location` answer (SPEC §40): kept on the TURN
+    (`ctx.here`, never the session or the history), then every tool that
+    waited for it runs again and its result replaces the placeholder. The
+    tool log records that the device tool ran, never the coordinates."""
+    here_mod.accept_phone_answer(st.ctx, res["ok"], res.get("result"), res.get("error"))
+    st.timings["tools"].append({**toollog.emit(
+        st.ctx.turn_id, st.ctx.principal.user_id, call["name"], f"device:{call['name']}",
+        {}, None, res["ms"], res["ok"], None if res["ok"] else _error_code(res.get("error"))),
+        "device": True})
+    for rr in call.get("reruns") or []:
+        _cid, name, out, ok, ms, entry = await _orch._exec_tool(st.ctx, {"id": rr["id"], "function": {
+            "name": rr["name"], "arguments": json.dumps(rr.get("args") or {})}})
+        st.timings["tools"].append(entry)
+        for m in st.messages:
+            if m.get("role") == "tool" and m.get("tool_call_id") == rr["id"]:
+                m["content"] = out
+                break
+
+
+def _error_code(error: Any) -> str:
+    """`permission_required[location]: …` -> `permission_required` (no free text in the log)."""
+    e = str(error or "failed")
+    return (e.split(":", 1)[0].split("[", 1)[0].strip() or "failed")[:40]
+
+
+def _timer_outcome(st: TurnState, call: Dict[str, Any], res: Dict[str, Any]) -> None:
+    """The phone's answer to the `set_timer` a `timer` call asked for (SPEC
+    §33): recorded on the timer, and appended to THAT tool result (the model
+    never called set_timer itself, so there is no tool message of its own)."""
+    timers.device_outcome(call["timer_id"], res["ok"], res.get("result"))
+    st.timings["tools"].append({**toollog.emit(
+        st.ctx.turn_id, st.ctx.principal.user_id, call["name"], f"device:{call['name']}",
+        call.get("args"), None, res["ms"], res["ok"], res["error"] or "failed"), "device": True})
+    for m in st.messages:
+        if m.get("role") == "tool" and m.get("tool_call_id") == call.get("tool_call_id"):
+            m["content"] = (m.get("content") or "") + timers.outcome_text(res["ok"], res["error"],
+                                                                         res.get("result"))
+            break
+
+
+def _parse_args(call: dict) -> tuple:
+    """(args, error) of a tool call. `error` is set when the arguments are not
+    a JSON object (typically cut by max_tokens): the tool must NOT run with
+    `{}` in their place (B1), the model gets the error and retries."""
+    raw = (call.get("function") or {}).get("arguments")
+    if isinstance(raw, dict):
+        return raw, None
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return {}, None
+    try:
+        a = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}, "not_json"
+    if a is None:
+        return {}, None
+    if not isinstance(a, dict):
+        return {}, "not_object"
+    return a, None
+
+
+def _args_error_text(name: str, why: str, truncated: bool) -> str:
+    """Tool result for a call whose arguments are unusable: structured, so the
+    model can tell it apart from a tool failure and call again."""
+    hint = ("The reply was cut by the token limit: call again with complete, shorter "
+            "arguments." if truncated else
+            "Call again with a valid JSON object as arguments.")
+    return json.dumps({"ok": False, "error": "invalid_arguments", "tool": name,
+                       "detail": ("arguments are not valid JSON" if why == "not_json"
+                                  else "arguments must be a JSON object"),
+                       "truncated": bool(truncated), "executed": False,
+                       "message": f"{name}: invalid arguments, tool NOT run. {hint}"},
+                      ensure_ascii=False)
+
+
+async def _reject_args(ctx: ToolContext, call: dict, why: str, truncated: bool = False) -> tuple:
+    name = (call.get("function") or {}).get("name", "")
+    log.warning("strumento %s non eseguito: argomenti non validi (%s%s)", name, why,
+                ", risposta troncata" if truncated else "")
+    entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "invalid_args", None, None, 0,
+                         False, "args.truncated" if truncated else "args.invalid")
+    return call.get("id") or "", name, _args_error_text(name, why, truncated), False, 0, entry
+
+
+def _tool_output(tool: Any, name: str, out: Any, ok: bool) -> str:
+    """SPEC §39: what of a tool result goes back to the model. A tool that
+    declares `untrusted` gets its successful result wrapped as external data;
+    every result (errors included) is capped centrally (`TOOL_OUTPUT_MAX_CHARS`,
+    per-tool override), with a truncation notice outside the data block."""
+    out = out if isinstance(out, str) else ("" if out is None else str(out))
+    label = getattr(tool, "untrusted", "") if tool is not None else ""
+    if ok and label and out.strip():
+        out = untrusted.wrap_untrusted(label, out)
+    return untrusted.cap(name, out, getattr(tool, "max_chars", None) if tool is not None else None)
+
+
+async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple:
+    """SPEC §180.5: `use_tool(name, args)` → the inner pack tool, validated
+    against its schema, then run through `_exec_tool` as if native (same
+    handler, policy, log line and step, under the INNER name, `via`). A tool
+    of a pack not loaded yet loads it: its text follows the result."""
+    pk: packs_mod.TurnPacks = ctx.packs
+    inner, iargs, err = pk.resolve(args)
+    if err:
+        pk.errors += 1
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, inner or packs_mod.USE, "use_tool",
+                             args, None, 0, False, "use_tool.invalid")
+        entry["via"] = packs_mod.USE
+        return call.get("id") or "", inner or packs_mod.USE, err, False, 0, entry
+    if not spaces_mod.tool_allowed(ctx.principal, inner):
+        return await _refuse(ctx, {"id": call.get("id"), "function": {"name": inner}})
+    pid = pk.pack_of(inner)
+    loaded_now = pid is not None and pk.load(pid, "model")
+    cid, name, out, ok, ms, entry = await _orch._exec_tool(ctx, {"id": call.get("id") or "", "function": {
+        "name": inner, "arguments": json.dumps(iargs, ensure_ascii=False)}})
+    entry["via"] = packs_mod.USE
+    if loaded_now and pk.mode == "dispatch":
+        out = f"{out}\n\n{packs_mod.text([pid], pk.avail)}"
+    return cid, name, out, ok, ms, entry
+
+
+def _idem_scope(turn_id: str, text: str, channel: Optional[dict], consult: bool) -> str:
+    """The scope of a turn's idempotency keys (SPEC §218.2): what its re-send shares with it.
+    A caller that knows (`channel["idem_scope"]`: a long job's step, a consult under a stable
+    parent) says so; a client's turn id is joined to a hash of its text (client ids are not all
+    globally unique, e.g. the voice session's counter), so an edited message is a new one;
+    REST / WhatsApp have none: "" = a bucketed text hash, built by the key."""
+    given = str((channel or {}).get("idem_scope") or "")
+    if given:
+        return given
+    if consult or not turn_id:
+        return ""
+    return f"{turn_id}:{idempotency.text_hash(text)}"
+
+
+def _settle_device(key: str, res: Dict[str, Any]) -> None:
+    """The phone answered an action sent under `key` (SPEC §218.5): done, or
+    failed (the phone said it did not do it) so the call may be retried."""
+    try:
+        idempotency.settle(key, idempotency.DONE if res["ok"] else idempotency.FAILED,
+                           "" if res["ok"] else _error_code(res.get("error")))
+    except Exception:  # noqa: BLE001
+        log.exception("idempotency: device claim not settled")
+
+
+async def _device_guard(st: TurnState, sess: Session, device: List[dict]) -> List[dict]:
+    """SPEC §218.5: claim the key of every guarded phone action before it is
+    sent. One already done, unknown (the server restarted while it was out) or
+    running is answered to the model instead of being sent to the phone again."""
+    send: List[dict] = []
+    for c in device:
+        name = c["function"]["name"]
+        try:
+            args = json.loads(c["function"].get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        plan = idempotency.device_plan(st.ctx, name, args if isinstance(args, dict) else {},
+                                       (sess.device_tools.get(name) or {}).get("risk", "low"))
+        if not plan.key:
+            send.append(c)
+            continue
+        got = await idempotency.acquire(plan.key, name, plan.lease_s, plan.alt)
+        if got.action == "run":
+            st.device_keys[c["id"]] = plan.key
+            send.append(c)
+            continue
+        text = idempotency.text_for(got, name, device=True)
+        sid = f"s{st.step}-{c['id']}"
+        await st.steps.tool_start(sid, name, args)
+        await st.steps.tool_end(sid, name, args, got.action == "replay", 0, None,
+                                None if got.action == "replay" else "idempotency." + got.action)
+        st.timings["tools"].append({**toollog.emit(
+            st.ctx.turn_id, st.ctx.principal.user_id, name, "idempotency", args, None, 0,
+            got.action == "replay", None if got.action == "replay" else "idempotency." + got.action),
+            "device": True, "idempotency": got.action})
+        st.messages.append({"role": "tool", "tool_call_id": c["id"], "content": text})
+        if got.action == "replay":
+            st.executed[name] = True
+    return send
+
+
+def _prepared_card(ctx: ToolContext, card_before: Any) -> bool:
+    """THIS call prepared an email composer card (SPEC §263): not an effect."""
+    return ctx.mail_card is not card_before and ctx.mail_card is not None
+
+
+def _settle_idempotency(key: str, ctx: ToolContext, confirm_before: Any, outcome: str,
+                        err: Optional[str], tool_name: str = "", card_before: Any = None) -> None:
+    """Close the claim of `_exec_tool` (SPEC §218). A call that only prepared a
+    confirmation card (`ctx.confirm` set by it) or is waiting for the phone is
+    not an effect: its claim is dropped. Never raises into the turn."""
+    try:
+        # a draft: THIS call set the confirmation card (`ctx.confirm` is shared by the parallel
+        # calls of a step, so only the card that names this tool counts)
+        drafted = (ctx.confirm is not confirm_before and ctx.confirm is not None
+                   and ctx.confirm.get("tool") in ("", None, tool_name)) or _prepared_card(ctx, card_before)
+        if not outcome or drafted:
+            idempotency.release(key)
+        else:
+            idempotency.settle(key, outcome, err or "")
+    except Exception:  # noqa: BLE001 — the store must not make a tool fail
+        log.exception("idempotency: claim not settled")
+
+
+async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
+    fn = call.get("function") or {}
+    name = fn.get("name", "")
+    t0 = time.perf_counter()
+    tool = ctx.extra_tools.get(name) or REGISTRY.get(name)
+    args, why = _parse_args(call)
+    if why:
+        return await _reject_args(ctx, call, why)
+    if ctx.packs is not None:
+        if name == packs_mod.USE:
+            return await _use_tool(ctx, call, args)
+        pid = ctx.packs.pack_of(name)
+        if pid is not None:
+            ctx.packs.load(pid, "model")    # a pack tool called by name (native arm)
+    if eval_policy.active(ctx.channel) and not eval_policy.allowed(name, ctx.channel, tool):
+        # SPEC §162: refused before the handler, so no write, send, approval or job starts
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
+                             None, 0, False, "eval.denied")
+        return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
+    # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
+    # any await, so parallel calls of a step are ordered deterministically). A repeat of a
+    # call that already happened is answered, never executed.
+    plan = idempotency.Plan() if tool is None else idempotency.plan_for(ctx, tool, name, args)
+    if plan.key:
+        got = await idempotency.acquire(plan.key, name, plan.lease_s, plan.alt)
+        if got.action != "run":
+            entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "idempotency", args,
+                                 None, 0, got.action == "replay", None if got.action == "replay" else
+                                 "idempotency." + got.action)
+            entry["idempotency"] = got.action
+            return (call.get("id") or "", name, idempotency.text_for(got, name), got.action == "replay",
+                    0, entry)
+    confirm_before = ctx.confirm
+    card_before = ctx.mail_card
+    rep, token = open_report(call.get("id") or "")
+    if getattr(ctx, "progress_cb", None) is not None and call.get("id"):
+        _cb, _cid = ctx.progress_cb, call["id"]
+
+        async def _progress(display, _cb=_cb, _cid=_cid):
+            await _cb(_cid, display)
+        rep["_progress"] = _progress
+    err = None
+    outcome = idempotency.DONE
+    if tool is None:
+        out, ok, err = f"Strumento sconosciuto: {name}", False, "tool.unknown"
+    else:
+        timeout = (ctx.channel or {}).get("tool_timeout_s") or tool.timeout_s or settings().tool_timeout_s
+        sp_ = ctx.principal.space
+        sp_token = broker_mod.SPACE.set({"id": sp_.id, "role": sp_.role} if sp_ is not None else None)
+        try:
+            out, ok = await asyncio.wait_for(tool.handler(ctx, args), timeout=timeout), True
+        except here_mod.WaitingForPhone:
+            # SPEC §40: the tool needs the phone's position. The orchestrator
+            # asks the phone (`_device_requests`) and runs this call again
+            # when the answer arrives (`_phone_location_outcome`).
+            ctx.here.setdefault("reruns", []).append(
+                {"id": call.get("id") or "", "name": name, "args": args})
+            out, ok = PHONE_WAIT_TEXT, True
+            rep["source"] = "device:" + here_mod.DEVICE_TOOL
+            outcome = ""                  # not an effect yet: the call runs again with the phone's answer
+        except asyncio.TimeoutError:
+            out, ok, err = f"{name}: tempo scaduto ({timeout:.0f} s).", False, "timeout"
+            outcome = idempotency.UNKNOWN     # the request may have landed
+        except ApiError as e:
+            out, ok, err = f"{name}: errore ({e.code}: {e.message}).", False, e.code
+            outcome = idempotency.FAILED if e.status_code < 500 else idempotency.UNKNOWN
+        except Exception as e:  # noqa: BLE001 — a tool must not bring the turn down
+            log.exception("strumento %s fallito", name)
+            out, ok, err = f"{name}: errore ({type(e).__name__}).", False, type(e).__name__
+            outcome = idempotency.UNKNOWN
+        finally:
+            close_report(token)
+            broker_mod.SPACE.reset(sp_token)
+    raw_out = out
+    plain_refusal = ok and idempotency.refused(raw_out)       # SPEC §235: for the undo log only
+    out = _tool_output(tool, name, out, ok)
+    ms = round((time.perf_counter() - t0) * 1000)
+    # "Soft" error: the tool answered the model, but the source failed
+    # (HA returning 500, blocked URL...). It counts as a failure in the log.
+    did = bool(plan.key) and tool is not None and (
+        tool.idem_ok(raw_out) if tool.idem_ok is not None else not idempotency.refused(raw_out))
+    if ok and rep.get("err"):
+        ok, err = False, rep["err"]
+        # a soft error that reads as a refusal («not linked») did nothing; one that does not
+        # (a mail sent but not copied to «Sent») does not say whether the effect happened:
+        # never twice, so unknown, not failed
+        outcome = idempotency.UNKNOWN if did else idempotency.FAILED
+    elif ok and plan.key and not did:
+        outcome = idempotency.FAILED          # a plain-text refusal: it was NOT done, may be retried
+    elif not ok and rep.get("err"):
+        err = f"{err}/{rep['err']}"
+    if plan.key:
+        _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name, card_before)
+    if tool is not None and outcome and undo_log.enabled() and not rep.get("no_undo"):
+        # SPEC §235 (undo log P0): one counts-only row per effectful call; a draft is not an effect
+        if not ((ctx.confirm is not confirm_before and ctx.confirm is not None
+                 and ctx.confirm.get("tool") in ("", None, name)) or _prepared_card(ctx, card_before)):
+            undo_log.record(ctx, name, args, undo_log.status_for(outcome, plain_refusal and not rep.get("err")),
+                            tool, plan.key)
+    entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
+                         rep.get("source") or (tool.source if tool else "") or name,
+                         args, rep.get("results"), ms, ok, err)
+    if rep.get("detail"):
+        entry["detail"] = rep["detail"]         # SPEC §153.2: «parte 2/3» on the step
+    if rep.get("display"):
+        entry["display"] = rep["display"]       # SPEC «turn timeline»: a progress_list
+    return call.get("id") or "", name, out, ok, ms, entry
+
+
+def _device_requests(st: TurnState, sess: Session, calls: List[dict]) -> List[Dict[str, Any]]:
+    """Phone actions asked for by server tools in this step (today only the
+    `timer` tool's `set_timer`), as `{id, awaiting, action}`. Ids are the
+    server's, not the model's: the answer is folded into the asking tool's
+    result (`_timer_outcome`)."""
+    reqs, st.ctx.device_requests = st.ctx.device_requests, []
+    out = []
+    reruns = st.ctx.here.pop("reruns", None)
+    if reruns:
+        # SPEC §40: ONE position request for every tool of the step that needs it
+        aid = "srv_" + uuid.uuid4().hex[:12]
+        name = here_mod.DEVICE_TOOL
+        out.append({"id": aid,
+                    "awaiting": {"name": name, "args": {}, "reruns": reruns},
+                    "action": {"id": aid, "turn_id": st.turn_id, "name": name, "args": {},
+                               "risk": (sess.device_tools.get(name) or {}).get("risk", "low"),
+                               "confirm_text": "Posizione attuale"}})
+    timer_call = next((c["id"] for c in calls if c["function"]["name"] == timers.NAME), "")
+    for rq in reqs:
+        name = rq.get("name")
+        if name not in sess.device_tools:
+            continue
+        aid = "srv_" + uuid.uuid4().hex[:12]
+        args = dict(rq.get("args") or {})
+        out.append({"id": aid,
+                    "awaiting": {"name": name, "args": args, "timer_id": rq.get("timer_id"),
+                                 "tool_call_id": rq.get("tool_call_id") or timer_call},
+                    "action": {"id": aid, "turn_id": st.turn_id, "name": name, "args": args,
+                               "risk": sess.device_tools[name]["risk"],
+                               "confirm_text": _confirm_text(name, args)}})
+    return out
+
+
+def _shown(call: dict) -> tuple:
+    """(name, args) of a call as the steps, the status and the loop guard
+    see it: a `use_tool` call is its inner tool (SPEC §180.5)."""
+    name = (call.get("function") or {}).get("name") or ""
+    args = _call_args(call)
+    if name == packs_mod.USE and isinstance(args.get("name"), str) and args["name"].strip():
+        inner = args.get("args")
+        if isinstance(inner, str):
+            try:
+                inner = json.loads(inner)
+            except ValueError:
+                inner = {}
+        return args["name"].strip(), inner if isinstance(inner, dict) else {}
+    return name, args
+
+
+def _pack_call(st: TurnState, name: str) -> bool:
+    """SPEC §180: a pack tool called by its own name although not declared
+    (a provider without the tool-call grammar): run it, loading its pack."""
+    pk = st.ctx.packs
+    return pk is not None and pk.pack_of(name) is not None
+
+
+def _call_args(call: dict) -> Dict[str, Any]:
+    try:
+        a = json.loads((call.get("function") or {}).get("arguments") or "{}")
+    except ValueError:
+        return {}
+    return a if isinstance(a, dict) else {}
+
+
+def _agent_ok(st: TurnState, name: str, sess: Session) -> bool:
+    """The turn's agent allows this tool (no agent = no extra limit), and —
+    in a work space — the space does (SPEC §53, spaces.SPACE_TOOLS)."""
+    device = name in sess.device_tools
+    if not spaces_mod.tool_allowed(st.ctx.principal, name, device=device,
+                                   extra=name in st.ctx.extra_tools):
+        return False
+    return st.agent is None or st.agent.allows(name, device=device)
+
+
+async def _refuse(ctx: ToolContext, call: dict) -> tuple:
+    name = (call.get("function") or {}).get("name", "")
+    entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0,
+                         False, "tool.not_offered")
+    return (call.get("id") or "", name,
+            f"{name}: tool not available in this conversation.", False, 0, entry)
+
+
+DEEP_RESEARCH_MODE = "deep_research"
+
+
+async def _deep_research_block(ctx: ToolContext, step_log: "steps.StepLog", timings: Dict[str, Any],
+                               text: str, agent: Optional["agents.AgentTurn"],
+                               resumed: bool = False) -> str:
+    """Runs `deep_research` for the «Deep Search» toggle (SPEC §29.1) and
+    returns the block that tells the model what happened. The brief is
+    resolved first (SPEC §76.2): it may ask one question instead."""
+    if ("deep_research" not in REGISTRY or (agent is not None and not agent.allows("deep_research"))
+            or not spaces_mod.tool_allowed(ctx.principal, "deep_research")):
+        timings["tools"].append({"tool": "deep_research", "name": "deep_research", "source": None,
+                                 "results": None, "ms": 0, "ok": False, "err": "agent.not_allowed",
+                                 "mode": DEEP_RESEARCH_MODE})
+        return ("[Deep Search mode turned on by the user, but in-depth research is NOT available "
+                "to this chat's agent: say so in one sentence and answer as usual.]")
+    from ..tools import web as web_tools
+    ctx.research = {"memory_ok": web_tools.memory_allowed(ctx, agent), "pending": resumed}
+    call = {"id": "deep0", "function": {"name": "deep_research",
+                                        "arguments": json.dumps({"topic": text[:2000]})}}
+    args = json.loads(call["function"]["arguments"])
+    await step_log.tool_start("deep0", "deep_research", args)
+    _cid, _name, out, ok, ms, entry = await _orch._exec_tool(ctx, call)
+    await step_log.tool_end("deep0", "deep_research", args, ok, ms,
+                            error=None if ok else out)
+    timings["tools"].append({**entry, "mode": DEEP_RESEARCH_MODE})
+    started = ctx.research.get("started")
+    kind = getattr(started, "kind", "error" if not ok else "queued")
+    if kind == "cancel":
+        return ""
+    if kind == "ask":
+        return ("[Deep Search mode: the research has NOT started yet because its subject is "
+                f"unclear. {out}\nStart no other research and do not answer the question yourself.]")
+    if ok and kind == "queued":
+        return ("[Deep Search mode turned on by the user: the in-depth research was ALREADY "
+                f"started by the server. Outcome: {out}\n"
+                "Answer in one or two sentences: write the line «Cerco: …» exactly as above, "
+                "confirm that the progress shows below and that the report with its sources will "
+                "arrive in this chat and with a notification, "
+                "and that the user can correct the subject if it is not the right one. "
+                "Start no other research and do not anticipate results.]")
+    return (f"[Deep Search mode turned on by the user, but the research did NOT start: {out}\n"
+            "Explain the problem in one sentence.]")

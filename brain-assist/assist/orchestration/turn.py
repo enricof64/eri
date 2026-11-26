@@ -1,0 +1,680 @@
+"""Turn entry point: `start_turn` builds the context, picks model/tools/packs and drives the loop."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import uuid
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
+
+from .. import reply_quote, agents, attachments, brain, egress, longjob, project_folders, prompt, research_brief, steps, vision, warmcache
+from ..history import service as history
+from ..auth import Principal, is_shared_account, shared_principal
+from .. import spaces as spaces_mod
+from ..tickets import tools as ticket_tools
+from ..tools import code_task as code_task_tool
+from ..tools import code_arch, code_diagram
+from ..tools import packs as packs_mod
+from ..tools import agent_notes as agent_notes_tool
+from ..agents import notes as agent_notes
+from ..tools import github as github_tools
+from ..config import settings, tool_packs_mode
+from ..errors import ApiError
+from ..router import think_command
+from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
+from ..artifacts import tool as artifact_tool
+from .. import livebus
+from .. import ask_user, busy_offer, followups, openui, quality, sources, suspended, timers, untrusted
+from .. import context as budget
+from ..tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
+from ..mcp_client import is_mcp_selector
+from ..agents import consult as consult_mod
+from .. import share as share_mod
+from ..eval import policy as eval_policy
+
+from .. import orchestrator as _orch  # facade: tests patch these seams there
+from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
+from .continuation import _run_guarded, note_interrupted
+from .state import DeltaCb, Session, StatusCb, TurnResult, TurnState, _device_schema, _drain_inbox, _ironic
+from .tooling import DEEP_RESEARCH_MODE, _agent_ok, _deep_research_block, _idem_scope
+
+
+async def start_turn(p: Principal, sess: Session, text: str, context: Optional[dict] = None,
+                     model: Optional[str] = None, on_delta: DeltaCb = None,
+                     on_status: StatusCb = None, turn_id: str = "",
+                     t0: Optional[float] = None, extra_timings: Optional[dict] = None,
+                     image: Optional["vision.TurnImage"] = None,
+                     allowed_tools: Optional[Sequence[str]] = None,
+                     device_allowed: Optional[Sequence[str]] = None,
+                     prompt_variant: str = "assistant",
+                     channel: Optional[dict] = None,
+                     files: Optional[List["attachments.Attachment"]] = None,
+                     conversation_id: Optional[str] = None,
+                     parent_id: Optional[str] = None,
+                     regenerate_of: Optional[str] = None,
+                     input_kind: str = "text",
+                     client: str = "",
+                     agent_id: Optional[str] = None,
+                     on_event: Optional[Callable[[dict], Awaitable[None]]] = None,
+                     ask_answer: Optional[Dict[str, Any]] = None,
+                     mode: Optional[str] = None,
+                     agent_draft: Optional[Dict[str, Any]] = None,
+                     agent_servers: bool = False,
+                     deep: bool = False,
+                     thinking: Optional[bool] = None,
+                     reasoning_level: Optional[str] = None,
+                     consult: bool = False,
+                     reply_to: Optional[str] = None) -> TurnResult:
+    """One turn. `reply_to` (SPEC §350): id of the earlier message of this
+    conversation the user answers (reply_quote.py). The P9 (channels) parameters:
+
+    - `allowed_tools`: CLOSED set of server tools for the channel's profile
+      (None = all, like the app). The canonical tools keep the `CANONICAL`
+      order, the channel's own ones (e.g. `leave_message`) go last: for the
+      same profile the prefix is byte-for-byte identical and stays cached.
+    - `device_allowed` (SPEC §189.30): the phone tools a pill profile keeps
+      (None = all the hello announced).
+    - `prompt_variant`: system prompt variant (prompt.VARIANTS).
+    - `channel`: channel data for the tools (sender, chat...): it does NOT
+      enter the prompt.
+    Without `ask_brain` among the tools the Brain prefetch is not done
+    either: a profile without data access must not receive data through the
+    back door.
+
+    `files` (Share with ERI): files attached to the turn. They stay in the
+    session for `ATTACH_TTL_S`; their text (if readable) enters ONLY this
+    turn's user message; an image among the files also goes to the model as
+    an image, if the turn does not already have one.
+
+    Conversation history (SPEC §16): `conversation_id` continues a stored
+    conversation (404/409 if the caller cannot see it or read-only), `parent_id`
+    attaches the new user message under an earlier message (edit and
+    resend), `regenerate_of` answers an existing user message again (no new
+    user message). Without them the session's conversation is used.
+
+    `agent_id` (SPEC §17): the turn's agent, overriding the conversation's
+    (`"none"` = plain ERI for this turn).
+
+    `ask_answer` (SPEC §22): the user's answer to a question card. The user
+    message is rebuilt from it (same text whatever the client) and keeps it
+    in its metadata.
+
+    `agent_draft` (SPEC §17.7): the Agent Studio's test chat — an UNSAVED
+    agent (the builder's form) acts for this turn instead of `agent_id`. It is
+    validated for the caller like a saved agent, never binds the conversation
+    and its turns never feed the end-of-conversation memory.
+
+    `agent_servers` (SPEC §26.5): with a closed `allowed_tools`, still offer
+    the MCP/OpenAPI tools the turn's agent names (the approval continuation:
+    an agent must be able to check and report with its own tools).
+
+    `mode` (SPEC §29.1): `"deep_research"` = the composer's «Deep Search»
+    toggle. The server queues the research itself (the model does not decide)
+    and the model only acknowledges it; any other value is ignored.
+
+    `deep`: use the reasoning model for this turn (a channel that already
+    stripped a «/pensa» command). A leading «/pensa», «/rifletti»,
+    «/ragiona» or «/think» in `text` does the same and is removed here.
+
+    `thinking` (Optional[bool]; SPEC §37.3.1): explicit thinking on/off flag for
+    the model. None = legacy behaviour (use `deep` or explicit model). False wins
+    over the router's «ragiona» heuristic.
+
+    `reasoning_level` (Optional[str]): reasoning level name (e.g. "low",
+    "medium", "high") when `thinking` is True. Ignored if `thinking` is None
+    or False.
+
+    `consult` (SPEC §117): a sub-turn of ERI's `consult_agent`, in a fresh
+    session: `agent_id` must resolve to an agent the caller may use (else
+    404), nothing is recorded in the history (no binding) and the tools that
+    talk to the person are refused (`AgentTurn.consult`).
+    """
+    s = settings()
+    t0 = t0 or time.perf_counter()
+    answer = ask_user.parse_answer(ask_answer)
+    if answer is not None:
+        text = ask_user.answer_text(answer)
+    text = (text or "").strip()
+    text, think = think_command(text)
+    # SPEC §109: «/lavoro …» asks for a long job (the model writes the plan)
+    text, long_cmd = longjob.command(text)
+    deep = deep or think
+    asked_think = deep  # Track whether the user asked for thinking (before deep is reassigned)
+    files = list(files or [])
+    if image is None:
+        image = next((f.image for f in files if f.image is not None), None)
+    # SPEC §165: a share from another app is handled, not described
+    shared = share_mod.of_context(context)
+    if not text and shared is not None and (files or image is not None):
+        text = share_mod.DEFAULT_QUESTION
+    if not text and files and not (image is not None and len(files) == 1):
+        text = DEFAULT_FILE_QUESTION
+    if not text and image is not None:
+        text = DEFAULT_IMAGE_QUESTION
+    if not text:
+        raise ApiError(422, "assist.empty", "empty text")
+    if sess.pending is not None:
+        # A new turn abandons the previous turn's unresolved device_actions.
+        suspended.discard(suspended.scope_of(sess.pending.ctx.principal), sess.pending.turn_id)
+        sess.pending = None
+    # Before anything reads sess.history: binding may reload it from the store.
+    # Shared accounts the caller belongs to (registry, cached): a member may
+    # continue a conversation of the shared account (SPEC §16.6).
+    acc = await history.access(p)
+    before = sess.history
+    # SPEC §162: an eval turn is never recorded (no conversation, so no memory
+    # episode either) and runs read-only tools only (`eval_policy`).
+    binding = None if consult or eval_policy.active(channel) else history.prepare_turn(
+        p, sess, channel, conversation_id, parent_id, regenerate_of, acc=acc)
+    # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
+    # first prefetch to the last LLM step: the request is recorded no
+    # matter which await it hits (st is None until the state exists).
+    quote, quote_ext = None, None
+    if binding is not None:
+        rid = reply_to
+        if binding.reuse_user_id:       # regeneration: the original message's quote again
+            um0 = history.store().get_message(binding.reuse_user_id) or {}
+            rid = ((um0.get("meta") or {}).get("reply_to") or {}).get("id")
+        if rid:
+            try:
+                quote = reply_quote.resolve(history.store(), binding.conversation_id, binding.new, rid)
+            except ApiError:
+                if reply_to:            # the client asked for it: tell it
+                    raise
+        ext = (channel or {}).get("reply_quote")
+        if isinstance(ext, dict) and ext.get("excerpt"):
+            quote_ext = {"role": "user", "name": "", "external": True,
+                         "excerpt": reply_quote._clip(str(ext["excerpt"]), reply_quote.EXCERPT_CHARS),
+                         "_prefix": str(ext.get("prefix") or "")}
+    st: Optional[TurnState] = None
+    try:
+        # Updates that arrived since the last turn (§26.5). After a reload from the
+        # store they are already in it as conversation entries: dropped then.
+        if sess.history is not before:
+            sess.inbox = []
+        _drain_inbox(sess)
+        _sync_summary(sess, binding)
+        # busy_offer.py: the answer to the «local model busy» card re-asks the
+        # ORIGINAL question, on the API model or waiting for the local one.
+        busy_model, busy_wait = None, False
+        if busy_offer.is_answer(answer):
+            from .. import model_registry
+            who0, scope0 = model_registry.caller(p)
+            # a card we issued, to this person, spent once: a made-up answer is plain text on the local model
+            if busy_offer.claim(answer["ask_id"], who0):
+                orig, use_api = busy_offer.resolve(answer, sess.history)
+                if orig:
+                    text = orig
+                    use_api = use_api and busy_offer.permitted(who0, scope0)   # re-checked, never trusted
+                    busy_model, busy_wait = (busy_offer.fallback_model() if use_api else None), not use_api
+        if agent_draft is not None:
+            from ..agents import studio as agent_studio
+            agent = agent_studio.draft_turn(agent_draft, p)
+        else:
+            mentioned = (None if (consult or agent_id is not None or allowed_tools is not None)
+                         else agents.service.mention_route(text, history.channel_of(sess, channel), acc, binding))
+            if mentioned is not None:
+                agent, text = mentioned           # «@alias question»: this turn only (SPEC §264)
+            else:
+                agent = agents.for_turn(binding, agent_id, acc)
+        if p.space is not None and agent is not None and ((not agent.draft and agent.owner != p.user_id)
+                                                          or p.space.selected):
+            # SPEC §53: in a work space only the space's own agents (a Studio test draft is the
+            # member's own text, SPEC §245: its tools stay behind SPACE_TOOLS); a person's
+            # agents (and the installed presets) may carry personal instructions
+            # or reach personal tool servers. Plain ERI instead.
+            agent = None
+        if consult:
+            if agent is None:
+                raise ApiError(404, "agents.not_found", "agent not found")
+            agent.consult = True
+        # Project folders (SPEC §21): only for a recorded, writable conversation.
+        proj = (await project_folders.for_turn(binding.project_id, p.user_id,
+                                               None if binding.new else binding.conversation_id,
+                                               person=spaces_mod.person(p),
+                                               space_scope=(p.user_id if getattr(p, "space", None) is not None else None))
+                if binding is not None and not binding.read_only else None)
+        # A SHARED account's conversation (e.g. `family`, read by every member)
+        # runs with the shared scope ONLY (multi-user audit 2026-10-11, finding
+        # 14): the speaker's personal memories, persona, documents, mail and MCP
+        # servers must not be pulled into a transcript the other members read.
+        # The speaker is kept for the model choice, billing and the prompt.
+        speaker = p
+        reach = list(acc.owners)
+        if binding is not None and acc.shared(binding.owner):
+            reg = await brain.registry()
+            if is_shared_account(binding.owner, reg) or binding.owner in acc.groups:
+                p = shared_principal(speaker, binding.owner, reg)
+                reach = [binding.owner]
+        if proj is not None:
+            proj.scopes = sorted(reach)
+        if binding is not None:
+            # SPEC §219: a new turn abandons what the person left unanswered on the
+            # phone in this conversation, in the store as it does in memory
+            for who in {suspended.scope_of(speaker), suspended.scope_of(p)}:
+                suspended.discard_conversation(who, binding.conversation_id)
+        if on_event is not None and binding is not None:
+            # The conversation is known from here on (SPEC §16.8): a client that
+            # disconnects can re-attach to the turn by its conversation_id.
+            await on_event({"type": "turn_started", "turn_id": turn_id,
+                            "conversation_id": binding.conversation_id})
+        if budget.is_manual(text):
+            # SPEC §34.2: «/compatta» condenses now; no model turn, nothing recorded
+            return await _manual_condense(speaker, sess, binding, model, on_status, on_event,
+                                          turn_id, t0)
+        tr = time.perf_counter()
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        r = _orch.route(text, list(sess.device_tools),
+                  today=datetime.now(ZoneInfo(s.timezone)).date())
+        if deep:
+            r.deep = True
+        if allowed_tools is not None:
+            allowed = list(dict.fromkeys(allowed_tools))
+            # SPEC §117: never consult_agent in a closed profile (the agent's
+            # sub-turn would not be bound by it)
+            r.server_tools = ([n for n in r.server_tools if n in allowed]
+                              + [n for n in allowed if n not in CANONICAL and n in REGISTRY
+                                 and n != consult_mod.NAME])
+            r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools]
+            r.brain_intent = r.brain_intent and "ask_brain" in r.server_tools
+        if agent is not None and agent.tools:
+            # Built-in tools outside CANONICAL that an agent names explicitly
+            # (e.g. ERI Health's terapia_*): before, only a channel's
+            # `allowed_tools` could offer them, so the agent never got them.
+            # Appended after the role's block: the cached prefix up to it holds.
+            r.server_tools += [n for n in dict.fromkeys(agent.tools)
+                               if n in REGISTRY and n not in CANONICAL and n not in r.server_tools
+                               and n != project_folders.TOOL_NAME
+                               and (allowed_tools is None or n in allowed_tools
+                                    # SPEC §157.3: the continuation after an approved
+                                    # browser step may read the resulting page
+                                    or (agent_servers and n in egress.AUTORESUME_AGENT_TOOLS))]
+        # Attached files (now or in the previous turn)
+        if files:
+            attachments.store(sess, files)
+        held = attachments.current(sess)
+        # Owner-only tools (mail): out for the other profiles.
+        # Tools of a feature that is not connected (SearXNG, home...): out.
+        r.server_tools = await enabled(visible(r.server_tools, p), p)
+        # Artifacts (SPEC §18): only chat clients have a panel to show them in.
+        if allowed_tools is None:
+            # SPEC §117: consult_agent right after the built-in tools, only for
+            # who has agents (an open tool profile only: a channel's closed
+            # profile never reaches an agent's tools through it)
+            r.server_tools = consult_mod.offer(r.server_tools, p)
+            r.server_tools = artifact_tool.offer(r.server_tools, history.channel_of(sess, channel))
+            # Question cards (SPEC §22): after `artifact`, same clients.
+            r.server_tools = ask_user.offer(r.server_tools, history.channel_of(sess, channel))
+            # In-chat timers (SPEC §33): after `ask_user`; the card sets the phone timer.
+            r.server_tools = timers.offer(r.server_tools, history.channel_of(sess, channel))
+            # Follow-ups (SPEC §48): after `timer`, same rule (by client, never by agent).
+            r.server_tools = followups.offer(r.server_tools, history.channel_of(sess, channel))
+            # OpenUI cards (#354): LAST, chat clients, only with OPENUI_ENABLED.
+            r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
+            # SPEC §422: an agent with its scratchpad notes on gets agent_notes_rewrite, last (a real turn of
+            # that agent only; AgentTurn.allows refuses it again at execution)
+            if agent_notes.turn_has_notes(agent):
+                r.server_tools = agent_notes_tool.offer(r.server_tools, agent)
+        r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
+        if device_allowed is not None:
+            r.device_tools = [n for n in r.device_tools if n in device_allowed]
+        r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools
+                      and spaces_mod.tool_allowed(p, n)]
+        # SPEC §54.4: no space-wide memory for a project-scoped member (the fast
+        # lane and the speculative ask read it too)
+        r.brain_intent = r.brain_intent and spaces_mod.tool_allowed(p, "ask_brain")
+        # SPEC §76.2: the answer to a Deep Search's clarifying question resumes it.
+        resumed = (mode != DEEP_RESEARCH_MODE and answer is None
+                   and research_brief.pending_fresh(sess))
+        deep = mode == DEEP_RESEARCH_MODE or resumed
+        if deep:
+            # SPEC §29.1: the research is started below, never a second time by the model.
+            r.server_tools = [n for n in r.server_tools if n != "deep_research"]
+            r.prefetch = [(n, a) for n, a in r.prefetch if n != "deep_research"]
+        if agent is not None:
+            # The offered block stays the role's (prefix cache, SPEC §17.3); what
+            # the agent may not use is neither prefetched nor executed.
+            r.prefetch = [(n, a) for n, a in r.prefetch if agent.allows(n)]
+            r.brain_intent = r.brain_intent and agent.allows("ask_brain")
+            if agent.model and not _explicit_model_ok(model, speaker):
+                model = agent.model
+        tkw = _pick_template_kwargs(model, speaker, thinking=True if asked_think else thinking,
+                                    level=reasoning_level)
+        model = _pick_model(model, r, speaker, thinking=True if asked_think else thinking, level=reasoning_level)
+        if busy_model:
+            # the person's click on the card is the consent (the registry's `may_use` is bypassed
+            # only for BUSY_FALLBACK_USERS); the provider's monthly budget still applies
+            from .. import paid_models
+            paid_models.ensure_budget(busy_model, speaker.speaker or speaker.user_id)
+            model, tkw = busy_model, None
+        # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
+        # default model to avoid reasoning overruns (eri-high reasoned 250 s until
+        # max_tokens on 2026-10-24 with a deep response pending approval)
+        if (channel or {}).get("auto_resume"):
+            model = settings().model_default
+            tkw = None
+        # MCP tools (SPEC §19): LAST, in a stable order, so the prefix up to them
+        # (built-in + device tools) stays cached whatever the user connects.
+        mcp_allowed = allowed_tools
+        if agent_servers and allowed_tools is not None and agent is not None and agent.tools:
+            mcp_allowed = list(allowed_tools) + [n for n in agent.tools if is_mcp_selector(n)]
+        mcp = _orch.mcp_tools_for(p, mcp_allowed, agent.tools if agent is not None else None)
+        # SPEC §21.4: `project_files` only in a project with folders, AFTER every
+        # other tool, so the cached prefix of the tool block is unchanged up to it.
+        if proj is not None and not project_folders.tool_allowed(
+                ToolContext(principal=p, channel=dict(channel or {}))):
+            proj = None                       # a person's profile only, like the upload tools
+        proj_tools = [project_folders.TOOL] if (
+            proj is not None and project_folders.TOOL_NAME not in r.server_tools
+            and (allowed_tools is None or project_folders.TOOL_NAME in allowed_tools)
+            and (agent is None or agent.allows(project_folders.TOOL_NAME))) else []
+        # SPEC §59: the ticket tools, in a work space only, AFTER the role's built-in
+        # and device tools: the prefix shared with the personal block stays cached,
+        # and the personal block itself is unchanged.
+        ticket_names = [n for n in ticket_tools.offer(p, allowed_tools) if n not in r.server_tools]
+        # SPEC §89.6: GitHub reads, only for who connected it (or a space with an
+        # installation), after the ticket tools: everyone else's prefix is unchanged
+        ticket_names += [n for n in github_tools.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # ticket #10: the code architecture diagram, in a work space with ERI Code
+        # only, last: every other prefix is unchanged
+        ticket_names += [n for n in code_arch.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §181.17: Archify diagrams of a project, same offer, right after
+        ticket_names += [n for n in code_diagram.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §144: ERI Code sessions from the chat, for who may use ERI Code
+        # here, last: every other prefix is unchanged
+        ticket_names += [n for n in code_task_tool.offer(p, allowed_tools, history.channel_of(sess, channel))
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §180: tool packs, plain ERI in the chat only. The pack tools (built-in,
+        # per-client offers such as timer/follow_up/code_task, and every MCP/OpenAPI
+        # server) leave the declared block, load_tools/use_tool take their place.
+        # Applied last, so routing, prefetch and offers saw the same list as with
+        # packs off. TOOL_PACKS off, another surface or no pack the profile may
+        # see: the block is unchanged.
+        # SPEC §180.7 (P3): the pill (client `assist`) and car mode use the pill's
+        # profile (its own core and packs), behind TOOL_PACKS_SURFACES.
+        pk: Optional[packs_mod.TurnPacks] = None
+        car = (context or {}).get("mode") == "car"
+        pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
+                                   input_kind=input_kind, closed=allowed_tools is not None,
+                                   agent=agent, space=p.space, consult=consult, car=car)
+        declared_mcp = mcp
+        if pmode != "off":
+            prof = packs_mod.surface(history.channel_of(sess, channel), input_kind=input_kind, car=car)
+            avail = packs_mod.available(r.server_tools + ticket_names, mcp, prof)
+            if avail:
+                r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
+                packed = {t for ts in avail.values() for t in ts}
+                ticket_names = [n for n in ticket_names if n not in packed]
+                declared_mcp = [t for t in mcp if t.name not in packed]
+                pk = packs_mod.TurnPacks(pmode, avail, session=sess, profile=prof)
+                r.packs = _turn_preloads(r, text, avail, bool(files or held), long_cmd, prof)
+                if (prof == "pill" and "agents" in avail and not deep
+                        and consult_mod.NAME in avail["agents"] and consult_mod.hint_block(p, text)):
+                    # the agents this request may belong to (SPEC §154): their pack too
+                    r.packs.append("agents")
+        tools = (schemas(r.server_tools) + [_device_schema(sess.device_tools[n]) for n in r.device_tools]
+                 + schemas(ticket_names)
+                 + [t.schema() for t in declared_mcp] + [t.schema() for t in proj_tools])
+        pinned = ""
+        pin_at = settings().tool_packs_placement if pk is not None and pk.mode == "dispatch" else "head"
+        if pk is not None:
+            pinned = _packs_for_turn(pk, sess, r, binding, tail=pin_at == "tail")
+            if pk.mode == "native":
+                # SPEC §180.3 (C, eval arm): the loaded packs' schemas, last
+                tools += packs_mod.schemas_for(pk.take_native(), pk.avail,
+                                               [(t.get("function") or {}).get("name") for t in tools])
+        timings: Dict[str, Any] = {"route": round((time.perf_counter() - tr) * 1000, 1),
+                                   "model": model,
+                                   "tools_offered": r.server_tools + r.device_tools + ticket_names
+                                   + [t.name for t in declared_mcp]
+                                   + [t.name for t in proj_tools],
+                                   "llm": [], "tools": []}
+        if extra_timings:
+            timings.update(extra_timings)
+        if image is not None:
+            timings["image_ms"] = image.ms
+            timings["image"] = image.info()
+        if files:
+            timings["files"] = [f.info() for f in files]
+        if agent is not None:
+            timings["agent"] = agent.id
+        if deep:
+            timings["mode"] = DEEP_RESEARCH_MODE
+        # REST turns have no turn_id: a short one is made up for the log.
+        ctx = ToolContext(principal=p, session=sess, user_text=text,
+                          turn_id=turn_id or "r" + uuid.uuid4().hex[:8], channel=dict(channel or {}),
+                          extra_tools={t.name: t for t in mcp},
+                          # SPEC §218: the client's turn id is the same on a re-send; REST has none
+                          idem_scope=_idem_scope(turn_id, text, channel, consult))
+        ctx.user_image = image
+        if binding is not None and not binding.read_only:
+            ctx.conversation = {"id": binding.conversation_id, "owner": binding.owner}
+        ctx.emit = on_event
+        ctx.project = proj
+        if sources.enabled_for(history.channel_of(sess, channel)):
+            # SPEC §37.1: tools number what they return, the answer cites [n]
+            ctx.sources = sources.TurnSources()
+        ctx.agent_name = agent.name if agent is not None else ""
+        ctx.agent_id = agent.id if agent is not None and not agent.draft else ""
+        step_log = steps.StepLog(turn_id=turn_id or ctx.turn_id, emit=on_event)
+        ctx.steps = step_log
+
+        # Brain prefetch only for personal questions; the full /v1/ask starts
+        # early only if there is no other, more specific intent (home,
+        # weather, web...), because it costs real CPU (rerank) even when unused.
+        # In parallel, the read-only tools the router foresaw.
+        tp = time.perf_counter()
+        # SPEC §111: the clarify rule where ask_user is offered (constant per client).
+        # SPEC §114: style by client, abilities from what this turn offers, the
+        # sources and tone rules inside (persona last), all constant per profile.
+        sys_task = asyncio.create_task(prompt.system_prompt(
+            p, prompt_variant, clarify=ask_user.NAME in r.server_tools,
+            client=history.channel_of(sess, channel),
+            offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
+            device=r.device_tools, mcp=declared_mcp, cite=ctx.sources is not None,
+            irony=_ironic(speaker, sess, channel, input_kind, prompt_variant),
+            packs_index=packs_mod.index_block(pk.avail, pk.mode, pk.profile) if pk is not None else "",
+            packed=sorted(pk.tools()) if pk is not None else ()))
+        know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
+                     if agent is not None and agent.knowledge else None)
+        notes_task = (asyncio.create_task(agent_notes.load_block(agent, ctx))
+                      if agent_notes.turn_has_notes(agent) else None)
+        proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
+                     if proj is not None else None)
+        brain_task = None
+        if r.brain_intent and s.prefetch:
+            specific = [g for g in r.groups if g not in ("brain", "contacts", "remember")]
+            if not specific and "ask_brain" in r.server_tools:
+                start_speculative_ask(ctx, text)
+            if not specific:
+                brain_task = asyncio.create_task(
+                    asyncio.wait_for(fast_lane(ctx, text, per_user=4), timeout=0.8))
+        pre_tasks = [asyncio.create_task(warmcache.exec_cached(ctx, {"id": f"pre{i}", "function": {
+            "name": n, "arguments": json.dumps(a)}}, _orch._exec_tool)) for i, (n, a) in enumerate(r.prefetch)
+            if n in REGISTRY] if s.prefetch else []
+        blocks: List[str] = []
+        if brain_task is not None:
+            try:
+                mems = await brain_task
+                if mems:
+                    livebus.mem_hit(ctx, mems)          # SPEC §221: ids and scores only
+                    # SPEC §163: remembered, not read — a document wins
+                    blocks.append("[From the Brain, most relevant memories (may be incomplete "
+                                  "or outdated; a document wins on numbers, dates and clauses):\n"
+                                  + fmt_memories(mems, 6) + "]")
+            except (asyncio.TimeoutError, ApiError):
+                pass
+        for _cid, name, out, ok, ms, entry in await asyncio.gather(*pre_tasks):
+            timings["tools"].append({**entry, "prefetch": True})
+            if ok:
+                blocks.append(f"[Already read ({name}):\n{out}]")
+        if know_task is not None:
+            kb = await know_task
+            if kb:
+                blocks.append(kb)
+        if notes_task is not None:
+            nb = await notes_task
+            if nb:
+                blocks.append(nb)
+        if proj_task is not None:
+            pb = await proj_task
+            if pb:
+                blocks.append(pb)
+        if long_cmd:
+            blocks.append(longjob.COMMAND_BLOCK)
+        elif (longjob.TOOL in r.server_tools and not deep
+              and not (channel or {}).get("long_job")):
+            # SPEC §111: a nudge for a big deliverable, in the user message (never forces)
+            hint = quality.hint_block(text)
+            if hint:
+                blocks.append(hint)
+        if agent is None and not deep and (consult_mod.NAME in r.server_tools or (
+                pk is not None and pk.pack_of(consult_mod.NAME) in pk.loaded)):
+            # SPEC §154: the agents this request may belong to (their keywords),
+            # in the user message: the system prompt stays constant
+            hb = consult_mod.hint_block(p, text)
+            if hb:
+                blocks.append(hb)
+                timings["consult_hint"] = True
+        if shared is not None:
+            # SPEC §165: what a share is for, in the user message (system prompt constant)
+            docs = any(f.kind != "image" for f in files)
+            blocks.append(share_mod.block(
+                shared, image=image is not None, document=docs,
+                text=share_mod.has_text(text),
+                consult=agent is None and consult_mod.NAME in r.server_tools and not deep))
+            timings["share"] = {"from": shared.get("from") or None, "image": image is not None,
+                                "documents": docs}
+        if deep:
+            blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
+        brain_block = "\n".join(blocks)
+        system = await sys_task
+        timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
+
+        # Everything that changes on every turn (time, screen text, image)
+        # goes in the user message, NEVER in the system prompt: tools + system
+        # stay byte-for-byte identical and llama.cpp reuses them from the cache.
+        ctx_block = prompt.context_block(context)
+        if p.space is not None:
+            # SPEC §53: the space's instructions, in the user message (never the
+            # system prompt: it stays constant per space).
+            ctx_block += "\n" + prompt.space_block(p.space)
+        if input_kind == "voice":
+            # what Whisper heard, maybe wrong: IDENTITY says to ask, not to guess
+            ctx_block += "\n" + prompt.VOICE_NOTE
+        img_line = vision.label(image, (context or {}).get("foreground_app")) if image else ""
+        # Files: only the line with the names stays in the history; the list and
+        # the content live in THIS turn's message. On the next turn (within the
+        # TTL) a line reminds the model that the files are still there.
+        file_line = attachments.short_line(files)
+        window, wsrc = await budget.window_for(model)
+        if files:
+            # SPEC §81: the text budget follows the model's window, and a cut
+            # says which lines the model saw.
+            file_block = attachments.turn_block(files, attachments.turn_chars(window))
+        else:
+            file_block = attachments.held_line(held)
+        asked = "\n".join(x for x in (file_line, img_line, text) if x)
+        hist_block = binding.context_block if binding else ""
+        quote_block = reply_quote.model_block(quote)
+        if ctx.conversation and artifact_tool.NAME in r.server_tools:
+            hist_block = "\n".join(x for x in (hist_block, artifact_tool.context_line(
+                ctx.conversation["id"])) if x)
+        # The connected MCP/OpenAPI tools (SPEC §19) belong in the agent's «tools
+        # enabled» line too: without them the model is told not to call them.
+        agent_block = (agents.turn_block(agent, r.server_tools + r.device_tools + [t.name for t in mcp],
+                                         r.device_tools, continues=bool(sess.history or sess.summary))
+                       if agent is not None else "")
+        if agent is not None and (channel or {}).get("auto_resume"):
+            agent_block = "\n".join((agent_block, agents.RESUME_TOOLS_NOTE))
+        # SPEC §39: a message from someone who is not the user (a stranger on the
+        # WhatsApp secretary) reaches the model as data; the history keeps it plain.
+        said = text
+        if (context or {}).get("untrusted_source") and text:
+            said = untrusted.wrap_untrusted(str(context["untrusted_source"]), text,
+                                            (context or {}).get("untrusted_note")) or text
+        # SPEC §180.5: the preloaded packs' text FIRST, so the compacted history
+        # (which keeps it) and this message share their bytes up to its end;
+        # §180.15: LAST with TOOL_PACKS_PLACEMENT=tail (experiment)
+        body = "\n".join(x for x in (ctx_block, agent_block, hist_block, brain_block, file_block, quote_block,
+                                     "\n".join(x for x in (img_line, said) if x)) if x)
+        user_msg = packs_mod.place(body, pinned, pin_at)
+        # A single image in the prompt: if a new one arrives (turn-based video
+        # call, new screenshot) the previous one becomes a placeholder at once.
+        # Two images cost ~900 extra tokens (3.8 s to first audio against 1.4).
+        _prune_images(sess.history, keep_last=image is None)
+        user_message = {"role": "user", "content": _user_content(user_msg, image)}
+        # SPEC §34: over the threshold, the oldest turns become the summary
+        fixed = budget.estimate([{"role": "system", "content": system}, user_message], tools)
+        sess.ctx_fixed, sess.ctx_model = fixed, model
+        cid = binding.conversation_id if binding is not None else None
+        condensed = await budget.fit(sess, model, fixed, window,
+                                      reserve=min(_reserve(model, tools, tkw), window // 4),
+                                      cid=cid, on_status=on_status)
+        if condensed.get("condensed"):
+            sess.summary_cid = cid
+            await _condensed_event(on_event, turn_id, cid, condensed)
+            if pk is not None and pk.mode == "dispatch":
+                # SPEC §180.5: a pack whose text went into the summary is pinned again
+                still = packs_mod.in_window(sess.history, tail=pin_at == "tail")
+                lost = [k for k, v in pk.loaded.items() if v == "history" and k not in still]
+                if lost:
+                    for k in lost:
+                        pk.loaded[k] = "replay"
+                    fresh = packs_mod.text([k for k, v in pk.loaded.items() if v != "history"], pk.avail)
+                    user_msg = packs_mod.place(body, fresh, pin_at)
+                    pinned = fresh
+                    user_message = {"role": "user", "content": _user_content(user_msg, image)}
+        if condensed.get("reason"):
+            timings["context"] = {k: condensed.get(k) for k in
+                                  ("reason", "condensed", "dropped", "before", "after", "error")
+                                  if condensed.get(k) is not None}
+        messages = ([{"role": "system", "content": system}] + budget.summary_messages(sess.summary)
+                    + list(sess.history) + [user_message])
+        st = TurnState(messages=messages, tools=tools, model=model, route=r, ctx=ctx, t0=t0,
+                       turn_id=turn_id, user_compact=asked, user_image=image,
+                       user_index=len(messages) - 1, timings=timings, binding=binding,
+                       attachments_meta=(await asyncio.to_thread(_attachments_meta, files, image)
+                                         if (files or image is not None) else []), input_kind=input_kind,
+                       client=client,
+                       agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
+                       template_kwargs=tkw, steps=step_log, ctx_window=window,
+                       ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
+                       user_pinned=pinned, user_pinned_at=pin_at, reply_quote=quote, reply_ext=quote_ext)
+        ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
+        from .. import chat_prefs, model_registry, sampling
+        st.sampling = sampling.profile_for(chat_prefs.get(model_registry.caller(speaker)[0]), "chat")
+        if not (busy_wait or consult or (channel or {}).get("auto_resume")):
+            who_, scope_ = model_registry.caller(speaker)
+            cards = any((t.get("function") or {}).get("name") == ask_user.NAME for t in tools)
+            st.busy_offer_ok = busy_offer.eligible(who_, scope_, cards, model)
+            st.busy_person = who_
+            st.second_opinion_ok = busy_offer.can_second_opinion(who_, scope_)
+        timings["context_window"] = {"tokens": window, "source": wsrc}
+        # SPEC §180.8 (P0): the declared tool block, sized, and the surface,
+        # for the per-step telemetry kept in `meta.trace` (numbers only)
+        timings["tools_offered"] = len(tools or [])
+        timings["tools_tokens"] = budget.text_tokens(json.dumps(list(tools or []), ensure_ascii=False))
+        timings["surface"] = client + ("/voice" if input_kind == "voice" else "")
+        _packs = tool_packs_mode(ctx.principal.user_id if ctx.principal else "")
+        if _packs != "off":
+            timings["tool_packs"] = _packs
+        if pk is not None:
+            ctx.packs = pk
+            timings["pack_profile"] = pk.profile
+            timings["packs"] = pk.loaded        # the same dict: model loads land in it
+            livebus.route(ctx, pk.loaded, pk.profile, ctx.agent_name, model,
+                          timings.get("tools_tokens"))      # SPEC §221
+            timings["use_tool_errors"] = 0
+            if pin_at == "tail":
+                timings["pack_placement"] = "tail"
+        ctx.messages = st.messages
+        return await _run_guarded(sess, st, on_delta, on_status)
+    except asyncio.CancelledError:
+        note_interrupted(st, client=client, sess=sess, binding=binding,
+                         text=text, input_kind=input_kind)
+        raise
