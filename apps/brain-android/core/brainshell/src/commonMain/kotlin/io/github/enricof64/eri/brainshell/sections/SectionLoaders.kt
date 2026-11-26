@@ -38,6 +38,10 @@ class SectionLoaders(
     val files = FilesController(knowledge, scope)
     val wiki = WikiController(knowledge, scope)
     val graph = GraphController(knowledge, scope)
+    /** Finanza, Salute and Sistema (SPEC 601). */
+    val finance = FinanceController(backend.lifePort, scope)
+    val health = HealthController(backend.lifePort, scope)
+    val system = SystemController(backend.lifePort, scope)
 
     fun refreshUnread() {
         scope.launch { runCatching { backend.unread() }.onSuccess { _unread.value = it } }

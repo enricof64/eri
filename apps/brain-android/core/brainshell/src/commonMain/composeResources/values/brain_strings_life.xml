@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="life_today">today</string>
+    <string name="life_tomorrow">tomorrow</string>
+    <string name="life_yesterday">yesterday</string>
+    <string name="life_in_days">in %1$d days</string>
+    <string name="life_days_ago">%1$d days ago</string>
+
+    <string name="life_finance_title">Finance</string>
+    <string name="life_finance_subtitle">Wealthfolio · read only</string>
+    <string name="life_finance_net_worth">Net worth</string>
+    <string name="life_finance_30_days">30 days</string>
+    <string name="life_period_1m">1M</string>
+    <string name="life_period_3m">3M</string>
+    <string name="life_period_6m">6M</string>
+    <string name="life_period_1y">1Y</string>
+    <string name="life_period_2y">2Y</string>
+    <string name="life_finance_chart">Net worth trend: from %1$s to %2$s</string>
+    <string name="life_finance_no_trend_why">Trend not available — %1$s</string>
+    <string name="life_finance_no_trend">Trend not available yet</string>
+    <string name="life_finance_mixed_dates">Valuations are not all from the same day: from %1$s to %2$s.</string>
+    <string name="life_finance_groups">Breakdown</string>
+    <string name="life_finance_accounts">Accounts</string>
+    <string name="life_finance_as_of">as of %1$s</string>
+    <string name="life_finance_hide_zero">Hide accounts at zero</string>
+    <plurals name="life_finance_show_zero">
+        <item quantity="one">Show %1$d account at zero too</item>
+        <item quantity="other">Show %1$d accounts at zero too</item>
+    </plurals>
+
+    <string name="life_health_title">Health</string>
+    <string name="life_health_subtitle">Open Wearables · recovery, sleep, strain</string>
+    <string name="life_health_empty">No data from wearable devices</string>
+    <string name="life_health_recovery">Recovery</string>
+    <string name="life_health_sleep">Sleep</string>
+    <string name="life_health_strain">Strain</string>
+    <string name="life_health_today">Today</string>
+    <string name="life_health_updated">updated %1$s %2$s</string>
+    <string name="life_health_resting_hr">Resting HR</string>
+    <string name="life_health_skin_temp">Skin temp.</string>
+    <string name="life_health_source">source: %1$s</string>
+    <string name="life_health_duration">Duration</string>
+    <string name="life_health_stages">Stages</string>
+    <string name="life_health_continuity">Continuity</string>
+    <string name="life_health_regularity">Regularity</string>
+    <string name="life_health_score">Score</string>
+    <string name="life_health_energy">Energy</string>
+    <string name="life_health_avg_hr">Avg HR</string>
+    <string name="life_health_max_hr">Max HR</string>
+    <string name="life_health_week">%1$s · week</string>
+    <string name="life_health_trend">%1$s · trend</string>
+    <plurals name="life_health_chart">
+        <item quantity="one">%1$s: %2$d day</item>
+        <item quantity="other">%1$s: %2$d days</item>
+    </plurals>
+    <plurals name="life_health_days_average">
+        <item quantity="one">%1$d day with data · average %2$s</item>
+        <item quantity="other">%1$d days with data · average %2$s</item>
+    </plurals>
+
+    <string name="life_system_title">System</string>
+    <string name="life_system_subtitle">Read only</string>
+    <string name="life_system_subtitle_app">Read only · app %1$s</string>
+    <string name="life_system_syncing">Syncing…</string>
+    <string name="life_system_fine">ERI is in good shape</string>
+    <plurals name="life_system_down">
+        <item quantity="one">%1$d service is not responding</item>
+        <item quantity="other">%1$d services are not responding</item>
+    </plurals>
+    <string name="life_system_server">server %1$s</string>
+    <string name="life_system_last_ingest_lower">last ingest %1$s</string>
+    <string name="life_system_sync">Sync</string>
+    <string name="life_system_services">Services</string>
+    <string name="life_system_down_word">down</string>
+    <string name="life_system_last_ingest">Last ingest</string>
+    <string name="life_system_memories">Memories</string>
+    <string name="life_system_connectors">Connectors and ingest</string>
+    <string name="life_system_not_configured">not configured</string>
+    <string name="life_system_last_run">last run %1$s</string>
+    <plurals name="life_system_docs">
+        <item quantity="one">%1$s doc</item>
+        <item quantity="other">%1$s docs</item>
+    </plurals>
+    <string name="life_system_links">Links and features</string>
+    <string name="life_system_links_missing">Some parts are not available: %1$s</string>
+    <string name="life_system_set_up_link">Set up in %1$s ›</string>
+    <string name="life_system_set_up">Set up in %1$s</string>
+</resources>

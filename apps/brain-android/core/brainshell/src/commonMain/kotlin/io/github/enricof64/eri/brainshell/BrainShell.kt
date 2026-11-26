@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,9 +65,9 @@ import io.github.enricof64.eri.brainshell.sections.CallsSection
 import io.github.enricof64.eri.brainshell.sections.ContactsScreen
 import io.github.enricof64.eri.brainshell.sections.FilesScreen
 import io.github.enricof64.eri.brainshell.sections.GraphScreen
-import io.github.enricof64.eri.brainshell.sections.FinanceSection
-import io.github.enricof64.eri.brainshell.sections.HealthSection
-import io.github.enricof64.eri.brainshell.sections.SystemSection
+import io.github.enricof64.eri.brainshell.sections.FinanceScreen
+import io.github.enricof64.eri.brainshell.sections.HealthScreen
+import io.github.enricof64.eri.brainshell.sections.SystemScreen
 import io.github.enricof64.eri.brainshell.sections.WikiScreen
 import io.github.enricof64.eri.brainshell.sections.AgendaReminders
 import io.github.enricof64.eri.brainshell.sections.AgendaRemindersCard
@@ -331,14 +332,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                 )
                                 MoreSection.JOURNAL -> JournalSection(sections.journal, sections.journalWriter)
                                 MoreSection.NEWS -> NewsSection(backend, profileId)
-                                MoreSection.HEALTH -> HealthSection(backend)
-                                MoreSection.FINANCE -> FinanceSection(backend)
+                                MoreSection.HEALTH -> HealthScreen(sections.health)
+                                MoreSection.FINANCE -> FinanceScreen(sections.finance)
                                 MoreSection.CONTACTS -> ContactsScreen(sections.contacts)
                                 MoreSection.WIKI -> WikiScreen(sections.wiki)
                                 MoreSection.GRAPH -> GraphScreen(sections.graph)
                                 MoreSection.CALLS -> CallsSection(backend)
                                 MoreSection.FILES -> FilesScreen(sections.files, me = env.repository.profiles.state.collectAsState().value.active?.userId)
-                                MoreSection.SYSTEM -> SystemSection(backend)
+                                MoreSection.SYSTEM -> SystemScreen(sections.system, env.appVersion, LocalUriHandler.current::openUri)
                                 MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend, agendaReminders)
                             }
                         }

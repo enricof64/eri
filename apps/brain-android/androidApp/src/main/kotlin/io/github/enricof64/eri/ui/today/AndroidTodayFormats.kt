@@ -2,8 +2,8 @@ package io.github.enricof64.eri.ui.today
 
 import androidx.compose.runtime.Composable
 import io.github.enricof64.eri.today.TodayDayFormats
-import io.github.enricof64.eri.ui.sections.Money
-import io.github.enricof64.eri.ui.sections.fmt1
+import io.github.enricof64.eri.brainshell.sections.Money
+import io.github.enricof64.eri.brainshell.sections.fmt1
 import java.time.LocalDate
 import java.time.format.TextStyle
 

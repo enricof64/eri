@@ -42,6 +42,12 @@ class Loader<T>(private val scope: CoroutineScope, private val fetch: suspend ()
         }
     }
 
+    /** Back to the first load (another profile). */
+    fun reset() { _state.value = Load.Loading; refresh() }
+
+    /** Fixed sample data, no server (the design gallery and the screenshots). */
+    fun preview(value: T) { _state.value = Load.Loaded(value) }
+
     /** Replace the loaded value without a network call (an optimistic «read» mark). */
     fun update(change: (T) -> T) = _state.update { if (it is Load.Loaded) it.copy(value = change(it.value)) else it }
 }

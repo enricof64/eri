@@ -560,24 +560,6 @@ io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task proposti
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Ultimo controllo 
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:d MMM HH:mm
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:solo Wi-Fi
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento del patrimonio: da ${Money.eur(f.history.first().value)} a ${Money.eur(f.history.last().value)}
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non ancora disponibile
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non disponibile — $it
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Finanza non disponibile
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Mostra anche $zero conti a zero
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Patrimonio netto
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Valutazioni non tutte dello stesso giorno: dal ${ItFormat.dateShort(f.asOfOldest)} al ${ItFormat.dateShort(f.asOf)}.
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Wealthfolio · sola lettura
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:liquidità
-io/github/enricof64/eri/ui/sections/FinanceScreen.kt:real estate
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:${pts.size} giorni con dati · media ${fmt1(pts.mapNotNull { it.value }.average())}
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:Continuità
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:FC max
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:FC media
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:Nessun dato dai dispositivi indossabili
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:Open Wearables · recupero, sonno, sforzo
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:Regolarità
-io/github/enricof64/eri/ui/sections/HealthScreen.kt:Salute non disponibile
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Carico la traccia…
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Foto non disponibili
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Giorni con foto
@@ -607,19 +589,6 @@ io/github/enricof64/eri/ui/sections/NewsScreen.kt:Offline: mostro le ultime noti
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:Per te
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:}👍 Mi piace
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:👎 Non mi piace
-io/github/enricof64/eri/ui/sections/SystemScreen.kt: · ultimo ingest 
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:$down servizi non rispondono
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:1 servizio non risponde
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Alcune parti non sono disponibili: ${d.errors.joinToString(
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Configurato in $place
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Configurato in $place ›
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:ERI è in forma
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Sola lettura · app ${BuildConfig.VERSION_NAME}
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Stato non disponibile
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:Ultimo ingest
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:giù
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:non configurato
-io/github/enricof64/eri/ui/sections/SystemScreen.kt:ultimo giro 
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Cosa c'è da fare?
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Le tue liste
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nessun task completato
