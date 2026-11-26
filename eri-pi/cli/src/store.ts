@@ -194,7 +194,9 @@ export function deleteToken(dir: string, profile?: string): boolean {
 }
 
 /** The credentials file is readable by others (a copy, a restore): `eri` warns, Pi's auth.json rule. */
-export function credentialsTooOpen(dir: string): boolean {
+export function credentialsTooOpen(dir: string, platform: NodeJS.Platform = process.platform): boolean {
+  // Windows has no POSIX mode bits: stat reports 0o666 for every file, so the check would always cry wolf
+  if (platform === "win32") return false;
   try {
     return (statSync(credentialsPath(dir)).mode & 0o077) !== 0;
   } catch {

@@ -131,8 +131,19 @@ export async function update(
   }
 }
 
+/**
+ * What runs `npm install -g <file>`. On Windows npm is `npm.cmd`, and Node
+ * refuses to spawn a .cmd without a shell (EINVAL, CVE-2024-27980): there it
+ * goes through the shell, with the path quoted.
+ */
+export function npmInstallCommand(file: string, platform: NodeJS.Platform = process.platform): { cmd: string; args: string[]; shell: boolean } {
+  if (platform === "win32") return { cmd: "npm.cmd", args: ["install", "-g", "--no-audit", "--no-fund", `"${file.replace(/"/g, "")}"`], shell: true };
+  return { cmd: "npm", args: ["install", "-g", "--no-audit", "--no-fund", file], shell: false };
+}
+
 function npmInstall(file: string): number {
   // the same npm that runs this node (Termux, nvm, Homebrew: whatever installed eri)
-  const r = spawnSync("npm", ["install", "-g", "--no-audit", "--no-fund", file], { stdio: "inherit" });
+  const c = npmInstallCommand(file);
+  const r = spawnSync(c.cmd, c.args, { stdio: "inherit", shell: c.shell });
   return r.status ?? 1;
 }

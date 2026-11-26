@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, describe, it } from "node:test";
 import { isHeadless, isPiSubcommand, isPiUtility, mayChooseModel, parseEriArgs } from "../src/args.ts";
 import { llmBase, parseInvite } from "../src/invite.ts";
-import { compareVersions, parseLatest, update } from "../src/update.ts";
+import { compareVersions, npmInstallCommand, parseLatest, update } from "../src/update.ts";
 import { createHash } from "node:crypto";
 import { prepareEnv } from "../src/env.ts";
 import { login, logout, type Io } from "../src/login.ts";
@@ -85,6 +85,20 @@ describe("arguments", () => {
     for (const a of [["-p", "list the files"], ["fix the mcp config"], [], ["--", "--list-models"], ["-p", "x", "list"]]) {
       assert.ok(!isPiUtility(a), a.join(" "));
     }
+  });
+
+  it("works on Windows: no POSIX-mode warning, npm.cmd goes through the shell", () => {
+    const dir = freshDir();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "eri-credentials.json"), "{}", { mode: 0o666 });
+    chmodSync(join(dir, "eri-credentials.json"), 0o666);
+    assert.ok(credentialsTooOpen(dir, "linux"));
+    assert.ok(!credentialsTooOpen(dir, "win32"));
+    assert.deepEqual(npmInstallCommand("/tmp/e.tgz", "linux"), { cmd: "npm", args: ["install", "-g", "--no-audit", "--no-fund", "/tmp/e.tgz"], shell: false });
+    const w = npmInstallCommand("C:\\Users\\Jo Doe\\e.tgz", "win32");
+    assert.equal(w.cmd, "npm.cmd");
+    assert.ok(w.shell);
+    assert.equal(w.args.at(-1), '"C:\\Users\\Jo Doe\\e.tgz"');
   });
 
   it("knows when there is no terminal UI", () => {
