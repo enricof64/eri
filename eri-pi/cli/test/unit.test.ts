@@ -495,7 +495,7 @@ describe("eri login with the server's provider", () => {
     const t = tio(`${TOKEN}\r`, w.f, true);
     assert.equal(await login({ server: SERVER, tokenStdin: false, verify: true }, dir, "en", t.io), 0, t.err());
     assert.ok(!/Sign in with/.test(t.out()));
-    assert.match(t.out(), /Paste the «Collega l'app» QR text/);
+    assert.match(t.out(), /Paste the «Link the app» QR text/);
     assert.equal(readToken(dir), TOKEN);
     assert.deepEqual(w.calls, [`GET ${SERVER}/v1/auth/providers`, `GET ${SERVER}/v1/code/llm/v1/models`]);
   });
@@ -518,7 +518,7 @@ describe("eri login with the server's provider", () => {
     assert.match(mac.err(), /https:\/\/assist\.example\.test\/v1\/auth\/providers/);
     assert.match(mac.err(), /EHOSTUNREACH/);
     assert.match(mac.err(), /«Local Network»/);
-    assert.ok(!/Paste the «Collega l'app» QR text/.test(mac.out()));
+    assert.ok(!/Paste the «Link the app» QR text/.test(mac.out()));
     assert.equal(readToken(dir), null);
 
     const linux = tio("", down, true);
@@ -526,7 +526,7 @@ describe("eri login with the server's provider", () => {
     assert.equal(await login({ server: SERVER, tokenStdin: false, verify: true }, freshDir(), "en", linux.io), 1);
     assert.match(linux.err(), /EHOSTUNREACH/);
     assert.ok(!/Local Network/.test(linux.err()));
-    assert.ok(!/Paste the «Collega l'app» QR text/.test(linux.out()));
+    assert.ok(!/Paste the «Link the app» QR text/.test(linux.out()));
   });
 
   it("logout revokes the token on the server, then forgets it; unreachable still forgets", async () => {

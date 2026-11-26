@@ -53,7 +53,7 @@ const HELP = `eri ${"{v}"}: ERI Code in your terminal.
 eri commands:
   eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
                           Connect to an ERI server: sign in with its identity provider (a code to
-                          confirm in any browser), or paste the «Collega l'app» QR, its code, or a token
+                          confirm in any browser), or paste the «Link the app» QR, its code, or a token
   eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
