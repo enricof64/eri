@@ -18,7 +18,12 @@ enum class ArtifactType(val wire: String) {
     CHART("chart"),
 
     /** Binary (SPEC §18): a PDF file. `content` is only a text summary; the bytes come from `/download`. */
-    PDF("pdf");
+    PDF("pdf"),
+
+    /** Office files ERI creates (SPEC §435): binary like [PDF] (`binary:true`, the bytes come from `/download`). */
+    DOCX("docx"),
+    XLSX("xlsx"),
+    PPTX("pptx");
 
     companion object {
         fun fromWire(s: String?): ArtifactType? = entries.firstOrNull { it.wire == s?.trim()?.lowercase() }

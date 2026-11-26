@@ -56,6 +56,15 @@ class ArtifactModelsTest {
         assertNull(m.artifacts.single().kind)
     }
 
+    @Test fun officeRefsDecodeAndUnknownTypesStillFallBack() {
+        for ((wire, kind) in listOf("docx" to ArtifactType.DOCX, "xlsx" to ArtifactType.XLSX, "PPTX" to ArtifactType.PPTX)) {
+            val m = BrainJson.decodeFromString(HistoryMessage.serializer(), """{"id":"m","artifacts":[{"id":"a","version":1,"type":"$wire","title":"File"}]}""")
+            assertEquals(kind, m.artifacts.single().kind)
+        }
+        assertNull(ArtifactType.fromWire("odt"))
+        assertNull(ArtifactType.fromWire(null))
+    }
+
     @Test fun pdfRefDecodes() {
         val m = BrainJson.decodeFromString(HistoryMessage.serializer(), """{"id":"m","artifacts":[{"id":"a","version":1,"type":"pdf","title":"Report"}]}""")
         assertEquals(ArtifactType.PDF, m.artifacts.single().kind)

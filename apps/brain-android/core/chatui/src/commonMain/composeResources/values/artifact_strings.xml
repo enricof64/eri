@@ -32,6 +32,9 @@
     <string name="artifact_type_code">Code</string>
     <string name="artifact_type_chart">Chart</string>
     <string name="artifact_type_pdf">PDF</string>
+    <string name="artifact_type_docx">Word</string>
+    <string name="artifact_type_xlsx">Excel</string>
+    <string name="artifact_type_pptx">PowerPoint</string>
     <string name="artifact_type_other">Artifact</string>
     <string name="artifact_download_failed">Could not download the file.</string>
     <string name="artifact_retry">Try again</string>

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
@@ -57,6 +59,9 @@ import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.artifact_card_subtitle
 import io.github.enricof64.eri.chatui.resources.artifact_retry
 import io.github.enricof64.eri.chatui.resources.artifact_type_chart
+import io.github.enricof64.eri.chatui.resources.artifact_type_docx
+import io.github.enricof64.eri.chatui.resources.artifact_type_pptx
+import io.github.enricof64.eri.chatui.resources.artifact_type_xlsx
 import io.github.enricof64.eri.chatui.resources.artifact_type_code
 import io.github.enricof64.eri.chatui.resources.artifact_type_html
 import io.github.enricof64.eri.chatui.resources.artifact_type_markdown
@@ -96,6 +101,9 @@ fun artifactIcon(type: String?): ImageVector = when (ArtifactType.fromWire(type)
     ArtifactType.CODE -> Icons.Rounded.Code
     ArtifactType.CHART -> Icons.Rounded.BarChart
     ArtifactType.PDF -> Icons.Rounded.PictureAsPdf
+    ArtifactType.DOCX -> Icons.Rounded.Description
+    ArtifactType.XLSX -> Icons.Rounded.TableChart
+    ArtifactType.PPTX -> Icons.Rounded.Slideshow
     null -> Icons.Rounded.Widgets
 }
 
@@ -112,6 +120,9 @@ fun artifactTypeLabel(type: String?, language: String?): String {
         kind == ArtifactType.CODE -> Res.string.artifact_type_code
         kind == ArtifactType.CHART -> Res.string.artifact_type_chart
         kind == ArtifactType.PDF -> Res.string.artifact_type_pdf
+        kind == ArtifactType.DOCX -> Res.string.artifact_type_docx
+        kind == ArtifactType.XLSX -> Res.string.artifact_type_xlsx
+        kind == ArtifactType.PPTX -> Res.string.artifact_type_pptx
         else -> Res.string.artifact_type_other
     }
     val base = stringResource(res)

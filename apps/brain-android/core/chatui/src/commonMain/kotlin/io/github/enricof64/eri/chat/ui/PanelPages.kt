@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -349,7 +351,9 @@ private fun artifactIcon(type: String): ImageVector = when (ArtifactType.fromWir
     ArtifactType.CHART -> Icons.Rounded.BarChart
     ArtifactType.CODE -> Icons.Rounded.Code
     ArtifactType.PDF -> Icons.Rounded.PictureAsPdf
-    ArtifactType.MARKDOWN, null -> Icons.Rounded.Description
+    ArtifactType.XLSX -> Icons.Rounded.TableChart
+    ArtifactType.PPTX -> Icons.Rounded.Slideshow
+    ArtifactType.DOCX, ArtifactType.MARKDOWN, null -> Icons.Rounded.Description
 }
 
 /** «Account / Profilo»: the section shared with ERI Note (core:onboarding), in a page of the panel. */
