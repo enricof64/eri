@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.tasks.screens
 
+import androidx.compose.material.icons.rounded.WarningAmber
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.tasks.resources.empty_title
+import io.github.enricof64.eri.tasks.resources.empty_hint
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -209,5 +215,33 @@ fun TaskTopBar(onMenu: () -> Unit, modifier: Modifier = Modifier, actions: @Comp
         }
         Spacer(Modifier.weight(1f))
         actions()
+    }
+}
+
+/** Offline / not linked: a quiet card under the title. */
+@Composable
+fun Banner(text: String) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.Rounded.WarningAmber, null, tint = c.t2, modifier = Modifier.size(18.dp))
+        Text(text, style = BrainType.meta, color = c.t2)
+    }
+}
+
+/** Orb 80 + «Nothing here» + how to add one. */
+@Composable
+fun EmptyState(hint: String?) {
+    val c = BrainTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        EriOrb(size = 80.dp, mode = OrbMode.IDLE, style = OrbStyle(core = 0.56f, halo = false))
+        Text(stringResource(Res.string.empty_title), style = BrainType.cardTitle.copy(fontSize = BrainType.cardTitle.fontSize * 1.1f), color = c.t1)
+        Text(hint ?: stringResource(Res.string.empty_hint), style = BrainType.meta.copy(fontSize = BrainType.meta.fontSize * 1.04f), color = c.t3)
     }
 }

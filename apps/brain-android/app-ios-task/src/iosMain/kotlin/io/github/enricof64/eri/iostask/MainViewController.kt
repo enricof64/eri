@@ -89,7 +89,7 @@ fun MainViewController(): UIViewController {
         repository = repository,
         onUnpaired = { io.github.enricof64.eri.shared.share.AppGroupWidgets.clear(io.github.enricof64.eri.shared.widgets.WidgetSnapshots.TASK_FILE) },
         openSession = { profileId ->
-            val s = openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true, accounts, hooks)
+            val s = openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true, accounts, hooks, pushEnabled = dev == null)
             live[profileId] = s
             TasksSession(s.env, close = { live.remove(profileId); s.close() }, prepare = s.prepare)
         },
@@ -124,11 +124,14 @@ private fun deviceLanguage(): String = NSLocale.preferredLanguages.firstOrNull()
 
 private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
+/** «5 minutes ago» for the last sync. */
+private fun relativeAgo(thenMillis: Long): String = io.github.enricof64.eri.ui.platform.relativeTimeText(thenMillis, nowMillis())
+
 /** The tasks of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private fun openSession(
     repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String, fixture: Boolean = false, keep: Boolean = false,
-    accounts: AccountManager, hooks: LogoutHooks,
+    accounts: AccountManager, hooks: LogoutHooks, pushEnabled: Boolean = false,
 ): TasksSession {
     val file = dbFile(profileId)
     val account: @androidx.compose.runtime.Composable () -> Unit = { TaskAccountCard(accounts, hooks) }
@@ -139,11 +142,12 @@ private fun openSession(
     val newId = { NSUUID().UUIDString }
     if (fixture) {
         val ops = TaskOps(store, ::nowMillis, newId)
-        val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
+        // no reminders in the fixture: the system permission alert would cover every screenshot
         return TasksSession(
             env = TasksEnv(
                 store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState(), assistantName = "ERI",
-                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) }, reminders = reminders, accountSection = account,
+                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) }, accountSection = account,
+                relativeAgo = ::relativeAgo, profileKey = profileId, newId = newId,
             ),
             close = { scope.cancel(); store.close() },
             prepare = { if (!keep || store.all().isEmpty()) TaskFixture.seed(store, ::nowMillis) },
@@ -151,7 +155,8 @@ private fun openSession(
     }
     val api = ApiTasksRemote.apiOf(repository, http, profileId)
     val engine = SyncEngine(store, ApiTasksRemote(api), ::nowMillis, newId)
-    val sync = SyncCoordinator(store, engine, ServerReachability(clock = ::nowMillis), scope)
+    val reachability = ServerReachability(clock = ::nowMillis)
+    val sync = SyncCoordinator(store, engine, reachability, scope)
     val ops = TaskOps(store, ::nowMillis, newId, onLocalChange = { sync.requestSoon() })
     // the phone's notifications follow the reminders of the tasks (SPEC §401): local, no server, no entitlement
     val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
@@ -162,6 +167,11 @@ private fun openSession(
     return TasksSession(
         env = TasksEnv(
             store, ops, sync, scope, ::nowMillis, reminders = reminders, accountSection = account,
+            online = reachability.onlineFlow, relativeAgo = ::relativeAgo, pushEnabled = pushEnabled, profileKey = profileId, newId = newId,
+            // the words the phone's parser could not place go to the server's (SPEC §44, as on Android); offline = none
+            parser = { text, lists, labels ->
+                if (!reachability.online()) null else api().parse(text, deviceLanguage(), Clock.System.now().toString(), lists, labels)
+            },
             // the orb dictates with ERI's own speech-to-text (SPEC 441/445): the recording goes to the ERI server, nothing else
             dictation = TaskDictationSource(
                 tools = IosTaskTools(),

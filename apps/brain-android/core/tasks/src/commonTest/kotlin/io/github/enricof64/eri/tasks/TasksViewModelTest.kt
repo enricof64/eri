@@ -145,6 +145,31 @@ class TasksViewModelTest {
         job.cancel()
     }
 
+    @Test fun undoChangesSaysDoneAndSnoozedAndPutsTheTaskBack() = runTest(dispatcher) {
+        lists()
+        val t = actions.add(TaskFields("Chiamare", due = "2026-10-13T18:00:00+02:00"), "L1")
+        val plain = vm()
+        val iosLike = TasksViewModel(store, actions, { zone }, undoChanges = true)
+        val plainEvents = mutableListOf<TasksEvent>()
+        val events = mutableListOf<TasksEvent>()
+        backgroundScope.launch { plain.events.collect { plainEvents += it } }
+        backgroundScope.launch { iosLike.events.collect { events += it } }
+        advanceUntilIdle()
+        plain.toggleDone(t)
+        advanceUntilIdle()
+        assertTrue(plainEvents.isEmpty(), "the Android tick stays silent")
+        plain.toggleDone(store.get(t.localId)!!)
+        advanceUntilIdle()
+        iosLike.snooze(store.get(t.localId)!!)
+        advanceUntilIdle()
+        val changed = events.filterIsInstance<TasksEvent.Changed>().single()
+        assertTrue(changed.snoozed)
+        assertEquals("2026-10-14T18:00:00+02:00", store.get(t.localId)!!.fields.due)
+        iosLike.undoChange(changed.before)
+        advanceUntilIdle()
+        assertEquals("2026-10-13T18:00:00+02:00", store.get(t.localId)!!.fields.due, "Undo puts the day back")
+    }
+
     @Test fun dragReordersSiblingsAndReschedulesInUpcoming() = runTest(dispatcher) {
         lists()
         val a = actions.add(TaskFields("A"), "L2")

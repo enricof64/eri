@@ -10,8 +10,6 @@
     <string name="header_today">Today</string>
     <string name="header_later">Later</string>
 
-    <string name="add_hint">Add… «call Anna tomorrow at 6pm»</string>
-    <string name="add_button">Add</string>
     <string name="add_no_list">Waiting for your lists: sync once to add tasks.</string>
     <string name="empty_today">Nothing due today.</string>
     <string name="empty_upcoming">Nothing coming up.</string>
@@ -19,43 +17,22 @@
     <string name="empty_completed">Nothing done yet.</string>
     <string name="empty_list">No tasks in this list.</string>
 
-    <string name="syncing">Syncing…</string>
     <string name="offline_hint">Offline: tasks are saved on the phone and sync as soon as the server is reachable.</string>
-    <string name="sync_error">Sync error: %1$s</string>
     <string name="sync_pending">%1$d changes waiting to sync</string>
     <string name="save_synced">Synced</string>
 
-    <string name="editor_title">Task</string>
-    <string name="field_title">Title</string>
-    <string name="field_notes">Notes</string>
-    <string name="field_due">Due</string>
-    <string name="field_priority">Priority</string>
-    <string name="field_list">List</string>
-    <string name="field_subtasks">Subtasks</string>
-    <string name="due_none">No date</string>
     <string name="due_today">Today</string>
     <string name="due_tomorrow">Tomorrow</string>
-    <string name="due_next_week">Next week</string>
     <string name="due_earlier">Earlier day</string>
     <string name="due_later">Later day</string>
-    <string name="prio_none">None</string>
-    <string name="prio_low">Low</string>
-    <string name="prio_medium">Medium</string>
-    <string name="prio_high">High</string>
-    <string name="subtask_hint">Add a subtask</string>
     <string name="repeats">Repeats %1$s</string>
-    <string name="done_label">Mark as done</string>
-    <string name="reopen_label">Reopen</string>
     <string name="delete">Delete</string>
-    <string name="delete_title">Delete this task?</string>
-    <string name="delete_body">It will be removed together with its subtasks.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="shared_by">shared by %1$s</string>
 
     <string name="search">Search</string>
     <string name="search_hint">Search tasks</string>
-    <string name="search_none">No task matches.</string>
     <string name="empty_title">Nothing here</string>
     <string name="empty_hint">Type a task below: «call Anna tomorrow at 6pm».</string>
     <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
@@ -65,24 +42,13 @@
         <item quantity="other">%1$d tasks</item>
     </plurals>
 
-    <string name="due_pick">Pick a date</string>
-    <string name="time_none">No time</string>
-    <string name="field_repeat">Repeat</string>
-    <string name="field_reminder">Reminder</string>
-    <string name="field_labels">Labels</string>
-    <string name="label_hint">Add a label</string>
     <string name="repeat_none">Does not repeat</string>
     <string name="repeat_daily">Every day</string>
     <string name="repeat_weekdays">Every weekday</string>
     <string name="repeat_weekly">Every week</string>
     <string name="repeat_monthly">Every month</string>
     <string name="repeat_yearly">Every year</string>
-    <string name="reminder_none">None</string>
     <string name="reminder_at_due">At the due time</string>
-    <string name="reminder_10">10 min before</string>
-    <string name="reminder_60">1 hour before</string>
-    <string name="reminder_1440">1 day before</string>
-    <string name="reminder_needs_time">Pick a time first.</string>
     <string name="ok">OK</string>
 
     <string-array name="weekdays_short">
@@ -211,7 +177,6 @@
     <string name="done_msg">Task completed</string>
     <string name="snoozed_msg">Moved to tomorrow</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_lists_hint">Long-press a list in the menu to rename, share or delete it.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Last sync: %1$s</string>
     <string name="reminders_title">Reminders</string>
@@ -232,15 +197,10 @@
     <string name="share_not_possible">%1$s has no account on your task server yet.</string>
     <string name="share_unsupported">This task store cannot share lists (move to CalDAV).</string>
     <string name="share_pending">Waiting: %1$s gets it when they link Nextcloud.</string>
-    <string name="share_failed">Could not change the sharing (%1$s). Check the VPN or your connection and try again.</string>
-    <string name="field_assignee">Assigned to</string>
-    <string name="assignee_nobody">Nobody</string>
-    <string name="assigned_empty">Nothing is assigned to you.</string>
     <string name="work_list_title">Work: assigned to me</string>
     <string name="work_list_subtitle">Tickets of your work spaces · read-only · open in ERI Brain</string>
     <string name="work_list_loading">Loading…</string>
     <string name="work_list_empty">Nothing assigned to you.</string>
-    <string name="work_list_error">Could not load the work tickets (%1$s). Check the VPN or your connection and try again.</string>
     <string name="work_list_open_cd">Ticket %1$s: %2$s. Opens in ERI Brain.</string>
     <string name="work_handoff_chip">%1$s · %2$s</string>
     <string name="work_handoff_agent_unknown">An agent</string>
@@ -254,7 +214,6 @@
     <string name="work_list_setting">Show «Work: assigned to me»</string>
     <string name="work_list_setting_hint">The open tickets assigned to you in your work spaces, next to your lists. Read-only; nothing is copied into your personal tasks.</string>
     <string name="work_list_unavailable">Work spaces are not available on this server.</string>
-    <string name="work_list_failed">Could not change the setting (%1$s). Check the VPN or your connection and try again.</string>
 
     <string name="shopping">Shopping</string>
     <string name="shopping_clear_body">Remove the checked items from the list (%1$d)?</string>

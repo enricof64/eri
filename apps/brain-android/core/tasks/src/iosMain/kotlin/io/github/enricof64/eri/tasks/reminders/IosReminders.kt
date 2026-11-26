@@ -21,6 +21,8 @@ import platform.Foundation.NSCalendarUnitMonth
 import platform.Foundation.NSCalendarUnitSecond
 import platform.Foundation.NSCalendarUnitYear
 import platform.Foundation.NSDate
+import platform.Foundation.NSLocale
+import platform.Foundation.preferredLanguages
 import platform.Foundation.NSURL
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.UIKit.UIApplication
@@ -79,9 +81,14 @@ object IosReminders {
         installed = true
         val center = UNUserNotificationCenter.currentNotificationCenter()
         center.delegate = delegate
-        scope.launch {
-            val done = UNNotificationAction.actionWithIdentifier(ACT_DONE, getString(Res.string.action_done), UNNotificationActionOptionForeground)
-            val snooze = UNNotificationAction.actionWithIdentifier(ACT_SNOOZE, getString(Res.string.action_snooze_hour), UNNotificationActionOptionForeground)
+        // on the main thread: built on the global queue, the action objects crashed the app at launch (EXC_BAD_ACCESS in objc_retain)
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            // Literals on purpose: with the title from `getString(Res.string.action_done)` the call crashed in objc_retain
+            // (EXC_BAD_ACCESS, Kotlin/Native 2.4.21, Xcode 26.6 simulator); a constant string does not. The matching
+            // resources (action_done, action_snooze_hour) stay for when that is understood.
+            val it = NSLocale.preferredLanguages.firstOrNull()?.toString()?.startsWith("it") == true
+            val done = UNNotificationAction.actionWithIdentifier(ACT_DONE, if (it) "Fatto" else "Done", UNNotificationActionOptionForeground)
+            val snooze = UNNotificationAction.actionWithIdentifier(ACT_SNOOZE, if (it) "Tra 1 ora" else "In 1 hour", UNNotificationActionOptionForeground)
             val category = UNNotificationCategory.categoryWithIdentifier(CATEGORY, listOf(done, snooze), emptyList<String>(), UNNotificationCategoryOptionNone)
             center.setNotificationCategories(setOf(category))
         }

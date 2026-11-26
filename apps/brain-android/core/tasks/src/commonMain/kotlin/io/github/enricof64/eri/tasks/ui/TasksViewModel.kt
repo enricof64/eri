@@ -72,6 +72,8 @@ sealed interface TasksEvent {
     data class Split(val count: Int) : TasksEvent
     /** «Spezza in passi» did not work ([code]: `network`, `tasks.breakdown_failed`…). */
     data class SplitFailed(val code: String) : TasksEvent
+    /** A task completed / reopened / moved to tomorrow ([undoChanges] only): [before] is what Undo puts back. */
+    data class Changed(val before: LocalTask, val snoozed: Boolean) : TasksEvent
 }
 
 /**
@@ -91,6 +93,8 @@ class TasksViewModel(
     private val planner: (suspend () -> DayPlan)? = null,
     /** `POST /v1/tasks/breakdown` → the steps for a task (throws when offline or refused); null = not available. */
     private val splitter: (suspend (LocalTask) -> List<String>)? = null,
+    /** SPEC 561: say «done / moved to tomorrow» with an Undo after a tick or a snooze (iOS; Android keeps its silent tick). */
+    private val undoChanges: Boolean = false,
 ) : ViewModel() {
     private val view = MutableStateFlow(initialView)
     private val showDone = MutableStateFlow(false)
@@ -259,8 +263,21 @@ class TasksViewModel(
     }
 
     // ── row actions ─────────────────────────────────────────────────────────
-    fun toggleDone(t: LocalTask) { viewModelScope.launch { actions.setDone(t.localId, !t.fields.done) } }
-    fun snooze(t: LocalTask, to: LocalDate? = null) { viewModelScope.launch { actions.snooze(t.localId, to) } }
+    fun toggleDone(t: LocalTask) {
+        viewModelScope.launch {
+            actions.setDone(t.localId, !t.fields.done)
+            if (undoChanges) _events.tryEmit(TasksEvent.Changed(t, snoozed = false))
+        }
+    }
+    fun snooze(t: LocalTask, to: LocalDate? = null) {
+        viewModelScope.launch {
+            actions.snooze(t.localId, to)
+            if (undoChanges) _events.tryEmit(TasksEvent.Changed(t, snoozed = true))
+        }
+    }
+
+    /** Undo of a [TasksEvent.Changed]: the task as it was. */
+    fun undoChange(before: LocalTask) { viewModelScope.launch { actions.edit(before.localId, listId = before.listId) { before.fields } } }
     fun reschedule(t: LocalTask, day: LocalDate) { viewModelScope.launch { actions.setDueDay(t.localId, day) } }
 
     fun delete(t: LocalTask) {

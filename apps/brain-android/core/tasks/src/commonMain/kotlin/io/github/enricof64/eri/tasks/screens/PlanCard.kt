@@ -1,9 +1,5 @@
 package io.github.enricof64.eri.tasks.screens
 
-import io.github.enricof64.eri.tasks.ui.TasksEnv
-import io.github.enricof64.eri.tasks.ui.TasksModel
-import io.github.enricof64.eri.tasks.ui.TasksState
-import io.github.enricof64.eri.tasks.ui.TasksDev
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,58 +58,6 @@ data class PlanState(
     val hidden: Boolean = false,
     val error: String? = null,
 )
-
-/**
- * «Plan the day» (Android's `makePlan`/`hidePlan`, same store keys): ERI orders today's tasks on the server; the plan is
- * kept for the day and the ✕ hides the card until tomorrow. [planner] throws when offline or refused; null = no server.
- */
-class PlanController(
-    private val store: TaskStore,
-    private val scope: CoroutineScope,
-    private val today: () -> String,
-    private val planner: (suspend () -> DayPlan)?,
-) {
-    private val _state = MutableStateFlow(PlanState())
-    val state: StateFlow<PlanState> = _state.asStateFlow()
-
-    /** Reads what the store kept for today (the plan, the «hidden» day). */
-    suspend fun load() {
-        val saved = decode(store.meta(META_PLAN))?.takeIf { it.date == today() }
-        val hidden = store.meta(META_PLAN_HIDDEN) == today()
-        _state.value = if (saved != null) PlanState(PlanPhase.DONE, saved, hidden) else _state.value.copy(hidden = hidden)
-    }
-
-    fun make() {
-        val p = planner
-        if (p == null) { _state.value = _state.value.copy(phase = PlanPhase.ERROR, error = "network"); return }
-        _state.value = _state.value.copy(phase = PlanPhase.THINKING, error = null)
-        scope.launch {
-            try {
-                val d = p()
-                store.setMeta(META_PLAN, JSON.encodeToString(DayPlan.serializer(), d))
-                _state.value = _state.value.copy(phase = PlanPhase.DONE, plan = d, error = null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(phase = PlanPhase.ERROR, error = (e as? BrainApiException)?.code ?: "network")
-            }
-        }
-    }
-
-    fun hide() {
-        scope.launch {
-            store.setMeta(META_PLAN_HIDDEN, today())
-            _state.value = _state.value.copy(hidden = true)
-        }
-    }
-
-    companion object {
-        const val META_PLAN = "plan.today"
-        const val META_PLAN_HIDDEN = "plan.hidden"
-        private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        fun decode(s: String?): DayPlan? = s?.let { runCatching { JSON.decodeFromString(DayPlan.serializer(), it) }.getOrNull() }
-    }
-}
 
 /**
  * «Today's plan» (as Android's PlanCard): a 30 dp orb + title + ✕, a line, then «Plan the day». While ERI thinks the orb

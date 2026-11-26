@@ -10,8 +10,6 @@
     <string name="header_today">Oggi</string>
     <string name="header_later">Più avanti</string>
 
-    <string name="add_hint">Aggiungi… «chiama Anna domani alle 18»</string>
-    <string name="add_button">Aggiungi</string>
     <string name="add_no_list">In attesa delle liste: sincronizza una volta per aggiungere task.</string>
     <string name="empty_today">Niente in scadenza oggi.</string>
     <string name="empty_upcoming">Niente in arrivo.</string>
@@ -19,43 +17,22 @@
     <string name="empty_completed">Ancora niente di fatto.</string>
     <string name="empty_list">Nessun task in questa lista.</string>
 
-    <string name="syncing">Sincronizzo…</string>
     <string name="offline_hint">Offline: i task restano sul telefono e si sincronizzano appena il server è raggiungibile.</string>
-    <string name="sync_error">Errore di sincronizzazione: %1$s</string>
     <string name="sync_pending">%1$d modifiche in attesa di sincronizzare</string>
     <string name="save_synced">Sincronizzato</string>
 
-    <string name="editor_title">Task</string>
-    <string name="field_title">Titolo</string>
-    <string name="field_notes">Note</string>
-    <string name="field_due">Scadenza</string>
-    <string name="field_priority">Priorità</string>
-    <string name="field_list">Lista</string>
-    <string name="field_subtasks">Sotto-task</string>
-    <string name="due_none">Senza data</string>
     <string name="due_today">Oggi</string>
     <string name="due_tomorrow">Domani</string>
-    <string name="due_next_week">Settimana prossima</string>
     <string name="due_earlier">Giorno prima</string>
     <string name="due_later">Giorno dopo</string>
-    <string name="prio_none">Nessuna</string>
-    <string name="prio_low">Bassa</string>
-    <string name="prio_medium">Media</string>
-    <string name="prio_high">Alta</string>
-    <string name="subtask_hint">Aggiungi un sotto-task</string>
     <string name="repeats">Si ripete: %1$s</string>
-    <string name="done_label">Segna come fatto</string>
-    <string name="reopen_label">Riapri</string>
     <string name="delete">Elimina</string>
-    <string name="delete_title">Eliminare questo task?</string>
-    <string name="delete_body">Verrà rimosso insieme ai suoi sotto-task.</string>
     <string name="cancel">Annulla</string>
     <string name="close">Chiudi</string>
     <string name="shared_by">condivisa da %1$s</string>
 
     <string name="search">Cerca</string>
     <string name="search_hint">Cerca nei task</string>
-    <string name="search_none">Nessun task corrisponde.</string>
     <string name="empty_title">Niente qui</string>
     <string name="empty_hint">Scrivi un task qui sotto: «chiama Anna domani alle 18».</string>
     <string name="today_subtitle">%1$s · %2$d di %3$d fatti</string>
@@ -66,24 +43,13 @@
         <item quantity="other">%1$d task</item>
     </plurals>
 
-    <string name="due_pick">Scegli una data</string>
-    <string name="time_none">Senza ora</string>
-    <string name="field_repeat">Ripeti</string>
-    <string name="field_reminder">Promemoria</string>
-    <string name="field_labels">Etichette</string>
-    <string name="label_hint">Aggiungi etichetta</string>
     <string name="repeat_none">Non si ripete</string>
     <string name="repeat_daily">Ogni giorno</string>
     <string name="repeat_weekdays">Nei giorni feriali</string>
     <string name="repeat_weekly">Ogni settimana</string>
     <string name="repeat_monthly">Ogni mese</string>
     <string name="repeat_yearly">Ogni anno</string>
-    <string name="reminder_none">Nessuno</string>
     <string name="reminder_at_due">All'ora della scadenza</string>
-    <string name="reminder_10">10 min prima</string>
-    <string name="reminder_60">1 ora prima</string>
-    <string name="reminder_1440">1 giorno prima</string>
-    <string name="reminder_needs_time">Scegli prima un'ora.</string>
     <string name="ok">OK</string>
 
     <string-array name="weekdays_short">
@@ -213,7 +179,6 @@
     <string name="done_msg">Task completato</string>
     <string name="snoozed_msg">Spostato a domani</string>
     <string name="settings_title">Impostazioni</string>
-    <string name="settings_lists_hint">Tieni premuto su una lista nel menu per rinominarla, condividerla o eliminarla.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Ultima sincronizzazione: %1$s</string>
     <string name="reminders_title">Promemoria</string>
@@ -234,15 +199,10 @@
     <string name="share_not_possible">%1$s non ha ancora un account sul tuo server dei task.</string>
     <string name="share_unsupported">Questo archivio non può condividere liste (passa a CalDAV).</string>
     <string name="share_pending">In attesa: %1$s la riceve quando collega Nextcloud.</string>
-    <string name="share_failed">Impossibile cambiare la condivisione (%1$s). Controlla la VPN o la connessione e riprova.</string>
-    <string name="field_assignee">Assegnato a</string>
-    <string name="assignee_nobody">Nessuno</string>
-    <string name="assigned_empty">Niente assegnato a te.</string>
     <string name="work_list_title">Lavoro: assegnati a me</string>
     <string name="work_list_subtitle">Ticket dei tuoi spazi di lavoro · sola lettura · si aprono in ERI Brain</string>
     <string name="work_list_loading">Caricamento…</string>
     <string name="work_list_empty">Niente assegnato a te.</string>
-    <string name="work_list_error">Impossibile caricare i ticket di lavoro (%1$s). Controlla la VPN o la connessione e riprova.</string>
     <string name="work_list_open_cd">Ticket %1$s: %2$s. Si apre in ERI Brain.</string>
     <string name="work_handoff_chip">%1$s · %2$s</string>
     <string name="work_handoff_agent_unknown">Un agente</string>
@@ -256,7 +216,6 @@
     <string name="work_list_setting">Mostra «Lavoro: assegnati a me»</string>
     <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura: niente viene copiato nei tuoi task personali.</string>
     <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>
-    <string name="work_list_failed">Impossibile cambiare l’impostazione (%1$s). Controlla la VPN o la connessione e riprova.</string>
 
     <string name="shopping">Spesa</string>
     <string name="shopping_clear_body">Togliere dalla lista le voci spuntate (%1$d)?</string>

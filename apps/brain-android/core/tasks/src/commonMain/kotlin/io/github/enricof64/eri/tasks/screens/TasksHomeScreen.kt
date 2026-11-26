@@ -51,6 +51,8 @@ import io.github.enricof64.eri.tasks.domain.TaskBoard
 import io.github.enricof64.eri.tasks.push.TaskLink
 import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.deleted
+import io.github.enricof64.eri.tasks.resources.done_msg
+import io.github.enricof64.eri.tasks.resources.snoozed_msg
 import io.github.enricof64.eri.tasks.resources.no_list
 import io.github.enricof64.eri.tasks.resources.quick_added
 import io.github.enricof64.eri.tasks.resources.quick_added_in
@@ -62,6 +64,7 @@ import io.github.enricof64.eri.tasks.resources.split_none
 import io.github.enricof64.eri.tasks.resources.undo
 import io.github.enricof64.eri.tasks.sync.SyncStatus
 import io.github.enricof64.eri.tasks.ui.ShoppingViewModel
+import io.github.enricof64.eri.tasks.ui.TasksDev
 import io.github.enricof64.eri.tasks.ui.TasksEvent
 import io.github.enricof64.eri.tasks.ui.TasksUi
 import io.github.enricof64.eri.tasks.ui.TasksViewModel
@@ -125,12 +128,14 @@ fun TasksHomeScreen(
     quickRequests: StateFlow<String?>,
     onQuickHandled: () -> Unit,
     slots: TasksHomeSlots,
+    /** DEBUG SEAM (the iOS dev build): a state to open in; null in a normal run. The view and the draft are the caller's (`vm`). */
+    dev: TasksDev? = null,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val status by syncStatus.collectAsStateWithLifecycle()
     val online by onlineFlow.collectAsStateWithLifecycle()
     var selected by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(dev?.settings == true) }
     var shopping by rememberSaveable(profileKey) { mutableStateOf(false) }
     // SPEC §79: «Lavoro: assegnati a me», read when the app comes forward (never stored)
     var workOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
@@ -139,12 +144,12 @@ fun TasksHomeScreen(
     var newList by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalList?>(null) }
     var deleting by remember { mutableStateOf<LocalList?>(null) }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    var searchText by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(dev?.search != null) }
+    var searchText by rememberSaveable { mutableStateOf(dev?.search.orEmpty()) }
     /** The task in the detail sheet (phone). */
     var sheet by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
     var shopText by rememberSaveable { mutableStateOf("") }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val drawer = rememberDrawerState(if (dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val quickFocus = remember { FocusRequester() }
@@ -174,8 +179,17 @@ fun TasksHomeScreen(
         }
         onPauseOrDispose { job.cancel() }
     }
+    LaunchedEffect(dev) {
+        if (dev == null) return@LaunchedEffect
+        dev.search?.let { vm.show(BoardView.Search(it)) }
+        dev.draft?.let { vm.onQuickText(it) }
+        val title = dev.open ?: return@LaunchedEffect
+        delay(400)
+        val id = store.all().firstOrNull { !it.deleted && it.fields.title == title }?.localId
+        if (dev.editor) selected = id else sheet = id
+    }
     LaunchedEffect(Unit) {
-        openTask.collect { id -> if (id != null) { shopping = false; sheet = id; onOpenTaskHandled() } }
+        openTask.collect { id -> if (id != null) { shopping = false; settings = false; workOpen = false; sheet = id; onOpenTaskHandled() } }
     }
     // a shared-list notification: its list (by key, the same for every member), and the task if one
     LaunchedEffect(Unit) {
@@ -214,6 +228,7 @@ fun TasksHomeScreen(
                 TasksEvent.NoList -> snackbar.showSnackbar(getString(Res.string.no_list))
                 is TasksEvent.Split -> snackbar.showSnackbar(
                     if (e.count == 0) getString(Res.string.split_none) else getPluralString(Res.plurals.split_added, e.count, e.count))
+                is TasksEvent.Changed -> if (snackbar.showSnackbar(getString(if (e.snoozed) Res.string.snoozed_msg else Res.string.done_msg), getString(Res.string.undo)) == SnackbarResult.ActionPerformed) vm.undoChange(e.before)
                 is TasksEvent.SplitFailed -> snackbar.showSnackbar(
                     if (e.code == "network") getString(Res.string.split_failed_offline) else getString(Res.string.split_failed))
             }
