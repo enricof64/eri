@@ -1,6 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import io.github.enricof64.eri.chatui.SpeechText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -14,7 +13,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.speech.tts.TextToSpeech
 import android.util.Size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,7 +27,6 @@ import io.github.enricof64.eri.chat.data.PendingAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 import java.util.UUID
 
 /** Plain text to the clipboard. */
@@ -67,30 +64,6 @@ fun rememberOnline(): State<Boolean> {
         onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
     }
     return state
-}
-
-/** Read-aloud of answers with the system text-to-speech (optional; nothing leaves the phone). What is spoken is the shared [SpeechText]. */
-class ReadAloud(context: Context) {
-    private var ready = false
-    private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status -> ready = status == TextToSpeech.SUCCESS }
-
-    fun speak(text: String) {
-        if (!ready) return
-        tts.language = Locale.getDefault()
-        tts.speak(SpeechText.plain(text), TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
-    }
-
-    fun stop() { if (ready) tts.stop() }
-
-    fun shutdown() { runCatching { tts.shutdown() } }
-}
-
-@Composable
-fun rememberReadAloud(): ReadAloud {
-    val context = LocalContext.current
-    val r = remember { ReadAloud(context) }
-    DisposableEffect(r) { onDispose { r.shutdown() } }
-    return r
 }
 
 /** Name, type and size of a picked `content://` item. */

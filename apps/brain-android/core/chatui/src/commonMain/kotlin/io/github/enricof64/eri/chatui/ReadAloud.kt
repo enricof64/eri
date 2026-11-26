@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chatui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -15,6 +16,48 @@ interface ReadAloud {
     fun toggle(id: String, text: String)
 
     fun stop()
+}
+
+/**
+ * The system text-to-speech of a platform (SPEC §624): Android `TextToSpeech`, iOS `AVSpeechSynthesizer`. Nothing else is
+ * platform: what is spoken ([SpeechText]) and the toggle rule ([ReadAloudController]) are shared.
+ */
+interface SpeechOut {
+    /** Speaks [text] now, replacing what is being spoken. [onDone] runs when this utterance ends, is cancelled, or is replaced by a later [speak]. */
+    fun speak(text: String, onDone: () -> Unit = {})
+
+    /** Stops what is being spoken (does nothing when nothing is). */
+    fun stop()
+}
+
+/** The system speech of this platform, released when the composable leaves; null where the host has none. */
+@Composable
+expect fun rememberSpeechOut(): SpeechOut?
+
+/**
+ * [ReadAloud] over a [SpeechOut]: one answer plays at a time, a second tap on the playing answer stops it. A callback of an
+ * utterance that has been replaced must not clear the state of the new one.
+ */
+class ReadAloudController(private val out: SpeechOut) : ReadAloud {
+    private val state = MutableStateFlow<String?>(null)
+    private var generation = 0
+    override val playing: StateFlow<String?> get() = state
+
+    override fun toggle(id: String, text: String) {
+        if (state.value == id) { stop(); return }
+        val spoken = SpeechText.plain(text)
+        val mine = ++generation
+        if (spoken.isEmpty()) { out.stop(); state.value = null; return }
+        state.value = id
+        out.speak(spoken) { if (mine == generation) state.value = null }
+    }
+
+    override fun stop() {
+        if (state.value == null) return
+        generation++
+        state.value = null
+        out.stop()
+    }
 }
 
 /** The read-aloud of this platform, or null where the host does not offer it (the action is then hidden). */

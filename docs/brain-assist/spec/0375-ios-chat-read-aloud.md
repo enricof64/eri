@@ -31,3 +31,6 @@ highlight, speed or voice settings.
 behaviour, ducking of other audio, voice choice per language and the interplay with dictation/voice chat (which use their own
 `playAndRecord` session; starting a reading during them may change their category) need a check on the Mac/iPhone
 (`docs/dev/ios-mac-verification.md`, Chat).
+
+### 375.3 Moved behind a port (SPEC §624)
+The `AVSpeechSynthesizer` code now sits in `SpeechOut.ios.kt` behind the shared `SpeechOut` port; `ReadAloud` is the shared `ReadAloudController` over it. Behaviour is unchanged.

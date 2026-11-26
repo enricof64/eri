@@ -72,8 +72,9 @@ class AndroidChatHomePlatform(private val context: Context) : ChatHomePlatform {
 
     @Composable
     override fun rememberReadAloud(): (String) -> Unit {
-        val r = io.github.enricof64.eri.chat.ui.rememberReadAloud()
-        return remember(r) { { text: String -> r.speak(text) } }
+        // the shared speech port (SPEC §624): a tap speaks (and restarts), as before; the stop icon is the iOS toggle's, not this one
+        val out = io.github.enricof64.eri.chatui.rememberSpeechOut()
+        return remember(out) { { text: String -> out?.speak(io.github.enricof64.eri.chatui.SpeechText.plain(text)) ?: Unit } }
     }
 
     @Composable
