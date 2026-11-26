@@ -833,7 +833,17 @@ class ConversationViewModel(
             _modelChoice.update { it.copy(confirm = PaidConfirm(m, secondOpinion = true)) }
             return
         }
-        _events.tryEmit(ConversationEvent.Notice(m.label.ifBlank { m.id } + " …"))
+        val label = m.label.ifBlank { m.id } + " …"
+        _events.tryEmit(ConversationEvent.Notice(label))
+        // A working bubble (the same «now» line as a normal turn) until the opinion arrives: the call is one long request.
+        val placeholder = "${UiMessage.LOCAL_PREFIX}a-$SECOND_OPINION_TURN"
+        _state.update { st ->
+            st.copy(
+                messages = st.messages.filterNot { it.id == placeholder } +
+                    UiMessage(placeholder, Role.ASSISTANT, "", streaming = true, turnId = SECOND_OPINION_TURN),
+                status = label, statusFresh = true, turnStartedAt = nowMs(),
+            )
+        }
         viewModelScope.launch {
             try {
                 source.secondOpinion(cid, modelId)
@@ -843,6 +853,12 @@ class ConversationViewModel(
                 throw e
             } catch (e: Exception) {
                 _events.tryEmit(ConversationEvent.Notice(describe(e)))
+            } finally {
+                _state.update { st ->
+                    val rest = st.messages.filterNot { it.id == placeholder }
+                    if (st.busy) st.copy(messages = rest)
+                    else st.copy(messages = rest, status = null, statusFresh = false, turnStartedAt = 0)
+                }
             }
         }
     }
@@ -1277,6 +1293,8 @@ class ConversationViewModel(
     internal fun Throwable.isNetwork() = this is BrainApiException && isNetwork
 
     companion object {
+        /** Turn key of the «working» bubble shown while a second opinion is being written. */
+        private const val SECOND_OPINION_TURN = "second-opinion"
         /** SPEC §350.2: `reply_to` names a message the server does not find in this conversation. */
         const val ERROR_REPLY_NOT_FOUND = "history.reply_not_found"
         const val HIGHLIGHT_MS = 1500L

@@ -32,7 +32,7 @@ import {
   viewSpaceId,
 } from './core.js';
 import { openConversation } from './data.js';
-import { codeView, renderComposer } from './main.js';
+import { codeView, renderComposer, renderMain } from './main.js';
 import { displayContent } from './render.js';
 import { replyNames } from './turns.js';
 
@@ -275,16 +275,17 @@ export async function askSecondOpinion(model) {
   const msg = [t('tab.chat.second.confirm', { model: o.label }), o.costNote || t('tab.chat.models.confirm_note'),
     c ? t('tab.chat.models.cost_mtok', c) : ''].filter(Boolean).join('\n\n');
   if (!window.confirm(msg)) return;
-  S.secondBusy = true; renderComposer();
-  toast(t('tab.chat.second.asking', { model: o.label }));
+  S.secondBusy = true; S.secondFor = id; S.secondLabel = t('tab.chat.second.asking', { model: o.label });
+  renderMain(true); renderComposer();
+  toast(S.secondLabel);
   try {
     await assist(`/v1/history/conversations/${encodeURIComponent(id)}/second-opinion`, { body: { model } });
     if (S.current?.conv?.id === id) await openConversation(id, { quiet: true });   // reloads the spend too
   } catch (e) {
     toast(errorText(e));
   } finally {
-    S.secondBusy = false;
-    if (alive()) renderComposer();
+    S.secondBusy = false; S.secondLabel = '';
+    if (alive()) { renderMain(true); renderComposer(); }
   }
 }
 
@@ -585,6 +586,7 @@ export async function openSource(messageId, n) {
 
 export function streamHtml() {
   const tr = S.turn;
+  if (!tr && S.secondBusy && S.secondFor === S.current?.conv?.id) return secondWorkingHtml();
   if (!tr) return '';
   const content = tr.text
     ? '<div class="chat-md">' + linkCitations(renderMarkdown(tr.text, mdLabels()), null, true) + '</div>'
@@ -597,6 +599,17 @@ export function streamHtml() {
     // OpenUI: a card being written is a skeleton; once stored it is drawn here
     + (art ? art.cardsHtml(tr.artifacts, { pending: cardPending(tr.steps, tr.artifacts) }) : '') + `
       <div class="chat-status" aria-live="polite">${escHtml(tr.status || '')}</div>
+    </article>`;
+}
+
+/** A second opinion is one long request: show a working bubble («Chiedo a X…») until the answer joins the chat. */
+function secondWorkingHtml() {
+  return `
+    <article class="chat-msg chat-msg--assistant chat-msg--live" data-live-second="1">
+      <div class="chat-msg-who"><span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62, mode: 'speaking' })}</span>${escHtml(S.secondLabel || speakerName())}</div>
+      <div class="chat-now" role="status" aria-live="polite"><span class="chat-now-dot" aria-hidden="true"></span>`
+    + `<span class="chat-now-label">${escHtml(S.secondLabel || '')}</span></div>
+      <div class="chat-bubble"><div class="chat-typing"><span></span><span></span><span></span></div></div>
     </article>`;
 }
 
