@@ -3,6 +3,7 @@
     <string name="share_add_task">Aggiungi come attività</string>
     <string name="share_agents">Oppure un agente</string>
     <string name="share_ask_eri">Chiedi a ERI</string>
+    <string name="share_no_profile">Nessun profilo configurato.</string>
     <string name="share_close">Chiudi</string>
     <string name="share_confirm_default">Procedo?</string>
     <string name="share_confirm_no">No</string>

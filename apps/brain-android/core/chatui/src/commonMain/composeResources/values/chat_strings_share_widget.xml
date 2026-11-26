@@ -3,6 +3,7 @@
     <string name="share_add_task">Add as a task</string>
     <string name="share_agents">Or an agent</string>
     <string name="share_ask_eri">Ask ERI</string>
+    <string name="share_no_profile">No profile configured.</string>
     <string name="share_close">Close</string>
     <string name="share_confirm_default">Go ahead?</string>
     <string name="share_confirm_no">No</string>
