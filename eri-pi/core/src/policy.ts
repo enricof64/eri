@@ -396,6 +396,9 @@ export class Policy {
   private decideBase(tool: string, args: Record<string, unknown>): Decision {
     const p = String(args.path ?? args.file_path ?? "");
     if (tool === "write" || tool === "edit") {
+      // the agent dir holds the token, the settings and the hooks: never writable by the model, even when the
+      // workspace (a home directory) contains it
+      if (p && this.writablePath(p) && this.inAgentDir(p)) return deny("protected agent configuration directory");
       if (!p || !this.writablePath(p)) {
         if (this.c.writeOutside === "ask" && p && !this.inAgentDir(p)) return ask(`${tool} outside the workspace`);
         return deny(`${tool} outside the workspace`);

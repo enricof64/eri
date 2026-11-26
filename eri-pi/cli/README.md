@@ -122,6 +122,23 @@ At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, n
 **Phone control** (driving a running session from the app) does not exist yet; the design is in
 `docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
 
+## Hooks
+
+Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`. They live **only** in `~/.eri/agent/hooks.json` (never in the project folder: a cloned repo or the model must not be able to plant shell commands there, and eri's policy refuses any model write into that directory):
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "bash", "if": "git push", "hooks": [{ "command": "echo 'ask me first' >&2; exit 2" }] }
+    ],
+    "SessionStart": [{ "hooks": [{ "command": "git status --short | head -20" }] }]
+  },
+  "projects": { "/home/me/work/app": { "hooks": { "PostToolUse": [{ "matcher": "write|edit", "hooks": [{ "command": "npx prettier --write ." }] }] } } }
+}
+```
+
+The hook gets JSON on stdin (`event`, `tool`, `input`, `cwd`, `session`, `prompt`). `PreToolUse` blocks with exit 2 (stderr is the reason) or `{"decision":"block","reason":"…"}`; a hook can only tighten, never grant: the approvals still follow. `UserPromptSubmit` and `SessionStart` stdout is added to the conversation as context. Default timeout 10 s (`"timeout"`, max 120); a broken or slow hook is ignored unless `"failClosed": true`. `/hooks` lists them, `/hooks reload` rereads the file.
 ## Plan mode with an approval (SPEC §616)
 
 `/plan` (or Shift+Tab, `--access plan`) puts the session in read-only Plan mode: the model investigates and ends with a plan.

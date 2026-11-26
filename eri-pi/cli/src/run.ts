@@ -342,6 +342,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           noAnim: a.noAnim,
           access: a.access,
           agentDir: dir,
+          hooks: true,
           advisor,
           env: io.env,
           sync: syncOptions(dir, token, io, config.server, a.ticket),

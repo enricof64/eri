@@ -46,6 +46,8 @@ import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./a
 import { installLoopGuard } from "./loopguard.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
+import { installHooks } from "./hooks.ts";
+export { HOOK_EVENTS, HOOKS_FILE, blockReason, loadHooks, runHook, type HookTable } from "./hooks.ts";
 
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
@@ -168,6 +170,8 @@ export interface EriExtensionOptions {
    * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
    */
   brain?: { personal?: boolean; ticket?: string; space?: string } | null;
+  /** Hooks of the person (`<agentDir>/hooks.json`, never the workspace): the CLI turns them on, the runner and the default export never. */
+  hooks?: boolean;
   /** The named profile of this run (SPEC §484), shown in the status line; unset for the default one. */
   profile?: string;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
@@ -199,6 +203,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installLoopGuard(pi, { lang, env });
     const brainState: BrainState = { recalled: false };
     const remoteGate = new RemoteGate();
+    // before the approvals: a hook that blocks spares the question; it can never answer it
+    if (o.hooks) installHooks(pi, { lang, agentDir, env });
     const approvals = installApprovals(pi, {
       lang,
       remoteTurn: () => remoteGate.active,
