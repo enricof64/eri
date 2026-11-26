@@ -60,6 +60,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,6 +170,16 @@ fun Composer(
     /** … in a WhatsApp conversation the chip says the reply is not sent on WhatsApp. */
     replyWhatsApp: Boolean = false,
     onCancelReply: () -> Unit = {},
+    /** The «+» menu offers only what the platform can do (a simulator has no camera); all true on Android. */
+    attachPhotos: Boolean = true,
+    attachCamera: Boolean = true,
+    attachFiles: Boolean = true,
+    /** The mic next to the send button; false = the platform has no dictation. */
+    showDictation: Boolean = true,
+    /** Sentence capitalisation of the soft keyboard (iOS asks for it; Android keeps its own default). */
+    capitalizeSentences: Boolean = false,
+    /** Only the field and its buttons: no chips, no ring (iOS focus mode, SPEC §404.4). */
+    compact: Boolean = false,
 ) {
     var input by rememberSaveable(editing?.id) { mutableStateOf(editing?.text ?: "") }
     var menu by remember { mutableStateOf(false) }
@@ -244,7 +255,10 @@ fun Composer(
                 textStyle = inputStyle.copy(color = c.t1),
                 cursorBrush = SolidColor(c.t1),
                 maxLines = 8,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (capitalizeSentences) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                    imeAction = ImeAction.Default,
+                ),
                 keyboardActions = KeyboardActions(),
                 modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
                     // hardware keyboard: Enter sends, Shift+Enter goes to a new line
@@ -253,15 +267,15 @@ fun Composer(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box {
+            if (attachPhotos || attachCamera || attachFiles || onLinkFolder != null) Box {
                 ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.attach), onClick = { menu = true }, size = 36.dp, iconSize = 20.dp,
                     outline = true, enabled = (!busy || sendWhileBusy) && attachments.size < 5 && offlineLabel == null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                    if (attachPhotos) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
                         onClick = { menu = false; platform.pickPhotos() })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
+                    if (attachCamera) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
                         onClick = { menu = false; platform.takePhoto() })
-                    DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                    if (attachFiles) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
                         onClick = { menu = false; platform.pickFiles() })
                     onLinkFolder?.let { link ->
                         DropdownMenuItem(text = { Text(stringResource(Res.string.pf_link_folder)) },
@@ -270,33 +284,35 @@ fun Composer(
                     }
                 }
             }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                leadingChips?.invoke()
-                // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
-                if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
-                if (reasoningOptions.isNotEmpty() && offlineLabel == null) {
-                    ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
-                        onSelect = onReasoningOption)
+            if (compact) Spacer(Modifier.weight(1f)) else {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    leadingChips?.invoke()
+                    // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
+                    if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
+                    if (reasoningOptions.isNotEmpty() && offlineLabel == null) {
+                        ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
+                            onSelect = onReasoningOption)
+                    }
+                    // SPEC 441: a visible pill next to the model chip (the web's «Secondo parere» select); the menu section stays
+                    val apis = models.filter { it.paid && it.available }
+                    if (onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
+                        SecondOpinionChip(apis, enabled = !busy, onPick = onSecondOpinion)
+                    }
+                    if (models.isNotEmpty() || localModel != null || defaultModel != null) {
+                        // offline the phone answers anyway (locked); picked on purpose it can be switched back
+                        ModelSelector(models, selectedModel, localModel, defaultModel,
+                            enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel,
+                            onSecondOpinion = onSecondOpinion)
+                    }
+                    chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
                 }
-                // SPEC 441: a visible pill next to the model chip (the web's «Secondo parere» select); the menu section stays
-                val apis = models.filter { it.paid && it.available }
-                if (onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
-                    SecondOpinionChip(apis, enabled = !busy, onPick = onSecondOpinion)
-                }
-                if (models.isNotEmpty() || localModel != null || defaultModel != null) {
-                    // offline the phone answers anyway (locked); picked on purpose it can be switched back
-                    ModelSelector(models, selectedModel, localModel, defaultModel,
-                        enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel,
-                        onSecondOpinion = onSecondOpinion)
-                }
-                chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
+                contextRing?.invoke()
             }
-            contextRing?.invoke()
             val primary = ComposerVoice.primary(input, attachments.isNotEmpty(), blocked,
                 voiceChatOffered = onVoiceChat != null && dictating.phase == DictationPhase.IDLE)
             // with something to send the send button replaces mic + orb (handoff «Composer»)
-            if (primary.action != PrimaryAction.SEND || !primary.enabled || dictating.phase != DictationPhase.IDLE) {
+            if (showDictation && (primary.action != PrimaryAction.SEND || !primary.enabled || dictating.phase != DictationPhase.IDLE)) {
                 DictationButton(dictating, enabled = !busy || sendWhileBusy || dictating.phase != DictationPhase.IDLE,
                     onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { platform.toggleDictation() } else platform.toggleDictation() })
             }

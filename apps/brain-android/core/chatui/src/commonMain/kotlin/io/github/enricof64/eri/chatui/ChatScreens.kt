@@ -483,8 +483,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
         if (notShown) NoticeLine(stringResource(Res.string.chat_reply_not_shown), onDismiss = { notShown = false })
         io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(controller, remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) })
         ReadOnlyBar(controller, s)
-        if (!focusOn) io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
-        Composer(controller, s, screen.handBack)
+        io.github.enricof64.eri.chatui.composer.ComposerHost(controller, s, screen.handBack)
     }
 }
 
@@ -645,94 +644,6 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
 /** Only an http(s) address is ever opened from a source chip. */
 private fun sourceUrl(s: io.github.enricof64.eri.shared.history.ChatSource): String? =
     listOfNotNull(s.url, s.link).firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-
-// ── composer ─────────────────────────────────────────────────────────────────
-
-@Composable
-private fun Composer(controller: ChatController, s: ConversationState, handBack: String?) {
-    val c = BrainTheme.colors
-    var text by remember { mutableStateOf("") }
-    LaunchedEffect(handBack) {
-        if (handBack != null) { text = handBack; controller.handBackConsumed() }
-    }
-    val running = ConversationReducer.running(s)
-    // online = the server can answer this chat now (files, dictation and voice need it); canSend also holds for the offline copy, where a message waits in the queue
-    val online = s.canSend && !s.loading
-    val canSend = (s.canSend || controller.canQueue(s)) && !s.loading
-    val attachments by controller.attachments.collectAsState()
-    val sendNow = { if (controller.send(text)) text = "" }
-    // SPEC §381: the question being edited (its text goes into the field) or the message being replied to
-    val editing by controller.drafts.editing.collectAsState()
-    val reply by controller.drafts.reply.collectAsState()
-    LaunchedEffect(editing?.id) { editing?.let { text = it.text } }
-    // dictation: the recognised text goes INTO the field, never sent by itself
-    val dictation = controller.dictation
-    LaunchedEffect(dictation) { dictation?.texts?.collect { said -> text = io.github.enricof64.eri.chatui.composer.ComposerDictation.insert(text, said) } }
-    Column {
-    if (editing != null) EditBanner(onCancel = { controller.drafts.cancelEdit(); text = "" }, modifier = Modifier.padding(horizontal = Space.md))
-    reply?.let { ReplyChip(it.quote, stringResource(Res.string.chat_reply_assistant), ReplyQuote.isWhatsApp(s.conversation), onCancel = controller.drafts::cancelReply, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs)) }
-    if (dictation != null) io.github.enricof64.eri.chatui.composer.DictationStatus(dictation)
-    val tools = controller.tools
-    if (tools != null) {
-        io.github.enricof64.eri.chatui.composer.AttachmentNoticeLine(controller)
-        io.github.enricof64.eri.chatui.composer.AttachmentChips(attachments, controller::removeAttachment)
-        val pendingFolders by controller.newChatFolders.collectAsState()
-        val linked = s.conversation?.knowledgeFolders ?: pendingFolders
-        io.github.enricof64.eri.chatui.composer.LinkedFolderChips(linked) { f -> controller.setFolders(linked.filterNot { it == f }) }
-        io.github.enricof64.eri.chatui.composer.FolderPickerSheet(controller.folderLink)
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
-        if (tools != null && (tools.canPickPhotos || tools.canTakePhoto || tools.canPickFiles) && online) {
-            io.github.enricof64.eri.chatui.composer.AttachButton(controller, tools, enabled = !running && attachments.size < io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES)
-            Spacer(Modifier.size(Space.sm))
-        }
-        Box(
-            Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-        ) {
-            if (!canSend) {
-                Text(stringResource(Res.string.chat_read_only), style = BrainType.body, color = c.t3)
-            } else {
-                if (text.isEmpty()) Text(stringResource(if (online) Res.string.chat_composer_hint else Res.string.offline_composer_hint), style = BrainType.body, color = c.t3)
-                BasicTextField(
-                    value = text, onValueChange = { text = it },
-                    textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), maxLines = 6,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        if (dictation != null && online && !running) {
-            Spacer(Modifier.size(Space.sm))
-            io.github.enricof64.eri.chatui.composer.DictationMicButton(dictation)
-        }
-        val voice = controller.voice
-        if (voice != null && !running && text.isBlank() && attachments.isEmpty() && online) {
-            Spacer(Modifier.size(Space.sm))
-            // with a dictation mic next to it, the voice conversation wears the waveform so the two are told apart
-            RoundButton(if (dictation != null) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, stringResource(Res.string.chat_voice), filled = false) { voice.start(s.conversation?.id) }
-        } else if (running) {
-            Spacer(Modifier.size(Space.sm))
-            RoundButton(Icons.Rounded.Stop, stringResource(Res.string.chat_stop), filled = true, onClick = controller::stop)
-        } else if (canSend) {
-            Spacer(Modifier.size(Space.sm))
-            RoundButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.chat_send), filled = true, enabled = text.isNotBlank() || attachments.isNotEmpty(), onClick = sendNow)
-        }
-    }
-    }
-}
-
-@Composable
-private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val bg = if (filled) c.t1 else c.s2
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(if (enabled) bg else c.s3)
-            .then(if (filled) Modifier else Modifier.border(BorderStroke(1.dp, c.line), CircleShape))
-            .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (filled && enabled) c.bg else c.t2, modifier = Modifier.size(22.dp)) }
-}
 
 /** Shown instead of the chat when there is no profile yet (the onboarding screen replaces this). */
 @Composable

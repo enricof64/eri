@@ -6,10 +6,6 @@
     <string name="chat_empty_title">Ancora nessuna chat</string>
     <string name="chat_empty_body">Inizia una conversazione con ERI.</string>
     <string name="chat_greeting">Come posso aiutarti?</string>
-    <string name="chat_composer_hint">Scrivi a ERI</string>
-    <string name="chat_send">Invia</string>
-    <string name="chat_stop">Interrompi</string>
-    <string name="chat_voice">Modalità voce</string>
     <string name="chat_back">Indietro</string>
     <string name="chat_retry">Riprova</string>
     <string name="chat_loading">Caricamento</string>
@@ -59,7 +55,6 @@
     <string name="chat_err_code">(codice: %1$s)</string>
     <string name="chat_connection_lost">Connessione persa. La risposta potrebbe essere ancora in arrivo.</string>
     <string name="chat_reconnect_failed">Non sono riuscito a ricollegarmi alla risposta.</string>
-    <string name="chat_read_only">Questa conversazione è di sola lettura.</string>
     <string name="chat_copy_code">Copia</string>
     <string name="chat_copied">Copiato</string>
     <string name="chat_code">Codice</string>
@@ -98,8 +93,6 @@ Collega un profilo per iniziare.</string>
     <string name="chat_cancel">Annulla</string>
     <string name="chat_read_aloud_stop">Interrompi la lettura</string>
     <string name="chat_model_selector">Modello</string>
-    <string name="chat_model_auto">Automatico</string>
-    <string name="chat_model_auto_short">Auto</string>
     <string name="chat_tag_server">locale</string>
     <string name="chat_tag_api">API</string>
     <string name="model_price">%1$s / %2$s per M</string>
@@ -118,10 +111,6 @@ Collega un profilo per iniziare.</string>
     <string name="chat_level_high">Alto</string>
     <string name="chat_level_xhigh">Molto alto</string>
     <string name="chat_level_max">Massimo</string>
-    <string name="chat_reasoning_hint">Ragiona prima di rispondere (più lento). Vale per chi risponde in questa chat ed è ricordato per la conversazione.</string>
-    <string name="chat_reasoning_cost_hint">I livelli alti usano più token di ragionamento, fatturati come output.</string>
-    <string name="chat_deep_search">Deep Search</string>
-    <string name="chat_deep_search_hint">Il prossimo messaggio avvia una ricerca approfondita sul web in background: più ricerche, fonti lette e un rapporto citato in questa chat. Si spegne da sola dopo l'invio.</string>
     <string name="chat_paid_title">Usare un modello a pagamento?</string>
     <string name="chat_paid_text">%1$s è un modello via API a pagamento: questa conversazione è addebitata dal fornitore.</string>
     <string name="chat_paid_ok">Usalo</string>
@@ -140,15 +129,6 @@ Collega un profilo per iniziare.</string>
     <string name="chat_ctx_err_busy">Una risposta è ancora in corso: riprova quando ha finito.</string>
     <string name="chat_ctx_err_read_only">Questa conversazione è in sola lettura.</string>
     <string name="chat_ctx_err_failed">Non sono riuscito a condensare la conversazione adesso.</string>
-    <string name="chat_dictate">Detta</string>
-    <string name="chat_dictate_stop">Ferma e scrivi il testo</string>
-    <string name="chat_dictate_cancel">Annulla la dettatura</string>
-    <string name="chat_dictation_recording">Registro… tocca il quadrato per scrivere quello che hai detto</string>
-    <string name="chat_dictation_transcribing">Lo scrivo…</string>
-    <string name="chat_dictation_no_speech">Non ho sentito niente. Riprova, un po' più vicino.</string>
-    <string name="chat_dictation_failed">La dettatura non ha funzionato. Riprova.</string>
-    <string name="chat_dictation_offline">La dettatura ha bisogno del server e ora non è raggiungibile.</string>
-    <string name="chat_dictation_mic_denied">Il microfono è spento per ERI Chat. Consentilo in Impostazioni, ERI Chat, Microfono.</string>
     <string name="chat_attach">Allega</string>
     <string name="chat_attach_photos">Libreria foto</string>
     <string name="chat_attach_camera">Scatta una foto</string>
@@ -158,7 +138,6 @@ Collega un profilo per iniziare.</string>
     <string name="chat_attach_too_big">Il file supera i 50 MB, è troppo grande per essere inviato.</string>
     <string name="chat_attach_camera_denied">La fotocamera è spenta per ERI Chat. Consentila in Impostazioni, ERI Chat, Fotocamera.</string>
     <string name="chat_attach_failed">Non sono riuscito a leggere quel file. Provane un altro.</string>
-    <string name="chat_folder_link">Collega cartelle</string>
     <string name="chat_folder_title">Scegli le cartelle</string>
     <string name="chat_folder_done">Fatto</string>
     <string name="chat_folder_off">non collegato</string>
@@ -178,8 +157,6 @@ Collega un profilo per iniziare.</string>
     <string name="chat_folder_nc_setup">Per usarlo, collega il tuo Nextcloud in ERI Brain: Impostazioni, I miei collegamenti, Nextcloud (indirizzo, utente e password per app). Poi torna qui e scegli la cartella.</string>
     <string name="chat_folder_local_setup">Le cartelle del server sono disponibili solo per le persone abilitate dall'amministratore.</string>
     <string name="chat_folders_failed">Non sono riuscito a collegare le cartelle. Riprova.</string>
-    <string name="chat_editing_banner">Modifica: l'invio crea un nuovo ramo</string>
-    <string name="chat_edit_cancel">Annulla la modifica</string>
     <string name="chat_reply_assistant">ERI</string>
     <string name="chat_reply_not_found">Risposta non inviata: il messaggio citato non è più in questa chat. Il testo è tornato nel campo; invialo di nuovo senza la citazione.</string>
     <string name="chat_reply_not_shown">Non trovo il messaggio originale: è su un altro ramo oppure è stato rimosso. Usa le frecce accanto a un messaggio per cambiare ramo.</string>

@@ -54,7 +54,6 @@ import io.github.enricof64.eri.chatui.resources.chat_attach_photos
 import io.github.enricof64.eri.chatui.resources.chat_attach_remove
 import io.github.enricof64.eri.chatui.resources.chat_attach_too_big
 import io.github.enricof64.eri.chatui.resources.chat_attach_too_many
-import io.github.enricof64.eri.chatui.resources.chat_folder_link
 import io.github.enricof64.eri.chatui.resources.chat_folders_failed
 import io.github.enricof64.eri.chatui.resources.offline_attach_blocked
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -62,39 +61,6 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
-
-/** The «+» of the composer: photo library, camera (when there is one), files. */
-@Composable
-fun AttachButton(controller: io.github.enricof64.eri.chatui.ChatController, tools: ComposerTools, enabled: Boolean) {
-    val c = BrainTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(Res.string.chat_attach)
-    Box {
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(c.s2).border(BorderStroke(1.dp, c.line), CircleShape)
-                .clickable(enabled = enabled) { open = true }.semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Add, null, tint = if (enabled) c.t2 else c.t3, modifier = Modifier.size(22.dp)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (tools.canPickPhotos) DropdownMenuItem(
-                text = { Text(stringResource(Res.string.chat_attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
-                onClick = { open = false; controller.pick(PickKind.PHOTOS) },
-            )
-            if (tools.canTakePhoto) DropdownMenuItem(
-                text = { Text(stringResource(Res.string.chat_attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
-                onClick = { open = false; controller.pick(PickKind.CAMERA) },
-            )
-            if (tools.canPickFiles) DropdownMenuItem(
-                text = { Text(stringResource(Res.string.chat_attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
-                onClick = { open = false; controller.pick(PickKind.FILES) },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(Res.string.chat_folder_link)) }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                onClick = { open = false; controller.openFolderPicker() },
-            )
-        }
-    }
-}
 
 /** The chips of what will be sent: a thumbnail for a photo, the file icon otherwise, the name, an X. */
 @Composable
@@ -125,27 +91,4 @@ private fun AttachmentChip(a: PendingAttachment, onRemove: () -> Unit) {
             Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = c.t3)
         }
     }
-}
-
-/** The one-line notice of the last pick that did not go through (cleared after a few seconds or on tap). */
-@Composable
-fun AttachmentNoticeLine(controller: io.github.enricof64.eri.chatui.ChatController) {
-    var notice by remember { mutableStateOf<AttachmentNotice?>(null) }
-    LaunchedEffect(controller) { controller.attachmentNotices.collect { notice = it } }
-    LaunchedEffect(notice) { if (notice != null) { delay(5000); notice = null } }
-    val n = notice ?: return
-    Text(
-        stringResource(
-            when (n) {
-                AttachmentNotice.TOO_MANY -> Res.string.chat_attach_too_many
-                AttachmentNotice.TOO_BIG -> Res.string.chat_attach_too_big
-                AttachmentNotice.CAMERA_DENIED -> Res.string.chat_attach_camera_denied
-                AttachmentNotice.FAILED -> Res.string.chat_attach_failed
-                AttachmentNotice.FOLDERS_FAILED -> Res.string.chat_folders_failed
-                AttachmentNotice.OFFLINE -> Res.string.offline_attach_blocked
-            },
-        ),
-        style = BrainType.bodySmall, color = BrainTheme.colors.rose,
-        modifier = Modifier.fillMaxWidth().clickable { notice = null }.padding(horizontal = Space.md + 4.dp, vertical = Space.xs),
-    )
 }

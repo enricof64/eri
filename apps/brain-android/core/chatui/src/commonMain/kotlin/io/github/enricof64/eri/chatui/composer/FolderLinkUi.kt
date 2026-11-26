@@ -57,7 +57,6 @@ import io.github.enricof64.eri.chatui.resources.chat_folder_chosen
 import io.github.enricof64.eri.chatui.resources.chat_folder_choose
 import io.github.enricof64.eri.chatui.resources.chat_folder_choose_this
 import io.github.enricof64.eri.chatui.resources.chat_folder_done
-import io.github.enricof64.eri.chatui.resources.chat_folder_link
 import io.github.enricof64.eri.chatui.resources.chat_folder_local
 import io.github.enricof64.eri.chatui.resources.chat_folder_local_setup
 import io.github.enricof64.eri.chatui.resources.chat_folder_nc

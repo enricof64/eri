@@ -6,10 +6,6 @@
     <string name="chat_empty_title">No chats yet</string>
     <string name="chat_empty_body">Start a conversation with ERI.</string>
     <string name="chat_greeting">How can I help?</string>
-    <string name="chat_composer_hint">Message ERI</string>
-    <string name="chat_send">Send</string>
-    <string name="chat_stop">Stop</string>
-    <string name="chat_voice">Voice mode</string>
     <string name="chat_back">Back</string>
     <string name="chat_retry">Retry</string>
     <string name="chat_loading">Loading</string>
@@ -59,7 +55,6 @@
     <string name="chat_err_code">(code: %1$s)</string>
     <string name="chat_connection_lost">Connection lost. The answer may still be arriving.</string>
     <string name="chat_reconnect_failed">Could not reconnect to the answer.</string>
-    <string name="chat_read_only">This conversation is read-only.</string>
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_code">Code</string>
@@ -98,8 +93,6 @@ Connect a profile to start.</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_read_aloud_stop">Stop reading</string>
     <string name="chat_model_selector">Model</string>
-    <string name="chat_model_auto">Automatic</string>
-    <string name="chat_model_auto_short">Auto</string>
     <string name="chat_tag_server">local</string>
     <string name="chat_tag_api">API</string>
     <string name="model_price">%1$s / %2$s per M</string>
@@ -118,10 +111,6 @@ Connect a profile to start.</string>
     <string name="chat_level_high">High</string>
     <string name="chat_level_xhigh">Extra high</string>
     <string name="chat_level_max">Max</string>
-    <string name="chat_reasoning_hint">Thinks before answering (slower). Applies to whoever answers this chat and is remembered for the conversation.</string>
-    <string name="chat_reasoning_cost_hint">Higher levels use more thinking tokens, billed as output.</string>
-    <string name="chat_deep_search">Deep Search</string>
-    <string name="chat_deep_search_hint">The next message starts a deep web research in the background: several searches, sources read and a cited report in this chat. Turns itself off after sending.</string>
     <string name="chat_paid_title">Use a paid model?</string>
     <string name="chat_paid_text">%1$s is a paid API model: this conversation is billed by the provider.</string>
     <string name="chat_paid_ok">Use it</string>
@@ -140,15 +129,6 @@ Connect a profile to start.</string>
     <string name="chat_ctx_err_busy">An answer is still running: try again when it is done.</string>
     <string name="chat_ctx_err_read_only">This conversation is read-only.</string>
     <string name="chat_ctx_err_failed">The conversation could not be condensed right now.</string>
-    <string name="chat_dictate">Dictate</string>
-    <string name="chat_dictate_stop">Stop and write the text</string>
-    <string name="chat_dictate_cancel">Cancel dictation</string>
-    <string name="chat_dictation_recording">Recording… tap the square to write what you said</string>
-    <string name="chat_dictation_transcribing">Writing it down…</string>
-    <string name="chat_dictation_no_speech">I did not hear anything. Try again, a bit closer.</string>
-    <string name="chat_dictation_failed">Dictation did not work. Try again.</string>
-    <string name="chat_dictation_offline">Dictation needs the server and it is not reachable right now.</string>
-    <string name="chat_dictation_mic_denied">The microphone is off for ERI Chat. Allow it in Settings, ERI Chat, Microphone.</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_attach_photos">Photo library</string>
     <string name="chat_attach_camera">Take a photo</string>
@@ -158,7 +138,6 @@ Connect a profile to start.</string>
     <string name="chat_attach_too_big">That file is over 50 MB, too big to send.</string>
     <string name="chat_attach_camera_denied">The camera is off for ERI Chat. Allow it in Settings, ERI Chat, Camera.</string>
     <string name="chat_attach_failed">I could not read that file. Try another one.</string>
-    <string name="chat_folder_link">Link folders</string>
     <string name="chat_folder_title">Choose folders</string>
     <string name="chat_folder_done">Done</string>
     <string name="chat_folder_off">not connected</string>
@@ -178,8 +157,6 @@ Connect a profile to start.</string>
     <string name="chat_folder_nc_setup">To use it, connect your Nextcloud in ERI Brain: Settings, My connections, Nextcloud (address, user and app password). Then come back here and pick the folder.</string>
     <string name="chat_folder_local_setup">Server folders are available only to the people the administrator enabled.</string>
     <string name="chat_folders_failed">I could not link the folders. Try again.</string>
-    <string name="chat_editing_banner">Editing: sending creates a new branch</string>
-    <string name="chat_edit_cancel">Cancel editing</string>
     <string name="chat_reply_assistant">ERI</string>
     <string name="chat_reply_not_found">Reply not sent: the quoted message is no longer in this chat. Your text is back in the field; send it again without the quote.</string>
     <string name="chat_reply_not_shown">The original message could not be found: it is on another branch or was removed. Use the arrows next to a message to change branch.</string>

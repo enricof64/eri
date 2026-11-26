@@ -68,21 +68,15 @@ import io.github.enricof64.eri.chatui.resources.chat_ctx_err_read_only
 import io.github.enricof64.eri.chatui.resources.chat_ctx_title
 import io.github.enricof64.eri.chatui.resources.chat_ctx_usage
 import io.github.enricof64.eri.chatui.resources.chat_ctx_usage_estimated
-import io.github.enricof64.eri.chatui.resources.chat_deep_search
-import io.github.enricof64.eri.chatui.resources.chat_deep_search_hint
 import io.github.enricof64.eri.chatui.resources.chat_level_high
 import io.github.enricof64.eri.chatui.resources.chat_level_low
 import io.github.enricof64.eri.chatui.resources.chat_level_max
 import io.github.enricof64.eri.chatui.resources.chat_level_medium
 import io.github.enricof64.eri.chatui.resources.chat_level_xhigh
-import io.github.enricof64.eri.chatui.resources.chat_model_auto
-import io.github.enricof64.eri.chatui.resources.chat_model_auto_short
 import io.github.enricof64.eri.chatui.resources.chat_model_selector
 import io.github.enricof64.eri.chatui.resources.chat_paid_ok
 import io.github.enricof64.eri.chatui.resources.chat_paid_text
 import io.github.enricof64.eri.chatui.resources.chat_paid_title
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_cost_hint
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_hint
 import io.github.enricof64.eri.chatui.resources.chat_reasoning_level
 import io.github.enricof64.eri.chatui.resources.chat_reasoning_off
 import io.github.enricof64.eri.chatui.resources.chat_reasoning_on
@@ -101,62 +95,14 @@ import io.github.enricof64.eri.ui.components.ContextRingMath
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The row above the chat field: model picker (with the coloured local/API tag), thinking selector, Deep Search,
- * the context ring and, on an API model, what the chat cost. Drawn only when the host turned the composer on
- * ([ChatController.composer] is not null). The state lives in the shared [ComposerModel].
- */
-@Composable
-fun ComposerControls(controller: ChatController, s: ConversationState, modifier: Modifier = Modifier) {
-    val model = controller.composer ?: return
-    if (!s.canSend) return // a read-only chat has no controls, like its field
-    val st by model.state.collectAsState()
-    val c = BrainTheme.colors
-    val busy = ConversationReducer.running(s)
-    val comma = Locale.current.language == "it"
-    val spend = st.total?.let { ComposerRules.money(it, comma) }
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (st.hasPicker) ModelChip(st, enabled = !busy, onSelect = model::selectModel, secondOpinion = controller.secondOpinionModels(), onSecondOpinion = controller::askSecondOpinion)
-                controller.secondOpinionModels().takeIf { it.isNotEmpty() }?.let { SecondOpinionChip(it, enabled = !busy, onPick = controller::askSecondOpinion) }
-                if (st.options.isNotEmpty()) ThinkingChip(st, enabled = !busy, onSelect = model::setOption)
-                DeepSearchChip(st.deepSearch, enabled = !busy, onToggle = model::setDeepSearch)
-                if (spend != null) {
-                    Text(stringResource(Res.string.chat_total, spend), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1,
-                        modifier = Modifier.align(Alignment.CenterVertically))
-                }
-            }
-            s.context?.let { ctx -> ContextRing(ctx, st, spend, canCondense = !busy && s.canSend && s.conversation != null, onCondense = controller::condense) }
-        }
-        st.condenseFailure?.let { f ->
-            Text(
-                stringResource(when (f) {
-                    CondenseFailure.NOTHING -> Res.string.chat_ctx_err_nothing
-                    CondenseFailure.BUSY -> Res.string.chat_ctx_err_busy
-                    CondenseFailure.READ_ONLY -> Res.string.chat_ctx_err_read_only
-                    CondenseFailure.FAILED -> Res.string.chat_ctx_err_failed
-                }),
-                style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.rose,
-                modifier = Modifier.clickable(onClick = model::dismissCondenseFailure).padding(horizontal = 4.dp),
-            )
-        }
-    }
-    st.confirm?.let { ask ->
-        AlertDialog(
-            onDismissRequest = model::dismissConfirm,
-            title = { Text(stringResource(Res.string.chat_paid_title)) },
-            text = { Text(stringResource(Res.string.chat_paid_text, ask.model.label.ifBlank { ask.model.id })) },
-            confirmButton = { TextButton(onClick = { controller.confirmPaid() }) { Text(stringResource(Res.string.chat_paid_ok)) } },
-            dismissButton = { TextButton(onClick = model::dismissConfirm) { Text(stringResource(Res.string.chat_cancel)) } },
-        )
-    }
+internal fun condenseFailureText(f: CondenseFailure): StringResource = when (f) {
+    CondenseFailure.NOTHING -> Res.string.chat_ctx_err_nothing
+    CondenseFailure.BUSY -> Res.string.chat_ctx_err_busy
+    CondenseFailure.READ_ONLY -> Res.string.chat_ctx_err_read_only
+    CondenseFailure.FAILED -> Res.string.chat_ctx_err_failed
 }
 
 /** A pill like the Android composer's chips: filled when on, outlined otherwise. */
@@ -223,78 +169,6 @@ internal fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels?
 }
 
 @Composable
-private fun ModelChip(
-    st: ComposerState, enabled: Boolean, onSelect: (String?) -> Unit,
-    /** SPEC 391: the API models a second opinion can be asked from (empty = no section) and the call. */
-    secondOpinion: List<CodeModelInfo> = emptyList(), onSecondOpinion: (String) -> Unit = {},
-) {
-    var open by remember { mutableStateOf(false) }
-    val comma = Locale.current.language == "it"
-    val current = st.answering
-    val title = stringResource(Res.string.chat_model_selector)
-    val auto = stringResource(Res.string.chat_model_auto)
-    val name = current?.let(::plainModelName) ?: stringResource(Res.string.chat_model_auto_short)
-    Box {
-        Chip(
-            label = name, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Memory,
-            modifier = Modifier.widthIn(max = 220.dp), description = "$title: ${current?.id ?: auto}",
-            trailing = current?.let { { ModelTag(it.location()) } },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val default = st.defaultModel
-            DropdownMenuItem(
-                text = { if (default != null) ModelRow(plainModelName(default), default.location(), modelPriceLabels(default, comma)) else Text(auto) },
-                leadingIcon = { RadioButton(selected = st.selected == null, onClick = null) },
-                onClick = { open = false; onSelect(null) },
-            )
-            st.models.filter { it.id != default?.id }.forEach { m ->
-                DropdownMenuItem(
-                    text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
-                    leadingIcon = { RadioButton(selected = st.selected == m.id, onClick = null) },
-                    onClick = { open = false; onSelect(m.id) },
-                )
-            }
-            // SPEC §193.2, §391: a second opinion from another API model, without changing this chat's model
-            if (secondOpinion.isNotEmpty()) {
-                androidx.compose.material3.HorizontalDivider()
-                Text(stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_header), style = BrainType.meta,
-                    color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                secondOpinion.forEach { m ->
-                    DropdownMenuItem(
-                        text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
-                        leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
-                        onClick = { open = false; onSecondOpinion(m.id) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** SPEC 441: a visible pill (like the web's «Secondo parere» select) listing the API models a second opinion can come from. */
-@Composable
-private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val comma = Locale.current.language == "it"
-    val label = stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_chip)
-    val header = stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_header)
-    Box {
-        Chip(label = label, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Lightbulb,
-            modifier = Modifier.widthIn(max = 200.dp), description = header)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(header, style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            models.forEach { m ->
-                DropdownMenuItem(
-                    text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
-                    leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
-                    onClick = { open = false; onPick(m.id) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun levelName(level: String): String = when (level) {
     "low" -> stringResource(Res.string.chat_level_low)
     "medium" -> stringResource(Res.string.chat_level_medium)
@@ -312,46 +186,9 @@ internal fun optionLabel(option: String, short: Boolean = false): String = when 
     else -> if (short) levelName(option) else stringResource(Res.string.chat_reasoning_level, levelName(option))
 }
 
-@Composable
-private fun ThinkingChip(st: ComposerState, enabled: Boolean, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val current = st.option ?: return
-    val on = current != ModelThinking.OFF
-    val label = optionLabel(current)
-    val title = stringResource(Res.string.chat_reasoning_title)
-    val hint = stringResource(Res.string.chat_reasoning_hint)
-    val cost = stringResource(Res.string.chat_reasoning_cost_hint)
-    val costly = st.api && st.options.any { ComposerRules.showCostHint(it, true) }
-    Box {
-        Chip(label, selected = on, onClick = { open = true }, enabled = enabled,
-            icon = if (on) Icons.Rounded.Lightbulb else Icons.Outlined.LightbulbOutlined,
-            description = "$title: $label. $hint" + if (ComposerRules.showCostHint(current, st.api)) " $cost" else "")
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            st.options.forEach { o ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel(o, short = true)) },
-                    leadingIcon = { RadioButton(selected = current == o, onClick = null) },
-                    onClick = { open = false; onSelect(o) },
-                )
-            }
-            if (costly) {
-                Text(cost, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = BrainTheme.colors.t2,
-                    modifier = Modifier.widthIn(max = 260.dp).padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    val label = stringResource(Res.string.chat_deep_search)
-    val hint = stringResource(Res.string.chat_deep_search_hint)
-    Chip(label, selected = on, onClick = { onToggle(!on) }, enabled = enabled, icon = Icons.Rounded.TravelExplore, description = "$label. $hint")
-}
-
 /** The shared ring and its popover; «Condense now» is the action. */
 @Composable
-private fun ContextRing(ctx: ChatContext, st: ComposerState, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
+internal fun ContextRing(ctx: ChatContext, st: ComposerState, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
     val pct = ctx.pct
     val pctText = ContextRingMath.percent(pct)
     val used = ContextRingMath.tokens(ctx.usedTokens)

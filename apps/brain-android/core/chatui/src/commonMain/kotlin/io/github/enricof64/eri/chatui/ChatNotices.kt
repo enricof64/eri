@@ -25,20 +25,6 @@ import org.jetbrains.compose.resources.stringResource
 
 // The two lines above the composer of ERI Chat on iOS (SPEC §381). The message rows themselves are the shared `MessageItem` (SPEC 610).
 
-/** «Editing: sending creates a new branch», with a close button; the edited question's text is in the field. */
-@Composable
-fun EditBanner(onCancel: () -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
-    Row(modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Edit, null, Modifier.size(14.dp), tint = c.t2)
-        Spacer(Modifier.size(Space.sm))
-        Text(stringResource(Res.string.chat_editing_banner), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
-        IconButton(onClick = onCancel, Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.Close, stringResource(Res.string.chat_edit_cancel), Modifier.size(16.dp), tint = c.t2)
-        }
-    }
-}
-
 /** A line above the composer for something that failed or could not be done (dismissable): never a raw exception. */
 @Composable
 fun NoticeLine(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {

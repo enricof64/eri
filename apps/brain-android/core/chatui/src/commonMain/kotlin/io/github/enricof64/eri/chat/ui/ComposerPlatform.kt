@@ -44,7 +44,7 @@ fun interface ComposerPlatformProvider {
     fun provide(onAttach: (List<PendingAttachment>) -> Unit, onNotice: (String) -> Unit, onText: (String) -> Unit): ComposerPlatform
 }
 
-/** A platform with nothing to offer: no pickers, no dictation (iOS draws the composer of `chatui.composer` instead and never reads this). */
+/** A platform with nothing to offer: no pickers, no dictation (ERI Chat on iOS gives it its own `ComposerPlatform`, over the pickers and the dictation of `ComposerTools`). */
 object NoComposerPlatform : ComposerPlatform, ComposerPlatformProvider {
     @Composable
     override fun dictationState(): DictationState = DictationState()

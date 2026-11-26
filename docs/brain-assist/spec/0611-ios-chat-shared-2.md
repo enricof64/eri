@@ -1,0 +1,27 @@
+## 611. ERI Chat for iOS draws the composer of Android (2026-11-26, branch `feat/ios-chat-shared-2`)
+
+Piece 2 of the merge of the two trees of `:core:chatui` (the plan is in `_plans/ios-chat-shared-roadmap-20261126.md`; piece 1 is SPEC 610). The field with its «+» menu, the model, reasoning, Deep Search and second-opinion chips, the dictation mic and the send / stop / voice-chat button were written twice: `chat.ui.Composer` (Android, 479 lines plus `ComposerPlatform`, `DictationUi`) and `ChatScreens.Composer` + `chatui.composer.*` (iOS). iOS now draws Android's `Composer`. What only iOS can do (the photo, camera and file pickers, the microphone) sits behind the existing `ComposerPlatform` slot; what the iOS controller owns (attachments with their limits, drafts, the model choice, the paid-model question) stays in the controller.
+
+### 611.1 What moved
+- `ComposerHost` (iOS, new) calls `Composer` with the state of `ChatController`: attachments, edit and reply drafts, `ComposerModel` (models, reasoning options, Deep Search, cost of the chat), voice chat, the hand-back text of a message the server refused (`draft`), the offline state. It also keeps the three lines iOS had over the field and Android has elsewhere: the linked folders, the condense failure, the paid-model confirmation; and it shows the notices of a pick or a dictation in one dismissable line.
+- `IosComposerPlatform` answers `ComposerPlatform` over `ChatController.pick` (photo library, camera, files), `ComposerDictation` (the same WAV recording and server speech-to-text as before; its state is read as a `DictationState`) and the microphone, which the recording asks for itself.
+- `Composer` (shared) got six optional parameters whose defaults are what Android does today: `attachPhotos` / `attachCamera` / `attachFiles` (the «+» menu offers only what the platform can do; a simulator has no camera; no pickers and no folder link = no «+»), `showDictation` (no mic when the host has no dictation, e.g. ERI Brain's Chat tab), `capitalizeSentences` (iOS keyboard capitalisation), `compact` (focus mode, SPEC §404.4: only the field and its buttons, no chips, no ring).
+- The context ring stays the shared `ContextRingButton` with the iOS popover, passed in the `contextRing` slot.
+
+### 611.2 Deleted from iOS
+`ChatScreens.Composer` and its round button, `ComposerControls` (the chips row: model, reasoning, Deep Search, second opinion), `AttachButton`, `AttachmentNoticeLine`, `ComposerDictationUi` (mic button and status line), `EditBanner`, and the strings only they read (en + it). Kept because ERI Code's own composer (`code/CodeComposer*`) still draws them until it moves: `Chip`, `ModelRow`, `ModelTag`, `plainModelName`, `optionLabel`, `AttachmentChips`.
+
+### 611.3 Deliberate differences
+- iOS gains: Android's card (rounded, shadow, the chips inside it), the reply and edit chips of the shared composer, the Android mic (stop with a breathing ring, spinner while it transcribes) and the dictated text drawn muted after the field while it is understood, the voice-chat orb that is the empty field's button («on the phone» when offline), the chat's cost next to the chips, the second-opinion pill and the model rows with price and where they run.
+- iOS changes: the chips are inside the card, no longer a row above it; Deep Search and reasoning are not offered offline (as on Android); offline the card says «Offline · sent when back online» and the hint says the message waits; a read-only chat has no field (the bar above it says why; before, a grey field said it twice); no «cancel» cross while dictating (tap the mic again to stop; before, a line with a cross).
+- Android: nothing visible. New optional parameters only; the 116 reference screenshots are byte-identical except the four that print the clock.
+
+### 611.4 Verified
+- Linux (`eclipse-temurin:17`): iOS klib compile of `:core:chatui` (main and test), `:app-ios-chat`, `:app-ios-brain`; Android compile of `:app-chat` and `:androidApp`; `:core:chatui:testDebugUnitTest` (new `IosComposerPlatformTest`); `i18n-check`, `spec-sections`.
+- `recordParityShots` of `:app-chat` and `:androidApp` on the base commit and on this branch (180 files, base and branch run back to back: identical except the four `brain/notifications-*` that print the clock; the shots also carry a time-of-day greeting and an animated orb, so a run hours apart differs in those).
+- Mac (Xcode 26.6, simulator iPhone 17 / iOS 26.3): `:core:chatui:iosSimulatorArm64Test`, link of both frameworks, `xcodebuild` of ERI Chat, screenshots (light/dark, en/it) of the fixture chats `fx-long`, `fx-ask`, `fx-mail`: the card, the «+», Deep Search, reasoning and model chips (the row scrolls sideways), the context ring, the mic and the voice orb. The notification-permission alert was kept out of the shots with a Mac-only edit, not in this change.
+
+### 611.5 Not verified
+- Anything that needs a touch: the «+» menu and the pickers, the camera (a simulator has none), the mic (permission, recording, the muted dictated text), send, stop, the voice-chat orb, the chips' menus, edit and reply chips, the paid-model question, linked folders, focus mode (`compact`), offline (queued message, no chips).
+- ERI Brain's Chat tab (no dictation, no pickers): compiled and linked, not run. Hardware-keyboard Return (shared code, not tried on iOS).
+- No real server, no device, VoiceOver, Dynamic Type, the keyboard's sentence capitalisation.
