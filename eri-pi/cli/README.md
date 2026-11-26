@@ -144,7 +144,7 @@ The hook gets JSON on stdin (`event`, `tool`, `input`, `cwd`, `session`, `prompt
 `/plan` (or Shift+Tab, `--access plan`) puts the session in read-only Plan mode: the model investigates and ends with a plan.
 You get «Yes, carry out the plan», «Yes (Auto)» or «No, stay in Plan and revise» (type what to change). Yes leaves Plan mode and the
 same turn carries the plan out. Without a terminal (`-p`) the mode never changes by itself.
-## Saved permissions (SPEC §614)
+## Saved permissions (SPEC §630)
 
 At an approval prompt, «Yes, always in this project: Bash(npm test:*)» saves a rule in `~/.eri/agent/permissions.json`
 (0600, kept per project, never inside the repository). `/permissions` lists the rules, `/permissions allow|deny "Bash(make build:*)" [--user]`
