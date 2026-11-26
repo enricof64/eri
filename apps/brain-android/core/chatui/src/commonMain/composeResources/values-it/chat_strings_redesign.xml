@@ -19,6 +19,7 @@
     <string name="meta_reasoned">ragionato</string>
     <string name="model_auto_short">Auto</string>
     <string name="needs_you_unavailable">Niente da aprire per questa voce. Controllala sul web.</string>
+    <string name="needs_you_approval_elsewhere">Questa approvazione non è legata a una chat. Decidila dalla notifica o sul web.</string>
     <string name="projects_sub">Chat raggruppate per argomento.</string>
     <string name="row_agent_chat">Chat con un agente</string>
     <string name="sched_empty_example">Es. «Ogni lunedì alle 8 riassumimi la settimana».</string>

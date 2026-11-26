@@ -12,6 +12,11 @@ sealed interface NeedsYouDestination {
     data object Web : NeedsYouDestination
     /** Nothing sensible to open: the drawer closes and a short notice says so. */
     data object Unavailable : NeedsYouDestination
+    /**
+     * A server approval with no conversation to open it in and no web address: say what to do (decide it in the
+     * chat that raised it, or on the web), not the generic «nothing to open».
+     */
+    data object ApprovalElsewhere : NeedsYouDestination
 }
 
 enum class DrawerPage { SCHEDULES, PROPOSALS, ROSTER }
@@ -31,8 +36,10 @@ object DrawerRouting {
             "agent_proposals" -> if (caps.proposals) NeedsYouDestination.Page(DrawerPage.PROPOSALS) else web
             "schedule" -> if (caps.schedules) NeedsYouDestination.Page(DrawerPage.SCHEDULES) else web
             "proactive" -> if (caps.roster) NeedsYouDestination.Page(DrawerPage.ROSTER) else web
-            // connectors and server approvals are managed on the web (no in-app page for them)
-            "approvals", "connector" -> web
+            // a chat approval carries its conversation (`conversation` target, above); the rest is web-only
+            "approvals" -> if (webAvailable) NeedsYouDestination.Web else NeedsYouDestination.ApprovalElsewhere
+            // connectors are managed on the web (no in-app page for them)
+            "connector" -> web
             else -> web
         }
     }

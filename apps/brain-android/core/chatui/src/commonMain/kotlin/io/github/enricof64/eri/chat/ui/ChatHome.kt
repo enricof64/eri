@@ -608,6 +608,10 @@ fun ChatHome(
     // SPEC §421 / §436: a tap on a row of the card goes where DrawerRouting says; never a silent no-op
     val needsYouWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")
     val needsYouUnavailable = stringResource(Res.string.needs_you_unavailable)
+    val needsYouApproval = stringResource(Res.string.needs_you_approval_elsewhere)
+    // the web address comes with the integrations list, which the studio only fetched when opened: ask for it
+    // as soon as the card has something to open (otherwise `webBase` stays null and every web fallback is a dead end)
+    LaunchedEffect(studio, needsYouCard != null) { if (needsYouCard != null) studio?.loadIntegrations() }
     val needsYouSlot: (@Composable () -> Unit)? = needsYouCard?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { card ->
         {
             io.github.enricof64.eri.today.NeedsYouCard(card, collapsible = true, onOpen = { item ->
@@ -621,6 +625,7 @@ fun ChatHome(
                     }
                     NeedsYouDestination.Web -> needsYouWeb?.let { host.openHttps(it) }
                     NeedsYouDestination.Unavailable -> toast(needsYouUnavailable)
+                    NeedsYouDestination.ApprovalElsewhere -> toast(needsYouApproval)
                 }
                 scope.launch { drawer.close() }
             })

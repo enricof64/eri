@@ -28,9 +28,17 @@ class DrawerRoutingTest {
     @Test fun anUnofferedPageFallsBackToTheWebThenToANotice() {
         for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "approvals", "brand_new"))
             assertEquals(NeedsYouDestination.Web, r(t, id = "", caps = none), t)
-        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "approvals", "brand_new", ""))
+        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "brand_new", ""))
             assertEquals(NeedsYouDestination.Unavailable, r(t, id = "", caps = none, web = false), t)
         assertEquals(NeedsYouDestination.Unavailable, r("connector", web = false))
+    }
+
+    @Test fun anApprovalWithNoChatAndNoWebSaysWhatToDoNotADeadEnd() {
+        assertEquals(NeedsYouDestination.ApprovalElsewhere, r("approvals", web = false))
+        assertEquals(NeedsYouDestination.ApprovalElsewhere, r("approvals", id = "", caps = none, web = false))
+        assertEquals(NeedsYouDestination.Web, r("approvals"))
+        // an approval raised in a chat arrives as a conversation and opens there, with or without a web address
+        assertEquals(NeedsYouDestination.Conversation("cce0106c"), r("conversation", "cce0106c", web = false))
     }
 
     @Test fun theAgentsSegmentRules() {

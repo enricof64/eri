@@ -149,6 +149,7 @@ def _approvals(sc: Scope) -> List[Dict[str, Any]]:
         if not (ap.can_approve(pp) or ap.web_approver(pp) or (ap.EXECUTORS and ap.is_approver_token(pp))):
             return []                       # this token cannot see approvals at all: the signal is absent
     ap.expire_old(sc.now)
+    conv_of: Dict[str, str] = {}
     where, args = ap._mine_sql(p)
     rows = ap._rows(f"SELECT * FROM approvals WHERE {where} AND status='pending' ORDER BY created DESC LIMIT 50", args)
     out = []
@@ -161,7 +162,31 @@ def _approvals(sc: Scope) -> List[Dict[str, Any]]:
             continue
         out.append(_item("approval", r["id"], t("approval", sc.lang, text=clean(ap._text(r))), r["created"],
                          "approvals"))
+        conv_of[r["id"]] = str(r.get("conversation_id") or "")[:64]
+    _point_at_conversations(sc, out, conv_of)
     return out
+
+
+def _point_at_conversations(sc: Scope, items: List[Dict[str, Any]], conv_of: Dict[str, str]) -> None:
+    """An approval raised inside a chat is decided in that chat (the in-chat approval card): the item opens
+    that conversation (`action` conversation + its id) instead of the web-only `approvals` page, which a phone
+    without a web address cannot open. Only a conversation the caller can SEE (same visibility as the chat list,
+    archived ones included: the approval is still waiting there) is named: anything else keeps `approvals`,
+    so the card never points a person at a chat that is not hers."""
+    want = sorted({c for c in conv_of.values() if c})
+    if not want or sc.space is not None:    # a work space keeps its own routing (visibility clause not applied here)
+        return
+    try:
+        from .history import service as history
+        visible = {c["id"] for c in history.store().list_conversations(sc.person, archived=None, ids=want,
+                                                                       limit=len(want))}
+    except Exception:  # noqa: BLE001 - a failed lookup keeps the old, safe target
+        log.warning("needs-you: approval conversations not resolved", exc_info=True)
+        return
+    for it in items:
+        cid = conv_of.get(it["id"][len(PREFIX["approval"]) + 1:], "")
+        if cid and cid in visible:
+            it["action"] = {"type": "open", "target": "conversation", "id": cid}
 
 
 def ask_grace_s() -> float:

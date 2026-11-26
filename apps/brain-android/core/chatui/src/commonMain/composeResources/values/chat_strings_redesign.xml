@@ -19,6 +19,7 @@
     <string name="meta_reasoned">reasoned</string>
     <string name="model_auto_short">Auto</string>
     <string name="needs_you_unavailable">Nothing to open for this item. Check it on the web.</string>
+    <string name="needs_you_approval_elsewhere">This approval is not tied to a chat. Decide it from the notification or on the web.</string>
     <string name="projects_sub">Chats grouped by topic.</string>
     <string name="row_agent_chat">Chat with an agent</string>
     <string name="sched_empty_example">E.g. “Every Monday at 8 sum up my week”.</string>

@@ -50,9 +50,9 @@ def env(fake, tmp_path, monkeypatch):
     return {"tmp": tmp_path}
 
 
-def ask_approval(p, label, i=0):
+def ask_approval(p, label, i=0, conv="c1"):
     payload = {"server_id": "s1", "tool": "t", "args": {"i": i}}
-    return asyncio.run(approvals.create_custom(p, {"conversation_id": "c1"}, None, "mcp", "mcp", f"srv.t{i}", label,
+    return asyncio.run(approvals.create_custom(p, {"conversation_id": conv}, None, "mcp", "mcp", f"srv.t{i}", label,
                                                payload, "title", "body", "mcp", params={"i": i}))["row"]
 
 
@@ -442,3 +442,41 @@ def test_push_never_for_a_work_space_principal(env, monkeypatch):
     wp = Principal("ws_1", ("ws_1",), "app-erin", "ws_1", speaker="erin", space=sp)
     monkeypatch.setenv("NEEDS_YOU_PUSH", "1")
     assert asyncio.run(needs_you.maybe_push(wp, {"count": 1, "items": [{"kind": "approval", "title": "x"}]})) is False
+
+
+# ── an approval raised in a chat opens that chat (2026-11-26) ───────────────
+
+def _items(client, tok="sbmcp_erin"):
+    return {i["id"]: i for i in client.get("/v1/app/needs-you", headers=bearer(tok)).json()["items"]}
+
+
+def test_an_approval_from_a_visible_conversation_opens_that_conversation(client, env):
+    c = history.store().create_conversation("erin", "app", title="Films")
+    row = ask_approval(ERIN, "Add the movie", conv=c["id"])
+    it = _items(client)[f"ap:{row['id']}"]
+    assert it["action"] == {"type": "open", "target": "conversation", "id": c["id"]}
+    assert it["id"] == f"ap:{row['id']}" and it["kind"] == "approval"
+
+
+def test_an_approval_without_a_conversation_keeps_the_approvals_target(client, env):
+    row = ask_approval(ERIN, "Add the movie", conv="")
+    assert _items(client)[f"ap:{row['id']}"]["action"] == {"type": "open", "target": "approvals", "id": row["id"]}
+
+
+def test_an_unknown_or_foreign_conversation_is_never_named(client, env):
+    foreign = history.store().create_conversation("cleo", "app", title="Cleo private")
+    ghost = ask_approval(ERIN, "Ghost", i=1, conv="no-such-conversation")
+    other = ask_approval(ERIN, "Foreign", i=2, conv=foreign["id"])
+    its = _items(client)
+    for row in (ghost, other):
+        assert its[f"ap:{row['id']}"]["action"]["target"] == "approvals"
+    assert foreign["id"] not in str(its)
+
+
+def test_an_approval_in_an_archived_conversation_still_opens_it(client, env):
+    st = history.store()
+    c = st.create_conversation("erin", "app", title="Old")
+    st.update_conversation(c["id"], {"archived": 1})
+    assert not st.list_conversations("erin", ids=[c["id"]])        # archived: hidden from the default list
+    row = ask_approval(ERIN, "Still waiting", conv=c["id"])
+    assert _items(client)[f"ap:{row['id']}"]["action"]["id"] == c["id"]

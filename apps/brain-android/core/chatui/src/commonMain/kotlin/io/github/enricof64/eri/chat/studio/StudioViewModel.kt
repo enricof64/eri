@@ -130,6 +130,19 @@ class StudioViewModel(
         }
     }
 
+    /** The integrations list alone (it carries the web address): idempotent, failures ignored like in `loadTemplates`. */
+    fun loadIntegrations() {
+        if (_state.value.integrations != null) return
+        viewModelScope.launch {
+            try {
+                val int = source.integrations()
+                _state.update { it.copy(integrations = int) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
+        }
+    }
+
     private fun busy(block: suspend () -> Unit) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
