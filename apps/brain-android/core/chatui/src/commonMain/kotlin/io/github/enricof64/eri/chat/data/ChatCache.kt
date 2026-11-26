@@ -11,7 +11,7 @@ import kotlinx.serialization.builtins.serializer
  * of each recently opened conversation. Shown when the server cannot be reached;
  * never written to while offline, never used to send anything.
  *
- * Shared by Android (`FileChatCache`, java.io.File, in :app-chat) and iOS Chat ([BlobChatCache] over a [BlobStore]).
+ * Shared by Android and iOS Chat: [BlobChatCache] over a [BlobStore] (a folder of files on both).
  */
 interface ChatCache {
     suspend fun saveList(key: String, page: ConversationListPage)
@@ -39,6 +39,12 @@ interface BlobStore {
     suspend fun read(name: String): String?
     suspend fun write(name: String, text: String)
     suspend fun delete(name: String)
+
+    /**
+     * Names of the blobs that exist, most recently written first. Only used to adopt the files an older app version
+     * left without an index (Android's old `FileChatCache`); a store that never had any can keep the empty default.
+     */
+    suspend fun names(): List<String> = emptyList()
 }
 
 class InMemoryBlobStore : BlobStore {
@@ -46,11 +52,16 @@ class InMemoryBlobStore : BlobStore {
     override suspend fun read(name: String) = blobs[name]
     override suspend fun write(name: String, text: String) { blobs[name] = text }
     override suspend fun delete(name: String) { blobs.remove(name) }
+    override suspend fun names(): List<String> = blobs.keys.reversed()
 }
 
 /**
  * [ChatCache] over a [BlobStore]: the list per filter key and the last page of the [maxConversations] most recently
  * saved conversations (an index blob keeps their order, newest first). An unreadable blob is a miss, never an error.
+ *
+ * Files written before the indexes existed (`list-*.json` / `conv-*.json` with no `index.json`, the old Android
+ * `FileChatCache` layout: same names, same JSON) are adopted on first use, in the order [BlobStore.names] gives: the
+ * user keeps the chats already cached and the old files are pruned like any other.
  */
 class BlobChatCache(private val store: BlobStore, private val maxConversations: Int = 30) : ChatCache {
     private val indexSer = ListSerializer(String.serializer())
@@ -61,7 +72,7 @@ class BlobChatCache(private val store: BlobStore, private val maxConversations: 
     override suspend fun saveList(key: String, page: ConversationListPage) {
         val name = listName(key)
         store.write(name, BrainJson.encodeToString(ConversationListPage.serializer(), page))
-        val known = store.read(LISTS)?.let { runCatching { BrainJson.decodeFromString(indexSer, it) }.getOrNull() } ?: emptyList()
+        val known = lists()
         if (name !in known) store.write(LISTS, BrainJson.encodeToString(indexSer, known + name))
     }
 
@@ -88,12 +99,21 @@ class BlobChatCache(private val store: BlobStore, private val maxConversations: 
     override suspend fun clear() {
         index().forEach { store.delete(it) }
         store.delete(INDEX)
-        store.read(LISTS)?.let { runCatching { BrainJson.decodeFromString(indexSer, it) }.getOrNull() }?.forEach { store.delete(it) }
+        lists().forEach { store.delete(it) }
         store.delete(LISTS)
+        // anything a crash left unindexed goes too: «clear» is what logout calls
+        store.names().filter { (it.startsWith("conv-") || it.startsWith("list-")) && it.endsWith(".json") }.forEach { store.delete(it) }
     }
 
-    private suspend fun index(): List<String> =
-        store.read(INDEX)?.let { runCatching { BrainJson.decodeFromString(indexSer, it) }.getOrNull() } ?: emptyList()
+    private suspend fun index(): List<String> = stored(INDEX) ?: legacy("conv-")
+
+    private suspend fun lists(): List<String> = stored(LISTS) ?: legacy("list-")
+
+    private suspend fun stored(blob: String): List<String>? =
+        store.read(blob)?.let { runCatching { BrainJson.decodeFromString(indexSer, it) }.getOrNull() }
+
+    private suspend fun legacy(prefix: String): List<String> =
+        store.names().filter { it.startsWith(prefix) && it.endsWith(".json") }
 
     private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
 

@@ -9,6 +9,7 @@ import io.github.enricof64.eri.shared.history.HistoryMessage
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -64,5 +65,40 @@ class BlobChatCacheTest {
         c.savePage(page("w"))
         assertTrue(c.loadPage("r")?.conversation?.readOnly == true)
         assertTrue(c.loadPage("w")?.conversation?.readOnly == false)
+    }
+
+    /** Files an older app version left (same names and JSON, no `index.json`): a [BlobStore] that lists them, newest first. */
+    private class LegacyStore : io.github.enricof64.eri.chat.data.BlobStore {
+        val blobs = linkedMapOf<String, String>()   // oldest first
+        override suspend fun read(name: String) = blobs[name]
+        override suspend fun write(name: String, text: String) { blobs.remove(name); blobs[name] = text }
+        override suspend fun delete(name: String) { blobs.remove(name) }
+        override suspend fun names() = blobs.keys.reversed()
+    }
+
+    private fun json(p: ConversationPage) = io.github.enricof64.eri.shared.model.BrainJson.encodeToString(ConversationPage.serializer(), p)
+
+    @Test fun chatsCachedByAnOlderVersionAreStillThereAndGetPruned() = runTest {
+        val store = LegacyStore()
+        store.blobs["conv-a.json"] = json(page("a"))
+        store.blobs["conv-b.json"] = json(page("b"))
+        store.blobs["list-all.json"] = io.github.enricof64.eri.shared.model.BrainJson.encodeToString(
+            ConversationListPage.serializer(), ConversationListPage(listOf(HistoryConversation(id = "a", title = "A"))))
+        val c = BlobChatCache(store, maxConversations = 2)
+        assertEquals("hi a", c.loadPage("a")?.messages?.single()?.content, "read straight from the old file")
+        assertEquals(listOf("a"), c.loadList("all")?.results?.map { it.id })
+        c.savePage(page("c"))          // adopts a, b (b newer); keeps the 2 newest: c, b
+        assertNull(c.loadPage("a"), "the oldest old file is pruned like any other")
+        assertEquals("b", c.loadPage("b")?.conversation?.id)
+        assertEquals("c", c.loadPage("c")?.conversation?.id)
+        assertNotNull(store.blobs["index.json"])
+    }
+
+    @Test fun clearAlsoRemovesOldFilesNobodyIndexed() = runTest {
+        val store = LegacyStore()
+        store.blobs["conv-a.json"] = json(page("a"))
+        store.blobs["list-all.json"] = "{}"
+        BlobChatCache(store).clear()
+        assertTrue(store.blobs.isEmpty(), store.blobs.keys.toString())
     }
 }

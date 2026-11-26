@@ -5,7 +5,8 @@ import android.content.Context
 import io.github.enricof64.eri.chat.data.ApiAgentSource
 import io.github.enricof64.eri.chat.data.ApiHistorySource
 import io.github.enricof64.eri.chat.data.ConversationBus
-import io.github.enricof64.eri.chat.data.FileChatCache
+import io.github.enricof64.eri.chat.data.BlobChatCache
+import io.github.enricof64.eri.chat.data.FileBlobStore
 import io.github.enricof64.eri.chat.offline.FilePendingQueue
 import io.github.enricof64.eri.chat.offline.LocalBrain
 import io.github.enricof64.eri.chat.offline.MessengerLocalBrain
@@ -66,12 +67,12 @@ class ChatContainer(private val context: Context) {
 
     /** Offline copy of the conversations, one directory per profile (private storage, not backed up). */
     fun cacheFor(profileId: String) =
-        FileChatCache(File(context.noBackupFilesDir, "chat-cache/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")))
+        BlobChatCache(FileBlobStore(File(context.noBackupFilesDir, "chat-cache/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_"))))
 
     /** A work space's offline copy lives apart from the personal one (never mixed in a list). */
     fun cacheFor(profileId: String, spaceId: String?) =
         if (spaceId == null) cacheFor(profileId)
-        else FileChatCache(File(context.noBackupFilesDir, "chat-cache/" + safe(profileId) + "/spaces/" + safe(spaceId)))
+        else BlobChatCache(FileBlobStore(File(context.noBackupFilesDir, "chat-cache/" + safe(profileId) + "/spaces/" + safe(spaceId))))
 
     /** The family's shared "can we reach the server" rule (SPEC §16.9), the same as Second Brain's Assist. */
     val reachability = NetworkReachability(context)
