@@ -225,7 +225,11 @@ class FixtureChatBackend(
     // SPEC §312: a screenshot run can open FIXTURE_APPROVAL_CHAT to see the grouped approval card (five requests, one higher risk)
     override val supportsApprovals: Boolean get() = true
 
-    override suspend fun pendingApprovals(conversationId: String) = if (conversationId == FIXTURE_APPROVAL_CHAT) FIXTURE_APPROVAL_CARDS else emptyList()
+    override suspend fun pendingApprovals(conversationId: String) = when (conversationId) {
+        FIXTURE_APPROVAL_CHAT -> FIXTURE_APPROVAL_CARDS
+        FIXTURE_APPROVAL_SINGLE_CHAT -> listOf(FIXTURE_APPROVAL_SINGLE)
+        else -> emptyList()
+    }
 
     override suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest) =
         io.github.enricof64.eri.shared.model.BatchResponse(request.batchId, request.groupId,
@@ -367,11 +371,20 @@ class FixtureChatBackend(
         const val FIXTURE_MAIL_CHAT = "fx-mail"
         /** Not in the list: opened by id in a screenshot run (SPEC §312 grouped approval card). */
         const val FIXTURE_APPROVAL_CHAT = "fx-approvals"
+        /** Not in the list: one request that is not part of a group, with «allow for this session» (SPEC 612). */
+        const val FIXTURE_APPROVAL_SINGLE_CHAT = "fx-approval-single"
         /** Not in the list: a question with two versions, an answer with two, and a quoted reply (SPEC §381). */
         const val FIXTURE_BRANCH_CHAT = "fx-branches"
         /** Not in the list: an answer with a one-question card (tap a chip to reply) and one with two questions (SPEC 391). */
         const val FIXTURE_ASK_CHAT = "fx-ask"
         const val FIXTURE_ASK_MULTI_CHAT = "fx-ask-multi"
+    /** One invented request of ERI's browser, alone, with the second «allow … for this session» approve. */
+    val FIXTURE_APPROVAL_SINGLE = io.github.enricof64.eri.shared.model.ApprovalCard(
+        id = "a".repeat(32), kind = "mcp", title = "Open example.org/orders", agent = "ERI browser",
+        paramsText = "action: click\nelement: Download invoice", status = "pending", expires = kotlin.time.Clock.System.now().epochSeconds + 600.0, canApprove = true,
+        nonce = "b".repeat(32), remember = "Allow example.org for this session", conversationId = FIXTURE_APPROVAL_SINGLE_CHAT,
+    )
+
     /** Five invented book requests of one group, the fourth with a price (higher risk). */
     val FIXTURE_APPROVAL_CARDS = (1..5).map { n ->
         io.github.enricof64.eri.shared.model.ApprovalCard(

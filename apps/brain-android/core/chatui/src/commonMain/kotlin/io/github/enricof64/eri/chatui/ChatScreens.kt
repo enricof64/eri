@@ -523,8 +523,6 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     val rows = remember(shown) { shown.asReversed() }
     val approvalNow by io.github.enricof64.eri.chatui.approval.rememberApprovalNow(approvals.cards.isNotEmpty())
     val approvalRows = remember(approvals, approvalNow) { approvals.rows(approvalNow).asReversed() }
-    val lang = controller.language
-    val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(lang) }
     val animations by controller.animations.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var highlightId by remember { mutableStateOf<String?>(null) }
@@ -596,7 +594,7 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
         pendingItems(waiting, errs, controller)
-        approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
+        approvalItems(approvals, approvalRows, controller)
         items(rows, key = { it.listKey }) { m ->
             // the next message in time (the list is reversed): the reply that followed a question card
             val next = if (m.ask != null) s.messages.indexOfFirst { it.id == m.id }.let { i -> if (i >= 0) s.messages.getOrNull(i + 1) else null } else null

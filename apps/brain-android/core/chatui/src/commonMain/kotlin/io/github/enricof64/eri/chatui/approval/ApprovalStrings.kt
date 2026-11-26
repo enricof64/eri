@@ -35,17 +35,9 @@ data class ApprovalStrings(
     val callError: (GroupCallError) -> String,
     val label: String,
     val selectItem: (String) -> String,
-    // a single card (iOS draws it here; Android has its own)
-    val cardLabel: String,
-    val approveOne: String,
-    val denyOne: String,
-    val onPhone: String,
-    val expiresIn: (String) -> String,
-    val unlockReason: (String) -> String,
+    // the unlock's two notices (the single card is `InlineApprovalCard`, SPEC 612)
     val noLock: String,
     val unlockFailed: String,
-    /** The state of a decided card (approved: running…, denied, expired…). */
-    val cardState: (String) -> String,
 ) {
     companion object {
         fun forLanguage(lang: String): ApprovalStrings = if (lang.lowercase().startsWith("it")) italian() else english()
@@ -77,14 +69,8 @@ data class ApprovalStrings(
                 GroupCallError.GENERIC -> "Could not send the decision: nothing was decided. Try again."
             } },
             label = "Approval requests", selectItem = { "Select $it" },
-            cardLabel = "Approval request", approveOne = "Approve", denyOne = "Deny", onPhone = "Approve on the phone",
-            expiresIn = { "expires in $it" }, unlockReason = { "Approve: $it" },
             noLock = "This phone has no passcode or biometrics to confirm with: set one to approve here.",
             unlockFailed = "Not unlocked: nothing was approved.",
-            cardState = { when (it) {
-                "approved" -> "Approved: running…"; "executed" -> "Done"; "failed" -> "Failed"; "denied" -> "Denied: nothing was run"
-                "expired" -> "Expired: nothing was run"; "cancelled" -> "Cancelled"; else -> "Waiting for your answer"
-            } },
         )
 
         fun italian() = ApprovalStrings(
@@ -114,14 +100,8 @@ data class ApprovalStrings(
                 GroupCallError.GENERIC -> "Non è stato possibile inviare la decisione: non è stato deciso nulla. Riprova."
             } },
             label = "Richieste di approvazione", selectItem = { "Seleziona $it" },
-            cardLabel = "Richiesta di approvazione", approveOne = "Approva", denyOne = "Nega", onPhone = "Approva sul telefono",
-            expiresIn = { "scade tra $it" }, unlockReason = { "Approva: $it" },
             noLock = "Questo telefono non ha codice o biometria per confermare: impostane uno per approvare da qui.",
             unlockFailed = "Non sbloccato: non è stato approvato nulla.",
-            cardState = { when (it) {
-                "approved" -> "Approvata: in esecuzione…"; "executed" -> "Eseguita"; "failed" -> "Non riuscita"; "denied" -> "Negata: non è stato eseguito nulla"
-                "expired" -> "Scaduta: non è stato eseguito nulla"; "cancelled" -> "Annullata"; else -> "In attesa della tua risposta"
-            } },
         )
     }
 }

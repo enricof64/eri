@@ -102,9 +102,12 @@ interface ChatBackend {
     /** The pending approval cards of a conversation (`GET /v1/history/conversations/{id}/approvals`), for a chat opened without events. */
     suspend fun pendingApprovals(conversationId: String): List<io.github.enricof64.eri.shared.model.ApprovalCard> = emptyList()
 
-    /** «Approve» / «Deny» on one card (`POST /v1/app/approvals/{id}`). */
-    suspend fun decideApproval(id: String, decision: String, nonce: String): io.github.enricof64.eri.shared.model.ApprovalRequest =
+    /** «Approve» / «Deny» on one card (`POST /v1/app/approvals/{id}`); [remember] = «allow … for this session» (SPEC §157.3). */
+    suspend fun decideApproval(id: String, decision: String, nonce: String, remember: Boolean = false): io.github.enricof64.eri.shared.model.ApprovalRequest =
         throw IllegalStateException("this backend cannot decide approvals")
+
+    /** The picture of an approval card (ERI's browser, the element to click outlined; SPEC §157.3); null = none. */
+    suspend fun approvalImage(id: String): ByteArray? = null
 
     /** A group decided in one call (`POST /v1/app/approvals/batch`, SPEC §312.2). */
     suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest): io.github.enricof64.eri.shared.model.BatchResponse =
@@ -270,7 +273,9 @@ class RepositoryChatBackend(
 
     override suspend fun pendingApprovals(conversationId: String) = repository.history().pendingApprovals(conversationId)
 
-    override suspend fun decideApproval(id: String, decision: String, nonce: String) = repository.sections().decideApproval(id, decision, nonce)
+    override suspend fun decideApproval(id: String, decision: String, nonce: String, remember: Boolean) = repository.sections().decideApproval(id, decision, nonce, remember)
+
+    override suspend fun approvalImage(id: String): ByteArray? = repository.sections().approvalImage(id)
 
     override suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest) = repository.sections().decideBatch(request)
 

@@ -97,4 +97,30 @@ class ChatApprovalsControllerTest {
         advanceUntilIdle()
         assertNull(none.animations.value) // null = playful
     }
+
+    // SPEC 612: the shared cards ask for the unlock through the controller, so a missing lock still says so in the notice line
+    @Test fun unlockThenRunsOnlyAfterAYesAndSaysWhyOtherwise() = runTest {
+        for ((answer, notice) in listOf<Pair<Boolean?, ApprovalNotice?>>(true to null, null to ApprovalNotice.NO_LOCK, false to ApprovalNotice.UNLOCK_FAILED)) {
+            val gate = Gate(answer)
+            val c = controller(gate)
+            var ran = 0
+            c.unlockThen("x") { ran++ }
+            advanceUntilIdle()
+            assertEquals(1, gate.calls)
+            assertEquals(if (answer == true) 1 else 0, ran)
+            assertEquals(notice, c.approvalNotice.value)
+        }
+    }
+
+    @Test fun decideGroupNowNeverAsksForTheUnlockItself() = runTest {
+        val gate = Gate(true)
+        val c = controller(gate)
+        c.open(FixtureChatBackend.FIXTURE_APPROVAL_CHAT)
+        advanceUntilIdle()
+        val g = (c.approvals.value.rows(1_000).single() as ApprovalRow.Group).group
+        c.decideGroupNow(g, approve = true, ids = g.cards.map { it.id }.toSet() - g.cards[3].id)
+        advanceUntilIdle()
+        assertEquals(0, gate.calls) // the card unlocked before calling
+        assertEquals(1, c.approvals.value.cards.size)
+    }
 }

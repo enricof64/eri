@@ -226,7 +226,7 @@ class ChatController(
     /** What the last unlock said when it did not go through (no lock on the device, refused). */
     val approvalNotice: StateFlow<ApprovalNotice?> = _approvalNotice.asStateFlow()
     private val approvalDecider = io.github.enricof64.eri.chatui.approval.ApprovalDecider(
-        get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { id, decision, nonce, _ -> backend.decideApproval(id, decision, nonce) })
+        get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { id, decision, nonce, remember -> backend.decideApproval(id, decision, nonce, remember) })
     private val batchRunner = io.github.enricof64.eri.chatui.approval.ApprovalBatchRunner(
         get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { backend.decideBatch(it) })
 
@@ -1462,11 +1462,23 @@ class ChatController(
     /** One card: «Approve» (after the unlock) or «Deny» (never gated). */
     fun decideApproval(card: io.github.enricof64.eri.shared.model.ApprovalCard, approve: Boolean, unlockTitle: String) {
         if (!approvalDecider.canDecide(card)) return
-        scope.launch {
-            if (approve && !unlocked(unlockTitle)) return@launch
-            approvalDecider.decide(card, approve)
-        }
+        if (approve) unlockThen(unlockTitle) { decideCard(card, true) } else decideCard(card, false)
     }
+
+    /** The unlock in front of an «Approve» that the shared cards ask for themselves: [then] runs once the person unlocked; a refusal leaves the notice line. */
+    fun unlockThen(unlockTitle: String, then: () -> Unit) {
+        scope.launch { if (unlocked(unlockTitle)) then() }
+    }
+
+    /** The decision of one card, the unlock already done (or not needed: a deny). [remember] only counts for an approve of a card that offers it. */
+    fun decideCard(card: io.github.enricof64.eri.shared.model.ApprovalCard, approve: Boolean, remember: Boolean = false) {
+        if (!approvalDecider.canDecide(card)) return
+        scope.launch { approvalDecider.decide(card, approve, remember) }
+    }
+
+    /** The picture of an approval card (SPEC §157.3); null when there is none or it cannot be loaded. */
+    suspend fun approvalImage(id: String): ByteArray? =
+        try { backend.approvalImage(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
 
     fun toggleGroupItem(groupId: String, id: String) = _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.toggle(it, groupId, id) }
     fun selectAllGroup(groupId: String, all: Boolean) = _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.selectAll(it, groupId, all) }
@@ -1474,8 +1486,12 @@ class ChatController(
 
     /** A group: «Approve selected» (confirmation done by the card; ONE unlock here), «Deny all» or the «Deny» of one row ([only]). */
     fun decideGroup(group: io.github.enricof64.eri.shared.model.ApprovalGroup, approve: Boolean, unlockTitle: String, only: String? = null, ids: Set<String>? = null) {
+        if (approve) unlockThen(unlockTitle) { decideGroupNow(group, true, only, ids) } else decideGroupNow(group, false, only, ids)
+    }
+
+    /** The decision of a group, the unlock already done (or not needed: a deny). */
+    fun decideGroupNow(group: io.github.enricof64.eri.shared.model.ApprovalGroup, approve: Boolean, only: String? = null, ids: Set<String>? = null) {
         scope.launch {
-            if (approve && !unlocked(unlockTitle)) return@launch
             batchRunner.decide(group, if (approve) io.github.enricof64.eri.shared.model.ApprovalDecision.APPROVE else io.github.enricof64.eri.shared.model.ApprovalDecision.DENY, only, ids)
         }
     }

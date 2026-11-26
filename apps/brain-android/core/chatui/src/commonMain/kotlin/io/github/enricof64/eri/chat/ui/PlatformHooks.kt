@@ -24,10 +24,11 @@ expect fun rememberApprovalGateFactory(): (subtitle: String) -> ApprovalGate
  */
 @Composable
 fun rememberUnlockThen(): (title: String, subtitle: String, noLock: String, then: () -> Unit) -> Unit {
+    val host = LocalUnlockThen.current
     val gate = rememberApprovalGateFactory()
     val toast = rememberToast()
     val scope = rememberCoroutineScope()
-    return { title, subtitle, noLock, then ->
+    return host ?: { title, subtitle, noLock, then ->
         scope.launch {
             when (gate(subtitle).unlock(title)) {
                 true -> then()
@@ -37,6 +38,12 @@ fun rememberUnlockThen(): (title: String, subtitle: String, noLock: String, then
         }
     }
 }
+
+/**
+ * A host that keeps the unlock somewhere else (ERI Chat on iOS: the controller, which also says «no lock» / «refused» in a line
+ * over the composer) provides it here; the approval cards then call it instead of [rememberApprovalGateFactory]. Null = the card's own.
+ */
+val LocalUnlockThen = androidx.compose.runtime.staticCompositionLocalOf<((title: String, subtitle: String, noLock: String, then: () -> Unit) -> Unit)?> { null }
 
 /** [epochMillis] as the local time of day, «HH:mm». */
 expect fun clockText(epochMillis: Long): String

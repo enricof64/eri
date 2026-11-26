@@ -1,35 +1,27 @@
 package io.github.enricof64.eri.chatui.approval
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.conversation.ApprovalRow
+import io.github.enricof64.eri.chat.ui.GroupApprovalActions
 import io.github.enricof64.eri.chat.conversation.InlineApprovalsUi
+import io.github.enricof64.eri.chat.ui.GroupedApproval
+import io.github.enricof64.eri.chat.ui.GroupedApprovalResult
+import io.github.enricof64.eri.chat.ui.InlineApprovalCard
+import io.github.enricof64.eri.chat.ui.LocalUnlockThen
 import io.github.enricof64.eri.chatui.ApprovalNotice
 import io.github.enricof64.eri.chatui.ChatController
-import io.github.enricof64.eri.shared.model.ApprovalCard
-import io.github.enricof64.eri.shared.model.ApprovalLogic
-import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
@@ -44,60 +36,37 @@ internal fun rememberApprovalNow(active: Boolean): State<Long> = produceState(no
 }
 
 /**
- * The approval cards under the conversation (SPEC §26.3, §312): ONE card for a group of pending requests, single cards
- * for the rest. [LazyListScope] items of the (reversed) message list. «Deny» is never gated; the approve unlocks once.
+ * The approval cards under the conversation (SPEC §26.3, §312, SPEC 612): the cards are Android's, [InlineApprovalCard] for a
+ * single request and [GroupedApproval] / [GroupedApprovalResult] for a group; this only hands them the controller. [LazyListScope]
+ * items of the (reversed) message list. «Deny» is never gated; the approve unlocks once, through [ChatController.unlockThen]
+ * (so a missing lock or a refusal still lands in [ApprovalNoticeLine]).
  */
-fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, controller: ChatController, strings: ApprovalStrings, nowMillis: Long) {
+fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, controller: ChatController) {
+    val actions = GroupApprovalActions(
+        onToggle = controller::toggleGroupItem,
+        onSelectAll = controller::selectAllGroup,
+        onApprove = { group, ids -> controller.decideGroupNow(group, approve = true, ids = ids) },
+        onDenyAll = { group -> controller.decideGroupNow(group, approve = false) },
+        onDenyItem = { group, id -> controller.decideGroupNow(group, approve = false, only = id) },
+        onDismiss = controller::dismissGroup,
+    )
     rows.forEach { row ->
         item(key = row.key) {
-            when (row) {
-                is ApprovalRow.Single -> SingleApprovalCard(row.card, ui, controller, strings, nowMillis)
-                is ApprovalRow.Group -> {
-                    val unlock = strings.unlockReason(row.group.title.ifBlank { strings.summaryPlain(row.group.cards.size) })
-                    GroupedApprovalCard(row.group, row.ui, strings, GroupActions(
-                        onToggle = { controller.toggleGroupItem(row.group.id, it) },
-                        onSelectAll = { controller.selectAllGroup(row.group.id, it) },
-                        onApprove = { ids -> controller.decideGroup(row.group, approve = true, unlockTitle = unlock, ids = ids) },
-                        onDenyAll = { controller.decideGroup(row.group, approve = false, unlockTitle = unlock) },
-                        onDenyItem = { controller.decideGroup(row.group, approve = false, unlockTitle = unlock, only = it) },
-                    ), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                }
-                is ApprovalRow.Result -> GroupResultCard(row.ui, strings,
-                    GroupActions({}, {}, { _ -> }, {}, {}, onDismiss = { controller.dismissGroup(row.id) }), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            }
-        }
-    }
-}
-
-/** A single approval card: what, who, the parameters, a countdown and «Approve» (after the unlock) / «Deny». */
-@Composable
-internal fun SingleApprovalCard(card: ApprovalCard, ui: InlineApprovalsUi, controller: ChatController, strings: ApprovalStrings, nowMillis: Long) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
-    val sending = card.id in ui.sending
-    val pending = ApprovalLogic.canDecide(card.status, card.expiresMillis, nowMillis)
-    val title = card.title.ifBlank { card.text }
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(shape).background(c.amberDeep)
-            .border(BorderStroke(1.dp, c.amberContainer), shape).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(strings.cardLabel, style = BrainType.overline, color = c.amber)
-        Text(title, style = BrainType.cardTitle, color = c.t1)
-        if (card.paramsText.isNotBlank()) Text(card.paramsText, style = BrainType.mono, color = c.t1, modifier = Modifier.horizontalScroll(rememberScrollState()))
-        when {
-            pending && card.canApprove && controller.canApprove && card.nonce != null -> {
-                Text(strings.expiresIn(ApprovalLogic.countdown(card.expiresMillis, nowMillis)), style = BrainType.bodySmall, color = c.t2)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BrainButton(strings.approveOne, onClick = { controller.decideApproval(card, true, strings.unlockReason(title)) },
-                        height = 40.dp, enabled = !sending, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { controller.decideApproval(card, false, "") }, enabled = !sending) { Text(strings.denyOne, color = c.t1) }
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                CompositionLocalProvider(LocalUnlockThen provides { title, _, _, then -> controller.unlockThen(title, then) }) {
+                    when (row) {
+                        is ApprovalRow.Single -> InlineApprovalCard(
+                            row.card, sending = row.card.id in ui.sending, error = ui.errors[row.card.id],
+                            // no lock to ask on this host: the card says «approve on the phone»
+                            onDecide = { approve: Boolean, remember: Boolean -> controller.decideCard(row.card, approve, remember) }.takeIf { controller.canApprove },
+                            loadImage = controller::approvalImage,
+                        )
+                        is ApprovalRow.Group -> GroupedApproval(row.group, row.ui, actions.takeIf { controller.canApprove })
+                        is ApprovalRow.Result -> GroupedApprovalResult(row.id, row.ui, actions)
+                    }
                 }
             }
-            pending -> Text(strings.onPhone, style = BrainType.body, color = c.t1)
-            else -> Text(strings.cardState(if (card.status == "pending") "expired" else card.status), style = BrainType.body, color = c.t1)
         }
-        ui.errors[card.id]?.let { Text(it, style = BrainType.bodySmall, color = c.rose) }
     }
 }
 
