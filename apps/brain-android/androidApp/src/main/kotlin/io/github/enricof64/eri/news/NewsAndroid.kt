@@ -1,5 +1,14 @@
 package io.github.enricof64.eri.news
 
+import kotlinx.datetime.toKotlinLocalTime
+
+import io.github.enricof64.eri.brainshell.news.NewsKv
+import io.github.enricof64.eri.brainshell.news.NewsAction
+import io.github.enricof64.eri.brainshell.news.NewsSnapshot
+import io.github.enricof64.eri.brainshell.news.NewsRemote
+import io.github.enricof64.eri.brainshell.news.NewsView
+import io.github.enricof64.eri.brainshell.news.NewsFeedRepository
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -232,7 +241,7 @@ object NewsWork {
                 return@forEach
             }
 
-            val mins = NewsView.minutesUntil(edition.time, now, 10) ?: run {
+            val mins = NewsView.minutesUntil(edition.time, now.toKotlinLocalTime(), 10) ?: run {
                 WorkManager.getInstance(context).cancelUniqueWork(name)
                 return@forEach
             }
@@ -253,12 +262,15 @@ object NewsWork {
      */
     suspend fun refreshNow(context: Context, force: Boolean, refreshServer: Boolean): NewsSnapshot {
         val s = newsRepository(context).load(force = force, refreshServer = refreshServer)
-        if (!s.failed && !s.noProfile) {
-            NewsThumbs.sync(context, s)
-            scheduleEditions(context, s)
-        }
+        if (!s.failed && !s.noProfile) afterLoad(context, s)
         redrawWidgets(context)
         return s
+    }
+
+    /** What a fresh, successful load also does: the thumbnails and the jobs of the editions. */
+    suspend fun afterLoad(context: Context, s: NewsSnapshot) {
+        NewsThumbs.sync(context, s)
+        scheduleEditions(context, s)
     }
 
     /**
@@ -318,15 +330,19 @@ class NewsFeedbackWorker(context: Context, params: WorkerParameters) : Coroutine
  * User actions on news stories: open, feedback, or open an edition.
  */
 object NewsActions {
-    /**
-     * Open a story: mark as read, flush pending, redraw widgets, and open the URL in Custom Tabs.
-     * Falls back to [openLink] on ActivityNotFoundException.
-     */
+    /** Open a story from the widget: mark as read, flush pending, redraw widgets, and open its address. */
     fun open(context: Context, storyId: Long, url: String) {
         newsRepository(context).apply(storyId, NewsAction.READ)
         NewsWork.flushSoon(context)
         NewsWork.redrawWidgets(context)
+        openUrl(context, url)
+    }
 
+    /**
+     * Open a story's address in a Custom Tab (the story was marked read, queued and the widgets redrawn by the controller).
+     * Falls back to [openLink] on ActivityNotFoundException, and for anything that is not http(s).
+     */
+    fun openUrl(context: Context, url: String) {
         if (!NewsView.isWebUrl(url)) {
             openLink(context, url)
             return

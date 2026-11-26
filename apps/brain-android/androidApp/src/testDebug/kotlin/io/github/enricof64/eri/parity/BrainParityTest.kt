@@ -31,6 +31,7 @@ import io.github.enricof64.eri.ui.TodayViewModel
 import io.github.enricof64.eri.brainshell.sections.AgendaView
 import io.github.enricof64.eri.ui.sections.CalendarViewModel
 import io.github.enricof64.eri.ui.sections.MemoriesViewModel
+import io.github.enricof64.eri.ui.sections.NewsViewModel
 import io.github.enricof64.eri.ui.sections.NotificationsViewModel
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -67,7 +68,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null, tasks: String? = null, notifState: String = "default") {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null, diary: String? = null, tasks: String? = null, notifState: String = "default", newsState: String? = null) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -80,6 +81,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                     val cal = viewModel { CalendarViewModel(app) }
                     val mem = viewModel(key = "memories-") { MemoriesViewModel(app, null) }
                     val notif = viewModel { NotificationsViewModel(app, ctx.applicationContext) }
+                    val news = if (newsState != null) viewModel { NewsViewModel(app, ctx.applicationContext) } else null
                     val knowledge = rememberKnowledgePreview(know)
                     val diaryCalls = rememberDiaryCallsPreview(diary)
                     if (tasks != null) TasksParity.install(app)
@@ -93,6 +95,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                             if (detail) cal.open(Fx.events()[1])
                             mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
                             NotificationsFx.apply(notif, notifState)
+                            if (news != null && newsState != null) NewsFx.apply(news, newsState)
                             knowledge?.invoke()
                             diaryCalls?.invoke()
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
@@ -121,6 +124,16 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun notificationsOffline() = shoot("notifications-offline", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "offline")
     @Test fun notificationsMore() = shoot("notifications-more", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "more")
     @Test fun notificationsExpanded() = shoot("notifications-expanded", ShellTab.ALTRO, AppSection.NOTIFICHE, notifState = "expanded")
+
+    // SPEC 606: ERI News (data in NewsParity.kt)
+    @Test fun news() = shoot("news", ShellTab.ALTRO, AppSection.NEWS, newsState = "default")
+    @Test fun newsFilter() = shoot("news-filter", ShellTab.ALTRO, AppSection.NEWS, newsState = "filter")
+    @Test fun newsEmpty() = shoot("news-empty", ShellTab.ALTRO, AppSection.NEWS, newsState = "empty")
+    @Test fun newsEmptyFilter() = shoot("news-empty-filter", ShellTab.ALTRO, AppSection.NEWS, newsState = "empty-filter")
+    @Test fun newsOffline() = shoot("news-offline", ShellTab.ALTRO, AppSection.NEWS, newsState = "offline")
+    @Test fun newsOfflineEmpty() = shoot("news-offline-empty", ShellTab.ALTRO, AppSection.NEWS, newsState = "offline-empty")
+    @Test fun newsNoProfile() = shoot("news-no-profile", ShellTab.ALTRO, AppSection.NEWS, newsState = "no-profile")
+    @Test fun newsNewsletter() = shoot("news-newsletter", ShellTab.ALTRO, AppSection.NEWS, newsState = "newsletter")
 
     // SPEC 602: Contatti, Documenti, Wiki, Grafo (data in KnowledgeParity.kt)
     @Test fun contacts() = shoot("contacts", ShellTab.ALTRO, AppSection.CONTATTI, know = "contacts")

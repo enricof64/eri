@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.news
+package io.github.enricof64.eri.brainshell.news
 
 import io.github.enricof64.eri.shared.news.NewsEdition
 import io.github.enricof64.eri.shared.news.NewsLastEdition
@@ -9,8 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import kotlinx.datetime.LocalTime
 
 /**
  * Tiny key-value store (SharedPreferences in the app, a map in tests).
@@ -18,34 +17,6 @@ import java.time.format.DateTimeFormatter
 interface NewsKv {
     fun get(key: String): String?
     fun put(key: String, value: String?)
-}
-
-/**
- * Which widget layout a size gets.
- */
-enum class NewsLayout {
-    /** top 3 titles */
-    SMALL,
-
-    /** flat scrollable list: title + source · time */
-    MEDIUM,
-
-    /** full page: grouped by section, one-line summary, thumbnail, quick actions */
-    LARGE;
-
-    companion object {
-        // the SizeMode.Responsive breakpoints used by the widget (dp)
-        const val MEDIUM_W = 250f
-        const val MEDIUM_H = 180f
-        const val LARGE_W = 250f
-        const val LARGE_H = 300f
-
-        fun forSize(widthDp: Float, heightDp: Float): NewsLayout = when {
-            widthDp >= LARGE_W && heightDp >= LARGE_H -> LARGE
-            widthDp >= MEDIUM_W && heightDp >= MEDIUM_H -> MEDIUM
-            else -> SMALL
-        }
-    }
 }
 
 /**
@@ -192,10 +163,8 @@ object NewsView {
         val enabled = editions.filter { it.enabled }
         if (enabled.isEmpty()) return null
 
-        val parsed = enabled.mapNotNull { edition ->
-            runCatching { LocalTime.parse(edition.time, DateTimeFormatter.ofPattern("HH:mm")) }
-                .getOrNull()?.let { edition.key to it }
-        }.sortedBy { it.second }
+        val parsed = enabled.mapNotNull { edition -> parseHm(edition.time)?.let { edition.key to it } }
+            .sortedBy { it.second }
 
         val pastToday = parsed.filter { it.second <= now }
         return pastToday.lastOrNull()?.first ?: parsed.lastOrNull()?.first
@@ -210,14 +179,24 @@ object NewsView {
         else -> "ERI News"
     }
 
+    private const val NANOS_PER_MINUTE = 60_000_000_000L
+
+    /** «HH:mm» (two digits each, as the server writes it); null when it is anything else. */
+    private fun parseHm(t: String): LocalTime? {
+        if (t.length != 5 || t[2] != ':') return null
+        val h = t.substring(0, 2).takeIf { x -> x.all { it in '0'..'9' } }?.toInt() ?: return null
+        val m = t.substring(3, 5).takeIf { x -> x.all { it in '0'..'9' } }?.toInt() ?: return null
+        return if (h in 0..23 && m in 0..59) LocalTime(h, m) else null
+    }
+
     /**
      * Minutes from now until today's time+plusMinutes (if past → tomorrow's); null if unparseable; always >= 1.
      */
     fun minutesUntil(time: String, now: LocalTime, plusMinutes: Long = 10): Long? {
-        val target = runCatching { LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
-            ?: return null
-        val deadline = target.plusMinutes(plusMinutes)
-        val mins = java.time.temporal.ChronoUnit.MINUTES.between(now, deadline)
+        val target = parseHm(time) ?: return null
+        val day = 24L * 60 * NANOS_PER_MINUTE
+        val deadline = (target.toNanosecondOfDay() + plusMinutes * NANOS_PER_MINUTE).mod(day)
+        val mins = (deadline - now.toNanosecondOfDay()) / NANOS_PER_MINUTE
         return if (mins > 0) mins else mins + 24 * 60
     }
 
@@ -306,7 +285,7 @@ object NewsView {
 class NewsFeedRepository(
     private val remote: NewsRemote,
     private val kv: NewsKv,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

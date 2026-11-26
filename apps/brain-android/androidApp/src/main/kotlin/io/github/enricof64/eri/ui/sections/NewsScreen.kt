@@ -76,11 +76,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
-import io.github.enricof64.eri.news.NewsAction
+import io.github.enricof64.eri.brainshell.news.NewsAction
+import io.github.enricof64.eri.brainshell.news.NewsController
+import io.github.enricof64.eri.brainshell.news.NewsHooks
+import io.github.enricof64.eri.brainshell.news.NewsNote
+import io.github.enricof64.eri.brainshell.news.NewsUi
 import io.github.enricof64.eri.news.NewsActions
-import io.github.enricof64.eri.news.NewsSnapshot
+import io.github.enricof64.eri.brainshell.news.NewsSnapshot
 import io.github.enricof64.eri.news.NewsThumbs
-import io.github.enricof64.eri.news.NewsView
+import io.github.enricof64.eri.brainshell.news.NewsView
 import io.github.enricof64.eri.news.NewsWork
 import io.github.enricof64.eri.news.newsRepository
 import io.github.enricof64.eri.shared.news.NewsStory
@@ -106,91 +110,47 @@ data class NewsUi(
     val message: String? = null,
 )
 
-/** [context] is the application context (no Activity leak). */
+/**
+ * ERI News is `:core:brainshell`'s [NewsController] (SPEC 606); this holds it and is Android's part: the feed over the active
+ * profile and the preferences of the phone, thumbnails on disk, the jobs of the editions, the widgets and the Custom Tab.
+ * [context] is the application context (no Activity leak).
+ */
 @android.annotation.SuppressLint("StaticFieldLeak")
 class NewsViewModel(app: AppContainer, private val context: android.content.Context) : SectionViewModel(app) {
-    private val feed = newsRepository(context)
-    private val _state = MutableStateFlow(NewsUi())
-    val state: StateFlow<NewsUi> = _state.asStateFlow()
+    val controller = NewsController(
+        newsRepository(context), viewModelScope,
+        NewsHooks(
+            loaded = { NewsWork.afterLoad(context, it) },
+            changed = { NewsWork.redrawWidgets(context) },
+            flushSoon = { NewsWork.flushSoon(context) },
+            openUrl = { NewsActions.openUrl(context, it) },
+        ),
+    )
+    val state: StateFlow<NewsUi> = controller.state
 
-    init {
-        _state.value = NewsUi(feed.cached(), feed.filter())
-        load(force = false)
+    init { controller.start() }
+
+    override fun onProfileChanged() = controller.reset()
+
+    fun load(force: Boolean, refreshServer: Boolean = false) = controller.load(force, refreshServer)
+    fun setFilter(section: String?) = controller.setFilter(section)
+    fun open(story: NewsStory) = controller.open(story.id, story.url)
+    fun feedback(story: NewsStory, action: NewsAction) = controller.feedback(story.id, action)
+    fun saveTopics(section: String, text: String) = controller.saveTopics(section, text)
+    fun consumeMessage() = controller.noteShown()
+
+    /** The words of a note (this screen is still Italian-only, as before). */
+    fun message(note: NewsNote?): String? = when (note) {
+        NewsNote.UP -> "Mi piace"
+        NewsNote.DOWN -> "Non mi piace"
+        NewsNote.LESS -> "Meno così"
+        NewsNote.OFFLINE -> "Offline: mostro le ultime notizie salvate"
+        NewsNote.TOPICS_ERROR -> context.getString(R.string.news_topics_error)
+        null -> null
     }
 
-    override fun onProfileChanged() {
-        _state.value = NewsUi(feed.cached(), feed.filter())
-        load(force = false)
-    }
-
-    fun load(force: Boolean, refreshServer: Boolean = false) {
-        _state.update { it.copy(refreshing = true) }
-        viewModelScope.launch {
-            try {
-                val s = NewsWork.refreshNow(context, force, refreshServer)
-                _state.update {
-                    it.copy(
-                        snapshot = s,
-                        refreshing = false,
-                        message = if (s.failed && force) "Offline: mostro le ultime notizie salvate" else null
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                _state.update { it.copy(refreshing = false) }
-            }
-        }
-    }
-
-    fun setFilter(section: String?) {
-        feed.setFilter(section)
-        NewsWork.redrawWidgets(context)
-        _state.update { it.copy(filter = section) }
-    }
-
-    fun open(story: NewsStory) {
-        NewsActions.open(context, story.id, story.url)
-        _state.update { it.copy(snapshot = feed.cached() ?: it.snapshot) }
-    }
-
-    fun feedback(story: NewsStory, action: NewsAction) {
-        NewsActions.feedback(context, story.id, action)
-        val newSnapshot = feed.cached()
-        _state.update {
-            it.copy(
-                snapshot = newSnapshot ?: it.snapshot,
-                message = when (action) {
-                    NewsAction.UP -> "Mi piace"
-                    NewsAction.DOWN -> "Non mi piace"
-                    NewsAction.LESS -> "Meno così"
-                    NewsAction.READ -> null
-                }
-            )
-        }
-    }
-
-    fun saveTopics(section: String, text: String) {
-        viewModelScope.launch {
-            try {
-                val topics = text.split(',', '\n')
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                val updated = feed.saveSubtopics(section, topics)
-                _state.update {
-                    it.copy(snapshot = updated ?: it.snapshot)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                _state.update {
-                    it.copy(message = context.getString(R.string.news_topics_error))
-                }
-            }
-        }
-    }
-
-    fun consumeMessage() = _state.update { it.copy(message = null) }
+    /** The parity shots: fixed sample data, no server. */
+    internal fun preview(snapshot: NewsSnapshot?, filter: String? = null) = controller.preview(snapshot, filter)
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -200,7 +160,7 @@ fun NewsScreen() {
     val app = context.container
     val vm = viewModel { NewsViewModel(app, context.applicationContext) }
     val ui by vm.state.collectAsStateWithLifecycle()
-    SnackMessage(ui.message, vm::consumeMessage)
+    SnackMessage(vm.message(ui.note), vm::consumeMessage)
 
     val s = ui.snapshot
     val tk = NewsPalette.of(BrainTheme.colors.isDark)

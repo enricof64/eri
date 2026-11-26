@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsKv
+
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetBirthday
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetEvent

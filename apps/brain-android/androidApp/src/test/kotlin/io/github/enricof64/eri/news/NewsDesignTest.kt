@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsSnapshot
+
 import io.github.enricof64.eri.shared.news.NewsEdition
 import io.github.enricof64.eri.shared.news.NewsSource
 import io.github.enricof64.eri.shared.news.NewsStory

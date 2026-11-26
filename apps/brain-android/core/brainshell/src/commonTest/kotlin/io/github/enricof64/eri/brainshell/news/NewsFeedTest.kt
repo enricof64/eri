@@ -1,11 +1,12 @@
-package io.github.enricof64.eri.news
+package io.github.enricof64.eri.brainshell.news
+
 
 import io.github.enricof64.eri.shared.news.NewsEdition
 import io.github.enricof64.eri.shared.news.NewsPage
 import io.github.enricof64.eri.shared.news.NewsPrefs
 import io.github.enricof64.eri.shared.news.NewsSource
 import io.github.enricof64.eri.shared.news.NewsStory
-import java.time.LocalTime
+import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -84,17 +85,6 @@ class NewsFeedTest {
             sources = listOf(NewsSource(feed = feed, url = "https://feed.example.com/$id")),
             state = state,
         )
-
-    @Test
-    fun layoutForSize() {
-        assertEquals(NewsLayout.SMALL, NewsLayout.forSize(110f, 110f))
-        assertEquals(NewsLayout.SMALL, NewsLayout.forSize(250f, 179f))
-        assertEquals(NewsLayout.MEDIUM, NewsLayout.forSize(250f, 180f))
-        assertEquals(NewsLayout.SMALL, NewsLayout.forSize(249f, 600f))
-        assertEquals(NewsLayout.MEDIUM, NewsLayout.forSize(250f, 299f))
-        assertEquals(NewsLayout.LARGE, NewsLayout.forSize(250f, 300f))
-        assertEquals(NewsLayout.LARGE, NewsLayout.forSize(411f, 700f))
-    }
 
     @Test
     fun actionMapping() {
@@ -295,16 +285,16 @@ class NewsFeedTest {
             NewsEdition(key = "morning", time = "07:30", enabled = true),
             NewsEdition(key = "evening", time = "19:00", enabled = true),
         )
-        assertEquals("evening", NewsView.edition(editions, LocalTime.parse("06:00")))
-        assertEquals("morning", NewsView.edition(editions, LocalTime.parse("08:00")))
-        assertEquals("evening", NewsView.edition(editions, LocalTime.parse("20:00")))
+        assertEquals("evening", NewsView.edition(editions, LocalTime(6, 0)))
+        assertEquals("morning", NewsView.edition(editions, LocalTime(8, 0)))
+        assertEquals("evening", NewsView.edition(editions, LocalTime(20, 0)))
 
         val disabled = listOf(
             NewsEdition(key = "evening", time = "19:00", enabled = false),
             NewsEdition(key = "morning", time = "07:30", enabled = true),
         )
-        assertEquals("morning", NewsView.edition(disabled, LocalTime.parse("20:00")))
-        assertNull(NewsView.edition(emptyList(), LocalTime.parse("12:00")))
+        assertEquals("morning", NewsView.edition(disabled, LocalTime(20, 0)))
+        assertNull(NewsView.edition(emptyList(), LocalTime(12, 0)))
     }
 
     @Test
@@ -317,10 +307,10 @@ class NewsFeedTest {
 
     @Test
     fun minutesUntil() {
-        assertEquals(40L, NewsView.minutesUntil("07:30", LocalTime.parse("07:00"), 10))
-        val after = NewsView.minutesUntil("07:30", LocalTime.parse("08:00"), 10)
+        assertEquals(40L, NewsView.minutesUntil("07:30", LocalTime(7, 0), 10))
+        val after = NewsView.minutesUntil("07:30", LocalTime(8, 0), 10)
         assertTrue((after ?: 0) >= 23 * 60 + 40)
-        assertNull(NewsView.minutesUntil("invalid", LocalTime.parse("07:00")))
+        assertNull(NewsView.minutesUntil("invalid", LocalTime(7, 0)))
     }
 
     @Test

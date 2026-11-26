@@ -359,10 +359,6 @@ io/github/enricof64/eri/news/NewsDesign.kt:Per te
 io/github/enricof64/eri/news/NewsDesign.kt:Ultima edizione
 io/github/enricof64/eri/news/NewsDesign.kt:aggiornato $mins min fa
 io/github/enricof64/eri/news/NewsDesign.kt:aggiornato ora
-io/github/enricof64/eri/news/NewsFeed.kt:$ageMins min
-io/github/enricof64/eri/news/NewsFeed.kt:ERI News
-io/github/enricof64/eri/news/NewsFeed.kt:Edizione del mattino
-io/github/enricof64/eri/news/NewsFeed.kt:Edizione della sera
 io/github/enricof64/eri/news/NewsWidget.kt:${featured.section.uppercase()} · IN PRIMO PIANO
 io/github/enricof64/eri/news/NewsWidget.kt:IN PRIMO PIANO
 io/github/enricof64/eri/places/PlacesSettingsCard.kt:Aggiungi un luogo

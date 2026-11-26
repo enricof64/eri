@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.news
 
+import kotlinx.datetime.toKotlinLocalTime
+
+import io.github.enricof64.eri.brainshell.news.NewsSnapshot
+import io.github.enricof64.eri.brainshell.news.NewsView
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -263,7 +268,7 @@ private fun Header(context: Context, subtitle: String?, orb: Int, titleSp: Int, 
 private fun MediumLayout(context: Context, st: NewsWidget.WidgetState, now: LocalTime, nowMs: Long) {
     Column(GlanceModifier.fillMaxSize()) {
         val sub = if (st.view == WidgetView.BRIEFING) st.brief?.day?.let { BriefingView.dateTitle(it.date) }
-        else st.snap?.let { s -> NewsDesign.editionShort(NewsView.edition(s.editions, now)) }
+        else st.snap?.let { s -> NewsDesign.editionShort(NewsView.edition(s.editions, now.toKotlinLocalTime())) }
         Header(context, sub, orb = 28, titleSp = 15, switch = st.view)
         Spacer(GlanceModifier.height(10.dp))
         if (st.view == WidgetView.BRIEFING) {

@@ -66,6 +66,7 @@ import io.github.enricof64.eri.brainshell.resources.news_open
 import io.github.enricof64.eri.brainshell.resources.sec_news_all
 import io.github.enricof64.eri.brainshell.resources.sec_news_empty
 import io.github.enricof64.eri.brainshell.resources.sec_news_title
+import io.github.enricof64.eri.brainshell.news.NewsAction
 import io.github.enricof64.eri.shared.news.NewsPage
 import io.github.enricof64.eri.shared.news.NewsStory
 import io.github.enricof64.eri.ui.components.BrainListRow
@@ -115,9 +116,6 @@ object NewsRules {
     /** «Morning edition» key of the newsletter (`morning`/`evening`), or null for any other edition. */
     fun editionKey(edition: String): String? = edition.takeIf { it == "morning" || it == "evening" }
 }
-
-/** A story's feedback and what the server is told (`wire`); the same four as Android's `NewsAction`. */
-enum class NewsAction(val wire: String) { READ("read"), UP("up"), DOWN("down"), LESS("less") }
 
 
 /** What the line under the sections says after a feedback (SPEC §501). */

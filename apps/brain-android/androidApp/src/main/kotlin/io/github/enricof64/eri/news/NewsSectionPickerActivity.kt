@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.news.NewsView
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle

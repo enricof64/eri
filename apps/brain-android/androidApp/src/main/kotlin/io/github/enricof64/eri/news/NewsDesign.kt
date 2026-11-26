@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.news
 
+import kotlinx.datetime.toKotlinLocalTime
+
+import io.github.enricof64.eri.brainshell.news.NewsSnapshot
+import io.github.enricof64.eri.brainshell.news.NewsView
+
 import io.github.enricof64.eri.shared.news.NewsLastEdition
 import io.github.enricof64.eri.shared.news.NewsStory
 import java.time.LocalTime
@@ -141,7 +146,7 @@ object NewsDesign {
     /** «Edizione della sera · aggiornato 2 min fa» (+ « · offline»). */
     fun subtitle(s: NewsSnapshot, now: LocalTime, nowMs: Long): String =
         listOf(
-            NewsView.editionLabel(NewsView.edition(s.editions, now)),
+            NewsView.editionLabel(NewsView.edition(s.editions, now.toKotlinLocalTime())),
             updatedAgo(s.updatedAt, nowMs),
             if (s.failed) "offline" else "",
         ).filter { it.isNotBlank() }.joinToString(" · ")
@@ -174,7 +179,7 @@ object NewsDesign {
         if (s.conversationId.isNullOrBlank()) return null
         val n = minOf(NewsView.visible(s, null).size, s.digestMax.coerceIn(3, 15))
         if (n <= 0) return null
-        val which = when (NewsView.edition(s.editions, now)) {
+        val which = when (NewsView.edition(s.editions, now.toKotlinLocalTime())) {
             "morning" -> "La newsletter del mattino"
             "evening" -> "La newsletter della sera"
             else -> "La newsletter"
@@ -217,8 +222,9 @@ object NewsDesign {
         val result = mutableListOf<String?>()
         for ((i, group) in groups.withIndex()) {
             for ((j, story) in group.stories.withIndex()) {
+                val topic = group.topic
                 val label = if (j == 0) {
-                    if (group.topic != null) group.topic.uppercase()
+                    if (topic != null) topic.uppercase()
                     else if (i > 0) "ALTRO IN ${filter.uppercase()}" else null
                 } else null
                 result.add(label)

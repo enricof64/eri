@@ -2,7 +2,7 @@ package io.github.enricof64.eri.brainshell
 
 import io.github.enricof64.eri.brainshell.sections.CropRect
 import io.github.enricof64.eri.brainshell.sections.Lru
-import io.github.enricof64.eri.brainshell.sections.NewsAction
+import io.github.enricof64.eri.brainshell.news.NewsAction
 import io.github.enricof64.eri.brainshell.sections.NewsRules
 import io.github.enricof64.eri.brainshell.sections.centreCrop
 import io.github.enricof64.eri.shared.news.NewsPage

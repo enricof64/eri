@@ -5,6 +5,7 @@
 plugins {
     alias(libs.plugins.brain.kmp.library)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.multiplatform)
 }
 
