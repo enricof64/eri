@@ -134,29 +134,37 @@ jobs:
       - name: gitleaks
         id: gitleaks
         if: ${{ !cancelled() }}
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # The gitleaks binary version: explicit (= the default of the action at
-          # the pinned SHA). Never "latest".
+          # Same pinned binary and same explicit range as privacy.yml. The
+          # gitleaks-action built `<sha>^..<sha>` from the PR's commit list and
+          # died with "unknown revision" on some self-hosted checkouts (a red that
+          # a rerun did not clear: ~220 failed attempts and as many e-mails on
+          # 2026-11-26). An explicit base..head range needs nothing from the API.
           GITLEAKS_VERSION: "8.24.3"
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
-          GITLEAKS_ENABLE_SUMMARY: "true"
-          # Il commento automatico sulla PR è disattivato di proposito: per
-          # scriverlo l'azione vorrebbe `pull-requests: write`, cioè un permesso
-          # di scrittura concesso a un workflow che gira su codice non ancora
-          # revisionato. Senza quel permesso l'azione riceverebbe un 403 e il
-          # 403 finirebbe nel log al posto dell'elenco dei segreti trovati,
-          # cioè esattamente l'informazione che serve. Il riepilogo dello step
-          # qui sotto dice le stesse cose senza chiedere nulla.
-          GITLEAKS_ENABLE_COMMENTS: "false"
-          # NOTA per il futuro: gitleaks-action è gratuito per i repository di
-          # un account personale. Se questo repo viene trasferito a una
-          # organization, l'azione pretende la variabile GITLEAKS_LICENSE e
-          # fallisce senza. In quel caso l'alternativa senza licenza è
-          # sostituire questo step con l'immagine ufficiale:
-          #   docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 \
-          #     git /repo --redact --exit-code 1
+          GITLEAKS_SHA256: "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c"
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT" = pull_request ]; then
+            revs="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            revs="$BEFORE..$AFTER"
+          else
+            base=$(git merge-base "origin/$DEFAULT_BRANCH" "$AFTER" 2>/dev/null || echo "")
+            revs="${base:+$base..}$AFTER"
+          fi
+          echo "Scanning: \`$revs\`" >> "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/gitleaks" git . --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
 
       - name: Spiega il fallimento
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'failure' }}
