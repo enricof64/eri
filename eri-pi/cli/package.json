@@ -1,6 +1,6 @@
 {
   "name": "@enricof64/eri",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "eri: ERI Code in your terminal, the CLI of ERI Brain. Built on Pi (earendil-works/pi, MIT): see `eri about`.",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -21,6 +21,6 @@
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.3.0",
     "@earendil-works/pi-tui": "1.3.0",
-    "@enricof64/eri-pi": "0.3.2"
+    "@enricof64/eri-pi": "0.3.3"
   }
 }
