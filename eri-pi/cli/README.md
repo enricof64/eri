@@ -30,6 +30,24 @@ token in a 0600 file, `advisor.json`); a project's own settings in `.eri/`.
 Your own `~/.pi` or `PI_CODING_AGENT_DIR`, if you also use Pi, are never read
 or touched.
 
+## Your own rules (commit trailers, conventions)
+
+eri carries no personal preference of its own. Yours go in two places, both yours:
+
+- **`~/.eri/agent/AGENTS.md`**: instructions for every project, read at the start of each session (the
+  project's own `AGENTS.md` / `CLAUDE.md` still apply on top). Put there how you want commits written, for
+  example "end every commit message with `Reviewed-by: Your Name <you@example.com>`", your language, your
+  conventions. The model can read this file, never the token files next to it.
+- **`eri profile set-trailers "Key: value" ...`**: the same for commit trailers only, per profile, stored in
+  `eri.json` and added to the prompt as one short instruction; `eri profile set-trailers` alone clears them,
+  `eri profile trailers` shows them. Empty by default: nothing is added.
+
+eri never invents a git identity: with no `user.name` / `user.email` configured it stops and asks.
+
+**Custom commands.** A Markdown file in `.claude/commands/` of the project (Claude Code's format) or in
+`~/.eri/agent/commands/` becomes a `/name` command; `$ARGUMENTS`, `$1`, `$2` work. Pi's own prompt templates
+(`~/.eri/agent/prompts/`) keep working. Only the folder's direct `*.md` files are read (no sub-folder
+namespaces, no `!`-shell lines).
 ## Use eri without a server
 
 No ERI server, no VPN, no token: point eri at a model that runs on your machine or

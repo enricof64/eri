@@ -29,6 +29,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { installApprovals } from "./approvals.ts";
@@ -40,7 +41,7 @@ import { detectLang, type Lang } from "./i18n.ts";
 import { PROVIDER_ID, providerConfig, type EriEndpoint, type ModelInfo } from "./provider.ts";
 import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
-import { withWorkingPrompt } from "./working.ts";
+import { withCommitTrailers, withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
 import { RemoteGate, installRemote, type RemoteOptions } from "./remote/remote.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
@@ -92,7 +93,7 @@ export {
   type Appearance,
   type ColorLevel,
 } from "./queri.ts";
-export { WORKING_PROMPT, withWorkingPrompt } from "./working.ts";
+export { WORKING_PROMPT, commitTrailersPrompt, withCommitTrailers, withWorkingPrompt } from "./working.ts";
 export { activityText, fmtElapsed, fmtRate, fmtTok, reduce as reduceActivity, IDLE as ACTIVITY_IDLE, type Activity } from "./activity.ts";
 export { doctor, whoami } from "./commands.ts";
 export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
@@ -175,6 +176,8 @@ export interface EriExtensionOptions {
    * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
    */
   brain?: { personal?: boolean; ticket?: string; space?: string } | null;
+  /** The person's own commit trailers (profile setting `commitTrailers`): empty by default, never assumed. */
+  commitTrailers?: readonly string[];
   /** `todo` and `ask_user_question` (SPEC §617): the CLI only; never in a sub-agent child (ERI_SUBAGENT_DEPTH). */
   workTools?: boolean;
   /** A line to show once in the terminal at session start (the CLI: «a newer eri exists»); resolved off the critical path, null = nothing. */
@@ -189,12 +192,26 @@ export interface EriExtensionOptions {
   subagents?: boolean;
 }
 
+/** The folders of Markdown commands that exist: the project's `.claude/commands` and the agent dir's `commands`. */
+export function commandDirs(cwd: string | undefined, agentDir: string): string[] {
+  const isDir = (p: string) => {
+    try {
+      return statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  return [...(cwd ? [join(cwd, ".claude", "commands")] : []), join(agentDir, "commands")].filter((p) => existsSync(p) && isDir(p));
+}
+
 export function createEriExtension(o: EriExtensionOptions = {}) {
   const env = o.env ?? process.env;
   const lang: Lang = detectLang(env, o.lang);
   const eriVersion = o.eriVersion ?? ERI_PI_VERSION;
   return function eri(pi: ExtensionAPI): void {
-    pi.on("resources_discover", () => ({ themePaths: [THEMES_DIR] }));
+    // Claude Code's `.claude/commands/*.md` and eri's own `<agent dir>/commands/*.md` become `/name` commands next
+    // to Pi's prompt templates (`$ARGUMENTS`, `$1` work in both)
+    pi.on("resources_discover", (_e, ctx) => ({ themePaths: [THEMES_DIR], promptPaths: commandDirs(ctx.cwd, o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(env.HOME || homedir(), ".pi", "agent")) }));
     const hasModels = !!o.endpoint && !!o.models && o.models.length > 0;
     if (hasModels || o.oauth) {
       pi.registerProvider(PROVIDER_ID, {
@@ -205,7 +222,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     }
     installContextFit(pi, { env, lang });
     // SPEC §152.2: the same working principles as the runner's sessions
-    pi.on("before_agent_start", (e) => ({ systemPrompt: withWorkingPrompt(e.systemPrompt) }));
+    pi.on("before_agent_start", (e) => ({ systemPrompt: withCommitTrailers(withWorkingPrompt(e.systemPrompt), o.commitTrailers) }));
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
     const home = env.HOME || homedir();
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");

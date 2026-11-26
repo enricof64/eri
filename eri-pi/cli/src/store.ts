@@ -28,9 +28,14 @@ export interface EriConfig {
   updateUrl?: string;
   /** The one-time confirmation of `--personal` was given (SPEC §483). */
   personalConfirmed?: boolean;
+  /** The person's own commit trailers, added to the system prompt (`eri profile set-trailers`); empty by default. */
+  commitTrailers?: string[];
   /** A model on this machine or network, no ERI server (`eri login --local`): Pi's provider `local` in models.json. */
   local?: { baseUrl: string; model: string };
 }
+
+/** One trailer line: `Token: value`, a single line. */
+export const TRAILER_RE = /^[A-Za-z][A-Za-z0-9-]*: \S[^\r\n]{0,198}$/;
 
 /** Pi's agent directory for eri: ERI_CODING_AGENT_DIR, else ~/.eri/agent. */
 export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -68,7 +73,7 @@ function ensureDir(dir: string): void {
 
 export const DEFAULT_PROFILE = "default";
 export const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const FIELDS = ["server", "baseUrl", "model", "space", "local", "updateUrl"] as const;
+const FIELDS = ["server", "baseUrl", "model", "space", "local", "updateUrl", "commitTrailers"] as const;
 
 let current: string | null = null;
 
@@ -110,6 +115,10 @@ function clean(e: Raw): EriConfig {
     if (typeof e[k] === "string" && e[k]) out[k] = e[k] as string;
   }
   if (typeof e.space === "string" && /^[A-Za-z0-9_:-]{1,80}$/.test(e.space)) out.space = e.space;
+  if (Array.isArray(e.commitTrailers)) {
+    const t = e.commitTrailers.filter((x): x is string => typeof x === "string" && TRAILER_RE.test(x)).slice(0, 10);
+    if (t.length) out.commitTrailers = t;
+  }
   const lo = obj(e.local);
   if (typeof lo.baseUrl === "string" && lo.baseUrl && typeof lo.model === "string" && lo.model) out.local = { baseUrl: lo.baseUrl, model: lo.model };
   if (e.brainPersonal === true) out.brainPersonal = true;

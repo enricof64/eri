@@ -15,12 +15,16 @@ import {
   readToken,
   removeProfile,
   setActive,
+  TRAILER_RE,
   writeConfig,
 } from "./store.ts";
 
 const T = {
   it: {
-    usage: "uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes]",
+    usage: "uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers [\"Chiave: valore\" ...]",
+    badTrailer: "Trailer non valido: «{t}» (serve «Chiave: valore» su una riga, max 200 caratteri, al massimo 10).",
+    trailersSet: "Trailer dei commit del profilo «{name}»: {n}.",
+    trailersNone: "Nessun trailer dei commit nel profilo «{name}» (nulla viene aggiunto ai commit).",
     badName: "Nome non valido: minuscole, cifre, - e _ (max 32); «default» è riservato.",
     exists: "Il profilo «{name}» esiste già.",
     unknown: "Profilo sconosciuto: «{name}» (eri profile list).",
@@ -35,7 +39,10 @@ const T = {
     none: "(nessun server)",
   },
   en: {
-    usage: "usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes]",
+    usage: "usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers [\"Key: value\" ...]",
+    badTrailer: "Invalid trailer: «{t}» (a single «Key: value» line, 200 characters at most, 10 at most).",
+    trailersSet: "Commit trailers of profile «{name}»: {n}.",
+    trailersNone: "No commit trailers in profile «{name}» (nothing is added to commits).",
     badName: "Invalid name: lowercase letters, digits, - and _ (max 32); «default» is reserved.",
     exists: "Profile «{name}» already exists.",
     unknown: "Unknown profile: «{name}» (eri profile list).",
@@ -59,6 +66,7 @@ export interface ProfileArgs {
   space?: string;
   model?: string;
   yes?: boolean;
+  words?: string[];
 }
 
 export function profileCommand(a: ProfileArgs, dir: string, lang: Lang, io: Io): number {
@@ -94,6 +102,23 @@ export function profileCommand(a: ProfileArgs, dir: string, lang: Lang, io: Io):
       if (a.space && !/^[A-Za-z0-9_:-]{1,80}$/.test(a.space)) return fail(s.usage);
       writeConfig(dir, { server, space: a.space, model: a.model }, name);
       out(fill(s.added, { name }));
+      return EXIT_OK;
+    }
+    case "trailers":
+    case "set-trailers": {
+      const prof = activeProfile(dir);
+      if (a.sub === "set-trailers") {
+        const words = a.words ?? [];
+        const bad = words.find((w) => !TRAILER_RE.test(w));
+        if (bad !== undefined || words.length > 10) return fail(fill(s.badTrailer, { t: bad ?? words[10] }));
+        writeConfig(dir, { commitTrailers: words.length ? words : undefined }, prof);
+      }
+      const t = readConfig(dir, prof).commitTrailers ?? [];
+      if (!t.length) out(fill(s.trailersNone, { name: prof }));
+      else {
+        out(fill(s.trailersSet, { name: prof, n: String(t.length) }));
+        for (const x of t) out(`  ${x}`);
+      }
       return EXIT_OK;
     }
     case "use":

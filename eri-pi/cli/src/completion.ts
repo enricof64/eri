@@ -42,7 +42,7 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "task", desc: "tasks: add, list, done", subs: ["add", "list", "done"], flags: [...SHARED, { name: "--due", value: true }, { name: "--when", value: ["today", "overdue", "week"] }, { name: "--all" }] },
   { name: "note", desc: "notes: add, search", subs: ["add", "search"], flags: [...SHARED, { name: "--title", value: true }] },
   { name: "agenda", desc: "calendar: today or the week", subs: ["today", "week"], flags: SHARED },
-  { name: "profile", desc: "servers, people and spaces", subs: ["list", "add", "use", "rm"], flags: [{ name: "--server", value: true }, { name: "--space", value: true }, { name: "--model", value: true }, { name: "--yes" }] },
+  { name: "profile", desc: "servers, people and spaces", subs: ["list", "add", "use", "rm", "trailers", "set-trailers"], flags: [{ name: "--server", value: true }, { name: "--space", value: true }, { name: "--model", value: true }, { name: "--yes" }] },
   { name: "brain", desc: "personal data in the terminal", subs: ["personal"], flags: [{ name: "--yes" }] },
   { name: "completion", desc: "print a shell completion script", subs: ["bash", "zsh", "fish"] },
 ];

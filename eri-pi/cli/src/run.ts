@@ -207,7 +207,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       return EXIT_OK;
     }
     case "profile":
-      return profileCommand({ sub: a.sub, name: a.profileName, server: a.profileServer, space: a.space, model: a.profileModel, yes: a.yes }, dir, lang, io);
+      return profileCommand({ sub: a.sub, name: a.profileName, words: a.words, server: a.profileServer, space: a.space, model: a.profileModel, yes: a.yes }, dir, lang, io);
     case "version":
       io.stdout.write(`${versionLine()}\n`);
       if (a.verbose) io.stdout.write(`\n${aboutText({ eriVersion: ERI_VERSION, eriPiVersion: ERI_PI_VERSION, piVersion: PI_VERSION }, lang)}`);
@@ -360,6 +360,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           // the Brain is optional: no server or no login = nothing happens. Personal data only when the person turned it
           // on, never in a headless run and never with a token from the environment (CI)
           profile: profile === DEFAULT_PROFILE ? undefined : profile,
+          commitTrailers: config.commitTrailers,
           brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
           doctor: () => doctorLines(dir, io.envToken !== null, lang),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
