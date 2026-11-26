@@ -11,6 +11,7 @@ The ERI Code advisor (Pi's advisor tool, in the sandbox) is a different path: se
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import logging
 import os
@@ -192,7 +193,8 @@ async def second_opinion(p: Any, conv: Dict[str, Any], model_id: str, question: 
     text_ctx, images = await build_context(chat)
 
     def user_msg(with_images: bool) -> Dict[str, Any]:
-        body = f"<conversation>\n{text_ctx}\n</conversation>\n\n{ask}"
+        today = datetime.date.today()          # the model has no clock: without it dates in the chat are judged in its own year
+        body = f"Today is {today.isoformat()} ({today.strftime('%A')}).\n\n<conversation>\n{text_ctx}\n</conversation>\n\n{ask}"
         if not (with_images and images):
             return {"role": "user", "content": body}
         parts: List[Dict[str, Any]] = [{"type": "text", "text": body + "\n\nImages of the conversation: "

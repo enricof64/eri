@@ -166,3 +166,12 @@ def test_attachment_text_is_shown_and_tools_read_the_chat(client, chat, fake):
     # both rounds are costed: 1200 in, 60 out
     u = client.get(f"/v1/models/paid/usage?ref={cid}", headers=APP).json()
     assert abs(u["total"]["amount"] - (1200 * 3 + 60 * 15) / 1e6) < 1e-6
+
+
+def test_the_model_is_told_today_s_date(client, chat, fake):
+    import datetime
+    cid = _conversation(client)
+    _llm(fake)
+    assert client.post(f"/v1/history/conversations/{cid}/second-opinion", headers=APP,
+                       json={"model": chat["mid"]}).status_code == 200
+    assert f"Today is {datetime.date.today().isoformat()}" in json.dumps(fake.llm_requests[-1]["messages"])
