@@ -6,8 +6,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'js', 'tabs');
-const files = readdirSync(dir).filter((f) => f.endsWith('.js'));
+const base = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'js');
+// js/tabs/ plus js/settings/ (the sections of Impostazioni, split out of tabs/sistema.js)
+const files = ['tabs', 'settings'].flatMap((d) => readdirSync(path.join(base, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`));
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
@@ -32,10 +33,10 @@ function declared(src) {
 
 for (const f of files) {
   test(`${f}: every called render… function is imported or defined`, () => {
-    const src = stripComments(readFileSync(path.join(dir, f), 'utf8'));
+    const src = stripComments(readFileSync(path.join(base, f), 'utf8'));
     const have = declared(src);
     const called = new Set([...src.matchAll(/(?<![.\w$])(render[A-Z][\w$]*)\s*\(/g)].map((m) => m[1]));
     const missing = [...called].filter((n) => !have.has(n));
-    assert.deepEqual(missing, [], `not imported or defined in js/tabs/${f}: ${missing.join(', ')}`);
+    assert.deepEqual(missing, [], `not imported or defined in js/${f}: ${missing.join(', ')}`);
   });
 }

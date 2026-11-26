@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import * as G from '../js/tabs/gestisci-model.js';
+import { settingsSource } from './_settings-src.mjs';
 import * as SM from '../js/shell-model.js';
 
 const USERS = [
@@ -54,7 +55,7 @@ test('a remembered profile of another person or an agent is discarded', () => {
 });
 
 test('the settings code never follows the header user nor preselects another person', () => {
-  const src = readFileSync(new URL('../js/tabs/sistema.js', import.meta.url), 'utf8');
+  const src = settingsSource();
   assert.ok(!/who\.is_admin && state\.user/.test(src), 'Collegamenti must not follow state.user');
   assert.ok(!/find\(u => u\.user_id !== who\.user_id\)/.test(src), 'no preselection of another person');
   assert.ok(/data-action="mg-enter"/.test(src));

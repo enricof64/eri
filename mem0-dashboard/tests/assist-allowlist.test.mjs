@@ -165,7 +165,8 @@ const INDIRECT = {
   'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],
   'js/tabs/journal.js': [['/v1/journal/', 'mem0']],
   'js/tabs/sessioni.js': [['/v1/sessions/', 'mem0']],
-  'js/tabs/sistema.js': [['/v1/users/', 'mem0'], ['/v1/services/', 'mem0']],
+  // Impostazioni, split by section: the connector forms build the per-user/service paths
+  'js/settings/connector-forms.js': [['/v1/users/', 'mem0'], ['/v1/services/', 'mem0']],
 };
 // Paths composed by helpers the expansion cannot follow: the shapes they build.
 const SAMPLES = {

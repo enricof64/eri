@@ -124,7 +124,8 @@ test('projects_space: normalized, patched, and its menu only with a work space',
 
 test('Impostazioni → Chat: «Modalità Lavoro all\'avvio» only for a person with a work space', async () => {
   const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../js/tabs/sistema.js', import.meta.url), 'utf8');
+  const { settingsSource } = await import('./_settings-src.mjs');
+  const src = settingsSource();
   assert.match(src, /hasWorkSpaces\(\) \? check\('work_mode', t\('tab\.sistema\.chatprefs\.work_mode_label'\), prefs\.workMode\)/);
 });
 

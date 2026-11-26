@@ -7,6 +7,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { settingsSource } from './_settings-src.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const en = JSON.parse(readFileSync(join(here, '..', 'locales', 'en.json'), 'utf8')).tab.sistema.cat.kind || {};
@@ -17,7 +19,7 @@ const backend = [...new Set(readdirSync(connDir)
   .filter(f => f.endsWith('.py') && !f.startsWith('test_'))
   .flatMap(f => [...readFileSync(join(connDir, f), 'utf8').matchAll(/^\s+category = "([^"]+)"/gm)].map(m => m[1])))].sort();
 
-const sistema = readFileSync(join(here, '..', 'js', 'tabs', 'sistema.js'), 'utf8');
+const sistema = settingsSource();
 const toneKeys = [...(sistema.match(/const CAT_TONE = \{([^}]+)\}/)?.[1] || '').matchAll(/(\w+):/g)].map(m => m[1]);
 
 const label = (cat, k) => assert.ok(typeof cat[k] === 'string' && cat[k].trim(), k);

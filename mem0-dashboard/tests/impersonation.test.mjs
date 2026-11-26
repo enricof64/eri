@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import * as M from '../js/impersonation-model.js';
+import { settingsSource } from './_settings-src.mjs';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 const it = JSON.parse(read('../locales/it.json'));
@@ -74,7 +75,7 @@ test('exit returns to the Users page and clears the remembered profile', () => {
 });
 
 test('Gestisci starts a real session and has no other path to another person', () => {
-  const src = read('../js/tabs/sistema.js');
+  const src = settingsSource();
   assert.match(src, /startSession\(uid, isAdminTarget\)/);
   assert.ok(!/drawManage\(body, uid\)\s*;\s*\n}\s*\n\s*\/\/ «Configure as/.test(src));
   // the admin service editor lists the signed-in person and the agents only
