@@ -63,7 +63,7 @@ def test_generic_rule_fires(line, rule):
     'BLOCKED = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]',
     'DOC_IP = "192.0.2.10"  # TEST-NET-1',
     "listen 127.0.0.1:8080 and 0.0.0.0",
-    "gateway 192.168.1.1, broadcast 192.168.1.255",
+    "gateway 192.168.0.1, broadcast 192.168.0.255",
     "version 10.2.3.4.5",
     'mail = "alice@example.com", "bob@example.org", "ops@acme.test"',
     "noreply@github.com 1234+octo@users.noreply.github.com git@github.com:owner/repo",

@@ -62,7 +62,7 @@ describe("the eri provider", () => {
     assert.equal(checkBaseUrl("https://assist.example.test/code-llm/v1"), null);
     assert.equal(checkBaseUrl("http://127.0.0.1:8000/v1"), null);
     assert.equal(checkBaseUrl("http://localhost:8000/v1"), null);
-    assert.equal(checkBaseUrl("http://192.168.1.20/v1"), null);
+    assert.equal(checkBaseUrl("http://192.168.0.20/v1"), null);
     assert.equal(checkBaseUrl("http://172.20.0.3:8000/v1"), null);
     assert.equal(checkBaseUrl("http://10.0.24.2:8000/v1"), null);
     assert.match(checkBaseUrl("http://assist.example.test/v1")!, /plain http/);

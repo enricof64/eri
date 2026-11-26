@@ -294,7 +294,7 @@ def test_blocked_url_returns_blocked_url(fake):
     """Invalid/blocked URL returns blocked_url."""
     # Try a private address that will be blocked by netguard
     text, why = asyncio.run(
-        research_read.direct("http://192.168.1.1/admin", 4000))
+        research_read.direct("http://192.168.0.1/admin", 4000))
 
     assert text == ""
     assert why == "blocked_url"

@@ -60,7 +60,7 @@ test('the VPN hint only appears for a host that lives on a LAN or VPN', () => {
   const net = { status: 0, code: 'network' };
   assert.match(info(net, { host: '100.64.0.5' }).text, /VPN/);
   assert.match(info(net, { host: 'eri.tail1234.ts.net' }).text, /VPN/);
-  assert.match(info(net, { host: '192.168.50.20' }).text, /VPN/);
+  assert.match(info(net, { host: '192.168.0.20' }).text, /VPN/);
   for (const host of ['chat.example.org', '', '8.8.8.8', '172.32.0.1']) {
     const t = info(net, { host }).text;
     assert.doesNotMatch(t, /Tailscale|LAN|VPN/, host);

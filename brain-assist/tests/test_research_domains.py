@@ -45,7 +45,7 @@ class TestRegistrable:
         """IP addresses: return last 2 labels (limitation of algorithm)."""
         # Note: true IP detection would require pattern matching
         # Current algorithm treats IPs as normal labels
-        assert registrable("192.168.1.1") == "1.1"
+        assert registrable("192.168.0.1") == "0.1"
 
     def test_trailing_dot(self):
         """Strip trailing dot."""

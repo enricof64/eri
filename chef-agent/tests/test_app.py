@@ -267,7 +267,7 @@ def test_bad_token_is_a_clear_error(client, path):
 # http://127.0.0.1/… or a name resolving to a LAN address went to Mealie's
 # scraper, which fetches it from inside the server network.
 @pytest.mark.parametrize("url", ["http://127.0.0.1/ricetta", "http://169.254.169.254/latest/meta-data",
-                                 "http://192.168.1.20:8080/x", "https://intranet.lan/r"])
+                                 "http://192.168.0.20:8080/x", "https://intranet.lan/r"])
 def test_recipe_urls_to_private_hosts_are_refused(client, fake, monkeypatch, url):
     from chef_agent import video
 

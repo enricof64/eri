@@ -10,7 +10,7 @@ def _env(monkeypatch):
         monkeypatch.delenv(k, raising=False)
 
 
-@pytest.mark.parametrize("ip", ["10.0.0.1", "192.168.1.10", "172.17.0.2", "127.0.0.1", "100.64.0.5",
+@pytest.mark.parametrize("ip", ["10.0.0.1", "192.168.0.10", "172.17.0.2", "127.0.0.1", "100.64.0.5",
                                 "169.254.169.254", "fd00::1", "fe80::1", "::1", "::ffff:192.168.0.1",
                                 "64:ff9b::7f00:1", "0.0.0.0", "224.0.0.1"])
 def test_private_and_special_refused(ip):

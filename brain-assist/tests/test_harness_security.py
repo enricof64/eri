@@ -53,7 +53,7 @@ def test_read_url_blocks_non_public_destinations(fake, dns, url):
     assert not fake.calls
 
 
-@pytest.mark.parametrize("ip", ["100.88.1.2", "fd7a:115c:a1e0::5", "192.168.1.10"])
+@pytest.mark.parametrize("ip", ["100.88.1.2", "fd7a:115c:a1e0::5", "192.168.0.10"])
 def test_read_url_blocks_names_resolving_to_private_ranges(fake, dns, ip):
     dns.table["tailnet.example"] = [ip]
     assert read("https://tailnet.example/admin").startswith("Unable")

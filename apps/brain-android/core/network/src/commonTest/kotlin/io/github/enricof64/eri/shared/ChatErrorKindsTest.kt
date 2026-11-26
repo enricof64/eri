@@ -69,7 +69,7 @@ class ChatErrorKindsTest {
         val refused = net(ConnectException("Failed to connect to assist.example/100.64.0.5:443"))
         assertEquals(ChatErrorKind.NETWORK_VPN, kind(refused))                                   // the address the connect tried
         assertEquals(ChatErrorKind.NETWORK, kind(net(ConnectException("Failed to connect to assist.example/93.184.216.34:443"))))
-        assertEquals(ChatErrorKind.NETWORK_VPN, kind(net(ConnectException("refused")), url = "http://192.168.50.20:8790"))
+        assertEquals(ChatErrorKind.NETWORK_VPN, kind(net(ConnectException("refused")), url = "http://192.168.0.20:8790"))
         assertEquals(ChatErrorKind.NETWORK_VPN, kind(net(ConnectException("refused")), url = "https://eri.tail1234.ts.net"))
         assertEquals(ChatErrorKind.NETWORK_VPN, kind(net(ConnectException("refused")), url = "https://assist.example", priv = true))
         assertEquals(ChatErrorKind.NETWORK, kind(net(ConnectException("refused")), url = "https://assist.example", priv = false))

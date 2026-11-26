@@ -40,7 +40,7 @@ sandbox), so it calls the engine itself (`code_runner/privacy.py`).
 
    | rule | fires on | does not fire on |
    |---|---|---|
-   | `private-ip` | an RFC 1918 / CGNAT (100.64/10) host address | CIDR ranges (`10.0.0.0/8` in an SSRF block list), `.0`/`.255`, `192.168.1.1`, RFC 5737 addresses |
+   | `private-ip` | an RFC 1918 / CGNAT (100.64/10) host address | CIDR ranges (`10.0.0.0/8` in an SSRF block list), `.0`/`.255`, `192.168.0.1`, RFC 5737 addresses |
    | `email` | a real-looking address | `example.*`, `*.example`, `*.test`, `*.invalid`, `*.local`, noreply, `user:token@host` URLs |
    | `phone` | international numbers, FR `0X XX XX XX XX`, IT mobiles | anything with `555`, `123456`, the FR fiction range `06 39 98`, `+39 000`, the UK `07700 900` range |
    | `whatsapp-jid` | `<10+ digits>@g.us`, `@s.whatsapp.net`, `@lid` | the same fake digit patterns |

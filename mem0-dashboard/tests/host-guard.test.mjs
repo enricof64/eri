@@ -21,7 +21,7 @@ function hostMap() {
 
 test('8769 answers IP literals, localhost and private LAN names', () => {
   const ok = hostMap();
-  for (const h of ['localhost', '127.0.0.1', '192.168.1.10', '[::1]', '[fd00::1]', 'nas',
+  for (const h of ['localhost', '127.0.0.1', '192.168.0.10', '[::1]', '[fd00::1]', 'nas',
     'mem0-dashboard', 'eri.local', 'box.lan', 'srv.home.arpa', 'x.internal', 'host.tail1234.ts.net'])
     assert.ok(ok(h), h);
 });

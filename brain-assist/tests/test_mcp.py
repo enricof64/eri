@@ -95,7 +95,7 @@ def test_netguard_allowlist_and_pinning(monkeypatch):
 
 def test_netguard_every_address_must_pass(monkeypatch):
     monkeypatch.delenv("MCP_ALLOWED_NETWORKS", raising=False)
-    monkeypatch.setattr(netguard, "RESOLVER", lambda h, p: ["93.184.216.34", "192.168.1.20"])
+    monkeypatch.setattr(netguard, "RESOLVER", lambda h, p: ["93.184.216.34", "192.168.0.20"])
     with pytest.raises(netguard.BlockedURL):
         asyncio.run(netguard.vet("http://rebind.example/mcp"))
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "rebind.example")

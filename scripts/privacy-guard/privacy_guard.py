@@ -329,7 +329,7 @@ def generic_findings(line: str) -> List[str]:
                     continue
             except ValueError:
                 pass
-        if str(addr).endswith((".0", ".255")) or str(addr) in ("10.0.0.1", "192.168.0.1", "192.168.1.1"):
+        if str(addr).endswith((".0", ".255")) or str(addr) in ("10.0.0.1", "192.168.0.1"):
             continue                                 # network/broadcast/default gateway: generic
         out.append("private-ip")
         break

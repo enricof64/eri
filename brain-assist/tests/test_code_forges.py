@@ -181,7 +181,7 @@ def test_ssrf_guard(client, env, url, code):
 
 
 def test_public_hostname_resolving_to_private_refused(client, env, monkeypatch):
-    monkeypatch.setattr(forges, "_resolve", lambda host: ["192.168.1.20"])
+    monkeypatch.setattr(forges, "_resolve", lambda host: ["192.168.0.20"])
     r = add(client, base_url="https://git.example.org")
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.connection_private"
 
