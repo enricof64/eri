@@ -4,10 +4,15 @@
     python3 scripts/spec-new.py "lazy-loaded-tool-packs"
     python3 scripts/spec-new.py "lazy-loaded-tool-packs" --title "Lazy-loaded tool packs"
 
-The number is max+1 over the folder AND `origin/main` (fetched when possible).
-Two agents can still pick the same number at the same time: the files have
-different names, so git does not conflict, and CI reports a DUPLICATE NUMBER;
-the later one runs scripts/spec-renumber.py. Nothing else is edited.
+The number is max+1 over the folder, `origin/main` AND the numbers already
+RESERVED on the remote, then it is RESERVED: the script pushes a ref
+`refs/spec-numbers/NNNN` (pointing at origin/main) and git refuses to create a
+ref that exists, so two agents asking at the same moment can never get the same
+number (the loser silently takes the next one). That ref is the whole "number
+server": nothing to host, it lives in the repository. Offline or without push
+rights the script says so and falls back to max+1 (CI still reports a
+DUPLICATE NUMBER if two collide; the later one runs scripts/spec-renumber.py).
+Use `--no-reserve` to skip the reservation. Nothing else is edited.
 """
 import argparse
 import datetime
@@ -32,6 +37,43 @@ the server answers, what the apps must do. Say what is NOT done, on purpose.
 """
 
 
+REF_PREFIX = "refs/spec-numbers/"
+
+
+def _reserved_max(root: Path, remote: str) -> int:
+    r = S.git(root, "ls-remote", remote, REF_PREFIX + "*")
+    top = 0
+    for line in r.stdout.splitlines():
+        m = re.search(r"refs/spec-numbers/(\d+)$", line.strip())
+        if m:
+            top = max(top, int(m.group(1)))
+    return top
+
+
+def reserve(root: Path, base: str, start: int) -> int:
+    """Reserve the first free number >= start on the remote (atomic: git refuses
+    to create an existing ref). Falls back to `start` when the remote is not
+    reachable or not writable."""
+    remote = base.partition("/")[0] or "origin"
+    sha = S.git(root, "rev-parse", base).stdout.strip()
+    if not sha:
+        print("spec-new: cannot resolve the base, number NOT reserved", file=sys.stderr)
+        return start
+    n = max(start, _reserved_max(root, remote) + 1)
+    for _ in range(50):
+        r = S.git(root, "push", "-q", remote, f"{sha}:{REF_PREFIX}{S.num_token(str(n))}")
+        if r.returncode == 0:
+            return n
+        err = (r.stderr or "").lower()
+        if "already exists" in err or "rejected" in err or "stale info" in err:
+            n += 1                    # someone has it: take the next one
+            continue
+        print(f"spec-new: cannot reserve on {remote} ({err.strip()[:120]}), using §{n} unreserved",
+              file=sys.stderr)
+        return n
+    return n
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("slug", help="short slug or title of the section")
@@ -39,6 +81,7 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default=str(S.ROOT))
     ap.add_argument("--base", default="origin/main")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--no-reserve", action="store_true", help="do not reserve the number on the remote")
     args = ap.parse_args(argv)
     root = Path(args.root)
 
@@ -50,6 +93,8 @@ def main(argv=None) -> int:
         except (subprocess.TimeoutExpired, OSError):
             pass
     num = str(S.next_free(root, args.base))
+    if not args.no_reserve:
+        num = str(reserve(root, args.base, int(num)))
     slug = S.slugify(args.slug)
     title = args.title or re.sub(r"[-_]+", " ", args.slug.strip()).strip().capitalize()
     r = S.git(root, "rev-parse", "--abbrev-ref", "HEAD")

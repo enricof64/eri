@@ -172,7 +172,7 @@ The contract between brain-assist and its clients lives in
 section (`NNNN-slug.md`). To add a section:
 
 ```bash
-python3 scripts/spec-new.py "short-slug"      # next free number, from a template
+python3 scripts/spec-new.py "short-slug"      # next free number (RESERVED on the remote, so nobody else gets it), from a template
 $EDITOR docs/brain-assist/spec/NNNN-short-slug.md
 python3 scripts/spec-sections.py              # the CI check
 ```
