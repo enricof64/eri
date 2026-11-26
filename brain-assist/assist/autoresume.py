@@ -7,6 +7,7 @@ import logging
 import os
 import time
 import uuid
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from .auth import Principal
@@ -209,6 +210,28 @@ async def _flush(cid: str, owner: str) -> None:
             pass
 
 
+async def _with_groups(p: Principal) -> Principal:
+    """The owner with the shared groups they are a member of, as their own
+    token has them (2026-11-26). The bare owner principal saw only the owner's
+    MCP/OpenAPI servers: an agent whose tool server belongs to a shared
+    account (`family`: Media Library, Chef...) lost every tool in the
+    continuation and told the user «the Radarr tools are not connected». Same
+    rule as `auth.current_scope` (registry memberships, re-read now); nothing
+    else widens: other people and their agents never, no `reader` grants."""
+    from . import brain
+    from .auth import writable_scopes
+    try:
+        reg = await brain.registry()
+        users = reg.get("users") or {}
+        members = [str(g or "").strip().lower() for g in (users.get(p.user_id) or {}).get("memberships") or []]
+        groups = [g for g in members if g and g != p.user_id and (users.get(g) or {}).get("kind") == "shared"]
+        keep = writable_scopes(p.user_id, (p.user_id, *groups), reg)
+        return replace(p, scopes=keep, writable=keep)
+    except Exception:  # noqa: BLE001 - registry down: the owner alone, as before
+        log.warning("autoresume: shared groups of %s unreadable, owner scope only", p.user_id)
+        return p
+
+
 def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str,
            prefix: str = "approval-") -> "turns.TurnRun":
     """One detached chat turn continuing `cid` with the approval outcome
@@ -249,6 +272,8 @@ def _start(row: Dict[str, Any], cid: str, owner: str, prompt: str, note_id: str,
                 await run.emit({"type": "text_delta", "turn_id": turn_id, "delta": text})
             async def stat(text: str) -> None:
                 await run.emit({"type": "status", "turn_id": turn_id, "text": text})
+            if space is None:
+                p = await _with_groups(p)
             from . import llm
             # Run in background LLM lane: do not block primary inference (2026-10-25)
             with llm.background():

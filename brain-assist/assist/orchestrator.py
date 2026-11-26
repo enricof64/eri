@@ -987,6 +987,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         agent_block = (agents.turn_block(agent, r.server_tools + r.device_tools + [t.name for t in mcp],
                                          r.device_tools, continues=bool(sess.history or sess.summary))
                        if agent is not None else "")
+        if agent is not None and (channel or {}).get("auto_resume"):
+            agent_block = "\n".join((agent_block, agents.RESUME_TOOLS_NOTE))
         # SPEC §39: a message from someone who is not the user (a stranger on the
         # WhatsApp secretary) reaches the model as data; the history keeps it plain.
         said = text

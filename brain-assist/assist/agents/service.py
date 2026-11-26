@@ -857,6 +857,14 @@ CONSULTED = ("[ERI, the main assistant, is consulting you on behalf of the user,
              "if something essential is missing, say exactly what.]")
 
 
+# SPEC §650: the automatic continuation after an approval has a closed tool list (no tool packs, so no
+# `load_tools`); a tool that is not in it is not «disconnected», it just is not offered in this step.
+RESUME_TOOLS_NOTE = ("[Automatic step after an approval: the tools listed above are the only ones offered in "
+                     "THIS step. Never tell the user that a tool is missing, disconnected or not installed: if "
+                     "you need one that is not listed, say that it is not available in this automatic step and "
+                     "that they can ask again in a new message.]")
+
+
 def turn_block(agent: AgentTurn, offered: Sequence[str], device: Sequence[str] = (),
                continues: bool = False) -> str:
     """Lines of the USER message (never the system prompt: cache).

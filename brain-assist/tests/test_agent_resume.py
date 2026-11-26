@@ -370,3 +370,63 @@ def test_approval_sentence_falls_back(fake, monkeypatch, reply):
         "", {"coda_id": 1777609960}))
     assert out.endswith("Toglie dalla coda il download — coda id: 1777609960")
     assert out.startswith("Bersaglio non indicato")     # §395: ids only
+
+
+# ── the agent's tool server owned by a shared account (2026-11-26) ───────────
+
+def _shared_setup(client, env, spec):  # noqa: F811
+    """Like `_setup`, but the tool server belongs to the shared group
+    `household` (alice is a member): how the real «Media Library» server is
+    owned (`family`)."""
+    server, base, agent, read, write, wargs = spec
+    add_api(client, env["url"] + base, name=server, offer_to_eri=False, owner="household")
+    slug = server.lower()
+    a = client.post("/v1/agents", headers=H, json={
+        "name": agent, "tools": ["ask_brain", "web_search", f"oapi__{slug}__*"]})
+    assert a.status_code == 201, a.text
+    return a.json()["id"], f"oapi__{slug}__{read}", f"oapi__{slug}__{write}", wargs
+
+
+@pytest.mark.parametrize("spec", AGENTS)
+def test_resume_keeps_the_tools_of_a_shared_servers(client, fake, env, phone, spec):  # noqa: F811
+    """Regression: the continuation ran as a bare owner principal (scopes =
+    the owner only), so the agent's tool server owned by a shared group
+    vanished: the model saw `ask_brain, web_search` only and told the user the
+    tools «were not connected» (conversation cce0106c, 2026-11-26)."""
+    aid, read, write, wargs = _shared_setup(client, env, spec)
+    fake.llm_reply("", [(write, wargs)])
+    fake.llm_reply("Asked on the phone.")
+    d = client.post("/v1/assist", headers=H, json={"text": "do it", "agent_id": aid, "client": "chat"}).json()
+    cid = d["conversation_id"]
+    first = fake.llm_requests[0]
+    assert write in {t["function"]["name"] for t in first.get("tools") or []}   # the normal turn has them
+    n = len(fake.llm_requests)
+    fake.llm_reply("", [(read, {})])
+    fake.llm_reply("Done, checked.")
+    _approve(client, phone)
+    _wait_answer(client, cid, "Done, checked.")
+    cont = fake.llm_requests[n:]
+    offered = {t["function"]["name"] for t in cont[0].get("tools") or []}
+    assert read in offered and write in offered, offered
+    assert "read_url" not in offered and "remember" not in offered
+    user = [m for m in cont[0]["messages"] if m["role"] == "user"][-1]["content"]
+    assert read in next(x for x in user.splitlines() if x.startswith("[Tools enabled for this agent"))
+    assert fake_openapi.STATE.calls[-1]["op"] == spec[3]
+
+
+def test_continuation_tells_the_model_not_to_call_a_tool_missing(client, fake, env, phone):  # noqa: F811
+    spec = AGENTS[0].values[0]
+    aid, read, write, wargs = _shared_setup(client, env, spec)
+    fake.llm_reply("", [(write, wargs)])
+    fake.llm_reply("Asked on the phone.")
+    cid = client.post("/v1/assist", headers=H, json={"text": "do it", "agent_id": aid,
+                                                     "client": "chat"}).json()["conversation_id"]
+    n = len(fake.llm_requests)
+    fake.llm_reply("Done.")
+    _approve(client, phone)
+    _wait_answer(client, cid, "Done.")
+    user = [m for m in fake.llm_requests[n]["messages"] if m["role"] == "user"][-1]["content"]
+    assert "Never tell the user that a tool is missing" in user
+    # an ordinary turn of the same agent does not carry it
+    assert "Never tell the user that a tool is missing" not in \
+        [m for m in fake.llm_requests[0]["messages"] if m["role"] == "user"][-1]["content"]
