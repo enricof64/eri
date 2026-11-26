@@ -64,6 +64,12 @@ export interface PolicyConfig {
    * ordinary tools, but each one only with a yes. The sandbox refuses them.
    */
   denyAsAsk?: boolean;
+  /**
+   * Follow symlinks to judge where a path really leads (default true). Off for
+   * the canonical `/c/…` form of Windows paths (winpath.ts): the filesystem
+   * does not know them, so there is nothing to resolve.
+   */
+  resolveLinks?: boolean;
 }
 
 const allow = (): Decision => ({ action: "allow", reason: "", scope: "external" });
@@ -255,6 +261,7 @@ export class Policy {
    * A path with nothing on disk stays as written.
    */
   private real(p: string): string {
+    if (this.c.resolveLinks === false) return this.abs(p);
     let head = this.abs(p);
     const tail: string[] = [];
     for (let hops = 0; hops < 40; hops++) {
@@ -437,7 +444,10 @@ export class Policy {
       if (p && this.inAgentDir(p)) {
         const n = this.abs(p);
         const rel = Policy.under(n, [this.c.agentDir]) ? posix.relative(this.c.agentDir, n) : posix.relative(this.realAgentDir, this.real(p));
-        if (AGENT_READ_SAFE.includes(rel) || rel.startsWith(`${AGENT_SKILLS_SUBDIR}/`)) return allow();
+        // the Windows layer hands over lower-cased paths: its file names compare without case
+        const r = this.c.resolveLinks === false ? rel.toLowerCase() : rel;
+        const safe = this.c.resolveLinks === false ? AGENT_READ_SAFE.map((x) => x.toLowerCase()) : AGENT_READ_SAFE;
+        if (safe.includes(r) || r.startsWith(`${AGENT_SKILLS_SUBDIR}/`)) return allow();
         return deny("agent configuration file");
       }
       if (p && !this.writablePath(p) && this.c.fullAccess) return ask("read outside the workspace");

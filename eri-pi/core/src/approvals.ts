@@ -19,7 +19,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { EXIT_PLAN_TOOL } from "./plan.ts";
 import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
-import { PERMISSION_MODES, Policy, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
+import { LocalPolicy } from "./winpath.ts";
+import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 
 /** The web's labels and confirmations (`tab.chat.code.perm.*`; a test compares). */
@@ -154,7 +155,7 @@ export interface ApprovalOptions {
 export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   const s = LOCAL[o.lang];
   const labels = PERM_STRINGS[o.lang];
-  let policy: Policy | null = null;
+  let policy: LocalPolicy | null = null;
   let mode: PermissionMode = o.mode ?? "ask";
   let privateRead = false;
   const remembered = new Set<string>();
@@ -185,7 +186,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("session_start", (_e, ctx) => {
     // a new, resumed or forked session starts without the previous one's yeses
     remembered.clear();
-    policy = new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
+    policy = new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
     perms = null;
     showMode(ctx);
   });
@@ -193,7 +194,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("tool_call", async (event, ctx) => {
     // the plan prompt is the person's own approval (plan.ts); outside Plan mode or with no terminal the tool refuses by itself
     if (event.toolName === EXIT_PLAN_TOOL && o.remoteTurn?.() !== true) return undefined;
-    policy ??= new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
+    policy ??= new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
     const input = (event.input ?? {}) as Record<string, unknown>;
     const remote = o.remoteTurn?.() === true;
     if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {
