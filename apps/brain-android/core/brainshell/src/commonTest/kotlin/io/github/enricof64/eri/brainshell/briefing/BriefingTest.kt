@@ -1,17 +1,17 @@
-package io.github.enricof64.eri.news
+package io.github.enricof64.eri.brainshell.briefing
 
-import io.github.enricof64.eri.brainshell.news.NewsKv
 
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetBirthday
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetEvent
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetTask
 import io.github.enricof64.eri.shared.model.BrainJson
-import io.github.enricof64.eri.shared.news.NewsLastEdition
+import io.github.enricof64.eri.brainshell.news.NewsKv
 import io.github.enricof64.eri.shared.news.NewsPrefs
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZonedDateTime
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,8 +41,8 @@ class BriefingTest {
     }
 
     companion object {
-        val ZONE: ZoneId = ZoneId.of("Europe/Paris")
-        fun at(h: Int, m: Int = 0, day: Int = 13): Long = ZonedDateTime.of(2026, 10, day, h, m, 0, 0, ZONE).toInstant().toEpochMilli()
+        val ZONE: TimeZone = TimeZone.of("Europe/Paris")
+        fun at(h: Int, m: Int = 0, day: Int = 13): Long = LocalDateTime(2026, 10, day, h, m, 0, 0).toInstant(ZONE).toEpochMilliseconds()
         private fun ts(h: Int, m: Int = 0) = at(h, m) / 1000
 
         val DAY = AgendaWidgetDay(
@@ -99,17 +99,10 @@ class BriefingTest {
         assertEquals("2 task · 1 compleanno", BriefingView.counts(DAY))
         assertNull(BriefingView.counts(AgendaWidgetDay()))
         assertEquals("Martedì 13 ottobre", BriefingView.dateTitle("2026-10-13"))
-        assertEquals("Buongiorno", BriefingView.greeting(LocalTime.of(8, 0)))
-        assertEquals("Buonasera", BriefingView.greeting(LocalTime.of(20, 0)))
-        assertTrue(BriefingView.quietHours(LocalTime.of(23, 30)))
-        assertFalse(BriefingView.quietHours(LocalTime.of(7, 0)))
-    }
-
-    @Test
-    fun newsletterTitle() {
-        val ed = NewsLastEdition(date = "2026-10-13", edition = "morning")
-        assertEquals("Edizione del mattino", NewsText.newsletterTitle(ed, "2026-10-13"))
-        assertEquals("Edizione della sera · ieri", NewsText.newsletterTitle(ed.copy(edition = "evening", date = "2026-10-12"), "2026-10-13"))
+        assertEquals("Buongiorno", BriefingView.greeting(LocalTime(8, 0)))
+        assertEquals("Buonasera", BriefingView.greeting(LocalTime(20, 0)))
+        assertTrue(BriefingView.quietHours(LocalTime(23, 30)))
+        assertFalse(BriefingView.quietHours(LocalTime(7, 0)))
     }
 
     // ── fetch and redraw decisions ──────────────────────────────────────────

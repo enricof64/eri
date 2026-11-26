@@ -1,16 +1,18 @@
-package io.github.enricof64.eri.news
+package io.github.enricof64.eri.brainshell.briefing
 
 import io.github.enricof64.eri.brainshell.news.NewsKv
-
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetEvent
 import kotlinx.coroutines.CancellationException
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
+import kotlin.time.Instant
 
 /**
  * The «Briefing» of the «ERI Brain» widget (SPEC §177), without Android: the
@@ -39,8 +41,8 @@ interface BriefingRemote {
 class BriefingRepository(
     private val remote: BriefingRemote,
     private val kv: NewsKv,
-    private val now: () -> Long = System::currentTimeMillis,
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+    private val zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     /** The stored day of the active profile (another profile's day is never shown). */
     fun cached(): BriefingSnapshot? {
@@ -80,7 +82,7 @@ class BriefingRepository(
         return true
     }
 
-    private fun today() = Instant.ofEpochMilli(now()).atZone(zone).toLocalDate().toString()
+    private fun today() = Instant.fromEpochMilliseconds(now()).toLocalDateTime(zone).date.toString()
 
     companion object {
         const val KEY = "briefing.snapshot"
@@ -136,7 +138,7 @@ object BriefingView {
     /** «Venerdì 6 novembre» from "2026-11-06"; the raw text when it is not a date. */
     fun dateTitle(iso: String): String = runCatching {
         val d = LocalDate.parse(iso)
-        "${GIORNI[d.dayOfWeek.value - 1].replaceFirstChar { it.uppercase() }} ${d.dayOfMonth} ${MESI[d.monthValue - 1]}"
+        "${GIORNI[d.dayOfWeek.ordinal].replaceFirstChar { it.uppercase() }} ${d.dayOfMonth} ${MESI[d.monthNumber - 1]}"
     }.getOrDefault(iso)
 
     /** «Buongiorno» / «Buon pomeriggio» / «Buonasera». */
@@ -180,8 +182,8 @@ enum class WidgetView { BRIEFING, NEWS }
  * until they pick something else that morning.
  */
 object WidgetViewRule {
-    val MORNING_FROM: LocalTime = LocalTime.of(5, 0)
-    val MORNING_TO: LocalTime = LocalTime.of(11, 0)
+    val MORNING_FROM: LocalTime = LocalTime(5, 0)
+    val MORNING_TO: LocalTime = LocalTime(11, 0)
 
     data class State(
         val choice: WidgetView? = null,
@@ -189,11 +191,11 @@ object WidgetViewRule {
         val morningAuto: Boolean = true,
     )
 
-    fun effective(s: State, nowMs: Long, zone: ZoneId, from: LocalTime = MORNING_FROM, to: LocalTime = MORNING_TO): WidgetView {
-        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
-        val t = now.toLocalTime()
-        if (s.morningAuto && !t.isBefore(from) && t.isBefore(to)) {
-            val morningStart = now.toLocalDate().atTime(from).atZone(zone).toInstant().toEpochMilli()
+    fun effective(s: State, nowMs: Long, zone: TimeZone, from: LocalTime = MORNING_FROM, to: LocalTime = MORNING_TO): WidgetView {
+        val now = Instant.fromEpochMilliseconds(nowMs).toLocalDateTime(zone)
+        val t = now.time
+        if (s.morningAuto && t >= from && t < to) {
+            val morningStart = now.date.atTime(from).toInstant(zone).toEpochMilliseconds()
             return if (s.chosenAtMs < morningStart) WidgetView.BRIEFING else s.choice ?: WidgetView.BRIEFING
         }
         return s.choice ?: WidgetView.NEWS
@@ -201,7 +203,7 @@ object WidgetViewRule {
 }
 
 /** The view choice, persisted next to the news filter. */
-class WidgetViewStore(private val kv: NewsKv, private val now: () -> Long = System::currentTimeMillis) {
+class WidgetViewStore(private val kv: NewsKv, private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
     fun state(): WidgetViewRule.State = WidgetViewRule.State(
         choice = kv.get(VIEW)?.let { v -> WidgetView.entries.firstOrNull { it.name == v } },
         chosenAtMs = kv.get(VIEW_AT)?.toLongOrNull() ?: 0,
@@ -215,7 +217,7 @@ class WidgetViewStore(private val kv: NewsKv, private val now: () -> Long = Syst
 
     fun setMorningAuto(on: Boolean) = kv.put(MORNING_AUTO, on.toString())
 
-    fun effective(zone: ZoneId = ZoneId.systemDefault()): WidgetView = WidgetViewRule.effective(state(), now(), zone)
+    fun effective(zone: TimeZone = TimeZone.currentSystemDefault()): WidgetView = WidgetViewRule.effective(state(), now(), zone)
 
     companion object {
         const val VIEW = "widget.view"

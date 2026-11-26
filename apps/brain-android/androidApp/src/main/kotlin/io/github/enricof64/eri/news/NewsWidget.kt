@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.briefing.BriefingSnapshot
+import io.github.enricof64.eri.brainshell.briefing.BriefingView
+import io.github.enricof64.eri.brainshell.briefing.WidgetView
 import io.github.enricof64.eri.brainshell.news.NewsDesign
 import io.github.enricof64.eri.brainshell.news.NewsPalette
 import io.github.enricof64.eri.brainshell.news.NewsTokens
@@ -182,7 +185,7 @@ class OpenEditionAction : ActionCallback {
 // ── Widget Content ──────────────────────────────────────────────────────────
 
 @Composable
-private fun BrainContent(st: NewsWidget.WidgetState) {
+internal fun BrainContent(st: NewsWidget.WidgetState) {
     val context = LocalContext.current
     val size = LocalSize.current
     val layout = NewsLayout.forSize(size.width.value, size.height.value)

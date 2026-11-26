@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.brainshell.briefing.WidgetView
 import io.github.enricof64.eri.brainshell.news.NewsPalette
 import io.github.enricof64.eri.brainshell.news.NewsTokens
 

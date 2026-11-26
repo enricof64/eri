@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.news
 
+import kotlinx.datetime.toKotlinLocalTime
+import io.github.enricof64.eri.brainshell.briefing.BriefingRemote
+import io.github.enricof64.eri.brainshell.briefing.BriefingRepository
+import io.github.enricof64.eri.brainshell.briefing.BriefingSnapshot
+import io.github.enricof64.eri.brainshell.briefing.BriefingView
+import io.github.enricof64.eri.brainshell.briefing.WidgetViewStore
 import android.content.Context
 import android.util.Log
 import androidx.work.Constraints
@@ -90,7 +96,7 @@ object BriefingWork {
 class BriefingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val force = inputData.getBoolean(FORCE, false)
-        if (!force && BriefingView.quietHours(LocalTime.now())) return Result.success()
+        if (!force && BriefingView.quietHours(LocalTime.now().toKotlinLocalTime())) return Result.success()
         return try {
             BriefingWork.refreshNow(applicationContext, force = true)
             Result.success()

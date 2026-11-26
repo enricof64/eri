@@ -338,16 +338,6 @@ io/github/enricof64/eri/localbrain/LocalBrainService.kt:$baseSystem\n\nDati lett
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:foreign signature
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:local model not downloaded
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:on-device speech-to-text not installed
-io/github/enricof64/eri/news/Briefing.kt:$it compleanni
-io/github/enricof64/eri/news/Briefing.kt:$it promemoria
-io/github/enricof64/eri/news/Briefing.kt:$it task
-io/github/enricof64/eri/news/Briefing.kt:Buon pomeriggio
-io/github/enricof64/eri/news/Briefing.kt:Tutto il giorno
-io/github/enricof64/eri/news/Briefing.kt:giovedì
-io/github/enricof64/eri/news/Briefing.kt:lunedì
-io/github/enricof64/eri/news/Briefing.kt:martedì
-io/github/enricof64/eri/news/Briefing.kt:mercoledì
-io/github/enricof64/eri/news/Briefing.kt:venerdì
 io/github/enricof64/eri/news/NewsText.kt:$which è pronta · $n ${if (n == 1) 
 io/github/enricof64/eri/news/NewsText.kt:ERI News
 io/github/enricof64/eri/news/NewsText.kt:Edizione del mattino

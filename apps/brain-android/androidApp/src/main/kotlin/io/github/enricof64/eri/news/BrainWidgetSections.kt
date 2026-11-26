@@ -1,5 +1,9 @@
 package io.github.enricof64.eri.news
 
+import kotlinx.datetime.toKotlinLocalTime
+import io.github.enricof64.eri.brainshell.briefing.BriefingSnapshot
+import io.github.enricof64.eri.brainshell.briefing.BriefingView
+import io.github.enricof64.eri.brainshell.briefing.WidgetView
 import io.github.enricof64.eri.brainshell.news.NewsPalette
 import io.github.enricof64.eri.brainshell.news.NewsTokens
 
@@ -248,7 +252,7 @@ fun SmallBriefing(context: Context, brief: BriefingSnapshot, nowMs: Long) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Image(ImageProvider(R.drawable.ic_news_orb), contentDescription = "ERI", modifier = GlanceModifier.size(22.dp))
             Spacer(GlanceModifier.width(8.dp))
-            Text(BriefingView.greeting(LocalTime.now()),
+            Text(BriefingView.greeting(LocalTime.now().toKotlinLocalTime()),
                 style = TextStyle(color = cp { it.text2 }, fontSize = 12.sp, fontWeight = FontWeight.Bold))
         }
         Spacer(GlanceModifier.height(8.dp))

@@ -6,6 +6,7 @@ import io.github.enricof64.eri.brainshell.news.NewsSnapshot
 import io.github.enricof64.eri.brainshell.news.NewsView
 
 import io.github.enricof64.eri.shared.news.NewsEdition
+import io.github.enricof64.eri.shared.news.NewsLastEdition
 import io.github.enricof64.eri.shared.news.NewsSource
 import io.github.enricof64.eri.shared.news.NewsStory
 import java.time.LocalTime
@@ -130,6 +131,13 @@ class NewsTextTest {
         }
     }
 
+
+    @Test
+    fun newsletterTitle() {
+        val ed = NewsLastEdition(date = "2026-10-13", edition = "morning")
+        assertEquals("Edizione del mattino", NewsText.newsletterTitle(ed, "2026-10-13"))
+        assertEquals("Edizione della sera · ieri", NewsText.newsletterTitle(ed.copy(edition = "evening", date = "2026-10-12"), "2026-10-13"))
+    }
 
     @Test
     fun editionLabel() {
