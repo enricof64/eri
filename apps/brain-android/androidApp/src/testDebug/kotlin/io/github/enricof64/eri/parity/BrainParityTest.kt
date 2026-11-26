@@ -67,7 +67,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false) {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false, know: String? = null) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -80,6 +80,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                     val cal = viewModel { CalendarViewModel(app) }
                     val mem = viewModel(key = "memories-") { MemoriesViewModel(app, null) }
                     val notif = viewModel { NotificationsViewModel(app, ctx.applicationContext) }
+                    val knowledge = rememberKnowledgePreview(know)
                     if (section != null) SectionNav.open(SectionNav.Request(section))
                     LaunchedEffect(Unit) {
                         // The screens load on their own (and fail: no profile) at unpredictable moments; keep putting the fixture
@@ -90,6 +91,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                             if (detail) cal.open(Fx.events()[1])
                             mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
                             notif.preview(Fx.notifications())
+                            knowledge?.invoke()
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
                         }
                     }
@@ -109,6 +111,18 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun memories() = shoot("memories", ShellTab.MEMORIE)
     @Test fun more() = shoot("more", ShellTab.ALTRO)
     @Test fun notifications() = shoot("notifications", ShellTab.ALTRO, AppSection.NOTIFICHE)
+
+    // SPEC 602: Contatti, Documenti, Wiki, Grafo (data in KnowledgeParity.kt)
+    @Test fun contacts() = shoot("contacts", ShellTab.ALTRO, AppSection.CONTATTI, know = "contacts")
+    @Test fun contactDetail() = shoot("contact-detail", ShellTab.ALTRO, AppSection.CONTATTI, know = "contact-detail")
+    @Test fun files() = shoot("files", ShellTab.ALTRO, AppSection.DOCUMENTI, know = "files")
+    @Test fun fileDetail() = shoot("file-detail", ShellTab.ALTRO, AppSection.DOCUMENTI, know = "file-detail")
+    @Test fun wiki() = shoot("wiki", ShellTab.ALTRO, AppSection.WIKI, know = "wiki")
+    @Test fun wikiFolder() = shoot("wiki-folder", ShellTab.ALTRO, AppSection.WIKI, know = "wiki-folder")
+    @Test fun wikiSearch() = shoot("wiki-search", ShellTab.ALTRO, AppSection.WIKI, know = "wiki-search")
+    @Test fun wikiPage() = shoot("wiki-page", ShellTab.ALTRO, AppSection.WIKI, know = "wiki-page")
+    @Test fun graph() = shoot("graph", ShellTab.ALTRO, AppSection.GRAFO, know = "graph")
+    @Test fun graphEntity() = shoot("graph-entity", ShellTab.ALTRO, AppSection.GRAFO, know = "graph-entity")
 }
 
 /** The iOS fixtures' data (invented), dates relative to today. */

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
@@ -47,7 +48,7 @@ enum class MoreGroup { TODAY, KNOWLEDGE, SYSTEM }
 
 /**
  * «Altro» («Il tuo Brain», as on Android): the title, a filter field, then tiles in two columns under group headings,
- * in Android's order and with its icons. Only the sections the iOS app has: Task is ERI Task, Map, Graph and Work are not ported (News is, SPEC §472: read only).
+ * in Android's order and with its icons. Only the sections the iOS app has: Task is ERI Task, Map and Work are not ported (News is, SPEC §472: read only).
  * [unread] is the badge of the Notifiche tile.
  */
 @Composable
@@ -63,6 +64,7 @@ fun MoreScreen(unread: Int, onPick: (MoreSection) -> Unit) {
         Tile(MoreSection.JOURNAL, MoreGroup.TODAY, stringResource(Res.string.sec_journal_title), stringResource(Res.string.more_blurb_journal), Icons.Rounded.AutoStories),
         Tile(MoreSection.CONTACTS, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_contacts_title), stringResource(Res.string.more_blurb_contacts), Icons.Rounded.Group),
         Tile(MoreSection.WIKI, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_wiki_title), stringResource(Res.string.more_blurb_wiki), Icons.AutoMirrored.Rounded.MenuBook),
+        Tile(MoreSection.GRAPH, MoreGroup.KNOWLEDGE, stringResource(Res.string.section_graph), stringResource(Res.string.section_graph_blurb), Icons.Rounded.Hub),
         Tile(MoreSection.CALLS, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_calls_title), stringResource(Res.string.more_blurb_calls), Icons.Rounded.Call),
         Tile(MoreSection.FILES, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_files_title), stringResource(Res.string.more_blurb_files), Icons.Rounded.Description),
         Tile(MoreSection.SYSTEM, MoreGroup.SYSTEM, stringResource(Res.string.sec_system_title), stringResource(Res.string.more_blurb_system), Icons.Rounded.Memory),

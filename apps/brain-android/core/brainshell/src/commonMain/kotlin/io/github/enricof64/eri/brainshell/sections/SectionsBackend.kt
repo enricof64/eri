@@ -76,6 +76,8 @@ interface SectionsBackend {
     suspend fun deleteMemory(id: String) {}
     /** Memorie as a whole (SPEC 552): filters, facets, «about», the source document. The default reads the calls above. */
     val memoriesPort: MemoriesBackend get() = SectionsMemoriesBackend(this)
+    /** Contatti, Documenti, Wiki and Grafo as a whole (SPEC 602): source filter, owner, birthdays, notes, the graph. The default reads the calls above. */
+    val knowledgePort: KnowledgeBackend get() = SectionsKnowledgeBackend(this)
 }
 
 /** The real thing: the active profile's `SectionsApi` (the same calls as Android's sections). */
@@ -118,4 +120,5 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
         api = { repository.sections() },
         scopeUsersOf = { repository.profiles.state.value.active?.let { p -> p.scope.ifEmpty { listOfNotNull(p.userId) } }.orEmpty() },
     )
+    override val knowledgePort: KnowledgeBackend = ApiKnowledgeBackend { repository.sections() }
 }

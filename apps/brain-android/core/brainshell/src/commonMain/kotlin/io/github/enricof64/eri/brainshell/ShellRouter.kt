@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.update
 enum class ShellTab { TODAY, AGENDA, CHAT, MEMORIES, MORE }
 
 /** What «Altro» opens (each has a back arrow to where it was opened from). Only what the iOS app really has. */
-enum class MoreSection { NOTIFICATIONS, HEALTH, FINANCE, JOURNAL, NEWS, CONTACTS, WIKI, CALLS, FILES, SYSTEM, SETTINGS }
+enum class MoreSection { NOTIFICATIONS, HEALTH, FINANCE, JOURNAL, NEWS, CONTACTS, WIKI, GRAPH, CALLS, FILES, SYSTEM, SETTINGS }
 
 /**
  * Where the shell is and what it was asked to open. The chat requests are one-shot: the chat tab acts on them and

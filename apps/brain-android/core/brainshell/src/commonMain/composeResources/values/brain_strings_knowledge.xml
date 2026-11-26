@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Contatti, Documenti, Wiki, Grafo: Android's screens, now shared (SPEC 602) -->
+    <string name="kn_files_sub">Paperless, Nextcloud, wiki and notes: one search</string>
+    <string name="kn_files_hint">Search by content: “mortgage payment”, “internet contract”, “wifi code”…</string>
+    <string name="kn_files_none">No documents found</string>
+    <string name="kn_files_pick">Open a result to read its text</string>
+    <string name="kn_open_source">Open the source</string>
+    <string name="kn_parts">%1$d parts</string>
+    <string name="kn_no_link">no link to the source</string>
+    <string name="kn_no_text">(document without text)</string>
+    <string name="kn_cut_doc">… text cut: open the source for the rest</string>
+    <string name="kn_src_paperless">Paperless</string>
+    <string name="kn_src_nextcloud">Nextcloud</string>
+    <string name="kn_src_siyuan">Wiki</string>
+    <string name="kn_src_affine">AFFiNE</string>
+    <string name="kn_src_hinotes">Voice notes</string>
+    <string name="kn_src_calendar">Calendar</string>
+    <string name="kn_src_monica">Contacts</string>
+    <string name="kn_wiki_sub">SiYuan · read only</string>
+    <string name="kn_wiki_hits_none">No page found</string>
+    <string name="kn_wiki_no_books">No notebook visible to this profile</string>
+    <string name="kn_wiki_empty_folder">Empty folder</string>
+    <string name="kn_untitled">(untitled)</string>
+    <string name="kn_wiki_pick">Open a page to read it</string>
+    <string name="kn_open_siyuan">Open in SiYuan</string>
+    <string name="kn_wiki_blank">_(empty page)_</string>
+    <string name="kn_wiki_cut">… page cut: open it in SiYuan for the rest</string>
+    <string name="kn_contacts_sub">Monica</string>
+    <string name="kn_contacts_search">Search for a person…</string>
+    <string name="kn_contacts_none">No contacts found</string>
+    <string name="kn_contacts_pick">Pick a person</string>
+    <string name="kn_birthday">Birthday</string>
+    <string name="kn_bday_today">today! 🎂</string>
+    <string name="kn_bday_tomorrow">tomorrow</string>
+    <string name="kn_bday_in_days">in %1$d days</string>
+    <string name="kn_years_old">%1$d years old</string>
+    <string name="kn_details">Contact details</string>
+    <string name="kn_reminders">Reminders</string>
+    <string name="kn_notes">Notes</string>
+    <string name="kn_activities">Activities</string>
+    <string name="kn_note_add">Add a note…</string>
+    <string name="kn_note_save">Save note</string>
+    <string name="kn_note_saved">Note saved</string>
+    <string-array name="kn_months_long"><item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item></string-array>
+    <string name="kn_graph_sub">People, places and things the Brain connects</string>
+    <string name="kn_graph_search">Search for an entity…</string>
+    <string name="kn_graph_none">No entities</string>
+    <string name="kn_graph_pick">Pick an entity to see what it is connected to</string>
+    <string name="kn_graph_meta">%1$d mentions · %2$d links</string>
+    <string name="kn_graph_links">Connections</string>
+    <string name="kn_graph_memories">Memories</string>
+    <string name="kn_graph_docs">Documents</string>
+    <string name="kn_graph_linked">linked to</string>
+</resources>

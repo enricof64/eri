@@ -560,29 +560,6 @@ io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task proposti
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:Ultimo controllo 
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:d MMM HH:mm
 io/github/enricof64/eri/ui/sections/CallsScreen.kt:solo Wi-Fi
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt: · $it anni
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt: — tra $days giorni
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Aggiungi una nota…
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Attività
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Cerca una persona…
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Contatti non disponibili
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Contatto non disponibile
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Nessun contatto trovato
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Nota salvata
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Salva nota
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Scegli una persona
-io/github/enricof64/eri/ui/sections/ContactsScreen.kt:d MMMM yyyy
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:(documento senza testo)
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Apri alla fonte
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Apri un risultato per leggerne il testo
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Cerca nei documenti…
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Cerca per contenuto: «rata del mutuo», «contratto internet», «codice wifi»…
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Documento non disponibile
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Nessun documento trovato
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Paperless, Nextcloud, wiki e note — tutto in una ricerca
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:Ricerca non riuscita
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:link alla fonte non disponibile
-io/github/enricof64/eri/ui/sections/FilesScreen.kt:… testo troncato: apri la fonte per il resto
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento del patrimonio: da ${Money.eur(f.history.first().value)} a ${Money.eur(f.history.last().value)}
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non ancora disponibile
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non disponibile — $it
@@ -593,12 +570,6 @@ io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Valutazioni non tutte dello
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Wealthfolio · sola lettura
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:liquidità
 io/github/enricof64/eri/ui/sections/FinanceScreen.kt:real estate
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Cerca un'entità…
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Entità non trovata
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Grafo non disponibile
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Nessuna entità
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Persone, luoghi e cose che il Brain collega
-io/github/enricof64/eri/ui/sections/GraphScreen.kt:Scegli un'entità per vedere a cosa è collegata
 io/github/enricof64/eri/ui/sections/HealthScreen.kt:${pts.size} giorni con dati · media ${fmt1(pts.mapNotNull { it.value }.average())}
 io/github/enricof64/eri/ui/sections/HealthScreen.kt:Continuità
 io/github/enricof64/eri/ui/sections/HealthScreen.kt:FC max
@@ -656,19 +627,5 @@ io/github/enricof64/eri/ui/sections/TasksScreen.kt:Niente da fare. Davvero.
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nuovo task
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task creato
 io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task non disponibili
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:(senza titolo)
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Apri in SiYuan
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Apri una pagina per leggerla
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Cartella vuota
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Cerca nella wiki…
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Nessun taccuino visibile da questo profilo
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Nessuna pagina trovata
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Pagina non disponibile
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Pagine non disponibili
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Ricerca non riuscita
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:SiYuan · sola lettura
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:Wiki non disponibile
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:_(pagina vuota)_
-io/github/enricof64/eri/ui/sections/WikiScreen.kt:… pagina troncata: aprila in SiYuan per il resto
 io/github/enricof64/eri/ui/work/WorkMore.kt:${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: 
 io/github/enricof64/eri/ui/work/WorkViewModel.kt:too large

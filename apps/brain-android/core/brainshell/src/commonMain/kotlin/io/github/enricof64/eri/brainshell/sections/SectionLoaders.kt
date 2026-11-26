@@ -32,6 +32,13 @@ class SectionLoaders(
     /** Search, open, edit, delete, add and the review queue of Memorie (SPEC §407, 552). */
     val memoryActions = MemoriesController(backend.memoriesPort, scope)
 
+    /** Contatti, Documenti, Wiki and Grafo (SPEC 602). */
+    private val knowledge = backend.knowledgePort
+    val contacts = ContactsController(knowledge, scope, todayIso)
+    val files = FilesController(knowledge, scope)
+    val wiki = WikiController(knowledge, scope)
+    val graph = GraphController(knowledge, scope)
+
     fun refreshUnread() {
         scope.launch { runCatching { backend.unread() }.onSuccess { _unread.value = it } }
     }

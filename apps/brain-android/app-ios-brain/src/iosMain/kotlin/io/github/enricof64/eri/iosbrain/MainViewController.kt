@@ -131,6 +131,7 @@ private fun devOpen(name: String) {
         "finance" -> router.open(MoreSection.FINANCE)
         "contacts" -> router.open(MoreSection.CONTACTS)
         "wiki" -> router.open(MoreSection.WIKI)
+        "graph" -> router.open(MoreSection.GRAPH)
         "calls" -> router.open(MoreSection.CALLS)
         "files" -> router.open(MoreSection.FILES)
         "system" -> router.open(MoreSection.SYSTEM)
