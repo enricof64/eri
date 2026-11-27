@@ -1314,7 +1314,7 @@ fun ProjectChats(ui: WorkUi, space: Space, pid: String) {
                 if (chats.isEmpty()) Text(stringResource(Res.string.work_chats_none), style = BrainType.bodySmall, color = c.t2)
                 chats.forEach { ch ->
                     LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
-                        host.openChat(ch.id)
+                        host.openChat(ch.id, space.id)
                     }
                 }
                 SectionFailed(h, "chats")

@@ -113,3 +113,38 @@ class WorkFixtureFilesTest {
         assertEquals(null, devProject(null))
     }
 }
+
+class WorkChatBridgeTest {
+    private class Rec : WorkHost {
+        val calls = mutableListOf<String>()
+        override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean { calls += "base-new"; return false }
+        override fun openChat(conversationId: String): Boolean { calls += "base-open:$conversationId"; return false }
+        override fun openCode(spaceId: String, projectId: String, sessionId: String?): Boolean { calls += "base-code"; return false }
+    }
+
+    private class Bridge(val take: Boolean) : WorkChatBridge {
+        val calls = mutableListOf<String>()
+        override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean { calls += "new:$projectId:$visibility:$draft"; return take }
+        override fun openChat(conversationId: String, spaceId: String?): Boolean { calls += "open:$conversationId:$spaceId"; return take }
+        override fun openCode(spaceId: String, projectId: String, sessionId: String?): Boolean { calls += "code:$sessionId"; return take }
+    }
+
+    @Test fun chatAndCodeRequestsGoToTheBridge() {
+        val base = Rec(); val bridge = Bridge(true); val host = BridgedWorkHost(base, bridge)
+        assertTrue(host.newChat("ws", "pr", "private", "hi")); assertTrue(host.openChat("c1", "ws")); assertTrue(host.openChat("c2")); assertTrue(host.openCode("ws", "pr", "s1"))
+        assertEquals(listOf("new:pr:private:hi", "open:c1:ws", "open:c2:null", "code:s1"), bridge.calls)
+        assertEquals(emptyList<String>(), base.calls)
+    }
+
+    @Test fun withoutABridgeTheBaseAnswersAndTheOldOpenChatStillWorks() {
+        val base = Rec(); val host = BridgedWorkHost(base, null)
+        assertEquals(false, host.newChat("ws", "pr", "project", null)); assertEquals(false, host.openChat("c1", "ws"))
+        assertEquals(listOf("base-new", "base-open:c1"), base.calls)     // the two-argument overload falls back to the one-argument call (Android's host)
+    }
+
+    @Test fun aBridgeThatRefusesIsNotRetriedOnTheBase() {
+        val base = Rec(); val bridge = Bridge(false); val host = BridgedWorkHost(base, bridge)
+        assertEquals(false, host.openCode("ws", "pr", null))
+        assertEquals(emptyList<String>(), base.calls)
+    }
+}

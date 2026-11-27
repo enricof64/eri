@@ -95,7 +95,7 @@ fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
             LabeledCard(stringResource(Res.string.work_recent_chats)) {
                 chats.take(6).forEach { ch ->
                     LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
-                        if (!host.openChat(ch.id)) toast(missing, false)
+                        if (!host.openChat(ch.id, space.id)) toast(missing, false)
                     }
                 }
             }

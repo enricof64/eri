@@ -22,6 +22,9 @@ interface WorkHost {
     /** The conversation [conversationId] in ERI Chat. */
     fun openChat(conversationId: String): Boolean = false
 
+    /** [openChat] when the chat's space is known (a project's chats): a platform whose chats are space-bound uses it; the default ignores it. */
+    fun openChat(conversationId: String, spaceId: String?): Boolean = openChat(conversationId)
+
     /** ERI Code on the project, on [sessionId] when there is one. */
     fun openCode(spaceId: String, projectId: String, sessionId: String? = null): Boolean = false
 

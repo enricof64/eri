@@ -31,6 +31,9 @@ class WorkEnv(
     val devTicket: String? = null,
     /** DEBUG SEAM: `<project id>` or `<project id>:<tab>` (tab = a [ProjectTab] name, any case) to open at once. */
     val devProject: String? = null,
+    /** DEBUG SEAM: `<project id>:<project|private>:<draft>` starts that work chat at once; `devProfile` opens the profile page. */
+    val devChat: String? = null,
+    val devProfile: Boolean = false,
 )
 
 /**

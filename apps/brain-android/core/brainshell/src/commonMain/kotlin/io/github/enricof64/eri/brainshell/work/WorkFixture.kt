@@ -43,6 +43,8 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import io.github.enricof64.eri.shared.history.CodeFileEntry
+import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.HistoryProjectList
 import io.github.enricof64.eri.shared.history.CodeFileList
 import io.github.enricof64.eri.shared.history.CodeFileProject
 import io.github.enricof64.eri.shared.work.ArchitectureView
@@ -166,6 +168,8 @@ object WorkFixture {
             p == "/v1/app/spaces/$WS/projects/$PR/architecture/render" -> ARCH_HTML
             p == "/v1/code/projects/$PR/files" -> json(CodeFileList.serializer(), files())
             p == "/v1/code/projects/$PR/file" -> "# Mobile app\n\nThe Acme app.\n\n- login\n- sync\n"
+            p == "/v1/history/projects" -> json(HistoryProjectList.serializer(), HistoryProjectList(listOf(
+                HistoryProject(id = "pf-app", name = "Mobile app", brainProjectId = PR, spaceId = WS))))
             p == "/v1/app/spaces/$WS/members" -> json(SpaceMemberList.serializer(),
                 SpaceMemberList(listOf(SpaceMember(USER, "Dev Sample", "owner"), SpaceMember("robin", "Robin Lee", "member"))))
             else -> null

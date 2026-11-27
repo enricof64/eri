@@ -367,6 +367,16 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
         }
         // SPEC 681: «Modalità Lavoro» on and a work space → the Lavoro shell instead of the personal one (the state above is kept)
         val workEnv = env.work
+        val pendingWorkCode = remember { mutableStateOf<String?>(null) }
+        // SPEC 681.11: «open this ERI Code session» asked by Work is applied when the chat tab's Code area has registered its hook
+        LaunchedEffect(pendingWorkCode.value, state.tab) {
+            val id = pendingWorkCode.value ?: return@LaunchedEffect
+            if (state.tab != ShellTab.CHAT) return@LaunchedEffect
+            var waited = 0
+            while (chat.codeHook == null && waited < 3000) { kotlinx.coroutines.delay(50); waited += 50 }
+            chat.codeHook?.invoke(id)
+            pendingWorkCode.value = null
+        }
         // SPEC 681.10: a work ticket / project from a link or a push: the lens goes on for a space of the person's, then the shell opens it
         var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
         var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
@@ -383,18 +393,66 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
         }
         if (workEnv != null && io.github.enricof64.eri.brainshell.work.rememberWorkShellOn(workEnv.services)) {
             val profile = env.repository.profiles.state.collectAsState().value.active
+            // SPEC 681.11: Work's chats and Code sessions are the chat tab of this app: the lens goes off, the chat tab opens on it
+            val leaveLens = { profile?.id?.let { workEnv.services.workLens.set(it, false) }; Unit }
+            val bridge = remember(chat, workEnv, router) {
+                object : io.github.enricof64.eri.brainshell.work.WorkChatBridge {
+                    override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean {
+                        if (projectId == null) return false
+                        scope.launch {
+                            val name = runCatching { env.repository.spacesApi().projects(spaceId).firstOrNull { it.id == projectId }?.name }.getOrNull().orEmpty()
+                            val err = chat.startWorkChat(spaceId, io.github.enricof64.eri.shared.spaces.SpaceProject(id = projectId, name = name), private = visibility == "private")
+                            if (err != null) { toast(err); return@launch }
+                            draft?.takeIf { it.isNotBlank() }?.let { chat.conv.setDraft(it) }
+                            leaveLens(); router.select(ShellTab.CHAT)
+                        }
+                        return true
+                    }
+
+                    override fun openChat(conversationId: String, spaceId: String?): Boolean {
+                        if (spaceId != null) chat.openInSpace(conversationId, spaceId) else chat.open(conversationId)
+                        leaveLens(); router.select(ShellTab.CHAT)
+                        return true
+                    }
+
+                    // a session: the chat tab's Code area opens it (its `codeHook`); the project's own Code page waits for the chat's ERI Code rework
+                    override fun openCode(spaceId: String, projectId: String, sessionId: String?): Boolean {
+                        if (sessionId.isNullOrBlank()) return false
+                        pendingWorkCode.value = sessionId; leaveLens(); router.select(ShellTab.CHAT)
+                        return true
+                    }
+                }
+            }
+            val lensEnv = remember(workEnv, bridge) {
+                io.github.enricof64.eri.brainshell.work.WorkEnv(
+                    workEnv.services, io.github.enricof64.eri.brainshell.work.BridgedWorkHost(workEnv.host, bridge),
+                    workEnv.devTab, workEnv.devTicket, workEnv.devProject, workEnv.devChat, workEnv.devProfile,
+                )
+            }
+            var showProfile by remember { mutableStateOf(workEnv.devProfile) }
+            LaunchedEffect(bridge) {
+                // DEBUG SEAM (`-eriDevWorkChat`): the same call a tap on «New chat» makes
+                workEnv.devChat?.split(':', limit = 3)?.takeIf { it.size == 3 }?.let { (pr, vis, text) -> bridge.newChat(io.github.enricof64.eri.brainshell.work.WorkFixture.WS, pr, vis, text) }
+            }
             Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
                 io.github.enricof64.eri.brainshell.work.WorkLensScreen(
-                    workEnv, profile,
-                    // the avatar leaves the lens for the personal Settings (the lens has no profile sheet of its own yet)
-                    onProfileClick = { profile?.id?.let { workEnv.services.workLens.set(it, false) }; router.open(MoreSection.SETTINGS) },
+                    lensEnv, profile,
+                    // SPEC 681.11: the avatar opens the profile page (Settings: account, token, profiles, theme) over the lens, as Android's profile sheet
+                    onProfileClick = { showProfile = true },
                     ticketRequest = workTicket, projectRequest = workProject,
                     section = sectionContent,
-                    screens = io.github.enricof64.eri.brainshell.work.sharedWorkScreens(workEnv.services, env.today, env.journalRecorder, onSettings = {
-                        profile?.id?.let { workEnv.services.workLens.set(it, false) }; router.open(MoreSection.SETTINGS)
-                    }),
+                    screens = io.github.enricof64.eri.brainshell.work.sharedWorkScreens(workEnv.services, env.today, env.journalRecorder, onSettings = { showProfile = true }),
                     orb = { onTap -> ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap) },
                 )
+                if (showProfile) androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { showProfile = false },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                ) {
+                    Column(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+                        ShellBackRow(onBack = { showProfile = false })
+                        Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders) }
+                    }
+                }
             }
             return@WithTokenBanner
         }
