@@ -65,6 +65,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -154,22 +155,9 @@ import spaces as _sp_api
 
 # ── The router ───────────────────────────────────────────────────────────────
 
-def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], Any], any_actor,
-                spaces_router, env: Optional[Mapping[str, str]] = None,
-                internal: bool = False) -> APIRouter:
-    """`get_store()` → PgTicketStore (tests: the in-memory double);
-    `get_space_store()` → PgSpaceStore (projects and memberships);
-    `spaces_router` is spaces.make_router()'s router (load_space, space_audit).
-
-    `internal=True` (SPEC §59): the same routes under ``/v1/internal/…`` for
-    brain-assist, with `any_actor` = :func:`internal_actor` (the service
-    credential acting AS a person named by ``as_user``): every rule above
-    applies to that person exactly as if they had called."""
-    router = APIRouter()
-    B = "/v1/internal" if internal else "/v1"
-    load_space = spaces_router.load_space
-    space_audit = spaces_router.space_audit
-
+def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): ticket-service helpers shared by every area. Names come from `ns` (see make_router)."""
+    env, get_space_store, get_store, internal, load_space = ns.env, ns.get_space_store, ns.get_store, ns.internal, ns.load_space
     def enabled() -> bool:
         return sp.spaces_enabled(os.environ if env is None else env)
 
@@ -325,6 +313,12 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             return fn(*a, **kw)
         except tk.TicketError as e:
             raise _from(e)
+    ns.check_assignee, ns.check_goal, ns.check_parent, ns.clean, ns.comment_view, ns.enabled, ns.ensure, ns.ev, ns.full, ns.handoff_on, ns.load, ns.project, ns.readable_projects, ns.ticket, ns.via, ns.view = check_assignee, check_goal, check_parent, clean, comment_view, enabled, ensure, ev, full, handoff_on, load, project, readable_projects, ticket, via, view
+
+
+def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): ticket list/create/feed/my-work/get/patch/transition/delete. Names come from `ns` (see make_router)."""
+    B, any_actor, check_assignee, check_goal, check_parent, clean, enabled, ensure, env, ev, full, get_space_store, get_store, load, project, readable_projects, router, space_audit, ticket, view = ns.B, ns.any_actor, ns.check_assignee, ns.check_goal, ns.check_parent, ns.clean, ns.enabled, ns.ensure, ns.env, ns.ev, ns.full, ns.get_space_store, ns.get_store, ns.load, ns.project, ns.readable_projects, ns.router, ns.space_audit, ns.ticket, ns.view
 
     # -- list ----------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets")
@@ -597,6 +591,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         return {"status": "trashed", "id": t["id"], "key": key, "deleted_at": at,
                 "purge_after": _purge_after(at, env)}
 
+
+def _register_comments(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): ticket comments. Names come from `ns` (see make_router)."""
+    B, any_actor, clean, comment_view, ensure, env, ev, get_store, internal, load, router, ticket, via = ns.B, ns.any_actor, ns.clean, ns.comment_view, ns.ensure, ns.env, ns.ev, ns.get_store, ns.internal, ns.load, ns.router, ns.ticket, ns.via
+
     # -- comments ---------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/comments")
     def list_comments(space_id: str, ref: str, act=Depends(any_actor)):
@@ -667,6 +666,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         if at is None:
             raise _err(404, "tickets.comment_not_found", "comment not found")
         return {"status": "trashed", "id": c["id"], "deleted_at": at, "purge_after": _purge_after(at, env)}
+
+
+def _register_trash(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): the 30-day trash (SPEC §74). Names come from `ns` (see make_router)."""
+    B, any_actor, comment_view, env, ev, full, get_store, load, project, readable_projects, router, space_audit = ns.B, ns.any_actor, ns.comment_view, ns.env, ns.ev, ns.full, ns.get_store, ns.load, ns.project, ns.readable_projects, ns.router, ns.space_audit
 
     # -- the trash (SPEC §74) -------------------------------------------------------------------
     def trash_on() -> None:
@@ -794,6 +798,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         n_c = sum(1 for r in rows["comments"] if purge_one(s, act, "comment", r))
         return {"status": "purged", "tickets": n_t, "comments": n_c}
 
+
+def _register_links(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): ticket links and the event timeline. Names come from `ns` (see make_router)."""
+    B, any_actor, clean, ensure, ev, get_store, load, router, ticket = ns.B, ns.any_actor, ns.clean, ns.ensure, ns.ev, ns.get_store, ns.load, ns.router, ns.ticket
+
     # -- links ---------------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/links")
     def list_links(space_id: str, ref: str, act=Depends(any_actor)):
@@ -842,6 +851,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         t = ticket(s, ms, ref)
         return {"ticket_id": t["id"],
                 "events": get_store().events(t["id"], max(0, int(after)), max(1, min(int(limit), 500)))}
+
+
+def _register_assignments(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): handoff assignments and the agent board (SPEC §59). Names come from `ns` (see make_router)."""
+    B, any_actor, ensure, env, get_store, handoff_on, internal, load, readable_projects, router, ticket, via = ns.B, ns.any_actor, ns.ensure, ns.env, ns.get_store, ns.handoff_on, ns.internal, ns.load, ns.readable_projects, ns.router, ns.ticket, ns.via
 
     # -- hand-off records (SPEC §427) ----------------------------------------------------------------
     # Everything below answers 404 `tickets.handoff_off` unless AGENT_HANDOFF_RECORD is on. A hand-off
@@ -1022,6 +1036,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         return {"agent": name, "columns": {c: [card(a) for a in v] for c, v in cols.items()},
                 "counts": {c: len(v) for c, v in cols.items()}}
 
+
+def _register_attachments(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): ticket attachments. Names come from `ns` (see make_router)."""
+    B, any_actor, ensure, ev, get_store, internal, load, router, ticket = ns.B, ns.any_actor, ns.ensure, ns.ev, ns.get_store, ns.internal, ns.load, ns.router, ns.ticket
+
     # -- attachments (SPEC §61) ---------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/attachments")
     def list_attachments(space_id: str, ref: str, act=Depends(any_actor)):
@@ -1080,6 +1099,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
                                                       ticket_id=a["ticket_id"],
                                                       project_id=a["project_id"]))
             return {"status": "deleted", "id": a["id"], "space_id": s["id"]}
+
+
+def _register_workflow(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): project workflow and label catalogue. Names come from `ns` (see make_router)."""
+    B, any_actor, clean, ensure, get_store, load, project, router, space_audit = ns.B, ns.any_actor, ns.clean, ns.ensure, ns.get_store, ns.load, ns.project, ns.router, ns.space_audit
 
     # -- workflow and labels ------------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/projects/{project_id}/workflow")
@@ -1141,6 +1165,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             raise _err(404, "tickets.label_not_found", "label not found")
         space_audit(s["id"], act, "tickets.label.delete", p["id"])
         return {"project_id": p["id"], "labels": get_store().labels(p["id"])}
+
+
+def _register_goals(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes/helpers of make_router(): project goals. Names come from `ns` (see make_router)."""
+    B, any_actor, clean, ensure, ev, get_store, load, project, router, space_audit = ns.B, ns.any_actor, ns.clean, ns.ensure, ns.ev, ns.get_store, ns.load, ns.project, ns.router, ns.space_audit
 
     # -- goals (SPEC §106.1) -----------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/projects/{project_id}/goals")
@@ -1232,6 +1261,34 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         space_audit(s["id"], act, "goal.deleted", p["id"], goal_id=goal_id)
         return {"status": "deleted", "id": goal_id}
 
+
+def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], Any], any_actor,
+                spaces_router, env: Optional[Mapping[str, str]] = None,
+                internal: bool = False) -> APIRouter:
+    """`get_store()` → PgTicketStore (tests: the in-memory double);
+    `get_space_store()` → PgSpaceStore (projects and memberships);
+    `spaces_router` is spaces.make_router()'s router (load_space, space_audit).
+
+    `internal=True` (SPEC §59): the same routes under ``/v1/internal/…`` for
+    brain-assist, with `any_actor` = :func:`internal_actor` (the service
+    credential acting AS a person named by ``as_user``): every rule above
+    applies to that person exactly as if they had called."""
+    router = APIRouter()
+    B = "/v1/internal" if internal else "/v1"
+    load_space = spaces_router.load_space
+    space_audit = spaces_router.space_audit
+    ns = SimpleNamespace(get_store=get_store, get_space_store=get_space_store, any_actor=any_actor,
+                         spaces_router=spaces_router, env=env, internal=internal, router=router,
+                         B=B, load_space=load_space, space_audit=space_audit)
+    _register_helpers(router, ns)
+    _register_tickets(router, ns)
+    _register_comments(router, ns)
+    _register_trash(router, ns)
+    _register_links(router, ns)
+    _register_assignments(router, ns)
+    _register_attachments(router, ns)
+    _register_workflow(router, ns)
+    _register_goals(router, ns)
     return router
 
 
