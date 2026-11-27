@@ -155,6 +155,11 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
+## Approving from the phone (SPEC §677, not available yet)
+
+The CLI side of approving a remote command with a signed approval from the phone exists (`eri remote pair|unpair`), behind `ERI_REMOTE_APPROVALS=1`
+and a pinned key. The server route and the app card are not written yet: with them missing a remote turn stays read-only, as before.
+
 ## Windows
 
 Not yet run on a real Windows machine: the paths, the process handling and the permission rules are tested from Linux (SPEC §672). Use it there

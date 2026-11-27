@@ -13,6 +13,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { folderExcluded, readSyncState } from "../sync/sync.ts";
+import type { Question, RemoteApprovals } from "./approval.ts";
 
 /** Shared with `installApprovals`: true from the moment a remote message starts a turn until that turn ends. */
 export class RemoteGate {
@@ -86,6 +87,8 @@ export interface RemoteOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Long-poll wait in seconds (tests use 0). */
   waitS?: number;
+  /** Phase 2 (SPEC §677): signed approval frames that come back with a poll go here. Unset = phase 1. */
+  approvals?: RemoteApprovals;
 }
 
 export class RemoteClient {
@@ -144,16 +147,26 @@ export class RemoteClient {
   }
 
   /** The heartbeat and the wait. "stop" = the server says this machine is not armed (revoked, disarmed, token refused). */
-  async poll(secret: string, sid: string, waitS: number, signal?: AbortSignal): Promise<RemoteMessage[] | "stop" | null> {
+  async poll(secret: string, sid: string, waitS: number, signal?: AbortSignal, onFrames?: (frames: unknown[]) => void): Promise<RemoteMessage[] | "stop" | null> {
     try {
       const r = await this.call("GET", `/v1/code/cli/remote/poll?sid=${encodeURIComponent(sid)}&wait=${waitS}`, undefined, secret, signal ?? AbortSignal.timeout((waitS + 10) * 1000));
       if (r.status === 401 || r.status === 403 || r.status === 404) return "stop";
       if (!r.ok) return null;
-      const d = (await r.json()) as { messages?: unknown };
+      const d = (await r.json()) as { messages?: unknown; frames?: unknown };
       if (!Array.isArray(d.messages)) return null;
+      if (onFrames && Array.isArray(d.frames)) onFrames(d.frames.slice(0, 5));
       return d.messages.slice(0, 3).map(cleanMessage).filter((m): m is RemoteMessage => m !== null);
     } catch {
       return null;
+    }
+  }
+
+  /** Phase 2: hands the question to the server for the phone to show. Failure is just a question nobody answers. */
+  async publishQuestion(secret: string, q: Question): Promise<void> {
+    try {
+      await this.call("POST", "/v1/code/cli/remote/questions", q, secret);
+    } catch {
+      // unanswered = a No
     }
   }
 
@@ -169,6 +182,7 @@ export class RemoteClient {
 const S = {
   it: {
     got: "Messaggio dal web (ERI Chat/Code), turno in SOLA LETTURA: nessun comando e nessuna modifica verranno eseguiti da qui.",
+    gotApprovals: "Messaggio dal web (ERI Chat/Code): ogni comando o modifica parte SOLO con l'approvazione firmata dal tuo telefono; senza, resta in sola lettura.",
     busy: "busy",
     on: "remote ●",
     off: "remote ○",
@@ -176,6 +190,7 @@ const S = {
   },
   en: {
     got: "Message from the web (ERI Chat/Code), READ-ONLY turn: no command and no edit will be run from it.",
+    gotApprovals: "Message from the web (ERI Chat/Code): every command or edit runs ONLY with an approval signed by your phone; without one it stays read-only.",
     busy: "busy",
     on: "remote ●",
     off: "remote ○",
@@ -216,7 +231,7 @@ export function installRemote(pi: ExtensionAPI, o: RemoteOptions): void {
       } catch {
         // no session yet
       }
-      const got = await client.poll(st.secret, sid, o.waitS ?? POLL_WAIT_S, signal);
+      const got = await client.poll(st.secret, sid, o.waitS ?? POLL_WAIT_S, signal, o.approvals ? (fs) => fs.forEach((f) => o.approvals!.submit(f)) : undefined);
       if (signal.aborted) return;
       if (got === "stop") {
         writeRemoteState(o.dir, { ...st, enabled: false });
@@ -242,7 +257,7 @@ export function installRemote(pi: ExtensionAPI, o: RemoteOptions): void {
     }
     inFlight = m.id;
     o.gate.active = true; // BEFORE the turn: from here every tool call goes through the read-only gate
-    if (ctx.mode === "tui") ctx.ui.notify(`${s.got}\n› ${m.text.slice(0, 500)}`, "warning");
+    if (ctx.mode === "tui") ctx.ui.notify(`${o.approvals ? s.gotApprovals : s.got}\n› ${m.text.slice(0, 500)}`, "warning");
     await client.ack(secret, m.id, "accepted");
     started = false;
     try {
@@ -282,11 +297,13 @@ export function installRemote(pi: ExtensionAPI, o: RemoteOptions): void {
     const id = inFlight;
     inFlight = null;
     o.gate.active = false;
+    o.approvals?.cancelAll();
     const st = readRemoteState(o.dir);
     if (st.secret) await client.ack(st.secret, id, "done");
   });
   pi.on("session_shutdown", () => {
     stop?.abort();
+    o.approvals?.cancelAll();
     o.gate.active = false;
     if (ctxRef) status(ctxRef, undefined);
   });

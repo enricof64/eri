@@ -20,6 +20,7 @@ import { EXIT_PLAN_TOOL } from "./plan.ts";
 import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
 import { LocalPolicy } from "./winpath.ts";
+import { readonlyCommand } from "./readonly.ts";
 import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 import { BG_OUTPUT_TOOL, BG_STOP_TOOL, policyTool } from "./background.ts";
@@ -134,6 +135,9 @@ export function approvalKey(reason: string, tool: string, input: Record<string, 
   return `${reason}\0${tool}\0${stableJson(input)}`;
 }
 
+/** The tools a signed phone approval can let through in a remote turn. */
+const REMOTE_APPROVABLE: readonly string[] = ["bash", "write", "edit"];
+
 export interface ApprovalOptions {
   lang: Lang;
   policy: PolicyConfig;
@@ -148,6 +152,12 @@ export interface ApprovalOptions {
    * does not allow outright is blocked: that turn can only read.
    */
   remoteTurn?: () => boolean;
+  /**
+   * Phase 2 of remote control (SPEC §677), set only when `ERI_REMOTE_APPROVALS=1` AND a phone key is pinned: asks the
+   * phone about ONE call of a remote turn (bash, write, edit) and resolves true only for a valid signed approval of
+   * exactly that call. Unset = a remote turn is read-only, as in phase 1.
+   */
+  remoteApprove?: (tool: string, input: Record<string, unknown>, summary: string, reason: string, signal?: AbortSignal) => Promise<boolean>;
   /** The `task` tool (sub-agents): null = allowed (a child never gets more than this session has), else why it is blocked. */
   taskGate?: (input: Record<string, unknown>, cwd: string) => string | null;
   /** Called after the mode changed (Plan <-> the others picks the model of the role, roles.ts). */
@@ -206,7 +216,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     policy ??= new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd }, { home: o.home, env: o.env });
     const input = (event.input ?? {}) as Record<string, unknown>;
     const remote = o.remoteTurn?.() === true;
-    if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {
+    if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName) && !(o.remoteApprove && REMOTE_APPROVABLE.includes(event.toolName))) {
       return { block: true, reason: fill(s.blocked, { reason: `${event.toolName}: not available in a remote turn (read-only)` }) };
     }
     if (event.toolName === "task" && o.taskGate) {
@@ -223,6 +233,19 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     let base = policy.decide(tool, input, privateRead || !!o.startsPrivate?.());
     // a saved «always» turns an ordinary ask into a yes; never the dangerous list or the exfiltration guard (noAuto), never a web turn
     if (!remote && rules && base.action === "ask" && !base.noAuto && rules.allowed(tool, input)) base = { action: "allow", reason: "", scope: base.scope };
+    if (remote && o.remoteApprove) {
+      // the deny list holds; a read passes when the policy lets it; everything else needs the phone's signed yes for exactly this call
+      if (base.action === "deny") return { block: true, reason: fill(s.blocked, { reason: base.reason }) };
+      const reads = REMOTE_TURN_TOOLS.includes(event.toolName) || (event.toolName === "bash" && !base.noAuto && readonlyCommand(String(input.command ?? "")));
+      if (base.action === "allow" && reads) {
+        if (policy.readsPrivate(event.toolName, input)) privateRead = true;
+        return undefined;
+      }
+      const yes = await o.remoteApprove(event.toolName, input, callSummary(event.toolName, input, true), base.reason || event.toolName, ctx.signal);
+      if (!yes) return { block: true, reason: fill(s.blocked, { reason: `${base.reason || event.toolName} (remote turn: not approved from the phone)` }) };
+      if (policy.readsPrivate(event.toolName, input)) privateRead = true;
+      return undefined;
+    }
     const d: Decision = applyMode(base, remote ? "plan" : mode, tool, input);
     const mark = () => {
       if (policy!.readsPrivate(tool, input)) privateRead = true;

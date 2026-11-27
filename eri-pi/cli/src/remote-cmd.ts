@@ -4,13 +4,23 @@
  * environment, and always asks the person to type a confirmation: there is no `--yes`.
  */
 import { createInterface } from "node:readline/promises";
-import { RemoteClient, readRemoteState, readSyncState, writeRemoteState, type Lang } from "@enricof64/eri-pi";
+import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, readToken } from "./store.ts";
 
 const T = {
   it: {
-    usage: "uso: eri remote enable|disable|status",
+    usage: "uso: eri remote enable|disable|status|pair CHIAVE|unpair",
+    pairUsage: "uso: eri remote pair CHIAVE_PUBBLICA_BASE64 (la chiave che l'app mostra, 32 byte Ed25519)",
+    pairShow: "Chiave del telefono. Impronta:\n  {fp}\nConfrontala CON QUELLA MOSTRATA SULL'APP (non su questo schermo soltanto).",
+    pairAsk: "Le impronte coincidono? Scrivi «sì»: ",
+    paired: "Chiave fissata. Con ERI_REMOTE_APPROVALS=1 un comando da web parte solo con la tua approvazione firmata dal telefono.",
+    pairedOff: "Chiave fissata, ma le approvazioni remote sono SPENTE: servono anche ERI_REMOTE_APPROVALS=1 nell'ambiente. Finché non ci sono, un turno remoto resta in sola lettura.",
+    unpaired: "Chiave del telefono rimossa: i turni remoti tornano in sola lettura.",
+    pinned: "Approvazioni dal telefono: chiave {fp} ({on})",
+    notPinned: "Approvazioni dal telefono: nessuna chiave fissata (`eri remote pair`): i turni remoti sono in sola lettura.",
+    approvalsOn: "attive",
+    approvalsOff: "spente: manca ERI_REMOTE_APPROVALS=1",
     needLogin: "Non collegato: esegui `eri login`.",
     notty: "Il controllo remoto si attiva solo da un terminale, a mano (non con -p, in pipe o con ERI_TOKEN da ambiente).",
     nosync: "Il controllo remoto richiede il mirror delle sessioni: `eri sync enable`.",
@@ -37,7 +47,17 @@ const T = {
     disabled: "Controllo remoto spento.",
   },
   en: {
-    usage: "usage: eri remote enable|disable|status",
+    usage: "usage: eri remote enable|disable|status|pair KEY|unpair",
+    pairUsage: "usage: eri remote pair PUBLIC_KEY_BASE64 (the key the app shows, 32-byte Ed25519)",
+    pairShow: "The phone's key. Fingerprint:\n  {fp}\nCompare it WITH THE ONE THE APP SHOWS (not only on this screen).",
+    pairAsk: "Do the fingerprints match? Type «yes»: ",
+    paired: "Key pinned. With ERI_REMOTE_APPROVALS=1 a command from the web runs only with your approval signed by the phone.",
+    pairedOff: "Key pinned, but remote approvals are OFF: they also need ERI_REMOTE_APPROVALS=1 in the environment. Until then a remote turn stays read-only.",
+    unpaired: "Phone key removed: remote turns are read-only again.",
+    pinned: "Approvals from the phone: key {fp} ({on})",
+    notPinned: "Approvals from the phone: no key pinned (`eri remote pair`): remote turns are read-only.",
+    approvalsOn: "on",
+    approvalsOff: "off: ERI_REMOTE_APPROVALS=1 is missing",
     needLogin: "Not logged in: run `eri login`.",
     notty: "Remote control can only be turned on by hand, from a terminal (not with -p, piped, or with ERI_TOKEN from the environment).",
     nosync: "Remote control needs the session mirror: `eri sync enable`.",
@@ -66,9 +86,9 @@ const T = {
 } as const;
 const fill = (s: string, p: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => p[k] ?? "");
 
-export const REMOTE_SUBS: readonly string[] = ["enable", "disable", "status"];
+export const REMOTE_SUBS: readonly string[] = ["enable", "disable", "status", "pair", "unpair"];
 
-export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io & { envToken?: string | null }, ask?: (q: string) => Promise<string>): Promise<number> {
+export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io & { envToken?: string | null }, ask?: (q: string) => Promise<string>, arg?: string): Promise<number> {
   const s = T[lang];
   const out = (x: string) => io.stdout.write(`${x}\n`);
   if (!REMOTE_SUBS.includes(sub)) {
@@ -81,7 +101,42 @@ export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io
   const client = server && token ? new RemoteClient({ server, token, fetch: io.fetch }) : null;
   const st = readRemoteState(dir);
 
+  if (sub === "pair" || sub === "unpair") {
+    if (sub === "unpair") {
+      unpinKey(dir);
+      out(s.unpaired);
+      return EXIT_OK;
+    }
+    if (!io.stdin.isTTY || !io.stdout.isTTY || io.envToken) {
+      io.stderr.write(`eri: ${s.notty}\n`);
+      return EXIT_USAGE;
+    }
+    if (!arg || !validPublicKey(arg)) {
+      io.stderr.write(`eri: ${s.pairUsage}\n`);
+      return EXIT_USAGE;
+    }
+    out(fill(s.pairShow, { fp: fingerprintOf(arg) }));
+    let yes = "";
+    if (ask) yes = await ask(s.pairAsk);
+    else {
+      const rl = createInterface({ input: io.stdin, output: io.stdout });
+      try {
+        yes = await rl.question(s.pairAsk);
+      } finally {
+        rl.close();
+      }
+    }
+    if (!(s.yes as readonly string[]).includes(yes.trim().toLowerCase())) {
+      out(s.aborted);
+      return EXIT_USAGE;
+    }
+    pinKey(dir, arg);
+    out(remoteApprovalsOn(io.env) ? s.paired : s.pairedOff);
+    return EXIT_OK;
+  }
   if (sub === "status") {
+    const pinned = readPinned(dir);
+    out(pinned ? fill(s.pinned, { fp: pinned.fingerprint, on: remoteApprovalsOn(io.env) ? s.approvalsOn : s.approvalsOff }) : s.notPinned);
     out(st.enabled ? fill(s.on, { id: (st.machineId ?? "").slice(0, 10) }) : s.off);
     if (client) {
       const en = await client.enabled();

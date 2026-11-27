@@ -242,7 +242,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
     case "sync":
       return syncCommand(a.sub ?? "status", { here: a.here, ci: a.ci }, dir, lang, io, ERI_VERSION);
     case "remote":
-      return remoteCommand(a.sub ?? "status", dir, lang, io);
+      return remoteCommand(a.sub ?? "status", dir, lang, io, undefined, a.words?.[0]);
     case "ask":
     case "task":
     case "note":

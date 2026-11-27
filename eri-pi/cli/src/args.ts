@@ -221,6 +221,7 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     if (out.command === "remote") {
       // no flags at all: enabling is a typed confirmation, never `--yes`
       if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else if (!a.startsWith("-") && out.sub === "pair" && !out.words) out.words = [a];
       else out.error ??= a;
       i++;
       continue;

@@ -100,3 +100,35 @@ describe("eri remote", () => {
     assert.equal(st.secret, undefined);
   });
 });
+
+describe("eri remote pair (SPEC §677)", () => {
+  const KEY = Buffer.alloc(32, 7).toString("base64");
+  it("shows the fingerprint, pins only on a typed yes, and says the environment flag is still needed", async () => {
+    const dir = agent();
+    const t = io(server([]));
+    assert.equal(await remoteCommand("pair", dir, "en", t.x, yes, KEY), 0);
+    assert.match(t.out(), /Fingerprint:\n {2}([0-9a-f]{4} ){7}[0-9a-f]{4}/);
+    assert.match(t.out(), /ERI_REMOTE_APPROVALS=1/);
+    assert.equal(statSync(join(dir, "remote-key.json")).mode & 0o777, 0o600);
+    const s = io(server([]));
+    await remoteCommand("status", dir, "en", s.x);
+    assert.match(s.out(), /Approvals from the phone: key .*off/);
+    const on = io(server([]), true, { ERI_REMOTE_APPROVALS: "1" });
+    await remoteCommand("status", dir, "en", on.x);
+    assert.match(on.out(), /key .*\(on\)/);
+    assert.equal(await remoteCommand("unpair", dir, "en", io(server([])).x), 0);
+    const after = io(server([]));
+    await remoteCommand("status", dir, "en", after.x);
+    assert.match(after.out(), /no key pinned/);
+  });
+  it("refuses a bad key, a «no», no terminal and ERI_TOKEN", async () => {
+    const dir = agent();
+    assert.equal(await remoteCommand("pair", dir, "en", io(server([])).x, yes, "not-a-key"), 1);
+    assert.equal(await remoteCommand("pair", dir, "en", io(server([])).x, no, KEY), 1);
+    assert.equal(await remoteCommand("pair", dir, "en", io(server([]), false).x, yes, KEY), 1);
+    const viaEnv = io(server([]));
+    viaEnv.x.envToken = "x";
+    assert.equal(await remoteCommand("pair", dir, "en", viaEnv.x, yes, KEY), 1);
+    assert.equal(parseEriArgs(["remote", "pair", KEY]).words?.[0], KEY);
+  });
+});

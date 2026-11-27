@@ -43,7 +43,9 @@ import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
 import { withCommitTrailers, withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
-import { RemoteGate, installRemote, type RemoteOptions } from "./remote/remote.ts";
+import { RemoteClient, RemoteGate, installRemote, readRemoteState, type RemoteOptions } from "./remote/remote.ts";
+import { RemoteApprovals, readPinned, remoteApprovalsOn } from "./remote/approval.ts";
+export { MAX_TTL_S, RemoteApprovals, commandHash, fingerprintOf, frameText, parseFrame, pinKey, readPinned, remoteApprovalsOn, unpinKey, validPublicKey, type ApprovalFrame, type PinnedKey, type Question } from "./remote/approval.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import { installCheckpoints } from "./checkpoints.ts";
 import { installLoopGuard } from "./loopguard.ts";
@@ -243,6 +245,28 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installLoopGuard(pi, { lang, env });
     const brainState: BrainState = { recalled: false };
     const remoteGate = new RemoteGate();
+    // phase 2 of remote control (SPEC §677): two switches, the environment and a phone key pinned on this machine
+    let sessionId = "";
+    pi.on("session_start", (_e, ctx) => {
+      try {
+        sessionId = ctx.sessionManager.getSessionId();
+      } catch {
+        sessionId = "";
+      }
+    });
+    let remoteApprovals: RemoteApprovals | undefined;
+    if (o.remote && o.sync && remoteApprovalsOn(env) && readPinned(o.remote.dir)) {
+      const rc = new RemoteClient({ server: o.remote.server, token: o.remote.token, fetch: o.remote.fetch });
+      const dir = o.remote.dir;
+      remoteApprovals = new RemoteApprovals({
+        dir,
+        session: () => sessionId,
+        publish: async (q) => {
+          const secret = readRemoteState(dir).secret;
+          if (secret) await rc.publishQuestion(secret, q);
+        },
+      });
+    }
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
     // before the approvals: a hook that blocks spares the question; it can never answer it
     if (o.hooks) installHooks(pi, { lang, agentDir, env });
@@ -251,6 +275,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       lang,
       onMode: (n, c) => onMode?.(n, c),
       remoteTurn: () => remoteGate.active,
+      remoteApprove: remoteApprovals ? (t, i, summary, reason, signal) => remoteApprovals!.ask(t, i, summary, reason, signal) : undefined,
       startsPrivate: () => brainState.recalled || env.ERI_STARTS_PRIVATE === "1",
       taskGate: (i, cwd) => (taskGate ? taskGate(i, cwd) : "task: not available"),
       mode: o.access,
@@ -291,7 +316,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       });
     }
     if (o.sync) installSync(pi, { ...o.sync, lang });
-    if (o.remote && o.sync) installRemote(pi, { ...o.remote, lang, gate: remoteGate }); // no mirror, nothing to watch: never without sync
+    if (o.remote && o.sync) installRemote(pi, { ...o.remote, lang, gate: remoteGate, approvals: remoteApprovals }); // no mirror, nothing to watch: never without sync
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
     else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
