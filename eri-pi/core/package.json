@@ -1,6 +1,6 @@
 {
   "name": "@enricof64/eri-pi",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The ERI layer on top of Pi, shared by the eri CLI and the ERI Code runner: QuERI header, the eri model provider.",
   "license": "AGPL-3.0-only",
   "type": "module",

@@ -5,8 +5,8 @@ Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
 
 ```bash
-npm install -g https://<your-server>/app/eri/enricof64-eri-0.4.0.tgz   # Node ≥ 22.19 (also Termux)
-npm install -g ./enricof64-eri-0.4.0.tgz                               # or from a downloaded file
+npm install -g https://<your-server>/app/eri/enricof64-eri-0.5.0.tgz   # Node ≥ 22.19 (also Termux)
+npm install -g ./enricof64-eri-0.5.0.tgz                               # or from a downloaded file
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
@@ -237,6 +237,16 @@ Zechner, Earendil Works), the coding agent it runs as a dependency, not a fork.
 Its licence text ships in this package (`eri about --license`), and so does the
 one of pi-advisor (MIT, RimuruW), the advisor tool. `THIRD_PARTY_NOTICES.md` of
 the ERI repository lists everything else.
+
+## 0.5.0
+
+- **Commands in the background** (SPEC §668): `bash_bg`, `bash_output` (wait for a line), `bash_stop`, `/jobs`.
+- **Sub-agents in their own git worktree** (SPEC §669): `task` with `worktree: true`, one branch per agent.
+- **Models by role** (SPEC §670): `eri profile set-role plan|execute|review`, `/roles`, `/review`.
+- **In your editor** (SPEC §675): `eri acp`, for editors that speak the Agent Client Protocol (Zed, JetBrains, Neovim, VS Code via an ACP client).
+- **Windows** (SPEC §672): fixes for paths, process handling and sign-in; still not run on a real Windows machine.
+- **Remote control, phase 2, CLI side** (SPEC §677): approving a remote command with a key-signed approval from the phone. Off: it needs
+  `ERI_REMOTE_APPROVALS=1` and a pinned key (`eri remote pair`), and the server and app halves do not exist yet.
 
 ## 0.4.0
 
