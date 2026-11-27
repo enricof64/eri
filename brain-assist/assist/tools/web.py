@@ -355,15 +355,49 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
         title, text = "", body
     ts = getattr(ctx, "sources", None)
     n = ts.add_web(url, title, read=True) if ts is not None else None
+    # SPEC §695: the text is read in pages of PAGE_CHARS; `offset` asks for the next one
+    full = f"{title}\n{text}" if title else text
+    start = _offset(args.get("offset"))
+    if start >= len(full) and start > 0:
+        return (f"offset {start} is past the end of the page ({len(full)} characters). "
+                f"Use offset between 0 and {max(0, len(full) - 1)}.")
+    piece, end = _page(full, start)
     # SPEC §39: the page (title included) is data inside the block; the
     # number and the URL (SPEC §37.1, for the model to cite) are ours.
     host = urlparse(url).hostname or "?"
-    page = (wrap_untrusted(f"web page: {host}", clip(f"{title}\n{text}" if title else text, 3800))
-            or "(page has no readable text)")
+    page = wrap_untrusted(f"web page: {host}", piece) or "(page has no readable text)"
+    if end < len(full):
+        page += (f"\n[Characters {start}-{end} of {len(full)}. To continue: "
+                 f"read_url url=\"{url}\" offset={end}]")
+    elif start:
+        page += f"\n[Characters {start}-{end} of {len(full)}: end of the page.]"
     page += _repo_hint(url)
     if n:
         return f"[{n}] {url}\n{page}"
     return page
+
+
+PAGE_CHARS = 3800
+
+
+def _offset(v: Any) -> int:
+    try:
+        return max(0, int(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _page(full: str, start: int) -> "tuple[str, int]":
+    """The page starting at `start`: about PAGE_CHARS, cut at a paragraph or word boundary when one is
+    near the end (the next offset is the real end, so nothing is skipped or repeated)."""
+    end = min(len(full), start + PAGE_CHARS)
+    if end < len(full):
+        for sep in ("\n", " "):
+            cut = full.rfind(sep, end - 300, end)
+            if cut > start:
+                end = cut + 1
+                break
+    return full[start:end], end
 
 
 def _repo_hint(url: str) -> str:
@@ -379,7 +413,12 @@ def _repo_hint(url: str) -> str:
 
 register(ServerTool(
     "read_url",
-    "Read the text of a web page (up to ~4000 characters). For GitHub repositories (github.com, raw.githubusercontent.com, api.github.com) use github_repo.",
-    {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+    "Read a web page, ~3800 characters at a time. A long page ends with a line saying "
+    "the next offset: call again with it, e.g. read_url(url=\"https://x.org/a\", offset=3800). "
+    "GitHub repositories: use github_repo.",
+    {"type": "object", "properties": {"url": {"type": "string"},
+                                      "offset": {"type": "integer",
+                                                 "description": "start character, default 0"}},
+     "required": ["url"]},
     _read_url, source="web",
     ability="read web pages", idempotency="natural"))
