@@ -175,4 +175,34 @@ class ShellRouterTest {
         assertEquals(ShellTab.MORE, r.state.value.tab)
         assertEquals(MoreSection.NOTIFICATIONS, r.state.value.sub)
     }
+
+    // SPEC 681.10: work links
+    private val ws = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W3"
+    private val tk = "tk_01HZY3K4M5N6P7Q8R9S0T1V2W3"
+    private val pr = "pr_01HZY3K4M5N6P7Q8R9S0T1V2W5"
+
+    @Test fun aWorkTicketLinkIsAOneShotRequestForTheLens() {
+        val r = ShellRouter()
+        assertTrue(r.onLink("brain://work/$ws/tickets/$tk"))
+        val l = r.state.value.workLink!!
+        assertEquals(ws, l.spaceId); assertEquals(tk, l.ticketId); assertNull(l.projectId)
+        assertEquals(ShellTab.TODAY, r.state.value.tab)          // the tab does not move: the lens (or Oggi) draws it
+        r.workLinkHandled(); assertNull(r.state.value.workLink)
+    }
+
+    @Test fun aWorkProjectLinkAndTheSameLinkTwice() {
+        val r = ShellRouter()
+        r.onLink("brain://work/projects/$pr?space=$ws")
+        val a = r.state.value.workLink!!
+        assertEquals(pr, a.projectId); assertEquals(ws, a.spaceId)
+        r.onLink("brain://work/projects/$pr?space=$ws")
+        assertTrue(r.state.value.workLink!!.seq != a.seq)        // twice counts twice
+    }
+
+    @Test fun aWorkLinkDoesNotDisturbTheChatRequests() {
+        val r = ShellRouter()
+        r.onLink("brain://chat/c1"); r.onLink("brain://work/$ws/tickets/$tk")
+        assertEquals("c1", r.state.value.openConversation)
+        assertEquals(tk, r.state.value.workLink?.ticketId)
+    }
 }

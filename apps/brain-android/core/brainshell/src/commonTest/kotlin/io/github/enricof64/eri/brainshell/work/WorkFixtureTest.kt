@@ -56,7 +56,7 @@ class WorkFixtureTest {
         for (i in 0 until 200) {
             val u = vm.state.value
             if (u.ticket.data != null && u.hubs[WorkFixture.PR]?.data != null && u.projects.data != null && u.myWork.data != null && u.allOpen.data != null && u.held.isNotEmpty()) break
-            kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(25) }   // real time: runTest's own delay is virtual
+            kotlinx.coroutines.withContext(Dispatchers.Default) { kotlinx.coroutines.delay(25) }
         }
         val ui = vm.state.value
         assertEquals(null, ui.message)
@@ -78,5 +78,38 @@ class WorkDevTabTest {
     @Test fun theSeamNamesTheTab() {
         assertEquals(WorkTab.OGGI, devTab(null)); assertEquals(WorkTab.PROGETTI, devTab("Projects"))
         assertEquals(WorkTab.TICKET, devTab("tickets")); assertEquals(WorkTab.ALTRO, devTab("more")); assertEquals(WorkTab.OGGI, devTab("x"))
+    }
+}
+
+class BoundedSinkTest {
+    @Test fun growsAndKeepsTheBytesInOrder() {
+        val s = BoundedSink(1_000_000)
+        val a = ByteArray(70_000) { (it % 251).toByte() }
+        s.write(a, a.size); s.write(byteArrayOf(1, 2, 3, 9, 9), 3)
+        val out = s.bytes()
+        assertEquals(70_003, out.size); assertEquals(a[69_999], out[69_999]); assertEquals(3.toByte(), out.last())
+    }
+
+    @Test fun refusesToPassTheCap() {
+        val s = BoundedSink(10)
+        s.write(ByteArray(8), 8)
+        assertTrue(runCatching { s.write(ByteArray(8), 8) }.exceptionOrNull() is SinkFull)
+    }
+}
+
+class WorkFixtureFilesTest {
+    @Test fun theProjectIdIsOneThePhoneAcceptsAndItsFolderAndDiagramAreServed() {
+        assertNotNull(io.github.enricof64.eri.shared.history.CodeFiles.project(WorkFixture.PR))
+        val files = WorkFixture.answer("/v1/code/projects/${WorkFixture.PR}/files")
+        assertTrue(files != null && "README.md" in files)
+        val page = WorkFixture.answer("/v1/app/spaces/${WorkFixture.WS}/projects/${WorkFixture.PR}/architecture/render")
+        assertTrue(page != null && "<script>" in page)
+    }
+
+    @Test fun theDevProjectSeamNamesTheTab() {
+        assertEquals(ProjectTab.FILE, devProject("pr_x:File")?.tab)
+        assertEquals(ProjectTab.PANORAMICA, devProject("pr_x")?.tab)
+        assertEquals(ProjectTab.PANORAMICA, devProject("pr_x:nope")?.tab)
+        assertEquals(null, devProject(null))
     }
 }

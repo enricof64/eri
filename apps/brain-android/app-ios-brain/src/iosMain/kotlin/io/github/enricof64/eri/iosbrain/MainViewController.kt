@@ -84,11 +84,11 @@ fun MainViewController(): UIViewController {
     val env = BrainShellEnv(
         repository = repository,
         // a fixture run has no server to list work spaces: the personal shell only
-        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(), devTab = dev?.workTab, devTicket = dev?.workTicket),
+        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(), devTab = dev?.workTab, devTicket = dev?.workTicket, devProject = dev?.workProject),
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),
-        devPrepare = { dev?.seed(profiles); if (dev?.workFixture == true) profiles.state.value.active?.let { workServices.workLens.set(it.id, true) }; dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) } },
+        devPrepare = { dev?.seed(profiles); if (dev?.workFixture == true) profiles.state.value.active?.let { workServices.workLens.set(it.id, true) }; dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) }; dev?.link?.let { router.onLink(it) } },
         today = ::iosToday,
         // DEBUG SEAM `-eriDevMemory <id>` (fixture ids m1..m4): opens that memory in Memorie, with `-eriDevTab memories`
         devOpenMemory = if (dev != null) platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("eriDevMemory")?.takeIf { it.isNotBlank() } else null,

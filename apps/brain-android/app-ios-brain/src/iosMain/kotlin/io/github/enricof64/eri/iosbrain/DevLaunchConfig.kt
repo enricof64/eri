@@ -14,14 +14,15 @@ import kotlin.native.Platform
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
  *   ... -eriDevFixture YES            the chat tab and the sections (Notifiche, Memorie, Agenda, Diario) on scripted fakes (no network)
  *   ... -eriDevWorkFixture YES      the Lavoro lens (Oggi, Progetti, Ticket) on a scripted server (WorkFixture): own profile, lens on, no network
- *                                   + -eriDevWorkTab today|projects|tickets|eri|more, -eriDevWorkTicket APP-12 (opens the ticket sheet)
+ *                                   + -eriDevWorkTab today|projects|tickets|eri|more, -eriDevWorkTicket APP-12 (opens the ticket sheet), -eriDevWorkProject pr_x[:file|architettura|codice|...]
+ *   ... -eriDevLink <brain:// url>   handles that link at start, as `.onOpenURL` does (`simctl openurl` asks «Open in…?» and cannot be tapped headless)
  *   ... -eriDevOpenChat <id>        opens that conversation in the chat tab (fixture chats: fx-long, fx-trip, fx-bills)
  *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, agenda-week, agenda-month, eri, memories, more, notifications, journal, settings,
  *                                     health, finance, contacts, wiki, calls, files, system
  *
  * (Today has no fixture: it needs a server. A copy of the one in :app-ios-chat, which stays untouched.)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null, val openChat: String? = null, val workFixture: Boolean = false, val workTab: String? = null, val workTicket: String? = null) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null, val openChat: String? = null, val workFixture: Boolean = false, val workTab: String? = null, val workTicket: String? = null, val workProject: String? = null, val link: String? = null) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
         if (workFixture) {
@@ -62,6 +63,8 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
                 workFixture = d.boolForKey("eriDevWorkFixture"),
                 workTab = d.stringForKey("eriDevWorkTab")?.takeIf { it.isNotBlank() },
                 workTicket = d.stringForKey("eriDevWorkTicket")?.takeIf { it.isNotBlank() },
+                workProject = d.stringForKey("eriDevWorkProject")?.takeIf { it.isNotBlank() },
+                link = d.stringForKey("eriDevLink")?.takeIf { it.isNotBlank() },
             )
             return cfg.takeIf { it.server != null || it.fixture || it.tab != null || it.workFixture }
         }

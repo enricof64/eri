@@ -367,6 +367,20 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
         }
         // SPEC 681: «Modalità Lavoro» on and a work space → the Lavoro shell instead of the personal one (the state above is kept)
         val workEnv = env.work
+        // SPEC 681.10: a work ticket / project from a link or a push: the lens goes on for a space of the person's, then the shell opens it
+        var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
+        var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
+        val spaceUnavailable = stringResource(Res.string.shell_link_invalid)
+        LaunchedEffect(state.workLink) {
+            val link = state.workLink ?: return@LaunchedEffect
+            router.workLinkHandled()
+            val svc = workEnv?.services ?: return@LaunchedEffect          // no lens on this build: the link is spent
+            val pid = svc.profiles.state.value.active?.id ?: return@LaunchedEffect
+            val ok = io.github.enricof64.eri.brainshell.work.openWorkLink(svc, pid, link.spaceId)
+            if (!ok) { toast(spaceUnavailable); return@LaunchedEffect }
+            if (link.ticketId != null) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(link.ticketId, link.spaceId)
+            else if (link.projectId != null) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(link.projectId, link.spaceId)
+        }
         if (workEnv != null && io.github.enricof64.eri.brainshell.work.rememberWorkShellOn(workEnv.services)) {
             val profile = env.repository.profiles.state.collectAsState().value.active
             Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
@@ -374,7 +388,11 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     workEnv, profile,
                     // the avatar leaves the lens for the personal Settings (the lens has no profile sheet of its own yet)
                     onProfileClick = { profile?.id?.let { workEnv.services.workLens.set(it, false) }; router.open(MoreSection.SETTINGS) },
+                    ticketRequest = workTicket, projectRequest = workProject,
                     section = sectionContent,
+                    screens = io.github.enricof64.eri.brainshell.work.sharedWorkScreens(workEnv.services, env.today, env.journalRecorder, onSettings = {
+                        profile?.id?.let { workEnv.services.workLens.set(it, false) }; router.open(MoreSection.SETTINGS)
+                    }),
                     orb = { onTap -> ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap) },
                 )
             }

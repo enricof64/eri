@@ -78,13 +78,16 @@ class BrainRepository(
         return io.github.enricof64.eri.shared.net.NeedsYouApi(p.serverUrl, token, http)
     }
 
-    /** The sections client (memories, journal, calendar, notifications) of the active profile; additive for the iOS shell (SPEC §239). */
-    suspend fun sections(): SectionsApi {
+    /**
+     * The sections client (memories, journal, calendar, notifications) of the active profile; additive for the iOS shell (SPEC §239).
+     * [space] = the work space a view reads explicitly (SPEC §131, only the paths of `SpaceRules.secondBrainSendsHeader`); null = personal.
+     */
+    suspend fun sections(space: String? = null): SectionsApi {
         val p = profiles.state.value.active
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
-        return SectionsApi(p.serverUrl, token, http)
+        return SectionsApi(p.serverUrl, token, http, space)
     }
 
     /** Conversation history (SPEC §16) of the active profile. */

@@ -1,7 +1,5 @@
 package io.github.enricof64.eri.ui.components
 
-import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,11 +108,11 @@ fun FileBrowser(
 
     val shown = open
     if (shown != null) {
-        BackHandler { open = null }
+        FileBrowserBackHandler(true) { open = null }
         FilePreview(shown, folder, labels, preview, download, errorText, onClose = { open = null }, modifier = modifier)
         return
     }
-    BackHandler(enabled = path.isNotEmpty()) { path = CodeFiles.parent(path) }
+    FileBrowserBackHandler(enabled = path.isNotEmpty()) { path = CodeFiles.parent(path) }
 
     Column(modifier.fillMaxSize()) {
         val d = data
@@ -182,7 +179,7 @@ private fun EntryRow(icon: String, title: String, meta: String, dim: Boolean, en
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(icon, style = BrainType.body)
+        FileEntryGlyph(icon)
         Text(title, style = BrainType.body, color = if (enabled) c.t1 else c.t3, modifier = Modifier.weight(1f),
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (meta.isNotEmpty()) Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1)
@@ -255,9 +252,9 @@ private fun FilePreview(
             Loaded.Busy -> Note(labels.loading)
             is Loaded.Failed -> Note(s.message)
             is Loaded.Image -> {
-                val bmp = remember(s) { runCatching { BitmapFactory.decodeByteArray(s.bytes, 0, s.bytes.size) }.getOrNull() }
+                val bmp = remember(s) { runCatching { decodeFileImage(s.bytes) }.getOrNull() }
                 if (bmp == null) Note(labels.tooLarge)
-                else Image(bmp.asImageBitmap(), e.name, contentScale = ContentScale.Fit,
+                else Image(bmp, e.name, contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
             is Loaded.Text -> Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -275,3 +272,17 @@ private fun FilePreview(
         }
     }
 }
+
+/** The system back button / swipe while [enabled] (Android's `BackHandler`; iOS has none: the screens have their own «up» and «close»). */
+@Composable
+expect fun FileBrowserBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+/** A picture of the browsed folder decoded for display; null = it cannot be decoded. */
+expect fun decodeFileImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap?
+
+/**
+ * The leading glyph of a row: [glyph] is an emoji (📁 folder, 📄 file, 🔒 locked) or an arrow. Android draws it as text; iOS has no
+ * colour-emoji font in the Compose renderer (it shows «?»), so it draws a vector icon for the three emoji.
+ */
+@Composable
+expect fun FileEntryGlyph(glyph: String)

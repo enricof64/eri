@@ -93,52 +93,56 @@ interface SectionsBackend {
 }
 
 /** The real thing: the active profile's `SectionsApi` (the same calls as Android's sections). */
-class RepositorySectionsBackend(private val repository: BrainRepository) : SectionsBackend {
-    override suspend fun notifications(before: Double?): InboxPage = repository.sections().notifications(before = before)
-    override suspend fun unread(): Int = repository.sections().notificationsUnread()
-    override suspend fun markRead(id: String) { repository.sections().markNotificationRead(id) }
-    override suspend fun markAllRead() { repository.sections().markAllNotificationsRead() }
-    override suspend fun memories(query: String): List<MemoryItem> = repository.sections().memories(MemoryQuery(text = query))
-    override suspend fun calendar(from: String, to: String): List<CalendarEvent> = repository.sections().calendar(from, to).events
-    override suspend fun journal(): List<JournalEntry> = repository.sections().journal()
-    override suspend fun addJournal(text: String) { repository.sections().addJournal(JournalCreate(text.trim(), sourceUi = "brain-ios")) }
-    override suspend fun addJournalAudio(audio: ByteArray) { repository.sections().addJournalAudio(audio, "journal.wav", "audio/wav") }
-    override suspend fun webBase(): String? = repository.sections().integrations().webBase
-    override suspend fun contacts(query: String): List<ContactSummary> = repository.sections().contacts(query.ifBlank { null })
-    override suspend fun contact(id: String): ContactDetail = repository.sections().contact(id)
-    override suspend fun files(query: String): FileSearch = repository.sections().searchFiles(query)
-    override suspend fun file(docId: String, source: String?): FileDoc = repository.sections().file(docId, source = source)
-    override suspend fun wikiNotebooks(): List<WikiNotebook> = repository.sections().wikiNotebooks()
-    override suspend fun wikiDocs(notebook: String, path: String): WikiDocs = repository.sections().wikiDocs(notebook, path)
-    override suspend fun wikiSearch(query: String): WikiSearch = repository.sections().wikiSearch(query)
-    override suspend fun wikiDoc(id: String): WikiDoc = repository.sections().wikiDoc(id)
-    override suspend fun system(): SystemStatus = repository.sections().system()
-    override suspend fun finance(): Finance = repository.sections().finance(historyDays = 183)
-    override suspend fun health(): Health = repository.sections().health(limit = 14)
-    override suspend fun calls(): List<CallRecord> = repository.sections().calls()
-    override suspend fun news(): NewsPage = repository.sections().newsItems()
-    override suspend fun newsImage(id: Long): ByteArray? = repository.sections().newsImage(id)
-    override suspend fun newsFeedback(id: Long, action: String) { repository.sections().newsFeedback(id, action) }
-    override suspend fun newsPrefs(): NewsPrefs? = repository.sections().newsPrefs()
-    override suspend fun newsRefresh() { repository.sections().newsRefresh() }
-    override suspend fun newsSetSubtopics(subtopics: Map<String, List<String>>): NewsPrefs? = repository.sections().newsSetSubtopics(subtopics)
-    override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections().memoryReview().results)
-    override suspend fun memory(id: String): MemoryItem = repository.sections().memory(id)
-    override suspend fun addMemory(text: String) { repository.sections().addMemory(MemoryAdd(text = text.trim())) }
-    override suspend fun updateMemory(id: String, text: String) { repository.sections().updateMemory(id, text.trim(), confirm = true) }
-    override suspend fun confirmMemory(id: String) { repository.sections().confirmMemory(id) }
-    override suspend fun useDocument(id: String, docId: String?) { repository.sections().useDocument(id, docId) }
-    override suspend fun deleteMemory(id: String) { repository.sections().deleteMemory(id) }
+class RepositorySectionsBackend(
+    private val repository: BrainRepository,
+    /** The work space this backend reads (the Lavoro lens' «Memorie» and «Diario», SPEC 681.9); null = personal. */
+    private val space: String? = null,
+) : SectionsBackend {
+    override suspend fun notifications(before: Double?): InboxPage = repository.sections(space).notifications(before = before)
+    override suspend fun unread(): Int = repository.sections(space).notificationsUnread()
+    override suspend fun markRead(id: String) { repository.sections(space).markNotificationRead(id) }
+    override suspend fun markAllRead() { repository.sections(space).markAllNotificationsRead() }
+    override suspend fun memories(query: String): List<MemoryItem> = repository.sections(space).memories(MemoryQuery(text = query))
+    override suspend fun calendar(from: String, to: String): List<CalendarEvent> = repository.sections(space).calendar(from, to).events
+    override suspend fun journal(): List<JournalEntry> = repository.sections(space).journal()
+    override suspend fun addJournal(text: String) { repository.sections(space).addJournal(JournalCreate(text.trim(), sourceUi = "brain-ios")) }
+    override suspend fun addJournalAudio(audio: ByteArray) { repository.sections(space).addJournalAudio(audio, "journal.wav", "audio/wav") }
+    override suspend fun webBase(): String? = repository.sections(space).integrations().webBase
+    override suspend fun contacts(query: String): List<ContactSummary> = repository.sections(space).contacts(query.ifBlank { null })
+    override suspend fun contact(id: String): ContactDetail = repository.sections(space).contact(id)
+    override suspend fun files(query: String): FileSearch = repository.sections(space).searchFiles(query)
+    override suspend fun file(docId: String, source: String?): FileDoc = repository.sections(space).file(docId, source = source)
+    override suspend fun wikiNotebooks(): List<WikiNotebook> = repository.sections(space).wikiNotebooks()
+    override suspend fun wikiDocs(notebook: String, path: String): WikiDocs = repository.sections(space).wikiDocs(notebook, path)
+    override suspend fun wikiSearch(query: String): WikiSearch = repository.sections(space).wikiSearch(query)
+    override suspend fun wikiDoc(id: String): WikiDoc = repository.sections(space).wikiDoc(id)
+    override suspend fun system(): SystemStatus = repository.sections(space).system()
+    override suspend fun finance(): Finance = repository.sections(space).finance(historyDays = 183)
+    override suspend fun health(): Health = repository.sections(space).health(limit = 14)
+    override suspend fun calls(): List<CallRecord> = repository.sections(space).calls()
+    override suspend fun news(): NewsPage = repository.sections(space).newsItems()
+    override suspend fun newsImage(id: Long): ByteArray? = repository.sections(space).newsImage(id)
+    override suspend fun newsFeedback(id: Long, action: String) { repository.sections(space).newsFeedback(id, action) }
+    override suspend fun newsPrefs(): NewsPrefs? = repository.sections(space).newsPrefs()
+    override suspend fun newsRefresh() { repository.sections(space).newsRefresh() }
+    override suspend fun newsSetSubtopics(subtopics: Map<String, List<String>>): NewsPrefs? = repository.sections(space).newsSetSubtopics(subtopics)
+    override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections(space).memoryReview().results)
+    override suspend fun memory(id: String): MemoryItem = repository.sections(space).memory(id)
+    override suspend fun addMemory(text: String) { repository.sections(space).addMemory(MemoryAdd(text = text.trim())) }
+    override suspend fun updateMemory(id: String, text: String) { repository.sections(space).updateMemory(id, text.trim(), confirm = true) }
+    override suspend fun confirmMemory(id: String) { repository.sections(space).confirmMemory(id) }
+    override suspend fun useDocument(id: String, docId: String?) { repository.sections(space).useDocument(id, docId) }
+    override suspend fun deleteMemory(id: String) { repository.sections(space).deleteMemory(id) }
     // iOS has no screen to answer an approval yet: the requests are not even asked for
-    override val inboxPort: InboxBackend = ApiInboxBackend(withApprovals = false) { repository.sections() }
-    override val lifePort: LifeBackend = ApiLifeBackend { repository.sections() }
+    override val inboxPort: InboxBackend = ApiInboxBackend(withApprovals = false) { repository.sections(space) }
+    override val lifePort: LifeBackend = ApiLifeBackend { repository.sections(space) }
     override val memoriesPort: MemoriesBackend = ApiMemoriesBackend(
-        api = { repository.sections() },
+        api = { repository.sections(space) },
         scopeUsersOf = { repository.profiles.state.value.active?.let { p -> p.scope.ifEmpty { listOfNotNull(p.userId) } }.orEmpty() },
     )
-    override val knowledgePort: KnowledgeBackend = ApiKnowledgeBackend { repository.sections() }
-    override val journalPort: JournalBackend = ApiJournalBackend("brain-ios") { repository.sections() }
-    override val callsPort: CallsBackend = ApiCallsBackend { repository.sections() }
+    override val knowledgePort: KnowledgeBackend = ApiKnowledgeBackend { repository.sections(space) }
+    override val journalPort: JournalBackend = ApiJournalBackend("brain-ios") { repository.sections(space) }
+    override val callsPort: CallsBackend = ApiCallsBackend { repository.sections(space) }
 }
 
 /** ERI News over a plain [SectionsBackend] (SPEC 606): the feed of the active profile, [profileId] null = no profile. */

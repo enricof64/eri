@@ -74,7 +74,7 @@ import io.github.enricof64.eri.brainshell.sections.SnackMessage
 data class WorkTicketRequest(val ticketId: String, val spaceId: String? = null, val nonce: Long = workStamp())
 
 /** A project asked from outside (a deep link `brain://work/…/projects/<id>`); `nonce` = twice counts twice. */
-data class WorkProjectRequest(val projectId: String, val spaceId: String? = null, val nonce: Long = workStamp())
+data class WorkProjectRequest(val projectId: String, val spaceId: String? = null, val nonce: Long = workStamp(), val tab: ProjectTab = ProjectTab.PANORAMICA)
 
 /** A personal section asked from outside while the lens is on (SectionNav); `nonce` = twice counts twice. */
 data class WorkSectionRequest(val section: AppSection, val nonce: Long = workStamp())
@@ -131,7 +131,7 @@ fun WorkShell(
     val primaryVm = vms.first()
     fun vmOf(id: String?): WorkViewModel = vms.firstOrNull { it.spaceId == id } ?: primaryVm
     LaunchedEffect(ticketRequest) { ticketRequest?.let { nav = WorkNav.openTicket(nav, it.ticketId, it.spaceId ?: spaceFor(it.ticketId)) } }
-    LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId, space = it.spaceId ?: spaceFor(it.projectId)) } }
+    LaunchedEffect(projectRequest) { projectRequest?.let { nav = WorkNav.openProject(nav, it.projectId, it.tab, space = it.spaceId ?: spaceFor(it.projectId)) } }
     LaunchedEffect(sectionRequest) { sectionRequest?.let { nav = WorkNav.openSection(nav, it.section.name) } }
     LaunchedEffect(spaces.map { it.id }) { vms.forEach { it.refreshToday() } }
     if (WorkNav.back(nav) != null) PlatformBackHandler { WorkNav.back(nav)?.let { nav = it } }

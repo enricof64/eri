@@ -36,7 +36,12 @@ data class ShellState(
     val addingProfile: Boolean = false,
     /** A link carried an invalid invitation: the reason, shown once. */
     val linkProblem: String? = null,
+    /** SPEC 681.10: a work ticket or project asked by a link or a notification; one-shot, the shell acts on it and calls [ShellRouter.workLinkHandled]. */
+    val workLink: WorkLink? = null,
 )
+
+/** `brain://work/…`: a ticket ([ticketId]) or a project ([projectId]) of [spaceId] (null = the shell looks for it). [seq] makes the same link twice count twice. */
+data class WorkLink(val spaceId: String?, val ticketId: String? = null, val projectId: String? = null, val seq: Long = 0)
 
 /**
  * The router of ERI Brain on iOS: pure, no platform. Links come from the system (`.onOpenURL`, an App Shortcut that
@@ -45,6 +50,7 @@ data class ShellState(
  */
 class ShellRouter {
     private val _state = MutableStateFlow(ShellState())
+    private var workSeq = 0L
     val state: StateFlow<ShellState> = _state.asStateFlow()
 
     /** `false` = not a `brain://` link, nothing changed. */
@@ -76,6 +82,9 @@ class ShellRouter {
                 // approvals are cards of the notification archive on iOS (Android opens its own screen for one)
                 is BrainRoute.Approvals -> cur.open(MoreSection.NOTIFICATIONS)
                 is BrainRoute.Profiles -> cur.open(MoreSection.SETTINGS)
+                // SPEC 681.10: the Lavoro lens opens it (it turns the lens on when the space is one of the person's); the tab is where we were
+                is BrainRoute.WorkTicket -> cur.copy(workLink = WorkLink(route.spaceId, ticketId = route.ticketId, seq = ++workSeq))
+                is BrainRoute.WorkProject -> cur.copy(workLink = WorkLink(route.spaceId, projectId = route.projectId, seq = ++workSeq))
                 is BrainRoute.AddProfile -> when (val p = route.parse) {
                     is InviteParse.Ok -> cur.copy(invite = p.invite, addingProfile = true, linkProblem = null)
                     is InviteParse.Invalid -> cur.copy(linkProblem = p.reason)
@@ -110,6 +119,8 @@ class ShellRouter {
     fun addProfileFinished() = _state.update { it.copy(addingProfile = false, invite = null) }
 
     fun inviteFromQr(invite: ProfileInvite) = _state.update { it.copy(invite = invite, addingProfile = true, linkProblem = null) }
+
+    fun workLinkHandled() = _state.update { it.copy(workLink = null) }
 
     fun linkProblemShown() = _state.update { it.copy(linkProblem = null) }
 }

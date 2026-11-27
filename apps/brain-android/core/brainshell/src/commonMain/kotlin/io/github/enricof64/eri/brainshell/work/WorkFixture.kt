@@ -40,6 +40,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import io.github.enricof64.eri.shared.history.CodeFileEntry
+import io.github.enricof64.eri.shared.history.CodeFileList
+import io.github.enricof64.eri.shared.history.CodeFileProject
+import io.github.enricof64.eri.shared.work.ArchitectureView
 import kotlin.time.Clock
 
 /**
@@ -52,7 +58,9 @@ object WorkFixture {
     const val USER = "sample"
     const val WS = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W3"
     const val WS2 = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W4"
-    const val PR = "pr_app"
+    /** A ticket id in the shape the links use (`brain://work/<space>/tickets/<id>`). */
+    const val T1 = "tk_01HZY3K4M5N6P7Q8R9S0T1V2W6"
+    const val PR = "pr_01HZY3K4M5N6P7Q8R9S0T1V2W5"
 
     private val can = TicketCan(edit = true, close = true, delete = true, comment = true)
     private val project = TicketProject(PR, "APP", "app", "Mobile app")
@@ -64,7 +72,7 @@ object WorkFixture {
             project = project, updatedAt = "2026-11-02T09:30:00Z", can = can, spaceId = WS)
 
     private val tickets get() = listOf(
-        ticket("t1", "APP-12", "Fix the login redirect", "in_progress", "started", "high", due(0)),
+        ticket(T1, "APP-12", "Fix the login redirect", "in_progress", "started", "high", due(0)),
         ticket("t2", "APP-14", "Write the release notes", "todo", "unstarted", "medium", due(2)),
         ticket("t3", "APP-9", "Review the sync PR", "in_review", "review", "urgent", due(-1)),
         ticket("t4", "APP-20", "Plan the next sprint", "backlog", "unstarted", assignee = null),
@@ -73,8 +81,11 @@ object WorkFixture {
     private val quote = Ticket(id = "s1", key = "STU-1", title = "Quote for the client", status = "todo", statusCategory = "unstarted",
         project = TicketProject("pr_q", "STU", "q", "Quotes"), assignee = USER, spaceId = WS2, can = can)
 
+    private val repoLink = buildJsonObject {
+        put("kind", JsonPrimitive("repo")); put("ref", JsonPrimitive("https://github.com/acme/app")); put("role", JsonPrimitive("primary"))
+    }
     private val projects = listOf(
-        SpaceProject(PR, "Mobile app", "app", "APP", "The Acme app", hasRepo = true),
+        SpaceProject(PR, "Mobile app", "app", "APP", "The Acme app", hasRepo = true, links = listOf(repoLink)),
         SpaceProject("pr_site", "Website", "site", "WEB"),
     )
     private val code = ProjectCode(
@@ -105,6 +116,22 @@ object WorkFixture {
 
     private fun <T> json(ser: KSerializer<T>, v: T) = BrainJson.encodeToString(ser, v)
 
+    private fun files() = CodeFileList(
+        project = CodeFileProject(PR, "Mobile app"), folders = listOf("app"), folder = "app", path = "",
+        entries = listOf(
+            CodeFileEntry(name = "src", path = "src", kind = "dir"),
+            CodeFileEntry(name = "docs", path = "docs", kind = "dir"),
+            CodeFileEntry(name = "README.md", path = "README.md", size = 46, mime = "text/markdown"),
+            CodeFileEntry(name = "build.gradle.kts", path = "build.gradle.kts", size = 812, mime = "text/plain"),
+        ),
+    )
+
+    /** The architecture page: static, with one line of script to show that JavaScript runs in the sandbox. */
+    private const val ARCH_HTML = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='font:16px -apple-system;margin:16px;background:#f4f4f2'>" +
+        "<h3>Architecture</h3><div style='display:flex;gap:10px;align-items:center'><b style='padding:10px;background:#dcd8f0;border-radius:10px'>app</b>&rarr;" +
+        "<b style='padding:10px;background:#d7ece6;border-radius:10px'>api</b>&rarr;<b style='padding:10px;background:#f3e4c8;border-radius:10px'>db</b></div>" +
+        "<p id=js>JavaScript off</p><script>document.getElementById('js').textContent='JavaScript on (sandbox)'</script>"
+
     /** The body for [path] (the part after the host) of a GET, or null = unknown (404). */
     fun answer(path: String): String? {
         val p = path.trimEnd('/')
@@ -129,12 +156,16 @@ object WorkFixture {
                 ))
             }
             inWs && p.endsWith("/sync/held") -> json(HeldComments.serializer(), HeldComments(listOf(
-                HeldComment("hc1", "t1", PR, "APP-12", "Fix the login redirect", "I looked at it.", "ERI"))))
+                HeldComment("hc1", T1, PR, "APP-12", "Fix the login redirect", "I looked at it.", "ERI"))))
             inWs2 && p.endsWith("/sync/held") -> json(HeldComments.serializer(), HeldComments())
             inWs && p == "/v1/app/spaces/$WS/projects/$PR/hub" -> json(ProjectHub.serializer(), hub())
             inWs && p == "/v1/app/spaces/$WS/projects/$PR/code" -> json(ProjectCode.serializer(), code)
             inWs && p == "/v1/app/spaces/$WS/projects/$PR/status" -> json(ProjectStatus.serializer(),
                 ProjectStatus(WS, PR, available = true, text = "Login redirect fixed, sync PR waiting for review.", generatedAt = "2026-11-02T09:00:00Z"))
+            p == "/v1/app/spaces/$WS/projects/$PR/architecture" -> json(ArchitectureView.serializer(), ArchitectureView(available = true, level = "services", repo = "acme/app", mermaid = "graph LR; app-->api"))
+            p == "/v1/app/spaces/$WS/projects/$PR/architecture/render" -> ARCH_HTML
+            p == "/v1/code/projects/$PR/files" -> json(CodeFileList.serializer(), files())
+            p == "/v1/code/projects/$PR/file" -> "# Mobile app\n\nThe Acme app.\n\n- login\n- sync\n"
             p == "/v1/app/spaces/$WS/members" -> json(SpaceMemberList.serializer(),
                 SpaceMemberList(listOf(SpaceMember(USER, "Dev Sample", "owner"), SpaceMember("robin", "Robin Lee", "member"))))
             else -> null
