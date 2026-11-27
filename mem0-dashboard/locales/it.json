@@ -2,6 +2,9 @@
   "chatpage": {
     "open_dashboard": "Apri la dashboard in una finestra a parte",
     "quick_open": "Apri nella chat grande",
+    "quick_state_listening": "ERI ti ascolta",
+    "quick_state_thinking": "ERI sta pensando",
+    "quick_state_error": "Qualcosa è andato storto",
     "apps": "App ERI",
     "app_brain": "ERI Brain",
     "app_note": "ERI Note",

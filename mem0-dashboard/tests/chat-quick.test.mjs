@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isBar, orbMode, barHeight, heightChanged, safeConvId, BAR_MIN_H, BAR_MAX_H } from '../js/chat-quick-model.js';
+import { isBar, orbMode, stateKey, barHeight, heightChanged, safeConvId, BAR_MIN_H, BAR_MAX_H } from '../js/chat-quick-model.js';
 
 const DASH = new URL('..', import.meta.url).pathname;
 const read = p => readFileSync(join(DASH, p), 'utf8');
@@ -22,6 +22,21 @@ test('the orb thinks while an answer runs and listens while the microphone is on
   assert.equal(orbMode({ answering: true }), 'thinking');
   assert.equal(orbMode({ dictating: true }), 'listening');
   assert.equal(orbMode({ answering: true, dictating: true }), 'listening');
+});
+
+test('the orb speaks while the text streams in and turns rose after a failed answer', () => {
+  assert.equal(orbMode({ answering: true, streaming: true }), 'speaking');
+  assert.equal(orbMode({ answering: true, streaming: false }), 'thinking', 'the three dots are still thinking');
+  assert.equal(orbMode({ failed: true }), 'error');
+  assert.equal(orbMode({ answering: true, failed: true }), 'thinking', 'a new answer clears the error');
+  assert.equal(orbMode({ dictating: true, failed: true }), 'listening');
+});
+
+test('the state in words: listening, thinking and error are announced; idle and speaking are not', () => {
+  assert.equal(stateKey('idle'), '');
+  assert.equal(stateKey('speaking'), '', 'the answer log is already a live region');
+  for (const m of ['listening', 'thinking', 'error']) assert.match(stateKey(m), /^chatpage\.quick_state_/);
+  assert.equal(stateKey('nope'), '');
 });
 
 test('the window grows with the answer, between the field alone and 480', () => {
@@ -54,11 +69,30 @@ test('chat.html loads the bar (boot script before the first paint, stylesheet) a
 
 test('every rule of chat-quick.css is scoped to the bar', () => {
   const css = read('css/chat-quick.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const sel of css.split('}').map(b => b.split('{')[0].trim()).filter(Boolean)) {
+  // every `selector {` except at-rules (@property, @keyframes, @media) and a keyframe's own steps (from / to / 40%)
+  const heads = [...css.matchAll(/([^{}]+)\{/g)].map(m => m[1].trim()).filter(h => h && !h.startsWith('@') && !/^(from|to|[\d.]+%)$/.test(h));
+  assert.ok(heads.length > 20);
+  for (const sel of heads) {
     for (const one of sel.split(',').map(x => x.trim())) assert.match(one, /^html(:not\()?\[data-quick="bar"\]/, one);
   }
 });
 
+test('the look: nothing animates at rest, and «reduce motion» and «more contrast» are honoured', () => {
+  const css = read('css/chat-quick.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(css, /@media \(prefers-contrast: more\)/);
+  // the only endless animation is the thinking ring
+  const endless = [...css.matchAll(/([^{}]+)\{[^}]*\binfinite\b/g)].map(m => m[1].trim());
+  assert.deepEqual(endless, ['html[data-quick="bar"][data-quick-mode="thinking"] #center::after']);
+  // the system blur layer is cut with the same radius the page draws (pill.rs BAR_RADIUS)
+  const rs = readFileSync(new URL('../../apps/eri-desktop/src-tauri/src/pill.rs', import.meta.url), 'utf8');
+  const radius = rs.match(/BAR_RADIUS[^=]*=\s*(\d+)/)[1];
+  assert.match(css, new RegExp('#center \\{[^}]*border-radius: ' + radius + 'px'));
+});
+
 test('both languages have the open-in-big-chat label', () => {
-  for (const l of ['en', 'it']) assert.ok(JSON.parse(read(`locales/${l}.json`)).chatpage.quick_open, l);
+  for (const l of ['en', 'it']) {
+    const c = JSON.parse(read(`locales/${l}.json`)).chatpage;
+    for (const k of ['quick_open', 'quick_state_listening', 'quick_state_thinking', 'quick_state_error']) assert.ok(c[k], l + ' ' + k);
+  }
 });

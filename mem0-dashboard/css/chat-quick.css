@@ -1,20 +1,69 @@
-/* SPEC §560: the quick bar of the ERI Chat desktop app. Only `html[data-quick="bar"]` (js/quick-boot.js, URL `?quick=bar`)
- * is touched: every rule below is scoped to it, the normal chat page is unchanged.
+/* SPEC §560, look redone in SPEC §676: the quick bar of the ERI Chat desktop app. Only `html[data-quick="bar"]` (js/quick-boot.js,
+ * URL `?quick=bar`) is touched: every rule below is scoped to it, the normal chat page is unchanged.
  *
  * One rounded bar with a text field: the orb on the left, attach / microphone / send / «open in the big chat» on the right.
- * The window is transparent (the shell), the bar draws its own outline and, on macOS, lets the system blur show through. */
+ * The window is transparent (the shell), the bar draws its own outline and, on macOS, lets the system blur show through.
+ *
+ * The look: a glass surface (a faint top sheen, a 1px inner highlight, a hairline edge), a soft glow behind the orb that takes
+ * the colour of what ERI is doing (`data-quick-mode`, set by js/chat-quick.js: idle amber, listening aqua, thinking lilac,
+ * speaking amber, error rose), a travelling ring while it thinks, an entrance (`data-quick-enter`) and the answer easing in.
+ * Nothing animates at rest: the only endless animation is the thinking ring, and «reduce motion» switches all of them off.
+ * The radius is the shell's (pill.rs BAR_RADIUS = 18): the system blur layer behind it is cut with the same one. */
+@property --quick-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
 html[data-quick="bar"], html[data-quick="bar"] body { background: transparent; }
 html[data-quick="bar"] body { overflow: hidden; }
 html[data-quick="bar"] {
   --quick-bg: color-mix(in srgb, var(--bg, #0c0d0f) 94%, transparent);   /* no blur behind (Windows, Linux): nearly opaque */
-  --quick-line: color-mix(in srgb, var(--t1, #888) 22%, transparent);
+  --quick-line: color-mix(in srgb, var(--t1, #888) 18%, transparent);
+  --quick-sheen: rgba(255, 255, 255, .07);
+  --quick-edge: rgba(255, 255, 255, .14);                                /* the 1px light along the top inside edge */
+  --quick-tone: var(--amber, #f4b860);
+  --quick-ease: cubic-bezier(.2, .8, .2, 1);
 }
 html[data-quick="bar"][data-quick-fx="blur"] { --quick-bg: color-mix(in srgb, var(--bg, #0c0d0f) 42%, transparent); }
+html[data-quick="bar"][data-theme="light"] {
+  --quick-sheen: rgba(255, 255, 255, .55);
+  --quick-edge: rgba(255, 255, 255, .9);
+  --quick-line: color-mix(in srgb, var(--t1, #141518) 14%, transparent);
+}
+html[data-quick="bar"][data-quick-mode="listening"] { --quick-tone: var(--aqua, #7fd6c8); }
+html[data-quick="bar"][data-quick-mode="thinking"] { --quick-tone: var(--lilac, #b3a6ff); }
+html[data-quick="bar"][data-quick-mode="error"] { --quick-tone: var(--rose, #ff8a80); }
 
 html[data-quick="bar"] #center {
-  position: relative; box-sizing: border-box; height: 100dvh; overflow: hidden;
-  border: 1px solid var(--quick-line); border-radius: 18px; background: var(--quick-bg);
+  position: relative; isolation: isolate; box-sizing: border-box; height: 100dvh; overflow: hidden;
+  border: 1px solid var(--quick-line); border-radius: 18px;
+  background: linear-gradient(180deg, var(--quick-sheen), transparent 55%), var(--quick-bg);
+  box-shadow: inset 0 1px 0 var(--quick-edge);
+  transform-origin: 50% 0;
+  transition: border-color .35s var(--quick-ease);
 }
+html[data-quick="bar"] #center:focus-within { border-color: color-mix(in srgb, var(--quick-tone) 38%, var(--quick-line)); }
+/* the glow behind the orb: still, only its colour and strength change (a transition, no animation) */
+html[data-quick="bar"] #center::before {
+  content: ""; position: absolute; z-index: -1; left: -30px; top: -34px; width: 200px; height: 124px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--quick-tone) 34%, transparent), transparent);
+  opacity: .5; transition: opacity .6s var(--quick-ease);
+}
+html[data-quick="bar"][data-quick-mode="listening"] #center::before,
+html[data-quick="bar"][data-quick-mode="speaking"] #center::before { opacity: .9; }
+html[data-quick="bar"][data-quick-mode="thinking"] #center::before { opacity: .8; }
+html[data-quick="bar"][data-theme="light"] #center::before { opacity: .38; }
+/* the ring: a light that travels along the edge while ERI thinks */
+html[data-quick="bar"] #center::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0;
+  background: conic-gradient(from var(--quick-a), transparent 0 62%, var(--lilac, #b3a6ff) 82%, var(--aqua, #7fd6c8) 92%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity .5s var(--quick-ease);
+}
+html[data-quick="bar"][data-quick-mode="thinking"] #center::after { opacity: .85; animation: quick-orbit 2.6s linear infinite; }
+
+@keyframes quick-orbit { to { --quick-a: 360deg; } }
+@keyframes quick-in { from { opacity: 0; transform: translateY(-8px) scale(.975); } to { opacity: 1; transform: none; } }
+@keyframes quick-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+html[data-quick="bar"][data-quick-enter] #center { animation: quick-in .26s var(--quick-ease) both; }
 
 /* what is NOT in the bar: the strip, the history column, the title row, the pickers, the big greeting, the artifact panel */
 html[data-quick="bar"] #chatbar,
@@ -34,25 +83,68 @@ html[data-quick="bar"] .chat-main { flex: 1 1 auto; min-height: 0; }
 
 /* the field row on top, the answer below it (the DOM has them the other way round) */
 html[data-quick="bar"] .chat-composer {
-  order: -1; flex: 0 0 auto; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  position: relative; order: -1; flex: 0 0 auto; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
   min-height: 56px; box-sizing: border-box; padding: 0 56px 0 52px;
   flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px;
 }
 html[data-quick="bar"] .chat-composer:focus-within { border-color: transparent; }
 html[data-quick="bar"] .chat-compose-row { flex: 1 1 0; min-width: 0; }
 html[data-quick="bar"] .chat-compose-bar { display: contents; }
-html[data-quick="bar"] .chat-input { max-height: 120px; font-size: 16px; padding: 14px 2px; }
+html[data-quick="bar"] .chat-input { max-height: 120px; font-size: 16px; letter-spacing: -.01em; padding: 14px 2px; caret-color: var(--quick-tone); }
+html[data-quick="bar"] .chat-input::placeholder { color: var(--t2, #a4a6ad); opacity: .8; }
 html[data-quick="bar"] .chat-composer > :not(.chat-compose-row):not(.chat-compose-bar) { order: 5; flex: 1 0 100%; padding-bottom: 8px; }
 html[data-quick="bar"] .chat-send { flex: 0 0 auto; }
 
-/* the answer: scrolls inside, up to the height the window has */
-html[data-quick="bar"] .chat-log {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--quick-line);
-  padding: 12px 20px; gap: 12px;
+/* the small buttons: no outline until pointed at, a soft round highlight, a ring for the keyboard */
+html[data-quick="bar"] .chat-composer .chat-icon, html[data-quick="bar"] #pill-open {
+  border: 0; border-radius: 50%; color: var(--t2, #a4a6ad); transition: background-color .15s, color .15s;
 }
+html[data-quick="bar"] .chat-composer .chat-icon { min-width: 34px; height: 34px; }
+html[data-quick="bar"] .chat-composer .chat-icon:hover:not(:disabled), html[data-quick="bar"] #pill-open:hover {
+  background: color-mix(in srgb, var(--t1, #888) 10%, transparent); color: var(--t1, #eee);
+}
+html[data-quick="bar"] .chat-composer .chat-icon[aria-pressed="true"] { color: var(--aqua, #7fd6c8); background: color-mix(in srgb, var(--aqua, #7fd6c8) 16%, transparent); }
+html[data-quick="bar"] .chat-composer .chat-icon:focus-visible, html[data-quick="bar"] #pill-open:focus-visible,
+html[data-quick="bar"] .chat-send:focus-visible { outline: 2px solid var(--quick-tone); outline-offset: 1px; }
+
+/* the answer: scrolls inside, up to the height the window has; a hairline that fades at its ends, soft edges while it scrolls */
+html[data-quick="bar"] .chat-log {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 20px; gap: 12px;
+  font-size: 14.5px; line-height: 1.55; scrollbar-width: thin; scrollbar-color: var(--quick-line) transparent;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 12px), transparent);
+  animation: quick-rise .24s var(--quick-ease) both;
+}
+html[data-quick="bar"] .chat-composer::after {
+  content: ""; position: absolute; left: 18px; right: 18px; height: 1px; bottom: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--quick-line), transparent); transition: opacity .3s;
+}
+html[data-quick="bar"][data-quick-msgs] .chat-composer::after { opacity: 1; }
 html[data-quick="bar"]:not([data-quick-msgs]) .chat-log { display: none; }
+/* (no animation on .chat-msg: the chat re-renders the whole log on every streamed delta and it would replay each time) */
+html[data-quick="bar"] .chat-msg-who { opacity: .7; }
 
 /* the orb (left of the field) and «open in the big chat» (right): both sit over the composer's reserved padding */
 html[data-quick="bar"] #pill-orb { position: absolute; left: 14px; top: 14px; width: 28px; height: 28px; line-height: 0; }
 html[data-quick="bar"] #pill-open { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; }
 html:not([data-quick="bar"]) #pill-orb, html:not([data-quick="bar"]) #pill-open { display: none; }
+html[data-quick="bar"] #pill-orb { transition: transform .4s var(--quick-ease); }
+html[data-quick="bar"][data-quick-mode="listening"] #pill-orb, html[data-quick="bar"][data-quick-mode="speaking"] #pill-orb { transform: scale(1.08); }
+
+/* the state in words, for a screen reader only (js/chat-quick.js writes it) */
+html[data-quick="bar"] #pill-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html:not([data-quick="bar"]) #pill-state { display: none; }
+
+/* «reduce motion» (the system setting): no entrance, no travelling ring, no rise; the colours still change, instantly */
+@media (prefers-reduced-motion: reduce) {
+  html[data-quick="bar"] #center, html[data-quick="bar"] .chat-log { animation: none; }
+  html[data-quick="bar"][data-quick-mode="thinking"] #center::after { animation: none; opacity: .5; }
+  html[data-quick="bar"] #center, html[data-quick="bar"] #center::before, html[data-quick="bar"] #center::after,
+  html[data-quick="bar"] #pill-orb, html[data-quick="bar"] .chat-composer::after { transition: none; }
+}
+/* «increase contrast»: no see-through, a firmer edge */
+@media (prefers-contrast: more) {
+  html[data-quick="bar"], html[data-quick="bar"][data-quick-fx="blur"] { --quick-bg: var(--bg, #0c0d0f); --quick-sheen: transparent; --quick-line: var(--t2, #a4a6ad); }
+  html[data-quick="bar"] #center::before { display: none; }
+  html[data-quick="bar"] .chat-input::placeholder { opacity: 1; }
+}

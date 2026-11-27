@@ -11,10 +11,19 @@ export function isBar(search) {
   return /(?:^|[?&])quick=bar(?:&|$)/.test(String(search || ''));
 }
 
-/** What the little orb does: it listens while the microphone is on, thinks while an answer is running. */
-export function orbMode({ answering = false, dictating = false } = {}) {
+/**
+ * What the little orb does: it listens while the microphone is on, thinks while an answer is running and has not
+ * started to show, «speaks» (the orb's lively motion) while the text streams in, turns rose after a failed answer.
+ */
+export function orbMode({ answering = false, dictating = false, streaming = false, failed = false } = {}) {
   if (dictating) return 'listening';
-  return answering ? 'thinking' : 'idle';
+  if (answering) return streaming ? 'speaking' : 'thinking';
+  return failed ? 'error' : 'idle';
+}
+
+/** The locale key that says the orb's state for a screen reader; '' = nothing to say (idle, and speaking: the log is a live region). */
+export function stateKey(mode) {
+  return { listening: 'chatpage.quick_state_listening', thinking: 'chatpage.quick_state_thinking', error: 'chatpage.quick_state_error' }[mode] || '';
 }
 
 /**

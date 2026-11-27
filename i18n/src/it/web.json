@@ -1,6 +1,9 @@
 {
   "chatpage.open_dashboard": "Apri la dashboard in una finestra a parte",
   "chatpage.quick_open": "Apri nella chat grande",
+  "chatpage.quick_state_listening": "ERI ti ascolta",
+  "chatpage.quick_state_thinking": "ERI sta pensando",
+  "chatpage.quick_state_error": "Qualcosa è andato storto",
   "chatpage.apps": "App ERI",
   "chatpage.app_brain": "ERI Brain",
   "chatpage.app_note": "ERI Note",
