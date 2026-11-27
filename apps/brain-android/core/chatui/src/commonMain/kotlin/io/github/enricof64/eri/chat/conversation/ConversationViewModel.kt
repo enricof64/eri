@@ -128,7 +128,9 @@ class ConversationViewModel(
      * (the outbox is then not used). Null = as before (Android).
      */
     internal val offlineQueue: OfflineQueue? = null,
-) : ViewModel() {
+    /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
+    scope: kotlinx.coroutines.CoroutineScope? = null,
+) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 

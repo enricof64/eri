@@ -52,7 +52,9 @@ class HistoryViewModel(
     everywhere: Boolean = false,
     /** SPEC §432: where the agent filter is kept on this device (per profile); memory-only by default. */
     private val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
-) : ViewModel() {
+    /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
+    scope: kotlinx.coroutines.CoroutineScope? = null,
+) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere, agents = agentFilterStore.load()), seen = seenStore.all(), seenBaseline = seenStore.baseline))
     val state: StateFlow<HistoryState> = _state.asStateFlow()
