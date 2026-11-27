@@ -106,8 +106,24 @@ def _cloud_reasoning(model: Optional[str], template_kwargs: Optional[Dict[str, A
     return {k: v for k, v in kw.items() if k == thinking_presets.SYSTEM_KEY} or None
 
 
+# Room kept for the answer (or a tool call) after a thinking budget: the budget must sit below `max_tokens`
+# or it never fires (a thinking step gets 4000 tokens, and the answer comes out of the same room).
+THINK_ANSWER_RESERVE = 1024
+THINK_BUDGET_MIN = 256
+
+
+def think_budget_for(model: Optional[str], template_kwargs: Optional[Dict[str, Any]], max_tokens: int,
+                     budget: int) -> int:
+    """SPEC §696: the thinking budget (tokens) of a streamed LOCAL step, 0 = none. Only a local model whose
+    thinking is on gets one, and never more than `max_tokens` minus the room for the answer."""
+    if budget <= 0 or _is_cloud(model) or not _local_thinking(model, template_kwargs):
+        return 0
+    n = min(int(budget), int(max_tokens) - THINK_ANSWER_RESERVE)
+    return n if n >= THINK_BUDGET_MIN else 0
+
+
 def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
-             response_format=None, temperature=None) -> Dict[str, Any]:
+             response_format=None, temperature=None, think_budget=0) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
     if _local_thinking(model, template_kwargs):
@@ -137,6 +153,10 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
     if stream:
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
+    if think_budget > 0:
+        # SPEC §696: llama.cpp closes the reasoning by itself at this many tokens and goes on to the
+        # answer, in the SAME request (same slot, same KV, prompt untouched). LiteLLM forwards it as is.
+        p["thinking_budget_tokens"] = int(think_budget)
     if template_kwargs:
         kw = dict(template_kwargs)
         line = kw.pop(thinking_presets.SYSTEM_KEY, None)
@@ -283,11 +303,13 @@ def _merge_blocks(acc: List[Dict[str, Any]], chunk: Any) -> None:
 
 async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
                       max_tokens: Optional[int] = None,
-                      template_kwargs: Optional[Dict[str, Any]] = None) -> AsyncIterator[Dict[str, Any]]:
+                      template_kwargs: Optional[Dict[str, Any]] = None,
+                      think_budget: int = 0) -> AsyncIterator[Dict[str, Any]]:
     """SSE streaming. Emits {"delta": str} for text, {"reasoning": str}
     for reasoning (if the model sends it) and, at the end, a
     {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} with the
-    reassembled tool_calls."""
+    reassembled tool_calls. `think_budget` (SPEC §696, 0 = none) caps the reasoning of a local
+    model; the final event then carries `thinking_budget` (tokens) when the reasoning reached it."""
     priority = PRIORITY.get()
     admitted = False if _is_cloud(model) else await _admit(priority)
     try:
@@ -306,11 +328,13 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         served = False
         blocks: List[Dict[str, Any]] = []          # Anthropic's signed thinking, to echo with a tool call
         thought: List[str] = []                    # DeepSeek's reasoning_content, same
+        think_n = 0                                # reasoning chunks received (about one token each)
+        budget = think_budget_for(model, template_kwargs, max_tokens or s.llm_max_tokens, think_budget)
         try:
             async with http.client().stream(
                     "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
                     json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens, stream=True,
-                                 template_kwargs=template_kwargs),
+                                 template_kwargs=template_kwargs, think_budget=budget),
                     timeout=max(s.llm_timeout_s, 120)) as r:
                 if r.status_code >= 400:
                     body = _scrub((await r.aread()).decode(errors="replace"))
@@ -347,6 +371,7 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                         # the answer; it feeds the step timeline only (SPEC §23).
                         rc = d.get("reasoning_content") or d.get("reasoning")
                         if rc and isinstance(rc, str):
+                            think_n += 1
                             if cloud:
                                 thought.append(rc)
                             yield {"reasoning": rc}
@@ -404,8 +429,11 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                 msg["thinking_blocks"] = blocks
             if thought:
                 msg["reasoning_content"] = "".join(thought)
-        yield {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
+        out = {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
                "ms": round((time.perf_counter() - t0) * 1000)}
+        if budget and think_n >= budget - 2:       # the server closed the reasoning at the budget
+            out["thinking_budget"] = think_n
+        yield out
     finally:
         if admitted:
             _release(priority)

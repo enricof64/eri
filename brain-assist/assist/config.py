@@ -135,6 +135,9 @@ class Settings:
     # Ceiling for the retry after a `finish_reason=length` step (the budget
     # doubles once per truncated step, up to this).
     llm_max_tokens_retry_cap: int = 4096
+    # Thinking budget (SPEC §696): a LOCAL model reasoning in a streamed step is closed by llama.cpp
+    # after this many tokens and goes on to the answer, in the same request (0 = off).
+    thinking_budget_tokens: int = 0
     # Prefetch from the Brain injected into the turn when the router sees a
     # personal question: avoids a tool+LLM round trip for easy questions.
     prefetch: bool = True
@@ -202,6 +205,7 @@ class Settings:
             llm_max_tokens=int(_f("LLM_MAX_TOKENS", 350)),
             llm_max_tokens_tools=int(_f("LLM_MAX_TOKENS_TOOLS", 1024)),
             llm_max_tokens_retry_cap=int(_f("LLM_MAX_TOKENS_RETRY_CAP", 4096)),
+            thinking_budget_tokens=max(0, int(_f("THINKING_BUDGET_TOKENS", 0))),
             prefetch=e.get("BRAIN_PREFETCH", "1") not in ("0", "false", "no"),
             weather_enabled=e.get("WEATHER_ENABLED", "1") not in ("0", "false", "no"),
             tool_packs="on" if e.get("TOOL_PACKS", "").strip().lower() in ("1", "on", "true", "yes") else "off",

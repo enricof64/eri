@@ -90,7 +90,8 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
             await st.steps.reasoning(rid, (time.perf_counter() - t_think) * 1000, "".join(thought))
 
     async for ev in llm.chat_stream(sent, tools, st.model, max_tokens,
-                                    template_kwargs=st.template_kwargs):
+                                    template_kwargs=st.template_kwargs,
+                                    think_budget=settings().thinking_budget_tokens):
         if "reasoning" in ev:
             if t_think is None:
                 t_think, thinking = time.perf_counter(), True
@@ -107,7 +108,7 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
     return {"message": final.get("final") or {}, "ms": final.get("ms"),
             "usage": final.get("usage") or {}, "first_token_ms": final.get("first_token_ms"),
             "llama_timings": None, "finish_reason": final.get("finish_reason"),
-            "max_tokens": max_tokens}
+            "max_tokens": max_tokens, "thinking_budget": final.get("thinking_budget")}
 
 
 TRUNCATED_NOTE = ("Answer now, briefly and without tools, with what you already have: "
@@ -265,6 +266,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 entry["first_token_ms"] = info["first_token_ms"]
             if info.get("finish_reason"):
                 entry["finish_reason"] = info["finish_reason"]
+            if info.get("thinking_budget"):
+                # SPEC §696: the reasoning was closed by the budget (tokens at the cut)
+                entry["thinking_budget"] = info["thinking_budget"]
+                st.timings.setdefault("thinking_budget", info["thinking_budget"])
             cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
             if cached is not None:
                 entry["cached_tokens"] = cached

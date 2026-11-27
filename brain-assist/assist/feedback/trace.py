@@ -155,7 +155,7 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
             out[k] = timings[k]
     limits: Dict[str, Any] = {}
     for k in ("loop_stopped", "loops", "truncated", "length_retry", "context_retry",
-              "context_condensing", "summary_step", "resumed"):
+              "context_condensing", "summary_step", "resumed", "thinking_budget"):
         if timings.get(k) not in (None, False, [], {}):
             limits[k] = timings[k]
     if timings.get("text_tool_calls"):
