@@ -231,6 +231,7 @@ this scan should be repeated before each release.
 | `ollama` | MIT | `xlrd` | BSD-3-Clause |
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
 | `openpyxl` | MIT | `playwright` | Apache-2.0 |
+| `pytest-xdist` | MIT | `execnet` (its dependency) | MIT |
 
 `httpx[http2]` (brain-assist, SPEC §460: APNs speaks HTTP/2 only) adds `h2`, `hpack` and
 `hyperframe` (all MIT, python-hyper), as pure-Python dependencies.

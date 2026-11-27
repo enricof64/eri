@@ -113,26 +113,30 @@ jobs:
         working-directory: eri-rag-api
         run: python -m pytest . -q -ra --tb=short
 
+      # Le tre suite grosse girano con `-n 3` (pytest-xdist; SPEC §703): numero FISSO e piccolo apposta, non `-n auto`,
+      # perche' i runner sono sei container sullo stesso server e ogni worker pesa ~0,5 GB (brain-assist, misurato).
+      # I test sono indipendenti (provato a ordine casuale e senza rete); se un giorno uno non lo e',
+      # in locale `-p no:xdist` oppure togliere `-n 3` lo rende seriale.
       # mem0-api: the multi-user isolation matrix (who may read/write whose
       # data). server.py is imported for real; mem0, psycopg2 and the user
       # registry are doubles (tests/conftest.py), so no database and no LLM.
       - name: Test di mem0-api (isolamento multi-utente)
         working-directory: mem0-api
-        run: python -m pytest tests -q -ra --tb=short
+        run: python -m pytest tests -q -ra --tb=short -n 3
 
       # brain-assist: tutto l'HTTP verso mem0-api, LiteLLM, Home Assistant e
       # SearXNG passa da un httpx.MockTransport (tests/conftest.py): niente
       # rete. Dipendenze: fastapi + httpx, gia' sopra.
       - name: Test di brain-assist
         working-directory: brain-assist
-        run: python -m pytest tests -q -ra --tb=short
+        run: python -m pytest tests -q -ra --tb=short -n 3
 
       # code-runner (ERI Code, SPEC §25): real `git` on temporary repos, no
       # Docker and no network (the engine pipe and the egress upstream are
       # fakes). Same dependencies as brain-assist (fastapi, httpx).
       - name: Test di code-runner
         working-directory: code-runner
-        run: python -m pytest tests -q -ra --tb=short
+        run: python -m pytest tests -q -ra --tb=short -n 3
 
       # code-docker-proxy (SPEC §25.1): the Docker API allowlist in front of the
       # host socket. Standard library only; the wire tests use a fake daemon on

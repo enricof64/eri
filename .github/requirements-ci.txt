@@ -5,6 +5,7 @@
 # test senza rete e senza database.
 #
 #   pytest   il runner
+#   pytest-xdist  parallelismo (`-n 3`) sulle tre suite grosse in tests.yml (SPEC §703): brain-assist, mem0-api, code-runner
 #   fastapi  packages/brain_core/auth/test_auth.py salta 2 test se manca
 #            (`could not import 'fastapi'`); con fastapi installato passano.
 #            Da 159 a 161 test in packages/.
@@ -29,6 +30,7 @@
 #            (SPEC §435); the builders themselves are in brain-assist's runtime.
 
 pytest>=8,<10
+pytest-xdist>=3.6,<4
 fastapi>=0.111
 httpx[http2]>=0.27  # + h2: APNs (brain-assist/assist/apns.py) is tested with the real HTTP/2 client
 fastmcp>=3.4,<4
