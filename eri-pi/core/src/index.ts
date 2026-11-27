@@ -60,6 +60,7 @@ import { installHooks } from "./hooks.ts";
 export { HOOK_EVENTS, HOOKS_FILE, blockReason, loadHooks, runHook, type HookTable } from "./hooks.ts";
 
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
+export { browserCommand, isUnder, killPlan, killTree } from "./proc.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
 export { RemoteClient, RemoteGate, cleanMessage, installRemote, readRemoteState, writeRemoteState, type RemoteOptions, type RemoteState } from "./remote/remote.ts";
@@ -234,8 +235,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     // SPEC §152.2: the same working principles as the runner's sessions
     pi.on("before_agent_start", (e) => ({ systemPrompt: withCommitTrailers(withWorkingPrompt(e.systemPrompt), o.commitTrailers) }));
     const bus = installUi(pi, { eriVersion, lang, color: o.color, noAnim: o.noAnim, env });
-    const home = env.HOME || homedir();
-    const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");
+    const home = env.HOME || env.USERPROFILE || homedir();
+    const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/(?<=.)[\\/]+$/, "");
     const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
     const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     installCheckpoints(pi, { lang, env });
@@ -255,6 +256,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       mode: o.access,
       permissionsDir: agentDir,
       home,
+      env,
       bus,
       policy: {
         workspace: "",

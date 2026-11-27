@@ -33,6 +33,7 @@ import {
   deviceProviders,
   exchangeIdToken,
   fetchModels,
+  browserCommand,
   isValidToken,
   normalizeBaseUrl,
   pickModel,
@@ -228,16 +229,10 @@ function openBestEffort(url: string, io: Io): void {
   } catch {
     return;
   }
-  const cmd = io.env.TERMUX_VERSION
-    ? "termux-open-url"
-    : process.platform === "darwin"
-      ? "open"
-      : process.platform === "linux" && (io.env.DISPLAY || io.env.WAYLAND_DISPLAY) && !io.env.SSH_CONNECTION
-        ? "xdg-open"
-        : null;
-  if (!cmd) return;
+  const open = browserCommand(url, process.platform, io.env);
+  if (!open) return;
   try {
-    const child = spawn(cmd, [url], { stdio: "ignore", detached: true });
+    const child = spawn(open.cmd, open.args, { stdio: "ignore", detached: true, windowsHide: true });
     child.on("error", () => {});
     child.unref();
   } catch {

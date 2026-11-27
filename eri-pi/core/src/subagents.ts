@@ -22,6 +22,8 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isUnder, killTree } from "./proc.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
@@ -32,7 +34,8 @@ import { createWorktree, finishWorktree } from "./worktree.ts";
 export const MAX_PARALLEL = 8;
 export const CONCURRENCY = 4;
 export const OUTPUT_CAP = 50 * 1024;
-export const BUILTIN_AGENTS_DIR = new URL("../agents", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+// fileURLToPath, not `.pathname`: a folder with a space is `%20` there, and a Windows drive is `/C:/…`
+export const BUILTIN_AGENTS_DIR = fileURLToPath(new URL("../agents", import.meta.url));
 
 export interface AgentDef {
   name: string;
@@ -82,7 +85,7 @@ export function loadAgents(agentDir: string, cwd: string, builtin = BUILTIN_AGEN
   for (const a of readDir(builtin, "builtin")) by.set(a.name, a);
   for (const a of readDir(join(agentDir, "agents"), "user")) by.set(a.name, a);
   const here = resolve(cwd);
-  if (trustedProjects(agentDir).some((p) => here === p || here.startsWith(p + "/") || here.startsWith(p + "\\"))) {
+  if (trustedProjects(agentDir).some((p) => isUnder(here, p))) {
     for (const a of readDir(join(here, ".eri", "agents"), "project")) by.set(a.name, a);
   }
   return [...by.values()];
@@ -221,7 +224,9 @@ export async function runChild(o: ChildOptions): Promise<ChildResult> {
       const kill = () => {
         aborted = true;
         p.kill("SIGTERM");
-        setTimeout(() => p.kill("SIGKILL"), 5000).unref();
+        // on Windows SIGTERM is a hard kill of the child only: its own shell commands go with taskkill /T
+        if (p.pid && process.platform === "win32") killTree(p.pid);
+        else setTimeout(() => p.kill("SIGKILL"), 5000).unref();
       };
       if (o.signal) o.signal.aborted ? kill() : o.signal.addEventListener("abort", kill, { once: true });
       p.on("error", (e) => {

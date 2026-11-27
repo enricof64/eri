@@ -155,6 +155,8 @@ export interface ApprovalOptions {
   /** Where `permissions.json` lives (the agent directory): persistent allow/deny rules and «Yes, always». Unset = none. */
   permissionsDir?: string;
   home?: string;
+  /** The environment the Windows layer expands `%USERPROFILE%`, `$env:…` and `~` from (default: the process's). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
@@ -193,7 +195,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("session_start", (_e, ctx) => {
     // a new, resumed or forked session starts without the previous one's yeses
     remembered.clear();
-    policy = new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
+    policy = new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd }, { home: o.home, env: o.env });
     perms = null;
     showMode(ctx);
   });
@@ -201,7 +203,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("tool_call", async (event, ctx) => {
     // the plan prompt is the person's own approval (plan.ts); outside Plan mode or with no terminal the tool refuses by itself
     if (event.toolName === EXIT_PLAN_TOOL && o.remoteTurn?.() !== true) return undefined;
-    policy ??= new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
+    policy ??= new LocalPolicy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd }, { home: o.home, env: o.env });
     const input = (event.input ?? {}) as Record<string, unknown>;
     const remote = o.remoteTurn?.() === true;
     if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName)) {

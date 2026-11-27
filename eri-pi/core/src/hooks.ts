@@ -26,6 +26,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
+import { killTree } from "./proc.ts";
+
 import { policyTool } from "./background.ts";
 
 export const HOOK_EVENTS = ["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "SessionEnd"] as const;
@@ -150,7 +152,7 @@ export function runHook(h: HookCommand, payload: unknown, cwd: string, env: Node
     const timer = setTimeout(() => {
       timedOut = true;
       try {
-        if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+        if (child.pid) killTree(child.pid);
         else child.kill("SIGKILL");
       } catch {
         // already gone

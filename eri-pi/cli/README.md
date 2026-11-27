@@ -155,6 +155,11 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
+## Windows
+
+Not yet run on a real Windows machine: the paths, the process handling and the permission rules are tested from Linux (SPEC §672). Use it there
+to try it, and tell us what breaks. Git Bash (or Git for Windows) is needed, as for Pi.
+
 ## In your editor (SPEC §675)
 
 `eri acp` is eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains IDEs, Neovim, VS Code through an ACP client).
