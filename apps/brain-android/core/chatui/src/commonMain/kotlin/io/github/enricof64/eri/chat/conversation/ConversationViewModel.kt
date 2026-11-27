@@ -122,6 +122,12 @@ class ConversationViewModel(
     internal val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
     /** [describe] with the action that failed («Invio del messaggio: …»); null = [describe]. */
     private val describeWhat: ((Throwable, io.github.enricof64.eri.shared.net.ChatErrorWhat) -> String)? = null,
+    /**
+     * SPEC §392: the queue of messages written without a connection (iOS Chat). With it a message that can wait is kept on the
+     * device, queued when the server cannot be reached and sent when it answers again, instead of being handed back to the composer
+     * (the outbox is then not used). Null = as before (Android).
+     */
+    internal val offlineQueue: OfflineQueue? = null,
 ) : ViewModel() {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
@@ -145,6 +151,10 @@ class ConversationViewModel(
     )
 
     internal val _state = MutableStateFlow(ConversationState())
+
+    /** Groups the messages queued from the new chat on screen (their chat does not exist yet); renewed by [newChat]. */
+    internal var draftKey: String = newTurnUuid()
+
     val state: StateFlow<ConversationState> = _state.asStateFlow()
 
     /** The conversation the person tapped last: any answer for another id is dropped. */
@@ -423,6 +433,7 @@ class ConversationViewModel(
             newChatProjectAgentId = projectAgentId.takeIf { projectId != null }, offlineRoute = _state.value.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
         inNewChat = true
         touchedNewChat = false
+        draftKey = newTurnUuid()
         applyDefaults()
         loadChatPrefs()        // changed on the web or in Impostazioni meanwhile
     }

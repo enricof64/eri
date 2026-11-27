@@ -137,10 +137,11 @@ internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: 
     _state.update { ConversationReducer.onServer(it, m) }
     // the turn is over for the server: its results will never be asked for again
     if (m is ServerMessage.Done || m is ServerMessage.Error) { pendingResults.clear(); resentResults = false }
-    if (m is ServerMessage.Done) outboxRemove(m.turnId)
+    if (m is ServerMessage.Done) { outboxRemove(m.turnId); offlineQueue?.settled(m.turnId) }
     if (m is ServerMessage.Error && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
         // the server refused or failed the turn: it stores nothing, the text goes back
         val turn = before.turnId
+        if (turn != null) offlineQueue?.settled(turn)  // its text goes back to the composer below: not a message to look up later
         val pending = turn?.let { t -> outboxStore.load().firstOrNull { it.turnId == t } }
         outboxRemove(turn)
         if (pending != null) handBack(pending.text)
@@ -220,6 +221,7 @@ internal suspend fun ConversationViewModel.refreshAfterTurn(cid: String) {
         val page = source.conversation(cid, limit = keep.coerceAtMost(200))
         if (_state.value.conversation?.id == cid || _state.value.conversation == null) {
             _state.update { ConversationReducer.loaded(it, page).copy(busy = false, turnId = null, status = null, reattaching = false) }
+            pageLoaded(page)
             settleOutbox(cid)
         }
         bus.updated(page.conversation)

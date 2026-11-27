@@ -7,7 +7,9 @@ import io.github.enricof64.eri.chat.offline.ChatRoute
 import io.github.enricof64.eri.chat.offline.LocalGenEvent
 import io.github.enricof64.eri.chat.offline.OfflineRouter
 import io.github.enricof64.eri.chat.offline.PendingTurn
+import io.github.enricof64.eri.chatui.offline.PendingMessage
 import io.github.enricof64.eri.shared.history.AskAnswer
+import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.localbrain.CacheSearchRequest
 import io.github.enricof64.eri.shared.localbrain.LocalChatMessage
@@ -31,7 +33,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     val clean = text.trim()
     val files = if (withFiles) _attachments.value else emptyList()
     val s = _state.value
-    if ((clean.isEmpty() && files.isEmpty()) || s.busy || !s.canSend) return false
+    if ((clean.isEmpty() && files.isEmpty()) || s.busy || !(s.canSend || canQueueHere(s))) return false
     // its page is still coming (the messages shown may be a copy): the turn would answer the wrong parent
     if (s.loading && s.conversation != null) return false
     // picked in the selector: the phone answers even with the server reachable (stored there right after)
@@ -51,6 +53,24 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     // a question-card answer is never a research; the toggle waits for the next typed message
     val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
     val tm = turnModel()
+    val before = s
+    // SPEC §392: a message that can wait (no files, not an edit, not a card answer) is kept on the device from now on
+    val queue = offlineQueue
+    val record = if (queue != null && queue.accepts() && files.isEmpty() && edit == null && askAnswer == null) PendingMessage(
+        turnId = turnId, conversationId = s.conversation?.id, draftKey = if (s.conversation == null) draftKey else null,
+        create = if (s.conversation == null) ConversationCreate(projectId = s.newChatProjectId, agentId = s.newChatAgentId,
+            knowledgeFolders = s.newChatFolders.takeIf { it.isNotEmpty() }) else null,
+        text = clean, model = tm.model, mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null, thinking = tm.thinking,
+        reasoningLevel = tm.reasoningLevel, replyTo = replyId, afterSeq = ConversationReducer.shownSeq(s),
+    ) else null
+    if (record != null && queue != null &&
+        (s.offlineCopy || queue.reachable.value == false || queue.hasWaiting(s.conversation?.id, draftKey))) {
+        // the server is known to be unreachable (or earlier messages of this chat still wait): to the back of the queue, no attempt
+        queue.queue(record)
+        if (deep) _deepSearch.value = false
+        return true
+    }
+    if (record != null) queue?.live(record)
     _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep,
         reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
     if (withFiles) _attachments.value = emptyList()
@@ -60,16 +80,21 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
     val share = pendingShare.also { pendingShare = null }
     viewModelScope.launch {
+        var textSent = false
+        var chatId: String? = s.conversation?.id
         try {
             val cid = ensureConversation()
-            // kept until the conversation shows it (SPEC §16.8.1)
-            outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
+            chatId = cid
+            queue?.adopt(turnId, cid)
+            // kept until the conversation shows it (SPEC §16.8.1); with an offline queue the queue keeps it
+            if (queue == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
                 hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId))
             val conn = connected()
             for (f in files) {
                 val bytes = readAttachment(f)
                 for (m in AttachmentRules.messages(turnId, bytes)) conn.send(m)
             }
+            textSent = true
             conn.send(
                 ClientMessage.Text(
                     turnId = turnId,
@@ -90,6 +115,15 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         } catch (e: Exception) {
             dropConnection()
             outboxRemove(turnId)
+            if (record != null && queue != null && isUnreachable(e)) {
+                // SPEC §392: the connection is gone. The text is kept and sent when it is back; if it may already have gone out, it is looked up first
+                queue.noteReachable(false)
+                queue.queue(record.copy(conversationId = chatId, draftKey = if (chatId == null) record.draftKey else null,
+                    create = if (chatId == null) record.create else null), sent = textSent, cause = e)
+                _state.update { it.copy(messages = before.messages, busy = false, turnId = null, status = null, reattaching = false, error = null) }
+                return@launch
+            }
+            queue?.settled(turnId)
             // The server cannot be reached: the same turn is answered on the phone (never on both).
             if (offline != null && isUnreachable(e) && edit == null && files.isEmpty() && fallBackToLocal()) {
                 localJob = currentCoroutineContext()[Job]
@@ -101,6 +135,18 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         }
     }
     return true
+}
+
+/** SPEC §392: a new message may be written although the chat on screen is the offline copy: it waits in the queue. */
+internal fun ConversationViewModel.canQueueHere(s: ConversationState): Boolean =
+    offlineQueue?.accepts() == true && s.offlineCopy && !s.loading && s.conversation?.readOnly != true &&
+        (s.conversation == null || s.conversation.effectiveCategory in ConversationState.CONTINUABLE)
+
+/** A page of [cid] was loaded from the server: the queue forgets the live messages it already holds and knows the server answers. */
+internal fun ConversationViewModel.pageLoaded(page: io.github.enricof64.eri.shared.history.ConversationPage) {
+    val queue = offlineQueue ?: return
+    queue.noteReachable(true)
+    queue.reconcile(page.conversation.id, page.messages.map(ConversationReducer::fromArchive))
 }
 
 // ── messages the server has not stored yet (SPEC §16.8.1) ───────────────

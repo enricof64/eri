@@ -45,6 +45,7 @@ internal suspend fun ConversationViewModel.load(id: String, restoreReasoning: Bo
         OpenTrace.mark("network ${page.messages.size} msgs")
         if (restoreReasoning) restoreReasoning(page.conversation)
         runCatching { cache.savePage(page) }
+        pageLoaded(page)
         checkRunningTurn(id)
         // opened after the app was killed: a message it never got is sent again (SPEC §16.8.1)
         if (!_state.value.busy) settleOutbox(id)
@@ -57,6 +58,7 @@ internal suspend fun ConversationViewModel.load(id: String, restoreReasoning: Bo
         if (target != id) return
         val cached = if (e.isNetwork()) runCatching { cache.loadPage(id) }.getOrNull() else null
         if (cached != null) {
+            offlineQueue?.noteReachable(false)
             _state.update { ConversationReducer.loaded(it, cached, offline = true) }
             if (restoreReasoning) restoreReasoning(cached.conversation)
         } else {

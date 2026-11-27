@@ -50,7 +50,7 @@ class OfflineModel(
     private val backoffMs: List<Long> = listOf(5_000L, 15_000L, 30_000L, 60_000L, 120_000L),
     /** How long one delivery waits for the answer before leaving the message to be looked up (the answer goes on on the server). */
     private val turnTimeoutMs: Long = 10 * 60_000L,
-) {
+) : io.github.enricof64.eri.chat.conversation.OfflineQueue {
     var listener: OfflineListener? = null
 
     /** True = hold the delivery pass (SPEC §404.5): a work chat is acting, and the queue only holds personal messages. */
@@ -58,11 +58,11 @@ class OfflineModel(
 
     private val _pending = MutableStateFlow<List<PendingMessage>>(emptyList())
     /** The messages to draw as «waiting to send», oldest first (the live ones are ordinary bubbles). */
-    val pending: StateFlow<List<PendingMessage>> = _pending.asStateFlow()
+    override val pending: StateFlow<List<PendingMessage>> = _pending.asStateFlow()
 
     private val _reachable = MutableStateFlow<Boolean?>(null)
     /** null = not known yet; false = the last call could not reach the server; true = it answered. */
-    val reachable: StateFlow<Boolean?> = _reachable.asStateFlow()
+    override val reachable: StateFlow<Boolean?> = _reachable.asStateFlow()
 
     private var job: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -74,18 +74,18 @@ class OfflineModel(
         if (_pending.value.isNotEmpty()) flushNow()
     }
 
-    fun noteReachable(ok: Boolean) { _reachable.value = ok }
+    override fun noteReachable(ok: Boolean) { _reachable.value = ok }
 
     private fun publish() { _pending.value = store.all().filter { it.visible } }
 
     /** The sent-through-the-chat message: kept on disk until the server confirms it. */
-    fun live(m: PendingMessage) { store.put(m.copy(state = PendingState.LIVE)) }
+    override fun live(m: PendingMessage) { store.put(m.copy(state = PendingState.LIVE)) }
 
     /** The server confirmed, refused or stopped [turnId]: nothing to look up afterwards. */
-    fun settled(turnId: String) { if (store.all().any { it.turnId == turnId && it.state == PendingState.LIVE }) store.remove(turnId) }
+    override fun settled(turnId: String) { if (store.all().any { it.turnId == turnId && it.state == PendingState.LIVE }) store.remove(turnId) }
 
     /** The message that could not go: queued [PendingState.QUEUED] (never sent) or [PendingState.VERIFY] (maybe sent), with why. */
-    fun queue(m: PendingMessage, sent: Boolean, cause: Throwable) {
+    override fun queue(m: PendingMessage, sent: Boolean, cause: Throwable) {
         val info = ChatErrorKinds.of(cause)
         store.put(m.copy(state = if (sent) PendingState.VERIFY else PendingState.QUEUED, errorKind = info.kind.name, errorCode = info.code, createdAtMs = m.createdAtMs.takeIf { it > 0 } ?: now()))
         publish()
@@ -93,14 +93,14 @@ class OfflineModel(
     }
 
     /** Queued before a send is even tried (the server is known to be unreachable). */
-    fun queue(m: PendingMessage) {
+    override fun queue(m: PendingMessage) {
         store.put(m.copy(state = PendingState.QUEUED, createdAtMs = m.createdAtMs.takeIf { it > 0 } ?: now()))
         publish()
         flushSoon()
     }
 
     /** «Retry» on a failed message (or «Send now» on a waiting one). */
-    fun retry(turnId: String) {
+    override fun retry(turnId: String) {
         store.update(turnId) { if (it.state == PendingState.FAILED) it.copy(state = PendingState.VERIFY, errorKind = null, errorCode = "") else it }
         publish()
         flushNow()
@@ -110,7 +110,7 @@ class OfflineModel(
      * «Cancel»: the message leaves the queue and its text is given back (so it is not lost). Not while it is being sent.
      * It may still have reached the server if its state was [PendingState.VERIFY].
      */
-    fun cancel(turnId: String): String? {
+    override fun cancel(turnId: String): String? {
         val m = store.all().firstOrNull { it.turnId == turnId } ?: return null
         if (m.state == PendingState.SENDING) return null
         store.remove(turnId)
@@ -123,19 +123,19 @@ class OfflineModel(
         _pending.value.filter { m -> if (conversationId != null) m.conversationId == conversationId else draftKey != null && m.draftKey == draftKey }
 
     /** The chat of a live message exists now: a message looked up after a crash must go to it, not to a second new chat. */
-    fun adopt(turnId: String, conversationId: String) =
+    override fun adopt(turnId: String, conversationId: String) =
         store.update(turnId) { if (it.state == PendingState.LIVE) it.copy(conversationId = conversationId, draftKey = null, create = null) else it }
 
     /** A page of [conversationId] was loaded: a live message it already holds is not looked up later. */
-    fun reconcile(conversationId: String, messages: List<io.github.enricof64.eri.chat.conversation.UiMessage>) {
+    override fun reconcile(conversationId: String, messages: List<io.github.enricof64.eri.chat.conversation.UiMessage>) {
         store.all().filter { it.state == PendingState.LIVE && it.conversationId == conversationId && PendingRules.stored(it, messages) }
             .forEach { store.remove(it.turnId) }
     }
 
     /** Is there something waiting in this chat? A new message then joins the back of the queue. */
-    fun hasWaiting(conversationId: String?, draftKey: String?): Boolean = of(conversationId, draftKey).isNotEmpty()
+    override fun hasWaiting(conversationId: String?, draftKey: String?): Boolean = of(conversationId, draftKey).isNotEmpty()
 
-    fun flushNow() {
+    override fun flushNow() {
         wake.trySend(Unit)
         flushSoon()
     }
