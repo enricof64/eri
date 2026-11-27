@@ -190,6 +190,11 @@ def load_ingest(**env) -> types.ModuleType:
                                    if k.startswith("ingest_core.") and m is not None)
     mod.__class__ = _SharedNamespace
     mod.httpx = _NoNetwork(mod.httpx)
+    # `httpx` lives in the ingest_core modules, not in this one's own __dict__. pytest >= 9.2 restores a
+    # monkeypatched attribute from the INSTANCE __dict__ (it used to ask getattr), found nothing, and
+    # tore the patch down with delattr -> AttributeError at teardown. Keep a copy in the instance
+    # (`__setattr__` above updates both places from now on).
+    mod.__dict__["httpx"] = mod.httpx
     return mod
 
 
