@@ -19,6 +19,18 @@ Pieces 7d and 7e of the merge of the two trees of `:core:chatui` (table: SPEC 66
 - What the last read says about the connection reaches the offline queue as before (`noteReachable`, `flushNow`), through a collector on the view model's state.
 - Not changed on purpose: projects are not listed (the pane's project rows stay as they were on iOS: none); the view model asks for the pinned rows and for the first page together, and the controller's list source answers both with ONE call to the backend (the pinned rows are cut from it), so a refresh is one request as before.
 
+### 679.6 Step 3 in four slices, and the rule behind them
+Step 3 (the conversation) is split in 3a (hooks), 3b (the conversation state and the socket from `ConversationViewModel`), 3c (attachments, drafts, branches, regenerate, feedback, second opinion, timers) and 3d (`ComposerModel` retired). **Rule: never two sources of truth for what a turn carries.** Until 3d the iOS composer (`ComposerModel`) owns the model, the thinking level and Deep Search, and the view model reads them through `TurnOptionsSource` at each send; its own selector (`modelChoice`) stays empty. In 3d the migration is atomic: `ComposerHost` reads `modelChoice` / `thinkingUi` from the view model and `ComposerModel` and the hook go in the same change.
+
+**3a, the hooks (this slice).** `ConversationViewModel(turnOptions: TurnOptionsSource? = null, createRequest: ((ConversationState) -> ConversationCreate?)? = null)`. `turnOptions` is read by `turnModel()` and for the Deep Search flag, and told (`sent()`) when a message went out or was queued; `createRequest` replaces the project / agent / folders request that creates the chat of a first message (the iOS work chats create with more: the work project's folder, private or shared). Both default to null: Android is unchanged. `HostTurnOptionsTest` covers them.
+
+Design decisions taken for 3b and 3c (the host keeps what is the platform's, the view model gets what is the chat's):
+- **Work chats:** the host enters the space around `open`, `newChat` and the calls that act on a row, and passes `createRequest` for the first message; the view model never knows spaces. `OfflineQueue.accepts()` is false while a work chat acts (the queue holds personal messages only).
+- **Offline queue:** `OfflineModel` is the queue (SPEC 678); `cancelPending`, `retryPending`, `pendingHere` and the sync of a settled queued message into the open chat stay in the host and call the queue and `open` / `reload`.
+- **Phone timer and location (SPEC 400):** `ChatDeviceTools` is adapted to the view model's `phoneTimer` and `phoneLocation`; `cancelTimer` calls both.
+- **handBack:** the view model's `draft` is the text that goes back to the composer; the host's `ChatScreenState.handBack` is derived from it (`draftConsumed()` on take).
+- **Drafts (edit, reply):** `MessageDrafts` becomes a facade over the view model's `editing` and `replyTo`.
+
 ### 679.3 Tests and what is verified
 `ViewModelScopeTest`: both view models run in a given test scope, with no `Dispatchers.setMain`. The whole `:core:chatui:testDebugUnitTest`, the klib iOS of `core:chatui`, `app-ios-chat` and `app-ios-brain`, and the Android compile of `app-chat` and `androidApp` are green. No composable or string changed: the parity screenshots were not re-recorded.
 

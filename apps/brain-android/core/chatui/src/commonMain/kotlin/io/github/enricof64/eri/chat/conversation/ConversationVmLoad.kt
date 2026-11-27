@@ -112,7 +112,14 @@ internal fun ConversationViewModel.refreshPaidTotal(cid: String) {
     }
 }
 
-internal fun ConversationViewModel.turnModel(): TurnModel = ChatModels.turnModel(_modelChoice.value, _reasoning.value, _reasoningLevel.value, reasoningModel)
+internal fun ConversationViewModel.turnModel(): TurnModel =
+    turnOptions?.current()?.let { TurnModel(it.model, it.thinking, it.reasoningLevel) }
+        ?: ChatModels.turnModel(_modelChoice.value, _reasoning.value, _reasoningLevel.value, reasoningModel)
+
+/** What creates the chat of the first message: the host's request, or the project, agent and folders picked for the new chat. */
+internal fun ConversationViewModel.newChatRequest(s: ConversationState): ConversationCreate =
+    createRequest?.invoke(s) ?: ConversationCreate(projectId = s.newChatProjectId, agentId = s.newChatAgentId,
+        knowledgeFolders = s.newChatFolders.takeIf { it.isNotEmpty() })
 
 internal suspend fun ConversationViewModel.ensureConversation(): String {
     _state.value.conversation?.takeIf { it.id.startsWith(PendingTurn.LOCAL_PREFIX) }?.let { local ->
@@ -126,8 +133,7 @@ internal suspend fun ConversationViewModel.ensureConversation(): String {
     _state.value.conversation?.let { return it.id }
     val created = source.createConversation(
         // AGENT_NONE goes as is: "the plain assistant, not the project's default"
-        ConversationCreate(projectId = _state.value.newChatProjectId, agentId = _state.value.newChatAgentId,
-            knowledgeFolders = _state.value.newChatFolders.takeIf { it.isNotEmpty() }),
+        newChatRequest(_state.value),
     )
     _state.update { it.copy(conversation = created, newChatProjectId = null, newChatFolders = emptyList()) }
     // the toggle chosen before the first message belongs to the new chat

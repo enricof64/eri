@@ -18,6 +18,7 @@ import io.github.enricof64.eri.chat.voice.VoiceChatSink
 import io.github.enricof64.eri.shared.assist.voice.TurnOptions
 import io.github.enricof64.eri.shared.history.AgentTarget
 import io.github.enricof64.eri.shared.history.AskRequest
+import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.ProjectTarget
@@ -130,6 +131,13 @@ class ConversationViewModel(
     internal val offlineQueue: OfflineQueue? = null,
     /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
     scope: kotlinx.coroutines.CoroutineScope? = null,
+    /**
+     * A host whose composer owns the choices of a turn (the iOS chat: model, thinking, level, Deep Search) says them here;
+     * the view model then reads them at each send instead of its own selector, so there is ONE source of truth. Null = its own.
+     */
+    internal val turnOptions: TurnOptionsSource? = null,
+    /** What creates the chat of a first message (project, agent, folders, space...); null = a chat with the project, agent and folders of [ConversationState]. */
+    internal val createRequest: ((ConversationState) -> ConversationCreate?)? = null,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
