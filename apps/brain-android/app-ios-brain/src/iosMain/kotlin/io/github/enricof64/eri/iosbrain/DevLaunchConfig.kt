@@ -13,15 +13,25 @@ import kotlin.native.Platform
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
  *   ... -eriDevFixture YES            the chat tab and the sections (Notifiche, Memorie, Agenda, Diario) on scripted fakes (no network)
+ *   ... -eriDevWorkFixture YES      the Lavoro lens (Oggi, Progetti, Ticket) on a scripted server (WorkFixture): own profile, lens on, no network
+ *                                   + -eriDevWorkTab today|projects|tickets|eri|more, -eriDevWorkTicket APP-12 (opens the ticket sheet)
  *   ... -eriDevOpenChat <id>        opens that conversation in the chat tab (fixture chats: fx-long, fx-trip, fx-bills)
  *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, agenda-week, agenda-month, eri, memories, more, notifications, journal, settings,
  *                                     health, finance, contacts, wiki, calls, files, system
  *
  * (Today has no fixture: it needs a server. A copy of the one in :app-ios-chat, which stays untouched.)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null, val openChat: String? = null) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null, val openChat: String? = null, val workFixture: Boolean = false, val workTab: String? = null, val workTicket: String? = null) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
+        if (workFixture) {
+            // SPEC 681.6: a profile with no server (every request is answered by WorkFixture) and the Lavoro lens on
+            val p = profiles.state.value.profiles.firstOrNull { it.userId == io.github.enricof64.eri.brainshell.work.WorkFixture.USER }
+                ?: Profile(id = Profile.newId(), name = "Dev", serverUrl = "https://work-fixture.example", userId = io.github.enricof64.eri.brainshell.work.WorkFixture.USER, displayName = "Dev Sample")
+            profiles.save(p, "fixture")
+            profiles.setActive(p.id)
+            return
+        }
         val url = server ?: return
         val tok = token ?: return
         val existing = profiles.state.value.profiles.firstOrNull { it.serverUrl == url }
@@ -49,8 +59,11 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
                 fixture = d.boolForKey("eriDevFixture"),
                 tab = d.stringForKey("eriDevTab")?.takeIf { it.isNotBlank() },
                 openChat = d.stringForKey("eriDevOpenChat")?.takeIf { it.isNotBlank() },
+                workFixture = d.boolForKey("eriDevWorkFixture"),
+                workTab = d.stringForKey("eriDevWorkTab")?.takeIf { it.isNotBlank() },
+                workTicket = d.stringForKey("eriDevWorkTicket")?.takeIf { it.isNotBlank() },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.tab != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.tab != null || it.workFixture }
         }
     }
 }

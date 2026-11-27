@@ -23,7 +23,13 @@ import kotlinx.coroutines.CoroutineScope
  * for (Android's `AppContainer` is the other implementation) and the [host] for what only the platform can do.
  * Null in [io.github.enricof64.eri.brainshell.BrainShellEnv] = no lens: the app is the personal shell, as before.
  */
-class WorkEnv(val services: BrainServices, val host: WorkHost = NoWorkHost)
+class WorkEnv(
+    val services: BrainServices,
+    val host: WorkHost = NoWorkHost,
+    /** DEBUG SEAM: the tab the lens opens on (`today`, `projects`, `tickets`, `eri`, `more`) and a ticket to open at once. */
+    val devTab: String? = null,
+    val devTicket: String? = null,
+)
 
 /**
  * The [BrainServices] of an app that builds its own objects (iOS' `MainViewController`): the same pieces as Android's
@@ -66,8 +72,17 @@ fun WorkLensScreen(
     val spaces = rememberSpaces(app)
     CompositionLocalProvider(LocalWorkHost provides env.host) {
         WorkShell(
-            app, SpaceRules.workSpaces(spaces), profile, onProfileClick, ticketRequest, projectRequest,
-            sectionContent = section, orb = orb,
+            app, SpaceRules.workSpaces(spaces), profile, onProfileClick, ticketRequest ?: env.devTicket?.let { WorkTicketRequest(it) }, projectRequest,
+            sectionContent = section, initialTab = devTab(env.devTab), orb = orb,
         )
     }
+}
+
+/** The tab named by the debug seam; anything else = Oggi. */
+internal fun devTab(name: String?): WorkTab = when (name?.lowercase()) {
+    "projects", "progetti" -> WorkTab.PROGETTI
+    "tickets", "ticket" -> WorkTab.TICKET
+    "eri" -> WorkTab.ERI
+    "more", "altro" -> WorkTab.ALTRO
+    else -> WorkTab.OGGI
 }

@@ -20,6 +20,8 @@ kotlin {
             api(project(":core:onboarding"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
+            // the scripted Work server of the dev fixture (SPEC 681.6); ships in the framework like the chat's FixtureChatBackend
+            implementation(libs.ktor.client.mock)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

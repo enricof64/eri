@@ -107,6 +107,8 @@ fun WorkShell(
     /** A personal section of «Altro» drawn inside this shell (the platform's own screens, SPEC 605's table). */
     sectionContent: @Composable (section: AppSection, modifier: Modifier) -> Unit = { _, _ -> },
     screens: WorkScreens = WorkScreens(),
+    /** DEBUG SEAM (iOS `-eriDevWorkTab`): the tab shown first. */
+    initialTab: WorkTab = WorkTab.OGGI,
     /** The view model of a work space: Android's keeps it across a rotation (`viewModel(key)`), the default lives as long as the shell. */
     viewModelFor: @Composable (spaceId: String) -> WorkViewModel = { id -> remember(app, id) { WorkViewModel(app, id) } },
     orb: @Composable (onTap: () -> Unit) -> Unit,
@@ -116,7 +118,7 @@ fun WorkShell(
     val vms = spaces.map { s -> key(s.id) { viewModelFor(s.id) } }
     val uis = vms.map { v -> key(v.spaceId) { v.describe = errors::of; v.state.collectAsStateWithLifecycle().value } }
     val merged = WorkMerge.merge(vms.map { it.spaceId }.zip(uis))
-    var nav by rememberSaveable(stateSaver = WorkSaver) { mutableStateOf(WorkState()) }
+    var nav by rememberSaveable(stateSaver = WorkSaver) { mutableStateOf(WorkState(tab = initialTab)) }
     /** ERI and Altro with two or more work spaces: the one shown (null = the first). */
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val primary = spaces.first()

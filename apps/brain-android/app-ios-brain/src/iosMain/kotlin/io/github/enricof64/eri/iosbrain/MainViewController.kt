@@ -54,7 +54,7 @@ fun MainViewController(): UIViewController {
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
     // sees every authenticated answer: a 401 to the active token shows «change token»
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
-    val http = brainHttpClient(observer = session::observe)
+    val http = if (dev?.workFixture == true) brainHttpClient(io.github.enricof64.eri.brainshell.work.WorkFixture.engine()) else brainHttpClient(observer = session::observe)
     // SPEC 681: the spaces of each profile (the Lavoro lens reads them); the repository only reads them, it adds no header by itself (§131)
     val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(UserDefaultsKeyValueStorage(), profiles)
     val repository = BrainRepository(profiles, http, spaces)
@@ -84,11 +84,11 @@ fun MainViewController(): UIViewController {
     val env = BrainShellEnv(
         repository = repository,
         // a fixture run has no server to list work spaces: the personal shell only
-        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost()),
+        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(), devTab = dev?.workTab, devTicket = dev?.workTicket),
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),
-        devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) } },
+        devPrepare = { dev?.seed(profiles); if (dev?.workFixture == true) profiles.state.value.active?.let { workServices.workLens.set(it.id, true) }; dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) } },
         today = ::iosToday,
         // DEBUG SEAM `-eriDevMemory <id>` (fixture ids m1..m4): opens that memory in Memorie, with `-eriDevTab memories`
         devOpenMemory = if (dev != null) platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("eriDevMemory")?.takeIf { it.isNotBlank() } else null,
@@ -116,8 +116,8 @@ fun MainViewController(): UIViewController {
         chatOfflineRetain = if (dev?.fixture == true) null else offlineStorage::retain,
         chatSeen = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
         // SPEC §472: the voice Diario entry and the Agenda's local reminders (a fixture run has neither: no microphone, no notification centre)
-        journalRecorder = if (dev?.fixture == true) null else IosJournalRecorder(),
-        agendaReminderPlatform = if (dev?.fixture == true) null else IosAgendaReminders(),
+        journalRecorder = if (dev?.fixture == true || dev?.workFixture == true) null else IosJournalRecorder(),
+        agendaReminderPlatform = if (dev?.fixture == true || dev?.workFixture == true) null else IosAgendaReminders(),
     )
     return ComposeUIViewController { BrainShell(env, router) }
 }

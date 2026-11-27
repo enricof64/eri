@@ -29,3 +29,10 @@ Enrico's point 2: ERI Work (the Lavoro lens: Oggi, Progetti, ERI, Ticket, Altro 
 
 ### 681.5 Not verified
 Nothing of this ran on a simulator or a phone: no work space exists in a fixture, and the lens needs a server with spaces on. Slice 7 closes that. `IosWorkHost.openWeb` (`UIApplication.openURL`) was only compiled.
+
+### 681.6 Slice 7: the Work fixture and the first run on a simulator (2026-11-27)
+- `WorkFixture` (`:core:brainshell`, commonMain) is a scripted HTTP engine (Ktor `MockEngine`) for the Lavoro lens: two work spaces (Acme, Studio), 5 tickets, a project hub, held agent comments, members; invented people. The real `WorkViewModel` / `WorkApi` / parsers run on it, so a shot also proves the wire shapes. Read-only: everything but known GETs answers 404.
+- Dev seams of `:app-ios-brain` (debug binaries only): `-eriDevWorkFixture YES` (own profile with no server, lens on, no network, no voice / reminders), `-eriDevWorkTab today|projects|tickets|eri|more`, `-eriDevWorkTicket APP-12` (opens the ticket sheet). `WorkShell(initialTab)` is the only change to shared UI code (default = Oggi, Android unchanged).
+- `WorkFixtureTest`: spaces, lens prefs, Oggi, Progetti, Ticket, the ticket sheet and the held comments load through the fixture into the real view model.
+- **Run on the Mac (M3, own simulator `eri-work-sim`, iPhone 17, iOS 26.3, `simctl io screenshot`: the simulator framebuffer only, never the Mac screen)**: the lens switch appears in Oggi's top bar, the Lavoro shell shows Oggi (brief, assigned, due soon, agent comments with Publish), Progetti (two projects), Ticket (Mine / All projects / Board, New ticket), the ticket sheet (status, fields, description, comment, composer) and Altro (space chips, connections, agents, calendar). Tabs badge counts agree with the data.
+- Seen, not Work's: the iOS notification permission alert from the Swift app delegate (`EriPush.swift`) covers the shots; `simctl privacy` cannot pre-grant notifications. The Projects card says «No repository» for a project that has a repo: the fixture's `SpaceProject` has no `links` (fixed in slice 4's fixture).
