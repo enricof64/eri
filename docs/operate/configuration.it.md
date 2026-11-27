@@ -457,6 +457,24 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `FOLLOWUPS_TICK_S` | no | `5` | Intervallo del ciclo (secondi) |
 | `FOLLOWUPS_WORKER` | no | `1` | 0 = nessun ciclo (test) |
 
+## brain-assist: generazione di immagini (SPEC §711)
+
+Spenta di default; vedi [image-generation.it.md](image-generation.it.md).
+
+| Variabile | Richiesta | Default | Cosa fa |
+|---|---|---|---|
+| `IMAGE_GEN` | no | `off` | `on` offre lo strumento `generate_image` (serve anche `IMAGE_MODEL`) |
+| `IMAGE_MODEL` | con `IMAGE_GEN` | (vuoto) | alias di modello LiteLLM dell'API Immagini (es. `local-image`) |
+| `IMAGE_GEN_USERS` | no | (vuoto = proprietario) | CSV di user id che hanno lo strumento |
+| `IMAGE_BASE_URL` / `IMAGE_API_KEY` | no | LiteLLM | altra base compatibile OpenAI; la chiave di LiteLLM non le viene mai inviata |
+| `IMAGE_GEN_PAID` | no | `0` | tratta l'alias come a pagamento (conferma + budget) anche se non è nel registro |
+| `IMAGE_GEN_TIMEOUT_S` | no | `300` | attesa del backend (10-900) |
+| `IMAGE_GEN_MAX_PER_HOUR` | no | `10` | immagini per persona all'ora |
+| `IMAGE_GEN_MAX_BYTES` | no | `8388608` | immagine più grande accettata |
+| `IMAGE_GEN_FORMATS` | no | `png,jpeg,webp` | formati ammessi, controllati sui byte |
+| `IMAGE_GEN_URL_HOSTS` | no | (vuoto) | host in più da cui scaricare una risposta `url` (quello del backend è sempre ammesso) |
+| `IMAGE_GEN_RESPONSE_FORMAT` | no | `b64_json` | `b64_json`, `url` o `none` (non invia `response_format`) |
+
 ## brain-assist: ERI Agenda, morning brief (SPEC §35)
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |

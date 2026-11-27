@@ -1,0 +1,137 @@
+# Image generation (`generate_image`)
+
+ERI can draw a picture when asked ("draw me a lighthouse at dusk"). The feature is **off by
+default** and **backend-independent**: ERI calls the OpenAI-compatible Images API
+(`POST {base}/images/generations`) of a model alias you choose, normally through LiteLLM. A
+local model, a cloud API with your own key or anything else that speaks that API works the same;
+no provider is hard-wired. Contract: SPEC §711.
+
+## Turn it on
+
+In `brain-assist.env` (see [configuration.md](configuration.md#brain-assist-image-generation-spec-711)):
+
+```
+IMAGE_GEN=on
+IMAGE_MODEL=local-image        # the LiteLLM model alias
+# IMAGE_GEN_USERS=             # empty = the installation's owner only; CSV of user ids otherwise
+```
+
+Until both are set the tool is not offered and nothing changes in the prompt. Only the people
+in `IMAGE_GEN_USERS` (default: the owner) are offered the tool; nobody else gets it unless the
+administrator names them. The server functions row «Generazione immagini» in the dashboard
+(System, services) shows whether it is on, the alias and whether the last use worked. It is
+read-only: like the other server functions it is set in the server's environment.
+
+The picture appears in the conversation as an HTML artifact (an `<img>` with a data URI) with a
+caption that says it is AI-generated and shows the prompt. No app or web change was needed.
+Saving goes through the artifact's normal download (an `.html` file); asking ERI "again, with a
+different composition" is the regenerate button.
+
+## Limits and safety
+
+| Variable | Default | What |
+|---|---|---|
+| `IMAGE_GEN_MAX_PER_HOUR` | 10 | images per person per hour |
+| `IMAGE_GEN_TIMEOUT_S` | 300 | wait for the backend; the first picture may include loading the model and unloading the everyday one (2-3 minutes) |
+| `IMAGE_GEN_MAX_BYTES` | 8 MiB | largest accepted image |
+| `IMAGE_GEN_FORMATS` | png,jpeg,webp | checked on the bytes, not on what the backend claims |
+| `IMAGE_GEN_URL_HOSTS` | empty | extra hosts a `url` answer may be downloaded from; the backend's own host is always allowed, no redirects, same size cap |
+
+One generation runs at a time. The audit log line (`brain-assist.image_gen`) has the person,
+alias, size, `n`, the **length** of the prompt, the outcome and the time: never the prompt text.
+
+A paid alias (registered in ERI's paid models, or flagged `IMAGE_GEN_PAID=1` for a cloud alias
+only LiteLLM knows) needs the person's "yes" in a later message, goes through the paid budget
+(`ensure_budget`) and records usage when the provider reports tokens. Flat per-image prices are
+not modelled: use LiteLLM's own `max_budget` on that alias as the hard stop.
+
+## Local backend: Qwen-Image-2.1 with stable-diffusion.cpp behind llama-swap
+
+Chosen because it is small (7 B diffusion transformer) and `sd-server` has an OpenAI-compatible
+endpoint. Any other image model behind the same API is just another alias.
+
+### Files (verified against the READMEs on 2026-11-27)
+
+A GGUF of this model is the denoiser only, so three files are needed
+([unsloth/Qwen-Image-2.1-GGUF](https://huggingface.co/unsloth/Qwen-Image-2.1-GGUF) README;
+[stable-diffusion.cpp model guide](https://github.com/leejet/stable-diffusion.cpp/blob/master/docs/models/qwen_image_2.1.md)):
+
+| Component | File | Size | `sd-server` flag |
+|---|---|---|---|
+| denoiser | `qwen-image-2.1-Q4_K_M.gguf` (or `Q8_0`, 7.6 GB) from [unsloth/Qwen-Image-2.1-GGUF](https://huggingface.co/unsloth/Qwen-Image-2.1-GGUF) (also [leejet/Qwen-Image-2.1-GGUF](https://huggingface.co/leejet/Qwen-Image-2.1-GGUF)) | 4.2 GB | `--diffusion-model` |
+| VAE | `vae/qwen_image_2.1_vae_bf16.safetensors` from [unsloth/Qwen-Image-2.1-FP8](https://huggingface.co/unsloth/Qwen-Image-2.1-FP8) (the older Qwen-Image / Wan 2.2 VAE does **not** fit) | small | `--vae` |
+| text encoder | `Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf` from [unsloth/Qwen3-VL-8B-Instruct-GGUF](https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF) | ~5 GB | `--llm` |
+
+The model card lists the licence as `qwen-research` ("other"): read it and decide; ERI does not
+depend on it.
+
+### llama-swap entry (example, not tested here)
+
+```yaml
+models:
+  local-image:
+    ttl: 120                     # short: the GPU goes back to the everyday model
+    cmd: >
+      /app/sd-server --listen-ip 127.0.0.1 --listen-port ${PORT}
+      --diffusion-model /models/qwen-image-2.1/qwen-image-2.1-Q4_K_M.gguf
+      --vae /models/qwen-image-2.1/qwen_image_2.1_vae_bf16.safetensors
+      --llm /models/qwen-image-2.1/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf
+      --diffusion-fa --offload-to-cpu
+    proxy: http://127.0.0.1:${PORT}
+    checkEndpoint: /v1/models
+
+groups:
+  everyday:                      # your existing group: swap:true unloads one when the other is asked
+    swap: true
+    exclusive: false
+    members: [<your everyday models>, local-image]
+```
+
+llama-swap routes `/v1/images/generations` by the `model` field; its README lists the endpoint
+and `sd-server` support. With `swap: true` asking for `local-image` unloads the everyday model
+and the next chat turn reloads it (seconds to a minute): that is the reason for the long default
+timeout. Use the llama-swap image that bundles stable-diffusion.cpp, or build `sd-server` (CUDA).
+Check the flags with `sd-server --help` of the build you run.
+
+### LiteLLM alias
+
+```yaml
+model_list:
+  - model_name: local-image          # `eri*` names are reserved for the ERI Brain model
+    litellm_params:
+      model: openai/local-image      # llama-swap speaks the OpenAI Images API
+      api_base: http://llama-swap:8080/v1
+      api_key: none
+    model_info:
+      mode: image_generation
+```
+
+### What `sd-server` supports on this endpoint
+
+Its documented fields are `prompt`, `n`, `size` (`WxH`), `output_format`; the answer is
+`data[].b64_json`. `seed` is **not** a documented field of the OpenAI endpoint (it goes through
+`sd_cpp_extra_args` inside the prompt): if the backend rejects it (HTTP 400/422) ERI retries
+without it and tells the model the seed was ignored; if it silently ignores it, results simply
+are not reproducible.
+
+## A cloud API instead
+
+Create an alias in LiteLLM for the provider's image model with your own key, then
+`IMAGE_MODEL=<alias>`, `IMAGE_GEN_PAID=1` (so ERI asks before spending) and, if the provider
+answers with a `url`, `IMAGE_GEN_URL_HOSTS=<its download host>`. If the provider rejects
+`response_format`, set `IMAGE_GEN_RESPONSE_FORMAT=none`. To bypass LiteLLM set `IMAGE_BASE_URL`
+(and `IMAGE_API_KEY`): LiteLLM's own key is never sent to another base.
+
+## Not verified on this hardware (2x RTX 5060 Ti 16 GB)
+
+Nothing in this document was run on the server; the repository change is tested with a fake
+backend only. Open points:
+
+- VRAM and speed of Qwen-Image-2.1 Q4_K_M + the Q4 text encoder + VAE (expect roughly 10-12 GB
+  on one card at 1024x1024; an estimate, not a measurement), and whether it coexists with
+  `qwen38-27b` or must swap it out as above. Blackwell (sm_120) support of the stable-diffusion.cpp
+  CUDA build.
+- Seconds per picture, and whether 1344x768 / 768x1344 behave as well as 1024x1024.
+- The llama-swap YAML and LiteLLM block above (field names taken from the projects' docs).
+- Whether `sd-server` ignores or rejects the unknown `response_format`/`seed` fields.
+- Nemotron-Labs-Image-30B (autoregressive, vLLM only, no quantisations) is not supported.

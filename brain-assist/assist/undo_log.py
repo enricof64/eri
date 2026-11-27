@@ -135,6 +135,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     "leave_message": Rev(IRREVERSIBLE),
     "azione_server": Rev(IRREVERSIBLE),
     "code_task": Rev(IRREVERSIBLE),
+    "generate_image": Rev(IRREVERSIBLE),     # GPU time or money spent (the artifact itself can be deleted)
     "browser_click": Rev(IRREVERSIBLE),
     "browser_type": Rev(IRREVERSIBLE),
     "browser_select": Rev(IRREVERSIBLE),

@@ -34,6 +34,7 @@ KEY = {
     "azione_server": "asks the owner's approval of a server action",
     "save_skill": "saves a procedure as a skill",
     "home_control": "Home Assistant: only action=toggle is guarded (on/off/set are idempotent)",
+    "generate_image": "spends GPU time or money on a picture (a paid alias: only the confirm_id call is guarded)",
 }
 # "natural": read-only, or doing it again leaves the same state.
 NATURAL = {

@@ -135,6 +135,15 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          words=_rx(r"github", r"gitlab", r"forgejo", r"codeberg", r"\brepo\b", r"\brepos\b",
                    r"repository", r"repositori", r"pull request", r"\bpr ?#?\d", r"\bcommit\b",
                    r"\bbranch\b", r"eri code", r"\bissues?\b", r"codice sorgente", r"source code")),
+    Pack("images", ("generate_image",),
+         "images — generate a picture from a description",
+         words=_rx(r"genera(?:mi|re|te)? (?:(?:un|una|delle|dei)'? ?|l')?(?:immagin|foto|disegn|illustrazion|logo)",
+                   r"disegna(?:mi|re)?\b", r"crea(?:mi|re)? (?:(?:un|una)'? ?)?(?:immagin|illustrazion|disegn|logo)",
+                   r"(?:fammi|fai) (?:(?:un|una)'? ?)?(?:immagin|disegn|illustrazion)",
+                   # English
+                   r"generate (?:an? |some )?(?:image|picture|photo|illustration|drawing|logo)",
+                   r"(?:draw|paint|sketch) (?:me )?(?:an? |the )", r"make (?:me )?(?:an? )?(?:image|picture|illustration)",
+                   r"text-to-image", r"image generation")),
     Pack("filing", ("paperless_upload", "nextcloud_upload"),
          "filing — file attachments to Paperless or Nextcloud",
          # not the router's `files` rule: «cartella», «carica» alone are everyday words

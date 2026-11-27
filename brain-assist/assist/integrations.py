@@ -249,6 +249,7 @@ async def _addons() -> List[Dict[str, Any]]:
              ("unavailable", "probe_failed", "Configurato ma non risponde") if n == "ocr" else \
              ("needs_action", "probe_failed", "Configurato ma non risponde")
         out.append(_item(n, label, "addon", st, "server.env", provided_by="env", used_by=used, checked_at=at))
+    out.append(_image_gen_item())
     reasoning = os.getenv("ASSIST_REASONING_PARAMS", "").strip() or os.getenv("ASSIST_REASONING_LEVELS", "").strip()
     env_only = [("voice_stt", "Trascrizione vocale", bool(s.stt_model or s.stt_base), NOT_INSTALLED, ("voice",)),
                 ("voice_tts", "Voce di ERI", bool(s.tts_model or s.tts_base), NOT_INSTALLED, ("voice",)),
@@ -259,6 +260,27 @@ async def _addons() -> List[Dict[str, Any]]:
         st = ("provided_by_server", "server_env", "Attivo") if on else unset
         out.append(_item(n, label, "addon", st, "server.env", provided_by="env", used_by=used))
     return out
+
+
+def _image_gen_item() -> Dict[str, Any]:
+    """«Generazione immagini» (SPEC §711): read-only like the other server functions, set in the server's
+    environment. Shows the model alias and the last use; never the backend's address or a key."""
+    from .tools import image_gen
+    if not image_gen.enabled():
+        st, note, at = ("off", "disabled", "Spento"), "", None
+    elif not image_gen.model():
+        st, note, at = ("needs_action", "not_set", "Manca IMAGE_MODEL"), "", None
+    else:
+        last = image_gen.last_use()
+        st = ("provided_by_server", "server_env", "Attivo")
+        note = f"Modello: {image_gen.model()}" + (" (a pagamento)" if image_gen.is_paid() else "")
+        at = last["ts"] if last else None
+        if last:
+            note += "; ultimo uso " + ("riuscito" if last.get("ok") else "non riuscito")
+        else:
+            note += "; mai usata"
+    return _item("image_gen", "Generazione immagini", "addon", st, "server.env", provided_by="env",
+                 used_by=("eri-chat",), checked_at=at, note=note)
 
 
 def _web_base() -> Optional[str]:

@@ -29,7 +29,8 @@ def test_offers_all_server_and_device_tools():
                         "save_skill",  # procedural memory (SPEC §159)
                         "python",  # exact calculations (SPEC §158)
                         "leggi_documento",  # reading inside one document (SPEC §163)
-                        "camera_privacy"]  # camera privacy mode (SPEC §187)
+                        "camera_privacy",  # camera privacy mode (SPEC §187)
+                        "generate_image"]  # picture generation (SPEC §711), off unless configured
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

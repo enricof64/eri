@@ -13,6 +13,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [apns-setup.md](apns-setup.md) ([it](apns-setup.it.md)) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. | Notifiche push su iPhone: chiave `.p8` di Apple, dove metterla sul server, le tre variabili, prova sandbox, TestFlight e produzione. |
 | [host-scripts.md](host-scripts.md) ([it](host-scripts.it.md)) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. | Gli script cron dell'host: l'unico file di configurazione locale, cosa metterci, come funziona il controllo di deriva. |
 | [publish-eri-cli.md](publish-eri-cli.md) ([it](publish-eri-cli.it.md)) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. | Pubblicare una nuova versione della CLI `eri` sul server: build, copia del tarball, `latest.json`, rollback. |
+| [image-generation.md](image-generation.md) ([it](image-generation.it.md)) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. | Attivare `generate_image`: variabili, chi la ha, limiti, costi, Qwen-Image-2.1 in locale (stable-diffusion.cpp + llama-swap) o un'API cloud. |
 
 Related:
 

@@ -254,7 +254,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # read inside one known document, with neighbouring chunks (SPEC §163): in coda
              "leggi_documento",
              # camera privacy on/off with confirmation (SPEC §187): in coda
-             "camera_privacy"]
+             "camera_privacy",
+             # picture generation (SPEC §711): in coda; offered only when configured and to the people enabled
+             "generate_image"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 
@@ -372,6 +374,9 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
             elif feature == "python":
                 from .python_tool import available
                 checks[feature] = available()
+            elif feature == "image_gen":
+                from .image_gen import available
+                checks[feature] = available()
             elif feature == "home":
                 from .home import available
                 checks[feature] = await available(principal)
@@ -422,6 +427,7 @@ from . import code_task  # noqa: E402,F401  (ERI Code from the chat, SPEC §144)
 from ..browser import tools as _browser_tools  # noqa: E402,F401  (ERI's browser, agents only, SPEC §157)
 from ..browser import credentials as _browser_credentials  # noqa: E402,F401  (SPEC §228, behind CREDENTIAL_HANDOFF)
 from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
+from . import image_gen  # noqa: E402,F401  (generate_image, SPEC §711)
 from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
 from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
 
