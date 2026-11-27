@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -124,15 +125,14 @@ internal fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     val isFailed = state is ChatAssistState.Failed
-    Row(
-        modifier.clip(shape)
-            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
-            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    EriCard(
+        modifier, animateOrb = state is ChatAssistState.Loading,
+        trailing = {
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
+            }
+        },
     ) {
-        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = state is ChatAssistState.Loading)
         val text = when (state) {
             // "Riassumi" is the fast, tool-less path (same shape as `/summarize`, `messaging.py`'s
             // own doc) — [R.string.summarizing_chip]'s existing "Riassunto…" copy fits it, not
@@ -148,11 +148,8 @@ internal fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit
         // own `Done` branch documents for its own result text).
         Text(
             text, style = BrainType.bodySmall, color = if (isFailed) c.rose else c.t1,
-            modifier = Modifier.weight(1f).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
         )
-        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
-        }
     }
 }
 
@@ -199,23 +196,15 @@ internal fun ChatAssistPanel(
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     var input by rememberSaveable { mutableStateOf("") }
-    Column(
-        modifier.clip(shape)
-            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
-            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = state is ChatAssistState.Loading)
-            Text(
-                title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1,
-                modifier = Modifier.weight(1f),
-            )
+    EriCard(
+        modifier, animateOrb = state is ChatAssistState.Loading,
+        trailing = {
             IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
             }
-        }
-        Spacer(Modifier.size(10.dp))
+        },
+    ) {
+        Text(title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
         when (state) {
             ChatAssistState.Loading -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,9 +220,7 @@ internal fun ChatAssistPanel(
                 )
                 if (resultActionLabel != null && state.text.isNotBlank()) {
                     Spacer(Modifier.size(12.dp))
-                    Button(onClick = { onResultAction(state.text) }, modifier = Modifier.align(Alignment.End)) {
-                        Text(resultActionLabel)
-                    }
+                    Box(Modifier.align(Alignment.End)) { EriCardPrimaryButton(resultActionLabel) { onResultAction(state.text) } }
                 }
             }
             else -> {
@@ -251,11 +238,9 @@ internal fun ChatAssistPanel(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.size(12.dp))
-                Button(
-                    onClick = { onSubmit(input.trim()) },
-                    enabled = inputRequired.not() || input.isNotBlank(),
-                    modifier = Modifier.align(Alignment.End),
-                ) { Text(submitLabel) }
+                Box(Modifier.align(Alignment.End)) {
+                    EriCardPrimaryButton(submitLabel, enabled = inputRequired.not() || input.isNotBlank()) { onSubmit(input.trim()) }
+                }
             }
         }
     }

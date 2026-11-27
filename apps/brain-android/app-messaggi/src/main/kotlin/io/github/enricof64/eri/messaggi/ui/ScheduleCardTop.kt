@@ -93,11 +93,8 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
     val card = state.card
     if (!state.visible || card == null) return
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // SPEC §706: this is a suggestion from ERI, so it wears the ERI card frame (tint, orb, «ERI» label).
+    EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         when (state.phase) {
             SchedulePhase.Created -> {
                 Text(stringResource(Res.string.sched_added), style = BrainType.body, color = c.t1)
@@ -114,10 +111,7 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
                 if (card.excerpt.isNotBlank()) Text("“${card.excerpt}”", style = BrainType.meta, color = c.t3, maxLines = 2)
                 if (state.phase == SchedulePhase.Failed) Text(stringResource(Res.string.sched_failed), style = BrainType.meta, color = c.t3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        enabled = state.phase != SchedulePhase.Creating,
-                        onClick = { state = state.onAddTapped() },
-                    ) { Text(stringResource(Res.string.sched_add)) }
+                    EriCardPrimaryButton(stringResource(Res.string.sched_add), enabled = state.phase != SchedulePhase.Creating) { state = state.onAddTapped() }
                     TextButton(onClick = {
                         val id = card.id
                         state = state.onIgnore()

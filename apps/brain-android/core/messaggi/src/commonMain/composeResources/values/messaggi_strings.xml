@@ -355,4 +355,6 @@
     <string name="search_scope_links">Links</string>
     <string name="search_scope_mine">From me</string>
     <string name="search_scope_others">From others</string>
+    <string name="eri_card_label">ERI</string>
+    <string name="eri_suggestion_cd">Suggestion from ERI</string>
 </resources>

@@ -531,28 +531,24 @@ private fun PendingRepliesCard(
 ) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
-    Column(
-        modifier.fillMaxWidth().clip(shape)
-            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
-            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            EriOrb(size = 24.dp, style = OrbStyle.Avatar, animate = false)
-            Text(
-                stringResource(Res.string.pending_replies_title), style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+    EriCard(
+        modifier,
+        trailing = {
             IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
                 Icon(
                     Icons.Rounded.Close, contentDescription = stringResource(Res.string.pending_replies_dismiss_cd),
                     tint = c.t3, modifier = Modifier.size(16.dp),
                 )
             }
-        }
+        },
+    ) {
+        Text(
+            stringResource(Res.string.pending_replies_title), style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         if (unavailable) {
             Text(stringResource(Res.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 6.dp))
-            return@Column
+            return@EriCard
         }
         val visible = if (expanded) entries else entries.take(PENDING_REPLIES_INLINE_ROWS)
         Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
