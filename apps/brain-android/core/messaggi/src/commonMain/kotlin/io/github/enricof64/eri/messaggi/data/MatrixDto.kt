@@ -204,6 +204,10 @@ fun JsonObject.mediaUrl(): String? = str("url")
 /** `content.geo_uri` for an `m.location` message. */
 fun JsonObject.geoUri(): String? = str("geo_uri")
 
+/** SPEC §707: a video the bridge marks as a GIF (WhatsApp «GIF» = a short mp4 played looped, muted, without controls):
+ * `info.fi.mau.loop`, or `info.fi.mau.gif` (mautrix' own flag), is true. */
+fun JsonObject.isGifVideo(): Boolean = info()?.let { it.bool("fi.mau.loop") == true || it.bool("fi.mau.gif") == true } == true
+
 /** `content["org.matrix.msc3245.voice"]` present (even as an empty object) marks a voice note
  * rather than a plain audio file attachment — exactly the MSC both mautrix-whatsapp and
  * mautrix-gmessages read on the way out (verified live in each bridge's own advertised
@@ -226,6 +230,9 @@ fun mediaMessageContent(
     heightPx: Int? = null,
     durationMillis: Long? = null,
     isVoice: Boolean = false,
+    /** SPEC §707: a GIF sent as a video: the flags mautrix-whatsapp reads (`fi.mau.gif`) and shows on the way in
+     * (`fi.mau.loop`, `autoplay`, `hide_controls`, `no_audio`), so the receiver sees a GIF, not a video. */
+    isGif: Boolean = false,
     /** SPEC §697: a caption (forwarding a captioned media message): `body` becomes the caption, `filename` stays the name. */
     caption: String? = null,
 ): JsonObject = buildJsonObject {
@@ -239,6 +246,13 @@ fun mediaMessageContent(
         widthPx?.let { put("w", it) }
         heightPx?.let { put("h", it) }
         durationMillis?.let { put("duration", it) }
+        if (isGif) {
+            put("fi.mau.gif", true)
+            put("fi.mau.loop", true)
+            put("fi.mau.autoplay", true)
+            put("fi.mau.hide_controls", true)
+            put("fi.mau.no_audio", true)
+        }
     }
     if (isVoice) {
         putJsonObject("org.matrix.msc3245.voice") {}

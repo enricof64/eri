@@ -58,4 +58,11 @@
     <string name="sms_send_permission_denied">SMS not sent: the permission to send SMS was refused.</string>
     <string name="sms_no_number_to_reply">SMS not sent: this conversation has no phone number to reply to.</string>
     <string name="forward_skipped_toast">Forwarded; %d attachment(s) not sent: this chat can’t receive them</string>
+    <string name="gif_error_download">The server could not download this GIF. Try another one.</string>
+    <string name="gif_error_expired">This GIF is no longer available. Search again and pick it once more.</string>
+    <string name="gif_error_offline">Can\'t reach your ERI server. Check the connection and try again.</string>
+    <string name="gif_error_other">GIF not sent: %1$s</string>
+    <string name="gif_error_refused">This chat did not accept the GIF (you may not be allowed to write here).</string>
+    <string name="gif_error_too_big">This GIF is too big for the chat (limit %1$d MB).</string>
+    <string name="media_send_failed">Could not send. Try again.</string>
 </resources>

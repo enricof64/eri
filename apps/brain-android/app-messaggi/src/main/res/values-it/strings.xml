@@ -52,4 +52,11 @@
     <string name="sms_send_permission_denied">SMS non inviato: il permesso di inviare SMS è stato rifiutato.</string>
     <string name="sms_no_number_to_reply">SMS non inviato: questa conversazione non ha un numero a cui rispondere.</string>
     <string name="forward_skipped_toast">Inoltrato; %d allegato/i non inviato/i: questa chat non può riceverli</string>
+    <string name="gif_error_download">Il server non è riuscito a scaricare questa GIF. Provane un\'altra.</string>
+    <string name="gif_error_expired">Questa GIF non è più disponibile. Cerca di nuovo e sceglila ancora.</string>
+    <string name="gif_error_offline">Non raggiungo il tuo server ERI. Controlla la connessione e riprova.</string>
+    <string name="gif_error_other">GIF non inviata: %1$s</string>
+    <string name="gif_error_refused">Questa chat non ha accettato la GIF (forse non puoi scrivere qui).</string>
+    <string name="gif_error_too_big">Questa GIF è troppo grande per la chat (limite %1$d MB).</string>
+    <string name="media_send_failed">Invio non riuscito. Riprova.</string>
 </resources>

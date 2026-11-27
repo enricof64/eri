@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.data.geoUri
 import io.github.enricof64.eri.messaggi.data.info
 import io.github.enricof64.eri.messaggi.data.inReplyToEventId
 import io.github.enricof64.eri.messaggi.data.stripReplyFallback
+import io.github.enricof64.eri.messaggi.data.isGifVideo
 import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.long
 import io.github.enricof64.eri.messaggi.data.int
@@ -442,6 +443,7 @@ class RoomAccumulator(
                     mediaHeight = newInfo?.int("h") ?: st.messages[idx].mediaHeight,
                     mediaDurationMillis = newInfo?.long("duration") ?: st.messages[idx].mediaDurationMillis,
                     mediaIsVoice = newContent.isVoiceMessage() || st.messages[idx].mediaIsVoice,
+                    mediaIsGif = (msgtype == "m.video" && newContent.isGifVideo()) || st.messages[idx].mediaIsGif,
                     geoUri = newContent.geoUri() ?: st.messages[idx].geoUri,
                     mediaFilename = newContent.str("filename") ?: st.messages[idx].mediaFilename,
                     caption = mediaCaption(
@@ -487,6 +489,7 @@ class RoomAccumulator(
             geoUri = ev.content.geoUri(),
             mediaFilename = ev.content.str("filename"),
             caption = mediaCaption(msgtype, ev.content, body),
+            mediaIsGif = msgtype == "m.video" && ev.content.isGifVideo(),
             mentions = ev.content.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) },
             replyToEventId = replyTo,
         )

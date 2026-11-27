@@ -357,4 +357,6 @@
     <string name="search_scope_others">From others</string>
     <string name="eri_card_label">ERI</string>
     <string name="eri_suggestion_cd">Suggestion from ERI</string>
+    <string name="gif_badge">GIF</string>
+    <string name="media_gif">🎞 GIF</string>
 </resources>

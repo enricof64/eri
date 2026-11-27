@@ -601,7 +601,8 @@ class ConversationViewModel(
                 body()
                 _ui.value = _ui.value.copy(uploadingMedia = false)
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(uploadingMedia = false, error = e.message)
+                // A blank message (an exception with no text) used to leave the error line empty or showing «null».
+                _ui.value = _ui.value.copy(uploadingMedia = false, error = e.message?.takeIf { it.isNotBlank() } ?: app.appContext.getString(R.string.media_send_failed))
             }
         }
     }
@@ -649,17 +650,38 @@ class ConversationViewModel(
         return try { app.repository.api().gifBytes(path).also { gifPreviewCache[path] = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
 
+    private companion object { const val DEFAULT_GIF_LIMIT_BYTES = 50L * 1024 * 1024 }
+
     /** Sends [item]: its bytes come through brain-assist's proxy (the phone never talks to the provider) and go up as
      * an ordinary photo/video of this chat. */
     fun sendGif(item: GifItem) {
         if (isLocalRoom) { rejectLocalRoom(); return }
         launchMediaSend {
-            val bytes = app.repository.api().gifBytes(item.url)
-            if (bytes.size > app.engine.maxUploadSizeBytes()) throw IllegalStateException(app.appContext.getString(R.string.media_pick_failed))
-            val r = takeReply()
-            val name = gifFileName(item.id, item.mime)
-            if (gifMessageType(item.mime) == "m.video") app.engine.sendVideo(roomId, bytes, name, item.mime, null, item.width, item.height, r)
-            else app.engine.sendImage(roomId, bytes, name, item.mime, item.width, item.height, r)
+            try {
+                val bytes = app.repository.api().gifBytes(item.url)
+                val limit = app.engine.maxUploadSizeBytes()
+                if (bytes.size > limit) throw GifTooBigException(limit)
+                val r = takeReply()
+                val name = gifFileName(item.id, item.mime)
+                // SPEC §707: an mp4 GIF goes up as a video carrying the GIF flags, so a WhatsApp receiver sees a GIF.
+                if (gifMessageType(item.mime) == "m.video") app.engine.sendVideo(roomId, bytes, name, item.mime, null, item.width, item.height, r, isGif = true)
+                else app.engine.sendImage(roomId, bytes, name, item.mime, item.width, item.height, r)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val ctx = app.appContext
+                throw IllegalStateException(
+                    when (classifyGifFailure(e)) {
+                        GifFailure.EXPIRED -> ctx.getString(R.string.gif_error_expired)
+                        GifFailure.DOWNLOAD -> ctx.getString(R.string.gif_error_download)
+                        GifFailure.OFFLINE -> ctx.getString(R.string.gif_error_offline)
+                        GifFailure.TOO_BIG -> ctx.getString(R.string.gif_error_too_big, ((e as? GifTooBigException)?.limitBytes ?: DEFAULT_GIF_LIMIT_BYTES) / (1024 * 1024))
+                        GifFailure.REFUSED -> ctx.getString(R.string.gif_error_refused)
+                        GifFailure.OTHER -> ctx.getString(R.string.gif_error_other, e.message.orEmpty().take(120))
+                    },
+                    e,
+                )
+            }
         }
     }
 

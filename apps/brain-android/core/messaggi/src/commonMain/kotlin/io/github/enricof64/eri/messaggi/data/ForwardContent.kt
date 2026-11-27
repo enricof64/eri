@@ -29,7 +29,7 @@ fun forwardedMediaContent(msg: ChatMessage): JsonObject? = when (msg.msgtype) {
             mimeType = msg.mediaMimeType?.takeIf { it.isNotBlank() } ?: defaultMime(msg.msgtype),
             sizeBytes = msg.mediaSizeBytes ?: 0L,
             widthPx = msg.mediaWidth, heightPx = msg.mediaHeight, durationMillis = msg.mediaDurationMillis,
-            isVoice = msg.mediaIsVoice, caption = msg.caption,
+            isVoice = msg.mediaIsVoice, caption = msg.caption, isGif = msg.mediaIsGif,
         )
     }
     else -> null

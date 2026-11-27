@@ -109,7 +109,7 @@ import io.github.enricof64.eri.messaggi.resources.*
 @Composable
 fun mediaPreviewText(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> stringResource(Res.string.media_photo)
-    "m.video" -> stringResource(Res.string.media_video)
+    "m.video" -> stringResource(if (msg.mediaIsGif) Res.string.media_gif else Res.string.media_video)
     "m.audio" -> if (msg.mediaIsVoice) stringResource(Res.string.media_voice) else stringResource(Res.string.media_audio)
     // Bug fix: prefer the real filename (`content.filename`, see [ChatMessage.fileDisplayName]'s
     // own doc) over the bare `body`, which a live bridge can leave generic/blank.
@@ -968,6 +968,65 @@ private fun aspectRatioOf(msg: ChatMessage): Float {
     val h = msg.mediaHeight
     return if (w != null && h != null && w > 0 && h > 0) w.toFloat() / h.toFloat() else 0.75f
 }
+
+/** SPEC §707: a video the bridge marked as a GIF: it plays by itself in the bubble, looped, muted, without
+ * controls, with a «GIF» badge; a tap opens it full screen ([onOpen]). Under reduced motion, or for a file above
+ * [GIF_AUTOPLAY_MAX_BYTES], nothing moves: the first frame (or the plain placeholder) with a play mark, and the
+ * tap plays it full screen. The file comes through [MediaFileCache] like every other media (downloaded once). */
+@Composable
+internal fun GifVideoBubble(msg: ChatMessage, mediaFiles: MediaFileCache, reduceMotion: Boolean, onOpen: (mxcUrl: String) -> Unit) {
+    val mxcUrl = msg.mediaUrl
+    if (mxcUrl == null) { Text(mediaPreviewText(msg), style = BrainType.body); return }
+    val c = BrainTheme.colors
+    val badgeCd = stringResource(Res.string.gif_badge)
+    val tooBig = (msg.mediaSizeBytes ?: 0L) > GIF_AUTOPLAY_MAX_BYTES
+    val still = reduceMotion || tooBig
+    var file by remember(mxcUrl) { mutableStateOf<java.io.File?>(null) }
+    var firstFrame by remember(mxcUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(mxcUrl, still) {
+        if (tooBig) return@LaunchedEffect
+        val f = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes) ?: return@LaunchedEffect
+        if (still) {
+            firstFrame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val r = android.media.MediaMetadataRetriever()
+                    try { r.setDataSource(f.absolutePath); r.getFrameAtTime(0)?.asImageBitmap() } finally { r.release() }
+                }.getOrNull()
+            }
+        } else {
+            file = f
+        }
+    }
+    Box(
+        Modifier.width(240.dp).aspectRatio(aspectRatioOf(msg)).clip(RoundedCornerShape(14.dp)).background(c.s3),
+        contentAlignment = Alignment.Center,
+    ) {
+        val f = file
+        val frame = firstFrame
+        when {
+            f != null -> androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.VideoView(ctx).apply {
+                        setVideoURI(android.net.Uri.fromFile(f))
+                        setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); start() }
+                    }
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+            frame != null -> Image(frame, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+        }
+        if (f == null) Icon(Icons.Rounded.Videocam, contentDescription = null, tint = c.t2, modifier = Modifier.size(36.dp))
+        // Transparent layer on top: the VideoView would swallow the tap otherwise.
+        Box(Modifier.matchParentSize().clickable { onOpen(mxcUrl) })
+        Text(
+            badgeCd, style = BrainType.meta, color = c.t1,
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(c.bg.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** A GIF above this size is not played by itself (it would be a long download for a loop). */
+private const val GIF_AUTOPLAY_MAX_BYTES = 8L * 1024 * 1024
 
 /** `internal`, not `private`: reused by [ConversationScreen] for both the live recording timer
  * (feature request, Part A — it counts UP there, same mm:ss shape) and the voice-note review

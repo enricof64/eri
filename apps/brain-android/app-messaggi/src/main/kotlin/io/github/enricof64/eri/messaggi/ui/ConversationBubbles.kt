@@ -243,7 +243,10 @@ internal fun MessageBubble(
                 if (quote != null) ReplyQuoteBlock(quote, fg, onClick = { onQuoteClick(msg.replyToEventId.orEmpty()) })
                 when (msg.msgtype) {
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
-                    "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
+                    "m.video" -> Box(Modifier.padding(4.dp)) {
+                        // SPEC §707: a video the bridge marked as a GIF plays by itself, looped and muted.
+                        if (msg.mediaIsGif) GifVideoBubble(msg, mediaFiles, reduceMotion, onOpen = onOpenVideo) else VideoBubble(msg, onOpen = onOpenVideo)
+                    }
                     "m.audio" -> AudioBubble(
                         msg, mediaFiles, audioController, fg, bg, aiState,
                         onTranscribe = onTranscribe, onSummarize = onSummarizeVoice, width = voiceBubbleWidth,

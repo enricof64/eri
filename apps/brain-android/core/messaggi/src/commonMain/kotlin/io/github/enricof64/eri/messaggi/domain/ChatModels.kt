@@ -168,6 +168,9 @@ data class ChatMessage(
      * the media, e.g. a WhatsApp Business order message that arrives as an image whose body is the whole text.
      * Null for a plain attachment and for every other msgtype. */
     val caption: String? = null,
+    /** SPEC §707: an `m.video` the bridge marked as a GIF (`info.fi.mau.loop` / `fi.mau.gif`): shown looped, muted,
+     * without controls, previewed as «GIF». */
+    val mediaIsGif: Boolean = false,
 )
 
 /** Every [body] span that one of [mentions] literally refers to (feature request: visually

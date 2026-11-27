@@ -359,12 +359,12 @@ class MatrixSyncEngine(
     private suspend fun uploadAndSend(
         roomId: String, bytes: ByteArray, filename: String, mimeType: String, msgtype: String,
         widthPx: Int? = null, heightPx: Int? = null, durationMillis: Long? = null, isVoice: Boolean = false,
-        replyTo: ReplyTarget? = null,
+        replyTo: ReplyTarget? = null, isGif: Boolean = false,
     ) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
         val mxcUrl = api.uploadMedia(account.homeserverUrl, token, bytes, filename, mimeType)
-        val content = mediaMessageContent(msgtype, mxcUrl, filename, mimeType, bytes.size.toLong(), widthPx, heightPx, durationMillis, isVoice)
+        val content = mediaMessageContent(msgtype, mxcUrl, filename, mimeType, bytes.size.toLong(), widthPx, heightPx, durationMillis, isVoice, isGif)
         api.sendContent(account.homeserverUrl, token, roomId, withReplyTo(content, replyTo))
     }
 
@@ -381,8 +381,8 @@ class MatrixSyncEngine(
      * every video bubble as a static placeholder+play icon for exactly that reason (see
      * [io.github.enricof64.eri.messaggi.ui.VideoBubble]), so no separate thumbnail upload is
      * attempted here either. */
-    suspend fun sendVideo(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?, replyTo: ReplyTarget? = null) =
-        uploadAndSend(roomId, bytes, filename, mimeType, "m.video", widthPx = widthPx, heightPx = heightPx, durationMillis = durationMillis, replyTo = replyTo)
+    suspend fun sendVideo(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?, replyTo: ReplyTarget? = null, isGif: Boolean = false) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.video", widthPx = widthPx, heightPx = heightPx, durationMillis = durationMillis, replyTo = replyTo, isGif = isGif)
 
     /** Uploads then sends an `m.audio` (P1 points 2/5: a picked audio file, or a just-recorded
      * voice note). [isVoice] adds `org.matrix.msc3245.voice` — marks a recorded note rather than
