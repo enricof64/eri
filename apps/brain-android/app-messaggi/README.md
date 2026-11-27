@@ -1,4 +1,4 @@
-# ERI Messaggi
+# ERI Message
 
 A unified chat list + conversation over the personal Matrix homeserver (LAN/Tailscale only),
 bridging Enrico's two personal WhatsApp accounts and his two SMS/RCS numbers
@@ -31,7 +31,7 @@ What this round deliberately does NOT build:
 ## Router hand-off (`room_id` / `compose_number` launch extras)
 
 Two unrelated producers can launch `MainActivity` with one of these two extras (see
-`LaunchTarget`): a notification tap (`room_id`, a different PR) and `app-phone`'s "ERI Messaggi"
+`LaunchTarget`): a notification tap (`room_id`, a different PR) and `app-phone`'s "ERI Message"
 contact-card row (`compose_number`). Both go through the exact same one-shot
 `MessaggiContainer.pendingLaunch` + `MessaggiApp` routing effect, consumed once and only once
 (see `MainActivity`'s `savedInstanceState == null` guard and `onNewIntent`).

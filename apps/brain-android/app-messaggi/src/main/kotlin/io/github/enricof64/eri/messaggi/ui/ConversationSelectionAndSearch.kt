@@ -46,6 +46,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.enricof64.eri.messaggi.domain.SearchScope
 import io.github.enricof64.eri.messaggi.domain.searchMatchRanges
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -110,6 +111,9 @@ internal fun ConversationSearchBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
+    scope: SearchScope = SearchScope.ALL,
+    scopeCounts: Map<SearchScope, Int> = emptyMap(),
+    onScope: (SearchScope) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val focus = remember { FocusRequester() }
@@ -140,6 +144,24 @@ internal fun ConversationSearchBar(
             }
             IconButton(onClick = onNext, enabled = canStep) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(Res.string.search_next_cd), tint = if (canStep) c.t1 else c.t3)
+            }
+        }
+        // Type filters (SPEC §686), once there is something typed.
+        if (query.isNotBlank()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (option in SearchScope.entries) {
+                    MessaggiChip(
+                        label = stringResource(
+                            when (option) {
+                                SearchScope.ALL -> Res.string.search_scope_all
+                                SearchScope.LINKS -> Res.string.search_scope_links
+                                SearchScope.MINE -> Res.string.search_scope_mine
+                                SearchScope.OTHERS -> Res.string.search_scope_others
+                            },
+                        ),
+                        selected = scope == option, compact = true, count = scopeCounts[option] ?: 0, onClick = { onScope(option) },
+                    )
+                }
             }
         }
         if (loadingLabel != null) {

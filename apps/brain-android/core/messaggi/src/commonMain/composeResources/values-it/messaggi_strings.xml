@@ -26,7 +26,7 @@
     <string name="bridge_status_disconnected">Collegamento scaduto: i messaggi non arrivano</string>
     <string name="bridge_status_unknown">Stato sconosciuto</string>
     <string name="call_cd">Chiama</string>
-    <string name="camera_unavailable">Impossibile aprire la fotocamera. Consenti la fotocamera a ERI Messaggi nelle impostazioni del telefono (App, Autorizzazioni) e riprova.</string>
+    <string name="camera_unavailable">Impossibile aprire la fotocamera. Consenti la fotocamera a ERI Message nelle impostazioni del telefono (App, Autorizzazioni) e riprova.</string>
     <string name="cancel">Annulla</string>
     <string name="category_all">Tutte</string>
     <string name="chat_assist_ask">Chiedi a ERI</string>
@@ -83,8 +83,8 @@
     <string name="eri_connect">Collega ERI</string>
     <string name="eri_connected">Collegato: ERI può suggerire risposte, riassumere e cercare informazioni sopra le tue chat.</string>
     <string name="eri_disconnect">Scollega ERI</string>
-    <string name="eri_not_connected">Non collegato. ERI Messaggi funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
-    <string name="eri_onboarding_subtitle">ERI Messaggi funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, Monica — sopra le tue chat.</string>
+    <string name="eri_not_connected">Non collegato. ERI Message funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
+    <string name="eri_onboarding_subtitle">ERI Message funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, Monica — sopra le tue chat.</string>
     <string name="eri_profile_title">ERI</string>
     <string name="expand_chat_cd">Schermo intero</string>
     <string name="fab_new_label">Nuovo</string>
@@ -258,7 +258,7 @@
     <string name="send">Invia</string>
     <string name="send_location">Invia posizione attuale</string>
     <string name="settings_account">Account</string>
-    <string name="settings_app_version">ERI Messaggi · versione %1$s</string>
+    <string name="settings_app_version">ERI Message · versione %1$s</string>
     <string name="settings_links_title">Collegamenti</string>
     <string name="settings_not_signed_in">Non connesso</string>
     <string name="settings_title">Impostazioni</string>
@@ -296,7 +296,7 @@
     <string name="sms_rationale_not_now">Non ora</string>
     <string name="sms_rationale_permission">Android ora chiederà il permesso di leggere gli SMS. Puoi spegnere la funzione, e revocare il permesso, quando vuoi.</string>
     <string name="sms_rationale_title">Leggi gli SMS da questo telefono</string>
-    <string name="sms_rationale_why">ERI Messaggi può mostrare gli SMS salvati su questo telefono accanto alle altre chat. Funziona anche senza internet (solo GSM) e mentre il collegamento a Google Messages è giù.</string>
+    <string name="sms_rationale_why">ERI Message può mostrare gli SMS salvati su questo telefono accanto alle altre chat. Funziona anche senza internet (solo GSM) e mentre il collegamento a Google Messages è giù.</string>
     <string name="staged_photo_ready">Foto pronta — aggiungi una didascalia e invia.</string>
     <string name="staged_video_ready">Video pronto — aggiungi una didascalia e invia.</string>
     <string name="sticker_tab">Adesivi</string>
@@ -351,4 +351,8 @@
     <string name="channel_explain_other">Inviato dal ponte del tuo server per questo canale.</string>
     <string name="channel_explain_sms_bridge">Passa dal collegamento con Google Messages: RCS se il contatto lo supporta, altrimenti SMS, con la SIM che Google Messages usa per quella chat.</string>
     <string name="channel_explain_whatsapp">Dal tuo numero WhatsApp collegato, tramite il tuo server privato.</string>
+    <string name="search_scope_all">Tutti</string>
+    <string name="search_scope_links">Link</string>
+    <string name="search_scope_mine">Da me</string>
+    <string name="search_scope_others">Dagli altri</string>
 </resources>

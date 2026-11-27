@@ -102,6 +102,7 @@ import io.github.enricof64.eri.messaggi.domain.selectedInOrder
 import io.github.enricof64.eri.messaggi.domain.selectionCanDelete
 import io.github.enricof64.eri.messaggi.domain.selectionText
 import io.github.enricof64.eri.messaggi.domain.toggleSelection
+import io.github.enricof64.eri.messaggi.domain.SearchScope
 import io.github.enricof64.eri.messaggi.domain.findSearchMatches
 import io.github.enricof64.eri.messaggi.domain.shouldLoadMoreForSearch
 import io.github.enricof64.eri.messaggi.domain.stepSearchMatch
@@ -640,8 +641,13 @@ fun ConversationScreen(
     // Where the list was when the search opened, put back when it closes.
     var searchReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
     var searchReturnOffset by rememberSaveable { mutableStateOf(0) }
-    val searchMatches = remember(messages, searchQuery, searchActive) {
-        if (searchActive) findSearchMatches(messages, searchQuery) else emptyList()
+    var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
+    // How many matches each type filter would show, for the chip counts (SPEC §686).
+    val searchScopeCounts = remember(messages, searchQuery, searchActive) {
+        if (searchActive && searchQuery.isNotBlank()) SearchScope.entries.associateWith { findSearchMatches(messages, searchQuery, it).size } else emptyMap()
+    }
+    val searchMatches = remember(messages, searchQuery, searchActive, searchScope) {
+        if (searchActive) findSearchMatches(messages, searchQuery, searchScope) else emptyList()
     }
     val effectiveMatch = currentMatchId?.takeIf { it in searchMatches } ?: searchMatches.lastOrNull()
     val latestMessages = rememberUpdatedState(messages)
@@ -654,6 +660,7 @@ fun ConversationScreen(
     fun closeSearch() {
         searchActive = false
         searchQuery = ""
+        searchScope = SearchScope.ALL
         currentMatchId = null
         val key = searchReturnKey
         searchReturnKey = null
@@ -730,6 +737,7 @@ fun ConversationScreen(
                 onPrev = { currentMatchId = stepSearchMatch(searchMatches, effectiveMatch, towardsNewer = false) },
                 onNext = { currentMatchId = stepSearchMatch(searchMatches, effectiveMatch, towardsNewer = true) },
                 onClose = ::closeSearch,
+                scope = searchScope, scopeCounts = searchScopeCounts, onScope = { searchScope = it; currentMatchId = null },
             )
         } else if (isFoldWidth) {
             FoldChatHeader(

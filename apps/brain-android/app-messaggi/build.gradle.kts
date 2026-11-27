@@ -1,4 +1,4 @@
-// :app-messaggi — "ERI Messaggi": a unified chat list and conversation over the
+// :app-messaggi — "ERI Message": a unified chat list and conversation over the
 // personal Matrix homeserver, bridging Enrico's two personal
 // WhatsApp accounts and his two SMS/RCS numbers (mautrix-whatsapp +
 // mautrix-gmessages, both LAN/Tailscale-only). Login to Matrix, a chronological
@@ -28,7 +28,7 @@ fun setting(property: String, env: String): String? =
 
 /** This app's id (`.debug` is appended for debug builds). */
 val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSAGGI_APPLICATION_ID") ?: "io.github.enricof64.eri.messaggi"
-val messaggiAppName = setting("brain.messaggi.appName", "BRAIN_MESSAGGI_APP_NAME") ?: "ERI Messaggi"
+val messaggiAppName = setting("brain.messaggi.appName", "BRAIN_MESSAGGI_APP_NAME") ?: "ERI Message"
 /** Second Brain's id: its profile can be shared with this app (same suffix rule) — the
  * «Usa il profilo di ERI Brain» shortcut in EriOnboarding, same property/env name and default
  * as app-phone's own `secondBrainApplicationId`, read once per app. */
@@ -88,7 +88,7 @@ dependencies {
     // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
     implementation(project(":core:store"))
     implementation(project(":core:designsystem"))
-    // The shared part of ERI Messaggi: the strings in Compose Multiplatform resources (SPEC 530).
+    // The shared part of ERI Message: the strings in Compose Multiplatform resources (SPEC 530).
     implementation(project(":core:messaggi"))
     // «Collega ERI» (roadmap item 4): the same account-linking flow (OnboardingScreen/
     // OnboardingViewModel/QR scan) already used by app-phone/app-notes/app-tasks, reused wholesale

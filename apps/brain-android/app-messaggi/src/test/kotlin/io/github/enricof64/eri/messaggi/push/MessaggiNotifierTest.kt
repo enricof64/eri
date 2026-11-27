@@ -153,7 +153,7 @@ class MessaggiNotifierTest {
     }
 
     @Test fun formatNameFallsBackToGenericTitleForABlankName() {
-        assertEquals("ERI Messaggi", MessaggiNotifier.formatName("   ") { null })
+        assertEquals("ERI Message", MessaggiNotifier.formatName("   ") { null })
     }
 
     @Test fun formatNameResolvesAPhoneShapedNameThroughTheContactResolver() {
@@ -260,9 +260,9 @@ class MessaggiNotifierTest {
         val identity = MessaggiNotifier.resolveNotificationIdentity(
             roomName = null, members = emptyMap(), selfUserId = self, senderMxid = null, resolveContact = { null },
         )
-        assertEquals("ERI Messaggi", identity.title)
+        assertEquals("ERI Message", identity.title)
         assertFalse(identity.isGroup)
-        assertEquals("ERI Messaggi", identity.senderName)
+        assertEquals("ERI Message", identity.senderName)
         assertNull(identity.senderAvatarMxc)
     }
 

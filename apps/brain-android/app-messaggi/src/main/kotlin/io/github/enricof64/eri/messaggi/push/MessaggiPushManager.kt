@@ -10,7 +10,7 @@ import org.unifiedpush.android.connector.data.ResolvedDistributor
 import java.security.MessageDigest
 
 /**
- * ERI Messaggi's own UnifiedPush registration. Unlike the brain-assist family's
+ * ERI Message's own UnifiedPush registration. Unlike the brain-assist family's
  * `:core:push` (`PushRegistrar`/`PushController`), there is no server of ours in the loop here:
  * the pusher is registered directly on the Matrix homeserver (`POST pushers/set`), and Synapse
  * pushes straight to the gateway the distributor's own endpoint lives on — see
@@ -78,7 +78,7 @@ object MessaggiPushManager {
         when (val resolved = UnifiedPush.resolveDefaultDistributor(app)) {
             is ResolvedDistributor.Found -> {
                 UnifiedPush.saveDistributor(app, resolved.packageName)
-                runCatching { UnifiedPush.register(app, instance = INSTANCE, messageForDistributor = "ERI Messaggi") }
+                runCatching { UnifiedPush.register(app, instance = INSTANCE, messageForDistributor = "ERI Message") }
                     .onFailure { Log.w(TAG, "register: ${it.message}") }
                 prefs(app).getString(KEY_LAST_ENDPOINT, null)?.let { endpoint ->
                     container.scope.launch { syncPusher(app, endpoint) }
@@ -126,7 +126,7 @@ object MessaggiPushManager {
                 pushkey = endpoint,
                 gatewayUrl = gateway,
                 appId = APP_ID,
-                appDisplayName = "ERI Messaggi",
+                appDisplayName = "ERI Message",
                 deviceDisplayName = account.deviceId,
             )
         }.onSuccess {

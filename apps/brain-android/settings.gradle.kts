@@ -5,7 +5,7 @@
 //   :app-notes         ERI Note (offline-first notes on Nextcloud Notes)
 //   :app-tasks         ERI Task (offline-first tasks on CalDAV/Vikunja via /v1/tasks)
 //   :app-phone         ERI Telefono (dialer: keypad, recents, contacts, WhatsApp per contact; SPEC §189)
-//   :app-messaggi      ERI Messaggi (unified WhatsApp/SMS/RCS chat list and conversation over Matrix)
+//   :app-messaggi      ERI Message (unified WhatsApp/SMS/RCS chat list and conversation over Matrix)
 //   :core:model        REST/WS models, JSON, storage interfaces            (KMP)
 //   :core:network      HTTP/WS clients, profiles and tokens, brain:// links (KMP)
 //   :core:assist       Assist logic: voice, tools, local tiers, calls       (KMP)
@@ -16,7 +16,7 @@
 //   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
 //   :core:sync         sync loop (common) + WorkManager worker/schedule (Android) (Note, Task)
 //   :core:store        SQLite of Note/Task/Messaggi: SQL layer, schemas, stores  (KMP)
-//   :core:messaggi     ERI Messaggi shared: strings now; domain, Matrix client, screens next  (KMP + Compose Multiplatform, SPEC 530)
+//   :core:messaggi     ERI Message shared: strings now; domain, Matrix client, screens next  (KMP + Compose Multiplatform, SPEC 530)
 //   :core:brainshell   frame of ERI Brain on iOS: pairing gate, tabs, settings, link router (KMP + Compose Multiplatform, SPEC §230)
 //   :core:today        «Oggi» of ERI Brain on iOS: day from /v1/agenda/widget, controller, screen (KMP + Compose Multiplatform, SPEC §230)
 //

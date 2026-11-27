@@ -26,7 +26,7 @@
     <string name="bridge_status_disconnected">Link expired: messages are not arriving</string>
     <string name="bridge_status_unknown">Status unknown</string>
     <string name="call_cd">Call</string>
-    <string name="camera_unavailable">Could not open the camera. Allow the camera for ERI Messaggi in the phone settings (Apps, Permissions) and try again.</string>
+    <string name="camera_unavailable">Could not open the camera. Allow the camera for ERI Message in the phone settings (Apps, Permissions) and try again.</string>
     <string name="cancel">Cancel</string>
     <string name="category_all">All</string>
     <string name="chat_assist_ask">Ask ERI</string>
@@ -83,8 +83,8 @@
     <string name="eri_connect">Connect ERI</string>
     <string name="eri_connected">Connected: ERI can draft replies, summarise and look things up on top of your chats.</string>
     <string name="eri_disconnect">Disconnect ERI</string>
-    <string name="eri_not_connected">Not connected. ERI Messaggi works anyway; connecting unlocks ERI-powered features.</string>
-    <string name="eri_onboarding_subtitle">ERI Messaggi works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
+    <string name="eri_not_connected">Not connected. ERI Message works anyway; connecting unlocks ERI-powered features.</string>
+    <string name="eri_onboarding_subtitle">ERI Message works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
     <string name="eri_profile_title">ERI</string>
     <string name="expand_chat_cd">Full screen</string>
     <string name="fab_new_label">New</string>
@@ -258,7 +258,7 @@
     <string name="send">Send</string>
     <string name="send_location">Send current location</string>
     <string name="settings_account">Account</string>
-    <string name="settings_app_version">ERI Messaggi · version %1$s</string>
+    <string name="settings_app_version">ERI Message · version %1$s</string>
     <string name="settings_links_title">Links</string>
     <string name="settings_not_signed_in">Not signed in</string>
     <string name="settings_title">Settings</string>
@@ -296,7 +296,7 @@
     <string name="sms_rationale_not_now">Not now</string>
     <string name="sms_rationale_permission">Android will now ask for the permission to read SMS. You can turn this off, and revoke the permission, at any time.</string>
     <string name="sms_rationale_title">Read SMS from this phone</string>
-    <string name="sms_rationale_why">ERI Messaggi can show the SMS stored on this phone next to your other chats. It keeps working with no internet (GSM only) and while the Google Messages link is down.</string>
+    <string name="sms_rationale_why">ERI Message can show the SMS stored on this phone next to your other chats. It keeps working with no internet (GSM only) and while the Google Messages link is down.</string>
     <string name="staged_photo_ready">Photo ready — add a caption and send.</string>
     <string name="staged_video_ready">Video ready — add a caption and send.</string>
     <string name="sticker_tab">Stickers</string>
@@ -351,4 +351,8 @@
     <string name="channel_explain_other">Sent through your server's bridge for this channel.</string>
     <string name="channel_explain_sms_bridge">Goes through the Google Messages link: RCS if the contact supports it, otherwise SMS, on the SIM Google Messages uses for that chat.</string>
     <string name="channel_explain_whatsapp">From your linked WhatsApp number, relayed by your private server.</string>
+    <string name="search_scope_all">All</string>
+    <string name="search_scope_links">Links</string>
+    <string name="search_scope_mine">From me</string>
+    <string name="search_scope_others">From others</string>
 </resources>

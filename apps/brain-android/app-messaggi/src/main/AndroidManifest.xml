@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Messaggi: a unified chat list + conversation over the personal Matrix
+<!-- ERI Message: a unified chat list + conversation over the personal Matrix
      homeserver (LAN/Tailscale only), bridging Enrico's two
      personal WhatsApp accounts and his two SMS/RCS numbers. P1 MVP: login,
      room list, conversation, send/receive while the app is open. -->

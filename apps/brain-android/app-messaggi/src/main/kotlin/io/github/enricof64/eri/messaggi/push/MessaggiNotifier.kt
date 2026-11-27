@@ -77,7 +77,7 @@ object MessaggiNotifier {
     const val KEY_QUICK_REPLY = "quick_reply"
 
     private const val TAG = "MessaggiPush"
-    private const val GENERIC_TITLE = "ERI Messaggi"
+    private const val GENERIC_TITLE = "ERI Message"
     private const val GENERIC_BODY = "Nuovo messaggio"
     private const val BODY_MAX_LENGTH = 200
 

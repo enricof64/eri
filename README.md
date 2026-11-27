@@ -458,7 +458,7 @@ shared core and the first app, an iOS target, several apps on a shared core —
 | **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue, and **Android Auto** (a voice call with ERI; the only ERI app in the car) |
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
-| **ERI Messaggi** | Messaging on your own Matrix server |
+| **ERI Message** | Messaging on your own Matrix server |
 | **ERI Telefono** *(prototype)* | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording |
 
 CI builds each app on every change that touches it and produces a versioned,

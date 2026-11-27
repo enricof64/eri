@@ -46,11 +46,24 @@ fun searchMatchRanges(text: String, query: String): List<IntRange> {
     return out
 }
 
-/** Event ids of the messages containing [query], in the same (chronological) order as [messages]. */
-fun findSearchMatches(messages: List<ChatMessage>, query: String): List<String> {
+/** The type filter of an in-conversation search (SPEC §686). Only filters that can be answered from text:
+ * photos and voice notes carry no searchable text (see [NO_SEARCH_TEXT]), so there is no «Foto»/«Vocali» scope. */
+enum class SearchScope { ALL, LINKS, MINE, OTHERS }
+
+fun matchesSearchScope(msg: ChatMessage, scope: SearchScope): Boolean = when (scope) {
+    SearchScope.ALL -> true
+    SearchScope.LINKS -> firstPreviewUrl(msg.body) != null
+    SearchScope.MINE -> msg.mine
+    SearchScope.OTHERS -> !msg.mine
+}
+
+/** Event ids of the messages containing [query] (and fitting [scope]), in the same (chronological) order as [messages]. */
+fun findSearchMatches(messages: List<ChatMessage>, query: String, scope: SearchScope = SearchScope.ALL): List<String> {
     val q = foldForSearch(query.trim())
     if (q.isEmpty()) return emptyList()
-    return messages.mapNotNull { m -> m.takeIf { searchableText(it)?.let { t -> foldForSearch(t).contains(q) } == true }?.eventId }
+    return messages.mapNotNull { m ->
+        m.takeIf { matchesSearchScope(it, scope) && searchableText(it)?.let { t -> foldForSearch(t).contains(q) } == true }?.eventId
+    }
 }
 
 /**

@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -371,6 +372,7 @@ fun ChatListScreen(
             if (syncError != null) {
                 SyncErrorBanner(syncError, onRetrySync, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
+            androidx.compose.runtime.CompositionLocalProvider(LocalListSearch provides query) {
             when {
                 !hasSyncedOnce -> ChatListSkeleton()
                 filtered.isEmpty() -> EmptyChatsState(unreadOnly)
@@ -397,6 +399,7 @@ fun ChatListScreen(
                     chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                     chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                 }
+            }
             }
         }
     }
@@ -1351,8 +1354,10 @@ private fun ListaRow(
         ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, size = ROW_AVATAR, app = app, badgeBorderColor = cardColor)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val listSearch = LocalListSearch.current
                 Text(
-                    room.displayName, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
+                    searchHighlighted(AnnotatedString(room.displayName), listSearch, c.amber),
+                    style = BrainType.body.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
                     color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isMutedRoom(room)) {
@@ -1367,7 +1372,8 @@ private fun ListaRow(
                     Icon(icon, contentDescription = null, tint = c.t3, modifier = Modifier.size(14.dp))
                 }
                 Text(
-                    previewTextFor(room), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
+                    searchHighlighted(AnnotatedString(previewTextFor(room)), LocalListSearch.current, c.amber),
+                    style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1396,6 +1402,9 @@ private fun ListaRow(
         }
     }
 }
+
+/** The list search text (SPEC §686), read by the rows to mark the match in name and preview. */
+internal val LocalListSearch = androidx.compose.runtime.compositionLocalOf { "" }
 
 private val ROW_PADDING_H = 20.dp
 private val ROW_AVATAR = 48.dp

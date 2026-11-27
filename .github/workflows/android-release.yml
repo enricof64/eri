@@ -11,7 +11,7 @@
 #   eri-note-<versionName>.apk       (:app-notes)
 #   eri-task-<versionName>.apk       (:app-tasks)
 #   eri-phone-<versionName>.apk      (:app-phone, ERI Telefono)
-#   eri-messaggi-<versionName>.apk   (:app-messaggi, ERI Messaggi)
+#   eri-messaggi-<versionName>.apk   (:app-messaggi, ERI Message)
 #   SHA256SUMS
 #   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
 #

@@ -189,10 +189,10 @@
   },
   {
     "app": "eri-messaggi",
-    "name": "ERI Messaggi",
+    "name": "ERI Message",
     "module": "app-messaggi",
     "artifact": "eri-messaggi-debug",
-    "workflow": "android-messaggi-apk.yml",
+    "workflow": "android-apk.yml",
     "paths": [
       "apps/brain-android",
       ":(exclude)apps/brain-android/androidApp",
