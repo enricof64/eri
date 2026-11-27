@@ -1,0 +1,62 @@
+## 667. iOS Chat brain: function-by-function table of ChatController against ConversationViewModel and HistoryViewModel (2026-11-27, branch `feat/ios-chat-7a`)
+
+Piece 7a of the merge of the two trees of `:core:chatui` (plan in `_plans/ios-chat-shared-roadmap-20261126.md`, «Cervello»). Pieces 1-6 made iOS draw the UI of Android; what is still two is the brain: iOS runs `ChatController` (`chatui`, 1,512 lines, plus `ChatBackend` 349, `OfflineModel` 308, `DevFixture` 504), Android runs `ConversationViewModel` (`chat/conversation`, 8 files, about 2,700 lines with its helpers) and `HistoryViewModel` (517). This section is the table the plan asks for before any code moves; it changes no code. The cut into the next pieces (7b to 7e) is at the end.
+
+### 667.1 What is already one thing
+`ApiHistorySource(repository: BrainRepository)` (`chat/data/HistorySource.kt`) is in commonMain and wraps the same `repository.history()` that `ApiChatBackend` calls today, so there is no new network adapter to write: iOS builds `ApiHistorySource(repository)` next to its backend. The same goes for `ConversationBus`, `InMemoryChatCache` and `BlobChatCache` (commonMain, over `BlobStore`; iOS has `FileBlobStore`). `ConversationViewModel` and `HistoryViewModel` extend `androidx.lifecycle.ViewModel` from the KMP artifact: they already compile for iOS (they are in commonMain), and what `ChatController` calls «its own scope» becomes `viewModelScope` (a `MainScope`-like one, cancelled by `onCleared()`/`clear()`).
+
+What iOS lacks for them, and Android has as `app-chat` classes: `OutboxStore`, `SeenStore`, `ReasoningStore`, `ChatPrefsStore` (Android: `Prefs*` over SharedPreferences; commonMain only has the `Memory*` ones), `ClockTimerHost` (Android clock intents), `OfflineChat` + `PendingQueue` + `LocalBrain` (the phone's model), `ChatModelSource`, `VoiceChatSink`. Persistent stores for the first four go over `KeyValueStorage` (7b). `ClockTimerHost` is optional (null = not deferred). `OfflineChat` is the decision of 667.4.
+
+### 667.2 Table: ChatController (iOS) against the Android view models
+Legend: SAME = the Android view model has it, iOS only rewires; GAP-A = Android has it and iOS does not (iOS gains it); GAP-I = iOS has it and the shared view model does not (it must move into commonMain before ChatController goes, 7c); HOST = stays in the iOS host (platform or navigation, not a brain).
+
+| ChatController | Android twin | Class |
+|---|---|---|
+| `state.list` (`ChatListState`: items, loading, error, offline, query, searching, actionError, filter, scope, category, agents, fromCache) | `HistoryState` (`HistoryFilter` with category, scope, agents, project, space, archived; paged list, counts, snippets) | SAME, richer on Android; `fromCache` and `offline` have `HistoryViewModel` equivalents (cache, `ChatCache`), to be checked in 7d |
+| `search(q)` with 300 ms debounce | `setQuery` (same debounce) | SAME |
+| `setFilter`, `selectAgentsSegment`, `tapAgentChip`, `setScope`, `setCategory`, `toggleAgent`, `setAgents`, `dropGoneAgents`, `agentFilterStore` | `setCategory`, `setScope`, `toggleAgent`, `selectSegment`, `setAgents`, `dropGoneAgents`, `agentFilterStore` | SAME (SPEC 432 was written for both) |
+| `seen`, `isUnread`, `markSeen`, `ChatSeenStore` | `HistoryState.seen/seenBaseline`, `markSeen`, `SeenStore` | SAME, other store interface: iOS `ChatSeenStore` is dropped for `SeenStore` |
+| `openRow`, `open`, `openInSpace`, `reload`, `back` | `ConversationViewModel.open(id, refresh, hint)`, `reload`; the list/open split is the host's (`ChatHome`) | SAME + HOST (`open`, `ChatScreenState.open` is navigation, not state of the brain) |
+| `refreshList`, `cachedList`, `listKey`, `listOffline`, `byAgents` | `HistoryViewModel.refresh` + `ChatCache` | SAME |
+| `pin`, `rename`, `archive`, `delete`, `edit`, `removeLocally`, `failedAction`, `dismissActionError` | `setPinned`, `rename`, `setArchived`, `delete`, notices flow | SAME (the error goes through `notices`, not `actionError`) |
+| `projectChoices`, `moveToProject` | `moveToProject`, `HistoryState.projects`, `saveProject`, `setProjectFolders`, `deleteProject`, convert and merge | SAME; Projects are in `HistoryViewModel` already |
+| trash and archive of the library (`ChatLibraryModel`, `archivedConversations`, `trash`, `restoreFromTrash`, `purgeFromTrash`, `emptyTrash`) | `loadTrash`, `restore`, `purge`, `emptyTrash`, `setArchived` filter | SAME; `ChatLibraryModel` goes in 7d |
+| `newChat()`, `newChat(project, agent, label)`, `startChat`, `createRequest` | `newChat(projectId, projectAgentId)`, `newChatWith`, `continueWith`, `newChatWithDraft` | SAME; `label` («Project · Agent» of `ChatScreenState.newIn`) is GAP-A for the VM: derive it in the host |
+| `newWorkChat`, `startWorkChat`, `enterSpace`, `enterOrFail`, `inSpaceOf`, `inWork`, `workChatBlocked`, `createWorkProject`, `workChat`, `pendingSpace`, `ChatSpacesBackend` | `HistoryFilter.space`/`everywhere` and `Space` in the list only; **no** space switch in `ConversationViewModel` | **GAP-I**, the biggest: work spaces act through `backend.spaces` (`enter`, per-space `connect`, `inSpaceOf`) |
+| `send`, `sendTurn`, `ensureConversation`, `connected`, `connectLock`, `dropConnection`, `onServer`, `onTurnState`, `scheduleReattach`, `reader`, `reattach` | `send` (`ConversationVmSend`), `ConversationVmLive`, `ReattachPolicy`, `Backoff`, `retryConnection`, `onForeground/onBackground` | SAME (behaviour of the iOS one was copied from Android); the iOS one has 9 error texts via `describeFrame`, Android has `Texts.errorText` |
+| `handBack`, `handBackConsumed`, `MessageDrafts` | `Outbox` + `OutboxStore` («not delivered» notice, re-send) | SAME, Android is the superset (persistent, re-sent on reload) |
+| `attachments`, `addAttachments`, `removeAttachment`, `pick(PickKind)`, `tools` | `attachments`, `addAttachments`, `removeAttachment`, `readAttachment`; the pickers are the `ComposerPlatform` | SAME + HOST (`pick` stays in the host: it calls `ComposerTools`) |
+| `composer: ComposerModel` (models, thinking, Deep Search, prefs, cost) | `loadModels`, `selectModel`, `setReasoning*`, `setDeepSearch`, `modelChoice`, `thinkingUi`, `ChatModelSource`, `loadChatPrefs` | SAME; `ComposerModel` (iOS) goes, `ChatModelSource` over `ChatBackend.chatModels()` comes |
+| `newChatFolders`, `openFolderPicker`, `setFolders`, `linkedFolders` | `setFolders(folders)` + `ProjectFoldersUi` | SAME (picker UI is shared since SPEC 614) |
+| `regenerate`, `condense`, `confirmPaid`, `startEdit`, `startReply`, `locateQuote`, `revealQuote`, `loadOlder`, `switchBranch`, `promote`, `answerAsk`, `canReport`, `loadFeedback`, `sendFeedback`, `attachmentUrl`, `exportMarkdown`, `secondOpinionModels`, `askSecondOpinion`, `cancelTimer`, `stop`, `retry`, `resume`, `onForeground` | same names on `ConversationViewModel` (`condenseNow`, `revealQuoted`, `needsPaidConfirmation`, ...) | SAME |
+| `approvals`, `decideApproval`, `decideCard`, `toggleGroupItem`, `selectAllGroup`, `dismissGroup`, `decideGroup(Now)`, `approvalImage`, `ApprovalGate`, `approvalNotice`, `unlockThen` | `approvals`, `decideApproval(id, approve, remember)`, group functions, `approvalImageSource` | SAME for the decision; the **gate** (`ApprovalGate`, biometric before «Approve», `ApprovalNotice`) is GAP-I: Android decides without it |
+| `needsYou`, `openNeedsYou`, `refreshNeedsYou`, `webRequest`, `consumeWebRequest`, `panelRequest`, `consumePanelRequest`, `webSectionOf` | `NeedsYouViewModel` (`chat/agents`) draws the same card on Android | SAME for the card; the three requests (open on the web, open a panel page) are HOST navigation |
+| `agents`, `loadAgents`, `agentsFailed`, `pickAgent`, `dropGoneAgents` | `selectAgent`, `setAgent`, `AgentsViewModel` | SAME (picker is shared since SPEC 635) |
+| `animations`, `refreshPrefs` | `animations`, `showThinking`, `loadChatPrefs` | SAME |
+| `mailCards: MailCardRegistry` + `FixtureMailApi` | `MailCardsViewModel` (per profile and space) | SAME, iOS `MailCardState` (321 lines) is replaced in 7e |
+| `offline: OfflineModel` (queue `PendingStore`, `PendingMessage`, `AirplaneBackend`, `reachable`, `retryPending`, `cancelPending`, `pendingHere`, `canQueue`, `offlineSettled`, `backOnline`) | `OfflineChat` (`LocalBrain`, `PendingQueue`, `PendingSync`, `ServerReachability`, `OfflineRouter`) | **two designs for one job**, see 667.4 |
+| `deviceTools: ChatDeviceTools` (timer, location, SPEC 400) | `phoneTimer`, `phoneLocation: DeviceTool`, `ClockTimerHost` | SAME with other types; `ChatDeviceTools` adapts to `DeviceTool` |
+| `voice: ChatVoiceHook` | `VoiceChatSink`, `voiceChatConversation`, `voiceTurnOptions`, `voiceApproval` | SAME, in 7e the hook becomes `VoiceChatSink` |
+| `focusStore: FocusStore` (focus mode) | `ChatFocus` (`chat/push`) | SAME in intent, other mechanism, in 8 |
+| `describe`, `describeWhat`, `describeFrame`, `replyNotFound`, `connectionLost`, `reconnectFailed` | `Texts`, `describe`, `describeWhat` | SAME |
+| `close()` | `onCleared` (`viewModelScope`) | SAME |
+
+### 667.3 What the shared view models do that ChatController does not (iOS gains)
+`Outbox` (a message the server never got is kept on the device and re-sent); timers (`ChatTimer` cards, `ClockTimerHost`); branches with the full edit flow; source preview and PDF (`openSource`, `openPdf`); `setShowThinking`; `export()`; paid-model confirmation (`modelChoice`); `voiceChatConversation`; the reasoning level per conversation (`ReasoningStore`); the list: counts per category, snippets of the search, paging with `loadMore`, convert and merge of a folder.
+
+### 667.4 Open decisions, proposed
+1. **Offline** (the big one). iOS `OfflineModel` queues messages typed without a connection (SPEC 392) and syncs them; Android `OfflineChat` answers them with the phone's own model (`LocalBrain`) and syncs turns with `appendOfflineTurns`. They are not the same feature: the queue is on iOS only, the local answer on Android only. Proposal: 7c adds a queue port to `ConversationViewModel` (`OfflineQueue`, null by default, so Android is untouched) shaped as `OfflineModel`'s `PendingStore`, and keeps `OfflineModel` as its implementation; `OfflineChat` stays optional (iOS passes null until the local model exists there, which is true today for Gemma E2B only in the iOS app).
+2. **Spaces.** `ChatSpacesBackend` is used by the 3 iOS backends and needs a per-space connect (`assistSocket(inSpace)`). Proposal: 7c adds `SpaceScope` (`active()`, `enter()`, `connectIn`) as an optional constructor parameter of `ConversationViewModel` and of `HistoryViewModel` (the latter already has `HistoryFilter.space`); null = personal only (Android's today, byte-identical).
+3. **ApprovalGate.** A `suspend (title) -> Boolean` parameter on `decideApproval`/`decideGroup` (default: always granted), with `ApprovalNotice` as a field of `ConversationViewModel`. Android passes nothing.
+4. **Fixture backend.** `DevFixture` is a `ChatBackend`; the view models want a `HistorySource`. `FixtureHistorySource` (in-memory, same data) replaces it in 7b, and `DevFixture` shrinks to the data (this is also piece 10).
+5. **`ChatBackend` stays** for what is not history: panel, artifacts, spaces, mail cards, `needsYou`, folders, `transcribe`. It loses the 40 methods `HistorySource` has.
+
+### 667.5 Cut into pieces
+- **7b**: commonMain persistent stores over `KeyValueStorage` (`KvOutboxStore`, `KvSeenStore`, `KvReasoningStore`, `KvChatPrefsStore`), `FixtureHistorySource`, `ChatBrain` (builds `ConversationViewModel` + `HistoryViewModel` + bus + cache from a `ChatBackend`/`BrainRepository`); tests; nothing uses them yet.
+- **7c**: the GAP-I rows (decisions 1-3) as optional parameters of the shared view models; Android passes nothing; parity byte-identical.
+- **7d**: iOS list host on `HistoryViewModel` (with Projects); `ChatListState`, `ChatListHost`'s filters, `ChatLibraryModel` deleted.
+- **7e**: iOS conversation host on `ConversationViewModel`; `ChatController` deleted; its tests rewritten on the view model.
+- **8, 9, 10** follow the plan, after 7e.
+
+### 667.6 Tests and what is verified
+Documentation only: `python3 scripts/spec-sections.py` is clean. The table was read from the sources at `origin/main` 4fd7f279; nothing was run. Not verified: that `ConversationViewModel` runs on an iOS main dispatcher (`viewModelScope` uses `Dispatchers.Main.immediate`; the klib links, the simulator run is 7e).
