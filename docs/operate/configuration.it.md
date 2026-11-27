@@ -357,7 +357,7 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `CODE_PYTHON_MEM` / `CODE_PYTHON_CPUS` / `CODE_PYTHON_PIDS` | no | `1536m` / `2` / `128` | Limiti di un'esecuzione `python` (memoria = swap, niente rete) |
 | `CODE_PYTHON_TIMEOUT_S` / `CODE_PYTHON_MAX_TIMEOUT_S` | no | `30` / `120` | Tempo predefinito e massimo di un'esecuzione |
 | `CODE_PYTHON_POOL` / `CODE_PYTHON_CONCURRENCY` | no | `1` / `2` | Worker caldi tenuti pronti (0–4); esecuzioni insieme |
-| `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata | Installati offline dalle wheel dei toolchain (solo quelli presenti) |
+| `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata, scipy, sympy, statsmodels, scikit-learn, networkx, seaborn, pint, tabulate, beautifulsoup4, lxml, pypdf, reportlab, python-docx, python-pptx, xlsxwriter | Installati offline dalle wheel dei toolchain (solo quelli presenti) |
 | `CODE_PYTHON_SCRATCH_DAYS` | no | `7` | Per quanto si tengono i file `python` di una conversazione |
 | `PYTHON_TOOL` | no | `1` | brain-assist: offre lo strumento `python` quando il runner è configurato; `0` = spento |
 | `PYTHON_TOOL_TIMEOUT_S` | no | `30` | brain-assist: tempo predefinito di un'esecuzione `python` |

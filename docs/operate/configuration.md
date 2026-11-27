@@ -356,7 +356,7 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `CODE_PYTHON_MEM` / `CODE_PYTHON_CPUS` / `CODE_PYTHON_PIDS` | no | `1536m` / `2` / `128` | Limits of one `python` run (memory = swap, no network) |
 | `CODE_PYTHON_TIMEOUT_S` / `CODE_PYTHON_MAX_TIMEOUT_S` | no | `30` / `120` | Default and maximum time of one run |
 | `CODE_PYTHON_POOL` / `CODE_PYTHON_CONCURRENCY` | no | `1` / `2` | Warm workers kept ready (0–4); runs at once |
-| `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata | Installed offline from the toolchains' wheels (only those present) |
+| `CODE_PYTHON_PACKAGES` | no | numpy, pandas, python-dateutil, matplotlib, numpy-financial, openpyxl, tzdata, scipy, sympy, statsmodels, scikit-learn, networkx, seaborn, pint, tabulate, beautifulsoup4, lxml, pypdf, reportlab, python-docx, python-pptx, xlsxwriter | Installed offline from the toolchains' wheels (only those present) |
 | `CODE_PYTHON_SCRATCH_DAYS` | no | `7` | How long a conversation's `python` files are kept |
 | `PYTHON_TOOL` | no | `1` | brain-assist: offer the `python` tool when the runner is configured; `0` = off |
 | `PYTHON_TOOL_TIMEOUT_S` | no | `30` | brain-assist: default time of a `python` run |

@@ -36,6 +36,26 @@ def test_shipped_manifest_parses():
     assert m.cli["jq"]["url"].startswith("https://")
 
 
+def _norm(n):
+    return n.lower().replace("_", "-").replace(".", "-")
+
+
+def test_shipped_python_wheels_are_unique_valid_and_cover_the_chat_python_tool():
+    """SPEC §694: every wheel name is a plain PyPI name, none twice, and each package
+    the `python` tool installs by default is in the cache (else it is silently skipped)."""
+    import re
+    from code_runner import config
+    m = tf.load_manifest(os.path.join(HERE, "toolchains", "toolchains.yaml"))
+    names = [_norm(w) for w in m.python_wheels]
+    assert len(names) == len(set(names)), "duplicate wheel"
+    assert all(re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", n) for n in names)
+    assert m.python_versions == ["3.11", "3.12", "3.13", "3.14"]
+    defaults = [_norm(p) for p in config.Settings().py_packages]
+    assert set(defaults) <= set(names), set(defaults) - set(names)
+    for p in ("scipy", "sympy", "pypdf", "reportlab", "python-docx", "python-pptx", "xlsxwriter", "pint"):
+        assert p in names
+
+
 @pytest.mark.parametrize("doc, err", [
     ({"schema": 2}, "schema"),
     ({"schema": 1, "jdk": {"versions": [17], "default": 21}}, "jdk.default"),

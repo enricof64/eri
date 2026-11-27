@@ -227,7 +227,10 @@ class Settings:
     py_pool: int = 1
     py_concurrency: int = 2
     py_packages: Tuple[str, ...] = ("numpy", "pandas", "python-dateutil", "matplotlib",
-                                    "numpy-financial", "openpyxl", "tzdata")
+                                    "numpy-financial", "openpyxl", "tzdata", "scipy", "sympy", "statsmodels",
+                                    "scikit-learn", "networkx", "seaborn", "pint", "tabulate",
+                                    "beautifulsoup4", "lxml", "pypdf", "reportlab", "python-docx",
+                                    "python-pptx", "xlsxwriter")
     py_scratch_days: float = 7.0
     # Code maps (SPEC §181): Floorplan runs in a `maps` job of the sandbox.
     # `maps_dir`: the server-side store (CODE_MAPS_DIR, default <state>/maps);
@@ -380,7 +383,7 @@ class Settings:
             py_pool=max(0, min(4, _int("CODE_PYTHON_POOL", 1))),
             py_concurrency=max(1, _int("CODE_PYTHON_CONCURRENCY", 2)),
             py_packages=tuple(x.strip() for x in e.get(
-                "CODE_PYTHON_PACKAGES", "numpy,pandas,python-dateutil,matplotlib,numpy-financial,openpyxl,tzdata"
+                "CODE_PYTHON_PACKAGES", "numpy,pandas,python-dateutil,matplotlib,numpy-financial,openpyxl,tzdata,scipy,sympy,statsmodels,scikit-learn,networkx,seaborn,pint,tabulate,beautifulsoup4,lxml,pypdf,reportlab,python-docx,python-pptx,xlsxwriter"
             ).split(",") if x.strip()),
             py_scratch_days=max(0.1, _num("CODE_PYTHON_SCRATCH_DAYS", 7)),
             maps_enabled=e.get("CODE_MAPS", "1").strip().lower() not in ("0", "false", "no", "off"),

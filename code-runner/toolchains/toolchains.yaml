@@ -128,7 +128,7 @@ node:                       # nodejs.org, latest of each major (~200 MB each)
 python:                     # python-build-standalone via uv (~120 MB each)
   uv: latest                # astral-sh/uv GitHub release (+ its .sha256)
   versions: ["3.11", "3.12", "3.13", "3.14"]
-  # wheels for every version above into a find-links dir (~1-2 GB)
+  # wheels for every version above into a find-links dir (~1.3-2.3 GB)
   wheels:
     - pip
     - setuptools
@@ -154,6 +154,28 @@ python:                     # python-build-standalone via uv (~120 MB each)
     - matplotlib
     - numpy-financial
     - openpyxl
+    # ERI Chat's `python` tool (SPEC §158/§694): everyday science, documents, units.
+    # Every one has a manylinux x86_64 wheel for 3.11-3.14 (one that lacked 3.14
+    # would fail the whole refresh: check before adding), is permissive-licensed
+    # and needs no network at run time. ~77 MB per Python version with
+    # dependencies (mpmath, joblib, patsy, soupsieve, ...).
+    - scipy
+    - sympy
+    - statsmodels
+    - scikit-learn
+    - networkx
+    - seaborn
+    - pint
+    - tabulate
+    - beautifulsoup4
+    - lxml
+    - pypdf
+    - reportlab
+    - python-docx
+    - python-pptx
+    - xlsxwriter
+    - python-dateutil
+    - tzdata
 
 go:                         # go.dev (~250 MB) + module cache as a file GOPROXY (~0.3-0.6 GB)
   version: latest
