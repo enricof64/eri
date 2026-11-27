@@ -94,6 +94,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -193,6 +194,8 @@ class ConversationExtras(
 
 class ConversationPaneActions(
     val onMenu: (() -> Unit)?,
+    /** The way back to the list where the pane sits over it (iOS): a back arrow before the title; null = none (Android has the ☰). */
+    val onBack: (() -> Unit)? = null,
     val onSend: (String) -> Boolean,
     val onStop: () -> Unit,
     val onLoadOlder: () -> Unit,
@@ -592,6 +595,7 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        actions.onBack?.let { ChatIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.chat_back), it, iconSize = 23.dp) }
         actions.onMenu?.let { ChatIconButton(Icons.Rounded.Menu, stringResource(Res.string.open_menu), it, iconSize = 23.dp) }
         actions.onFocus?.let { toggle ->
             ChatIconButton(

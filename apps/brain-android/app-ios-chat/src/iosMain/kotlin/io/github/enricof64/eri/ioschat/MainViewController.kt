@@ -55,6 +55,7 @@ fun MainViewController(): UIViewController {
         )
     }
     val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
+    io.github.enricof64.eri.chatui.ChatPaneSeam.shared = dev?.pane == true
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
@@ -106,6 +107,7 @@ fun MainViewController(): UIViewController {
         devIntent = dev?.intent,
         devWorkDialog = dev?.workDialog,
         devFocus = dev?.focus,
+        devPane = dev?.pane == true,
         shareDrain = ::drainChatShares,
     )
     return ComposeUIViewController { ChatApp(env) }

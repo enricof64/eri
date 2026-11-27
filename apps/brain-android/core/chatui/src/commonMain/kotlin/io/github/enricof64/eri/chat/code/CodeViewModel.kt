@@ -595,7 +595,9 @@ class CodeViewModel(
     private val source: CodeSource,
     private val describe: (Throwable) -> String,
     private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
-) : ViewModel() {
+    /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
+    scope: kotlinx.coroutines.CoroutineScope? = null,
+) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
     private val _state = MutableStateFlow(CodeUiState())
     val state: StateFlow<CodeUiState> = _state.asStateFlow()
     private val _notices = MutableSharedFlow<CodeNotice>(extraBufferCapacity = 8)

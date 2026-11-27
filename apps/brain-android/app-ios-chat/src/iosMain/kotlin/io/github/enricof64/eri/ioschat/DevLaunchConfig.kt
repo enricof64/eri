@@ -32,6 +32,7 @@ import kotlin.native.Platform
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *   ... -eriDevWorkDialog chat|project  with the fixture: open the work-chat sheet at start (`chat` also asks «shared or private» for the first project); use with -eriDevPanel projects; see SPEC §404
  *   ... -eriDevFocus YES|NO           start the conversation in focus mode (or out of it)
+ *   ... -eriDevPane YES               draw the open chat with Android's shared conversation pane (SPEC 700)
  *   ... -eriDevAirplane YES           with -eriDevFixture: the fixture server is unreachable (airplane mode); see SPEC §392
  *   ... -eriDevAirplaneBackAfter 20   with the above: the fixture server answers again after 20 seconds
  *   ... -eriDevPhone timer|location   run that phone tool at start and print its answer (a 5 s local notification; the location read); SPEC §400
@@ -68,6 +69,7 @@ internal class DevLaunchConfig(
     val intent: String? = null,
     val workDialog: String? = null,
     val focus: Boolean? = null,
+    val pane: Boolean = false,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -120,6 +122,7 @@ internal class DevLaunchConfig(
                 intent = d.stringForKey("eriDevIntent")?.takeIf { it.isNotBlank() },
                 workDialog = d.stringForKey("eriDevWorkDialog")?.takeIf { it in setOf("chat", "project") },
                 focus = d.stringForKey("eriDevFocus")?.let { it.equals("YES", true) },
+                pane = d.boolForKey("eriDevPane"),
             )
             return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null || it.phone != null || it.source != null || it.intent != null }
         }

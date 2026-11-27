@@ -190,6 +190,7 @@ fun ChatRoot(
     settings: io.github.enricof64.eri.chatui.more.ChatSettingsHost? = null,
     /** DEBUG SEAM: open this page of the list menu at start. */
     startPage: io.github.enricof64.eri.chatui.more.ChatPage? = null,
+    sharedPane: Boolean = ChatPaneSeam.shared,
 ) {
     val state by controller.state.collectAsState()
     var page by remember { mutableStateOf(startPage.takeIf { controller.more != null }) }
@@ -203,6 +204,7 @@ fun ChatRoot(
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
                     when {
+                        open && sharedPane -> ChatPane(controller)
                         open -> ConversationScreen(controller, state)
                         panel != null && panel.pageOpen -> panel.Page()
                         page != null -> io.github.enricof64.eri.chatui.more.ChatMorePage(page!!, controller, settings, onClose = { page = null })
