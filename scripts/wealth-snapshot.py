@@ -25,6 +25,8 @@ import argparse, calendar, hashlib, hmac, json, os, re, subprocess
 import urllib.request, urllib.error
 from datetime import date, datetime, timedelta
 
+import _secrets  # noqa: E402  (first: it loads the host file that may set BRAIN_DIR)
+
 # Cartella dell'installazione: BRAIN_DIR, altrimenti quella che contiene scripts/.
 BRAIN_DIR    = os.getenv("BRAIN_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARKDOWN_DIR = os.path.join(BRAIN_DIR, "markdown")
@@ -32,7 +34,6 @@ WEALTH_DIR   = os.path.join(MARKDOWN_DIR, "wealth")
 STATE_FILE   = os.path.join(WEALTH_DIR, ".wealth-state.json")
 RAG_API      = os.getenv("RAG_API_URL", "http://localhost:8771")
 SOURCE       = "wealth"
-import _secrets  # noqa: E402
 USER         = _secrets.owner()
 SB_ENV       = os.environ.get("SECOND_BRAIN_ENV_FILE", "/etc/second-brain/second_brain.env")
 CRON_TOKENS  = os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")
@@ -271,9 +272,10 @@ DEFAULT_PUSH_URL = "http://127.0.0.1:8790/v1/internal/push/push"
 
 
 def push_whatsapp(msg):
-    # ERI_PUSH_* first; the legacy HERMES_PUSH_* names still work.
-    url = (_env_from_file(SB_ENV, "ERI_PUSH_URL") or _env_from_file(SB_ENV, "HERMES_PUSH_URL")
-           or DEFAULT_PUSH_URL)
+    # ERI_PUSH_* first (process environment or SB_HOST_ENV, then the compose env
+    # file); the legacy HERMES_PUSH_* names of that file still work.
+    url = (_secrets.get("ERI_PUSH_URL") or _env_from_file(SB_ENV, "ERI_PUSH_URL")
+           or _env_from_file(SB_ENV, "HERMES_PUSH_URL") or DEFAULT_PUSH_URL)
     secret = _env_from_file(SB_ENV, "ERI_PUSH_SECRET") or _env_from_file(SB_ENV, "HERMES_PUSH_SECRET")
     if not secret:
         log("ATTENZIONE: ERI_PUSH_SECRET non impostato, notifica NON inviata")

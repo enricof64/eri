@@ -535,12 +535,14 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: container name of the RAG service for the ops tools (status, logs, restart) |
 | `BRAIN_AGENT_USER` | no | `assistant` | mem0-api: id of the agent scope created on a new install; brain-assist: agent ids hidden from the app's personal views (comma-separated) |
 | `MAIL_AUTOREPLY_<X>` | no | see SPEC §9 | Auto-reply job (`mail-autoreply`); an unset variable falls back to its historical name `MAIL_JARVIS_<X>` |
-| `LLM_MODEL` (host scripts) | no | `eri-nothink` | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…) |
+| `LLM_MODEL` (host scripts) | yes, for them | (none) | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…); set it in the environment or in the host file, see [host-scripts.md](host-scripts.md) |
+| `SB_HOST_ENV` | no | `/boot/config/second-brain-host.env` | Host configuration file read by the host-cron scripts (paths, container and model names, owner, mail prefix, backups); template `second-brain-host.env.example`, see [host-scripts.md](host-scripts.md) | <!-- privacy-guard: allow -->
+| `SB_MAIL_PREFIX` | no | `ERI` | Subject prefix of the notifications of the host-cron scripts |
 | `CRON_METRICS_JOB` | no | `cron_eri` | Pushgateway job the host-cron scripts push their exit code to |
 | `HYGIENE_ARCHIVE` | no | (empty) | Host script `memory-hygiene.py`: `1` lets the monthly decay pass really soft-archive obsolete memories (tag `archived`, never deleted, undo at `POST /v1/memories/<id>/unarchive`); unset = it only reports. `MAX_ARCHIVE` (10) caps a run, `ARCHIVE_MONTHS` (6) is the age floor (SPEC §244) |
 | `FULL_MAX_SUPERSEDED` | no | `200` | Host script `full-consolidation.py`: cap on rows marked superseded per weekly run; when hit it stops cleanly and reports «cap reached, N pending» (SPEC §244) |
 | `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Host script `consolidate.py`: it exits 1 and notifies when the nightly input was empty for more than this many consecutive days (SPEC §244) |
-| `GRAPHIFY_IMAGE` | no | `second-brain-eri-coding-mcp:local` | Image `update-graphs.sh` runs graphify in |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (empty) / `eri-coding-mcp` | Image `update-graphs.sh` runs graphify in: the exact image, or else the image of the first running container listed; no image = the job fails |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (empty) | SiYuan notebook (by name) for notes written without one; empty = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Install directory shown in Sistema, Automazioni |
 | `BRAIN_COMPOSE_DIR` | no | `/srv/second-brain` | Compose directory shown in Sistema, Automazioni |

@@ -33,7 +33,7 @@ MEM0_API = "http://localhost:8050"
 # their own Authorization header.
 def _load_rest_token():
     try:
-        for line in open(os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")):
+        for line in open(_secrets.ENV_FILE):
             if line.startswith("BRAIN_REST_TOKEN="):
                 return line.split("=", 1)[1].strip()
     except OSError:
@@ -363,7 +363,7 @@ def _run():
     api_post("/v1/journal/", {"text": report, "tags": ["consolidation"],
                               "user_id": _secrets.owner(), "source_ui": "cron"}, timeout=30)
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "ERI — consolidation",
+                    "-s", f"{_secrets.mail_prefix()} — consolidation",
                     "-d", f"{total} fatti consolidati dalla giornata di ieri",
                     "-i", "normal"], check=False)
 

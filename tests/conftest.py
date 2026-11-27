@@ -7,3 +7,7 @@ neutral fallback "owner"): these tests are written for the fixture user
 import os
 
 os.environ.setdefault("BRAIN_DEFAULT_USER", "alice")
+# The host configuration file (scripts/_secrets.py, SB_HOST_ENV) may exist on the
+# machine running the tests; it must never leak its values into a test, and this
+# runs at collection time, before any test module imports a script.
+os.environ["SB_HOST_ENV"] = os.path.join(os.path.dirname(__file__), "no-such-host.env")

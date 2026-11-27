@@ -13,17 +13,27 @@ only the Docker client would leave extraction running.
 
 ## Limits
 
-Export overrides in the cron environment. The Compose env file supplies the LLM
-key; it does not automatically export these host-script settings.
+Export overrides in the cron environment, or put them in the host configuration
+file ([`host-scripts.md`](../operate/host-scripts.md)). The Compose env file
+supplies the LLM key; it does not automatically export these host-script settings.
+The job ends with exit 76 for the guard when a night's budget runs out before a
+repository is finished: that is *partial*, not a failure, and the next night resumes.
 
 | Setting | Default | Meaning |
 |---|---:|---|
 | `GRAPHIFY_JOB_SECONDS` | 5400 | Whole container lifetime, including graph publication |
-| `GRAPHIFY_REPO_SECONDS` | 1800 | Per-repository semantic-call budget in seconds |
+| `GRAPHIFY_REPO_SECONDS` | 3000 | Per-repository semantic-call budget in seconds |
 | `GRAPHIFY_API_TIMEOUT` | 90 | SDK request timeout; outer timeout bounds the full job |
 | `GRAPHIFY_CALL_BUDGET` | 120 | Calls shared by all repositories in this nightly run |
-| `GRAPHIFY_TOKEN_BUDGET` | 300000 | Reported input plus output tokens across the run |
-| `GRAPHIFY_MAX_OUTPUT_TOKENS` | 2048 | Output cap per request |
+| `GRAPHIFY_TOKEN_BUDGET` | 600000 | Reported input plus output tokens across the run |
+| `GRAPHIFY_MAX_OUTPUT_TOKENS` | 4096 | Output cap per request |
+| `GRAPHIFY_RETRY_OUTPUT_TOKENS` | 8192 | Output cap of the one retry of a fragment whose answer was cut off |
+| `GRAPHIFY_REPO_CALL_SHARE` / `GRAPHIFY_FILE_CALL_SHARE` | 80 / 60 | Percent of the night's call budget one repository / one file may use |
+| `GRAPHIFY_STALE_DAYS` | 14 | A partial run is an error only when the published graph is older than this |
+| `GRAPHIFY_ONLY` | (empty) | Space-separated repository names: manual runs only |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | (empty) / `eri-coding-mcp` | Exact image, or the image of the first running container listed; neither = the job fails |
+| `GRAPHIFY_LLM_BASE_URL` / `GRAPHIFY_MODEL` | `LLM_BASE_URL`, else `http://host.docker.internal:8083/v1` / `local-nothink` | Endpoint as the container sees it, and model alias |
+| `SB_IO_REMAP_FROM` / `SB_IO_REMAP_TO` | (empty) | Read and write under TO while the container still sees FROM paths |
 | `GRAPHIFY_SLICE_CHARS` | 6000 | Maximum document fragment length |
 | `GRAPHIFY_FAILURE_LIMIT` | 2 | Total attempts for the same unchanged fragment/configuration |
 | `GRAPHIFY_CONSECUTIVE_LIMIT` | 5 | Consecutive unsuccessful fragments before stopping the job |

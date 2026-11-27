@@ -43,7 +43,7 @@ MEM0_API = "http://localhost:8050"
 # their own Authorization header.
 def _load_rest_token():
     try:
-        for line in open(os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")):
+        for line in open(_secrets.ENV_FILE):
             if line.startswith("BRAIN_REST_TOKEN="):
                 return line.split("=", 1)[1].strip()
     except OSError:
@@ -283,7 +283,7 @@ def hygiene_one(user, today):
     if _spaces.is_work(user):
         return          # the report names a space's memories: not for the host's notifications
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", f"ERI — memory hygiene ({user}, {today})",
+                    "-s", f"{_secrets.mail_prefix()} — memory hygiene ({user}, {today})",
                     "-d", report[:600], "-i", "normal"], check=False)
 
 def _cron_push(job: str, rc: int, t0: int) -> None:

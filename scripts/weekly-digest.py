@@ -16,7 +16,7 @@ MEM0_API = "http://localhost:8050"
 # their own Authorization header.
 def _load_rest_token():
     try:
-        for line in open(os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")):
+        for line in open(_secrets.ENV_FILE):
             if line.startswith("BRAIN_REST_TOKEN="):
                 return line.split("=", 1)[1].strip()
     except OSError:
@@ -77,7 +77,7 @@ def main():
     urllib.request.urlopen(req, timeout=30)
 
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "ERI — weekly digest",
+                    "-s", f"{_secrets.mail_prefix()} — weekly digest",
                     "-d", digest[:600], "-i", "normal"], check=False)
 
 def _cron_push(job: str, rc: int, t0: int) -> None:

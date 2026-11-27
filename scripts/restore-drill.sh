@@ -4,7 +4,31 @@
 # dump into a throwaway database, checks the key tables have plausible row
 # counts vs the live DB, then drops the scratch DB. Fails loudly if anything
 # is off so the ntfy-run wrapper alerts.
+#
+# Settings (environment or SB_HOST_ENV file): BACKUP_DIR [$BRAIN_DIR/backups],
+# PG_CONTAINER [second_brain-postgres-1], CRON_MONITOR. The postgres dump is
+# found as mem0-*.sql.gz or mem0_*.sql.gz, so a dump made by another job that
+# names files with an underscore is accepted too.
 set -euo pipefail
+
+# Host configuration (second-brain-host.env.example): plain KEY=value lines, read
+# only if the file exists. A variable already set in the environment wins.
+SB_HOST_ENV="${SB_HOST_ENV:-/boot/config/second-brain-host.env}"  # privacy-guard: allow
+if [ -f "$SB_HOST_ENV" ]; then
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        [[ "$_line" == *=* ]] || continue
+        _k="${_line%%=*}"; _v="${_line#*=}"
+        _k="${_k#"${_k%%[![:space:]]*}"}"; _k="${_k#export }"; _k="${_k%"${_k##*[![:space:]]}"}"
+        [[ "$_k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+        _v="${_v#"${_v%%[![:space:]]*}"}"; _v="${_v%"${_v##*[![:space:]]}"}"
+        _v="${_v#[\"\']}"; _v="${_v%[\"\']}"
+        [ -z "${!_k+x}" ] && export "$_k=$_v"
+    done < "$SB_HOST_ENV"
+    unset _line _k _v
+fi
+
+# Command that raises an alert (Unraid notification by default); replace to test.
+SB_NOTIFY_CMD="${SB_NOTIFY_CMD:-/usr/local/emhttp/webGui/scripts/notify}"
 
 # Monitoring hooks (cron_start/cron_end): CRON_MONITOR points at the library.
 # Without it the job still runs, but says so on stderr — it is not monitored.
@@ -21,7 +45,7 @@ BRAIN_DIR="${BRAIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BACKUP_DIR="${BACKUP_DIR:-$BRAIN_DIR/backups}"
 DRILL_DB=mem0_drill
 # The postgres container: PG_CONTAINER, otherwise the name Compose gives the
-# repo's `postgres` service. Reference install: PG_CONTAINER=postgresql16-mem0.
+# repo's `postgres` service. Another name: set PG_CONTAINER.
 PG_CONTAINER="${PG_CONTAINER:-second_brain-postgres-1}"
 TOLERANCE=50   # live grows between dump and drill (esp. RAG ingest); only a
                # gross shortfall (truncated/corrupt dump) should fail the drill
@@ -37,7 +61,7 @@ _exit_handler() {
 }
 trap _exit_handler EXIT
 
-LATEST=$(ls -1t "$BACKUP_DIR"/mem0-*.sql.gz 2>/dev/null | head -1 || true)
+LATEST=$(ls -1t "$BACKUP_DIR"/mem0[-_]*.sql.gz 2>/dev/null | head -1 || true)
 if [ -z "$LATEST" ]; then
     echo "restore-drill: no backup found in $BACKUP_DIR"; exit 1
 fi
@@ -97,7 +121,7 @@ else
 fi
 
 if [ "$FAIL" -ne 0 ]; then
-    /usr/local/emhttp/webGui/scripts/notify -s "Second Brain restore drill FAILED" \
+    "$SB_NOTIFY_CMD" -s "Second Brain restore drill FAILED" \
         -d "Restore of $LATEST / ${LATEST_MONICA:-no-monica-dump} did not verify. Check backups $(date)" -i alert
     exit 1
 fi

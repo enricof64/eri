@@ -27,7 +27,7 @@ MEM0_API = "http://localhost:8050"
 # cron-tokens.env) to every request aimed at mem0-api.
 def _load_rest_token():
     try:
-        for line in open(os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")):
+        for line in open(_secrets.ENV_FILE):
             if line.startswith("BRAIN_REST_TOKEN="):
                 return line.split("=", 1)[1].strip()
     except OSError:

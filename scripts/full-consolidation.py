@@ -78,7 +78,7 @@ def _load_token(name: str) -> str:
     if val:
         return val.strip()
     try:
-        for line in open(os.environ.get("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")):
+        for line in open(_secrets.ENV_FILE):
             if line.startswith(f"{name}="):
                 return line.split("=", 1)[1].strip()
     except OSError:
@@ -402,7 +402,7 @@ def main():
     if cap_hit:
         desc += f"; cap reached ({FULL_MAX_SUPERSEDED}), {pending} pending: continues next run"
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
-                    "-s", "ERI — full consolidation",
+                    "-s", f"{_secrets.mail_prefix()} — full consolidation",
                     "-d", desc,
                     "-i", "warning" if cap_hit else "normal"], check=False)
 

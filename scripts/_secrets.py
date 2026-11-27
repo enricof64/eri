@@ -23,6 +23,40 @@ imposta BRAIN_ENV_FILE, o più semplicemente esporta le variabili.
 
 import os
 
+# ── Host configuration file ──────────────────────────────────────────────────
+# Everything that is specific to one installation (paths, container and model
+# names, who the owner is, the mail subject prefix…) lives in ONE plain file of
+# KEY=value lines, outside the repository: SB_HOST_ENV, by default
+# /boot/config/second-brain-host.env (see second-brain-host.env.example and  # privacy-guard: allow
+# docs/operate/host-scripts.md). It is read once, here, before anything else,
+# and a variable already present in the environment always wins over the file.
+# A missing file is the normal case on a fresh install.
+HOST_ENV = os.getenv("SB_HOST_ENV", "/boot/config/second-brain-host.env")  # privacy-guard: allow
+
+
+def _parse_env_line(line: str):
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        return None
+    if line.startswith("export "):
+        line = line[len("export "):]
+    key, val = line.split("=", 1)
+    return key.strip(), val.strip().strip('"').strip("'")
+
+
+def _load_host_env() -> None:
+    try:
+        with open(HOST_ENV) as fh:
+            for line in fh:
+                kv = _parse_env_line(line)
+                if kv and kv[0]:
+                    os.environ.setdefault(*kv)
+    except OSError:
+        pass
+
+
+_load_host_env()
+
 ENV_FILE = os.getenv("BRAIN_ENV_FILE", "/etc/second-brain/cron-tokens.env")
 
 _cache: dict | None = None
@@ -40,11 +74,9 @@ def _file_values() -> dict:
         try:
             with open(ENV_FILE) as fh:
                 for line in fh:
-                    line = line.strip()
-                    if not line or line.startswith("#") or "=" not in line:
-                        continue
-                    key, val = line.split("=", 1)
-                    _cache[key.strip()] = val.strip().strip('"').strip("'")
+                    kv = _parse_env_line(line)
+                    if kv:
+                        _cache[kv[0]] = kv[1]
         except OSError:
             pass
     return _cache
@@ -126,7 +158,7 @@ def owner_name() -> str:
 # Gli script di manutenzione fanno `docker exec` nel database. Il default è il
 # nome che Compose dà al servizio `postgres` del repository (progetto
 # `second_brain`, nessun container_name); l'installazione di riferimento ha il
-# nome storico e imposta PG_CONTAINER=postgresql16-mem0 (ambiente o file del cron).
+# nome storico e imposta PG_CONTAINER (ambiente o file di configurazione dell'host).
 
 PG_CONTAINER_DEFAULT = "second_brain-postgres-1"
 
@@ -134,3 +166,11 @@ PG_CONTAINER_DEFAULT = "second_brain-postgres-1"
 def pg_container() -> str:
     """Name of the postgres container: PG_CONTAINER (alias MEM0_PG_CONTAINER)."""
     return get("PG_CONTAINER", "MEM0_PG_CONTAINER", default=PG_CONTAINER_DEFAULT).strip()
+
+
+# ── Texts that name the installation ─────────────────────────────────────────
+
+def mail_prefix() -> str:
+    """Prefix of the notification subjects ("<prefix> — weekly digest").
+    SB_MAIL_PREFIX, default "ERI"."""
+    return get("SB_MAIL_PREFIX", default="ERI").strip()

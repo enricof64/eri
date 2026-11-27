@@ -536,12 +536,14 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: nome del container del RAG per gli strumenti ops (stato, log, riavvio) |
 | `BRAIN_AGENT_USER` | no | `assistant` | mem0-api: id dello scope agente creato su un'installazione nuova; brain-assist: id degli agenti tolti dalle viste personali dell'app (separati da virgola) |
 | `MAIL_AUTOREPLY_<X>` | no | vedi SPEC §9 | Job di risposta automatica (`mail-autoreply`); una variabile non impostata ripiega sul nome storico `MAIL_JARVIS_<X>` |
-| `LLM_MODEL` (script dell'host) | no | `eri-nothink` | Modello degli script del cron dell'host in `scripts/` (consolidamento, digest, igiene…) |
+| `LLM_MODEL` (script dell'host) | sì, per loro | (nessuno) | Modello degli script del cron dell'host in `scripts/` (consolidamento, digest, igiene…); si imposta nell'ambiente o nel file dell'host, vedi [host-scripts.it.md](host-scripts.it.md) |
+| `SB_HOST_ENV` | no | `/boot/config/second-brain-host.env` | File di configurazione dell'host letto dagli script del cron (percorsi, nomi di container e modelli, proprietario, prefisso delle mail, backup); modello `second-brain-host.env.example`, vedi [host-scripts.it.md](host-scripts.it.md) <!-- privacy-guard: allow -->
+| `SB_MAIL_PREFIX` | no | `ERI` | Prefisso dell'oggetto delle notifiche degli script del cron dell'host |
 | `CRON_METRICS_JOB` | no | `cron_eri` | Job del Pushgateway a cui gli script del cron dell'host mandano l'esito |
 | `HYGIENE_ARCHIVE` | no | (empty) | Script host `memory-hygiene.py`: `1` fa archiviare davvero (soft) al passaggio mensile le memorie obsolete (tag `archived`, mai cancellate, annullamento con `POST /v1/memories/<id>/unarchive`); non impostata = solo rapporto. `MAX_ARCHIVE` (10) limita una esecuzione, `ARCHIVE_MONTHS` (6) l'età minima (SPEC §244) |
 | `FULL_MAX_SUPERSEDED` | no | `200` | Script host `full-consolidation.py`: tetto di righe marcate superseded per esecuzione settimanale; raggiunto, si ferma pulito e segnala «cap reached, N pending» (SPEC §244) |
 | `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Script host `consolidate.py`: esce con 1 e notifica se l'input notturno è vuoto da più di tanti giorni consecutivi (SPEC §244) |
-| `GRAPHIFY_IMAGE` | no | `second-brain-eri-coding-mcp:local` | Immagine in cui `update-graphs.sh` fa girare graphify |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (vuoto) / `eri-coding-mcp` | Immagine in cui `update-graphs.sh` fa girare graphify: quella esatta, oppure quella del primo container in esecuzione fra quelli elencati; nessuna immagine = il job fallisce |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (vuoto) | Taccuino SiYuan (per nome) per le note scritte senza taccuino; vuoto = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Cartella d'installazione mostrata in Sistema → Automazioni |
 | `BRAIN_COMPOSE_DIR` | no | `/srv/second-brain` | Cartella compose mostrata in Sistema → Automazioni |
