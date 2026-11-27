@@ -359,4 +359,6 @@
     <string name="eri_suggestion_cd">Suggestion from ERI</string>
     <string name="gif_badge">GIF</string>
     <string name="media_gif">🎞 GIF</string>
+    <string name="gif_cancel">Cancel</string>
+    <string name="gif_sending">Sending GIF…</string>
 </resources>

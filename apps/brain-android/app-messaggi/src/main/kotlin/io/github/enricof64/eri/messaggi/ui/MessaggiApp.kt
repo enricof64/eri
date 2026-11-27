@@ -844,6 +844,7 @@ private fun ConversationHost(
     // own doc.
     val messageAi by vm.messageAi.collectAsStateWithLifecycle()
     val otherTyping by vm.otherTyping.collectAsStateWithLifecycle()
+    val gifSending by vm.gifSending.collectAsStateWithLifecycle()
     // DESIGN.md §3 header orb menu (Riassunto/Chiedi a ERI/Bozza di risposta) — see
     // ConversationViewModel.chatAssist's own doc.
     val chatAssist by vm.chatAssist.collectAsStateWithLifecycle()
@@ -914,7 +915,8 @@ private fun ConversationHost(
             gifsAvailable = gifsAvailable,
             onLoadGifs = vm::gifPage,
             onLoadGifPreview = vm::gifPreview,
-            onSendGif = vm::sendGif,
+            onSendGif = { gif -> vm.sendGif(gif, preferVideo = room.source == io.github.enricof64.eri.messaggi.domain.RoomSource.WHATSAPP) },
+            gifSending = gifSending, onCancelGif = vm::cancelGif,
             onSendSticker = { emoji -> vm.sendEmojiSticker(emoji, stickerAsEvent(room.source)) },
             linkPreviews = app.linkPreviews.takeIf { linkPreviewAllowed(app.linkPreviewPrefs.enabled, room.encrypted, isPhoneOnlyRoom) },
             deleteEnabled = room.source == RoomSource.WHATSAPP,

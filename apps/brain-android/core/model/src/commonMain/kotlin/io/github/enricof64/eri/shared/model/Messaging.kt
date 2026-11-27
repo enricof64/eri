@@ -203,7 +203,21 @@ data class GifItem(
     val height: Int? = null,
     val url: String = "",
     @SerialName("preview_url") val previewUrl: String = "",
+    /** Optional (SPEC §708): format (`gif`, `webp`, `mp4`) -> proxy path of that file; empty on an older server. */
+    val urls: Map<String, String> = emptyMap(),
 )
+
+/** `GET /v1/gifs/status`: [serverUpload] true when the server can upload a picked GIF to the homeserver itself. */
+@Serializable
+data class GifStatus(val enabled: Boolean = true, @SerialName("server_upload") val serverUpload: Boolean = false)
+
+/** `POST /v1/gifs/upload` body. */
+@Serializable
+data class GifUploadRequest(val path: String)
+
+/** `POST /v1/gifs/upload` answer: the file is already on the homeserver at [mxc]. */
+@Serializable
+data class GifUploaded(val mxc: String, val size: Long = 0, val mime: String = "", val filename: String = "")
 
 @Serializable
 data class GifPage(

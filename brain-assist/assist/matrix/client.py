@@ -158,6 +158,20 @@ class MatrixClient:
                                 json_body={"msgtype": "m.text", "body": text})
         return str(d.get("event_id") or "")
 
+    async def upload_media(self, data: bytes, content_type: str, filename: str) -> str:
+        """`POST /_matrix/media/v3/upload`: raw bytes, returns the `mxc://` uri. Same identity as the phone's own upload
+        (this is the OWNER's token), so the bridge fetches it like any file the owner sent himself."""
+        c = self._client or http.client()
+        r = await c.post(f"{self.base_url}/_matrix/media/v3/upload", params={"filename": filename},
+                         headers={**self._headers(), "Content-Type": content_type}, content=data, timeout=max(self.timeout, 60.0))
+        if r.status_code >= 300:
+            try:
+                body = r.json()
+            except ValueError:
+                body = {}
+            raise MatrixError(r.status_code, body.get("errcode", ""), body.get("error", f"HTTP {r.status_code}"))
+        return str(r.json().get("content_uri") or "")
+
     # ── joining (invites are accepted explicitly, never by sitting here) ──
 
     async def join_room(self, room_id: str) -> str:

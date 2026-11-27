@@ -457,10 +457,10 @@ class MatrixSyncEngine(
     }
 
     /** Sends ready-made message [content] (a forwarded attachment: same `mxc://`, nothing uploaded). */
-    suspend fun sendForwardedContent(roomId: String, content: kotlinx.serialization.json.JsonObject) {
+    suspend fun sendForwardedContent(roomId: String, content: kotlinx.serialization.json.JsonObject, replyTo: ReplyTarget? = null) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
-        api.sendContent(account.homeserverUrl, token, roomId, content)
+        api.sendContent(account.homeserverUrl, token, roomId, withReplyTo(content, replyTo))
     }
 
     /** Deletes one of this account's own messages: a plain Matrix redaction. The bridge decides what

@@ -35,7 +35,11 @@ import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.ChatAssistMessage
 import io.github.enricof64.eri.shared.net.BrainApiException
 import java.io.File
+import io.github.enricof64.eri.messaggi.data.mediaMessageContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -630,58 +634,139 @@ class ConversationViewModel(
     init {
         if (!isLocalRoom) {
             viewModelScope.launch {
-                _gifsAvailable.value = try { app.repository.api().gifsAvailable() } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+                val status = try { app.repository.api().gifsStatus() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                _gifsAvailable.value = status != null
+                gifServerUpload = status?.serverUpload == true
             }
         }
     }
 
+    /** The server can download a picked GIF and upload it to the homeserver itself (SPEC §708). */
+    private var gifServerUpload = false
+
+    /** preview proxy path -> GIF id, so a preview can be cached on disk under a key that outlives the one-hour token. */
+    private val gifPreviewKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     suspend fun gifPage(query: String): List<GifItem> {
         val api = app.repository.api()
-        return (if (query.isBlank()) api.gifsTrending() else api.gifsSearch(query.trim().take(50))).items
+        val items = (if (query.isBlank()) api.gifsTrending() else api.gifsSearch(query.trim().take(50))).items
+        items.forEach { if (it.id.isNotBlank()) gifPreviewKeys[it.previewUrl] = it.id }
+        // Start every preview now (bounded, see [gifPreviewGate]) so the grid fills while it is still laying out.
+        viewModelScope.launch { items.map { async { gifPreview(it.previewUrl) } }.awaitAll() }
+        return items
     }
 
     private val gifPreviewCache = object : LinkedHashMap<String, ByteArray>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 80
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 120
     }
 
-    /** A GIF's small preview through brain-assist's proxy, or `null`. */
+    /** At most this many preview downloads at once over the phone's network. */
+    private val gifPreviewGate = kotlinx.coroutines.sync.Semaphore(6)
+    private val gifPreviewDir by lazy { java.io.File(app.appContext.cacheDir, "gif-previews").apply { mkdirs() } }
+    private var gifPreviewWrites = 0
+
+    /** A GIF's small preview: memory, then the disk cache (kept across searches and restarts), then brain-assist's proxy
+     * (bounded parallelism), or `null`. */
     suspend fun gifPreview(path: String): ByteArray? {
-        gifPreviewCache[path]?.let { return it }
-        return try { app.repository.api().gifBytes(path).also { gifPreviewCache[path] = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        synchronized(gifPreviewCache) { gifPreviewCache[path] }?.let { return it }
+        val key = gifPreviewKeys[path]?.filter { it.isLetterOrDigit() }?.take(40)?.takeIf { it.isNotEmpty() }
+        val onDisk = key?.let { java.io.File(gifPreviewDir, "$it.prev") }
+        if (onDisk != null) {
+            val cached = withContext(Dispatchers.IO) { runCatching { if (onDisk.isFile) onDisk.readBytes().also { onDisk.setLastModified(System.currentTimeMillis()) } else null }.getOrNull() }
+            if (cached != null) { synchronized(gifPreviewCache) { gifPreviewCache[path] = cached }; return cached }
+        }
+        return try {
+            val bytes = gifPreviewGate.withPermit { app.repository.api().gifBytes(path) }
+            synchronized(gifPreviewCache) { gifPreviewCache[path] = bytes }
+            if (onDisk != null) withContext(Dispatchers.IO) { runCatching { onDisk.writeBytes(bytes) }; trimGifPreviewDir() }
+            bytes
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
 
-    private companion object { const val DEFAULT_GIF_LIMIT_BYTES = 50L * 1024 * 1024 }
+    /** Keeps the disk cache at most ~400 files / 40 MB, dropping the least recently used. */
+    private fun trimGifPreviewDir() {
+        if (++gifPreviewWrites % 20 != 0) return
+        val files = gifPreviewDir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        var total = 0L
+        files.forEachIndexed { i, f -> total += f.length(); if (i >= 400 || total > 40L * 1024 * 1024) f.delete() }
+    }
+
+    private val _gifSending = MutableStateFlow(false)
+
+    /** A GIF is being fetched/sent: the chat shows a local «Invio GIF…» bubble with a cancel button. */
+    val gifSending: StateFlow<Boolean> = _gifSending.asStateFlow()
+    private var gifJob: kotlinx.coroutines.Job? = null
+
+    /** «Annulla» on the sending bubble: drops the transfer in flight (nothing was sent yet while it shows). */
+    fun cancelGif() { gifJob?.cancel() }
 
     /** Sends [item]: its bytes come through brain-assist's proxy (the phone never talks to the provider) and go up as
      * an ordinary photo/video of this chat. */
-    fun sendGif(item: GifItem) {
+    fun sendGif(item: GifItem, preferVideo: Boolean = false) {
         if (isLocalRoom) { rejectLocalRoom(); return }
-        launchMediaSend {
+        if (_ui.value.uploadingMedia || _ui.value.sending || gifJob?.isActive == true) return
+        _ui.value = _ui.value.copy(uploadingMedia = true, error = null)
+        _gifSending.value = true
+        gifJob = viewModelScope.launch {
             try {
-                val bytes = app.repository.api().gifBytes(item.url)
-                val limit = app.engine.maxUploadSizeBytes()
-                if (bytes.size > limit) throw GifTooBigException(limit)
-                val r = takeReply()
-                val name = gifFileName(item.id, item.mime)
-                // SPEC §707: an mp4 GIF goes up as a video carrying the GIF flags, so a WhatsApp receiver sees a GIF.
-                if (gifMessageType(item.mime) == "m.video") app.engine.sendVideo(roomId, bytes, name, item.mime, null, item.width, item.height, r, isGif = true)
-                else app.engine.sendImage(roomId, bytes, name, item.mime, item.width, item.height, r)
+                sendGifNow(item, preferVideo)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val ctx = app.appContext
-                throw IllegalStateException(
-                    when (classifyGifFailure(e)) {
-                        GifFailure.EXPIRED -> ctx.getString(R.string.gif_error_expired)
-                        GifFailure.DOWNLOAD -> ctx.getString(R.string.gif_error_download)
-                        GifFailure.OFFLINE -> ctx.getString(R.string.gif_error_offline)
-                        GifFailure.TOO_BIG -> ctx.getString(R.string.gif_error_too_big, ((e as? GifTooBigException)?.limitBytes ?: DEFAULT_GIF_LIMIT_BYTES) / (1024 * 1024))
-                        GifFailure.REFUSED -> ctx.getString(R.string.gif_error_refused)
-                        GifFailure.OTHER -> ctx.getString(R.string.gif_error_other, e.message.orEmpty().take(120))
-                    },
-                    e,
-                )
+                _ui.value = _ui.value.copy(error = gifErrorText(e))
+            } finally {
+                _gifSending.value = false
+                _ui.value = _ui.value.copy(uploadingMedia = false)
             }
+        }
+    }
+
+    private suspend fun sendGifNow(item: GifItem, preferVideo: Boolean) {
+        // SPEC §708: WhatsApp turns every GIF into an mp4 anyway, so send the mp4 (often 5-10x smaller) there.
+        val mp4 = if (preferVideo) item.urls["mp4"] else null
+        val path = mp4 ?: item.url
+        val mime = if (mp4 != null) "video/mp4" else item.mime
+        val name = gifFileName(item.id, mime)
+        val isVideo = gifMessageType(mime) == "m.video"
+        val limit = app.engine.maxUploadSizeBytes()
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        if (gifServerUpload) {
+            // The server fetches it and puts it on the homeserver: the phone then sends only the event.
+            val up = try { app.repository.api().gifUpload(path) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                android.util.Log.d(GIF_TAG, "server upload failed (${e.javaClass.simpleName}); falling back to the phone"); null
+            }
+            if (up != null) {
+                if (up.size > limit) throw GifTooBigException(limit)
+                val t1 = android.os.SystemClock.elapsedRealtime()
+                val content = mediaMessageContent(
+                    if (isVideo) "m.video" else "m.image", up.mxc, name, mime, up.size, item.width, item.height, null, isGif = isVideo,
+                )
+                app.engine.sendForwardedContent(roomId, content, takeReply())
+                val t2 = android.os.SystemClock.elapsedRealtime()
+                android.util.Log.d(GIF_TAG, "server upload=${t1 - t0}ms event=${t2 - t1}ms bytes=${up.size} mime=$mime")
+                return
+            }
+        }
+        val bytes = app.repository.api().gifBytes(path)
+        val t1 = android.os.SystemClock.elapsedRealtime()
+        if (bytes.size > limit) throw GifTooBigException(limit)
+        val r = takeReply()
+        // SPEC §707: an mp4 GIF goes up as a video carrying the GIF flags, so a WhatsApp receiver sees a GIF.
+        if (isVideo) app.engine.sendVideo(roomId, bytes, name, mime, null, item.width, item.height, r, isGif = true)
+        else app.engine.sendImage(roomId, bytes, name, mime, item.width, item.height, r)
+        val t2 = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.d(GIF_TAG, "download=${t1 - t0}ms upload+send=${t2 - t1}ms bytes=${bytes.size} mime=$mime")
+    }
+
+    private fun gifErrorText(e: Exception): String {
+        val ctx = app.appContext
+        return when (classifyGifFailure(e)) {
+            GifFailure.EXPIRED -> ctx.getString(R.string.gif_error_expired)
+            GifFailure.DOWNLOAD -> ctx.getString(R.string.gif_error_download)
+            GifFailure.OFFLINE -> ctx.getString(R.string.gif_error_offline)
+            GifFailure.TOO_BIG -> ctx.getString(R.string.gif_error_too_big, ((e as? GifTooBigException)?.limitBytes ?: DEFAULT_GIF_LIMIT_BYTES) / (1024 * 1024))
+            GifFailure.REFUSED -> ctx.getString(R.string.gif_error_refused)
+            GifFailure.OTHER -> ctx.getString(R.string.gif_error_other, e.message.orEmpty().take(120))
         }
     }
 
@@ -1066,3 +1151,6 @@ class ConversationViewModel(
 /** One picked/captured image or video staged for review (bug fix: FIX 5 — see
  * [ConversationViewModel.stagedAttachment]'s own doc). */
 data class StagedAttachment(val media: PickedMedia, val isVideo: Boolean)
+
+private const val GIF_TAG = "MessaggiGif"
+private const val DEFAULT_GIF_LIMIT_BYTES = 50L * 1024 * 1024

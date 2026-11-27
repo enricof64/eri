@@ -157,6 +157,26 @@ internal fun TypingBubble(modifier: Modifier = Modifier) {
     }
 }
 
+/** The local bubble of a GIF on its way (SPEC §708): a spinner, «Invio GIF…» and «Annulla», shown at once on the tap. */
+@Composable
+internal fun GifSendingBubble(roomId: String, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val tone = LocalChatColorPreset.current.toneFor(roomId)
+    val bg = tone?.bg(c.isDark) ?: c.t1
+    val fg = tone?.fg(c.isDark) ?: c.bg
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+        Row(
+            modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 20.dp)).background(bg)
+                .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = fg)
+            Text(stringResource(Res.string.gif_sending), color = fg, style = BrainType.body)
+            androidx.compose.material3.TextButton(onClick = onCancel) { Text(stringResource(Res.string.gif_cancel), color = fg) }
+        }
+    }
+}
+
 @Preview(name = "Stati vuoto/errore/caricamento", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 900)
 @Composable
 private fun LoadingAndErrorStatesPreview() {

@@ -4,6 +4,9 @@ import io.github.enricof64.eri.shared.assist.vision.ImageAttachment
 import io.github.enricof64.eri.shared.model.ActionResultRequest
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.AskRequest
+import io.github.enricof64.eri.shared.model.GifStatus
+import io.github.enricof64.eri.shared.model.GifUploadRequest
+import io.github.enricof64.eri.shared.model.GifUploaded
 import io.github.enricof64.eri.shared.model.AssistRequest
 import io.github.enricof64.eri.shared.model.AssistResponse
 import io.github.enricof64.eri.shared.model.BrainJson
@@ -334,6 +337,17 @@ class BrainApi(
     } catch (e: BrainApiException) {
         if (e.status == 404 || e.status == 501) false else throw e
     }
+
+    /** The GIF feature's status (`server_upload`: the server can upload a picked GIF itself), or `null` when it is off. */
+    suspend fun gifsStatus(): GifStatus? = try {
+        getJson("/v1/gifs/status", GifStatus.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404 || e.status == 501) null else throw e
+    }
+
+    /** `POST /v1/gifs/upload`: the server downloads the GIF at [path] and uploads it to the homeserver (SPEC §708). */
+    suspend fun gifUpload(path: String): GifUploaded =
+        postJson("/v1/gifs/upload", GifUploadRequest(path), GifUploadRequest.serializer(), GifUploaded.serializer())
 
     suspend fun gifsSearch(query: String, page: Int = 1): GifPage =
         getJson("/v1/gifs/search", GifPage.serializer()) { parameter("q", query); parameter("page", page) }

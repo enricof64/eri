@@ -13,6 +13,9 @@
 - No user id, device id or IP of the person is sent to the provider (no `customer_id`); the provider sees
   this server, and the search text. Search text is not logged.
 - Sponsored items (ads) have no `files` and are dropped.
+- `preview_url` is a small STATIC picture when the provider has one (jpg/png, then webp, then the xs gif); `url`/`mime`
+  are the main file as before (gif > webp > mp4); the optional `urls` maps each sendable format (`gif`, `webp`,
+  `mp4`) to its own proxy path, so a client can send the smaller mp4 where the bridge converts to mp4 anyway.
 """
 from __future__ import annotations
 
@@ -25,8 +28,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
 
-from . import http
+from . import caller, http
+from .matrix import client as mx
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -158,9 +163,23 @@ def _dim(v: Any) -> Optional[int]:
     return int(v) if str(v).isdigit() else None
 
 
+def _best_of(pool: List[Tuple[str, int, Dict[str, Any]]]) -> Tuple[str, int, Dict[str, Any]]:
+    """Medium-ish size for the message: the largest that is not above `md`, else the smallest available."""
+    md = _SIZE_RANK.index("md")
+    under = [u for u in pool if u[1] <= md]
+    return max(under, key=lambda u: u[1]) if under else min(pool, key=lambda u: u[1])
+
+
+# Preview: a STATIC small picture first (a jpg/png is a few KB where an animated xs gif is 20-100 KB and the app
+# draws only its first frame anyway), then webp, then the gif.
+_PREVIEW_ORDER = ("jpg", "png", "webp", "gif")
+
+
 def pick_media(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The file to send and a small preview from a provider item, or None. Tolerant on purpose: the exact
-    `files` layout is read from any `{.. , "<size>": {"<format>": {"url", "width", "height"}}}` nesting."""
+    `files` layout is read from any `{.. , "<size>": {"<format>": {"url", "width", "height"}}}` nesting.
+    `main` keeps the old rule (gif > webp > mp4); `variants` also offers the best file of EACH sendable format
+    (gif / webp / mp4), so a client can pick the smaller one for its chat (WhatsApp converts to mp4 anyway)."""
     cands: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = []
     _walk(item.get("file") or item.get("files"), (), cands)   # Klipy sends `file`
     usable = []
@@ -171,20 +190,22 @@ def pick_media(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             usable.append((fmt, _rank_of(path), d))
     if not usable:
         return None
-    for want in ("gif", "webp", "mp4"):
-        pool = [u for u in usable if u[0] == want]
+    variants: Dict[str, Tuple[str, str]] = {}
+    for fmt in ("gif", "webp", "mp4"):
+        pool = [u for u in usable if u[0] == fmt]
         if pool:
-            break
-    else:
+            variants[fmt] = (_best_of(pool)[2]["url"], _MIME[fmt])
+    if not variants:
         return None
-    # medium-ish size for the message: the largest that is not above `md`, else the smallest available.
-    md = _SIZE_RANK.index("md")
-    under = [u for u in pool if u[1] <= md]
-    fmt, _rank, main = max(under, key=lambda u: u[1]) if under else min(pool, key=lambda u: u[1])
-    previews = [u for u in usable if u[0] in ("gif", "webp", "jpg", "png")]
-    pfmt, _pr, prev = min(previews, key=lambda u: u[1]) if previews else (fmt, _rank, main)
+    want = next(f for f in ("gif", "webp", "mp4") if f in variants)
+    fmt, _rank, main = _best_of([u for u in usable if u[0] == want])
+    previews = [u for u in usable if u[0] in _PREVIEW_ORDER]
+    if previews:
+        pfmt, _pr, prev = min(previews, key=lambda u: (u[1], _PREVIEW_ORDER.index(u[0])))
+    else:
+        pfmt, prev = fmt, main
     return {
-        "main": (main["url"], _MIME[fmt]), "preview": (prev["url"], _MIME[pfmt]),
+        "main": (main["url"], _MIME[fmt]), "preview": (prev["url"], _MIME[pfmt]), "variants": variants,
         "width": _dim(main.get("width")), "height": _dim(main.get("height")),
     }
 
@@ -201,13 +222,17 @@ def _shape(provider_items: List[Any]) -> List[Dict[str, Any]]:
             continue  # an ad, or a file on a host we do not fetch from
         murl, mmime = picked["main"]
         purl, pmime = picked["preview"]
+        main_path = f"/v1/gifs/media/{_remember(murl, mmime)}"
+        # `urls` (optional, new): format -> proxy path for every sendable format; the main one reuses its path.
+        urls = {f: (main_path if u == murl else f"/v1/gifs/media/{_remember(u, m)}") for f, (u, m) in picked["variants"].items()}
         items.append({
             "id": str(raw.get("id") or raw.get("slug") or ""),
             "title": str(raw.get("title") or "")[:120],
             "mime": mmime,
             "width": picked["width"], "height": picked["height"],
-            "url": f"/v1/gifs/media/{_remember(murl, mmime)}",
+            "url": main_path,
             "preview_url": f"/v1/gifs/media/{_remember(purl, pmime)}",
+            "urls": urls,
         })
     return items
 
@@ -249,10 +274,15 @@ async def _call_provider(kind: str, params: Dict[str, Any], key: str) -> Dict[st
     return {"items": _shape(rows if isinstance(rows, list) else []), "has_next": has_next}
 
 
+def server_upload_enabled() -> bool:
+    """`GIF_SERVER_UPLOAD=1`: the server may upload a picked GIF to the homeserver for the phone (default OFF)."""
+    return os.getenv("GIF_SERVER_UPLOAD", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 @router.get("/status")
 async def gifs_status(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
     _require()
-    return {"enabled": True, "provider": "klipy"}
+    return {"enabled": True, "provider": "klipy", "server_upload": server_upload_enabled() and mx.configured()}
 
 
 @router.get("/search")
@@ -284,3 +314,64 @@ async def gifs_media(token: str, p: Principal = Depends(require_principal)) -> R
     if r.status_code != 200 or len(r.content) > MEDIA_MAX_BYTES:
         raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
     return Response(content=r.content, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+
+_uploads: List[float] = []
+
+
+def _max_uploads_per_hour() -> int:
+    try:
+        return max(1, int(os.getenv("GIF_UPLOAD_MAX_PER_HOUR", "60")))
+    except ValueError:
+        return 60
+
+
+class UploadBody(BaseModel):
+    path: str = Field(..., max_length=200)
+
+
+@router.post("/upload")
+async def gifs_upload(body: UploadBody, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """Phase 2 (SPEC §708): the server downloads the picked GIF from the provider and uploads it to the homeserver
+    itself, so the phone sends only the small `m.room.message` event instead of downloading and re-uploading the same
+    bytes over mobile data. Behind `GIF_SERVER_UPLOAD` (default off: 404). Guards: the primary user only (the one
+    whose Matrix token this server holds), a path that is one of OUR proxy tokens (so only allowed provider hosts),
+    15 MB cap, an hourly budget, one audit line (user, size, type; no file content, no search text)."""
+    if not server_upload_enabled():
+        raise ApiError(404, "gifs.upload_off", "server-side GIF upload is not enabled")
+    _require()
+    primary_uid = await caller.primary_user()
+    if not primary_uid or p.user_id != primary_uid:
+        raise ApiError(403, "scope.primary_only", "GIF upload is primary-user only")
+    if not mx.configured():
+        raise ApiError(503, "gifs.matrix_not_configured", "MATRIX_HOMESERVER/MATRIX_TOKEN(_FILE) not configured")
+    prefix = "/v1/gifs/media/"
+    token = body.path[len(prefix):] if body.path.startswith(prefix) else ""
+    hit = _tokens.get(token) if token else None
+    if hit is None or hit[2] < time.time() or not host_allowed(hit[0]):
+        raise ApiError(404, "gifs.expired", "this GIF link expired: search again")
+    now = time.time()
+    while _uploads and _uploads[0] < now - 3600:
+        _uploads.pop(0)
+    if len(_uploads) >= _max_uploads_per_hour():
+        raise ApiError(429, "gifs.rate", "Troppi invii di GIF in questa ora: riprova fra qualche minuto")
+    _uploads.append(now)
+    url, mime, _exp = hit
+    try:
+        r = await http.client().get(url, timeout=15.0)
+    except Exception as e:  # noqa: BLE001
+        log.warning("gifs upload download error: %s", type(e).__name__)
+        raise ApiError(502, "gifs.upstream", "GIF file unreachable")
+    if r.status_code != 200 or len(r.content) > MEDIA_MAX_BYTES:
+        raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
+    ext = {"image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4"}.get(mime, "bin")
+    name = "gif-" + "".join(ch for ch in token[:12] if ch.isalnum()) + "." + ext
+    try:
+        mxc = await mx.MatrixClient().upload_media(r.content, mime, name)
+    except mx.MatrixError as e:
+        log.warning("gifs upload homeserver refused: %s %s", e.status_code, e.code)
+        raise ApiError(502, "gifs.upload_failed", "the homeserver refused the upload" + (" (too large)" if e.status_code == 413 else ""))
+    if not mxc.startswith("mxc://"):
+        raise ApiError(502, "gifs.upload_failed", "the homeserver sent no media uri")
+    log.info("gifs upload user=%s bytes=%d mime=%s", p.user_id, len(r.content), mime)
+    return {"mxc": mxc, "size": len(r.content), "mime": mime, "filename": name}

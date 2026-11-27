@@ -414,6 +414,9 @@ fun ConversationScreen(
     messageAi: Map<String, MessageAiState> = emptyMap(),
     /** The other party is typing (SPEC §684): a three-dot bubble under the last message. */
     otherTyping: Boolean = false,
+    /** A GIF is being fetched and sent (SPEC §708): a local «Invio GIF…» bubble with a cancel button. */
+    gifSending: Boolean = false,
+    onCancelGif: () -> Unit = {},
     onTranscribe: (ChatMessage) -> Unit = {},
     onSummarizeVoice: (ChatMessage) -> Unit = {},
     onSummarizeText: (eventId: String, text: String) -> Unit = { _, _ -> },
@@ -869,6 +872,7 @@ fun ConversationScreen(
                 Modifier.fillMaxSize(), state = listState, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
             ) {
+                if (gifSending) item(key = "gif-sending") { GifSendingBubble(messages.lastOrNull()?.roomId.orEmpty(), onCancelGif) }
                 if (otherTyping) item(key = "typing") { TypingBubble() }
                 items(reversedTimelineItems, key = { it.key }) { item ->
                     when (item) {
