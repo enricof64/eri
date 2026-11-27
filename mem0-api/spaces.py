@@ -41,6 +41,7 @@ import os
 import re
 import time
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -766,17 +767,9 @@ def _norm_projects(raw: Any) -> Optional[Dict[str, str]]:
     return items
 
 
-def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
-                get_registry: Callable[[], Mapping[str, Any]],
-                refresh: Callable[[], None],
-                list_memories: Callable[[str, int], List[Dict[str, Any]]],
-                env: Optional[Mapping[str, str]] = None,
-                clock: Callable[[], float] = time.time,
-                require_service=None) -> APIRouter:
-    """`get_store()` returns a PgSpaceStore (tests: an in-memory double).
-    `list_memories(scope, limit)` is the admin's read-only content path."""
-    router = APIRouter()
-    admin_reads: Dict[Tuple[str, str, str], float] = {}
+def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): shared closures: enabled/load/ensure/audit/space_view/my_spaces. Names come from `ns` (see make_router)."""
+    env, get_registry, get_store = ns.env, ns.get_registry, ns.get_store
 
     def enabled() -> bool:
         return sp.spaces_enabled(os.environ if env is None else env)
@@ -882,6 +875,12 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
             rows.insert(0, (_personal_row(uid), sp.personal_membership(uid)))
         visible = {v.id for v in sp.visible_spaces([_space_obj(s) for s, _ in rows], enabled())}
         return [space_view(s, ms) for s, ms in rows if s["id"] in visible]
+    ns.admin_read_all, ns.audit, ns.enabled, ns.ensure, ns.load, ns.my_spaces, ns.need_enabled, ns.space_view, ns.users = admin_read_all, audit, enabled, ensure, load, my_spaces, need_enabled, space_view, users
+
+
+def _register_spaces(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): list/create/get/patch/delete a space. Names come from `ns` (see make_router)."""
+    any_actor, audit, clock, enabled, ensure, get_store, load, my_spaces, need_enabled, refresh, space_view, users = ns.any_actor, ns.audit, ns.clock, ns.enabled, ns.ensure, ns.get_store, ns.load, ns.my_spaces, ns.need_enabled, ns.refresh, ns.space_view, ns.users
 
     # -- the caller's spaces ---------------------------------------------------------
     @router.get("/v1/spaces")
@@ -951,6 +950,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
         refresh()
         audit(s["id"], act, "space.delete", s["id"])
         return {"status": "deleted", "id": s["id"]}
+
+
+def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): members and candidates. Names come from `ns` (see make_router)."""
+    admin_read_all, any_actor, audit, ensure, get_registry, get_store, load, refresh, users = ns.admin_read_all, ns.any_actor, ns.audit, ns.ensure, ns.get_registry, ns.get_store, ns.load, ns.refresh, ns.users
 
     # -- members -----------------------------------------------------------------------
     def member_view(m: Mapping[str, Any], full: bool) -> Dict[str, Any]:
@@ -1122,6 +1126,12 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
         refresh()
         audit(s["id"], act, "member.leave" if uid == act.user_id else "member.remove", uid)
         return {"status": "removed", "user_id": uid}
+    ns.member_view = member_view
+
+
+def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): per-project roles of the members. Names come from `ns` (see make_router)."""
+    any_actor, audit, ensure, get_store, load, member_view, refresh = ns.any_actor, ns.audit, ns.ensure, ns.get_store, ns.load, ns.member_view, ns.refresh
 
     # -- project membership ----------------------------------------------------------
     def load_project(s: Mapping[str, Any], ms: sp.Membership, pid: str) -> str:
@@ -1180,6 +1190,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
         audit(s["id"], act, "project_member.remove", uid, project=pid)
         return {"status": "removed", "project_id": pid, "user_id": uid}
 
+
+def _register_audit(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): the space audit log. Names come from `ns` (see make_router)."""
+    any_actor, ensure, get_store, load = ns.any_actor, ns.ensure, ns.get_store, ns.load
+
     # -- audit -----------------------------------------------------------------------
     @router.get("/v1/spaces/{space_id}/audit")
     def space_audit(space_id: str, limit: int = 200, act=Depends(any_actor)):
@@ -1195,6 +1210,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
         # setting change — «un amministratore ha consultato questo spazio».
         return {"events": [r for r in rows if r["actor"] == act.user_id
                            or r["action"].startswith(("admin.", "settings."))]}
+
+
+def _register_admin(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): the admin views and settings. Names come from `ns` (see make_router)."""
+    admin_only, admin_read_all, admin_reads, audit, clock, enabled, get_registry, get_store, list_memories, member_view, need_enabled = ns.admin_only, ns.admin_read_all, ns.admin_reads, ns.audit, ns.clock, ns.enabled, ns.get_registry, ns.get_store, ns.list_memories, ns.member_view, ns.need_enabled
 
     # -- server administrator ------------------------------------------------------------
     def admin_meta(s: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1283,6 +1303,11 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
                 audit(s["id"], act, "settings.admin_read_all", s["id"],
                       before=before, after=bool(req.admin_read_all))
         return admin_settings(act)
+
+
+def _register_internal(router: APIRouter, ns: SimpleNamespace) -> None:
+    """Routes of make_router(): the brain-assist internal routes (SPEC §53). Names come from `ns` (see make_router)."""
+    enabled, get_registry, get_store, my_spaces, need_enabled, require_service, users = ns.enabled, ns.get_registry, ns.get_store, ns.my_spaces, ns.need_enabled, ns.require_service, ns.users
 
     # ── for brain-assist (SPEC §53): the space a turn runs in ─────────────────
     if require_service is not None:
@@ -1386,9 +1411,32 @@ def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
                 raise _err(503, "space.audit_unavailable", f"audit not written ({type(e).__name__})")
             return {"ok": True}
 
-    router.my_spaces = my_spaces          # type: ignore[attr-defined]  (/v1/me)
-    router.load_space = load              # type: ignore[attr-defined]  (projects.py)
-    router.space_audit = audit            # type: ignore[attr-defined]  (projects.py)
+
+def make_router(*, get_store: Callable[[], Any], any_actor, admin_only,
+                get_registry: Callable[[], Mapping[str, Any]],
+                refresh: Callable[[], None],
+                list_memories: Callable[[str, int], List[Dict[str, Any]]],
+                env: Optional[Mapping[str, str]] = None,
+                clock: Callable[[], float] = time.time,
+                require_service=None) -> APIRouter:
+    """`get_store()` returns a PgSpaceStore (tests: an in-memory double).
+    `list_memories(scope, limit)` is the admin's read-only content path."""
+    router = APIRouter()
+    admin_reads: Dict[Tuple[str, str, str], float] = {}
+    ns = SimpleNamespace(get_store=get_store, any_actor=any_actor, admin_only=admin_only,
+                         get_registry=get_registry, refresh=refresh, list_memories=list_memories,
+                         env=env, clock=clock, require_service=require_service, router=router,
+                         admin_reads=admin_reads)
+    _register_helpers(router, ns)
+    _register_spaces(router, ns)
+    _register_members(router, ns)
+    _register_project_members(router, ns)
+    _register_audit(router, ns)
+    _register_admin(router, ns)
+    _register_internal(router, ns)
+    router.my_spaces = ns.my_spaces          # type: ignore[attr-defined]  (/v1/me)
+    router.load_space = ns.load              # type: ignore[attr-defined]  (projects.py)
+    router.space_audit = ns.audit            # type: ignore[attr-defined]  (projects.py)
     return router
 
 
