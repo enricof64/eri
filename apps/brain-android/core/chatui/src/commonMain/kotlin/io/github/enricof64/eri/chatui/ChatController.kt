@@ -6,6 +6,7 @@ import io.github.enricof64.eri.chat.conversation.MessageRules
 import io.github.enricof64.eri.chat.conversation.ReplyQuote
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.shared.history.ConversationCreate
+import io.github.enricof64.eri.shared.history.ConversationListPage
 import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -21,7 +22,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +33,9 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 private const val SEARCH_DEBOUNCE_MS = 300L
+
+/** The two halves of one list read (the pinned rows, the page) are asked within this many seconds of each other. */
+private const val PAIR_SECONDS = 5.0
 
 /** A quote older than this many pages of 40 is given up on (a runaway chat must not be paged through for a tap). */
 private const val MAX_QUOTE_PAGES = 40
@@ -144,8 +150,8 @@ class ChatController(
         settings = io.github.enricof64.eri.chatui.more.ChatSettingsModel(backend, scope, ::say),
     ) else null
 
-    private val _state = MutableStateFlow(ChatScreenState(list = ChatListState(agents = if (backend.supportsFilters) agentFilterStore.load() else emptySet())))
-    val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+    /** Everything but the list, which [state] derives from [history]. */
+    private val _state = MutableStateFlow(ChatScreenState())
 
     private val _needsYou = MutableStateFlow<io.github.enricof64.eri.shared.needsyou.NeedsYou?>(null)
     /** The «Needs you» card above the chat list (SPEC §421); null = not offered, not loaded or failed to load. */
@@ -173,7 +179,7 @@ class ChatController(
             val base = try { backend.webUrl() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             val url = io.github.enricof64.eri.chatui.more.ChatSettingsRules.webUrl(base, section)
             if (url != null) _webRequest.value = url
-            else _state.update { it.copy(list = it.list.copy(actionError = say(IllegalStateException("no web address"), io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD))) }
+            else _listExtra.update { it.copy(actionError = say(IllegalStateException("no web address"), io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD)) }
         }
     }
 
@@ -330,7 +336,6 @@ class ChatController(
     private var connection: AssistTransport? = null
     private var reader: Job? = null
     private var reattach: Job? = null
-    private var listJob: Job? = null
     private var openJob: Job? = null
     /** The text of the turn in flight, handed back if the server refuses it. */
     private var sentText: String? = null
@@ -349,45 +354,153 @@ class ChatController(
         }
     }
 
-    // ── list ────────────────────────────────────────────────────────────────
+    // ── list (derived from the shared HistoryViewModel) ────────────────────
 
-    /** The search field: a blank query shows the whole list again; typing waits a moment so every key is not a request. */
-    fun search(query: String) {
-        listJob?.cancel()
-        if (query.isBlank()) {
-            _state.update { it.copy(list = it.list.copy(query = "", searching = false)) }
-            refreshList()
-            return
+    /** Only what the list needs that the view model does not hold. */
+    private data class ListExtra(
+        /** A pin / rename / archive / delete / move that failed (short, localised); kept across reloads, cleared by the next edit. */
+        val actionError: String? = null,
+        /** The last read of the list failed for want of a connection. */
+        val netFail: Boolean = false,
+        /** The list was read at least once (an empty list is then «no chats yet», not «not loaded»). */
+        val loaded: Boolean = false,
+    )
+
+    private val _listExtra = MutableStateFlow(ListExtra())
+
+    /** The conversations the list shows change here, and the list view model reads them from here (optimistic edits, deletes). */
+    private val bus = io.github.enricof64.eri.chat.data.ConversationBus()
+
+    /** The list's source: [backend], with a chat's own space entered around the calls that act on it (SPEC §404). */
+    private inner class ListSource : BackendHistorySource(backend) {
+        private val inFlight = HashMap<io.github.enricof64.eri.shared.net.ConversationQuery, InFlight>()
+        private val offered = HashMap<io.github.enricof64.eri.shared.net.ConversationQuery, Offered>()
+
+        private suspend fun fetch(query: io.github.enricof64.eri.shared.net.ConversationQuery): ConversationListPage = super.conversations(query)
+
+        /**
+         * The view model asks for the pinned rows and for the page of one view together; the backend has one list, so ONE call answers
+         * both (the pinned rows are cut from it): the second half uses the read that is running, or has just finished, for the first.
+         */
+        override suspend fun conversations(query: io.github.enricof64.eri.shared.net.ConversationQuery): ConversationListPage = try {
+            val key = query.copy(pinned = null, limit = 0)
+            val wantPinned = query.pinned == true
+            val now = nowSeconds()
+            val ready = offered[key]?.takeIf { it.pinned != wantPinned && now - it.at < PAIR_SECONDS }
+            val running = inFlight[key]
+            val page = when {
+                ready != null -> { offered.remove(key); ready.page }
+                running != null -> { running.used = true; running.result.await() }
+                else -> {
+                    val mine = InFlight()
+                    inFlight[key] = mine
+                    try {
+                        fetch(query.copy(pinned = null)).also {
+                            mine.result.complete(it)
+                            if (!mine.used) offered[key] = Offered(wantPinned, it, now)
+                        }
+                    } catch (e: Throwable) {
+                        mine.result.completeExceptionally(e)
+                        throw e
+                    } finally {
+                        inFlight.remove(key)
+                    }
+                }
+            }
+            _listExtra.update { x -> x.copy(netFail = false) }
+            if (wantPinned) ConversationListPage(page.results.filter { it.pinned }, page.nextBefore) else page
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _listExtra.update { x -> x.copy(netFail = isNetwork(e)) }
+            throw e
         }
-        _state.update { it.copy(list = it.list.copy(query = query, searching = true, error = null, offline = false)) }
-        listJob = scope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            try {
-                val view = _state.value.list.view
-                val items = byAgents(backend.conversations(query.trim(), view), view)
-                _state.update { it.copy(list = it.list.copy(items = items, loaded = true, searching = false)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val cached = if (isNetwork(e)) cachedList(query.trim()) else null
-                if (cached != null) {
-                    offline?.noteReachable(false)
-                    _state.update { it.copy(list = it.list.copy(items = cached, loaded = true, searching = false, fromCache = true, error = null, offline = true)) }
-                } else {
-                    _state.update { it.copy(list = it.list.copy(searching = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
+
+        override suspend fun projects(scope: io.github.enricof64.eri.shared.history.ConversationScope): List<io.github.enricof64.eri.shared.history.HistoryProject> = emptyList()
+
+        override suspend fun <T> acting(id: String, block: suspend () -> T): T {
+            val cv = history.state.value.let { h -> (h.pinned + h.items).firstOrNull { it.id == id } }
+            val sp = backend.spaces
+            if (cv == null || sp == null) return block()
+            sp.enter(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv))
+            try { return block() } finally { runCatching { sp.enter(null) } }
+        }
+    }
+
+    /** The list's brain: paging, search, filters, the offline copy, edits. This controller derives [ChatListState] from it. */
+    val history: io.github.enricof64.eri.chat.history.HistoryViewModel = io.github.enricof64.eri.chat.history.HistoryViewModel(
+        source = ListSource(),
+        cache = offline?.cache ?: io.github.enricof64.eri.chat.data.InMemoryChatCache(),
+        bus = bus,
+        describe = { e -> describe(e) },
+        searchDebounceMs = SEARCH_DEBOUNCE_MS,
+        seenStore = object : io.github.enricof64.eri.chat.history.SeenStore {
+            override val baseline: Double get() = seenStore.baseline
+            override fun all(): Map<String, Double> = seenStore.all()
+            override fun markSeen(id: String, at: Double) = seenStore.markSeen(id, at)
+        },
+        agentFilterStore = agentFilterStore,
+        scope = scope,
+        describeLoad = { e -> say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD) },
+        loadOnInit = false,
+        searchOffline = true,
+    )
+
+    /** What the chat screens draw: the conversation parts of this controller and the list derived from [history]. */
+    val state: StateFlow<ChatScreenState> = DerivedStateFlow(listOf(_state, history.state, _listExtra)) {
+        _state.value.copy(list = listState(history.state.value, _listExtra.value))
+    }
+
+    /** The filter of the list as the chat screens know it: the segment, and one of the categories the segment has no room for. */
+    private fun listState(h: io.github.enricof64.eri.chat.history.HistoryState, x: ListExtra): ChatListState {
+        val cat = h.filter.category
+        val extra = cat?.takeIf { it in ChatListView.EXTRA_CATEGORIES }
+        val segment = when (cat) {
+            io.github.enricof64.eri.shared.history.ChatCategory.CHAT -> ChatListFilter.CHAT
+            io.github.enricof64.eri.shared.history.ChatCategory.ASSISTANT -> ChatListFilter.VOICE
+            io.github.enricof64.eri.shared.history.ChatCategory.CODE -> ChatListFilter.CODE
+            else -> ChatListFilter.ALL
+        }
+        val failed = !h.loading && h.error != null
+        return ChatListState(
+            items = h.pinned + h.items,
+            loading = h.loading && !h.filter.searching,
+            loaded = x.loaded,
+            error = h.error.takeIf { !h.loading },
+            offline = h.offline || (failed && x.netFail),
+            query = h.filter.query,
+            searching = h.loading && h.filter.searching,
+            actionError = x.actionError,
+            filter = segment,
+            scope = h.filter.scope,
+            category = extra,
+            agents = h.filter.agents,
+            fromCache = h.offline,
+        )
+    }
+
+    // after every property above exists: a dispatcher that runs at once must find them
+    init {
+        scope.launch { history.state.collect { h -> if (!h.loading && h.error == null && !h.offline) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } else if (h.offline && !h.loading) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } } }
+        // an edit of the list the server refused: the list is read again as the server has it, and says why
+        scope.launch { history.notices.collect { msg -> failedAction(msg) } }
+        // what the last read of the list says about the connection (SPEC §392): the queue goes out when it answers, waits when it does not
+        offline?.let { o ->
+            scope.launch {
+                history.state.map { Triple(it.loading, it.offline, it.error) }.distinctUntilChanged().collect { (loading, fromCache, err) ->
+                    if (loading) return@collect
+                    if (fromCache || (err != null && _listExtra.value.netFail)) o.noteReachable(false)
+                    else if (err == null) { o.noteReachable(true); if (o.pending.value.isNotEmpty()) o.flushNow() }
                 }
             }
         }
     }
 
+    /** The search field: a blank query shows the whole list again; typing waits a moment so every key is not a request. */
+    fun search(query: String) { history.setQuery(query) }
+
     /** The filter segment: shows that category (voice = the spoken chats too) and reloads. Picking a segment drops the extra category. */
-    fun setFilter(filter: ChatListFilter) {
-        val l = _state.value.list
-        if (filter == l.filter && l.category == null && l.agents.isEmpty()) return
-        if (l.agents.isNotEmpty()) agentFilterStore.save(emptySet())
-        _state.update { it.copy(list = it.list.copy(filter = filter, category = null, agents = emptySet())) }
-        reloadList()
-    }
+    fun setFilter(filter: ChatListFilter) { history.selectSegment(filter.category, emptySet()) }
 
     /**
      * SPEC 437: the «Agents» segment: only the chats held with an agent (any agent), as the agent filter set to the whole roster.
@@ -396,56 +509,37 @@ class ChatController(
     fun selectAgentsSegment() {
         val ids = io.github.enricof64.eri.shared.history.AgentsSegment.ids(_agents.value)
         if (ids.isEmpty()) return
-        agentFilterStore.save(ids)
-        _state.update { it.copy(list = it.list.copy(filter = ChatListFilter.ALL, category = null, agents = ids)) }
-        reloadList()
+        history.selectSegment(null, ids)
     }
 
     /** SPEC 437: a tap on the chip of one agent while «Agents» is lit: that agent alone, tapped again back to every agent. */
     fun tapAgentChip(id: String) {
-        if (_state.value.list.agents.isEmpty()) return
-        setAgents(io.github.enricof64.eri.shared.history.AgentsSegment.tap(_state.value.list.agents, id, _agents.value))
+        val now = history.state.value.filter.agents
+        if (now.isEmpty()) return
+        setAgents(io.github.enricof64.eri.shared.history.AgentsSegment.tap(now, id, _agents.value))
     }
 
     /** Whose chats: all, mine or shared with me (SPEC §390). */
-    fun setScope(scope: io.github.enricof64.eri.shared.history.ConversationScope) {
-        if (scope == _state.value.list.scope) return
-        _state.update { it.copy(list = it.list.copy(scope = scope)) }
-        reloadList()
-    }
+    fun setScope(scope: io.github.enricof64.eri.shared.history.ConversationScope) { history.setScope(scope) }
 
     /** One of the categories the segment has no room for; null = back to the segment's own. Tapping the lit one clears it. */
     fun setCategory(category: io.github.enricof64.eri.shared.history.ChatCategory?) {
-        val next = category.takeIf { it != _state.value.list.category }
-        if (next != null && _state.value.list.agents.isNotEmpty()) agentFilterStore.save(emptySet())
-        _state.update { it.copy(list = it.list.copy(category = next, filter = if (next != null) ChatListFilter.ALL else it.list.filter, agents = if (next != null) emptySet() else it.list.agents)) }
-        reloadList()
+        val next = category.takeIf { it != state.value.list.category }
+        if (next != null) history.selectSegment(next, emptySet()) else history.setCategory(null)
     }
 
     /** SPEC §432: flips one agent (or the assistant, [io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT]) in the filter, keeps it on the device and reloads. */
-    fun toggleAgent(id: String) = setAgents(io.github.enricof64.eri.shared.history.AgentFilter.toggle(_state.value.list.agents, id))
+    fun toggleAgent(id: String) = history.toggleAgent(id)
 
     /** The whole selection at once; empty clears the filter. */
-    fun setAgents(agents: Set<String>) {
-        if (agents == _state.value.list.agents) return
-        agentFilterStore.save(agents)
-        _state.update { it.copy(list = it.list.copy(agents = agents)) }
-        reloadList()
-    }
-
-    /** Rows of [view]'s agents: a server before §432 ignores `agent=`, so the rows are cut here too (no change on a newer one). */
-    private fun byAgents(items: List<HistoryConversation>, view: ChatListView) =
-        if (view.agents.isEmpty()) items else items.filter { io.github.enricof64.eri.shared.history.AgentFilter.matches(it, view.agents) }
-
-    private fun reloadList() { if (_state.value.list.query.isBlank()) refreshList() else search(_state.value.list.query) }
+    fun setAgents(agents: Set<String>) { history.setAgents(agents) }
 
     // ── «unread» dots (SPEC §390) ──
-    private val _seen = MutableStateFlow(seenStore.all())
     /** Last-seen times of the chats; the list reads it to draw the dots. */
-    val seen: StateFlow<Map<String, Double>> = _seen.asStateFlow()
+    val seen: StateFlow<Map<String, Double>> = DerivedStateFlow(listOf(history.state)) { history.state.value.seen }
 
     /** [cv] changed after the person last looked at it. */
-    fun isUnread(cv: HistoryConversation, seen: Map<String, Double> = _seen.value): Boolean =
+    fun isUnread(cv: HistoryConversation, seen: Map<String, Double> = this.seen.value): Boolean =
         backend.supportsLibrary && ChatUnread.isUnread(cv, seen, seenStore.baseline, _state.value.conversation.conversation?.id.takeIf { _state.value.open })
 
     /** Chats not updated after this time count as seen; never reached where the list has no library (no dots). */
@@ -453,9 +547,7 @@ class ChatController(
 
     private fun markSeen(id: String, updatedAt: Double = 0.0) {
         if (!backend.supportsLibrary) return
-        val at = maxOf(updatedAt, nowSeconds())
-        seenStore.markSeen(id, at)
-        _seen.update { it + (id to maxOf(at, it[id] ?: 0.0)) }
+        history.markSeen(id, maxOf(updatedAt, nowSeconds()))
     }
 
     /** Whether the list offers the filter segment. */
@@ -477,61 +569,23 @@ class ChatController(
         // a work chat is the one acting: the list is not on screen and reading it would take the chat's space away; going back reads it
         if (_state.value.open && backend.spaces?.active() != null) return
         refreshNeedsYou()
-        listJob?.cancel()
-        val q = _state.value.list.query
-        val view = _state.value.list.view
-        _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
         // the person's spaces, asked off the list's path and never while the server is known to be unreachable (SPEC §404.5)
-        spaces?.refreshInBackground(reachable = !_state.value.list.fromCache && offline?.reachable?.value != false, now = nowSeconds().toLong() * 1000) { reloadList() }
-        listJob = scope.launch {
-            try {
-                val items = byAgents(backend.conversations(q, view), view)
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = view.filter, scope = view.scope, category = view.category, agents = view.agents)) }
-                offline?.let { o ->
-                    if (q.isBlank() && view.agents.isEmpty()) runCatching { o.cache?.saveList(listKey(view), io.github.enricof64.eri.shared.history.ConversationListPage(items)) }
-                    o.noteReachable(true)
-                    if (o.pending.value.isNotEmpty()) o.flushNow()
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val cached = if (isNetwork(e)) cachedList(q.trim()) else null
-                if (cached != null) {
-                    offline?.noteReachable(false)
-                    _state.update { it.copy(list = it.list.copy(items = cached, loaded = true, loading = false, fromCache = true, error = null, offline = true)) }
-                } else {
-                    _state.update { it.copy(list = it.list.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
-                }
-            }
-        }
-    }
-
-    /** The key the list of one view (segment, scope, extra category) is saved under. */
-    private fun listKey(v: ChatListView) = io.github.enricof64.eri.chat.data.ChatCacheKeys.list("${v.filter.name}-${v.scope.name}-${v.category?.name.orEmpty()}")
-
-    /** The offline copy of the list for the current filter ([query] filters it by title and preview); null = none saved. */
-    private suspend fun cachedList(query: String): List<HistoryConversation>? {
-        val c = offline?.cache ?: return null
-        val view = _state.value.list.view
-        // the copy is the view without its agents (only that is saved); the agents cut it here
-        val page = runCatching { c.loadList(listKey(view)) }.getOrNull() ?: return null
-        val rows = byAgents(page.results, view)
-        return if (query.isBlank()) rows
-        else rows.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
+        spaces?.refreshInBackground(reachable = !history.state.value.offline && offline?.reachable?.value != false, now = nowSeconds().toLong() * 1000) { refreshList() }
+        history.refresh()
     }
 
     // ── list actions (SPEC §16.4: pin, rename, archive, delete) ─────────────
 
-    fun pin(cv: HistoryConversation) = edit(cv, ConversationPatch(pinned = !cv.pinned)) { it.copy(pinned = !cv.pinned) }
+    fun pin(cv: HistoryConversation) = edit(cv) { bus.updated(cv.copy(pinned = !cv.pinned)); history.setPinned(cv, !cv.pinned) }
 
     fun rename(cv: HistoryConversation, title: String) {
         val t = title.trim()
         if (t.isEmpty() || t == cv.title) return
-        edit(cv, ConversationPatch(title = t)) { it.copy(title = t) }
+        edit(cv) { bus.updated(cv.copy(title = t)); history.rename(cv, t) }
     }
 
     /** Archived chats leave the list (they are not shown here). */
-    fun archive(cv: HistoryConversation) = edit(cv, ConversationPatch(archived = true), remove = true) { it }
+    fun archive(cv: HistoryConversation) = edit(cv) { bus.deleted(cv.id); history.setArchived(cv, true) }
 
     /** The projects a chat can be moved to, or why they could not be read (SPEC §312.6). */
     suspend fun projectChoices(): io.github.enricof64.eri.chatui.more.ProjectChoices = try {
@@ -545,46 +599,32 @@ class ChatController(
     /** «Move to project»: [projectId] null = out of any project. Shown at once; a failure puts the list back, with the reason. */
     fun moveToProject(cv: HistoryConversation, projectId: String?) {
         if (projectId == cv.projectId) return
-        val target = if (projectId == null) io.github.enricof64.eri.shared.history.ProjectTarget.None
-            else io.github.enricof64.eri.shared.history.ProjectTarget.Into(projectId)
-        edit(cv, ConversationPatch(project = target)) { it.copy(projectId = projectId) }
+        edit(cv) { bus.updated(cv.copy(projectId = projectId)); history.moveToProject(cv, projectId) }
     }
 
     /** The list is the offline copy: a change needs the server, so it is refused with the same precise sentence a failed call gives (no row moves, nothing is sent). */
     private fun listOffline(): Boolean {
-        if (!_state.value.list.fromCache) return false
+        if (!history.state.value.offline) return false
         val msg = say(io.github.enricof64.eri.shared.net.BrainApiException(0, "network", "offline"), io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
-        _state.update { it.copy(list = it.list.copy(actionError = msg)) }
+        _listExtra.update { it.copy(actionError = msg) }
         return true
     }
 
-    fun delete(cv: HistoryConversation) {
+    fun delete(cv: HistoryConversation) = edit(cv) { bus.deleted(cv.id); history.delete(cv) }
+
+    /** Shows the change at once ([change] puts it on the bus first) and sends it; a failure puts the list back as the server has it, with a short message. */
+    private fun edit(cv: HistoryConversation, change: () -> Unit) {
         if (listOffline()) return
-        removeLocally(cv.id)
-        scope.launch {
-            try { inSpaceOf(cv) { backend.delete(cv.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
-        }
+        _listExtra.update { it.copy(actionError = null) }
+        change()
     }
 
-    /** Shows the change at once and sends it; a failure puts the list back as the server has it, with a short message. */
-    private fun edit(cv: HistoryConversation, patch: ConversationPatch, remove: Boolean = false, local: (HistoryConversation) -> HistoryConversation) {
-        if (listOffline()) return
-        if (remove) removeLocally(cv.id)
-        else _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.map { if (it.id == cv.id) local(it) else it }.sortedByDescending { it.pinned }, actionError = null)) }
-        scope.launch {
-            try { inSpaceOf(cv) { backend.patch(cv.id, patch) } } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
-        }
-    }
-
-    private fun removeLocally(id: String) = _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.filterNot { it.id == id }, actionError = null)) }
-
-    private fun failedAction(e: Exception) {
-        val msg = describe(e)
+    private fun failedAction(msg: String) {
         refreshList()
-        _state.update { it.copy(list = it.list.copy(actionError = msg)) }
+        _listExtra.update { it.copy(actionError = msg) }
     }
 
-    fun dismissActionError() = _state.update { it.copy(list = it.list.copy(actionError = null)) }
+    fun dismissActionError() = _listExtra.update { it.copy(actionError = null) }
 
     // ── conversation ────────────────────────────────────────────────────────
 
@@ -629,7 +669,7 @@ class ChatController(
         pendingCreate = null
         drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
-        val known = _state.value.list.items.firstOrNull { it.id == id }
+        val known = state.value.list.items.firstOrNull { it.id == id }
         markSeen(id, known?.updatedAt ?: 0.0)
         // SPEC §404.2: a chat opens in ITS space (the page request itself carries it); an id the list does not know stays where it is
         val target = when { spaceGiven -> space; known != null -> io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(known); else -> backend.spaces?.active() }
@@ -719,7 +759,7 @@ class ChatController(
      * Null = fine to go ahead.
      */
     fun workChatBlocked(): String? {
-        val down = _state.value.list.fromCache || offline?.reachable?.value == false
+        val down = history.state.value.offline || offline?.reachable?.value == false
         return if (down) say(io.github.enricof64.eri.shared.net.BrainApiException(0, "network", "offline"), io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE) else null
     }
 
@@ -987,9 +1027,7 @@ class ChatController(
     /** An agent deleted since (or of another profile on this device) leaves the filter: nothing could be listed under it. */
     private fun dropGoneAgents() {
         val known = _agents.value?.mapTo(HashSet()) { it.id } ?: return
-        val now = _state.value.list.agents
-        val kept = now.filterTo(LinkedHashSet()) { it == io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT || it in known }
-        if (kept.size != now.size) setAgents(kept)
+        history.dropGoneAgents(known)
     }
 
     private val _agentsFailed = MutableStateFlow(false)
@@ -1216,7 +1254,7 @@ class ChatController(
         val o = offline ?: return
         o.flushNow()
         if (_state.value.conversation.offlineCopy) reload()
-        if (_state.value.list.fromCache && _state.value.list.query.isBlank()) refreshList()
+        if (history.state.value.offline && history.state.value.filter.query.isBlank()) refreshList()
         resume()
     }
 
@@ -1257,7 +1295,7 @@ class ChatController(
     private fun backOnline() {
         offline?.flushNow()
         if (_state.value.conversation.offlineCopy) reload()
-        if (_state.value.list.fromCache && _state.value.list.query.isBlank()) refreshList()
+        if (history.state.value.offline && history.state.value.filter.query.isBlank()) refreshList()
     }
 
     /** A freshly loaded page of an open conversation: keep it as the offline copy, and forget the live messages it already holds. */
@@ -1270,7 +1308,7 @@ class ChatController(
 
     fun close() {
         offline?.close()
-        reader?.cancel(); reattach?.cancel(); listJob?.cancel(); openJob?.cancel()
+        reader?.cancel(); reattach?.cancel(); openJob?.cancel()
         dictation?.cancel()
         folderLink.close()
         val c = connection
@@ -1513,3 +1551,23 @@ class ChatController(
         const val PANEL_PROPOSALS = "agents/proposals"
     }
 }
+
+/**
+ * A [StateFlow] computed from other state flows: [value] is always fresh (no collector has to run for it), and a collector gets a
+ * new value whenever one of [sources] changes. For the state a host derives from the view models it hosts.
+ */
+internal class DerivedStateFlow<T>(private val sources: List<StateFlow<*>>, private val make: () -> T) : StateFlow<T> {
+    override val value: T get() = make()
+    override val replayCache: List<T> get() = listOf(value)
+    override suspend fun collect(collector: kotlinx.coroutines.flow.FlowCollector<T>): Nothing {
+        kotlinx.coroutines.flow.combine(sources) { make() }.distinctUntilChanged().collect(collector)
+        throw IllegalStateException("a state flow does not complete")
+    }
+}
+
+/** A read of the list still running, and whether the other half of the pair (pinned rows / page) has used it. */
+private class InFlight(val result: kotlinx.coroutines.CompletableDeferred<ConversationListPage> = kotlinx.coroutines.CompletableDeferred(), var used: Boolean = false)
+
+/** A finished read that the other half of the pair has not asked for yet. */
+private class Offered(val pinned: Boolean, val page: ConversationListPage, val at: Double)
+

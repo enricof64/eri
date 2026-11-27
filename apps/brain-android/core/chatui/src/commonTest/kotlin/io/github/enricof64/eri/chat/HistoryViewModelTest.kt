@@ -191,6 +191,21 @@ class HistoryViewModelTest {
         assertTrue(v.state.value.items.isNotEmpty())
     }
 
+    @Test fun aSearchWithNoConnectionReadsTheSavedListOnlyWhereAskedTo() = runTest {
+        seed()
+        vm() // online: saves the first page
+        history.offline = true
+        val title = "Conversation wa"  // one of the rows of the saved first page
+        val plain = vm()
+        plain.setQuery(title)
+        assertTrue(plain.state.value.error != null, "as before: a search fails without the copy")
+        val withCopy = HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0, searchOffline = true)
+        withCopy.setQuery(title)
+        assertTrue(withCopy.state.value.offline && withCopy.state.value.error == null)
+        assertTrue(withCopy.state.value.items.all { it.title.contains(title, ignoreCase = true) || it.preview.contains(title, ignoreCase = true) })
+        assertTrue(withCopy.state.value.items.isNotEmpty(), "the saved copy holds it")
+    }
+
     @Test fun changesFromTheConversationMoveItToTheTop() = runTest {
         seed()
         val v = vm()

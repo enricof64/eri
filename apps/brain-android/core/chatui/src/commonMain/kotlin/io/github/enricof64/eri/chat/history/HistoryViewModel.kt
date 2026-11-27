@@ -54,6 +54,12 @@ class HistoryViewModel(
     private val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
     /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
     scope: kotlinx.coroutines.CoroutineScope? = null,
+    /** The sentence for a list that could not be read (the host's «could not load»); null = [describe]. */
+    private val describeLoad: ((Throwable) -> String)? = null,
+    /** false = the list is read when [refresh] is called, not at construction (a host that decides when). */
+    loadOnInit: Boolean = true,
+    /** true = a search with no connection reads the offline copy of the list, cut by title and preview (iOS Chat); false = it fails as before. */
+    private val searchOffline: Boolean = false,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere, agents = agentFilterStore.load()), seen = seenStore.all(), seenBaseline = seenStore.baseline))
@@ -76,7 +82,7 @@ class HistoryViewModel(
                 }
             }
         }
-        refresh()
+        if (loadOnInit) refresh()
     }
 
     // ── filters ─────────────────────────────────────────────────────────────
@@ -192,7 +198,13 @@ class HistoryViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val cached = if (e is BrainApiException && e.isNetwork && !f.searching) runCatching {
+                val cached = if (e is BrainApiException && e.isNetwork && f.searching && searchOffline) runCatching {
+                    cache.loadList(f.copy(query = "").cacheKey)?.let { page ->
+                        ConversationListPage(HistoryPaging.visible(page.results, f).filter { r ->
+                            r.title.contains(f.query.trim(), ignoreCase = true) || r.preview.contains(f.query.trim(), ignoreCase = true)
+                        }, null)
+                    }
+                }.getOrNull() else if (e is BrainApiException && e.isNetwork && !f.searching) runCatching {
                     // an agent view never seen online: the same view without agents, cut here
                     cache.loadList(f.cacheKey) ?: if (f.agents.isEmpty()) null else cache.loadList(f.copy(agents = emptySet()).cacheKey)
                         ?.let { ConversationListPage(HistoryPaging.visible(it.results, f), it.nextBefore) }
@@ -202,7 +214,7 @@ class HistoryViewModel(
                     else if (cached != null) {
                         val (p, r) = HistoryPaging.split(cached.results, f)
                         it.copy(pinned = p, items = r, nextBefore = null, loading = false, offline = true, error = null)
-                    } else it.copy(loading = false, error = describe(e))
+                    } else it.copy(loading = false, error = (describeLoad ?: describe)(e))
                 }
             }
         }

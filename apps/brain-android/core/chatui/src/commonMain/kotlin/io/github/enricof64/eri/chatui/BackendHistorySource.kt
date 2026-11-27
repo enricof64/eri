@@ -27,7 +27,7 @@ import io.github.enricof64.eri.shared.net.ConversationQuery
  * answers with what [ChatBackend] has: one page of the list (no paging cursor), no category counts, the pieces a
  * backend does not offer throw like the interface's own defaults.
  */
-class BackendHistorySource(private val backend: ChatBackend) : HistorySource {
+open class BackendHistorySource(private val backend: ChatBackend) : HistorySource {
     override suspend fun projects(scope: ConversationScope): List<HistoryProject> = backend.projects()
     override suspend fun createProject(body: ProjectCreate): HistoryProject = unsupported("projects")
     override suspend fun updateProject(id: String, body: ProjectPatch): HistoryProject = unsupported("projects")
@@ -56,8 +56,11 @@ class BackendHistorySource(private val backend: ChatBackend) : HistorySource {
 
     override suspend fun messages(id: String, beforeSeq: Int?, limit: Int): MessagePage = backend.older(id, beforeSeq)
     override suspend fun createConversation(body: ConversationCreate): HistoryConversation = backend.create(body)
-    override suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation = backend.patch(id, patch)
-    override suspend fun deleteConversation(id: String) = backend.delete(id)
+    override suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation = acting(id) { backend.patch(id, patch) }
+    override suspend fun deleteConversation(id: String) = acting(id) { backend.delete(id) }
+
+    /** Runs a call that acts on conversation [id] (a host that has work spaces enters the chat's space around it). */
+    protected open suspend fun <T> acting(id: String, block: suspend () -> T): T = block()
 
     override suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?): RegenerateResponse {
         backend.regenerate(id, model, thinking, reasoningLevel)
