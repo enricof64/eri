@@ -351,7 +351,7 @@ test('title: same as the app\'s NoteTitles.fromContent', () => {
 });
 test('title: the Kotlin source still has the regex and the limit this port mirrors', () => {
   let kt;
-  try { kt = readFileSync(new URL('../../apps/brain-android/app-notes/src/main/kotlin/io/github/enricof64/eri/notes/sync/NoteTitles.kt', import.meta.url), 'utf8'); } catch { return; }   // the image build has no apps/
+  try { kt = readFileSync(new URL('../../apps/brain-android/core/notes/src/commonMain/kotlin/io/github/enricof64/eri/notes/sync/NoteTitles.kt', import.meta.url), 'utf8'); } catch { return; }   // the image build has no apps/ (a wrong path used to land here silently: see SPEC 702)
   assert.match(kt, /const val MAX = 100/);
   assert.ok(kt.includes('#{1,6}\\s+|[-*+]\\s+\\[[ xX]]\\s+|[-*+]\\s+|>\\s*|\\d+[.)]\\s+'));
   assert.ok(kt.includes('[*_`~]+') && kt.includes("replace('/', '-').replace('\\\\', '-')"));

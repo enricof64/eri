@@ -78,7 +78,8 @@ The workflows are in `.github/workflows/`:
 ### Selective runs ("build once, on the PR")
 
 - **Lint and tests are skipped** when a PR touches only inert paths: `docs/`,
-  `*.md`, Dockerfiles, compose files, `.env.example`, the Android app, and some
+  `*.md`, Dockerfiles, compose files, `.env.example`, the Android, iOS and desktop apps
+  (except the few files there that a test reads: step `letti` in `checks.yml`, SPEC §702), and some
   workflow files. A docs-only PR costs about two minutes, and gitleaks still
   runs.
 - **Images.** The `CATALOGO` in `images.yml` maps each service to the paths

@@ -67,7 +67,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     outputs:
-      esegui: ${{ steps.codice.outputs.cambiato == 'true' && steps.codice.outputs.promuovibile != 'true' }}
+      # `letti`: i pochi file dentro le cartelle escluse che un test o un linter legge davvero (vedi sotto).
+      esegui: ${{ (steps.codice.outputs.cambiato == 'true' || steps.letti.outputs.cambiato == 'true') && !(steps.codice.outputs.promuovibile == 'true' && steps.letti.outputs.promuovibile == 'true') }}
       eri_pi: ${{ steps.eripi.outputs.cambiato == 'true' && steps.eripi.outputs.promuovibile != 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -93,6 +94,8 @@ jobs:
             .
             :(exclude)docs
             :(exclude)apps/brain-android
+            :(exclude)apps/brain-ios
+            :(exclude)apps/eri-desktop
             :(exclude,glob)**/*.md
             :(exclude,glob)**/Dockerfile
             :(exclude)LICENSE
@@ -111,6 +114,21 @@ jobs:
             :(exclude).github/workflows/_android-app.yml
             :(exclude).github/android-apps.json
             :(exclude).github/gradle
+
+      # I file dentro apps/ (escluso sopra: Kotlin, Swift, Rust, che i test Python/JS non eseguono) che pero' un
+      # test LEGGE come testo. Se uno cambia, lint e test partono. Elenco da aggiornare se un test ne legge un altro:
+      #   - TierRouter.kt: brain-assist/tests/test_routing_help_sync.py (frasi «ragiona» uguali a router.py)
+      #   - NoteTitles.kt: mem0-dashboard/tests/note-format.test.mjs (derivazione del titolo)
+      #   - pill.rs: mem0-dashboard/tests/chat-quick.test.mjs
+      - name: Lint e test — file di apps/ letti dai test, cambiati? già verdi sulla PR?
+        id: letti
+        uses: ./.github/actions/build-una-volta
+        with:
+          workflow: pr.yml
+          percorsi: |
+            apps/brain-android/core/assist/src/commonMain/kotlin/io/github/enricof64/eri/shared/assist/local/TierRouter.kt
+            apps/brain-android/core/notes/src/commonMain/kotlin/io/github/enricof64/eri/notes/sync/NoteTitles.kt
+            apps/eri-desktop/src-tauri/src/pill.rs
 
       # eri-pi (the eri CLI and the layer shared with ERI Code, ADR 0006): its
       # own job, only when it or a file its tests read changes.
