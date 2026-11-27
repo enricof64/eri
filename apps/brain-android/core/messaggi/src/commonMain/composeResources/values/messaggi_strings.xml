@@ -330,4 +330,13 @@
     <string name="recording_resume_label">Resume</string>
     <string name="select_chat_hint">Select a chat</string>
     <string name="summarizing_chip">Summarizing…</string>
+    <string name="channel_other_cd">Other channel</string>
+    <string name="channel_sms_cd">SMS or RCS</string>
+    <string name="channel_whatsapp_cd">WhatsApp</string>
+    <string name="muted_cd">Muted</string>
+    <string name="photo_open_cd">Open photo</string>
+    <plurals name="unread_messages_cd">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
 </resources>

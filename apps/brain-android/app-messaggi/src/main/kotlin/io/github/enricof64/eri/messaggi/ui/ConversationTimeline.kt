@@ -92,3 +92,39 @@ private fun dayLabel(day: java.time.LocalDate): String {
  * one non-mine sender; two or more means an actual group. */
 internal fun isGroupConversation(messages: List<ChatMessage>): Boolean =
     messages.asSequence().filter { !it.mine && it.msgtype != "m.notice" }.map { it.sender }.toSet().size > 1
+
+/** Where a bubble sits inside a run of consecutive messages from the same sender (SPEC §682):
+ * the run's first bubble carries the sender name, its last carries the time and the group avatar,
+ * every inner corner facing the sender's side is tightened. A lone message is both first and last. */
+internal data class BubbleGroupPosition(val first: Boolean = true, val last: Boolean = true) {
+    companion object { val Alone = BubbleGroupPosition() }
+}
+
+/** Two messages join one group when the same person sent both, no day separator or bridge notice
+ * sits between them and at most [BUBBLE_GROUP_GAP_MILLIS] passed. */
+internal const val BUBBLE_GROUP_GAP_MILLIS = 5 * 60 * 1000L
+
+private fun joinsGroup(a: ChatMessage, b: ChatMessage): Boolean =
+    a.msgtype != "m.notice" && b.msgtype != "m.notice" &&
+        // Own messages can come under several ghost MXIDs (see [isGroupConversation]): `mine` is the identity.
+        a.mine == b.mine && (a.mine || a.sender == b.sender) &&
+        b.timestampMillis - a.timestampMillis in 0..BUBBLE_GROUP_GAP_MILLIS
+
+/** [BubbleGroupPosition] of every message in [items] (chronological, as [buildTimelineItems] returns
+ * them), by `eventId`. */
+internal fun bubbleGroupPositions(items: List<TimelineItem>): Map<String, BubbleGroupPosition> {
+    val out = HashMap<String, BubbleGroupPosition>(items.size)
+    var prev: ChatMessage? = null
+    val messages = ArrayList<ChatMessage?>(items.size)
+    // null stands for "a separator": it always ends a group.
+    for (item in items) messages += (item as? TimelineItem.Message)?.message
+    for ((i, msg) in messages.withIndex()) {
+        if (msg == null) { prev = null; continue }
+        val next = messages.getOrNull(i + 1)
+        val first = prev == null || !joinsGroup(prev, msg)
+        val last = next == null || !joinsGroup(msg, next)
+        out[msg.eventId] = BubbleGroupPosition(first, last)
+        prev = msg
+    }
+    return out
+}

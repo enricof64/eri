@@ -82,6 +82,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -90,6 +92,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1053,7 +1056,7 @@ private fun LazyListScope.chatGroup(
             room = room, categories = categories, avatars = avatars,
             onOpen = onOpen, onTogglePin = onTogglePin, rowActions = rowActions,
             selected = room.roomId == selectedRoomId,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp),
+            modifier = Modifier,
         )
     }
 }
@@ -1166,7 +1169,7 @@ private fun SwipeableListaRow(
     swipe.rightMaxPx = with(density) { SWIPE_ACTION_WIDTH.toPx() }
     Box(modifier.fillMaxWidth()) {
         Row(
-            Modifier.matchParentSize().clip(RoundedCornerShape(Radii.tile)),
+            Modifier.matchParentSize(),
             horizontalArrangement = Arrangement.End,
         ) {
             SwipeActionButton(
@@ -1209,7 +1212,7 @@ private fun SwipeableListaRow(
             )
         }
         Row(
-            Modifier.matchParentSize().clip(RoundedCornerShape(Radii.tile)),
+            Modifier.matchParentSize(),
             horizontalArrangement = Arrangement.Start,
         ) {
             SwipeActionButton(
@@ -1329,30 +1332,47 @@ private fun ListaRow(
 ) {
     val c = BrainTheme.colors
     val unread = room.showsAsUnread
-    val shape = RoundedCornerShape(Radii.tile)
-    val cardColor = if (selected) c.s2 else c.s1
+    // SPEC §682: a flat row on the screen background (not a bordered card) with a hairline divider
+    // inset to the text; opaque, because it slides over the swipe trays.
+    val cardColor = if (selected) c.s2 else c.bg
+    val lineColor = c.line
+    val dividerStart = with(LocalDensity.current) { (ROW_PADDING_H + ROW_AVATAR + ROW_GAP).toPx() }
+    val mutedCd = stringResource(Res.string.muted_cd)
+    val unreadCd = if (room.unreadCount > 0) pluralStringResource(Res.plurals.unread_messages_cd, room.unreadCount, room.unreadCount) else null
+    val channelCd = stringResource(
+        when (room.source) {
+            RoomSource.WHATSAPP -> Res.string.channel_whatsapp_cd
+            RoomSource.SMS_RCS -> Res.string.channel_sms_cd
+            RoomSource.OTHER -> Res.string.channel_other_cd
+        },
+    )
+    val stateCd = listOfNotNull(channelCd, unreadCd, if (isMutedRoom(room)) mutedCd else null).joinToString(", ")
     Row(
-        modifier.fillMaxWidth().heightIn(min = 70.dp)
-            .clip(shape).background(cardColor).border(1.dp, c.line, shape)
+        modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .background(cardColor)
+            .drawBehind {
+                drawLine(lineColor, Offset(dividerStart, size.height - 0.5f), Offset(size.width, size.height - 0.5f), strokeWidth = 1f)
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .semantics { stateDescription = stateCd }
+            .padding(horizontal = ROW_PADDING_H, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
     ) {
         val app = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
         // The row is its own `s1`/`s2` card now (see this function's doc) — the badge's own ring
         // must take that colour too (stage 1's own rule: "callers on a card/chip/sheet pass
         // their own s1/s2"), not the screen `bg` default, or it would show a visible bg-coloured
         // halo around the badge on top of the card.
-        ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, size = 48.dp, app = app, badgeBorderColor = cardColor)
+        ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, size = ROW_AVATAR, app = app, badgeBorderColor = cardColor)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    room.displayName, style = BrainType.body.copy(fontSize = 15.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
+                    room.displayName, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
                     color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isMutedRoom(room)) {
-                    Icon(Icons.Rounded.NotificationsOff, contentDescription = null, tint = c.t3, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Rounded.NotificationsOff, contentDescription = mutedCd, tint = c.t3, modifier = Modifier.size(14.dp))
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1367,7 +1387,12 @@ private fun ListaRow(
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             room.lastMessage?.let { last ->
-                Text(formatTime(last.timestampMillis), style = BrainType.mono.copy(fontSize = 11.sp), color = if (unread) c.t1 else c.t3)
+                // SPEC §682: the time of an unread chat takes the accent colour, in a heavier weight.
+                Text(
+                    formatTime(last.timestampMillis),
+                    style = BrainType.mono.copy(fontSize = 11.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (unread) c.aqua else c.t3,
+                )
             }
             if (room.unreadCount > 0) {
                 // Bug fix (feature request: "se è silenziato vuol dire che non me ne frega
@@ -1384,6 +1409,10 @@ private fun ListaRow(
         }
     }
 }
+
+private val ROW_PADDING_H = 20.dp
+private val ROW_AVATAR = 48.dp
+private val ROW_GAP = 12.dp
 
 /** The manual-mark-unread indicator (see [ListaRow]'s own doc) — deliberately NOT [BrainBadge]
  * with a fake count: [BrainBadge] ends in a real client-visible number ("1", "99+") that a

@@ -83,6 +83,10 @@ import io.github.enricof64.eri.messaggi.resources.*
  * clip outright, so this stays at the top of the 16-20dp range instead. */
 private val SENDER_AVATAR_SIZE = 20.dp
 
+/** The group chat's photo gutter (SPEC §682): a 28dp photo plus 6dp of air, on the last bubble of a run. */
+private val GROUP_AVATAR_SIZE = 28.dp
+private val GROUP_GUTTER_WIDTH = GROUP_AVATAR_SIZE + 6.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MessageBubble(
@@ -130,6 +134,9 @@ internal fun MessageBubble(
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
     linkPreviews: io.github.enricof64.eri.messaggi.data.LinkPreviewLoader? = null,
+    /** Position inside a run of messages from the same sender (SPEC §682): tight inner corners, the
+     * sender name on the first bubble, the time and the group avatar on the last. */
+    groupPosition: BubbleGroupPosition = BubbleGroupPosition.Alone,
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
@@ -157,11 +164,18 @@ internal fun MessageBubble(
     val tone = if (msg.mine) LocalChatColorPreset.current.toneFor(msg.roomId) else null
     val bg = if (!msg.mine) c.s1 else tone?.bg(c.isDark) ?: c.t1
     val fg = if (!msg.mine) c.t1 else tone?.fg(c.isDark) ?: c.bg
+    // SPEC §682: inside a run of bubbles from one sender the corners facing that sender's side are
+    // tight (6dp); the run's first bubble keeps the round 20dp top corner, every bubble keeps the 6dp
+    // tail at the bottom (an inner corner or the tail, same size).
+    val topInner = if (groupPosition.first) 20.dp else 6.dp
     val shape = if (msg.mine) {
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = topInner, bottomEnd = 6.dp, bottomStart = 20.dp)
     } else {
-        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+        RoundedCornerShape(topStart = topInner, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
     }
+    // A group chat reserves a left gutter for the sender's photo, drawn on the run's last bubble.
+    val groupGutter = !msg.mine && showSenderName && avatars != null
+    val bubbleMaxWidth = if (groupGutter) maxWidth - GROUP_GUTTER_WIDTH else maxWidth
     val align = if (msg.mine) Alignment.End else Alignment.Start
     val highlightColor by animateColorAsState(
         if (highlighted) c.t3.copy(alpha = 0.22f) else Color.Transparent,
@@ -170,11 +184,25 @@ internal fun MessageBubble(
     val selectedTint = if (selected) c.aqua.copy(alpha = 0.16f) else Color.Transparent
     SwipeToReplyBox(enabled = canReply && !selectionMode, onReply = onReply, modifier = Modifier.fillMaxWidth().background(highlightColor).background(selectedTint)) {
     Box(Modifier.fillMaxWidth()) {
-    Column(Modifier.fillMaxWidth().padding(start = if (selectionMode) 36.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), horizontalAlignment = align) {
+    Row(
+        Modifier.fillMaxWidth().padding(
+            start = if (selectionMode) 36.dp else 12.dp, end = 12.dp,
+            top = if (groupPosition.first) 4.dp else 1.dp, bottom = if (groupPosition.last) 4.dp else 1.dp,
+        ),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+    if (groupGutter) {
+        Box(Modifier.width(GROUP_GUTTER_WIDTH).padding(end = 6.dp)) {
+            if (groupPosition.last) {
+                ChatAvatar(displayName = msg.senderName, avatarMxc = senderAvatarMxc, phoneCandidate = null, avatars = avatars!!, size = GROUP_AVATAR_SIZE)
+            }
+        }
+    }
+    Column(Modifier.weight(1f), horizontalAlignment = align) {
         // DESIGN.md §3's own explicit bug fix: a sender name is shown ONLY in a real group chat
         // with more than one non-mine sender — never in a 1:1, however many MXIDs a ghost/own-
         // account quirk happens to add to the room (see [isGroupConversation]'s own doc).
-        if (!msg.mine && showSenderName) {
+        if (!msg.mine && showSenderName && groupPosition.first) {
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(bottom = 2.dp, start = 4.dp),
@@ -182,7 +210,8 @@ internal fun MessageBubble(
                 // Same [ChatAvatar] every other avatar in this app uses (header, Partecipanti,
                 // "@" mention dropdown) — never a bespoke renderer, so a missing photo falls back
                 // to initials exactly like everywhere else, never a crash or a blank gap.
-                if (avatars != null) {
+                // Without a loader (previews) the photo stays inline next to the name.
+                if (avatars != null && !groupGutter) {
                     ChatAvatar(displayName = msg.senderName, avatarMxc = senderAvatarMxc, phoneCandidate = null, avatars = avatars, size = SENDER_AVATAR_SIZE)
                 }
                 Text(msg.senderName, style = BrainType.meta, color = senderColor(msg.sender))
@@ -202,7 +231,7 @@ internal fun MessageBubble(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             Box(
-                Modifier.widthIn(max = if (voiceActions) maxWidth - VOICE_ACTION_SIZE - 6.dp else maxWidth).clip(shape).background(bg)
+                Modifier.widthIn(max = if (voiceActions) bubbleMaxWidth - VOICE_ACTION_SIZE - 6.dp else bubbleMaxWidth).clip(shape).background(bg)
                     // `combinedClickable` still needs an `onClick` even when there is nothing to
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
@@ -259,7 +288,8 @@ internal fun MessageBubble(
                         }
                     }
                 }
-                Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // The time sits on the last bubble of a run only; the per-message markers stay on every one.
+                if (groupPosition.last || msg.edited || msg.fromPhone) Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
                         // DESIGN.md §3: "time inside the bubble, mono 10sp, 60% opacity" — the
                         // same 60% applies to this suffix, now that both sit directly on the
@@ -271,7 +301,7 @@ internal fun MessageBubble(
                         // «from this phone»: this message exists only in the phone's own SMS provider.
                         Text(stringResource(Res.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
-                    Text(
+                    if (groupPosition.last) Text(
                         bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),
                         color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp),
                     )
@@ -370,6 +400,7 @@ internal fun MessageBubble(
         if (msg.reactions.isNotEmpty()) {
             ReactionPillsRow(msg.reactions, canReact = canReact, onToggle = onToggleReaction)
         }
+    }
     }
     if (selectionMode) {
         // Covers the whole row (it sits above the bubble's own gestures: photo, voice, links) so a tap only selects.

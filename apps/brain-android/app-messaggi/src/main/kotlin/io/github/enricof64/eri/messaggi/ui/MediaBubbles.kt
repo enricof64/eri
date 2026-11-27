@@ -137,6 +137,7 @@ fun ImageBubble(msg: ChatMessage, thumbnails: ImageThumbnailLoader, fg: Color, o
         return
     }
     val c = BrainTheme.colors
+    val photoCd = stringResource(Res.string.photo_open_cd)
     val aspect = aspectRatioOf(msg)
     var bitmap by remember(mxcUrl) { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember(mxcUrl) { mutableStateOf(false) }
@@ -159,7 +160,8 @@ fun ImageBubble(msg: ChatMessage, thumbnails: ImageThumbnailLoader, fg: Color, o
             // 4dp padding, applied by the caller (see MessageBubble's own `.padding(4.dp)` around
             // this composable) rather than here, so [VideoBubble] below can share the same inset.
             .clip(RoundedCornerShape(14.dp)).background(c.s3)
-            .clickable(enabled = !failed) { onOpen(mxcUrl) },
+            .clickable(enabled = !failed) { onOpen(mxcUrl) }
+            .semantics { contentDescription = photoCd },
         contentAlignment = Alignment.Center,
     ) {
         val current = bitmap

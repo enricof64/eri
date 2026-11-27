@@ -94,7 +94,10 @@ private val previewOneOnOneMessages = listOf(
 private val previewGroupMessages = listOf(
     previewMessage("\$g1", "@alice:example.org", "Alice", "Qualcuno porta le bevande?", mine = false, minutesAgo = 30),
     previewMessage("\$g2", "@bob:example.org", "Bob", "Ci penso io!", mine = false, minutesAgo = 28),
-    previewMessage("\$g3", "@enrico:example.org", "Enrico", "Grazie Bob 🙏", mine = true, minutesAgo = 27),
+    previewMessage("\$g2b", "@bob:example.org", "Bob", "Porto anche il ghiaccio", mine = false, minutesAgo = 27),
+    previewMessage("\$g2c", "@bob:example.org", "Bob", "E i bicchieri", mine = false, minutesAgo = 26),
+    previewMessage("\$g3", "@enrico:example.org", "Enrico", "Grazie Bob 🙏", mine = true, minutesAgo = 22),
+    previewMessage("\$g4", "@enrico:example.org", "Enrico", "Alle 20 da me", mine = true, minutesAgo = 21),
 )
 
 @Composable

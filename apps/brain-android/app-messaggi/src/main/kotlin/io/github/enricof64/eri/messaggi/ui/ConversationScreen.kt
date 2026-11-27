@@ -517,6 +517,7 @@ fun ConversationScreen(
     // Newest-first, to match `reverseLayout = true` below (a plain `List.asReversed()` view, not
     // a copy — cheap even for a long history).
     val reversedTimelineItems = remember(timelineItems) { timelineItems.asReversed() }
+    val groupPositions = remember(timelineItems) { bubbleGroupPositions(timelineItems) }
 
     // Scroll to the newest message (index 0, under `reverseLayout`) only when Enrico is already
     // close to it (within 2 items) or the new message is his own — otherwise it is the whole
@@ -868,6 +869,7 @@ fun ConversationScreen(
                             val replyQuote = msg.replyToEventId?.let { resolveReplyQuote(messages, it) }
                             MessageBubble(
                                 msg, showSenderName = isGroup,
+                                groupPosition = groupPositions[msg.eventId] ?: BubbleGroupPosition.Alone,
                                 forwardAvailable = forwardRooms.isNotEmpty(),
                                 linkPreviews = linkPreviews,
                                 selectionMode = selectionMode,
