@@ -33,7 +33,16 @@ data class PaidConfirm(
     val regenerate: UiMessage? = null,
     /** SPEC §193.2: confirming asks [model] for a second opinion on the conversation (the chat's model is untouched). */
     val secondOpinion: Boolean = false,
+    /** An answer card's reply sent with [text]: the structured answer goes with it (SPEC 391). */
+    val askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null,
 )
+
+/** The model chosen for each conversation, kept on the device (a host that remembers it, the iOS chat); null store = not remembered. */
+interface ModelChoiceStore {
+    /** The model picked for [conversationId]; null = none (the default model). */
+    fun get(conversationId: String): String?
+    fun set(conversationId: String, model: String?)
+}
 
 /** The model selector of the composer. */
 data class ModelChoiceState(

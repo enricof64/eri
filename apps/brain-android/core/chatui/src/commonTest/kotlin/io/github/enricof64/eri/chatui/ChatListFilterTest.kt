@@ -50,7 +50,7 @@ class ChatListFilterTest {
         val row = FixtureChatBackend(pieceDelayMs = 0, filters = true).conversations(ChatListFilter.CODE).single()
         assertEquals("fx-code-1", row.code?.sessionId)
         val opened = mutableListOf<String>()
-        val c = ChatController(
+        val c = ChatHost(
             FixtureChatBackend(pieceDelayMs = 0, filters = true), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)),
             { io.github.enricof64.eri.shared.model.ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost")
         c.codeHook = { opened += it }

@@ -35,7 +35,7 @@ class ChatApprovalsControllerTest {
         override suspend fun chatPrefs() = prefs
     }
 
-    private fun TestScope.controller(gate: ApprovalGate?, backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0)) = ChatController(
+    private fun TestScope.controller(gate: ApprovalGate?, backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0)) = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1", lang = "en") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", approvalGate = gate,
     )

@@ -26,7 +26,7 @@ import io.github.enricof64.eri.chat.ui.LocalComposerPlatform
 import io.github.enricof64.eri.chat.ui.chatOrbLink
 import io.github.enricof64.eri.chat.ui.chatOrbMode
 import io.github.enricof64.eri.chat.ui.moneyText
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.NoticeLine
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_attach_camera_denied
@@ -50,13 +50,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The composer of ERI Chat on iOS (SPEC 611): the shared [Composer] of Android over the [ChatController]. The host only hands
+ * The composer of ERI Chat on iOS (SPEC 611): the shared [Composer] of Android over the [ChatHost]. The host only hands
  * it the state (what to show, what is sent) and a [ComposerPlatform] for what only iOS can do (pickers, camera, dictation);
  * the field, the «+» menu, the model / reasoning / Deep Search / second-opinion chips, the dictation mic and the send, stop and
  * voice button are Android's. The lines iOS keeps for itself: the linked folders, the context ring, the paid-model question.
  */
 @Composable
-fun ComposerHost(controller: ChatController, s: ConversationState, handBack: String?) {
+fun ComposerHost(controller: ChatHost, s: ConversationState, handBack: String?) {
     val running = ConversationReducer.running(s)
     // SPEC §404.4: focus mode keeps only the field and its buttons
     val focusOn = controller.focus?.on?.collectAsState()?.value == true
@@ -64,13 +64,15 @@ fun ComposerHost(controller: ChatController, s: ConversationState, handBack: Str
     val online = s.canSend && !s.loading
     val canSend = (s.canSend || controller.canQueue(s)) && !s.loading
     val tools = controller.tools
-    val model = controller.composer
-    val st by (model?.state ?: remember { MutableStateFlow(ComposerState()) }).collectAsState()
+    val mc by controller.modelChoice.collectAsState()
+    val thinking by controller.thinkingUi.collectAsState()
+    val deep by controller.deepSearch.collectAsState()
+    val condenseFailure by controller.condenseFailure.collectAsState()
     val attachments by controller.attachments.collectAsState()
     val editing by controller.drafts.editing.collectAsState()
     val reply by controller.drafts.reply.collectAsState()
     val comma = Locale.current.language == "it"
-    val spend = st.total?.let { ComposerRules.money(it, comma) }
+    val spend = mc.total?.let { ComposerRules.money(it, comma) }
 
     // a short line over the field: a pick that did not go through, a dictation error
     var notice by remember { mutableStateOf<String?>(null) }
@@ -97,11 +99,11 @@ fun ComposerHost(controller: ChatController, s: ConversationState, handBack: Str
     val platform = remember(controller) { IosComposerPlatform(controller) }
     Column {
         notice?.let { NoticeLine(it, onDismiss = { notice = null }) }
-        st.condenseFailure?.let { f ->
+        condenseFailure?.let { f ->
             Text(
                 stringResource(condenseFailureText(f)),
                 style = BrainType.bodySmall.copy(fontSize = 12.sp), color = BrainTheme.colors.rose,
-                modifier = Modifier.clickable(onClick = { model?.dismissCondenseFailure() }).padding(horizontal = 16.dp),
+                modifier = Modifier.clickable(onClick = { controller.dismissCondenseFailure() }).padding(horizontal = 16.dp),
             )
         }
         if (tools != null) {
@@ -116,9 +118,10 @@ fun ComposerHost(controller: ChatController, s: ConversationState, handBack: Str
                 busy = running,
                 attachments = attachments,
                 editing = editing,
-                reasoningOptions = st.options,
-                reasoningOption = st.option,
-                onReasoningOption = { model?.setOption(it) },
+                reasoningOptions = thinking.options,
+                reasoningOption = thinking.option,
+                reasoningLocked = thinking.locked,
+                onReasoningOption = { controller.conv.setReasoningOption(it) },
                 onAttach = {},
                 onRemoveAttachment = controller::removeAttachment,
                 onCancelEdit = controller.drafts::cancelEdit,
@@ -129,22 +132,22 @@ fun ComposerHost(controller: ChatController, s: ConversationState, handBack: Str
                 draft = handBack,
                 onDraftConsumed = controller::handBackConsumed,
                 onLinkFolder = if (tools != null && online) controller::openFolderPicker else null,
-                models = st.models,
-                selectedModel = st.selected,
-                onSelectModel = { model?.selectModel(it) },
+                models = mc.models,
+                selectedModel = mc.selected,
+                onSelectModel = { controller.conv.selectModel(it) },
                 onSecondOpinion = { id: String -> controller.askSecondOpinion(id) }.takeIf { controller.secondOpinionModels().isNotEmpty() },
-                defaultModel = st.defaultModel,
-                chatTotal = st.total?.let { t -> stringResource(Res.string.model_chat_total, moneyText(t.amount, t.currency)) },
+                defaultModel = mc.defaultModel,
+                chatTotal = mc.total?.let { t -> stringResource(Res.string.model_chat_total, moneyText(t.amount, t.currency)) },
                 onVoiceChat = controller.voice?.takeIf { online && !running }?.let { v -> { v.start(s.conversation?.id) } },
-                deepSearch = st.deepSearch,
-                onDeepSearch = { model?.setDeepSearch(it) },
+                deepSearch = deep,
+                onDeepSearch = { controller.conv.setDeepSearch(it) },
                 contextRing = s.context?.let { ctx ->
-                    @Composable { ContextRing(ctx, st, spend, canCondense = !running && s.canSend && s.conversation != null, onCondense = controller::condense) }
+                    @Composable { ContextRing(ctx, s.condensing, spend, canCondense = !running && s.canSend && s.conversation != null, onCondense = controller::condense) }
                 },
                 orbMode = chatOrbMode(s),
                 orbLink = chatOrbLink(s, online),
                 hint = if (online) null else stringResource(Res.string.offline_composer_hint),
-                showDeepSearch = model != null,
+                showDeepSearch = controller.composerEnabled,
                 reply = reply?.quote,
                 replyWhatsApp = ReplyQuote.isWhatsApp(s.conversation),
                 onCancelReply = controller.drafts::cancelReply,
@@ -158,13 +161,13 @@ fun ComposerHost(controller: ChatController, s: ConversationState, handBack: Str
         }
     }
     // a paid model is about to answer for the first time in this chat: the person says yes first
-    st.confirm?.let { ask ->
+    mc.confirm?.let { ask ->
         AlertDialog(
-            onDismissRequest = { model?.dismissConfirm() },
+            onDismissRequest = { controller.dismissPaid() },
             title = { Text(stringResource(Res.string.chat_paid_title)) },
             text = { Text(stringResource(Res.string.chat_paid_text, ask.model.label.ifBlank { ask.model.id })) },
             confirmButton = { TextButton(onClick = { controller.confirmPaid() }) { Text(stringResource(Res.string.chat_paid_ok)) } },
-            dismissButton = { TextButton(onClick = { model?.dismissConfirm() }) { Text(stringResource(Res.string.chat_cancel)) } },
+            dismissButton = { TextButton(onClick = { controller.dismissPaid() }) { Text(stringResource(Res.string.chat_cancel)) } },
         )
     }
 }

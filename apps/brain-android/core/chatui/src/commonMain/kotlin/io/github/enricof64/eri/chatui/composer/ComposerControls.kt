@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_cancel
 import io.github.enricof64.eri.chatui.resources.second_opinion_header
@@ -188,7 +188,7 @@ internal fun optionLabel(option: String, short: Boolean = false): String = when 
 
 /** The shared ring and its popover; «Condense now» is the action. */
 @Composable
-internal fun ContextRing(ctx: ChatContext, st: ComposerState, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
+internal fun ContextRing(ctx: ChatContext, condensing: Boolean, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
     val pct = ctx.pct
     val pctText = ContextRingMath.percent(pct)
     val used = ContextRingMath.tokens(ctx.usedTokens)
@@ -206,13 +206,13 @@ internal fun ContextRing(ctx: ChatContext, st: ComposerState, spend: String?, ca
         usage = stringResource(if (ctx.estimated) Res.string.chat_ctx_usage_estimated else Res.string.chat_ctx_usage, used, window, pctText),
         note = if (ctx.auto) stringResource(Res.string.chat_ctx_auto, atText) else stringResource(Res.string.chat_ctx_auto_off),
         extra = extra,
-        action = if (canCondense || st.condensing) stringResource(Res.string.chat_ctx_condense_now) else null,
+        action = if (canCondense || condensing) stringResource(Res.string.chat_ctx_condense_now) else null,
         description = stringResource(Res.string.chat_ctx_description, pctText),
         title = stringResource(Res.string.chat_ctx_title),
     )
     ContextRingButton(
         percent = pct, labels = labels, actionEnabled = canCondense, onAction = onCondense,
         highFrom = (if (ctx.condenseAt in 0.01..1.0) ctx.condenseAt else ChatContext.DEFAULT_CONDENSE_AT) * 100,
-        actionBusy = st.condensing, closeOnAction = false,
+        actionBusy = condensing, closeOnAction = false,
     )
 }

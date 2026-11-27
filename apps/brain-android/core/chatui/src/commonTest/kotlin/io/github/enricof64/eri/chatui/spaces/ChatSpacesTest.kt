@@ -2,7 +2,7 @@ package io.github.enricof64.eri.chatui.spaces
 
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chatui.ChatBackend
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.ChatListFilter
 import io.github.enricof64.eri.chatui.ChatListView
 import io.github.enricof64.eri.chatui.FixtureChatBackend
@@ -42,7 +42,7 @@ class ChatSpacesTest {
     private fun work(id: String, visibility: String? = "project", category: String? = null, code: CodeLink? = null) =
         HistoryConversation(id = id, spaceId = ws, space = SpaceRef(ws, "Acme"), visibility = visibility, category = category, code = code)
 
-    private fun TestScope.controller(backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true), focus: MemoryFocusStore? = null) = ChatController(
+    private fun TestScope.controller(backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true), focus: MemoryFocusStore? = null) = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", focusStore = focus,
     )
@@ -185,7 +185,7 @@ class ChatSpacesTest {
         val backend = io.github.enricof64.eri.chatui.offline.AirplaneBackend(fixture, airplane.on)
         val s = scope
         val hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") }
-        val c = ChatController(
+        val c = ChatHost(
             backend = backend, scope = s, hello = hello, describe = { it.message ?: "failed" }, connectionLost = "lost",
             offline = io.github.enricof64.eri.chatui.offline.OfflineModel(
                 backend, io.github.enricof64.eri.chatui.offline.PendingStore(io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage(), "p1"),
@@ -213,7 +213,7 @@ class ChatSpacesTest {
         val backend = io.github.enricof64.eri.chatui.offline.AirplaneBackend(fixture, airplane.on)
         val s = scope
         val hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") }
-        val c = ChatController(
+        val c = ChatHost(
             backend = backend, scope = s, hello = hello, describe = { it.message ?: "failed" }, connectionLost = "lost",
             offline = io.github.enricof64.eri.chatui.offline.OfflineModel(
                 backend, io.github.enricof64.eri.chatui.offline.PendingStore(io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage(), "p1"),

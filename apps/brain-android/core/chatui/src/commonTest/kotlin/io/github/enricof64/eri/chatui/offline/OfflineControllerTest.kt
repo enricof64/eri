@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.chatui.offline
 
 import io.github.enricof64.eri.chat.data.InMemoryChatCache
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import kotlinx.coroutines.CoroutineScope
@@ -32,10 +32,10 @@ class OfflineControllerTest {
     private val cache = InMemoryChatCache()
     private val kv = InMemoryKeyValueStorage()
 
-    private fun TestScope.controller(withOffline: Boolean = true, ids: Iterator<String> = generateSequence(1) { it + 1 }.map { "t$it" }.iterator()): ChatController {
+    private fun TestScope.controller(withOffline: Boolean = true, ids: Iterator<String> = generateSequence(1) { it + 1 }.map { "t$it" }.iterator()): ChatHost {
         val s = scope
         val hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") }
-        return ChatController(
+        return ChatHost(
             backend = server, scope = s, hello = hello, describe = { it.message ?: "failed" }, connectionLost = "lost",
             newTurnId = { ids.next() },
             offline = if (withOffline) OfflineModel(server, PendingStore(kv, "p1"), cache, s, hello, backoffMs = emptyList()) else null,

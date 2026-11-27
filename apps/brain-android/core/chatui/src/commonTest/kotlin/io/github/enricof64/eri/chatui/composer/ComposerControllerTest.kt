@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chatui.composer
 
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chat.conversation.paidToConfirm
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.model.ClientMessage
 import kotlinx.coroutines.CoroutineScope
@@ -39,24 +40,24 @@ class ComposerControllerTest {
     }
 
     private fun TestScope.controller(backend: io.github.enricof64.eri.chatui.ChatBackend, prefs: ComposerPrefs = MemoryComposerPrefs()) =
-        ChatController(
+        ChatHost(
             backend = backend, scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job),
             hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, describe = { it.message ?: "failed" },
             connectionLost = "lost", composerPrefs = prefs, newTurnId = { "t1" },
         )
 
     @Test fun noPrefsMeansNoComposerControls() = runTest {
-        val c = ChatController(FixtureChatBackend(), CoroutineScope(StandardTestDispatcher(testScheduler) + job),
+        val c = ChatHost(FixtureChatBackend(), CoroutineScope(StandardTestDispatcher(testScheduler) + job),
             { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "x" }, "lost")
-        assertNull(c.composer)
+        assertFalse(c.composerEnabled)
     }
 
     @Test fun thePickerListsOnlyWhatThePersonMayUse() = runTest {
         val c = controller(Spy())
         advanceUntilIdle()
-        val ids = c.composer!!.state.value.models.map { it.id }
+        val ids = c.modelChoice.value.models.map { it.id }
         assertEquals(listOf("main-27b", "vision-31b", "api-large"), ids)
-        assertTrue(c.composer!!.state.value.hasPicker)
+        assertTrue(c.modelChoice.value.hasSelector)
     }
 
     @Test fun modelThinkingAndDeepSearchGoOutWithTheTurn() = runTest {
@@ -64,9 +65,9 @@ class ComposerControllerTest {
         val c = controller(spy)
         advanceUntilIdle()
         c.newChat()
-        c.composer!!.selectModel("main-27b")
-        c.composer!!.setOption("high")
-        c.composer!!.setDeepSearch(true)
+        c.conv.selectModel("main-27b")
+        c.conv.setReasoningOption("high")
+        c.conv.setDeepSearch(true)
         assertTrue(c.send("hello"))
         advanceUntilIdle()
         val m = spy.sent.single()
@@ -74,7 +75,7 @@ class ComposerControllerTest {
         assertEquals(true, m.thinking)
         assertEquals("high", m.reasoningLevel)
         assertEquals(ClientMessage.Text.MODE_DEEP_RESEARCH, m.mode)
-        assertFalse(c.composer!!.state.value.deepSearch, "Deep Search turns itself off after the message")
+        assertFalse(c.deepSearch.value, "Deep Search turns itself off after the message")
     }
 
     @Test fun anAutomaticTurnSendsNoModelAndTheOffOption() = runTest {
@@ -95,16 +96,16 @@ class ComposerControllerTest {
         val c = controller(spy)
         advanceUntilIdle()
         c.newChat()
-        c.composer!!.selectModel("api-large")
+        c.conv.selectModel("api-large")
         assertFalse(c.send("question"))
-        assertEquals("api-large", c.composer!!.state.value.confirm?.model?.id)
+        assertEquals("api-large", c.modelChoice.value.confirm?.model?.id)
         assertTrue(spy.sent.isEmpty())
-        assertTrue(c.confirmPaid())
+        c.confirmPaid()
         advanceUntilIdle()
         assertEquals("api-large", spy.sent.single().model)
         // the field is emptied through the hand-back path, and the conversation is not asked again
         assertEquals("", c.state.value.handBack)
-        assertNull(c.composer!!.paidToConfirm())
+        assertNull(c.conv.paidToConfirm())
     }
 
     @Test fun theChoiceIsRememberedPerConversation() = runTest {
@@ -113,15 +114,15 @@ class ComposerControllerTest {
         advanceUntilIdle()
         c.open("fx-long")
         advanceUntilIdle()
-        c.composer!!.selectModel("vision-31b")
-        c.composer!!.setOption("on")
+        c.conv.selectModel("main-27b")
+        c.conv.setReasoningOption("high")
         c.open("fx-trip")
         advanceUntilIdle()
-        assertNull(c.composer!!.state.value.selected)
+        assertNull(c.modelChoice.value.selected)
         c.open("fx-long")
         advanceUntilIdle()
-        assertEquals("vision-31b", c.composer!!.state.value.selected)
-        assertEquals(StoredChoice("vision-31b", "on"), prefs.get("fx-long"))
+        assertEquals("main-27b", c.modelChoice.value.selected)
+        assertEquals(StoredChoice("main-27b", "high"), prefs.get("fx-long"))
     }
 
     @Test fun theRingFollowsTheContextAndCondenseUpdatesIt() = runTest {
@@ -133,8 +134,8 @@ class ComposerControllerTest {
         c.condense()
         advanceUntilIdle()
         assertEquals(21_300L, c.state.value.conversation.context?.usedTokens)
-        assertFalse(c.composer!!.state.value.condensing)
-        assertNull(c.composer!!.state.value.condenseFailure)
+        assertFalse(c.state.value.conversation.condensing)
+        assertNull(c.condenseFailure.value)
     }
 
     @Test fun theSessionCostComesFromTheUsageCall() = runTest {
@@ -142,8 +143,8 @@ class ComposerControllerTest {
         advanceUntilIdle()
         c.open("fx-long")
         advanceUntilIdle()
-        assertNotNull(c.composer!!.state.value.total)
-        assertEquals(0.0124, c.composer!!.state.value.total!!.amount)
+        assertNotNull(c.modelChoice.value.total)
+        assertEquals(0.0124, c.modelChoice.value.total!!.amount)
     }
 
     @Test fun regenerateCarriesTheComposersChoiceToo() = runTest {
@@ -152,8 +153,8 @@ class ComposerControllerTest {
         advanceUntilIdle()
         c.open("fx-long")
         advanceUntilIdle()
-        c.composer!!.selectModel("main-27b")
-        c.composer!!.setOption("medium")
+        c.conv.selectModel("main-27b")
+        c.conv.setReasoningOption("medium")
         c.regenerate(c.state.value.conversation.messages.last { it.role == io.github.enricof64.eri.chat.conversation.Role.ASSISTANT })
         advanceUntilIdle()
         assertEquals(Triple<String?, Boolean?, String?>("main-27b", true, "medium"), spy.regenerated.single())

@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chatui
 
+import io.github.enricof64.eri.chat.conversation.paidToConfirm
 import io.github.enricof64.eri.chat.conversation.AskCards
 import io.github.enricof64.eri.chat.conversation.AskDraft
 import io.github.enricof64.eri.chat.conversation.Role
@@ -40,7 +41,7 @@ class ChatExtrasControllerTest {
         override suspend fun exportMarkdown(id: String): String = if (exportFails) throw IllegalStateException("server said no") else inner.exportMarkdown(id)
     }
 
-    private fun TestScope.controller(b: ChatBackend) = ChatController(
+    private fun TestScope.controller(b: ChatBackend) = ChatHost(
         backend = b, scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job),
         hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, describe = { it.message ?: "failed" }, connectionLost = "lost",
         composerPrefs = MemoryComposerPrefs(), newTurnId = { "t1" },
@@ -133,29 +134,29 @@ class ChatExtrasControllerTest {
         assertEquals(listOf("api-large"), c.secondOpinionModels().map { it.id }, "only paid and available models")
         val before = c.state.value.conversation.messages.size
         c.askSecondOpinion("api-large")
-        val ask = assertNotNull(c.composer!!.state.value.confirm)
+        val ask = assertNotNull(c.modelChoice.value.confirm)
         assertTrue(ask.secondOpinion)
         assertEquals(before, c.state.value.conversation.messages.size, "nothing is asked before the person says yes")
         c.confirmPaid(); advanceUntilIdle()
-        assertNull(c.composer!!.state.value.confirm)
+        assertNull(c.modelChoice.value.confirm)
         val last = c.state.value.conversation.messages.last()
         assertEquals(before + 1, c.state.value.conversation.messages.size)
         assertTrue(last.text.startsWith("Second opinion"))
         assertFalse(c.state.value.conversation.busy)
         // this chat's own model is untouched, so the paid confirmation of a turn on it is still to come
-        assertNull(c.composer!!.state.value.selected)
-        c.composer!!.selectModel("api-large")
-        assertNotNull(c.composer!!.paidToConfirm())
+        assertNull(c.modelChoice.value.selected)
+        c.conv.selectModel("api-large")
+        assertNotNull(c.conv.paidToConfirm())
     }
 
     @Test fun cancellingTheConfirmationAsksNothing() = runTest {
         val c = controller(Spy()); advanceUntilIdle(); c.open("fx-long"); advanceUntilIdle()
         val before = c.state.value.conversation.messages.size
         c.askSecondOpinion("api-large")
-        c.composer!!.dismissConfirm(); advanceUntilIdle()
+        c.dismissPaid(); advanceUntilIdle()
         assertEquals(before, c.state.value.conversation.messages.size)
         c.askSecondOpinion("api-nokey")
-        assertNull(c.composer!!.state.value.confirm, "an unavailable model is never offered")
+        assertNull(c.modelChoice.value.confirm, "an unavailable model is never offered")
     }
 
     @Test fun noSecondOpinionInAReadOnlyChat() = runTest {
@@ -164,6 +165,6 @@ class ChatExtrasControllerTest {
         assertTrue(c.state.value.conversation.messages.isNotEmpty())
         assertTrue(c.secondOpinionModels().isEmpty(), "a shared, read-only chat offers no second opinion")
         c.askSecondOpinion("api-large")
-        assertNull(c.composer!!.state.value.confirm)
+        assertNull(c.modelChoice.value.confirm)
     }
 }

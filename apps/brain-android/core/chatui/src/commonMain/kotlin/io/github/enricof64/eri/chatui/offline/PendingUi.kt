@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.ChatErrorTexts
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.net.ChatErrorWhat
@@ -63,7 +63,7 @@ private fun statusLine(m: PendingMessage, errs: ChatErrorTexts): String = when (
 
 /** A message waiting to be sent, as a bubble in its chat: the text, its state, and Send now / Try again and Cancel. */
 @Composable
-fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: ChatController, modifier: Modifier = Modifier) {
+fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: ChatHost, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val failed = m.state == PendingState.FAILED
     Column(modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -80,7 +80,7 @@ fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: ChatContr
 }
 
 @Composable
-private fun PendingActions(m: PendingMessage, controller: ChatController) {
+private fun PendingActions(m: PendingMessage, controller: ChatHost) {
     val c = BrainTheme.colors
     if (m.state == PendingState.SENDING) return
     Row {
@@ -91,13 +91,13 @@ private fun PendingActions(m: PendingMessage, controller: ChatController) {
 }
 
 /** The waiting messages of the open chat at the bottom of its message list (a reversed list: first = lowest). */
-fun LazyListScope.pendingItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatController) {
+fun LazyListScope.pendingItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
     items(pending.asReversed(), key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }
 }
 
 /** The waiting messages of every chat, over the list of chats: a chat started offline has no row to show them yet. */
 @Composable
-fun PendingListSection(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatController) {
+fun PendingListSection(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
     if (pending.isEmpty()) return
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {

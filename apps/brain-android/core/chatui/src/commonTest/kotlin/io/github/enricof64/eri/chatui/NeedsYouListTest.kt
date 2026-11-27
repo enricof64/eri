@@ -29,7 +29,7 @@ class NeedsYouListTest {
         override suspend fun needsYou(lang: String?): NeedsYou? { askedLang = lang; return answer.getOrThrow() }
     }
 
-    private fun TestScope.controller(b: ChatBackend) = ChatController(
+    private fun TestScope.controller(b: ChatBackend) = ChatHost(
         backend = b, scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job),
         hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost",
@@ -71,7 +71,7 @@ class NeedsYouListTest {
 
     @Test fun theCardIsAskedInThePhonesLanguage() = runTest {
         val b = Backend().apply { answer = Result.success(card) }
-        val c = ChatController(
+        val c = ChatHost(
             backend = b, scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job),
             hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1", lang = "it") },
             describe = { it.message ?: "failed" }, connectionLost = "lost",
@@ -85,7 +85,7 @@ class NeedsYouListTest {
         val item = NeedsYouItem(id = "pr:p1", kind = "agent_proposal", title = "Create 2 drafts", action = NeedsYouAction(target = "agent_proposals", id = "p1"))
         assertNull(c.panelRequest.value)
         c.openNeedsYou(item)
-        assertEquals(ChatController.PANEL_PROPOSALS, c.panelRequest.value)
+        assertEquals(ChatHost.PANEL_PROPOSALS, c.panelRequest.value)
         c.consumePanelRequest()
         assertNull(c.panelRequest.value)
         assertEquals(false, c.state.value.open)           // it is a page of the panel, not a conversation

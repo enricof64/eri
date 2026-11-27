@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.panel.PanelMarker
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.spaces_filter_all
@@ -65,7 +65,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The quiet «Work · Acme» marker of a chat row; nothing for a personal chat. */
 @Composable
-fun SpaceChatMarker(cv: HistoryConversation, controller: ChatController) {
+fun SpaceChatMarker(cv: HistoryConversation, controller: ChatHost) {
     val model = controller.spaces ?: return
     val id = ChatSpaceRules.spaceOf(cv) ?: return
     val workSpaces by model.workSpaces.collectAsState()
@@ -88,7 +88,7 @@ fun PrivateMark() {
 
 /** «All spaces · Personal · Acme»: narrows the list that already holds every space; shown only when the person has a work space. */
 @Composable
-fun SpaceFilterRow(controller: ChatController) {
+fun SpaceFilterRow(controller: ChatHost) {
     val model = controller.spaces ?: return
     val spaces by model.workSpaces.collectAsState()
     if (spaces.isEmpty()) return
@@ -124,7 +124,7 @@ private sealed interface ProjectsLoad {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewWorkChatSheet(controller: ChatController, onDismiss: () -> Unit, startAt: StartDialog? = null) {
+fun NewWorkChatSheet(controller: ChatHost, onDismiss: () -> Unit, startAt: StartDialog? = null) {
     val model = controller.spaces ?: return
     val c = BrainTheme.colors
     val workSpaces by model.workSpaces.collectAsState()
@@ -201,7 +201,7 @@ enum class StartDialog { CHAT, PROJECT }
 
 /** The «New work chat» entry of the Projects page; drawn only for a person who has a work space. */
 @Composable
-fun NewWorkChatButton(controller: ChatController, modifier: Modifier = Modifier, startAt: StartDialog? = null) {
+fun NewWorkChatButton(controller: ChatHost, modifier: Modifier = Modifier, startAt: StartDialog? = null) {
     val model = controller.spaces ?: return
     val spaces by model.workSpaces.collectAsState()
     if (spaces.isEmpty()) return

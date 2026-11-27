@@ -70,7 +70,7 @@ internal fun codeArea(repository: BrainRepository, fixture: Boolean, scope: Coro
  * The caller owns the controller (its composer tools, prefs and voice) and the voice overlay.
  */
 @Composable
-fun ChatFull(controller: ChatController, backend: ChatBackend, repository: BrainRepository, hello: () -> ClientMessage.Hello, env: ChatFullEnv) {
+fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainRepository, hello: () -> ClientMessage.Hello, env: ChatFullEnv) {
     // Artifacts (SPEC §18): the host exists only where the platform gives a sandboxed web view and the backend has the API
     val artifactSource = backend.artifacts
     val artifactPlatform = env.artifactPlatform

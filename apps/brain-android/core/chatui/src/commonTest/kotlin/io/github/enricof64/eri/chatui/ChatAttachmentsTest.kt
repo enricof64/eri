@@ -55,7 +55,7 @@ class ChatAttachmentsTest {
 
     private fun att(id: String, mime: String = "text/plain", size: Long = 5) = PendingAttachment(id, "path-$id", "$id.txt", mime, size)
 
-    private fun TestScope.controller(tools: ComposerTools, sent: MutableList<ClientMessage>) = ChatController(
+    private fun TestScope.controller(tools: ComposerTools, sent: MutableList<ClientMessage>) = ChatHost(
         backend = Recording(sent), scope = scope, hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", tools = tools, newTurnId = { "t1" },
     )

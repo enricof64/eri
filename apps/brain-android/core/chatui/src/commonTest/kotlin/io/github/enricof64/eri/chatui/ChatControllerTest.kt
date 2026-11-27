@@ -32,7 +32,7 @@ class ChatControllerTest {
      * when only background tasks are left, so the controller's jobs would never run.)
      */
     private fun TestScope.controller(backend: ChatBackend, ids: Iterator<String> = generateSequence(1) { it + 1 }.map { "t$it" }.iterator()) =
-        ChatController(
+        ChatHost(
             backend = backend,
             scope = scope,
             hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
@@ -162,7 +162,7 @@ class ChatControllerTest {
             override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch): HistoryConversation =
                 throw BrainApiException(0, "network", "raw")
         }
-        val c = ChatController(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "OFFLINE" }, "lost")
+        val c = ChatHost(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "OFFLINE" }, "lost")
         c.refreshList(); advanceUntilIdle()
         c.pin(c.state.value.list.items.first { it.id == "fx-trip" }); advanceUntilIdle()
         assertEquals("OFFLINE", c.state.value.list.actionError)
@@ -194,7 +194,7 @@ class ChatControllerTest {
             override suspend fun connect(hello: ClientMessage.Hello): AssistTransport { seen += hello; return super.connect(hello) }
         }
         val reg = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry({ backend.mailCards() }, { 0L }, io.github.enricof64.eri.chatui.mailcard.MailCardStrings.english())
-        val withCards = ChatController(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", mailCards = reg, newTurnId = { "tA" })
+        val withCards = ChatHost(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", mailCards = reg, newTurnId = { "tA" })
         withCards.newChat(); withCards.send("hi"); advanceUntilIdle()
         assertEquals(listOf("mail"), seen.single().cards); assertEquals("chat", seen.single().client)
         seen.clear()

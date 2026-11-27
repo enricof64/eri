@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.ChatPanelHost
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_back
@@ -57,7 +57,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** What an area's page gets: the chat controller (to open or start chats), the panel's server calls and how to leave. */
 class PanelContext(
-    val controller: ChatController,
+    val controller: ChatHost,
     val backend: PanelBackend,
     /** Back to the list. */
     val close: () -> Unit,
@@ -113,7 +113,7 @@ class PanelRegistry private constructor(val areas: List<PanelArea>) {
 
 /** The side panel of ERI Chat on iOS: the tile grid above the list and the page of the open area. */
 class ChatPanel(
-    private val controller: ChatController,
+    private val controller: ChatHost,
     private val backend: PanelBackend,
     val registry: PanelRegistry = PanelRegistry.standard(),
 ) : ChatPanelHost {
@@ -132,7 +132,7 @@ class ChatPanel(
     override fun Tiles() {
         // another part of the app asked for a page (the «Needs you» card → the proposals): open the agents area, which reads the request
         val request = controller.panelRequest.collectAsState().value
-        LaunchedEffect(request) { if (request == ChatController.PANEL_PROPOSALS) open(PanelRegistry.AGENTS) }
+        LaunchedEffect(request) { if (request == ChatHost.PANEL_PROPOSALS) open(PanelRegistry.AGENTS) }
         PanelTiles(registry.areas, onOpen = { openId = it.id })
     }
 

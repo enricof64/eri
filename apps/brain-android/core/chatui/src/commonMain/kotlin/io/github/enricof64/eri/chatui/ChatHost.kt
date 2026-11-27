@@ -6,6 +6,7 @@ import io.github.enricof64.eri.chat.conversation.MessageRules
 import io.github.enricof64.eri.chat.conversation.ReplyQuote
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.dropConnection
+import io.github.enricof64.eri.chat.conversation.paidToConfirm
 import io.github.enricof64.eri.chat.conversation.sendTurn
 import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPage
@@ -91,13 +92,13 @@ data class ChatScreenState(
 )
 
 /**
- * The state machine of ERI Chat on any platform: drives the shared [ConversationReducer] from the Assist WebSocket
- * and a [ChatBackend]. A plain class with its own [scope] (the UI passes its main-thread scope); no view-model library,
- * so it runs the same on Android and iOS. Behaviour follows Android's `ConversationViewModel` where they overlap:
- * `client = "chat"` on every connection, a turn is attached again after the socket closed mid-answer (SPEC §16.8),
- * a message the server refused goes back to the composer.
+ * The host of ERI Chat on iOS (and of ERI Brain's Chat tab): it owns the two shared view models, [history] (the list) and [conv]
+ * (the open chat, its socket, the turn in flight, drafts, attachments, approvals, the composer's choices), and derives the
+ * screens' [state] from them. What it keeps is the platform's: work spaces around a chat, the unlock in front of an approval,
+ * the pickers, dictation, the offline queue's cancel and retry, mail cards, focus, the panel and web requests. The logic of
+ * the chat itself is `ConversationViewModel` and `HistoryViewModel`, the same code Android runs (SPEC 679).
  */
-class ChatController(
+class ChatHost(
     private val backend: ChatBackend,
     private val scope: CoroutineScope,
     private val hello: () -> ClientMessage.Hello,
@@ -141,11 +142,22 @@ class ChatController(
     val offlinePending: StateFlow<List<io.github.enricof64.eri.chatui.offline.PendingMessage>> =
         offline?.pending ?: MutableStateFlow(emptyList<io.github.enricof64.eri.chatui.offline.PendingMessage>()).asStateFlow()
 
-    /** Null = the host has no composer controls. */
-    val composer: io.github.enricof64.eri.chatui.composer.ComposerModel? =
-        composerPrefs?.let { io.github.enricof64.eri.chatui.composer.ComposerModel(backend, scope, it) }
+    /** The composer's controls (model picker, thinking selector, Deep Search, context ring, cost) are offered: the host gave a place to remember them. */
+    val composerEnabled: Boolean = composerPrefs != null
 
-    init { composer?.load() }
+    /** The models the composer offers, the one picked, the paid-model question and what the chat cost (the conversation view model's). */
+    val modelChoice: StateFlow<io.github.enricof64.eri.chat.conversation.ModelChoiceState> get() = conv.modelChoice
+
+    /** The thinking selector: its options, the one chosen, and whether it is locked. */
+    val thinkingUi: StateFlow<io.github.enricof64.eri.chat.conversation.ThinkingUi> get() = conv.thinkingUi
+
+    /** «Deep Search»: the NEXT message is a deep research, then it turns itself off. */
+    val deepSearch: StateFlow<Boolean> get() = conv.deepSearch
+
+    private val _condenseFailure = MutableStateFlow<io.github.enricof64.eri.chatui.composer.CondenseFailure?>(null)
+    /** Why «Condense now» did not go through; null = fine. */
+    val condenseFailure: StateFlow<io.github.enricof64.eri.chatui.composer.CondenseFailure?> get() = _condenseFailure
+    fun dismissCondenseFailure() { _condenseFailure.value = null }
 
     /** The archive, the trash and Settings behind the list's menu (ERI Chat on iOS); null on a backend without them. */
     val more: io.github.enricof64.eri.chatui.more.ChatMore? = if (backend.supportsLibrary) io.github.enricof64.eri.chatui.more.ChatMore(
@@ -427,17 +439,35 @@ class ChatController(
             val created = super.createConversation(body)
             pendingCreate = null
             pendingSpace = null
-            composer?.adopt(created.id)
             return created
         }
     }
 
-    /** The composer's choices of a turn, as the conversation view model reads them (one source of truth: [composer]). */
-    private val turnOptions = object : io.github.enricof64.eri.chat.conversation.TurnOptionsSource {
-        override fun current(): io.github.enricof64.eri.chat.conversation.HostTurn =
-            composer?.turn()?.let { io.github.enricof64.eri.chat.conversation.HostTurn(it.model, it.thinking, it.reasoningLevel, it.deepResearch) }
-                ?: io.github.enricof64.eri.chat.conversation.HostTurn()
-        override fun sent() { composer?.sent() }
+    /** The «reason» choice of each chat, remembered in the host's composer prefs (`model TAB choice`, the format the iOS app already wrote). */
+    private class PrefsReasoning(private val prefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs) : io.github.enricof64.eri.chat.conversation.ReasoningStore {
+        private val off = io.github.enricof64.eri.shared.history.ModelThinking.OFF
+        private val on = io.github.enricof64.eri.shared.history.ModelThinking.ON
+        private fun put(id: String, chosen: String?) = prefs.set(id, io.github.enricof64.eri.chatui.composer.StoredChoice(prefs.get(id)?.model, chosen))
+        override fun get(conversationId: String): Boolean? = prefs.get(conversationId)?.chosen?.let { it != off }
+        override fun set(conversationId: String, on: Boolean) {
+            put(conversationId, if (on) prefs.get(conversationId)?.chosen?.takeIf { it != off } ?: this.on else off)
+        }
+        override fun level(conversationId: String): String? = prefs.get(conversationId)?.chosen?.takeIf { it != on && it != off }
+        override fun setLevel(conversationId: String, level: String) { put(conversationId, level) }
+    }
+
+    /** The model picked for each chat, remembered in the same prefs. */
+    private class PrefsModelChoice(private val prefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs) : io.github.enricof64.eri.chat.conversation.ModelChoiceStore {
+        override fun get(conversationId: String): String? = prefs.get(conversationId)?.model
+        override fun set(conversationId: String, model: String?) =
+            prefs.set(conversationId, io.github.enricof64.eri.chatui.composer.StoredChoice(model, prefs.get(conversationId)?.chosen))
+    }
+
+    /** The registry's chat models (the usable ones) and what a chat cost, for the view model's selector. */
+    private val modelSource = object : io.github.enricof64.eri.chat.conversation.ChatModelSource {
+        override suspend fun chatModelList(): io.github.enricof64.eri.shared.history.CodeModelList =
+            backend.chatModels().let { it.copy(results = io.github.enricof64.eri.chatui.composer.ComposerRules.usable(it.results)) }
+        override suspend fun paidUsage(conversationId: String) = backend.paidUsage(conversationId)
     }
 
     /** The conversation's brain: the open chat, its socket, the turn in flight, drafts, attachments, approvals. [state] derives from it. */
@@ -466,7 +496,9 @@ class ChatController(
         decideBatch = if (backend.supportsApprovals) ({ req -> backend.decideBatch(req) }) else null,
         offlineQueue = offline,
         scope = scope,
-        turnOptions = turnOptions,
+        models = if (composerPrefs != null) modelSource else null,
+        reasoningStore = composerPrefs?.let { PrefsReasoning(it) } ?: io.github.enricof64.eri.chat.conversation.MemoryReasoningStore(),
+        choiceStore = composerPrefs?.let { PrefsModelChoice(it) },
         newTurnId = newTurnId,
         createRequest = { st -> pendingCreate?.let { c -> c.copy(knowledgeFolders = st.newChatFolders.takeIf { it.isNotEmpty() } ?: c.knowledgeFolders) } },
         hostActions = deviceTools?.let { dt ->
@@ -535,6 +567,7 @@ class ChatController(
 
     // after every property above exists: a dispatcher that runs at once must find them
     init {
+        if (composerEnabled) { conv.loadModels(); conv.loadChatPrefs() }
         // what the conversation view model says as a notice (a branch switch that failed) is the one line above the composer here
         scope.launch { conv.events.collect { e -> if (e is io.github.enricof64.eri.chat.conversation.ConversationEvent.Notice) conv._state.update { it.copy(error = e.text) } } }
         scope.launch { history.state.collect { h -> if (!h.loading && h.error == null && !h.offline) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } else if (h.offline && !h.loading) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } } }
@@ -710,7 +743,6 @@ class ChatController(
         conv.newChat(projectId)
         if (agentId != null) conv.selectAgent(agentId)
         _state.update { it.copy(open = true, newIn = label) }
-        composer?.enter(null)
     }
 
     fun open(id: String) = openChat(id, null, false)
@@ -731,7 +763,6 @@ class ChatController(
         val target = when { spaceGiven -> space; known != null -> io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(known); else -> backend.spaces?.active() }
         pendingSpace = null
         openJob = scope.launch { if (enterOrFail(target)) conv.open(id, hint = known) }
-        composer?.enter(id)
     }
 
     /** Loads [id] again (the error screen's «Retry»). */
@@ -826,9 +857,9 @@ class ChatController(
             _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.OFFLINE)
             return false
         }
-        // a paid model answering for the first time in this chat: the person says yes first (the text stays in the field)
-        composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, text = clean)); return false }
-        return sendTurn(clean)
+        fitSocketToSpace()
+        // a paid model answering for the first time in this chat: the view model asks the person first (the text stays in the field)
+        return conv.send(clean)
     }
 
     private fun sendTurn(clean: String, askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null, withFiles: Boolean = true): Boolean {
@@ -836,40 +867,28 @@ class ChatController(
         return conv.sendTurn(clean, askAnswer, withFiles)
     }
 
-    /** The person accepted the paid model: the pending message goes (true = a message was sent, so the field is emptied). */
-    fun confirmPaid(): Boolean {
-        if (composer?.state?.value?.confirm?.secondOpinion == true) {
-            // a second opinion is not a turn on this model: the chat is not marked as «confirmed» for it
-            val ask = composer.state.value.confirm ?: return false
-            composer.dismissConfirm()
-            askSecondOpinion(ask.model.id, confirmed = true)
-            return false
-        }
-        val ask = composer?.accept() ?: return false
-        return when {
-            ask.askAnswer != null -> sendTurn(ask.text.orEmpty(), ask.askAnswer, withFiles = false)
-            ask.regenerate != null -> { regenerate(ask.regenerate); false }
-            ask.text != null -> sendTurn(ask.text).also { sent -> if (sent) conv.setDraft("") } // "" empties the field
-            else -> false
-        }
-    }
+    /** The person accepted the paid model: the pending message (or regeneration, or second opinion) goes. */
+    fun confirmPaid() { fitSocketToSpace(); conv.confirmPaid() }
+
+    /** The person said no to the paid-model question. */
+    fun dismissPaid() { conv.dismissPaid() }
 
     /** «Condense now» in the context ring: the older turns become a summary; the ring and the divider follow. */
     fun condense() {
         val cid = conv.state.value.conversation?.id ?: return
-        val c = composer ?: return
-        if (c.state.value.condensing) return
-        c.setCondensing(true)
+        if (!composerEnabled || conv.state.value.condensing) return
+        _condenseFailure.value = null
+        conv._state.update { it.copy(condensing = true) }
         scope.launch {
             try {
                 val r = backend.condense(cid)
-                conv._state.update { if (it.conversation?.id == cid) ConversationReducer.condensedNow(it, r) else it }
-                c.setCondensing(false)
+                conv._state.update { if (it.conversation?.id == cid) ConversationReducer.condensedNow(it, r) else it.copy(condensing = false) }
             } catch (e: CancellationException) {
-                c.setCondensing(false)
+                conv._state.update { it.copy(condensing = false) }
                 throw e
             } catch (e: Exception) {
-                c.setCondensing(false, io.github.enricof64.eri.chatui.composer.ComposerRules.condenseFailure((e as? BrainApiException)?.code))
+                conv._state.update { it.copy(condensing = false) }
+                _condenseFailure.value = io.github.enricof64.eri.chatui.composer.ComposerRules.condenseFailure((e as? BrainApiException)?.code)
             }
         }
     }
@@ -879,7 +898,6 @@ class ChatController(
         val s = conv.state.value
         if (s.conversation?.id == null) return
         if (ConversationReducer.running(s) || !s.canSend || s.loading) return
-        composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, regenerate = assistant)); return }
         fitSocketToSpace()
         conv.regenerate(assistant)
     }
@@ -1009,7 +1027,7 @@ class ChatController(
         if (m.ask?.id != ask.id || !io.github.enricof64.eri.chat.conversation.AskCards.answerable(s, m) || s.loading) return false
         val answer = io.github.enricof64.eri.chat.conversation.AskCards.answer(ask, draft)
         val text = io.github.enricof64.eri.chat.conversation.AskCards.text(answer)
-        composer?.paidToConfirm()?.let { model -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(model, text = text, askAnswer = answer)); return false }
+        conv.paidToConfirm()?.let { model -> conv._modelChoice.update { it.copy(confirm = io.github.enricof64.eri.chat.conversation.PaidConfirm(model, text = text, askAnswer = answer)) }; return false }
         return sendTurn(text, answer, withFiles = false)
     }
 
@@ -1052,10 +1070,10 @@ class ChatController(
 
     /** The API models another opinion can come from: paid and available, and only in a stored chat of a host with message actions. */
     fun secondOpinionModels(): List<io.github.enricof64.eri.shared.history.CodeModelInfo> {
-        val c = composer ?: return emptyList()
+        if (!composerEnabled) return emptyList()
         val s = conv.state.value
         if (!messageActions || s.offlineCopy || s.conversation == null || s.conversation?.readOnly == true || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
-        return c.state.value.models.filter { it.paid && it.available }
+        return conv.modelChoice.value.models.filter { it.paid && it.available }
     }
 
     /**
@@ -1063,24 +1081,8 @@ class ChatController(
      * the chat labelled with its name. Asks the paid confirmation first (the same dialog as a paid turn).
      */
     fun askSecondOpinion(modelId: String, confirmed: Boolean = false) {
-        val s = conv.state.value
-        val cid = s.conversation?.id ?: return
-        val m = secondOpinionModels().firstOrNull { it.id == modelId } ?: return
-        if (!confirmed) { composer?.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, secondOpinion = true)); return }
-        conv._state.update { it.copy(busy = true, error = null) }
-        scope.launch {
-            try {
-                backend.secondOpinion(cid, modelId)
-                val page = backend.page(cid)
-                conv._state.update { if (it.conversation?.id == cid) ConversationReducer.loaded(it, page).copy(busy = false, turnId = null) else it }
-                composer?.refreshTotal(cid)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val msg = describe(e)
-                conv._state.update { if (it.conversation?.id == cid) it.copy(busy = false, error = msg) else it }
-            }
-        }
+        if (secondOpinionModels().none { it.id == modelId }) return
+        conv.askSecondOpinion(modelId, confirmed)
     }
 
     /** The timer cards are drawn (SPEC §400). */

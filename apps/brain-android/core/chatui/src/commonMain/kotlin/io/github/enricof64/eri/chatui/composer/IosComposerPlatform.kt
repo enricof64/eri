@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.chat.ui.ComposerPlatform
 import io.github.enricof64.eri.chat.ui.ComposerPlatformProvider
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.shared.assist.voice.DictationError
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationState
@@ -17,10 +17,10 @@ import io.github.enricof64.eri.shared.assist.voice.DictationState
 /**
  * What the shared [io.github.enricof64.eri.chat.ui.Composer] asks of the platform, answered by the controller's
  * [ComposerTools] (the system pickers, the camera, the microphone) and its [ComposerDictation]. The controller owns the
- * attachments (limits, notices, the bytes read at send), so a pick goes through [ChatController.pick] and the `onAttach`
+ * attachments (limits, notices, the bytes read at send), so a pick goes through [ChatHost.pick] and the `onAttach`
  * of the composer is not used.
  */
-internal class IosComposerPlatform(private val controller: ChatController) : ComposerPlatform, ComposerPlatformProvider {
+internal class IosComposerPlatform(private val controller: ChatHost) : ComposerPlatform, ComposerPlatformProvider {
     @Composable
     override fun provide(onAttach: (List<PendingAttachment>) -> Unit, onNotice: (String) -> Unit, onText: (String) -> Unit): ComposerPlatform {
         val dictation = controller.dictation

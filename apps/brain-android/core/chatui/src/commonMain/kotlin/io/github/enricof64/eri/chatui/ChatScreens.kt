@@ -101,11 +101,11 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Builds the [ChatController] of a chat screen: strings come from the localised resources, the controller lives as
+ * Builds the [ChatHost] of a chat screen: strings come from the localised resources, the controller lives as
  * long as the composition and closes its socket when it leaves.
  */
 @Composable
-fun rememberChatController(
+fun rememberChatHost(
     backend: ChatBackend,
     hello: () -> ClientMessage.Hello,
     voice: ChatVoiceHook? = null,
@@ -127,14 +127,14 @@ fun rememberChatController(
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
     /** Where the list's agent filter is remembered (SPEC §432; the device's storage on iOS); null = memory only. */
     agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
-): ChatController {
+): ChatHost {
     val scope = rememberCoroutineScope()
     val errs = rememberChatErrorTexts()
     val lost = stringResource(Res.string.chat_connection_lost)
     val failed = stringResource(Res.string.chat_reconnect_failed)
     val replyNotFound = stringResource(Res.string.chat_reply_not_found)
     val controller = remember(backend) {
-        ChatController(
+        ChatHost(
             backend = backend,
             scope = scope,
             hello = hello,
@@ -183,7 +183,7 @@ object ChatErrors {
 /** ERI Chat: the list of chats, and a conversation over it. The one screen Android and iOS share. */
 @Composable
 fun ChatRoot(
-    controller: ChatController,
+    controller: ChatHost,
     modifier: Modifier = Modifier,
     panel: ChatPanelHost? = null,
     /** What the platform adds to the Settings page (the account card); only used when the backend has the list menu. */
@@ -217,7 +217,7 @@ fun ChatRoot(
 // ── conversation ─────────────────────────────────────────────────────────────
 
 @Composable
-fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
+fun ConversationScreen(controller: ChatHost, screen: ChatScreenState) {
     val s = screen.conversation
     val c = BrainTheme.colors
     ReadAloudStopOnLeave()
@@ -285,7 +285,7 @@ private fun ConversationHeader(s: ConversationState, onBack: () -> Unit, subtitl
 }
 
 @Composable
-private fun MessageList(controller: ChatController, s: ConversationState, waiting: List<io.github.enricof64.eri.chatui.offline.PendingMessage>, onNotShown: () -> Unit) {
+private fun MessageList(controller: ChatHost, s: ConversationState, waiting: List<io.github.enricof64.eri.chatui.offline.PendingMessage>, onNotShown: () -> Unit) {
     val errs = rememberChatErrorTexts()
     val labels = ChatMarkdownLabels(
         copyCode = stringResource(Res.string.chat_copy_code),

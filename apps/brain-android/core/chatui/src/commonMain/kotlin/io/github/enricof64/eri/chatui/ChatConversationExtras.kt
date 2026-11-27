@@ -76,7 +76,7 @@ import org.jetbrains.compose.resources.stringResource
  * affordance (a sheet, Android's `AgentPickerSheet`). Nothing at all when none of the three applies.
  */
 @Composable
-internal fun ConversationSubtitle(controller: ChatController, s: ConversationState) {
+internal fun ConversationSubtitle(controller: ChatHost, s: ConversationState) {
     val c = BrainTheme.colors
     val cv = s.conversation
     val picker = controller.supportsAgentPicker && !s.loading && s.canSend
@@ -119,7 +119,7 @@ internal fun ConversationSubtitle(controller: ChatController, s: ConversationSta
 /** The agents of the person in a sheet: the assistant, the recently used ones, then all; a tap switches this chat. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AgentPickerSheet(controller: ChatController, currentId: String?, onDismiss: () -> Unit) {
+internal fun AgentPickerSheet(controller: ChatHost, currentId: String?, onDismiss: () -> Unit) {
     val c = BrainTheme.colors
     val agents by controller.agents.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -176,7 +176,7 @@ private fun PickerRow(glyph: String, color: String?, name: String, description: 
 
 /** Above the composer of a chat that cannot be continued here: why, and «Continue as a chat» when its turns can move into a real one. */
 @Composable
-internal fun ReadOnlyBar(controller: ChatController, s: ConversationState) {
+internal fun ReadOnlyBar(controller: ChatHost, s: ConversationState) {
     val c = BrainTheme.colors
     // the saved copy of a chat the person can write in is not read-only: the offline banner and the queue composer say what holds
     if (s.conversation == null || s.loading || s.canSend || controller.canQueue(s)) return

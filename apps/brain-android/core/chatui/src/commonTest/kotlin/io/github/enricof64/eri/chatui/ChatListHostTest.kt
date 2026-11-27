@@ -24,7 +24,7 @@ class ChatListHostTest {
     private val TestScope.scope get() = CoroutineScope(StandardTestDispatcher(testScheduler) + job)
     @AfterTest fun stop() { job.cancel() }
 
-    private fun TestScope.controller(backend: ChatBackend) = ChatController(
+    private fun TestScope.controller(backend: ChatBackend) = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost",
     )

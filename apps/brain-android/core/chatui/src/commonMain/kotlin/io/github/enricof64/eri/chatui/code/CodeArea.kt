@@ -81,7 +81,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * The «Code» tile of the side panel: the person's ERI Code sessions (SPEC §292, §297). It registers under the id
  * `code` ([PanelRegistry.CODE]) and replaces the placeholder; the chat list's Code rows open it through
- * `ChatController.codeHook` ([openSession]).
+ * `ChatHost.codeHook` ([openSession]).
  */
 class CodeArea(val controller: CodeController) : PanelArea {
     override val id: String get() = PanelRegistry.CODE

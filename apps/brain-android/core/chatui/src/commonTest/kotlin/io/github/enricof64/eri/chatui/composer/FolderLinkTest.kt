@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.chatui.composer
 
 import io.github.enricof64.eri.chatui.ChatBackend
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.history.FolderItem
 import io.github.enricof64.eri.shared.history.FolderListing
@@ -113,7 +113,7 @@ class FolderLinkTest {
         override suspend fun connect(hello: ClientMessage.Hello) = inner.connect(hello)
     }
 
-    private fun TestScope.controller(b: ChatBackend) = ChatController(b, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", newTurnId = { "t1" })
+    private fun TestScope.controller(b: ChatBackend) = ChatHost(b, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", newTurnId = { "t1" })
 
     @Test fun foldersPickedBeforeTheFirstMessageAreLinkedWhenTheChatIsCreated() = runTest {
         val patched = mutableListOf<List<KnowledgeFolder>>()

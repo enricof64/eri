@@ -116,7 +116,7 @@ import io.github.enricof64.eri.brainshell.voice.VoiceHost
 import io.github.enricof64.eri.brainshell.voice.VoiceOverlay
 import io.github.enricof64.eri.brainshell.voice.VoicePlatform
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
-import io.github.enricof64.eri.chatui.rememberChatController
+import io.github.enricof64.eri.chatui.rememberChatHost
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.profile.AccountManager
@@ -277,7 +277,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     DisposableEffect(voiceHost) { onDispose { voiceHost?.end() } }
     val offlineStores = remember(profileId) { env.chatOffline?.invoke(profileId) }
     val full = env.chatFull
-    val chat = rememberChatController(
+    val chat = rememberChatHost(
         chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = env.chatSeen,
         // SPEC 456: with the full screen, the composer has ERI Chat's controls (a null prefs would switch them all off)
         composerPrefs = env.chatComposerPrefs ?: if (full != null) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs() else null,

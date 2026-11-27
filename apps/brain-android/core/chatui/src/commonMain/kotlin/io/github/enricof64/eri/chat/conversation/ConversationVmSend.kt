@@ -51,7 +51,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     _replyTo.value = null
     val turnId = newTurnId()
     // a question-card answer is never a research; the toggle waits for the next typed message
-    val deep = (turnOptions?.current()?.deepResearch ?: _deepSearch.value) && askAnswer == null && clean.isNotEmpty()
+    val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
     val tm = turnModel()
     val before = s
     // SPEC §392: a message that can wait (no files, not an edit, not a card answer) is kept on the device from now on
@@ -67,7 +67,6 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         // the server is known to be unreachable (or earlier messages of this chat still wait): to the back of the queue, no attempt
         queue.queue(record)
         if (deep) _deepSearch.value = false
-        turnOptions?.sent()
         return true
     }
     if (record != null) queue?.live(record)
@@ -76,7 +75,6 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     if (withFiles) _attachments.value = emptyList()
     _editing.value = null
     if (deep) _deepSearch.value = false
-    turnOptions?.sent()
     val parentId = edit?.let { ConversationReducer.editParent(it) }
     val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
     val share = pendingShare.also { pendingShare = null }

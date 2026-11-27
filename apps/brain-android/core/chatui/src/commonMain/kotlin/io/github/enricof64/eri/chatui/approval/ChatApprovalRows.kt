@@ -21,7 +21,7 @@ import io.github.enricof64.eri.chat.ui.GroupedApprovalResult
 import io.github.enricof64.eri.chat.ui.InlineApprovalCard
 import io.github.enricof64.eri.chat.ui.LocalUnlockThen
 import io.github.enricof64.eri.chatui.ApprovalNotice
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
@@ -38,10 +38,10 @@ internal fun rememberApprovalNow(active: Boolean): State<Long> = produceState(no
 /**
  * The approval cards under the conversation (SPEC §26.3, §312, SPEC 612): the cards are Android's, [InlineApprovalCard] for a
  * single request and [GroupedApproval] / [GroupedApprovalResult] for a group; this only hands them the controller. [LazyListScope]
- * items of the (reversed) message list. «Deny» is never gated; the approve unlocks once, through [ChatController.unlockThen]
+ * items of the (reversed) message list. «Deny» is never gated; the approve unlocks once, through [ChatHost.unlockThen]
  * (so a missing lock or a refusal still lands in [ApprovalNoticeLine]).
  */
-fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, controller: ChatController) {
+fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, controller: ChatHost) {
     val actions = GroupApprovalActions(
         onToggle = controller::toggleGroupItem,
         onSelectAll = controller::selectAllGroup,
@@ -72,7 +72,7 @@ fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, 
 
 /** The unlock's notice as one quiet line above the composer. */
 @Composable
-fun ApprovalNoticeLine(controller: ChatController, strings: ApprovalStrings) {
+fun ApprovalNoticeLine(controller: ChatHost, strings: ApprovalStrings) {
     val n by controller.approvalNotice.collectAsState()
     val c = BrainTheme.colors
     val text = when (n) { ApprovalNotice.NO_LOCK -> strings.noLock; ApprovalNotice.UNLOCK_FAILED -> strings.unlockFailed; null -> return }

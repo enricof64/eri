@@ -131,11 +131,6 @@ class ConversationViewModel(
     internal val offlineQueue: OfflineQueue? = null,
     /** The scope the view model runs in; null = the usual one (main dispatcher). A host that owns its scope passes it. */
     scope: kotlinx.coroutines.CoroutineScope? = null,
-    /**
-     * A host whose composer owns the choices of a turn (the iOS chat: model, thinking, level, Deep Search) says them here;
-     * the view model then reads them at each send instead of its own selector, so there is ONE source of truth. Null = its own.
-     */
-    internal val turnOptions: TurnOptionsSource? = null,
     /** What creates the chat of a first message (project, agent, folders, space...); null = a chat with the project, agent and folders of [ConversationState]. */
     internal val createRequest: ((ConversationState) -> ConversationCreate?)? = null,
     /** A host's own answer to a `device_action` (the iOS chat's tools); null = the timer and location tools above, else «unsupported». */
@@ -144,6 +139,8 @@ class ConversationViewModel(
     internal val newTurnId: () -> String = { newTurnUuid() },
     /** The files of a turn went out with its text: the host lets go of what it held for them (iOS: security-scoped URLs). */
     internal val releaseAttachments: ((List<PendingAttachment>) -> Unit)? = null,
+    /** The model chosen for each conversation, remembered on the device (the iOS chat); null = not remembered. */
+    internal val choiceStore: ModelChoiceStore? = null,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
@@ -375,6 +372,7 @@ class ConversationViewModel(
             _reasoningLevel.value = null
             _deepSearch.value = false
             resetModelChoice()
+            choiceStore?.get(id)?.let { m -> _modelChoice.update { it.copy(selected = ChatModels.validSelection(it.models, m, it.localModel)) } }
             refreshPaidTotal(id)
             // changed on another device meanwhile? (SPEC §37.3)
             loadChatPrefs()
@@ -837,6 +835,7 @@ class ConversationViewModel(
     fun selectModel(id: String?) {
         touchedNewChat = true
         _modelChoice.update { it.copy(selected = ChatModels.validSelection(it.models, id, it.localModel)) }
+        _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) }?.let { choiceStore?.set(it, _modelChoice.value.selected) }
     }
 
     /** The user accepted the paid model: the pending turn goes, and this conversation is not asked again. */
@@ -852,7 +851,7 @@ class ConversationViewModel(
         _modelChoice.update { it.copy(confirm = null) }
         when {
             c.regenerate != null -> regenerate(c.regenerate)
-            c.text != null -> if (sendTurn(c.text, null)) _draft.value = "" // empties the composer
+            c.text != null -> if (sendTurn(c.text, c.askAnswer, withFiles = c.askAnswer == null)) _draft.value = "" // empties the composer
         }
     }
 

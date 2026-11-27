@@ -112,9 +112,7 @@ internal fun ConversationViewModel.refreshPaidTotal(cid: String) {
     }
 }
 
-internal fun ConversationViewModel.turnModel(): TurnModel =
-    turnOptions?.current()?.let { TurnModel(it.model, it.thinking, it.reasoningLevel) }
-        ?: ChatModels.turnModel(_modelChoice.value, _reasoning.value, _reasoningLevel.value, reasoningModel)
+internal fun ConversationViewModel.turnModel(): TurnModel = ChatModels.turnModel(_modelChoice.value, _reasoning.value, _reasoningLevel.value, reasoningModel)
 
 /** What creates the chat of the first message: the host's request, or the project, agent and folders picked for the new chat. */
 internal fun ConversationViewModel.newChatRequest(s: ConversationState): ConversationCreate =
@@ -138,6 +136,7 @@ internal suspend fun ConversationViewModel.ensureConversation(): String {
     _state.update { it.copy(conversation = created, newChatProjectId = null, newChatFolders = emptyList()) }
     // the toggle chosen before the first message belongs to the new chat
     reasoningStore.set(created.id, _reasoning.value)
+    choiceStore?.set(created.id, _modelChoice.value.selected)
     paidConfirmed = ChatModels.adopt(paidConfirmed, created.id)
     bus.updated(created)
     return created.id

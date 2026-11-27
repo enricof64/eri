@@ -18,7 +18,7 @@ import io.github.enricof64.eri.chatui.RepositoryChatBackend
 import io.github.enricof64.eri.chatui.panel.ChatPanel
 import io.github.enricof64.eri.chatui.panel.PanelArea
 import io.github.enricof64.eri.chatui.panel.PanelRegistry
-import io.github.enricof64.eri.chatui.rememberChatController
+import io.github.enricof64.eri.chatui.rememberChatHost
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -175,7 +175,7 @@ fun ChatApp(env: ChatAppEnv) {
         val offlineStores = remember(active?.id, env.devFixture) {
             env.offline?.invoke(if (env.devFixture) "fixture" else active?.id ?: return@remember null)
         }
-        val controller = rememberChatController(
+        val controller = rememberChatHost(
             backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate, offlineStores = offlineStores,
             // the fixture's recent chats start unread so a screenshot shows the dots
             focusStore = env.focusStore,

@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.chatui.phone
 
 import io.github.enricof64.eri.chatui.ChatBackend
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.history.ChatTimer
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -67,7 +67,7 @@ class PhoneToolsTest {
         }
     }
 
-    private fun TestScope.controller(backend: ChatBackend, tools: ChatDeviceTools?) = ChatController(
+    private fun TestScope.controller(backend: ChatBackend, tools: ChatDeviceTools?) = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", deviceTools = tools,
         newTurnId = generateSequence(1) { it + 1 }.map { "t$it" }.iterator().let { ids -> { ids.next() } },

@@ -33,13 +33,13 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The chat list of ERI Chat on iOS (SPEC 613): Android's [HistoryPane] over the state of [ChatController]. What only iOS has
+ * The chat list of ERI Chat on iOS (SPEC 613): Android's [HistoryPane] over the state of [ChatHost]. What only iOS has
  * (the panel tiles, the offline banner and the messages waiting, the space filter, the «needs you» card, the rename, delete
  * and move dialogs, the pages Archive / Trash / Settings) is handed to the pane as slots and callbacks.
  */
 @Composable
 fun ChatListScreen(
-    controller: ChatController,
+    controller: ChatHost,
     list: ChatListState,
     panel: ChatPanelHost? = null,
     /** Opens a page of the list menu (archive, trash, settings); null = no menu. */

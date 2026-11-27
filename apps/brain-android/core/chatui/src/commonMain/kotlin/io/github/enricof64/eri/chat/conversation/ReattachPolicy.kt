@@ -2,7 +2,7 @@ package io.github.enricof64.eri.chat.conversation
 
 /**
  * How a chat attaches again to a turn the server keeps answering after the socket closed (SPEC §16.8): the same tries
- * and the same pause on Android (`ConversationViewModel`) and iOS (`ChatController`).
+ * and the same pause on Android (`ConversationViewModel`) and iOS (`ChatHost`).
  */
 object ReattachPolicy {
     const val TRIES = 3

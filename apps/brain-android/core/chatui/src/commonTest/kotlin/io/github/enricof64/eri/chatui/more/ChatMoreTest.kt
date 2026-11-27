@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.chatui.more
 
 import io.github.enricof64.eri.chatui.ChatBackend
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.history.CodeModelInfo
@@ -35,7 +35,7 @@ class ChatMoreTest {
 
     private fun backend() = FixtureChatBackend(pieceDelayMs = 0, filters = true)
 
-    private fun TestScope.controller(b: ChatBackend) = ChatController(
+    private fun TestScope.controller(b: ChatBackend) = ChatHost(
         backend = b, scope = scope, hello = { ClientMessage.Hello(deviceId = "d", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost",
     )

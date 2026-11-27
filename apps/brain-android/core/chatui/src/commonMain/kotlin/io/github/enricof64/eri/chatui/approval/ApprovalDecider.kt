@@ -10,7 +10,7 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Sends ONE card decision (SPEC §26.3) and folds the answer into the approvals state: the single-card twin of
- * [ApprovalBatchRunner]. Shared by `ConversationViewModel` (Android) and `ChatController` (iOS) so the two can no
+ * [ApprovalBatchRunner]. Shared by `ConversationViewModel` (Android) and `ChatHost` (iOS) so the two can no
  * longer drift apart; the host gives the state accessors and the network call, and does its own unlock (once per
  * approve, never for deny) BEFORE calling [decide].
  */

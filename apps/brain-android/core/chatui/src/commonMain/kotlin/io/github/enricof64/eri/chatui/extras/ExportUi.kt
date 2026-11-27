@@ -10,7 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.conversation.ConversationState
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.rememberShareText
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -22,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
  * system share sheet (the same one as an answer's Share). Drawn only for a stored chat with messages, on a host with message actions.
  */
 @Composable
-fun ExportChatButton(controller: ChatController, s: ConversationState, modifier: Modifier = Modifier) {
+fun ExportChatButton(controller: ChatHost, s: ConversationState, modifier: Modifier = Modifier) {
     if (!controller.canExport) return
     val share = rememberShareText()
     val scope = rememberCoroutineScope()

@@ -32,7 +32,7 @@ import io.github.enricof64.eri.chat.ui.ProposalsScreen
 import io.github.enricof64.eri.chat.ui.RosterActions
 import io.github.enricof64.eri.chat.ui.RosterScreen
 import io.github.enricof64.eri.chat.ui.rememberAgentStudio
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.proposals.ProposalsModel
 import io.github.enricof64.eri.chatui.rememberChatErrorTexts
 import io.github.enricof64.eri.chatui.resources.Res
@@ -96,7 +96,7 @@ class AgentsArea : PanelArea {
         // the «Needs you» card of the chat list asks for the proposals page
         val request = ctx.controller.panelRequest.collectAsState().value
         LaunchedEffect(request) {
-            if (request == ChatController.PANEL_PROPOSALS) { proposalsAgent = null; sub = AgentsSub.PROPOSALS; ctx.controller.consumePanelRequest() }
+            if (request == ChatHost.PANEL_PROPOSALS) { proposalsAgent = null; sub = AgentsSub.PROPOSALS; ctx.controller.consumePanelRequest() }
         }
         val studio = rememberAgentStudio(
             agentsVm, studioVm, rememberSharedAccounts(ctx.backend.repository), toast = { notice.text = it },

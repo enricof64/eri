@@ -30,7 +30,7 @@ class ChatListPolishTest {
     @AfterTest fun stop() { job.cancel() }
 
     private fun TestScope.controller(backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true), seen: ChatSeenStore = MemoryChatSeenStore(), now: Double = 1000.0,
-        agentStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore()) = ChatController(
+        agentStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore()) = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", seenStore = seen, nowSeconds = { now }, agentFilterStore = agentStore,
     )

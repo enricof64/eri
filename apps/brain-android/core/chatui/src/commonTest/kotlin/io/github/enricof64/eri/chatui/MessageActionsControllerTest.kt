@@ -56,13 +56,13 @@ class MessageActionsControllerTest {
         }
     }
 
-    private fun TestScope.controller(backend: ChatBackend, replyNotFound: String = "") = ChatController(
+    private fun TestScope.controller(backend: ChatBackend, replyNotFound: String = "") = ChatHost(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
         describe = { it.message ?: "failed" }, connectionLost = "lost", replyNotFound = replyNotFound,
         newTurnId = generateSequence(1) { it + 1 }.map { "t$it" }.iterator().let { ids -> { ids.next() } },
     )
 
-    private fun ChatController.msg(id: String) = state.value.conversation.messages.first { it.id == id }
+    private fun ChatHost.msg(id: String) = state.value.conversation.messages.first { it.id == id }
 
     @Test fun editingAQuestionCutsTheBranchAndSendsItsParent() = runTest {
         val b = Recording(); val c = controller(b)

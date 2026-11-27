@@ -41,7 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.panel.PanelPageHeader
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -63,7 +63,7 @@ class ChatSettingsHost(val account: (@Composable () -> Unit)? = null)
 
 /** The page the list's menu opened: the archive, the trash or Settings. */
 @Composable
-fun ChatMorePage(page: ChatPage, controller: ChatController, host: ChatSettingsHost?, onClose: () -> Unit) {
+fun ChatMorePage(page: ChatPage, controller: ChatHost, host: ChatSettingsHost?, onClose: () -> Unit) {
     val more = controller.more ?: return
     when (page) {
         ChatPage.ARCHIVED -> ArchivedPage(more.library, controller, onClose)
@@ -75,7 +75,7 @@ fun ChatMorePage(page: ChatPage, controller: ChatController, host: ChatSettingsH
 // ── archive ──────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ArchivedPage(model: ChatLibraryModel, controller: ChatController, onClose: () -> Unit) {
+private fun ArchivedPage(model: ChatLibraryModel, controller: ChatHost, onClose: () -> Unit) {
     val c = BrainTheme.colors
     val s by model.archived.collectAsState()
     LaunchedEffect(model) { model.loadArchived() }
@@ -220,7 +220,7 @@ private fun ChoiceRow(title: String, selected: String, options: List<Pair<String
 
 /** «Move to project» (SPEC 614: Android's [MoveDialog], with the list read when it opens). */
 @Composable
-fun MoveToProjectDialog(controller: ChatController, cv: HistoryConversation, onDismiss: () -> Unit) {
+fun MoveToProjectDialog(controller: ChatHost, cv: HistoryConversation, onDismiss: () -> Unit) {
     var choices by remember(cv.id) { mutableStateOf<ProjectChoices?>(null) }
     LaunchedEffect(cv.id) { choices = controller.projectChoices() }
     val ch = choices
