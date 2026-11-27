@@ -4,6 +4,7 @@ import io.github.enricof64.eri.chat.conversation.ApprovalRow
 import io.github.enricof64.eri.chatui.code.ApprovalGate
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.chat.conversation.onServer
 import io.github.enricof64.eri.shared.model.ServerMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,7 +86,7 @@ class ChatApprovalsControllerTest {
         c.open(FixtureChatBackend.FIXTURE_APPROVAL_CHAT)
         advanceUntilIdle()
         val card = FixtureChatBackend.FIXTURE_APPROVAL_CARDS.first().copy(id = "e".repeat(32), conversationId = "other")
-        c.onServer(ServerMessage.ApprovalRequested(conversationId = "other", approval = card))
+        c.conv.onServer(io.github.enricof64.eri.chat.FakeSocket(), ServerMessage.ApprovalRequested(conversationId = "other", approval = card))
         assertEquals(5, c.approvals.value.cards.size)
     }
 

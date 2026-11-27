@@ -74,6 +74,9 @@ class OfflineModel(
         if (_pending.value.isNotEmpty()) flushNow()
     }
 
+    /** A message may wait only while no work chat is the one acting (SPEC §404.5). */
+    override fun accepts(): Boolean = !hold()
+
     override fun noteReachable(ok: Boolean) { _reachable.value = ok }
 
     private fun publish() { _pending.value = store.all().filter { it.visible } }

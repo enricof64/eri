@@ -96,7 +96,11 @@ internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: 
         // declared; anything else is answered anyway so the turn never hangs.
         is ServerMessage.DeviceActionRequest -> {
             val loc = phoneLocation
-            if (loc != null && m.name == loc.name) {
+            val host = hostActions
+            if (host != null) {
+                // the host's own tools: off the socket reader (a location read can wait on a permission dialog)
+                viewModelScope.launch { answerAction(conn, host(m.id, m.name, m.args)) }
+            } else if (loc != null && m.name == loc.name) {
                 // off the socket reader: the read can take ~5 s (or a permission dialog)
                 viewModelScope.launch {
                     val res = locationResult(loc, m.id, m.args)

@@ -121,13 +121,13 @@ class MessageActionsControllerTest {
         assertNull(c.drafts.reply.value, "starting an edit drops the quote")
     }
 
-    @Test fun aQuoteOfAnotherChatIsNotSent() {
-        val d = MessageDrafts()
-        val s = ConversationState(conversation = HistoryConversation(id = "c1"), messages = listOf(UiMessage("m1", Role.ASSISTANT, "Hello there")))
-        assertTrue(d.startReply(s, s.messages.single()))
-        val out = d.take("c2")
-        assertNull(out.replyTo); assertNull(out.quote)
-        assertNull(d.reply.value, "taken drafts are cleared either way")
+    @Test fun aQuoteOfAnotherChatIsNotSent() = runTest {
+        val b = Recording(); val c = controller(b)
+        c.open(chat); advanceUntilIdle()
+        c.conv._replyTo.value = io.github.enricof64.eri.chat.conversation.ConversationViewModel.ReplyDraft("another-chat", ReplyQuote.chipOf(c.msg("a2")))
+        assertTrue(c.send("Hi")); advanceUntilIdle()
+        assertNull(b.sent.single().replyTo)
+        assertNull(c.drafts.reply.value, "a sent turn clears the draft either way")
     }
 
     @Test fun draftsAreDroppedWhenTheChatChanges() = runTest {

@@ -138,6 +138,12 @@ class ConversationViewModel(
     internal val turnOptions: TurnOptionsSource? = null,
     /** What creates the chat of a first message (project, agent, folders, space...); null = a chat with the project, agent and folders of [ConversationState]. */
     internal val createRequest: ((ConversationState) -> ConversationCreate?)? = null,
+    /** A host's own answer to a `device_action` (the iOS chat's tools); null = the timer and location tools above, else «unsupported». */
+    internal val hostActions: (suspend (id: String, name: String, args: kotlinx.serialization.json.JsonObject) -> ClientMessage.ActionResult)? = null,
+    /** Makes the id of a turn (a host that numbers them for its tests passes its own). */
+    internal val newTurnId: () -> String = { newTurnUuid() },
+    /** The files of a turn went out with its text: the host lets go of what it held for them (iOS: security-scoped URLs). */
+    internal val releaseAttachments: ((List<PendingAttachment>) -> Unit)? = null,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
@@ -163,7 +169,7 @@ class ConversationViewModel(
     internal val _state = MutableStateFlow(ConversationState())
 
     /** Groups the messages queued from the new chat on screen (their chat does not exist yet); renewed by [newChat]. */
-    internal var draftKey: String = newTurnUuid()
+    internal var draftKey: String = newTurnId()
 
     val state: StateFlow<ConversationState> = _state.asStateFlow()
 
@@ -386,6 +392,18 @@ class ConversationViewModel(
         }
     }
 
+    /** The person leaves the open chat for the list (a host with a list over the chat): loads stop, drafts and cards go; the chat stays as it is. */
+    fun leave() {
+        loadJob?.cancel()
+        reattachJob?.cancel()
+        target = null
+        _editing.value = null
+        _replyTo.value = null
+        _highlight.value = null
+        _approvals.value = InlineApprovalsUi.cleared()
+        _state.value = ConversationState(offlineRoute = _state.value.offlineRoute)
+    }
+
     /** Loads [id] again (retry after an error, back online). */
     fun reload() {
         val id = _state.value.conversation?.id ?: return
@@ -443,7 +461,7 @@ class ConversationViewModel(
             newChatProjectAgentId = projectAgentId.takeIf { projectId != null }, offlineRoute = _state.value.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
         inNewChat = true
         touchedNewChat = false
-        draftKey = newTurnUuid()
+        draftKey = newTurnId()
         applyDefaults()
         loadChatPrefs()        // changed on the web or in Impostazioni meanwhile
     }
@@ -1305,6 +1323,15 @@ class ConversationViewModel(
     }
 
     // ── socket ──────────────────────────────────────────────────────────────
+
+    /** A host that owns the scope lets go of the chat socket itself (the scope is not cancelled with a screen). */
+    fun release() {
+        reattachJob?.cancel()
+        val c = connection
+        connection = null
+        reader?.cancel()
+        if (c != null) MainScope().launch { withContext(NonCancellable) { runCatching { c.close() } } }
+    }
 
     override fun onCleared() {
         reattachJob?.cancel()

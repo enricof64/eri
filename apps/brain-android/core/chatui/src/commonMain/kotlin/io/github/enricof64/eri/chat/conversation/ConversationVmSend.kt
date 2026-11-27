@@ -49,7 +49,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     val reply = if (edit == null && askAnswer == null) _replyTo.value?.takeIf { it.conversationId == s.conversation?.id } else null
     val replyId = reply?.quote?.id
     _replyTo.value = null
-    val turnId = newTurnUuid()
+    val turnId = newTurnId()
     // a question-card answer is never a research; the toggle waits for the next typed message
     val deep = (turnOptions?.current()?.deepResearch ?: _deepSearch.value) && askAnswer == null && clean.isNotEmpty()
     val tm = turnModel()
@@ -111,11 +111,14 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
                     replyTo = replyId,
                 ),
             )
+            if (files.isNotEmpty()) releaseAttachments?.invoke(files)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             dropConnection()
             outboxRemove(turnId)
+            // with an offline queue the files stay in the composer: nothing else keeps them (SPEC §392.3)
+            if (queue != null && files.isNotEmpty() && isUnreachable(e)) { queue.noteReachable(false); _attachments.value = files }
             if (record != null && queue != null && isUnreachable(e)) {
                 // SPEC §392: the connection is gone. The text is kept and sent when it is back; if it may already have gone out, it is looked up first
                 queue.noteReachable(false)
