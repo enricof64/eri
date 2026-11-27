@@ -1,42 +1,42 @@
 /**
- * Impostazioni → «Collega l'app» (2026-10-06).
+ * Settings → «Connect the app» (2026-10-06).
  *
- * Crea un token `sbmcp_` per l'utente che sta guardando la pagina e mostra un
- * QR da inquadrare con l'app Android «Second Brain» (onboarding → «Scansiona
- * un QR»). Contenuto del QR, contratto in docs/brain-assist/SPEC.md §4.A-bis:
+ * Creates an `sbmcp_` token for the user looking at the page and shows a
+ * QR to scan with the Android app «Second Brain» (onboarding → «Scan
+ * a QR»). QR content, contract in docs/brain-assist/SPEC.md §4.A-bis:
  *
  *   {"v":2,"server":"https://assist.example.com","pair":"sbpair_…","name":"…"}
  *
- * Il token NON sta nel QR (audit multi-utente 2026-10-11, punto 21): mem0-api
- * (`POST /v1/app-pairing/`) lo conia con le stesse regole di /v1/mcp-tokens/ e
- * restituisce solo un codice monouso che scade in 5 minuti; l'app lo scambia
- * con il token (`POST /v1/app/pair` su brain-assist). Una foto del QR, dopo il
- * primo uso o dopo 5 minuti, non vale niente; un codice mai usato fa revocare
- * il suo token. Se mem0-api non è ancora aggiornato (404) si ripiega sul QR
- * vecchio col token dentro, segnalato come tale.
+ * The token is NOT in the QR (multi-user audit 2026-10-11, point 21): mem0-api
+ * (`POST /v1/app-pairing/`) mints it with the same rules as /v1/mcp-tokens/ and
+ * returns only a one-time code that expires in 5 minutes; the app exchanges it
+ * for the token (`POST /v1/app/pair` on brain-assist). A photo of the QR, after the
+ * first use or after 5 minutes, is worth nothing; a code never used causes
+ * its token to be revoked. If mem0-api is not yet updated (404) it falls back to the
+ * old QR with the token inside, flagged as such.
  *
- * Tre scelte:
- * - il token si vede UNA volta: resta nel DOM finché non si preme «Fatto» o si
- *   cambia sezione, poi sparisce (nel database c'è solo l'hash);
- * - lo scope è l'utente + i suoi gruppi condivisi (`alice+family`): è ciò che
- *   l'app si aspetta (Oggi, ERI e i dati di famiglia) e ciò che mem0-api lascia
- *   emettere a un non amministratore. Lo calcola mem0-api (`user_scope: "@me"`),
- *   non la pagina: dal dominio pubblico /v1/me poteva non elencare i gruppi e il
- *   token nasceva senza `family` (2026-10-08);
- * - per ogni telefono due interruttori, «Può chiedere azioni sul server» e «Può
- *   approvare (Conferma/Nega)»: brain-assist `/v1/ops-devices` (via
- *   /assist/v1/…), solo con l'identità OIDC. Le voci della configurazione del
- *   server (OPS_TOKENS, OPS_APPROVER_TOKENS) si vedono accese e bloccate;
- * - «Copia token» accanto al QR (2026-10-20): l'app ha anche «incolla token» e
- *   `eri login` accetta solo il token, non il testo del QR. Il pulsante riscatta
- *   il codice monouso come farebbe l'app (`POST /assist/v1/app/pair`, stessa
- *   origine, nginx lo lascia passare), copia il token e lo mostra una volta;
- *   il QR sparisce perché ormai è usato. Il token non finisce mai nel QR né nei log;
- * - la libreria QR è vendorizzata (vendor/qrcode-generator, MIT) e caricata
- *   con un import dinamico solo quando serve: niente CDN, vedi vendor/README.md.
+ * Three choices:
+ * - the token is seen ONCE: it stays in the DOM until «Done» is pressed or the
+ *   section is changed, then disappears (the database holds only the hash);
+ * - the scope is the user + their shared groups (`alice+family`): it is what
+ *   the app expects (Today, ERI and the family data) and what mem0-api lets
+ *   a non-administrator issue. It is computed by mem0-api (`user_scope: "@me"`),
+ *   not by the page: from the public domain /v1/me might not list the groups and the
+ *   token was born without `family` (2026-10-08);
+ * - for each phone two switches, «Can request actions on the server» and «Can
+ *   approve (Confirm/Deny)»: brain-assist `/v1/ops-devices` (via
+ *   /assist/v1/…), only with the OIDC identity. The entries of the server
+ *   configuration (OPS_TOKENS, OPS_APPROVER_TOKENS) are shown on and locked;
+ * - «Copy token» next to the QR (2026-10-20): the app also has «paste token» and
+ *   `eri login` accepts only the token, not the QR text. The button redeems
+ *   the one-time code as the app would (`POST /assist/v1/app/pair`, same
+ *   origin, nginx lets it through), copies the token and shows it once;
+ *   the QR disappears because it is now used. The token never ends up in the QR or in logs;
+ * - the QR library is vendored (vendor/qrcode-generator, MIT) and loaded
+ *   with a dynamic import only when needed: no CDN, see vendor/README.md.
  *
- * Il JSON del QR scrive i caratteri non ASCII come \uXXXX: la libreria codifica
- * le stringhe in Latin-1 per default, e così il QR resta puro ASCII.
+ * The QR's JSON writes non-ASCII characters as \uXXXX: the library encodes
+ * strings in Latin-1 by default, and this way the QR stays pure ASCII.
  */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast } from '../ui.js';
@@ -48,30 +48,30 @@ import {
 import { assist } from '../chat/client.js';
 
 const SERVER_KEY = 'sb-app-server';
-// Default dedotto dall'host della dashboard (brain.example.com → assist.example.com),
-// come gli URL MCP in sistema.js: su un'altra installazione non c'è nulla di
-// cablato. In LAN (IP nudo) resta vuoto e lo si scrive a mano.
+// Default deduced from the dashboard's host (brain.example.com → assist.example.com),
+// like the MCP URLs in sistema.js: on another installation nothing is
+// hardwired. On the LAN (bare IP) it stays empty and is typed by hand.
 function defaultServer() {
   const parts = location.hostname.split('.');
   return (location.protocol === 'https:' && parts.length > 2 && !/^\d+$/.test(parts[0]))
     ? `${location.protocol}//assist.${parts.slice(1).join('.')}` : '';
 }
-// Un token dell'app dura un anno: il telefono non lo rinnova da solo, e
-// scadere ogni 90 giorni (il default di mem0-api) vorrebbe dire rifare il QR.
+// An app token lasts a year: the phone does not renew it by itself, and
+// expiring every 90 days (mem0-api's default) would mean redoing the QR.
 const EXPIRES_DAYS = 365;
 
 function storedServer() {
   try { return localStorage.getItem(SERVER_KEY) || defaultServer(); } catch { return defaultServer(); }
 }
 
-/** `app-alice-phone`: il nome del token deve essere [a-z0-9._-], unico. */
+/** `app-alice-phone`: the token name must be [a-z0-9._-], unique. */
 export function tokenName(user, device) {
   const slug = (device || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'telefono';
   return `app-${user}-${slug}`.slice(0, 64);
 }
 
-/** Il testo del QR, ASCII puro. */
+/** The QR text, pure ASCII. */
 export function qrPayload(server, token, name) {
   return JSON.stringify({ server, token, name })
     .replace(/[\u007f-￿]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
@@ -288,7 +288,7 @@ function legacyCopy(text) {
 }
 
 function showQr(out, payload, d, qrcode, legacy) {
-  const qr = qrcode(0, 'M');   // 0 = versione automatica, M = ~15% di ridondanza
+  const qr = qrcode(0, 'M');   // 0 = automatic version, M = ~15% redundancy
   qr.addData(payload, 'Byte');
   qr.make();
   const box = document.createElement('div');
@@ -299,7 +299,7 @@ function showQr(out, payload, d, qrcode, legacy) {
   img.className = 'app-qr-img';
   img.setAttribute('role', 'img');
   img.setAttribute('aria-label', t('tab.sistema.app.qr_alt'));
-  // SVG generato dalla libreria da soli dati numerici: niente testo dell'utente dentro.
+  // SVG generated by the library from numeric data only: no user text inside.
   img.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 4, scalable: true });
   const rowEl = document.createElement('div');
   rowEl.className = 'token-new-row';

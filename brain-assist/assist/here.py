@@ -224,7 +224,7 @@ async def here(ctx: Any, *, allow_phone: bool = True, prefer_home: bool = False,
     fix counts (the `location` tool has its own Dawarich answer). None =
     nothing known."""
     ch = getattr(ctx, "channel", None) or {}
-    # `ctx` None: un job senza sessione (briefing), che chiede solo la casa
+    # `ctx` None: a job without a session (briefing), which asks only for the home
     if ch.get("role") == "secretary" or getattr(getattr(ctx, "principal", None), "user_id", "") == "secretary":
         return None                             # the secretary never knows where anyone is
     fake = ch.get("eval_here") if ch.get("eval") else None

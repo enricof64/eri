@@ -13,18 +13,18 @@ from .services import _with_env
 
 router = APIRouter()
 
-# ── Impostazioni di impianto ────────────────────────────────────────────────
-# L'orario dell'ingest stava cablato nel codice (`interval, hours=6`), poi in una
-# variabile d'ambiente. Nessuna delle due si cambia senza toccare il server:
-# la prima vuole una ricostruzione dell'immagine, la seconda una modifica al
-# compose e la ricreazione del container. Per un orario e' troppo.
+# ── Installation settings ───────────────────────────────────────────────────
+# The ingest schedule used to be hard-wired in the code (`interval, hours=6`), then in an
+# environment variable. Neither can be changed without touching the server:
+# the first needs an image rebuild, the second a compose edit and
+# container recreation. For a schedule that is too much.
 
 INGEST_HOUR_DEFAULT = "1"
 _ORE_VALIDE = re.compile(r"^(?:[01]?\d|2[0-3])(?:,(?:[01]?\d|2[0-3]))*$")
 
 
 def _ingest_settings() -> dict:
-    """Impostazioni dell'ingest, con i default se non e' mai stato configurato."""
+    """Ingest settings, with defaults if never configured."""
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -47,13 +47,13 @@ def get_ingest_settings(act = Depends(admin_only)):
 
 @router.patch("/v1/settings/ingest")
 def patch_ingest_settings(req: IngestSettings, act = Depends(admin_only)):
-    """L'ora dell'ingest notturno. Accetta anche "1,13" per piu' cicli.
+    """The hour of the nightly ingest. Also accepts "1,13" for several cycles.
 
-    La validazione e' qui e non solo nell'interfaccia: un valore storto
-    scritto via API farebbe morire lo scheduler di mem0-ingest all'avvio, e il
-    guasto si vedrebbe solo il giorno dopo quando l'ingest non e' partito.
-    Rifiutare subito con 422 costa un errore leggibile invece di una giornata
-    senza indicizzazione.
+    Validation is here and not only in the UI: a bad value
+    written via API would make the mem0-ingest scheduler die at startup, and the
+    failure would only be seen the next day when the ingest did not start.
+    Rejecting immediately with 422 costs a readable error instead of a day
+    without indexing.
     """
     ore = (req.hour or "").strip().replace(" ", "")
     if not _ORE_VALIDE.match(ore):
@@ -72,26 +72,26 @@ def patch_ingest_settings(req: IngestSettings, act = Depends(admin_only)):
 
 @router.get("/v1/internal/settings/ingest")
 def internal_ingest_settings(act = Depends(require_service)):
-    """Come sopra, ma per mem0-ingest, che non e' un amministratore.
+    """Same as above, but for mem0-ingest, which is not an administrator.
 
-    Stessa protezione di /v1/internal/connections: il token di servizio nel
-    middleware, piu' il blocco in nginx su tutto /api/v1/internal/.
+    Same protection as /v1/internal/connections: the service token in the
+    middleware, plus the nginx block on all of /api/v1/internal/.
     """
     return _ingest_settings()
 
 
-# ── Limiti dell'estrazione dai documenti (brain-assist, SPEC §120) ─────────
-# L'owner li cambia nella dashboard «Sistema»; brain-assist li legge da
-# /v1/internal/settings/extract con una cache di 60s (assist/extract_limits.py)
-# e, se la chiave non e' impostata o mem0-api non risponde, usa l'ambiente
-# (EXTRACT_MAX_DOCS, EXTRACT_MAX_TOKENS_DOC) poi i default incorporati.
+# ── Document extraction limits (brain-assist, SPEC §120) ───────────────────
+# The owner changes them in the «Sistema» dashboard; brain-assist reads them from
+# /v1/internal/settings/extract with a 60s cache (assist/extract_limits.py)
+# and, if the key is not set or mem0-api does not answer, uses the environment
+# (EXTRACT_MAX_DOCS, EXTRACT_MAX_TOKENS_DOC) then the built-in defaults.
 
 EXTRACT_DEFAULTS = {"max_docs": 200, "max_tokens_doc": 24_000}
 EXTRACT_CLAMP = {"max_docs": (1, 500), "max_tokens_doc": (1_000, 100_000)}
 
 
 def _extract_settings_raw() -> dict:
-    """Solo le chiavi effettivamente impostate (assenti = usa env/default)."""
+    """Only the keys actually set (missing = use env/default)."""
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
@@ -134,12 +134,12 @@ def get_extract_settings(act = Depends(admin_only)):
 
 @router.patch("/v1/settings/extract")
 def patch_extract_settings(req: ExtractSettings, act = Depends(admin_only)):
-    """Limiti del job di estrazione dai documenti.
+    """Limits of the document extraction job.
 
-    Ogni campo e' indipendente: assente nel body = resta com'e', `null` =
-    cancella (torna a env/default), un intero fuori range = 422 subito — un
-    valore storto scritto via API sbloccherebbe (o bloccherebbe) il job in
-    silenzio finche' qualcuno non se ne accorgesse.
+    Each field is independent: missing from the body = stays as is, `null` =
+    delete (back to env/default), an out-of-range integer = 422 immediately — a
+    bad value written via API would silently unblock (or block) the job until
+    someone noticed.
     """
     doc = _extract_settings_raw()
     for k in ("max_docs", "max_tokens_doc"):
@@ -160,16 +160,16 @@ def patch_extract_settings(req: ExtractSettings, act = Depends(admin_only)):
 
 @router.get("/v1/internal/settings/extract")
 def internal_extract_settings(act = Depends(require_service)):
-    """Come /v1/internal/settings/ingest, ma per i limiti dell'estrazione:
-    solo le chiavi impostate, consumato da brain-assist (assist/extract_limits.py)."""
+    """Like /v1/internal/settings/ingest, but for the extraction limits:
+    only the keys that are set, consumed by brain-assist (assist/extract_limits.py)."""
     return _extract_settings_raw()
 
 
-# ── Finestra di contesto della chat (brain-assist, SPEC §34) ─────────────
-# L'owner la regola in «Sistema > Modelli»; brain-assist la legge da
-# /v1/internal/settings/context ogni minuto (assist/context.py: refresh_settings).
-# Una chiave assente = vale l'ambiente (CONTEXT_MAX_TOKENS, ...), poi i default.
-# Il margine e la soglia sono in percentuale intera.
+# ── Chat context window (brain-assist, SPEC §34) ─────────────────────────
+# The owner adjusts it in «Sistema > Modelli»; brain-assist reads it from
+# /v1/internal/settings/context every minute (assist/context.py: refresh_settings).
+# A missing key = the environment applies (CONTEXT_MAX_TOKENS, ...), then the defaults.
+# The margin and the threshold are whole percentages.
 
 CONTEXT_DEFAULTS = {"max_tokens": 131072, "max_tokens_cloud": 262144, "margin_pct": 15,
                     "margin_cloud_pct": 0, "condense_at_pct": 80}
@@ -209,8 +209,8 @@ def get_context_settings(act = Depends(admin_only)):
 
 @router.patch("/v1/settings/context")
 def patch_context_settings(req: ContextSettings, act = Depends(admin_only)):
-    """Come /v1/settings/extract: ogni campo e' indipendente, assente = invariato,
-    `null` = torna all'ambiente/default, fuori range = 422."""
+    """Like /v1/settings/extract: each field is independent, missing = unchanged,
+    `null` = back to environment/default, out of range = 422."""
     doc = _context_settings_raw()
     for k in CONTEXT_DEFAULTS:
         if k not in req.model_fields_set:
@@ -237,19 +237,19 @@ def patch_context_settings(req: ContextSettings, act = Depends(admin_only)):
 
 @router.get("/v1/internal/settings/context")
 def internal_context_settings(act = Depends(require_service)):
-    """Solo le chiavi impostate, per brain-assist (assist/context.py)."""
+    """Only the keys that are set, for brain-assist (assist/context.py)."""
     return _context_settings_raw()
 
 
 @router.get("/v1/internal/connections/{service}")
 def internal_connections(service: str, act = Depends(require_service)):
-    """Credenziali **in chiaro** di un connettore, per ogni utente che lo ha
-    configurato. Serve a mem0-ingest, che deve poterle usare davvero.
+    """**Plaintext** credentials of a connector, for every user who has
+    configured it. Needed by mem0-ingest, which must really be able to use them.
 
-    Protetto dal token di servizio (REST_AUTH, middleware) e **bloccato in
-    nginx**: la dashboard proxya tutto /api/ iniettando quel token, quindi senza
-    un `location /api/v1/internal/ { return 404; }` un browser sulla LAN
-    leggerebbe qui ogni segreto in chiaro.
+    Protected by the service token (REST_AUTH, middleware) and **blocked in
+    nginx**: the dashboard proxies all of /api/ injecting that token, so without
+    a `location /api/v1/internal/ { return 404; }` a browser on the LAN
+    would read every secret in plaintext here.
     """
     if service not in conn_catalog.CONNECTORS:
         raise HTTPException(404, f"unknown connector: {service}")
@@ -260,8 +260,8 @@ def internal_connections(service: str, act = Depends(require_service)):
                 "config": _with_env(service, reg["shared"].get(service, {}))}
     out = {}
     if conn_catalog.is_multi(service):
-        # Più account per persona: {user: {"instances": {id: config efficace}}}.
-        # Nessun ripiego d'ambiente: un connettore multi nasce nel registro.
+        # Multiple accounts per person: {user: {"instances": {id: effective config}}}.
+        # No environment fallback: a multi connector is born in the registry.
         for (uid, key), cfg in reg["services"].items():
             base, iid = conn_catalog.split_key(key)
             if base == service and iid and cfg and uid in known_users():
@@ -271,8 +271,8 @@ def internal_connections(service: str, act = Depends(require_service)):
     for (uid, svc), cfg in reg["services"].items():
         if svc == service and uid in known_users() and cfg:
             out[uid] = dict(cfg)
-    # L'utente primario eredita quanto era finora nelle variabili d'ambiente, così
-    # un'installazione esistente continua a funzionare senza riconfigurare nulla.
+    # The primary user inherits what used to be in the environment variables, so
+    # an existing installation keeps working without reconfiguring anything.
     primary = reg["primary"]
     env_cfg = _with_env(service, reg["services"].get((primary, service), {}))
     if env_cfg and primary not in out:
@@ -288,10 +288,10 @@ def _missing_now(key: str, eff: dict) -> list:
 
 @router.get("/v1/internal/integrations")
 def internal_integrations(user_id: str, act = Depends(require_service)):
-    """Stato della configurazione di un utente: connessioni, credenziali mancanti, sorgenti d'ingest.
+    """A user's configuration state: connections, missing credentials, ingest sources.
 
-    Per brain-assist /v1/integrations che lo aggrega: solo booleani, nessun valore
-    di configurazione. Rotta interna: token di servizio + blocco nginx su /api/v1/internal/.
+    For brain-assist's /v1/integrations which aggregates it: only booleans, no
+    configuration values. Internal route: service token + nginx block on /api/v1/internal/.
     """
     uid = (user_id or "").strip().lower()
     if uid not in known_users():
@@ -300,7 +300,7 @@ def internal_integrations(user_id: str, act = Depends(require_service)):
     reg = registry(force=True)
     catalog = conn_catalog.catalog()
 
-    # Leggi lo stato dell'ingest
+    # Read the ingest state
     ingest_rows = {}
     conn = None
     try:
@@ -323,7 +323,7 @@ def internal_integrations(user_id: str, act = Depends(require_service)):
     for key, meta in catalog.items():
         scope = meta["scope"]
 
-        # Determina se c'è una riga e che campi mancano
+        # Determine whether there is a row and which fields are missing
         row = False
         missing = []
         env = False
@@ -336,7 +336,7 @@ def internal_integrations(user_id: str, act = Depends(require_service)):
             env = any(k not in cfg or cfg.get(k) in ("", None) for k in eff)
             missing = _missing_now(key, eff) if eff else []
         elif conn_catalog.is_multi(key):
-            # Multi-account per utente
+            # Multi-account per user
             instances = []
             for (u, k), cfg in reg["services"].items():
                 base, iid = conn_catalog.split_key(k)
@@ -348,7 +348,7 @@ def internal_integrations(user_id: str, act = Depends(require_service)):
                 missing = sorted(set().union(*missing_sets)) if missing_sets else []
             env = False
         else:
-            # Single-account per utente
+            # Single-account per user
             cfg = reg["services"].get((uid, key), {})
             row = any(v not in ("", None) for v in cfg.values())
             primary = uid == reg["primary"]
@@ -408,15 +408,15 @@ class DistilledPurgeRequest(BaseModel):
 
 @router.post("/v1/internal/distilled/purge")
 def internal_purge_distilled(req: DistilledPurgeRequest, act = Depends(require_service)):
-    """Cancella le memorie DISTILLATE da un documento per un (ex) proprietario.
+    """Deletes the memories DISTILLED from a document for a (former) owner.
 
-    La chiama mem0-ingest quando un documento cambia proprietario (o finisce in
-    quarantena): la copia RAG del proprietario precedente si cancellava gia', i
-    fatti che il distillatore ne aveva estratto no — restavano nel suo scope,
-    leggibili da chi lo condivide (audit 2026-10-11, finding 26). Tocca solo
-    righe `distilled` di quella sorgente e di quel documento: mai una memoria
-    scritta a mano. Rotta interna: solo token di servizio (`require_service`)
-    e blocco nginx su /api/v1/internal/.
+    Called by mem0-ingest when a document changes owner (or ends up in
+    quarantine): the previous owner's RAG copy was already deleted, the
+    facts the distiller had extracted from it were not — they stayed in their scope,
+    readable by whoever shares it (audit 2026-10-11, finding 26). It touches only
+    `distilled` rows of that source and that document: never a hand-written
+    memory. Internal route: service token only (`require_service`)
+    and nginx block on /api/v1/internal/.
     """
     user = (req.user_id or "").strip().lower()
     conn = get_pg_conn()

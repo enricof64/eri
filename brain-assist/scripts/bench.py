@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Banco di prova dell'Assist: le domande di accettazione P0, in sequenza.
+"""Assist test bench: the P0 acceptance questions, in sequence.
 
     python3 bench.py [--url http://127.0.0.1:8790] [--token-file F] [--rounds 3]
 
-Il token si legge da file (mai da riga di comando: finirebbe in `ps`).
-Le richieste sono SEQUENZIALI apposta: il backend LLM e' condiviso e misurare
-in parallelo misurerebbe la contesa, non l'Assist.
+The token is read from a file (never from the command line: it would end up in `ps`).
+Requests are SEQUENTIAL on purpose: the LLM backend is shared and measuring
+in parallel would measure contention, not the Assist.
 """
 import argparse
 import os
@@ -46,8 +46,8 @@ def main():
     ap.add_argument("--token-file", default=os.getenv("BRAIN_ASSIST_TOKEN_FILE", "test-token"))
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--only", default="")
-    # Come fa l'app vera: annuncia SEMPRE i suoi strumenti, a ogni turno. Con
-    # --no-device-all solo il caso timer li manda (prefisso che cambia).
+    # Like the real app: it ALWAYS announces its tools, at every turn. With
+    # --no-device-all only the timer case sends them (changing prefix).
     ap.add_argument("--no-device-all", action="store_true")
     a = ap.parse_args()
     token = open(a.token_file).read().strip()
@@ -67,7 +67,7 @@ def main():
             walls[name].append(ms)
             print(f"[{rnd}] {name:7s} wall={ms:6.0f}ms llm={llm} tools={tools} "
                   f"actions={acts} text={d.get('text', '')[:110]!r}")
-            if acts:   # completa il giro come farebbe l'app
+            if acts:   # completes the round trip as the app would
                 for x in d["device_actions"]:
                     d2, ms2 = post(a.url, token, "/v1/assist/action_result",
                                    {"session_id": d["session_id"], "id": x["id"], "ok": True,

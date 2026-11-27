@@ -15,11 +15,11 @@ router = APIRouter()
 # ── Coding sessions: verbatim journal of agent/dev sessions per project ─────
 
 def _existing_session_row(cur, session_id: str, user_id: str) -> Optional[str]:
-    """L'id della coding_session già registrata per questo session_id, se c'è.
+    """The id of the coding_session already recorded for this session_id, if any.
 
-    Stessa convenzione di list_sessions: mem0 v2 appiattisce le chiavi di
-    metadata al livello superiore del payload, quindi si filtra su
-    `payload->>'session_id'` e non su una colonna.
+    Same convention as list_sessions: mem0 v2 flattens the metadata keys
+    to the top level of the payload, so we filter on
+    `payload->>'session_id'` and not on a column.
     """
     cur.execute("""SELECT id FROM mem0_memories
                    WHERE payload->>'type' = 'coding_session'
@@ -30,29 +30,29 @@ def _existing_session_row(cur, session_id: str, user_id: str) -> Optional[str]:
     row = cur.fetchone()
     return str(row[0]) if row else None
 
-# Finestra entro cui due sessioni con lo STESSO identico testo sono un rinvio e
-# non due sessioni vere. I tre doppioni del 21/06 distavano 20s e 96s.
+# Window within which two sessions with the EXACT same text are a resend and
+# not two real sessions. The three duplicates of 21/06 were 20s and 96s apart.
 _SESSION_RETRY_WINDOW_SECS = 600
 
 def _recent_identical_session(cur, content: str, user_id: str) -> Optional[str]:
-    """Ripiego per i client che non mandano un session_id.
+    """Fallback for clients that do not send a session_id.
 
-    PERCHE': il session_id lo manda solo una parte dei client. Censite il
-    2026-08-01 su 145 sessioni in archivio: `hermes` 4 su 4, `claude-code` 89 su
-    126, `pi-cli` 0 su 8. Per tutti gli altri la deduplica per chiave non ha
-    nulla su cui lavorare, ed è esattamente da lì che venivano i tre doppioni
-    del 21/06 — un client `pi` che ha rimandato tre volte la stessa sessione
-    vuota a 20s e 96s di distanza.
+    WHY: only some clients send session_id. Counted on
+    2026-08-01 over 145 sessions in the archive: `hermes` 4 out of 4, `claude-code` 89 out of
+    126, `pi-cli` 0 out of 8. For all the others deduplication by key has
+    nothing to work on, and that is exactly where the three duplicates
+    of 21/06 came from — a `pi` client that resent the same empty session
+    three times, 20s and 96s apart.
 
-    Due sessioni diverse non producono un log byte-identico: se il testo
-    coincide fino all'ultimo carattere ed è arrivato pochi minuti prima dallo
-    stesso utente, è un rinvio. La finestra tiene il criterio stretto: due
-    sessioni davvero identiche a giorni di distanza restano due righe.
+    Two different sessions do not produce a byte-identical log: if the text
+    matches down to the last character and arrived a few minutes earlier from
+    the same user, it is a resend. The window keeps the criterion tight: two
+    truly identical sessions days apart remain two rows.
 
-    L'md5 si ricalcola dal vivo invece di leggere `payload->>'hash'`: quel campo
-    è disallineato su 1 riga su 145, perché la PATCH di retag riscrive `data` in
-    SQL senza rigenerarlo. Fidarsi di un hash che qualcun altro può lasciare
-    stantio è il modo di non accorgersi mai di un doppione.
+    The md5 is recomputed live instead of reading `payload->>'hash'`: that field
+    is misaligned on 1 row out of 145, because the retag PATCH rewrites `data` in
+    SQL without regenerating it. Trusting a hash that someone else can leave
+    stale is the way to never notice a duplicate.
     """
     cur.execute("""SELECT id FROM mem0_memories
                    WHERE payload->>'type' = 'coding_session'
@@ -68,34 +68,34 @@ def _recent_identical_session(cur, content: str, user_id: str) -> Optional[str]:
 
 @router.post("/v1/sessions/")
 def add_session(req: SessionRequest):
-    """Registra una sessione, senza duplicarla se arriva due volte.
+    """Records a session, without duplicating it if it arrives twice.
 
-    Due chiavi, in ordine: il `session_id` quando il client lo manda, altrimenti
-    il ripiego per testo identico recente di `_recent_identical_session()`.
+    Two keys, in order: the `session_id` when the client sends it, otherwise
+    the fallback for recent identical text of `_recent_identical_session()`.
 
-    PERCHE' (misurato 2026-07-31, due doppioni veri in archivio): chi chiude una
-    sessione la chiude più di una volta. Il plugin second-brain di Hermes gira
-    con `session_reset: mode: both`, quindi il confine di sessione scatta sia
-    per inattività sia all'ora fissa, accoda due `pending_session` nello spool e
-    scrive due volte la stessa conversazione — a 20 secondi di distanza, da due
-    thread. I *fatti* non si duplicavano già prima, perché add_memory ha la
-    supersessione via `fact_key`; era solo questa rotta a non avere una chiave.
-    Il risultato erano due memorie identiche che si prendevano due posti nel
-    ranking di ogni ricerca.
+    WHY (measured 2026-07-31, two real duplicates in the archive): whoever closes a
+    session closes it more than once. Hermes' second-brain plugin runs
+    with `session_reset: mode: both`, so the session boundary fires both for
+    inactivity and at the fixed hour, queues two `pending_session` in the spool and
+    writes the same conversation twice — 20 seconds apart, from two
+    threads. The *facts* were not duplicated even before, because add_memory has
+    supersession via `fact_key`; only this route had no key.
+    The result was two identical memories taking two places in the
+    ranking of every search.
 
-    La chiave esisteva già ed era solo inutilizzata: `session_id` finisce nei
-    metadata fin dalla prima scrittura. Qui viene finalmente letta.
+    The key already existed and was merely unused: `session_id` ends up in the
+    metadata from the first write. Here it is finally read.
 
-    Si aggiorna invece di scartare perché la seconda chiusura porta in genere la
-    conversazione più completa. E si passa da `memory.update()` invece di
-    riscrivere il payload in SQL: l'update rifà l'embedding del nuovo testo,
-    una UPDATE a mano lascerebbe il vecchio vettore sotto il nuovo testo — cioè
-    una riga che nella ricerca semantica continua a rispondere al contenuto che
-    non ha più.
+    We update instead of discarding because the second close generally carries the
+    more complete conversation. And we go through `memory.update()` instead of
+    rewriting the payload in SQL: update redoes the embedding of the new text,
+    a manual UPDATE would leave the old vector under the new text — that is,
+    a row that in semantic search keeps answering to the content it no longer
+    has.
 
-    Il lock consultivo serializza le due chiusure concorrenti: senza, la
-    finestra fra la SELECT e la scrittura è stretta (20s misurati) ma reale, e
-    il difetto che stiamo chiudendo nasce proprio da due thread paralleli.
+    The advisory lock serializes the two concurrent closes: without it, the
+    window between the SELECT and the write is narrow (20s measured) but real, and
+    the defect we are closing arises precisely from two parallel threads.
     """
     try:
         parts = [f"[Coding session — {req.project}] {req.summary}"]
@@ -109,9 +109,9 @@ def add_session(req: SessionRequest):
             "source_ui": req.source_ui,
             "tags": sorted(set((req.tags or []) + ["coding"])),
         }
-        # `type` resta "coding_session" per tutte: e' la chiave su cui filtrano
-        # list_sessions e mezzo sistema, cambiarla romperebbe i consumatori.
-        # `session_type` e' l'informazione piu' fine, accanto e non al posto.
+        # `type` stays "coding_session" for all: it is the key that list_sessions and
+        # half the system filter on, changing it would break the consumers.
+        # `session_type` is the finer information, alongside and not instead.
         if req.session_type and req.session_type != "coding_session":
             meta["session_type"] = req.session_type
         user = require_writable_user(req.user_id)
@@ -129,17 +129,17 @@ def add_session(req: SessionRequest):
                     if req.session_id:
                         existing = _existing_session_row(cur, req.session_id, user)
                         if existing:
-                            # Il testo può essere cambiato (la seconda chiusura
-                            # porta la conversazione più completa): si aggiorna,
-                            # e update() rifà l'embedding.
+                            # The text may have changed (the second close
+                            # carries the more complete conversation): we update,
+                            # and update() redoes the embedding.
                             memory.update(existing, text=content)
                             return {"results": [{"id": existing, "memory": content,
                                                  "event": "UPDATE"}]}
                     else:
                         existing = _recent_identical_session(cur, content, user)
                         if existing:
-                            # Qui il testo è identico per definizione del match:
-                            # non c'è nulla da riscrivere e nulla da riembeddare.
+                            # Here the text is identical by definition of the match:
+                            # there is nothing to rewrite and nothing to re-embed.
                             return {"results": [{"id": existing, "memory": content,
                                                  "event": "NOOP"}]}
                     return memory.add([{"role":"user","content":content}],
@@ -184,19 +184,19 @@ def update_session_project(session_id: str, req: SessionPatch):
     """Re-tag a coding session to another project (also fixes the
     '[Coding session — X]' prefix inside the stored text).
 
-    Il testo si riscrive con memory.update(), non con una UPDATE in SQL.
+    The text is rewritten with memory.update(), not with an UPDATE in SQL.
 
-    PERCHE' (misurato 2026-08-01): la versione in SQL cambiava `data` dentro il
-    payload e basta. Il vettore restava quello del testo vecchio e
-    `payload->>'hash'` pure — su 145 sessioni in archivio una aveva gia' l'hash
-    disallineato, ed e' passata da qui. Un hash stantio non e' cosmetico: e' il
-    campo su cui verrebbe naturale deduplicare, e mente in silenzio. Il vettore
-    stantio e' peggio: la riga continua a rispondere nella ricerca semantica al
-    prefisso di progetto che non ha piu'.
+    WHY (measured 2026-08-01): the SQL version changed `data` inside the
+    payload and nothing else. The vector stayed that of the old text and
+    so did `payload->>'hash'` — out of 145 sessions in the archive one already had the hash
+    misaligned, and it went through here. A stale hash is not cosmetic: it is the
+    field one would naturally deduplicate on, and it lies silently. The stale
+    vector is worse: the row keeps answering in semantic search to the
+    project prefix it no longer has.
 
-    La riscrittura del prefisso si fa in Python invece che con regexp_replace
-    perche' ora serve comunque il testo nuovo da passare a update(): farlo due
-    volte, una in SQL e una qui, e' il modo in cui le due versioni divergono.
+    The prefix rewrite is done in Python instead of with regexp_replace
+    because now the new text is needed anyway to pass to update(): doing it twice,
+    once in SQL and once here, is how the two versions diverge.
     """
     proj = req.project.strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", proj):
@@ -215,8 +215,8 @@ def update_session_project(session_id: str, req: SessionPatch):
     _actor().ensure_write(norm_user(row[1] or ""))
     nuovo = _SESSION_PREFIX_RE.sub(f"[Coding session — {proj}]", row[0] or "")
     try:
-        # update() rigenera embedding e hash, e fonde i metadata: il progetto
-        # nuovo e il testo nuovo restano coerenti fra loro e col vettore.
+        # update() regenerates embedding and hash, and merges the metadata: the new
+        # project and the new text stay consistent with each other and with the vector.
         memory.update(session_id, text=nuovo, metadata={"project": proj})
     except Exception:
         print(traceback.format_exc()); raise HTTPException(500, "internal server error")

@@ -31,12 +31,12 @@ def _dawarich_headers() -> dict:
     return {"Host": DAWARICH_HOST, "X-Forwarded-Proto": "https"}
 
 def _wealthfolio_target(user: str) -> tuple:
-    """(URL, password) dell'istanza Wealthfolio DI `user`, o ("", "").
+    """(URL, password) of `user`'s Wealthfolio instance, or ("", "").
 
-    URL e password vengono dalla connessione dell'utente; env e file di
-    segreti valgono solo per WEALTHFOLIO_OWNER — URL compreso (audit
-    2026-10-11, finding 22: un unico WEALTHFOLIO_URL per tutti voleva dire che
-    la password di un secondo utente veniva provata sull'istanza del primo)."""
+    URL and password come from the user's connection; env and secrets file
+    apply only to WEALTHFOLIO_OWNER — URL included (audit
+    2026-10-11, finding 22: a single WEALTHFOLIO_URL for everyone meant that
+    a second user's password was tried against the first one's instance)."""
     u = (user or "").strip().lower()
     env_pw = ""
     if u == WEALTHFOLIO_OWNER:
@@ -57,8 +57,8 @@ def _wealthfolio_password_for(user: str) -> str:
 def _wealthfolio_url_for(user: str) -> str:
     return _wealthfolio_target(user)[0]
 
-# Cookie di sessione PER UTENTE e per istanza: con una cache globale il
-# cookie del primo che chiedeva veniva riusato per chiunque fino alla scadenza.
+# Session cookie PER USER and per instance: with a global cache the
+# cookie of the first one who asked was reused for anyone until expiry.
 _wf_auth: Dict[tuple, tuple] = {}
 
 async def _wealthfolio_cookie(c, user: str) -> str:
@@ -260,17 +260,17 @@ async def location_photodays(user_id: str = "", act = Depends(require_scope_dep(
 
 @router.get("/v1/finance/overview")
 async def finance_overview(user_id: str = "", act = Depends(require_scope_dep())):
-    """Patrimonio netto e conti, letti da Wealthfolio al momento della chiamata.
+    """Net worth and accounts, read from Wealthfolio at call time.
 
-    Passante dal vivo come /v1/location/*, non lettura del RAG: gli snapshot
-    indicizzati sono settimanali, e una scheda che mostra il patrimonio di
-    domenica scorsa dicendo «oggi» sbaglia in modo silenzioso. Il RAG serve a
-    rispondere «quanto avevo a luglio», questa rotta a rispondere «quanto ho».
+    Live passthrough like /v1/location/*, not a RAG read: the indexed
+    snapshots are weekly, and a card showing last Sunday's net worth
+    while saying «oggi» is wrong in a silent way. The RAG serves to
+    answer «how much did I have in July», this route to answer «how much do I have».
 
-    Le valutazioni portano la loro data (`as_of`): non e' quella della chiamata.
-    Wealthfolio valuta a fine giornata, quindi un conto puo' essere fermo a
-    ieri, e chi mostra il dato deve poterlo dire invece di far credere che sia
-    dell'istante.
+    Valuations carry their date (`as_of`): it is not the date of the call.
+    Wealthfolio values at end of day, so an account can be stuck at
+    yesterday, and whoever shows the data must be able to say so instead of making people believe it is
+    of the instant.
     """
     user = norm_user(user_id)
     if not _wealthfolio_password_for(user):
@@ -302,15 +302,15 @@ async def finance_overview(user_id: str = "", act = Depends(require_scope_dep())
     per_gruppo: Dict[str, float] = {}
     for v in voci:
         per_gruppo[v["gruppo"] or "—"] = per_gruppo.get(v["gruppo"] or "—", 0.0) + v["valore"]
-    # `as_of` da solo mente per omissione, e non di poco: e' il MASSIMO delle
-    # date dei conti, ma il conto che pesa quasi tutto il totale puo' essere
-    # fermo a giorni prima (Wealthfolio valuta ogni conto per conto suo). Chi
-    # legge solo `as_of` mostra un patrimonio "di oggi" fatto di valutazioni
-    # vecchie.
+    # `as_of` alone lies by omission, and not by a little: it is the MAXIMUM of the
+    # account dates, but the account that weighs almost all of the total may be
+    # stuck days earlier (Wealthfolio values each account on its own). Whoever
+    # reads only `as_of` shows a net worth "of today" made of old
+    # valuations.
     #
-    # L'intervallo sta qui e non solo nell'interfaccia: lasciarlo derivare a
-    # ogni consumatore significa che il prossimo lo dimentichera', e sbagliera'
-    # in silenzio esattamente come sarebbe successo qui.
+    # The range lives here and not only in the interface: leaving each consumer to
+    # derive it means the next one will forget it, and will get it wrong
+    # silently exactly as would have happened here.
     date = [v["as_of"] for v in voci if v["as_of"]]
     return {
         "user_id": user, "totale": totale,
@@ -326,7 +326,7 @@ WEARABLES_TOKEN = os.getenv("WEARABLES_TOKEN", "")
 WEARABLES_OWNER = (os.getenv("WEARABLES_OWNER") or DEFAULT_USER).strip().lower()
 
 def _wearables_conf(user: str) -> tuple:
-    """(url, token, user_id) per il profilo, dal registro con ripiego sull'env."""
+    """(url, token, user_id) for the profile, from the registry with fallback to env."""
     cfg = service_config(user, "wearables") or {}
     url = (cfg.get("url") or WEARABLES_URL or "").rstrip("/")
     token = cfg.get("token") or (WEARABLES_TOKEN if user == WEARABLES_OWNER else "")
@@ -336,17 +336,17 @@ def _wearables_conf(user: str) -> tuple:
 @router.get("/v1/health/wearables")
 async def health_wearables(user_id: str = "", limit: int = 30,
                            act = Depends(require_scope_dep())):
-    """Punteggi di recupero e sonno, letti da Open-Wearables al momento.
+    """Recovery and sleep scores, read from Open-Wearables on the spot.
 
-    Stessa scelta della finanza e della posizione: passante, non RAG. Il
-    documento giornaliero indicizzato serve a «come ho dormito a luglio»;
-    questa rotta serve a «come sto oggi», e per quella un archivio aggiornato
-    ogni sei ore non basta.
+    Same choice as finance and location: passthrough, not RAG. The indexed daily
+    document serves «how did I sleep in July»;
+    this route serves «how am I today», and for that an archive updated
+    every six hours is not enough.
 
-    I punteggi arrivano gia' divisi per categoria (`recovery`, `sleep`) con le
-    loro componenti — HRV, frequenza a riposo, SpO2, temperatura cutanea. Si
-    passano cosi' come sono invece di ridurli a un numero: il punteggio da solo
-    dice «55», le componenti dicono perche'.
+    Scores arrive already split by category (`recovery`, `sleep`) with
+    their components — HRV, resting heart rate, SpO2, skin temperature. They are
+    passed through as they are instead of being reduced to one number: the score alone
+    says «55», the components say why.
     """
     user = norm_user(user_id)
     url, token, uid = _wearables_conf(user)
@@ -361,9 +361,9 @@ async def health_wearables(user_id: str = "", limit: int = 30,
             r.raise_for_status()
             corpo = r.json() or {}
     except httpx.HTTPError as e:
-        # Il token viaggia in una testata, non nell'URL, quindi non puo'
-        # comparire nel messaggio di httpx — ma si ripulisce lo stesso, perche'
-        # domani quella chiamata potrebbe cambiare forma.
+        # The token travels in a header, not in the URL, so it cannot
+        # appear in httpx's message — but it is scrubbed anyway, because
+        # tomorrow that call might change shape.
         raise HTTPException(502, f"Open-Wearables unreachable: {type(e).__name__}: {e}".replace(token, "***"))
     punteggi = corpo.get("data") if isinstance(corpo, dict) else corpo
     serie: Dict[str, list] = {}
@@ -383,12 +383,12 @@ async def health_wearables(user_id: str = "", limit: int = 30,
             "serie": serie}
 
 def _place_name(pt: dict) -> str:
-    """Il nome leggibile del posto, dal reverse geocoding che fa gia' Dawarich.
+    """The readable name of the place, from the reverse geocoding Dawarich already does.
 
-    Si sale per specificita': il nome del luogo se c'e' ('Le Ruble'), poi il
-    comune, poi il dipartimento, poi la regione. Se non c'e' nulla si torna
-    stringa vuota e chi chiama mostrera' le coordinate: meglio due numeri
-    onesti di un nome inventato.
+    We go up by specificity: the place name if there is one ('Le Ruble'), then the
+    municipality, then the department, then the region. If there is nothing we return an empty
+    string and the caller will show the coordinates: better two honest numbers
+    than an invented name.
     """
     props = ((pt.get("geodata") or {}).get("properties") or {})
     pezzi = []
@@ -402,16 +402,16 @@ def _place_name(pt: dict) -> str:
 
 @router.get("/v1/location/current")
 async def location_current(user_id: str = "", act = Depends(require_scope_dep())):
-    """L'ultima posizione nota, con quanto e' vecchia.
+    """The last known position, with how old it is.
 
-    PERCHE' l'eta' e' in risposta e non un dettaglio: il telefono non traccia in
-    continuo. Con il filtro di distanza a 100 m e il tracciamento che parte solo
-    all'apertura dell'app, l'ultimo punto puo' avere ore. Un endpoint che
-    restituisse una posizione senza dire quanto e' vecchia farebbe dire
-    all'assistente "sei a X" quando X e' dove eri stamattina — cioe' una
-    risposta sbagliata detta con sicurezza, che e' il modo peggiore di sbagliare.
-    Chi consuma questa rotta deve poter scegliere se fidarsi, e per farlo deve
-    sapere.
+    WHY the age is in the response and not a detail: the phone does not track
+    continuously. With the distance filter at 100 m and tracking that starts only
+    when the app is opened, the last point can be hours old. An endpoint that
+    returned a position without saying how old it is would make the assistant
+    say "sei a X" when X is where you were this morning — that is, a
+    wrong answer stated with confidence, which is the worst way to be wrong.
+    Whoever consumes this route must be able to choose whether to trust it, and to do so must
+    know.
     """
     _location_ready()
     user = norm_user(user_id)
@@ -425,9 +425,9 @@ async def location_current(user_id: str = "", act = Depends(require_scope_dep())
             r.raise_for_status()
             punti = r.json() or []
     except httpx.HTTPError as e:
-        # Il token finisce nell'URL (l'API di Dawarich lo vuole in query), quindi
-        # puo' comparire nel messaggio d'errore di httpx: va tolto prima di
-        # restituirlo, altrimenti una credenziale esce in un 502.
+        # The token ends up in the URL (Dawarich's API wants it in the query), so it
+        # may appear in httpx's error message: it must be removed before
+        # returning it, otherwise a credential leaks out in a 502.
         raise HTTPException(502, f"Dawarich unreachable: {type(e).__name__}: {e}".replace(token, "***"))
     if not punti:
         return {"user_id": user, "found": False,
@@ -451,12 +451,12 @@ async def location_current(user_id: str = "", act = Depends(require_scope_dep())
     }
 
 def _eta_leggibile(secondi: Optional[int]) -> str:
-    """Arrotonda al piu' vicino, non tronca.
+    """Rounds to the nearest, does not truncate.
 
-    Troncare sottostima sempre l'eta': 1h53m diventerebbe "1 ora fa", cioe' il
-    dato sembrerebbe piu' fresco di quanto e'. E' l'errore nella direzione
-    sbagliata — tutto questo endpoint esiste per non far dire all'assistente
-    "sei a X" quando X e' vecchio.
+    Truncating always underestimates the age: 1h53m would become "1 ora fa", i.e. the
+    data would seem fresher than it is. It is the error in the wrong
+    direction — this whole endpoint exists so that the assistant does not say
+    "sei a X" when X is old.
     """
     if secondi is None:
         return "eta' sconosciuta"

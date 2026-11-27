@@ -20,8 +20,8 @@ _DATA_URL = re.compile(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]*")
 
 
 def _scrub(text: str) -> str:
-    """Un errore di LiteLLM puo' riportare pezzi della richiesta: le immagini
-    (P3) non devono finire nei log ne' nei messaggi d'errore."""
+    """A LiteLLM error can report pieces of the request: images
+    (P3) must not end up in logs or error messages."""
     return _DATA_URL.sub("data:image/…", text)
 
 
@@ -255,8 +255,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
         return {"message": msg, "usage": d.get("usage") or {}, "ms": ms,
                 # "length" = cut by max_tokens: tool-call arguments may be truncated
                 "finish_reason": choice.get("finish_reason"),
-                # llama.cpp aggiunge `timings` (prompt_n, cache_n...): LiteLLM a
-                # volte lo lascia passare. Se c'e' lo teniamo per il debug.
+                # llama.cpp adds `timings` (prompt_n, cache_n...): LiteLLM
+                # sometimes lets it through. If present we keep it for debugging.
                 "timings": d.get("timings")}
     finally:
         if admitted:
@@ -284,10 +284,10 @@ def _merge_blocks(acc: List[Dict[str, Any]], chunk: Any) -> None:
 async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
                       max_tokens: Optional[int] = None,
                       template_kwargs: Optional[Dict[str, Any]] = None) -> AsyncIterator[Dict[str, Any]]:
-    """Streaming SSE. Emette {"delta": str} per il testo, {"reasoning": str}
-    per il ragionamento (se il modello lo manda) e, alla fine, un
-    {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} con le
-    tool_calls riassemblate."""
+    """SSE streaming. Emits {"delta": str} for text, {"reasoning": str}
+    for reasoning (if the model sends it) and, at the end, a
+    {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} with the
+    reassembled tool_calls."""
     priority = PRIORITY.get()
     admitted = False if _is_cloud(model) else await _admit(priority)
     try:
@@ -413,8 +413,8 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
 
 async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = "it",
                      mime: str = "audio/wav", timeout: float = 60, prompt: Optional[str] = None) -> str:
-    """`lang=None` lascia a Whisper il riconoscimento della lingua (P7: le
-    chiamate sono in italiano O in francese)."""
+    """`lang=None` leaves language recognition to Whisper (P7: calls
+    are in Italian OR French)."""
     s = settings()
     data = {"model": s.stt_model}
     if lang:
@@ -437,7 +437,7 @@ _log = logging.getLogger("assist.stt")
 
 async def _transcribe_direct(audio: bytes, filename: str, lang: Optional[str], mime: str,
                              prompt: Optional[str], timeout: float) -> Dict[str, Any]:
-    """STT diretto su speaches: `verbose_json` (segmenti con le probabilita')."""
+    """Direct STT on speaches: `verbose_json` (segments with probabilities)."""
     s = settings()
     data = {"model": s.stt_direct_model, "response_format": "verbose_json", "temperature": "0"}
     if lang:
@@ -456,16 +456,16 @@ async def _transcribe_direct(audio: bytes, filename: str, lang: Optional[str], m
     return r.json()
 
 
-# Silero di speaches per la prova di voce: soglia standard, niente margini
-# (si misura la voce, non si ritaglia l'audio), pause brevi gia' "silenzio".
+# speaches' Silero for the voice check: standard threshold, no margins
+# (we measure the voice, we do not trim the audio), short pauses already "silence".
 _VAD_PARAMS = {"threshold": "0.5", "min_silence_duration_ms": "100", "speech_pad_ms": "0"}
 
 
 async def speech_ms(audio: bytes, filename: str = "turn.wav", mime: str = "audio/wav",
                     timeout: float = 10) -> Optional[int]:
-    """Millisecondi di voce nell'audio secondo Silero (speaches,
-    `/audio/speech/timestamps`). None = non si sa (STT diretto spento,
-    servizio giu'): allora decide solo il filtro sul testo."""
+    """Milliseconds of voice in the audio according to Silero (speaches,
+    `/audio/speech/timestamps`). None = unknown (direct STT off,
+    service down): then only the text filter decides."""
     s = settings()
     if not s.stt_base or s.stt_min_speech_ms <= 0:
         return None
@@ -481,12 +481,12 @@ async def speech_ms(audio: bytes, filename: str = "turn.wav", mime: str = "audio
 
 async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[str], mime: str,
                                     prompt: Optional[str], timeout: float) -> Optional[str]:
-    """STT diretto; per le trascrizioni brevi anche la prova di voce. None =
-    STT diretto non riuscito (si ripiega su LiteLLM).
+    """Direct STT; for short transcriptions also the voice check. None =
+    direct STT failed (falls back to LiteLLM).
 
-    La prova di voce si chiede solo se il testo e' breve (<= 3 parole): e' li'
-    che Whisper inventa ("Grazie.", "Ah.") e il costo (~100 ms: speaches
-    serializza VAD e trascrizione) non tocca le richieste normali."""
+    The voice check is requested only if the text is short (<= 3 words): that is
+    where Whisper invents ("Grazie.", "Ah.") and the cost (~100 ms: speaches
+    serializes VAD and transcription) does not touch normal requests."""
     s = settings()
     try:
         j = await _transcribe_direct(audio, filename, lang, mime, prompt, timeout)
@@ -506,8 +506,8 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
     else:
         out = stt_filter.clean_text(raw, prompt=prompt or "")
     if raw and not out:
-        # solo il testo SCARTATO per intero (non l'ha detto nessuno): serve a
-        # tenere aggiornato il corpus delle allucinazioni (scripts/stt-eval)
+        # only the text DISCARDED entirely (nobody said it): it is used to
+        # keep the hallucination corpus up to date (scripts/stt-eval)
         _log.info("STT: scartato (voce %s): %r", _voice_ms(sp), raw[:60])
     elif out != raw:
         _log.info("STT: tolta una coda inventata (voce %s, %d -> %d caratteri)", _voice_ms(sp), len(raw), len(out))
@@ -521,13 +521,13 @@ def _voice_ms(sp: Optional[int]) -> str:
 
 async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = "it",
                             mime: str = "audio/wav", timeout: float = 60) -> str:
-    """Trascrizione di una frase detta a ERI (turno a voce, dettatura).
+    """Transcription of a sentence said to ERI (voice turn, dictation).
 
-    Rispetto a [transcribe]: contesto italiano per Whisper (`STT_PROMPT`, solo
-    con `lang=it`: con la lingua automatica spingerebbe verso l'italiano), STT
-    diretto con VAD e probabilita' se `STT_BASE` e' impostato, prova di voce
-    (Silero, solo per i testi brevi) e niente frasi inventate sul
-    rumore ("Grazie.", "Grazie a tutti.", vedi stt_filter)."""
+    Compared with [transcribe]: Italian context for Whisper (`STT_PROMPT`, only
+    with `lang=it`: with automatic language it would push toward Italian), direct
+    STT with VAD and probabilities if `STT_BASE` is set, voice check
+    (Silero, only for short texts) and no invented sentences on
+    noise ("Grazie.", "Grazie a tutti.", see stt_filter)."""
     s = settings()
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
     if s.stt_base:
@@ -571,8 +571,8 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
 
 
 async def speech_stream(text: str, fmt: str = "pcm") -> AsyncIterator[bytes]:
-    """TTS in streaming: restituisce i byte man mano che arrivano.
-    `pcm` = PCM16 mono (24 kHz per pocket-tts)."""
+    """Streaming TTS: returns bytes as they arrive.
+    `pcm` = PCM16 mono (24 kHz for pocket-tts)."""
     s = settings()
     base = s.tts_base or s.litellm_base
     hdr = _h() if base == s.litellm_base else {}

@@ -1,29 +1,29 @@
-"""Sistema → Aggiornamenti: quali container del server sono indietro.
+"""System → Updates: which of the server's containers are behind.
 
-``GET /v1/system/updates`` (solo amministratori) restituisce lo snapshot JSON
-scritto dall'host da ``scripts/container_updates.py`` (cron ogni 6 ore, dopo
-Diun). mem0-api NON parla con Docker: legge un file montato in sola lettura
-(``SYSTEM_UPDATES_FILE``, default ``/data/updates/containers.json``). Nessun
-container esposto al web riceve il socket Docker.
+``GET /v1/system/updates`` (administrators only) returns the JSON snapshot
+written by the host from ``scripts/container_updates.py`` (cron every 6 hours, after
+Diun). mem0-api does NOT talk to Docker: it reads a file mounted read-only
+(``SYSTEM_UPDATES_FILE``, default ``/data/updates/containers.json``). No
+container exposed to the web receives the Docker socket.
 
-Sono informazioni interne del server (nomi dei servizi, versioni, cosa è
-vulnerabile perché vecchio): chi non amministra riceve 403, come per gli altri
-dati dell'impianto, e la dashboard non mostra nemmeno la voce.
+This is internal server information (service names, versions, what is
+vulnerable because old): whoever is not an admin gets 403, as for the other
+installation data, and the dashboard does not even show the entry.
 
-Stati della risposta, perché la dashboard li disegni senza leggere testi
-d'errore:
-  * ``ok``       snapshot letto; ``stale: true`` se più vecchio di
-                 ``SYSTEM_UPDATES_STALE_H`` (default 13 h = due corse saltate);
-  * ``missing``  il file non c'è ancora (collector non installato o mai girato);
-  * ``invalid``  il file c'è ma non è uno snapshot leggibile.
-Sempre 200 per l'amministratore: la rotta funziona, è il dato a mancare.
+Response states, so the dashboard can draw them without reading error
+texts:
+  * ``ok``       snapshot read; ``stale: true`` if older than
+                 ``SYSTEM_UPDATES_STALE_H`` (default 13 h = two missed runs);
+  * ``missing``  the file is not there yet (collector not installed or never run);
+  * ``invalid``  the file is there but is not a readable snapshot.
+Always 200 for the administrator: the route works, it is the data that is missing.
 
-``GET /v1/system/paths`` (solo amministratori): i percorsi dell'installazione
-sull'host, dichiarati dall'impianto (``BRAIN_INSTALL_DIR``, ``BRAIN_COMPOSE_DIR``,
-``BRAIN_MARKDOWN_DIR``), mostrati in Sistema → Automazioni.
+``GET /v1/system/paths`` (administrators only): the installation paths
+on the host, declared by the installation (``BRAIN_INSTALL_DIR``, ``BRAIN_COMPOSE_DIR``,
+``BRAIN_MARKDOWN_DIR``), shown in System → Automations.
 
-Tenuto fuori da server.py come memory_access.py e app_pairing.py: server.py
-monta ``make_router(admin_only=...)`` e basta.
+Kept out of server.py like memory_access.py and app_pairing.py: server.py
+mounts ``make_router(admin_only=...)`` and nothing else.
 """
 from __future__ import annotations
 

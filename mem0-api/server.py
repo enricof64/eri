@@ -19,8 +19,8 @@ import rest_auth
 from brain_core.auth import deps as auth_deps
 from mem0api.config import BRAIN_DISPLAY_NAME
 
-# Nome con cui l'impianto si presenta (titolo OpenAPI, /v1/about, risorsa
-# OAuth di mem0-mcp). Era cablato sul nome del server dell'autore.
+# Name the installation presents itself with (OpenAPI title, /v1/about, mem0-mcp's
+# OAuth resource). It was hard-wired to the author's server name.
 app = FastAPI(title=f"mem0 API — {BRAIN_DISPLAY_NAME}")
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8769").split(","), allow_methods=["*"], allow_headers=["*"])
 
@@ -29,9 +29,9 @@ app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http
 # brain_core.auth (identity).
 from mem0api import store, identity  # noqa: E402,F401
 
-# current_actor(): l'attore della richiesta, risolto una volta, letto da
-# norm_user() e dai cancelli qui sotto anche nelle rotte che non dichiarano
-# una dipendenza (vedi brain_core/auth/deps.py).
+# current_actor(): the request's actor, resolved once, read by
+# norm_user() and by the gates below even in routes that do not declare
+# a dependency (see brain_core/auth/deps.py).
 auth_deps.install_actor_context(app)
 
 from mem0api import (  # noqa: E402

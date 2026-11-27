@@ -1,20 +1,20 @@
-"""Archivio delle notifiche (sezione «Notifiche» dell'app).
+"""Notification archive («Notifiche» section of the app).
 
-Prima di questo modulo una notifica viveva solo nel cassetto di Android: il
-briefing del mattino, il resoconto di un lavoro in background o l'avviso di
-una chiamata sparivano appena scorsi via, e se nessun canale consegnava
-(push non registrato, WhatsApp giu') non restava traccia da nessuna parte.
+Before this module a notification lived only in Android's drawer: the
+morning briefing, the report of a background job or the notice of
+a call disappeared as soon as they were swiped away, and if no channel delivered
+(push not registered, WhatsApp down) no trace was left anywhere.
 
-Ora `notify()` scrive OGNI notifica qui, prima di provare i canali, con il
-testo COMPLETO (il push e' tagliato a 1000 caratteri, il briefing puo' essere
-piu' lungo) e poi aggiorna l'esito della consegna. Quindi:
-- una notifica non consegnata resta leggibile nell'app (stato `undelivered`);
-- il push porta l'id dell'archivio (`notification_id`): toccandola, l'app la
-  segna come letta.
+Now `notify()` writes EVERY notification here, before trying the channels, with the
+FULL text (the push is cut to 1000 characters, the briefing may be
+longer) and then updates the delivery outcome. So:
+- an undelivered notification stays readable in the app (`undelivered` state);
+- the push carries the archive id (`notification_id`): by tapping it, the app
+  marks it as read.
 
-Archivio: sqlite in `/data/notifications.sqlite` (`NOTIFY_INBOX_STORE`),
-ritenzione `NOTIFY_INBOX_RETENTION_DAYS` (90 giorni). Ogni utente vede solo
-le proprie: le API usano sempre lo user_id del token, mai un parametro.
+Archive: sqlite in `/data/notifications.sqlite` (`NOTIFY_INBOX_STORE`),
+retention `NOTIFY_INBOX_RETENTION_DAYS` (90 days). Every user sees only
+their own: the APIs always use the token's user_id, never a parameter.
 """
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ CREATE INDEX IF NOT EXISTS ix_notifications_user ON notifications(user_id, creat
 _ADDED = (("space_id", "TEXT"),)
 _MIGRATED: set = set()
 
-# Stati della consegna: `pending` (scritta, canali non ancora provati),
-# `delivered` (almeno un canale ha consegnato), `undelivered` (nessuno).
+# Delivery states: `pending` (written, channels not yet tried),
+# `delivered` (at least one channel delivered), `undelivered` (none).
 STATUSES = ("pending", "delivered", "undelivered")
 _LAST_PURGE = {"t": 0.0}
 PURGE_EVERY_S = 3600.0
@@ -99,7 +99,7 @@ def _exec(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
 
 
 def _changed(sql: str, args: tuple = ()) -> int:
-    """Come `_exec` per UPDATE/DELETE: restituisce le righe toccate."""
+    """Like `_exec` for UPDATE/DELETE: returns the touched rows."""
     c = _db()
     try:
         with c:
@@ -109,12 +109,12 @@ def _changed(sql: str, args: tuple = ()) -> int:
 
 
 def reset() -> None:
-    """Solo per i test: dimentica l'ultima pulizia."""
+    """For tests only: forgets the last cleanup."""
     _LAST_PURGE["t"] = 0.0
 
 
 def purge(now: Optional[float] = None) -> int:
-    """Toglie le notifiche piu' vecchie della ritenzione."""
+    """Removes the notifications older than the retention."""
     now = now or time.time()
     cutoff = now - _cfg()["retention_days"] * 86400
     n = _changed("DELETE FROM notifications WHERE created_at < ?", (cutoff,))
@@ -124,15 +124,15 @@ def purge(now: Optional[float] = None) -> int:
     return n
 
 
-# ── scrittura (da notify()) ─────────────────────────────────────────────────
+# ── writing (from notify()) ─────────────────────────────────────────────────
 
 def record(user_id: str, category: str, title: str, body: str, deep_link: Optional[str],
            source: str, created_at: Optional[float] = None,
            space_id: Optional[str] = None) -> Optional[str]:
-    """Scrive la notifica (stato `pending`) e ne restituisce l'id.
+    """Writes the notification (`pending` state) and returns its id.
 
-    Non solleva: un archivio rotto non deve impedire la consegna. In quel caso
-    restituisce None e lo dice nel log (ad alta voce: e' una perdita)."""
+    It does not raise: a broken archive must not prevent delivery. In that case
+    it returns None and says so in the log (loudly: it is a loss)."""
     nid = uuid.uuid4().hex[:16]
     now = created_at or time.time()
     try:
@@ -155,9 +155,9 @@ def record(user_id: str, category: str, title: str, body: str, deep_link: Option
 
 
 def reopen(nid: Optional[str], user_id: str) -> Optional[str]:
-    """Un nuovo tentativo di consegna della STESSA notifica (il briefing ritentato
-    dal cron ogni 15 minuti): torna `pending` invece di aggiungerne una copia.
-    L'id se esiste ed e' di `user_id`, altrimenti None (il chiamante ne scrive una nuova)."""
+    """A new delivery attempt of the SAME notification (the briefing retried
+    by the cron every 15 minutes): it goes back to `pending` instead of adding a copy.
+    The id if it exists and belongs to `user_id`, otherwise None (the caller writes a new one)."""
     if not nid:
         return None
     try:
@@ -259,7 +259,7 @@ def _who(p: Principal, all_spaces: bool = False) -> tuple:
 def _owned(nid: str, p: Principal) -> Dict[str, Any]:
     r = get(nid)
     if r is None or r["user_id"] != _who(p)[0]:
-        # 404 e non 403: non si conferma l'esistenza di una notifica altrui
+        # 404 and not 403: the existence of someone else's notification is not confirmed
         raise ApiError(404, "notifications.not_found", "notification not found")
     return r
 

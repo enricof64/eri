@@ -1,5 +1,5 @@
 /**
- * Voce → Journal — the recorder card at the top of Journal (redesign 2026-10,
+ * Voice → Journal — the recorder card at the top of Journal (redesign 2026-10,
  * DESIGN.md §4: «Merges Voce → Journal»). Record or upload an audio; the brain
  * transcribes it, files it in the journal and distils the durable facts into
  * memories. The orb (76) is the record button: listening while recording,
@@ -7,30 +7,30 @@
  * Endpoint: POST /api/v1/journal/audio  { audio_b64, filename, user_id, analyze }
  *           GET  /api/v1/journal/?user_id=&limit=
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  *
- * NON è il modale vocale a schermo intero: quello è js/voice-chat.js, parla con
- * /assist in streaming (brain-assist) ed è fuori da questo file.
+ * It is NOT the full-screen voice modal: that is js/voice-chat.js, which talks to
+ * /assist in streaming (brain-assist) and is outside this file.
  *
- * TRE PEZZI DELLA SPECIFICA NON CORRISPONDONO A COME FUNZIONA LA PIPELINE.
- * README §Voce → Journal chiede, in fondo alla colonna destra, «Salva nel
- * journal» e «Scarta», e righe di estratto con tre etichette MEMORIA / EVENTO /
- * TASK. Verificato su mem0-api/server.py:1063-1126:
+ * THREE PIECES OF THE SPEC DO NOT MATCH HOW THE PIPELINE WORKS.
+ * README §Voice → Journal asks, at the bottom of the right column, for «Save to
+ * journal» and «Discard», and excerpt rows with three labels MEMORY / EVENT /
+ * TASK. Verified on mem0-api/server.py:1063-1126:
  *
- *  1. Non esiste una bozza. `POST /v1/journal/audio` trascrive, scrive la voce
- *     di journal e salva i fatti in un colpo solo: quando il browser riceve il
- *     testo, è già tutto archiviato. Due bottoni «Salva»/«Scarta» sarebbero
- *     l'uno inerte e l'altro bugiardo — «Scarta» non cancellerebbe niente.
- *     Il pannello mostra quindi il RISULTATO, non una proposta.
- *  2. Le etichette sono una sola. Il ciclo dei fatti chiama `memory.add` e
- *     nient'altro: ogni fatto distillato diventa una memoria. EVENTO e TASK
- *     non sono un ramo poco frequente, sono un ramo che non c'è.
- *  3. Il piede «whisper-large-v3 · locale · it-IT» è falso su tutti e tre i
- *     campi: il modello è l'alias `eri-orecchie` (parakeet-cpp dietro
- *     pocket-tts-proxy), configurabile con STT_MODEL e non esposto al browser,
- *     e la lingua non è fissata — il prompt di analisi risponde nella lingua
- *     della trascrizione. Resta ciò che è vero e verificabile da qui: la
- *     trascrizione è locale.
+ *  1. There is no draft. `POST /v1/journal/audio` transcribes, writes the journal
+ *     entry and saves the facts in one go: by the time the browser receives the
+ *     text, everything is already archived. Two «Save»/«Discard» buttons would be
+ *     one inert and the other lying — «Discard» would delete nothing.
+ *     The panel therefore shows the RESULT, not a proposal.
+ *  2. There is only one label. The facts loop calls `memory.add` and
+ *     nothing else: every distilled fact becomes a memory. EVENT and TASK
+ *     are not a rare branch, they are a branch that does not exist.
+ *  3. The footer «whisper-large-v3 · local · it-IT» is false on all three
+ *     fields: the model is the alias `eri-orecchie` (parakeet-cpp behind
+ *     pocket-tts-proxy), configurable with STT_MODEL and not exposed to the browser,
+ *     and the language is not fixed — the analysis prompt answers in the language
+ *     of the transcript. What remains is what is true and verifiable from here: the
+ *     transcription is local.
  */
 import { api } from '../api.js';
 import { escHtml, toast, empty, orb, icon } from '../ui.js';

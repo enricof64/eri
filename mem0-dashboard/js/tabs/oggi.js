@@ -1,43 +1,43 @@
 /**
- * Scheda Oggi — la home. Riscritta per la fase 6 del refactoring
- * (UI refactor plan § "Fase 6"): dai 4 widget di prima ai 9 della
- * specifica, restyling e localizzazione nello stesso passaggio perché sono la
- * stessa `innerHTML` (§3.3: separarli vuol dire riscriverla due volte e
- * riverificare a mano ogni escHtml).
+ * Oggi tab — the home. Rewritten for phase 6 of the refactoring
+ * (UI refactor plan § "Fase 6"): from the previous 4 widgets to the 9 of the
+ * spec, restyling and localization in the same pass because they are
+ * the same `innerHTML` (§3.3: separating them means rewriting it twice and
+ * re-verifying every escHtml by hand).
  *
- * QUATTRO SORGENTI, NON UNA. Prima c'era una sola `GET /v1/today`; ora:
- *   · /v1/today            → agenda, task, persone, journal di ieri
- *   · /v1/stats            → i 4 KPI (via app.js, cache condivisa con i
- *                            sottotitoli della topbar: una fetch, due lettori)
- *   · /v1/health/services  → card Salute sistema (idem, condivisa con la pill)
- *   · /v1/ingest/recent    → card Ingest recente
- *   · /v1/location/points  → i pin della mini-mappa
- *   · /v1/insights         → card Insight (spenta di default, vedi sotto)
- * Ognuna ha il suo try/catch e degrada dentro la propria card: è la Definition
- * of done della fase («una card che fallisce non svuota la sezione»), e si prova
- * fermando un container — /v1/today isola già le sue sezioni lato server.
+ * FOUR SOURCES, NOT ONE. Before there was a single `GET /v1/today`; now:
+ *   · /v1/today            → agenda, tasks, people, yesterday's journal
+ *   · /v1/stats            → the 4 KPIs (via app.js, cache shared with the
+ *                            topbar subtitles: one fetch, two readers)
+ *   · /v1/health/services  → System health card (ditto, shared with the pill)
+ *   · /v1/ingest/recent    → Recent ingest card
+ *   · /v1/location/points  → the mini-map pins
+ *   · /v1/insights         → Insight card (off by default, see below)
+ * Each has its own try/catch and degrades inside its own card: it is the phase's
+ * Definition of done («a card that fails doesn't empty the section»), and it is tested by
+ * stopping a container — /v1/today already isolates its sections on the server side.
  *
- * COSA LA SPECIFICA CHIEDE E QUESTO FILE NON FA, per mancanza di dati e non di
- * tempo — inventare un numero in home è il difetto peggiore di una dashboard di
- * memoria, perché non è distinguibile da un ricordo:
- *   · «Insight del brain»: `/v1/insights` ora esiste, ma il timore di §8.1 —
- *     4-6 giorni e falsi positivi che colpiscono la credibilità di tutto il
- *     prodotto — non è stato smentito da nessuno, quindi la funzione è SPENTA
- *     di default e la card mostra lo stato vuoto dichiarato di prima finché
- *     qualcuno non la accende (`BRAIN_INSIGHTS_ENABLED=1`). Accesa, ogni
- *     segnalazione porta le sue prove: il bottone «prove» apre le memorie
- *     citate, ed è quello che rende la card verificabile invece che oracolare.
- *   · «TORINO · 3 luoghi · 11,4 km» e le righe orario+luogo+distanza sotto la
- *     mappa: `/v1/location/points` restituisce SOLO coppie [lat,lon], senza
- *     orario, senza nome di luogo e senza distanza. I pin sono veri (coordinate
- *     reali normalizzate nel riquadro), l'etichetta dice quello che si sa —
- *     quanti punti — e le righe non ci sono. Servirebbero reverse-geocoding e
- *     clustering lato server.
- *   · «sync 12 min» nella testata dell'agenda: gli eventi arrivano da un proxy
- *     CalDAV in tempo reale, non da un ingest periodico. Non esiste un istante
- *     di sincronizzazione da mostrare; l'ultimo ingest che la pill in topbar
- *     mostra è quello del brain, e attribuirlo al calendario sarebbe falso.
- *   · il tipo di insight «SILENZIO» fra le persone (nessuno lo calcola).
+ * WHAT THE SPEC ASKS FOR AND THIS FILE DOESN'T DO, for lack of data and not of
+ * time — inventing a number on the home is the worst defect of a memory
+ * dashboard, because it is indistinguishable from a memory:
+ *   · «Brain insights»: `/v1/insights` now exists, but the fear of §8.1 —
+ *     4-6 days and false positives that hit the credibility of the whole
+ *     product — has not been disproved by anyone, so the feature is OFF
+ *     by default and the card shows the previously declared empty state until
+ *     someone turns it on (`BRAIN_INSIGHTS_ENABLED=1`). When on, every
+ *     report carries its evidence: the «prove» button opens the cited
+ *     memories, and that is what makes the card verifiable instead of oracular.
+ *   · «TORINO · 3 luoghi · 11,4 km» and the time+place+distance rows under the
+ *     map: `/v1/location/points` returns ONLY [lat,lon] pairs, without
+ *     time, without place name and without distance. The pins are real (actual
+ *     coordinates normalized in the box), the label says what is known —
+ *     how many points — and the rows are not there. It would need reverse geocoding and
+ *     clustering on the server side.
+ *   · «sync 12 min» in the agenda header: events come from a CalDAV proxy
+ *     in real time, not from a periodic ingest. There is no sync
+ *     instant to show; the last ingest that the topbar pill
+ *     shows is the brain's, and attributing it to the calendar would be false.
+ *   · the «SILENZIO» insight type among people (nobody computes it).
  */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, agoText, orb, icon } from '../ui.js';
@@ -47,10 +47,10 @@ import { mountWelcome } from '../welcome.js';
 
 let root;
 
-// Le card della colonna sinistra e destra, nell'ordine della specifica. La
-// tabella serve a due cose: costruire le testate senza ripetere il markup, e
-// dare a `fail()` l'elenco delle card che dipendono da /v1/today — così un
-// guasto di quella rotta degrada esattamente quelle quattro e non le altre.
+// The cards of the left and right column, in the spec's order. The
+// table serves two purposes: building the headers without repeating the markup, and
+// giving `fail()` the list of cards that depend on /v1/today — so a
+// failure of that route degrades exactly those four and not the others.
 // Redesign 2026-10 (DESIGN.md §4 «Oggi»): monochrome cards with a Material
 // icon; «La tua giornata» (the mini-map) left the home — it lives in Mappa.
 const CARDS = [
@@ -106,13 +106,13 @@ export async function init(el) {
       <div class="oggi-cols"></div>
 
     </section>`;
-  // Le due colonne si compongono per CONCATENAZIONE e non interpolando card()
-  // nel template letterale di sopra. Motivo: ui-lint conta ogni `${…}` dentro
-  // markup che non passi per escHtml()/t(), ed è giusto che lo faccia — è la
-  // regola che tiene lontano l'XSS. Ma card() *emette* markup già costruito da
-  // lei, quindi non è un valore da sfuggire; farlo lo distruggerebbe. La
-  // concatenazione dice questa differenza in modo verificabile a occhio, senza
-  // allargare la lista di eccezioni del linter per comodità nostra.
+  // The two columns are composed by CONCATENATION and not by interpolating card()
+  // in the template literal above. Reason: ui-lint counts every `${…}` inside
+  // markup that doesn't go through escHtml()/t(), and rightly so — it is the
+  // rule that keeps XSS away. But card() *emits* markup already built by
+  // itself, so it is not a value to escape; doing so would destroy it. The
+  // concatenation expresses this difference in a way verifiable by eye, without
+  // widening the linter's exception list for our own convenience.
   root.querySelector('.oggi-cols').innerHTML =
       '<div class="oggi-col">' + briefCard() + card('agenda')
     +   '<div class="oggi-pair">' + card('task') + card('people') + '</div>'
@@ -125,7 +125,7 @@ export async function init(el) {
     e.preventDefault();
     ask(el.querySelector('#oggi-ask-input').value);
   });
-  // La card Insight non ha una fetch: il suo stato è noto staticamente.
+  // The Insight card has no fetch: its state is known statically.
   renderInsight();
   // First-run welcome (#381): not awaited, the cards below do not wait for it.
   mountWelcome(el.querySelector('#oggi-welcome'), {
@@ -162,13 +162,13 @@ function briefCard() {
     + '</div></article>';
 }
 
-/** Testata + corpo di una card: icona Material, titolo, meta mono. */
+/** Header + body of a card: Material icon, title, mono meta. */
 function card(id) {
   const c = CARDS.find(x => x.id === id);
   const title = escHtml(t(`tab.oggi.card_${id}`));
-  // Il titolo è un <button> quando porta a una sezione: prima era un <div> con
-  // `cursor:pointer`, cioè un comando invisibile alla tastiera e agli screen
-  // reader. Il focus visibile arriva da button:focus-visible in base.css.
+  // The title is a <button> when it leads to a section: before it was a <div> with
+  // `cursor:pointer`, i.e. a command invisible to the keyboard and to screen
+  // readers. The visible focus comes from button:focus-visible in base.css.
   const head = c.go
     ? '<button class="oggi-card-t" data-action="go-' + escHtml(c.go) + '">' + title + '</button>'
     : '<span class="oggi-card-t oggi-card-t--static">' + title + '</span>';
@@ -188,14 +188,14 @@ function setMeta(id, text) { const el = meta(id); if (el) el.textContent = text;
 function fail(id, e) { const el = body(id); if (el) el.innerHTML = empty(t('tab.oggi.card_error', { message: e.message })); }
 
 /**
- * La data di oggi come 'YYYY-MM-DD' nel fuso di CHI GUARDA.
+ * Today's date as 'YYYY-MM-DD' in the timezone of WHOEVER IS LOOKING.
  *
- * NON `toISOString().slice(0,10)`, che è la data UTC: a Torino d'estate, fra
- * mezzanotte e le 02:00, quella è la data di IERI. Il codice di prima ne
- * dipendeva per decidere se un evento fosse «oggi» o «domani», e in quelle due
- * ore etichettava tutta l'agenda come domani. La stessa stringa serve
- * all'intervallo dei punti GPS, dove l'errore sarebbe silenzioso: chiederebbe i
- * punti del giorno prima.
+ * NOT `toISOString().slice(0,10)`, which is the UTC date: in Turin in summer, between
+ * midnight and 02:00, that is YESTERDAY's date. The previous code depended on it to decide
+ * whether an event was «today» or «tomorrow», and in those two hours it labeled the whole
+ * agenda as tomorrow. The same string serves the GPS points
+ * interval, where the error would be silent: it would ask for the previous
+ * day's points.
  */
 function todayLocal() {
   const t0 = new Date();
@@ -220,10 +220,10 @@ function greetingHtml() {
     + escHtml(g.text.slice(at + g.name.length));
 }
 
-// ── caricamento: cinque catene indipendenti ──────────────────────────────────
-// Nessun Promise.all a monte e nessun await in serie: una rotta lenta (§7.8:
-// /v1/stats scandisce due tabelle grandi) non deve trattenere le altre card, e
-// una che cade non deve interrompere il caricamento delle altre.
+// ── loading: five independent chains ────────────────────────────────────────
+// No upstream Promise.all and no serial await: a slow route (§7.8:
+// /v1/stats scans two large tables) must not hold back the other cards, and
+// one that fails must not interrupt the loading of the others.
 async function load(force = false) {
   await Promise.allSettled([loadToday(force), loadKpi(), loadHealth(), loadIngest(), loadInsight()]);
 }
@@ -236,8 +236,8 @@ async function loadToday(force) {
     for (const id of TODAY_CARDS) fail(id, e);
     return;
   }
-  // Ogni renderer è avvolto per conto suo: un campo inatteso in `events` non
-  // deve lasciare vuote anche task, persone e journal.
+  // Each renderer is wrapped on its own: an unexpected field in `events` must
+  // not leave tasks, people and journal empty too.
   const safe = (id, fn) => { try { fn(); } catch (e) { fail(id, e); } };
   safe('agenda', () => renderAgenda(dd.events));
   safe('task', () => renderTasks(dd.tasks));
@@ -265,7 +265,7 @@ async function loadIngest() {
 }
 
 // ── KPI ──────────────────────────────────────────────────────────────────────
-/** Una cella KPI. Nome corto perché ui-lint la conosce come helper di markup. */
+/** A KPI cell. Short name because ui-lint knows it as a markup helper. */
 function kpi({ label, value, delta, tone, sub, dotTone }) {
   return `<div class="kpi">
     <div class="kpi-l"><span class="tdot" data-tone="${escHtml(dotTone || '')}" aria-hidden="true"></span>${escHtml(label)}</div>
@@ -277,9 +277,9 @@ function kpi({ label, value, delta, tone, sub, dotTone }) {
 
 function renderKpi(s) {
   const tasks = s.tasks;
-  // `tasks: null` significa «non ho potuto contare», non «zero». Un 0 al suo
-  // posto direbbe «non hai niente da fare», che è la lettura opposta di
-  // «l'archivio dei task non risponde». Da qui l'em dash e il sottotitolo che lo spiega.
+  // `tasks: null` means «I couldn't count», not «zero». A 0 in its
+  // place would say «you have nothing to do», which is the opposite reading of
+  // «the task archive isn't responding». Hence the em dash and the subtitle that explains it.
   const taskKnown = tasks && typeof tasks.open === 'number';
   const overdue = taskKnown ? (tasks.overdue || 0) : 0;
   root.querySelector('#oggi-kpi').innerHTML = [
@@ -299,10 +299,10 @@ function renderKpi(s) {
 }
 
 // ── Insight ──────────────────────────────────────────────────────────────────
-// Tre stati, e tenerli distinti è metà del valore della card: `disabled` («non
-// sto guardando»), `empty` («ho guardato e non ho niente da dirti») e `ok`.
-// Confonderli è il difetto che il piano temeva al contrario — una card muta che
-// sembra un giudizio invece di un interruttore spento.
+// Three states, and keeping them distinct is half the value of the card: `disabled` («I'm
+// not looking»), `empty` («I looked and have nothing to tell you») and `ok`.
+// Confusing them is the defect the plan feared, in reverse — a mute card that
+// looks like a verdict instead of a switch turned off.
 function renderInsight(data) {
   const el = body('insight');
   const list = Array.isArray(data?.insights) ? data.insights : [];
@@ -336,12 +336,12 @@ function renderInsight(data) {
       ${escHtml(t('tab.oggi.insight_evidence', { count: i.evidence_ids.length }))}
     </button>
   </div>`).join('');
-  // Le prove restano qui e non nel DOM: un `data-` con dodici UUID dentro è
-  // markup che nessuno rilegge, e li vuole solo il click su «prove».
+  // The evidence stays here and not in the DOM: a `data-` attribute with twelve UUIDs inside is
+  // markup that nobody rereads, and only the click on «prove» needs them.
   INSIGHT_EVIDENCE = new Map(list.map(i => [i.id, i.evidence_ids]));
 }
 
-// id insight → id delle memorie che lo sostengono, per il modale delle prove.
+// insight id → ids of the memories that support it, for the evidence modal.
 let INSIGHT_EVIDENCE = new Map();
 
 async function loadInsight() {
@@ -350,12 +350,12 @@ async function loadInsight() {
   } catch (e) { fail('insight', e); }
 }
 
-/** Il modale «prove»: le memorie citate, testo intero, una per riga.
+/** The «prove» modal: the cited memories, full text, one per row.
  *
- * È il motivo per cui un insight senza `evidence_ids` non viene nemmeno
- * scritto (`brain_core.facts.insights`): una segnalazione che non si può
- * controllare non si può nemmeno smentire, e in una dashboard di memoria
- * quella è la differenza fra uno strumento e un oracolo.
+ * It is the reason why an insight without `evidence_ids` isn't even
+ * written (`brain_core.facts.insights`): a report that can't be
+ * checked can't be refuted either, and in a memory dashboard
+ * that is the difference between a tool and an oracle.
  */
 async function showEvidence(id) {
   const ids = INSIGHT_EVIDENCE.get(id) || [];
@@ -372,9 +372,9 @@ async function showEvidence(id) {
   const box = bk.querySelector('#ins-ev-body');
   const mems = await Promise.all(ids.map(m =>
     api(`/v1/memories/${encodeURIComponent(m)}`).catch(() => null)));
-  // Una memoria cancellata fra il caricamento della card e il click: la rotta
-  // filtra già gli insight le cui prove non esistono più, ma fra le due
-  // chiamate passa del tempo e la lista è in cache per un minuto.
+  // A memory deleted between the card load and the click: the route
+  // already filters out insights whose evidence no longer exists, but between the two
+  // calls time passes and the list is cached for a minute.
   box.innerHTML = mems.map((m, k) => m
     ? `<div class="ins-ev">
          <div class="ins-ev-t">${escHtml(m.memory || m.text || '')}</div>
@@ -385,12 +385,12 @@ async function showEvidence(id) {
 }
 
 // ── Agenda ───────────────────────────────────────────────────────────────────
-// La specifica assegna un colore fisso a tre calendari ("lavoro", "personale",
-// "casa"): nomi che su questo CalDAV non esistono — qui il calendario si chiama
-// "Family Calendar". Invece di cablare tre stringhe che non corrisponderanno a
-// nulla, il colore si ricava dal nome con un hash stabile sulle tre tinte della
-// specifica: lo stesso calendario ha sempre lo stesso colore, calendari diversi
-// tendono a colori diversi, e nessuna configurazione è richiesta.
+// The spec assigns a fixed color to three calendars ("lavoro", "personale",
+// "casa"): names that don't exist on this CalDAV — here the calendar is called
+// "Family Calendar". Instead of hardwiring three strings that will match
+// nothing, the color is derived from the name with a stable hash over the spec's
+// three hues: the same calendar always has the same color, different calendars
+// tend to different colors, and no configuration is required.
 const CAL_TONES = ['accent', 'violet', 'amber'];
 function calTone(name) {
   let h = 0;
@@ -400,8 +400,8 @@ function calTone(name) {
 
 function renderAgenda(events) {
   const el = body('agenda');
-  // /v1/today mette un {error} al posto della lista quando la sezione fallisce
-  // lato server: è il suo modo di isolare i guasti, e va distinto dal vuoto.
+  // /v1/today puts an {error} in place of the list when the section fails
+  // on the server side: it is its way of isolating failures, and it must be distinguished from empty.
   if (!Array.isArray(events)) { el.innerHTML = empty(events?.error || t('tab.oggi.unavailable')); return; }
   setMeta('agenda', `${t('tab.oggi.agenda_source')} · ${t('tab.oggi.agenda_count', { count: events.length })}`);
   if (!events.length) { el.innerHTML = empty(t('tab.oggi.no_events')); return; }
@@ -412,8 +412,8 @@ function renderAgenda(events) {
     const time = e.all_day ? '' : d(e.start, { hour: '2-digit', minute: '2-digit' });
     const mins = e.all_day ? 0
       : Math.round((new Date(e.end) - new Date(e.start)) / 60000);
-    // Durata solo se positiva: in questo calendario molti eventi hanno end ==
-    // start (promemoria puntuali), e «0 min» sarebbe rumore.
+    // Duration only if positive: in this calendar many events have end ==
+    // start (point reminders), and «0 min» would be noise.
     const dur = Number.isFinite(mins) && mins > 0
       ? (mins < 60 ? t('tab.oggi.dur_min', { count: mins })
                    : t('tab.oggi.dur_hour', { count: Math.round(mins / 60) }))
@@ -452,14 +452,14 @@ function renderTasks(tk) {
   </div>`;
   let html = (tk.overdue || []).map(x => row(x, true)).join('')
            + (tk.due_soon || []).map(x => row(x, false)).join('');
-  // `top` è il ripiego dell'API quando non c'è niente in scadenza: mostra i
-  // primi task aperti, che è meglio di una card vuota su un elenco non vuoto.
+  // `top` is the API's fallback when nothing is due: it shows the
+  // first open tasks, which is better than an empty card over a non-empty list.
   if (!html) html = (tk.top || []).slice(0, 4).map(x => row(x, false)).join('');
   el.innerHTML = html || empty(t('tab.oggi.no_tasks'));
 }
 
 // ── Persone ──────────────────────────────────────────────────────────────────
-/** Iniziali per l'avatar: due al massimo, dai primi due token del nome. */
+/** Initials for the avatar: two at most, from the first two tokens of the name. */
 function initials(name) {
   return String(name || '?').trim().split(/\s+/).slice(0, 2)
     .map(w => [...w][0] || '').join('').toUpperCase() || '?';
@@ -469,8 +469,8 @@ function renderPeople(birthdays, reminders) {
   const el = body('people');
   const bd = Array.isArray(birthdays) ? birthdays : [];
   const rm = Array.isArray(reminders) ? reminders : [];
-  // Meta solo se c'è qualcosa: «0 da vedere» sopra un corpo che già dice «nessun
-  // compleanno né promemoria» è la stessa frase due volte, con due parole diverse.
+  // Meta only if there is something: «0 da vedere» above a body that already says «nessun
+  // compleanno né promemoria» is the same sentence twice, in two different wordings.
   const nPeople = bd.length + rm.length;
   if (nPeople) setMeta('people', t('tab.oggi.people_count', { count: nPeople }));
   const row = (name, sub, kind) => `<div class="pp">
@@ -489,7 +489,7 @@ function renderPeople(birthdays, reminders) {
 }
 
 // ── Salute sistema ───────────────────────────────────────────────────────────
-/** Pallino di stato. Nome corto: ui-lint lo riconosce come helper di markup. */
+/** Status dot. Short name: ui-lint knows it as a markup helper. */
 function dot(ok) { return `<span class="sv-dot" data-ok="${escHtml(String(!!ok))}" aria-hidden="true"></span>`; }
 
 function renderHealth(h) {
@@ -511,11 +511,11 @@ function renderIngest(rows) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) { el.innerHTML = empty(t('tab.oggi.no_ingest')); return; }
   el.innerHTML = list.map(r => {
-    // Tre stati distinti, e la distinzione è il punto della card:
-    //   delta > 0  → «+N», verde: ha aggiunto roba;
-    //   delta === 0 → «0», grigio: è girato e non c'era niente di nuovo;
-    //   delta null → «—»: la data del watermark è illeggibile, quindi non si sa
-    //                se ha aggiunto qualcosa. Un 0 qui direbbe una cosa falsa.
+    // Three distinct states, and the distinction is the point of the card:
+    //   delta > 0  → «+N», green: it added stuff;
+    //   delta === 0 → «0», gray: it ran and there was nothing new;
+    //   delta null → «—»: the watermark date is unreadable, so we don't know
+    //                whether it added anything. A 0 here would say something false.
     const known = typeof r.delta === 'number';
     const tone = !known ? 'unknown' : r.delta > 0 ? 'add' : 'none';
     const label = !known ? '—' : r.delta > 0 ? t('tab.oggi.ingest_added', { count: r.delta, value: n(r.delta) }) : n(0);
@@ -530,15 +530,15 @@ function renderIngest(rows) {
   }).join('');
 }
 
-// ── Journal di ieri ──────────────────────────────────────────────────────────
+// ── Yesterday's journal ──────────────────────────────────────────────────────
 function renderJournal(j) {
   const el = body('journal');
   if (!j) { el.innerHTML = empty(t('tab.oggi.no_journal')); return; }
   if (j.error) { el.innerHTML = empty(j.error); return; }
   const date = j.metadata?.date || '';
   if (date) setMeta('journal', d(date, { dateStyle: 'medium' }));
-  // Il prefisso «[2026-07-29] » è già nella data della testata: ripeterlo
-  // nell'incipit del testo ruba una riga di corpo su quattro.
+  // The «[2026-07-29] » prefix is already in the header's date: repeating it in
+  // the text's opening steals one body line out of four.
   const text = String(j.memory || '').replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, '');
   const tags = Array.isArray(j.metadata?.tags) ? j.metadata.tags : [];
   el.innerHTML = `<p class="jr-t">${escHtml(text.slice(0, 320))}${escHtml(text.length > 320 ? '…' : '')}</p>
@@ -548,25 +548,25 @@ function renderJournal(j) {
 
 // ── Ask bar ──────────────────────────────────────────────────────────────────
 /**
- * La domanda va al dock ERI, che è la superficie conversazionale della
- * specifica. Passa dal form del dock e non da una funzione esportata di
- * dock.js di proposito: `requestSubmit()` scatena lo stesso gestore che
- * scatenerebbe l'utente scrivendo lì, quindi non c'è un secondo percorso da
- * mantenere — e non serve toccare dock.js, che è di un'altra fase.
+ * The question goes to the ERI dock, which is the spec's conversational
+ * surface. It goes through the dock's form and not through an exported function of
+ * dock.js on purpose: `requestSubmit()` triggers the same handler that
+ * the user would trigger by typing there, so there is no second path to
+ * maintain — and dock.js, which belongs to another phase, doesn't need to be touched.
  *
- * Su mobile il dock è `display:none` (mobile.css): `askDock()` porta allora la
- * domanda nella scheda ERI, che lì ne prende il posto (handoff PWA). Il
- * ripiego su Cerca resta per un dock che non risponde affatto.
+ * On mobile the dock is `display:none` (mobile.css): `askDock()` then carries the
+ * question into the ERI tab, which takes its place there (PWA handoff). The
+ * fallback to Cerca remains for a dock that doesn't respond at all.
  */
 async function ask(q) {
   const text = String(q || '').trim();
   if (!text) return;
   const input = root.querySelector('#oggi-ask-input');
-  // `askDock()` e non `#dock-input`/`#dock-form`: era l'unico accoppiamento che
-  // si sarebbe rotto in silenzio, perché un id rinominato nel dock avrebbe fatto
-  // ripiegare la barra su Cerca senza che nessuno lo notasse. Ora un cambio là
-  // diventa un errore di import. È anche il dock a decidere se è utilizzabile —
-  // su mobile è display:none e lo sa lui, non noi.
+  // `askDock()` and not `#dock-input`/`#dock-form`: it was the only coupling that
+  // would have broken silently, because an id renamed in the dock would have made the bar
+  // fall back to Cerca without anyone noticing. Now a change over
+  // there becomes an import error. It is also the dock that decides whether it is usable —
+  // on mobile it is display:none and it knows that, not us.
   const dock = await import('../dock.js');
   if (dock.askDock(text)) {
     if (input) input.value = '';
@@ -601,10 +601,10 @@ function quickMemory() {
         user_id: state.user, metadata: { source: 'manual', source_ui: 'dashboard-oggi' } } });
       bk.remove();
       toast(t('tab.oggi.memory_saved'));
-      // Il KPI Memorie è appena cambiato: la cache di /v1/stats va invalidata,
-      // altrimenti la home mostra il totale di prima e sembra che il salvataggio
-      // non abbia funzionato.
-      brainStats(true).then(renderKpi).catch(() => { /* il toast ha già parlato */ });
+      // The Memorie KPI has just changed: the /v1/stats cache must be invalidated,
+      // otherwise the home shows the previous total and it looks like the save
+      // didn't work.
+      brainStats(true).then(renderKpi).catch(() => { /* the toast has already spoken */ });
     } catch (err) { toast(t('tab.oggi.save_error', { message: err.message })); }
   });
 }
@@ -618,7 +618,7 @@ async function quickTask() {
     const r = await api(`/v1/tasks/lists?user_id=${encodeURIComponent(state.user)}`);
     lists = (r?.lists || []).filter(l => !l.readonly);
     defaultList = r?.default_list_id || null;
-  } catch { /* select vuota: il titolo basta */ }
+  } catch { /* empty select: the title is enough */ }
   const bk = modal(`
     <h2 id="qa-task-title" class="modal-t">${escHtml(t('tab.oggi.new_task'))}</h2>
     <div class="modal-body">
@@ -662,7 +662,7 @@ async function quickEvent() {
   openEventModal(null, load);
 }
 
-// ── Delegazione dei click ────────────────────────────────────────────────────
+// ── Click delegation ─────────────────────────────────────────────────────────
 async function handleClick(e) {
   const askBtn = e.target.closest('[data-ask]');
   if (askBtn) return ask(askBtn.dataset.ask);
@@ -680,9 +680,9 @@ async function handleClick(e) {
   if (act === 'ins-evidence') return showEvidence(e.target.closest('[data-id]').dataset.id);
   if (act === 'ins-dismiss') {
     const id = e.target.closest('[data-id]').dataset.id;
-    // La riga sparisce prima della risposta: «Ignora» deve sembrare immediato,
-    // ed è l'unica azione della home che non cambia nulla di irreversibile —
-    // se la chiamata fallisce, il ricaricamento la rimette dov'era.
+    // The row disappears before the response: «Ignora» must feel immediate,
+    // and it is the only action on the home that changes nothing irreversible —
+    // if the call fails, the reload puts it back where it was.
     e.target.closest('.ins')?.remove();
     try {
       await api(`/v1/insights/${encodeURIComponent(id)}/dismiss`,
@@ -701,8 +701,8 @@ async function handleClick(e) {
       brainStats(true).then(renderKpi).catch(() => {});
       await load(true);
     } catch (err) {
-      // La spunta è già disegnata dal browser: se la chiamata fallisce va
-      // rimessa a posto, o la riga resta barrata mentre il task è ancora aperto.
+      // The checkmark is already drawn by the browser: if the call fails it must
+      // be put back, or the row stays struck through while the task is still open.
       e.target.checked = false;
       toast(t('tab.oggi.save_error', { message: err.message }));
     }

@@ -1,4 +1,4 @@
-"""Risoluzione menzioni @Nome nei messaggi di gruppo WhatsApp."""
+"""Resolution of @Name mentions in WhatsApp group messages."""
 from __future__ import annotations
 
 import re
@@ -113,7 +113,7 @@ def resolve_mentions(text: str, participants: List[Dict[str, Any]],
                         index[key][root] = []
                     index[key][root].append(i)
 
-    # Rapido: testo senza @ ritorna subito
+    # Fast: text without @ returns immediately
     if "@" not in text:
         return text, []
 

@@ -35,14 +35,14 @@ def words(s: str):
 
 
 def tts_failed(rows):
-    # Pocket TTS a volte restituisce solo silenzio per una parola sola ("Sì."):
-    # quelle clip non sono voce, si escludono (lo dice la VAD sulla versione pulita)
+    # Pocket TTS sometimes returns only silence for a single word ("Sì."):
+    # those clips are not voice, they are excluded (the VAD says so on the clean version)
     return {r["file"].rsplit("_", 1)[0] for r in rows if r["kind"] == "speech" and r.get("vad_ms", 10**6) < 100}
 
 
 async def run(d: str, raw: bool):
     sys.path.insert(0, os.environ.get("PYTHONPATH", "."))
-    from assist import llm  # noqa: E402  (il checkout scelto con PYTHONPATH)
+    from assist import llm  # noqa: E402  (the checkout chosen with PYTHONPATH)
     from assist.config import settings  # noqa: E402
     s = settings()
     man = json.load(open(os.path.join(d, "manifest.json")))

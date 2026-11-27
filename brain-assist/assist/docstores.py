@@ -1,15 +1,15 @@
-"""Client di Paperless-ngx e Nextcloud (WebDAV) per «Condividi con ERI».
+"""Paperless-ngx and Nextcloud (WebDAV) client for «Condividi con ERI».
 
-Credenziali: dal registro dei connettori di mem0-api
-(`GET /v1/internal/connections/{paperless|nextcloud}`, token di servizio,
-cache 10 min) — le stesse che usa mem0-ingest. Paperless e' `shared` (una
-istanza, un token), Nextcloud e' `per_user` (ogni persona il suo account).
-Ripieghi da variabili d'ambiente di brain-assist: `PAPERLESS_URL` +
-`PAPERLESS_TOKEN`; per Nextcloud `NEXTCLOUD_FALLBACK_ROOTS` (es.
-`bob=Bob`): chi non ha un account proprio scrive nell'account
-dell'utente principale, ma SOLO sotto quella cartella.
+Credentials: from mem0-api's connector registry
+(`GET /v1/internal/connections/{paperless|nextcloud}`, service token,
+10 min cache) — the same ones mem0-ingest uses. Paperless is `shared` (one
+instance, one token), Nextcloud is `per_user` (each person has their own account).
+Fallbacks from brain-assist environment variables: `PAPERLESS_URL` +
+`PAPERLESS_TOKEN`; for Nextcloud `NEXTCLOUD_FALLBACK_ROOTS` (e.g.
+`bob=Bob`): whoever has no account of their own writes into the
+primary user's account, but ONLY under that folder.
 
-Nessun segreto nei log ne' nei messaggi al modello.
+No secrets in the logs or in the messages to the model.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def _pub(name: str) -> str:
 
 
 class StoreError(Exception):
-    """Errore leggibile dal modello (gia' in italiano, senza segreti)."""
+    """Error readable by the model (already in Italian, without secrets)."""
 
 
 # ── Paperless-ngx ───────────────────────────────────────────────────────────
@@ -96,9 +96,9 @@ async def _pl(c: PaperlessConf, method: str, path: str, *, timeout: float = 15.0
 
 
 def paperless_user_tag(user_id: str) -> Optional[str]:
-    """Tag d'instradamento dell'utente (stessa regola di mem0-ingest,
-    `PAPERLESS_TAG_USERS=bob=bob;family=family,famiglia`): cosi' il
-    documento caricato da Bob viene attribuito a lei dall'ingest."""
+    """The user's routing tag (same rule as mem0-ingest,
+    `PAPERLESS_TAG_USERS=bob=bob;family=family,famiglia`): so the
+    document uploaded by Bob is attributed to her by the ingest."""
     for rule in (os.getenv("PAPERLESS_TAG_USERS") or "").split(";"):
         if "=" not in rule:
             continue
@@ -110,8 +110,8 @@ def paperless_user_tag(user_id: str) -> Optional[str]:
 
 
 async def paperless_find(c: PaperlessConf, kind: str, name: str) -> Optional[Tuple[int, str]]:
-    """(id, nome) di un tag/corrispondente col nome dato (senza maiuscole);
-    per i corrispondenti anche «contiene», ma solo se il risultato e' unico."""
+    """(id, name) of a tag/correspondent with the given name (case-insensitive);
+    for correspondents also «contains», but only if the result is unique."""
     name = name.strip()
     if not name:
         return None
@@ -130,8 +130,8 @@ async def paperless_find(c: PaperlessConf, kind: str, name: str) -> Optional[Tup
 
 
 async def paperless_tag_ids(c: PaperlessConf, names: List[str]) -> Tuple[List[int], List[str], List[str]]:
-    """(id, usati, creati). Un tag che non esiste si crea (e' come scriverlo a
-    mano nella maschera di Paperless); massimo 6."""
+    """(id, used, created). A tag that does not exist is created (it is like typing it
+    by hand in the Paperless form); at most 6."""
     ids, used, created = [], [], []
     for n in names[:6]:
         n = re.sub(r"\s+", " ", n).strip()[:60]
@@ -153,8 +153,8 @@ async def paperless_tag_ids(c: PaperlessConf, names: List[str]) -> Tuple[List[in
 async def paperless_upload(c: PaperlessConf, data: bytes, filename: str, mime: str,
                            title: str = "", tag_ids: Optional[List[int]] = None,
                            correspondent_id: Optional[int] = None) -> str:
-    """`POST /api/documents/post_document/` → id del task di consumo."""
-    # dict (con liste per i campi ripetuti): httpx vuole cosi' il multipart asincrono
+    """`POST /api/documents/post_document/` → id of the consume task."""
+    # dict (with lists for repeated fields): that is what httpx wants for async multipart
     form: Dict[str, Any] = {}
     if title:
         form["title"] = title[:128]
@@ -202,7 +202,7 @@ def paperless_link(document_id: str) -> Optional[str]:
 
 
 async def paperless_wait(c: PaperlessConf, task_id: str, budget_s: float) -> Dict[str, Any]:
-    """Aspetta il consumo fino a `budget_s` (Paperless fa OCR: anche minuti)."""
+    """Wait for consumption up to `budget_s` (Paperless does OCR: even minutes)."""
     end = time.monotonic() + budget_s
     st: Dict[str, Any] = {"status": "PENDING"}
     delay = 0.5
@@ -222,7 +222,7 @@ class NextcloudConf:
     url: str
     user: str
     password: str
-    root: str = ""          # sotto-cartella obbligata (ripiego per chi non ha un account)
+    root: str = ""          # mandatory subfolder (fallback for whoever has no account)
 
     def dav(self, path: str = "") -> str:
         segs = [s for s in (self.root + "/" + path).split("/") if s]
@@ -230,7 +230,7 @@ class NextcloudConf:
                 + "/".join(quote(s) for s in segs))
 
     def display(self, path: str) -> str:
-        """Percorso come lo vede l'utente nell'app Files (con la radice obbligata)."""
+        """Path as the user sees it in the Files app (with the mandatory root)."""
         return "/" + "/".join(s for s in (self.root + "/" + path).split("/") if s)
 
 
@@ -310,14 +310,14 @@ _PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resour
 
 
 def _fold(s: str) -> str:
-    """Confronto dei nomi: senza maiuscole ne' accenti, spazi compattati."""
+    """Name comparison: case- and accent-insensitive, spaces collapsed."""
     s = unicodedata.normalize("NFKD", s or "")
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", s).strip().casefold()
 
 
 async def list_dir(c: NextcloudConf, path: str) -> Optional[List[Tuple[str, bool]]]:
-    """[(nome, e_cartella)] dei figli di `path`; None se la cartella non esiste."""
+    """[(name, is_folder)] of the children of `path`; None if the folder does not exist."""
     r = await _dav(c, "PROPFIND", c.dav(path).rstrip("/") + "/", headers={"Depth": "1"},
                    content=_PROPFIND)
     if r.status_code == 404:
@@ -343,9 +343,9 @@ async def list_dir(c: NextcloudConf, path: str) -> Optional[List[Tuple[str, bool
 
 @dataclass
 class FolderMatch:
-    path: str                     # percorso risolto (con le maiuscole vere), relativo alla radice
+    path: str                     # resolved path (with the real capitalization), relative to the root
     missing: List[str]            # segmenti da creare (vuoto = esiste tutta)
-    suggestions: List[str]        # cartelle simili, se un segmento non c'e'
+    suggestions: List[str]        # similar folders, if a segment is missing
 
 
 def _segments(folder: str) -> List[str]:
@@ -357,9 +357,9 @@ def _segments(folder: str) -> List[str]:
 
 
 async def resolve_folder(c: NextcloudConf, folder: str) -> FolderMatch:
-    """Risolve `folder` segmento per segmento contro le cartelle ESISTENTI, senza
-    maiuscole/accenti («lavoro» → «Lavoro»). Il primo segmento che non c'e' e
-    i successivi finiscono in `missing` (da creare solo con conferma)."""
+    """Resolve `folder` segment by segment against the EXISTING folders,
+    ignoring case/accents («lavoro» → «Lavoro»). The first segment that is missing and
+    the following ones end up in `missing` (to be created only with confirmation)."""
     import difflib
     segs = _segments(folder)
     cur: List[str] = []
@@ -404,8 +404,8 @@ def _variant(name: str, n: int) -> str:
 
 async def free_name(c: NextcloudConf, folder: str, name: str,
                     known: Optional[List[str]] = None) -> str:
-    """Un nome libero nella cartella: «x.pdf», poi «x (2).pdf», «x (3).pdf»…
-    Mai sovrascrivere. `known` = nomi gia' elencati (evita un PROPFIND per nome)."""
+    """A free name in the folder: «x.pdf», then «x (2).pdf», «x (3).pdf»…
+    Never overwrite. `known` = names already listed (avoids a PROPFIND per name)."""
     taken = {_fold(n) for n in (known or [])}
     for n in range(1, 100):
         cand = name if n == 1 else _variant(name, n)
@@ -419,8 +419,8 @@ async def free_name(c: NextcloudConf, folder: str, name: str,
 
 
 async def put_new(c: NextcloudConf, folder: str, name: str, data: bytes, mime: str) -> str:
-    """PUT che NON sovrascrive: `If-None-Match: *` (412 se il file c'e' gia',
-    ad es. creato da un altro client nel frattempo) → si passa al nome dopo."""
+    """PUT that does NOT overwrite: `If-None-Match: *` (412 if the file already exists,
+    e.g. created by another client in the meantime) → move on to the next name."""
     for _ in range(5):
         r = await _dav(c, "PUT", c.dav(f"{folder}/{name}"), timeout=UPLOAD_TIMEOUT_S,
                        content=data, headers={"If-None-Match": "*",

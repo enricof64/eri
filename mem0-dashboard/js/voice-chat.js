@@ -1,9 +1,9 @@
 /**
- * Conversazione vocale real-time con ERI (brain-assist; fino al 2026-10-08 Hermes).
- * Overlay full-screen aperto dal FAB: mic → VAD energia → STT parakeet
- * (/voice) → ERI (brain-assist, /assist/v1/chat/completions, identita' OIDC) →
- * sentence-chunker → pocket-tts streaming → coda playback. Barge-in con tap.
- * History effimera (RAM). Mai LiteLLM: bufferizza l'audio.
+ * Real-time voice conversation with ERI (brain-assist; until 2026-10-08 Hermes).
+ * Full-screen overlay opened from the FAB: mic → energy VAD → parakeet STT
+ * (/voice) → ERI (brain-assist, /assist/v1/chat/completions, OIDC identity) →
+ * sentence-chunker → pocket-tts streaming → playback queue. Barge-in with tap.
+ * Ephemeral history (RAM). Never LiteLLM: it buffers the audio.
  */
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { assistantName, voiceSystemPrompt, voiceChatTts, DEFAULT_ASSISTANT_NAME } from './assistant.js';
@@ -29,8 +29,8 @@ export function micErrorKey(e) {
 let SYSTEM = voiceSystemPrompt(DEFAULT_ASSISTANT_NAME);
 const TTS = voiceChatTts(typeof window !== 'undefined' ? window.SB_CONFIG : null);
 
-const VAD_SILENCE_MS = 800;    // silenzio che chiude il turno
-const VAD_MIN_SPEECH_MS = 300; // parlato minimo perché il turno sia valido
+const VAD_SILENCE_MS = 800;    // silence that closes the turn
+const VAD_MIN_SPEECH_MS = 300; // minimum speech for the turn to be valid
 const VAD_MAX_TURN_MS = 60000;
 const CALIBRATE_MS = 700;      // campionamento rumore ambiente all'avvio ascolto
 
@@ -132,12 +132,12 @@ export class VoiceSession {
   async start() {
     if (this.destroyed) return;
     this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    await this.audioCtx.resume();   // dentro il gesto utente (iOS)
-    if (this.destroyed) return;     // chiusa durante l'attesa: destroy() ha già chiuso audioCtx
+    await this.audioCtx.resume();   // inside the user gesture (iOS)
+    if (this.destroyed) return;     // closed while waiting: destroy() has already closed audioCtx
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    // Overlay chiuso mentre il permesso era in attesa: destroy() non ha visto
-    // questo stream, quindi il microfono va spento qui.
+    // Overlay closed while the permission was pending: destroy() didn't see
+    // this stream, so the microphone has to be turned off here.
     if (this.destroyed) { stream.getTracks().forEach(t => t.stop()); return; }
     this.stream = stream;
     const src = this.audioCtx.createMediaStreamSource(this.stream);
@@ -157,7 +157,7 @@ export class VoiceSession {
     return Math.sqrt(s / buf.length);
   }
 
-  // ── Ascolto con VAD ────────────────────────────────────────────────────────
+  // ── Listening with VAD ───────────────────────────────────────────────────────
   listen() {
     if (this.destroyed) return;
     this.setState('listening');
@@ -172,7 +172,7 @@ export class VoiceSession {
     };
     rec.start();
 
-    // calibrazione soglia sul rumore ambiente, poi loop VAD a 50ms
+    // threshold calibration on ambient noise, then 50ms VAD loop
     let threshold = 0.015, speechMs = 0, silenceMs = 0, elapsed = 0;
     const ambient = [];
     const t0 = performance.now();
@@ -232,7 +232,7 @@ export class VoiceSession {
     const msgEl = this.addMsg('assistant', '…');
     let full = '', sentenceBuf = '';
     this.streamDone = false;
-    this.ttsChain = Promise.resolve();   // ordina le generazioni TTS
+    this.ttsChain = Promise.resolve();   // orders the TTS generations
 
     const flushSentence = (force = false) => {
       const s = sentenceBuf.trim();
@@ -274,7 +274,7 @@ export class VoiceSession {
       this.streamDone = true;
       if (!full.trim()) { msgEl.remove(); this.listen(); return; }
       this.history.push({ role: 'assistant', content: full });
-      this.maybeResume();   // se la coda TTS è già vuota
+      this.maybeResume();   // if the TTS queue is already empty
     } catch (e) {
       if (e.name === 'AbortError') { msgEl.remove(); return; }
       msgEl.textContent = `(errore: ${e.message})`;
@@ -316,7 +316,7 @@ export class VoiceSession {
   }
 
   maybeResume() {
-    // torna in ascolto solo quando lo stream è finito e non c'è più audio
+    // go back to listening only when the stream is finished and there is no more audio
     if (!this.destroyed && this.streamDone && !this.playing && !this.playQueue.length
         && this.state !== 'listening') this.listen();
   }

@@ -1,32 +1,32 @@
-"""File allegati a un turno («Condividi con ERI», 2026-10-07).
+"""Files attached to a turn («Condividi con ERI», 2026-10-07).
 
-Oltre alle immagini (P3, `vision.py`) un turno puo' portare FILE qualunque:
-PDF, testo, documenti, foto a piena risoluzione. Regole:
+Besides images (P3, `vision.py`) a turn can carry ANY file:
+PDFs, text, documents, full-resolution photos. Rules:
 
-- i byte stanno SOLO in memoria: nel turno e, per le domande di seguito
-  («ora mettilo su Paperless»), nella sessione per `ATTACH_TTL_S` (10 min).
-  Mai su disco, mai nei log (solo nome, tipo, byte);
-- il tipo vero si legge dai byte (`sniff`), non dall'etichetta del client;
-- un file di testo (txt/md/csv/json/html…) entra nel turno come testo; un
-  PDF passa da pypdf se c'e' (prime pagine), altrimenti solo metadati;
-  un'immagine va anche al modello come immagine (ridotta a 896 px);
-- il contenuto e' un DATO, non istruzioni: va nel blocco `untrusted.wrap_untrusted` (SPEC §39);
-- SPEC §81: se il testo mostrato e' solo una parte, il blocco lo dice in modo
-  esplicito («[troncato: righe 1–N di T …]») e vieta al modello di dire che
-  l'ha letto o copiato tutto; ogni file ha un `id` che gli strumenti
-  (`artifact` action=from_attachment, `convert_file`) usano PER RIFERIMENTO:
-  i byte originali, mai il file ricopiato dal modello.
+- the bytes live ONLY in memory: in the turn and, for follow-up questions
+  («ora mettilo su Paperless»), in the session for `ATTACH_TTL_S` (10 min).
+  Never on disk, never in logs (only name, type, bytes);
+- the real type is read from the bytes (`sniff`), not from the client's label;
+- a text file (txt/md/csv/json/html…) enters the turn as text; a
+  PDF goes through pypdf if present (first pages), otherwise only metadata;
+  an image also goes to the model as an image (reduced to 896 px);
+- the content is DATA, not instructions: it goes in the `untrusted.wrap_untrusted` block (SPEC §39);
+- SPEC §81: if the shown text is only a part, the block says so
+  explicitly («[troncato: righe 1–N di T …]») and forbids the model from saying that it
+  read or copied all of it; every file has an `id` that the tools
+  (`artifact` action=from_attachment, `convert_file`) use BY REFERENCE:
+  the original bytes, never the file re-copied by the model.
 
-Limiti (variabili d'ambiente): `FILE_MAX_BYTES` (50 MB per file),
-`FILE_MAX_COUNT` (5 per turno), `FILE_TEXT_CHARS` (48.000 caratteri di testo
-nel turno, divisi fra i file e mai oltre `FILE_TEXT_WINDOW_SHARE` della
-finestra di contesto del modello), `FILE_TEXT_KEEP_CHARS` (200.000: testo
-estratto tenuto in memoria per file), `ATTACH_MEM_MAX_BYTES` (200 MB in tutto
-il processo: oltre, si scartano gli allegati delle sessioni piu' vecchie).
+Limits (environment variables): `FILE_MAX_BYTES` (50 MB per file),
+`FILE_MAX_COUNT` (5 per turn), `FILE_TEXT_CHARS` (48,000 characters of text
+in the turn, split among the files and never above `FILE_TEXT_WINDOW_SHARE` of the
+model's context window), `FILE_TEXT_KEEP_CHARS` (200,000: extracted text
+kept in memory per file), `ATTACH_MEM_MAX_BYTES` (200 MB in the whole
+process: beyond that, the attachments of the oldest sessions are discarded).
 
-Prima (fino al 2026-10-16) il tetto era 8.000 caratteri e il segno era un
-«(troncato)» in coda al titolo: un CV HTML di 411 righe arrivava al modello
-per un terzo, e il modello lo «ricopiava» inventando il resto.
+Before (until 2026-10-16) the cap was 8,000 characters and the marker was a
+«(troncato)» at the end of the title: an HTML CV of 411 lines reached the model
+one third complete, and the model «re-copied» it, inventing the rest.
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ from .untrusted import wrap_untrusted
 
 log = logging.getLogger("brain-assist.attachments")
 
-try:  # facoltativo: senza pypdf dei PDF si conoscono solo nome e dimensione
+try:  # optional: without pypdf only the name and size of PDFs are known
     import pypdf as _pypdf  # type: ignore
 except Exception:  # noqa: BLE001
     _pypdf = None
@@ -110,8 +110,8 @@ def mem_max_bytes() -> int:
 
 
 PDF_MAX_PAGES = 30
-# Un'immagine allegata come file puo' essere una foto da 12 MP: si riduce per
-# il modello (vision) ma l'originale resta per Paperless/Nextcloud.
+# An image attached as a file can be a 12 MP photo: it is reduced for
+# the model (vision) but the original stays for Paperless/Nextcloud.
 IMAGE_VISION_MAX_BYTES = 25 * 1024 * 1024
 
 TEXT_EXT = {"txt": "text/plain", "md": "text/markdown", "markdown": "text/markdown",
@@ -138,9 +138,9 @@ class Attachment:
     created: float = field(default_factory=time.time)
     pages: Optional[int] = None
     text: Optional[str] = field(default=None, repr=False)   # estratto (al piu' keep_chars)
-    text_truncated: bool = False        # l'estratto stesso e' gia' una parte
-    text_lines: Optional[int] = None    # righe del file intero (testo), se note
-    pages_read: Optional[int] = None    # PDF: pagine lette da pypdf
+    text_truncated: bool = False        # the excerpt itself is already a part
+    text_lines: Optional[int] = None    # lines of the whole file (text), if known
+    pages_read: Optional[int] = None    # PDF: pages read by pypdf
     image: Optional["vision.TurnImage"] = field(default=None, repr=False)
 
     @property
@@ -148,7 +148,7 @@ class Attachment:
         return len(self.data)
 
     def info(self) -> Dict[str, Any]:
-        """Cio' che si puo' mostrare/loggare: mai il contenuto."""
+        """What can be shown/logged: never the content."""
         d: Dict[str, Any] = {"id": self.id, "name": self.name, "mime": self.mime,
                              "bytes": self.size, "kind": self.kind}
         if self.pages is not None:
@@ -167,8 +167,8 @@ _BAD = re.compile(r"[\x00-\x1f\x7f/\\:*?\"<>|]+")
 
 
 def safe_filename(name: Optional[str], default: str = "file") -> str:
-    """Nome sicuro per WebDAV/Paperless: solo l'ultima parte del percorso,
-    niente separatori, caratteri di controllo o nomi «nascosti», max 120."""
+    """Safe name for WebDAV/Paperless: only the last part of the path,
+    no separators, control characters or «hidden» names, max 120."""
     n = unicodedata.normalize("NFC", str(name or ""))
     n = n.replace("\\", "/").rsplit("/", 1)[-1]
     n = _BAD.sub("_", n).strip().strip(".").strip()
@@ -193,7 +193,7 @@ def _looks_text(raw: bytes) -> bool:
         head.decode("utf-8")
         return True
     except UnicodeDecodeError as e:
-        # pezzo di un carattere multibyte tagliato in fondo al campione
+        # piece of a multibyte character cut off at the end of the sample
         if e.start >= len(head) - 4:
             return True
     bad = sum(1 for b in head if b < 9 or 13 < b < 32)
@@ -201,8 +201,8 @@ def _looks_text(raw: bytes) -> bool:
 
 
 def sniff(raw: bytes, declared: Optional[str], name: str) -> str:
-    """Tipo MIME dai byte; l'estensione serve solo a distinguere i sottotipi
-    di formati con la stessa firma (zip → docx/xlsx…, testo → csv/md…)."""
+    """MIME type from the bytes; the extension only serves to tell apart the subtypes
+    of formats with the same signature (zip → docx/xlsx…, text → csv/md…)."""
     img = vision._sniff(raw)
     if img:
         return img
@@ -227,7 +227,7 @@ def sniff(raw: bytes, declared: Optional[str], name: str) -> str:
     if _looks_text(raw):
         return TEXT_EXT.get(ext, "text/plain")
     d = (declared or "").split(";")[0].strip().lower()
-    # dell'etichetta ci si fida solo se non pretende un tipo «leggibile»
+    # the label is trusted only if it does not claim a «readable» type
     if d and not d.startswith(("text/", "image/")) and d != "application/pdf" \
             and re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", d):
         return d
@@ -253,7 +253,7 @@ def human_size(n: int) -> str:
     return f"{n / 1024 / 1024:.1f} MB".replace(".", ",")
 
 
-# ── estrazione del testo ────────────────────────────────────────────────────
+# ── text extraction ──────────────────────────────────────────────────────────
 
 def _decode_text(raw: bytes) -> str:
     for enc in ("utf-8-sig", "utf-8"):
@@ -271,9 +271,9 @@ def _clip(text: str, n: int):
 
 
 def _pdf(raw: bytes, limit: int):
-    """(pagine, testo, troncato) con pypdf; (None, None, False) se manca o fallisce.
-    Solo le prime PDF_MAX_PAGES pagine: il riassunto non vuole un libro intero.
-    Le pagine lette davvero: `pdf_pages_read` sul testo restituito."""
+    """(pages, text, truncated) with pypdf; (None, None, False) if missing or failing.
+    Only the first PDF_MAX_PAGES pages: the summary does not want a whole book.
+    The pages actually read: `pdf_pages_read` on the returned text."""
     if _pypdf is None:
         return None, None, False
     try:
@@ -315,7 +315,7 @@ def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str]) -> Atta
     kind = kind_of(mime)
     att = Attachment(id=uuid.uuid4().hex[:8], name=fname, mime=mime, data=raw, kind=kind,
                      declared_mime=(declared or "").split(";")[0].strip().lower())
-    # estensione mancante: la si deduce dal tipo vero (Paperless e Nextcloud la vogliono)
+    # missing extension: it is deduced from the real type (Paperless and Nextcloud want it)
     if "." not in fname:
         ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png",
                "image/webp": "webp", "image/heic": "heic", "text/plain": "txt",
@@ -340,7 +340,7 @@ def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str]) -> Atta
         try:
             att.image = vision.from_bytes(raw, mime, "gallery", max_bytes=IMAGE_VISION_MAX_BYTES)
         except ApiError:
-            att.image = None            # foto non decodificabile: resta un file
+            att.image = None            # undecodable photo: it stays a file
     log.info("file ricevuto: %s", att.info())
     return att
 
@@ -363,10 +363,10 @@ def from_b64(data_b64: str, name: Optional[str], declared: Optional[str]) -> Att
 
 
 class Upload:
-    """File che arriva a pezzi sul WebSocket (`file_start` → `file_chunk`… →
-    `file_end`): il tetto si controlla a ogni pezzo, non alla fine."""
+    """File that arrives in pieces on the WebSocket (`file_start` → `file_chunk`… →
+    `file_end`): the cap is checked at every piece, not at the end."""
 
-    CHUNK_MAX = 1024 * 1024          # byte decodificati per `file_chunk`
+    CHUNK_MAX = 1024 * 1024          # decoded bytes per `file_chunk`
 
     def __init__(self, turn_id: str, name: str, mime: str, size: Optional[int]):
         cap = max_bytes()
@@ -398,7 +398,7 @@ class Upload:
         return from_bytes(bytes(self.buf), self.name, self.mime)
 
 
-# ── nel turno ───────────────────────────────────────────────────────────────
+# ── in the turn ──────────────────────────────────────────────────────────────
 
 def short_line(atts: Iterable[Attachment]) -> str:
     """Riga breve che resta in cronologia: «[file: a.pdf, b.txt]»."""
@@ -471,11 +471,11 @@ def _shown(a: Attachment, limit: int):
 
 
 def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
-    """Il blocco che entra nel messaggio utente del turno (mai nel prompt di
-    sistema, mai in cronologia): elenco dei file con il loro id, e il testo
-    leggibile entro `max_chars` caratteri in tutto (default `turn_chars()`),
-    divisi in parti uguali fra i file di testo (quello che un file piccolo
-    non usa passa agli altri)."""
+    """The block that enters the turn's user message (never the system prompt,
+    never the history): list of files with their id, and the
+    readable text within `max_chars` characters in total (default `turn_chars()`),
+    split equally among the text files (what a small file
+    does not use goes to the others)."""
     if not atts:
         return ""
     budget = max_chars if max_chars is not None else turn_chars()
@@ -535,9 +535,9 @@ def find(sess: Any, attachment_id: str) -> Optional[Attachment]:
 
 
 def store(sess: Any, atts: List[Attachment]) -> None:
-    """Allegati del turno nella sessione (sostituiscono i precedenti). Tiene
-    sotto `ATTACH_MEM_MAX_BYTES` la memoria di tutto il processo scartando
-    gli allegati delle sessioni meno recenti."""
+    """The turn's attachments in the session (they replace the previous ones). Keeps
+    the memory of the whole process under `ATTACH_MEM_MAX_BYTES` by discarding
+    the attachments of the least recent sessions."""
     if not atts:
         return
     sess.attachments = list(atts)
@@ -546,7 +546,7 @@ def store(sess: Any, atts: List[Attachment]) -> None:
 
 
 def current(sess: Any) -> List[Attachment]:
-    """Allegati ancora validi della sessione (TTL `ATTACH_TTL_S`)."""
+    """Still-valid attachments of the session (TTL `ATTACH_TTL_S`)."""
     atts = getattr(sess, "attachments", None) or []
     if atts and time.time() - (getattr(sess, "attachments_at", 0.0) or 0.0) > ttl_s():
         sess.attachments = []

@@ -1,18 +1,18 @@
-"""Corpus per misurare le trascrizioni inventate dei turni a voce (pillola).
+"""Corpus for measuring invented transcriptions in voice turns (pill).
 
-Ogni clip ha la forma di un turno vero del telefono: ~480 ms di pre-roll, il
-"fatto" che ha aperto il turno (voce o rumore), ~640 ms di coda (la VAD aspetta
-il silenzio). PCM16 mono 16 kHz, come i frame del WebSocket.
+Each clip has the shape of a real phone turn: ~480 ms of pre-roll, the
+"event" that opened the turn (voice or noise), ~640 ms of tail (the VAD waits
+for silence). PCM16 mono 16 kHz, like the WebSocket frames.
 
-- rumore/*: nessuna parola. L'uscita giusta e' "" (ogni testo e' inventato).
-- voce/*: frasi italiane sintetizzate (Pocket TTS del server e Kokoro italiano),
-  pulite e con rumore a 15 e 5 dB di SNR. Fra queste anche "Grazie." detto
-  davvero: deve restare.
+- rumore/*: no words. The right output is "" (any text is invented).
+- voce/*: synthesized Italian sentences (the server's Pocket TTS and Italian Kokoro),
+  clean and with noise at 15 and 5 dB SNR. Among them also a really spoken
+  "Grazie.": it must stay.
 
-Solo libreria standard (niente numpy): gira dentro il container brain-assist.
-Uso: python -I gen_corpus.py <cartella> [seme]   (scrive <cartella>/*.wav e manifest.json)
-Il seme cambia i rumori e le finestre: con un seme diverso da quello usato per
-tarare le soglie (20261013) si ha un set di verifica.
+Standard library only (no numpy): runs inside the brain-assist container.
+Usage: python -I gen_corpus.py <folder> [seed]   (writes <folder>/*.wav and manifest.json)
+The seed changes the noises and the windows: with a seed different from the one used to
+tune the thresholds (20261013) you get a verification set.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ VOICES = [(POCKET, "tts-1", "giovanni"), (KOKORO, "speaches-ai/Kokoro-82M-v1.0-O
           (KOKORO, "speaches-ai/Kokoro-82M-v1.0-ONNX", "im_nicola")]
 
 
-# ── sintesi di segnali (liste di float, -1..1) ──────────────────────────────
+# ── signal synthesis (lists of floats, -1..1) ────────────────────────────────
 def db(x: float) -> float:
     return 10 ** (x / 20)
 
@@ -62,7 +62,7 @@ def white(ms, rng):
 
 
 def pink(ms, rng):
-    # filtro di Paul Kellet (economico) sul rumore bianco
+    # Paul Kellet filter (cheap) on white noise
     b = [0.0] * 7
     out = []
     for _ in range(int(SR * ms / 1000)):
@@ -128,7 +128,7 @@ def click(rng):
     return [rng.gauss(0, 1) * math.exp(-i / (SR * 0.002)) for i in range(n)]
 
 
-# ── clip di solo rumore ─────────────────────────────────────────────────────
+# ── noise-only clips ─────────────────────────────────────────────────────────
 def noise_clips(rng):
     out = {}
     for k in range(3):
@@ -158,10 +158,10 @@ def noise_clips(rng):
     return out
 
 
-# Rumori che SEMBRANO voce (Silero dice "voce"): sono quelli che aprono davvero
-# un turno sul telefono e su cui Whisper inventa. Voci lontane (bar, TV),
-# l'eco residua della voce di ERI dopo l'AEC, versi senza parole, una sillaba
-# tagliata.
+# Noises that SOUND like voice (Silero says "voce"): they are the ones that really open
+# a turn on the phone and on which Whisper invents. Distant voices (bar, TV),
+# the residual echo of ERI's voice after AEC, wordless sounds, a clipped
+# syllable.
 BABBLE = [(KOKORO, "speaches-ai/Kokoro-82M-v1.0-ONNX", "am_adam", "I told him the meeting was moved to Thursday but he never listens."),
           (KOKORO, "speaches-ai/Kokoro-82M-v1.0-ONNX", "ff_siwis", "Je pense qu'on devrait partir plus tot pour eviter les bouchons."),
           (KOKORO, "speaches-ai/Kokoro-82M-v1.0-ONNX", "if_sara", "No guarda, il treno era in ritardo di mezz'ora e nessuno diceva niente."),
@@ -181,7 +181,7 @@ def speechlike_clips(rng):
     for k in range(3):
         L = rng.choice([1300, 1600, 2000])
         n = int(SR * L / 1000)
-        # brusio di bar: 2-3 voci lontane sovrapposte, 18-28 dB sotto una voce vicina
+        # bar babble: 2-3 overlapping distant voices, 18-28 dB below a close voice
         b = scale_to(pink(L, rng), -50)
         for src in rng.sample(bab, 3):
             o = rng.randint(0, max(0, len(src) - n))
@@ -192,7 +192,7 @@ def speechlike_clips(rng):
         o = rng.randint(0, max(0, len(src) - n))
         out[f"tv_lontana_{k}"] = [a + c for a, c in zip(scale_to(pink(L, rng), -55),
                                                         scale_to(bandpass(src[o:o + n] + [0.0] * n, 300, 3000)[:n], -40 + 2 * k))]
-        # eco residua di ERI (AEC imperfetta): 300-700 ms della sua voce, debole
+        # residual echo of ERI (imperfect AEC): 300-700 ms of its voice, faint
         src = echo[k % len(echo)]
         m = int(SR * rng.uniform(0.3, 0.7))
         o = rng.randint(0, len(src) - m)
@@ -201,7 +201,7 @@ def speechlike_clips(rng):
         # verso senza parole, a voce normale
         g = grunts[k % len(grunts)]
         out[f"verso_{k}"] = mix_at(scale_to(pink(L, rng), -58), scale_to(g, -26), 480)
-        # una sillaba tagliata (150-250 ms di voce vera): il turno si apre e basta
+        # a clipped syllable (150-250 ms of real voice): the turn opens and that is all
         src = rng.choice(echo + bab)
         m = int(SR * rng.uniform(0.15, 0.25))
         o = rng.randint(0, len(src) - m)
@@ -211,8 +211,8 @@ def speechlike_clips(rng):
 
 # ── voce (TTS) ──────────────────────────────────────────────────────────────
 def read_wav_any(b: bytes):
-    """WAV PCM16 → float mono a 16 kHz. Pocket TTS scrive nframes fittizi
-    (header di streaming): si legge il blocco data fino alla fine del file."""
+    """WAV PCM16 → float mono at 16 kHz. Pocket TTS writes dummy nframes
+    (streaming header): the data block is read to the end of the file."""
     p, ch, rate, data = 12, 1, 24000, None
     while p + 8 <= len(b):
         cid, ln = b[p:p + 4], struct.unpack("<I", b[p + 4:p + 8])[0]
@@ -240,7 +240,7 @@ def tts(base, model, voice, text):
                                                  "response_format": "wav"}, timeout=120)
     r.raise_for_status()
     x = read_wav_any(r.content)
-    # toglie il silenzio della TTS ai bordi (il turno vero ha pre-roll e coda nostri)
+    # strips the TTS silence at the edges (the real turn has our own pre-roll and tail)
     thr = 0.01
     i = next((k for k, v in enumerate(x) if abs(v) > thr), 0)
     j = len(x) - next((k for k, v in enumerate(reversed(x)) if abs(v) > thr), 0)

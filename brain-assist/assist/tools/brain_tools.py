@@ -1,6 +1,6 @@
-"""Strumenti sul Second Brain: ask_brain, remember, journal_note, task_*,
-calendar_list, contact_info. Ogni user_id passa da principal.ensure() (letture)
-o principal.ensure_write() (scritture: se stessi + gruppi di cui si e' membri)."""
+"""Tools on the Second Brain: ask_brain, remember, journal_note, task_*,
+calendar_list, contact_info. Every user_id goes through principal.ensure() (reads)
+or principal.ensure_write() (writes: oneself + groups one is a member of)."""
 from __future__ import annotations
 
 import asyncio
@@ -92,8 +92,8 @@ def _as_data(text: str) -> str:
 
 
 async def fast_lane(ctx: ToolContext, query: str, per_user: int = 5) -> List[dict]:
-    """Ricerca veloce (~50 ms): solo memorie, per ogni utente personale dello
-    scope, in parallelo. Niente documenti (il loro rerank costa 1,5 s)."""
+    """Fast search (~50 ms): memories only, for every personal user of the
+    scope, in parallel. No documents (their rerank costs 1.5 s)."""
     reg = await brain.registry()
     kinds = {u: d.get("kind", "human") for u, d in reg.get("users", {}).items()}
     users = ctx.principal.personal_users(kinds)

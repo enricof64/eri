@@ -1,10 +1,10 @@
 /**
- * Il nome dell'assistente, come lo decide il server (brain-assist /v1/me →
- * `assistant_name`: ASSISTANT_NAME o Sistema → Istanza). Mai scritto nel
- * sorgente: prima il dock e la chat vocale avevano il nome scritto a mano.
+ * The assistant's name, as decided by the server (brain-assist /v1/me →
+ * `assistant_name`: ASSISTANT_NAME or Sistema → Istanza). Never written in the
+ * source: before, the dock and the voice chat had the name hand-written.
  *
- * Una sola richiesta per pagina; se la chat non è raggiungibile resta il
- * default del prodotto.
+ * A single request per page; if the chat is unreachable the product
+ * default stays.
  */
 export const DEFAULT_ASSISTANT_NAME = 'ERI';
 
@@ -20,7 +20,7 @@ export function assistantName() {
   return pending;
 }
 
-/** Il system prompt del dock testuale. */
+/** The system prompt of the text dock. */
 export function dockSystemPrompt(name) {
   return `Sei ${name}, l'assistente di ERI Brain, la memoria di casa. Rispondi in modo diretto e ` +
     'conciso, in testo semplice: niente markdown, niente elenchi numerati, niente ' +
@@ -29,7 +29,7 @@ export function dockSystemPrompt(name) {
     'ipotizzare. Rispondi nella lingua della domanda.';
 }
 
-/** Il system prompt della conversazione vocale. */
+/** The system prompt of the voice conversation. */
 export function voiceSystemPrompt(name) {
   return `Sei ${name}, assistente vocale di casa. Rispondi in italiano con frasi ` +
     'brevi e naturali da conversazione parlata: niente markdown, niente elenchi puntati, ' +
@@ -37,9 +37,9 @@ export function voiceSystemPrompt(name) {
 }
 
 /**
- * Voce e modello TTS della chat vocale del browser: dalla configurazione
- * runtime (/config.js ← VOICE_CHAT_VOICE / VOICE_CHAT_MODEL del container),
- * altrimenti gli alias OpenAI-compatibili più comuni.
+ * Voice and TTS model of the browser's voice chat: from the runtime
+ * configuration (/config.js ← VOICE_CHAT_VOICE / VOICE_CHAT_MODEL of the container),
+ * otherwise the most common OpenAI-compatible aliases.
  */
 export function voiceChatTts(cfg) {
   const c = cfg || {};

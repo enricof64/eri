@@ -195,10 +195,10 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None, sweep:
                     "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false)",
                     (stamp, json.dumps(["superseded"]), lo[0]))
         conn.close()
-        # La regola usata finisce nella traccia: fra "recenza" e "consenso" la
-        # differenza e' esattamente cio' che ha fatto vincere una data di
-        # nascita sbagliata, e a posteriori dev'essere leggibile quale delle due
-        # ha deciso, senza rileggere il codice.
+        # The rule used ends up in the trace: between "recency" and "consensus" the
+        # difference is exactly what made a wrong birth date win, and afterwards
+        # it must be readable
+        # which of the two decided, without rereading the code.
         return [f'fact_key={fact_key}: "{(lo[1] or "")[:70]}" [{lo[2] or "no date"}]'
                 f' → superseded by "{(keep[1] or "")[:70]}" [{keep[2] or "no date"}]'
                 f' (regola: {regola})'
@@ -320,11 +320,11 @@ def search_memories(req: SearchRequest):
         res = memory.search(req.query, filters={"user_id": norm_user(req.user_id, project_filtered=True)},
                             limit=fetch)
         results = _exclude_agent_notes(_project_visible(res.get("results", [])))
-        # Ritirate fuori, e con loro le tracce di supersessione: dicono "X e'
-        # stato sostituito da Y", quindi contengono il testo di entrambi e
-        # somigliano alla domanda piu' della risposta. Misurato il 2026-08-01
-        # su "data di nascita": tre dei primi quattro risultati erano tracce,
-        # e il fatto vero non entrava nei primi tre.
+        # Retired ones out, and with them the supersession traces: they say "X has
+        # been replaced by Y", so they contain the text of both and
+        # resemble the question more than the answer does. Measured on 2026-08-01
+        # on "data di nascita": three of the first four results were traces,
+        # and the real fact did not make the first three.
         _SCARTA = {"superseded", "archived", "supersession", "full-consolidation"}
         results = [m for m in results
                    if not (_SCARTA & set((m.get("metadata") or {}).get("tags") or []))]
@@ -338,17 +338,17 @@ def search_memories(req: SearchRequest):
 
 @router.get("/v1/memories/fact-keys")
 def list_fact_keys(user_id: str = "", limit: int = 300):
-    """Le fact_key attualmente in uso, con quante memorie vive ciascuna.
+    """The fact_keys currently in use, with how many live memories each has.
 
-    Serve al distillatore: senza questa lista il modello reinventa una chiave a
-    ogni documento e la supersessione non collassa piu' nulla. Misurato il
-    2026-07-28 su una passata reale: `favorite_nutrition_brand`,
-    `favorite_sport_nutrition` e `favorite_protein_brand` create per lo stesso
-    identico fatto (la marca di integratori), tre memorie che restano tutte vive
-    perche' le chiavi non coincidono.
+    It serves the distiller: without this list the model reinvents a key at
+    every document and supersession no longer collapses anything. Measured on
+    2026-07-28 on a real pass: `favorite_nutrition_brand`,
+    `favorite_sport_nutrition` and `favorite_protein_brand` created for the very same
+    fact (the supplements brand), three memories that all stay alive
+    because the keys do not coincide.
 
-    Ordinate per frequenza: le piu' usate sono quelle su cui vale la pena
-    convergere, e finiscono in cima al prompt dove il modello le legge meglio.
+    Sorted by frequency: the most used are the ones worth converging on,
+    and they end up at the top of the prompt where the model reads them better.
     """
     try:
         conn = get_pg_conn()
@@ -357,8 +357,8 @@ def list_fact_keys(user_id: str = "", limit: int = 300):
                  "WHERE payload ? 'fact_key' AND payload->>'fact_key' <> '' "
                  "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false) ")
             args = []
-            # Senza user_id l'elenco copre tutti gli utenti: solo per chi vede
-            # già tutto (servizi, scope 'all'). Gli altri vedono i propri.
+            # Without user_id the list covers all users: only for those who already see
+            # everything (services, scope 'all'). The others see their own.
             if user_id or not _actor().unrestricted:
                 q += "AND payload->>'user_id' = %s "
                 args.append(require_known_user(user_id))
@@ -418,34 +418,34 @@ def update_memory(memory_id: str, req: PatchRequest, act = Depends(any_actor)):
             from .memory_review import mark_corrected
             mark_corrected(memory_id, old)
         return {"status":"updated","id":memory_id}
-    # Il rifiuto di autorizzazione deve uscire com'è: catturato dal gestore
-    # generico diventerebbe un 500, cioè un errore transitorio da riprovare.
+    # The authorisation refusal must come out as it is: caught by the generic
+    # handler it would become a 500, i.e. a transient error to retry.
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")
 
 @router.delete("/v1/memories/{memory_id}")
 def delete_memory(memory_id: str, skip_trail: bool = False, act = Depends(any_actor)):
     try:
-        # Anche con skip_trail va recuperata: senza il proprietario non si può
-        # decidere se chi chiama abbia il diritto di cancellarla.
+        # It must be fetched even with skip_trail: without the owner it cannot be
+        # decided whether the caller has the right to delete it.
         old = memory.get(memory_id) or {}
         _guard_memory(act, old, write=True)
         memory.delete(memory_id)
         old_text = (old.get("memory") or "").strip()
         old_meta = old.get("metadata") or {}
-        # Due condizioni che mancavano, e la seconda era una ricorsione.
+        # Two conditions that were missing, and the second was a recursion.
         #
-        # `skip_trail` esisteva solo nella firma e in un commento che lo dava per
-        # attivo: il guard qui sotto non lo leggeva, quindi `?skip_trail=true`
-        # non faceva nulla. Un parametro che l'API accetta, documenta e ignora è
-        # peggio di un parametro assente — chi lo usa crede di aver disattivato
-        # qualcosa.
+        # `skip_trail` existed only in the signature and in a comment that took it as
+        # active: the guard below did not read it, so `?skip_trail=true`
+        # did nothing. A parameter that the API accepts, documents and ignores is
+        # worse than a missing one — whoever uses it believes they have turned off
+        # something.
         #
-        # E la traccia di supersessione va scritta solo cancellando un FATTO. Una
-        # voce di journal o una sessione di coding non sono fatti che vengono
-        # sostituiti: senza questo, cancellare una traccia ne generava un'altra,
-        # all'infinito. Non è teoria — è successo il 30/07 durante la verifica
-        # del CRUD, e ha lasciato due voci non cancellabili via API.
+        # And the supersession trace must be written only when deleting a FACT. A
+        # journal entry or a coding session are not facts that get
+        # replaced: without this, deleting a trace generated another one,
+        # endlessly. It is not theory — it happened on 30/07 during the CRUD
+        # verification, and left two entries that cannot be deleted via API.
         is_fact = (old_meta.get("type") or "memory") == "memory"
         if (not skip_trail and is_fact and old_text
                 and not (set(old_meta.get("tags") or []) & _HIER_TAGS)):

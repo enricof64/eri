@@ -14,10 +14,10 @@ router = APIRouter()
 # ── Project registry ──────────────────────────────────────────────────────────
 
 _projects_ready = False
-# Nessun progetto precaricato. Qui c'era l'elenco dei repo di questa
-# installazione — inclusi nomi di clienti reali, che in un repository
-# pubblicabile sono una fuga di informazioni commerciali travestita da seed.
-# I progetti si creano dalla dashboard o via POST /v1/projects.
+# No preloaded projects. The list of this installation's repos used to be here
+# — including real customer names, which in a publishable repository are a
+# leak of commercial information disguised as a seed.
+# Projects are created from the dashboard or via POST /v1/projects.
 _INITIAL_PROJECTS: List[tuple] = []
 
 def _ensure_projects_table():
@@ -102,8 +102,8 @@ def create_project(req: ProjectCreateRequest):
                 "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING created_at",
                 (slug, req.name, req.description, req.forgejo_url, req.github_url, req.language, req.status))
             row = cur.fetchone()
-            # Doppia scrittura (SPEC §51): il progetto nello spazio personale
-            # del proprietario, con i suoi allegati. Mai fatale.
+            # Double write (SPEC §51): the project in the owner's personal space,
+            # with its attachments. Never fatal.
             _projects_api.legacy_mirror_create(cur, default_user(), {
                 "slug": slug, "name": req.name, "description": req.description,
                 "forgejo_url": req.forgejo_url, "github_url": req.github_url, "status": req.status})

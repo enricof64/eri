@@ -1,31 +1,31 @@
 /**
- * Ricerca universale ⌘K — overlay modale richiamabile da qualsiasi tab.
- * Interroga POST /v1/ask (retrieval unificato: memorie, journal, coding
- * sessions, documenti RAG, knowledge SiYuan, task, CRM, finance, graph) e
- * mostra i risultati raggruppati per tipo con click-through al tab pertinente.
- * Esporta openSearchPalette() — stesso pattern di voice-chat.js/openVoiceChat().
+ * Universal search ⌘K — modal overlay callable from any tab.
+ * Queries POST /v1/ask (unified retrieval: memories, journal, coding
+ * sessions, RAG documents, SiYuan knowledge, tasks, CRM, finance, graph) and
+ * shows the results grouped by type with click-through to the relevant tab.
+ * Exports openSearchPalette() — same pattern as voice-chat.js/openVoiceChat().
  *
- * PERCHÉ È RIFATTA ASSIEME A `tabs/cerca.js` (UI refactor plan §3.3)
+ * WHY IT IS REDONE TOGETHER WITH `tabs/cerca.js` (UI refactor plan §3.3)
  * -------------------------------------------------------------------------
- * La palette *è* la ricerca: stesso endpoint, stesso vocabolario di layer, stessa
- * funzione per chi la usa. Era anche l'ultimo file della shell interamente in
- * italiano cablato, con gli stili in un `<style>` iniettato e i colori scritti a
- * mano. Le due cose si toccavano nelle stesse righe, e §3.3 chiede un passaggio
- * unico proprio per non riscrivere due volte gli stessi template con la
- * disciplina di escaping da ri-verificare a mano.
+ * The palette *is* the search: same endpoint, same layer vocabulary, same
+ * function for whoever uses it. It was also the last shell file entirely in
+ * hardwired Italian, with styles in an injected `<style>` and hand-written
+ * colors. The two things touched the same lines, and §3.3 asks for a
+ * single pass precisely so as not to rewrite the same templates twice with the
+ * escaping discipline to re-verify by hand.
  *
- * Tre cose sono cambiate, e nessuna delle tre è «pulizia»:
- *   1. i letterali passano da `t()`, chiavi `app.palette.*` — la palette è chrome
- *      della shell, non una sezione, quindi non sta sotto `tab.*`;
- *   2. il `<style>` iniettato è diventato un blocco di `css/components.css`. Le
- *      regole in un `<style>` costruito da JS funzionano, ma un `:hover` o un
- *      `:focus-visible` scritti lì restano invisibili a chi legge il CSS e non
- *      sopravvivono a un cambio di tema. Ora sono regole vere, ed è così che la
- *      palette ha finalmente un fuoco da tastiera visibile;
- *   3. niente più `var(--text-dim, #64748b)`: quei ripieghi risalgono a prima di
- *      `css/tokens.css`, i token esistono tutti, e un fallback cablato è un
- *      colore che il tema chiaro non raggiunge — cioè esattamente il difetto che
- *      §1.4 conta.
+ * Three things changed, and none of the three is «cleanup»:
+ *   1. literals go through `t()`, keys `app.palette.*` — the palette is shell
+ *      chrome, not a section, so it doesn't live under `tab.*`;
+ *   2. the injected `<style>` became a block of `css/components.css`. Rules
+ *      in a `<style>` built by JS work, but a `:hover` or a
+ *      `:focus-visible` written there stays invisible to whoever reads the CSS and doesn't
+ *      survive a theme change. Now they are real rules, and that is how the
+ *      palette finally has a visible keyboard focus;
+ *   3. no more `var(--text-dim, #64748b)`: those fallbacks date from before
+ *      `css/tokens.css`, the tokens all exist, and a hardwired fallback is a
+ *      color that the light theme doesn't reach — i.e. exactly the defect that
+ *      §1.4 counts.
  */
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { state, showTab, personUser } from './app.js';
@@ -34,10 +34,10 @@ import { t, d } from './i18n.js';
 
 let overlay = null;
 
-// mappa layer /v1/ask → icona + tab di destinazione. L'ETICHETTA non sta qui: è
-// la stessa di `tabs/cerca.js` e vive in `layer.*` nei cataloghi, così un layer
-// non finisce per chiamarsi in due modi diversi a due schermate di distanza —
-// che è esattamente com'era («Memoria» qui, «Memory»/«Memorie» là).
+// /v1/ask layer map → icon + destination tab. The LABEL isn't here: it is
+// the same as `tabs/cerca.js` and lives in `layer.*` in the catalogs, so a layer
+// doesn't end up being called two different ways two screens apart —
+// which is exactly how it was («Memoria» here, «Memory»/«Memorie» there).
 const LAYERS = {
   memory:         { icon: 'neurology', tab: 'memorie' },
   journal:        { icon: 'menu_book', tab: 'journal' },
@@ -50,8 +50,8 @@ const LAYERS = {
   graph:          { icon: 'hub', tab: 'grafo' },
 };
 
-// Ripiego sul valore grezzo: un layer nuovo lato server compare col suo
-// identificatore invece di sparire dalla palette.
+// Fallback to the raw value: a new layer on the server side shows up with its
+// identifier instead of disappearing from the palette.
 const layerName = key => t(`layer.${key}`, null, key);
 
 export function openSearchPalette() {
@@ -76,7 +76,7 @@ export function openSearchPalette() {
   const results = overlay.querySelector('#sp-results');
   let seq = 0;                       // scarta risposte fuori ordine
   let debounceT = null;
-  let flat = [];                     // righe navigabili con tastiera
+  let flat = [];                     // keyboard-navigable rows
   let active = -1;
 
   const close = () => { overlay?.remove(); overlay = null; document.removeEventListener('keydown', onKey); };
@@ -89,11 +89,11 @@ export function openSearchPalette() {
     if (i < 0 || i >= rows.length) { active = -1; results.removeAttribute('aria-activedescendant'); return; }
     active = i;
     rows[i].classList.add('sp-active');
-    // `aria-selected` + `aria-activedescendant` sul listbox. La navigazione con
-    // le frecce non muove il fuoco — resta nell'input, altrimenti si smetterebbe
-    // di poter scrivere — e senza questi due attributi uno screen reader non ha
-    // alcun modo di sapere quale riga sia quella corrente: la classe `.sp-active`
-    // è informazione solo per chi vede.
+    // `aria-selected` + `aria-activedescendant` on the listbox. Arrow-key navigation
+    // doesn't move the focus — it stays in the input, otherwise one would stop
+    // being able to type — and without these two attributes a screen reader has no
+    // way of knowing which row is the current one: the `.sp-active` class
+    // is information only for those who can see.
     rows[i].setAttribute('aria-selected', 'true');
     results.setAttribute('aria-activedescendant', rows[i].id);
     rows[i].scrollIntoView({ block: 'nearest' });
@@ -104,14 +104,14 @@ export function openSearchPalette() {
     if (item?.tab) showTab(item.tab);
   }
 
-  /** Un solo posto da cui escono i messaggi di stato del pannello: tutti
-   *  azzerano anche la navigazione da tastiera, e prima era da ricordarselo a
-   *  mano in cinque punti (uno se n'era già dimenticato l'`aria`).
+  /** A single place from which the panel's status messages come out: all of them
+   *  also reset the keyboard navigation, and before it had to be remembered by
+   *  hand in five places (one had already forgotten the `aria`).
    *
-   *  Prende il TESTO già tradotto e non la chiave: `t()` va scritto sul posto,
-   *  o `scripts/i18n-lint.mjs` non riesce a vedere che quelle chiavi sono usate
-   *  e le segnala come morte — cioè si perde il controllo che serve a impedire
-   *  che una chiave sparisca dai cataloghi mentre il codice la chiede ancora. */
+   *  It takes the already-translated TEXT and not the key: `t()` has to be written in place,
+   *  or `scripts/i18n-lint.mjs` can't see that those keys are used
+   *  and reports them as dead — i.e. we lose the check that prevents
+   *  a key from disappearing from the catalogs while the code still asks for it. */
   function say(text) {
     results.innerHTML = `<div class="sp-empty">${escHtml(text)}</div>`;
     flat = []; active = -1;
@@ -137,12 +137,12 @@ export function openSearchPalette() {
       if (my !== seq) return;
       return say(t('app.palette.error', { message: e.message }));
     }
-    if (my !== seq) return;   // una query più recente ha già risposto
+    if (my !== seq) return;   // a more recent query has already answered
 
     const hits = data.results || [];
     if (!hits.length) return say(t('app.palette.no_results'));
 
-    // raggruppa per layer preservando l'ordine di rilevanza dei gruppi
+    // group by layer preserving the groups' relevance order
     const order = [];
     const groups = {};
     for (const h of hits) {
@@ -160,11 +160,11 @@ export function openSearchPalette() {
         const idx = flat.length;
         flat.push({ tab: cfg.tab });
         const title = (h.meta && h.meta.title) || (h.text || '').slice(0, 60) || label;
-        // L'`id` serve a `aria-activedescendant`: senza un id la riga attiva non
-        // è indirizzabile e l'attributo non si può scrivere.
-        // La data passa da `d()` e non più grezza: l'API manda '2026-07-11', che
-        // in una interfaccia inglese non si legge come una data locale, e la
-        // lingua attiva è già decisa una volta per tutte in i18n.js.
+        // The `id` is needed for `aria-activedescendant`: without an id the active row isn't
+        // addressable and the attribute can't be written.
+        // The date now goes through `d()` and is no longer raw: the API sends '2026-07-11', which
+        // in an English interface doesn't read as a local date, and the
+        // active language is already decided once and for all in i18n.js.
         html += `<div class="sp-row" id="sp-row-${escHtml(String(idx))}" data-idx="${escHtml(String(idx))}"
           role="option" aria-selected="false">
           <span class="sp-ic" aria-hidden="true">${icon(cfg.icon, { size: 18 })}</span>
@@ -176,12 +176,12 @@ export function openSearchPalette() {
         </div>`;
       }
     }
-    // Stessa ragione documentata per esteso in tabs/cerca.js:unmark(): il
-    // `ts_headline` di Postgres consegna i passaggi con l'evidenziazione già
-    // dentro il testo, e senza questo passaggio la palette mostrava
-    // «Contain<mark>e</mark>r IP Rol<mark>e</mark>» su ogni riga `knowledge`. Si
-    // de-scappano due sequenze fisse su una stringa in cui ogni carattere
-    // pericoloso è già entità.
+    // Same reason documented at length in tabs/cerca.js:unmark(): Postgres's
+    // `ts_headline` delivers the passages with the highlighting already
+    // inside the text, and without this pass the palette showed
+    // «Contain<mark>e</mark>r IP Rol<mark>e</mark>» on every `knowledge` row. Two
+    // fixed sequences are un-escaped on a string in which every
+    // dangerous character is already an entity.
     results.innerHTML = html
       .replace(/&lt;mark&gt;/g, '<mark>').replace(/&lt;\/mark&gt;/g, '</mark>');
     active = -1;

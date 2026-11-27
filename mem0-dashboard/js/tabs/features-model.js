@@ -7,10 +7,10 @@
 export const STATES = ['ready', 'partial', 'missing', 'unknown'];
 const STATE_SET = new Set(STATES);
 
-/** Un valore sconosciuto del server non rompe la pagina: conta come «unknown». */
+/** An unknown server value doesn't break the page: it counts as «unknown». */
 export const stateOf = r => (STATE_SET.has(r?.state) ? r.state : 'unknown');
 
-/** Pronte da una parte, da fare dall'altra (nell'ordine in cui il server le dà). */
+/** Ready on one side, to do on the other (in the order the server gives them). */
 export function partition(rows) {
   const ready = [];
   const todo = [];
@@ -18,14 +18,14 @@ export function partition(rows) {
   return { ready, todo };
 }
 
-/** Percentuale di funzioni pronte (0-100), per la barra. */
+/** Percentage of ready features (0-100), for the bar. */
 export function progress(summary) {
   const total = Number(summary?.total) || 0;
   if (!total) return 0;
   return Math.round((100 * (Number(summary.ready) || 0)) / total);
 }
 
-/** I profili compose che mancano a `rows` fra quelli di «full», senza doppioni. */
+/** The compose profiles missing from `rows` among those of «full», without duplicates. */
 export function missingFullProfiles(rows, fullProfiles) {
   const full = new Set(fullProfiles || []);
   const out = [];
@@ -38,10 +38,10 @@ export function missingFullProfiles(rows, fullProfiles) {
   return out;
 }
 
-/** `COMPOSE_PROFILES=a,b` da aggiungere a quelli già accesi (l'installer li unisce, non li sovrascrive). */
+/** `COMPOSE_PROFILES=a,b` to add to those already on (the installer merges them, it doesn't overwrite). */
 export const profilesLine = profiles => `COMPOSE_PROFILES=${[...new Set(profiles || [])].join(',')}`;
 
-/** Le righe `.env` che un'azione di profilo chiede in più, ordinate per nome. */
+/** The `.env` lines that a profile action additionally asks for, sorted by name. */
 export function envLines(action) {
   const e = action?.env;
   if (Array.isArray(e)) return e.map(String);
@@ -49,9 +49,9 @@ export function envLines(action) {
 }
 
 /**
- * Dove porta il pulsante di un'azione: una pagina delle Impostazioni (link
- * `/?settings=…`) oppure niente (profili e variabili si mostrano, non si
- * aprono). Solo percorsi locali: il server non può mandare altrove.
+ * Where an action's button leads: a Settings page (link
+ * `/?settings=…`) or nothing (profiles and variables are shown, not
+ * opened). Local paths only: the server cannot send elsewhere.
  */
 export function actionHref(action) {
   if (action?.kind !== 'settings') return '';

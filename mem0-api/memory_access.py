@@ -282,9 +282,9 @@ def make_router(*, get_pg_conn: Callable[[], Any], any_actor: Callable[..., Any]
                            f"'{u}' belongs to a work space: add the person to the space instead")
         sk, ok = _n(users[s].get("kind")), _n(users[o].get("kind"))
         if sk != own.KIND_HUMAN:
-            # Un gruppo non ha nessuno dietro che legga; un agente legge solo
-            # la propria scope (ownership.readable_scopes): un grant a loro
-            # sarebbe una riga inerte che sembra un permesso.
+            # A group has nobody behind it who reads; an agent reads only
+            # its own scope (ownership.readable_scopes): a grant to them
+            # would be an inert row that looks like a permission.
             raise _err(422, "grant.subject_not_person", "only a person can be given access")
         if m == "member" and ok != own.KIND_SHARED:
             raise _err(422, "grant.not_shared", f"'{o}' is not a shared group: use mode='reader'")

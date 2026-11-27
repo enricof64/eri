@@ -17,26 +17,26 @@ router = APIRouter()
 @router.post("/v1/memories/fact-key")
 def riassegna_fact_key(req: RiassegnaRequest, user_id: str,
                        act = Depends(require_scope_dep())):
-    """Sposta memorie sotto chiavi di fatto diverse, per separarle.
+    """Moves memories under different fact keys, to separate them.
 
-    E' la meta' mancante della disambiguazione. La supersessione risponde a
-    «questi sono lo stesso fatto, tienine uno»; qui si risponde a «questi non
-    sono lo stesso fatto», che al 2026-08-01 riguarda cinque gruppi su dieci:
-    `bank_iban` copriva tre conti distinti (QONTO business, pagamenti a un
-    fornitore, conto della co-proprieta') e `payment_day_of_month` due pagamenti
-    diversi. Collassarli avrebbe cancellato informazione vera.
+    It is the missing half of disambiguation. Supersession answers
+    «these are the same fact, keep one»; here we answer «these are not
+    the same fact», which as of 2026-08-01 concerns five groups out of ten:
+    `bank_iban` covered three distinct accounts (QONTO business, payments to a
+    supplier, the co-ownership account) and `payment_day_of_month` two different
+    payments. Collapsing them would have deleted true information.
 
-    Solo metadata: il testo non cambia, quindi non si tocca l'embedding. E si
-    toglie il marchio di ritirata, perche' una memoria separata sotto una chiave
-    propria e' di nuovo l'unico valore vivo della sua classe — lasciarla
-    `superseded` la renderebbe invisibile alla ricerca, che e' il contrario di
-    quello che si vuole separandola.
+    Metadata only: the text does not change, so the embedding is not touched. And the
+    retirement mark is removed, because a memory separated under its own key
+    is again the only live value of its class — leaving it
+    `superseded` would make it invisible to search, which is the opposite of
+    what is wanted by separating it.
     """
-    # `user_id` e' un parametro di query e non un campo del corpo perche' e'
-    # cio' su cui require_scope_dep decide l'autorizzazione: senza, la rotta
-    # rispondeva 422 «parametro user_id mancante» e non era chiamabile affatto.
-    # Ma soprattutto vincola l'UPDATE al proprietario: senza quel vincolo
-    # bastava un id per riassegnare la memoria di chiunque altro.
+    # `user_id` is a query parameter and not a body field because it is
+    # what require_scope_dep decides authorization on: without it, the route
+    # answered 422 «parametro user_id mancante» and could not be called at all.
+    # But above all it binds the UPDATE to the owner: without that constraint
+    # an id was enough to reassign anyone else's memory.
     utente = require_writable_user(user_id)
     slug = re.compile(r"[a-z0-9][a-z0-9._:-]{0,63}")
     for a in req.assegnazioni:
@@ -70,26 +70,26 @@ def riassegna_fact_key(req: RiassegnaRequest, user_id: str,
 @router.post("/v1/memories/supersede-sweep")
 def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
                     fact_key: Optional[str] = None, act = Depends(require_scope_dep())):
-    """Collassa i fatti a valore singolo che hanno piu' di un valore vivo.
+    """Collapses single-value facts that have more than one live value.
 
-    PERCHE' serve: `_supersede_by_fact_key` viene invocata SOLO in scrittura.
-    I fatti che hanno ricevuto il loro fact_key da un backfill non sono mai
-    passati da una scrittura, quindi non sono mai stati collassati: possono
-    restare piu' valori vivi per la stessa chiave (per esempio piu' stipendi
-    in contraddizione fra loro). E' esattamente il problema che il fact_key doveva
-    chiudere, ancora aperto perche' mancava la passata.
+    WHY it is needed: `_supersede_by_fact_key` is invoked ONLY on write.
+    Facts that received their fact_key from a backfill never went
+    through a write, so they were never collapsed: more live values can
+    remain for the same key (for example several contradictory salaries).
+    It is exactly the problem fact_key was meant to
+    close, still open because the pass was missing.
 
-    PERCHE' `dry_run=True` per default, ed e' la parte importante: la regola di
-    vittoria e' il `valid_from` massimo, giusta per le buste paga che arrivano
-    fuori ordine e **sbagliata** quando `valid_from` e' la data del fatto invece
-    che quella del documento. E' cosi' che una data di nascita con giorno e mese
-    invertiti (2000-02-01 invece di 2000-01-02) puo' battere molte memorie
-    corrette. Su valori numerici mal estratti succede lo stesso: fra due
-    importi di ordini di grandezza diversi vince chi ha la data piu' alta, non
-    chi ha ragione.
+    WHY `dry_run=True` by default, and this is the important part: the winning rule
+    is the maximum `valid_from`, right for payslips that arrive
+    out of order and **wrong** when `valid_from` is the date of the fact instead
+    of the date of the document. That is how a birth date with day and month
+    swapped (2000-02-01 instead of 2000-01-02) can beat many correct
+    memories. On badly extracted numeric values the same happens: between two
+    amounts of different orders of magnitude the one with the latest date wins, not
+    the one that is right.
 
-    Quindi si guarda prima. La passata dice cosa terrebbe e cosa ritirerebbe, e
-    la si applica solo dopo che una persona ha letto l'elenco.
+    So we look first. The pass says what it would keep and what it would retire, and
+    it is applied only after a person has read the list.
     """
     conn = get_pg_conn()
     try:
@@ -112,7 +112,7 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
             esito = []
             for uid, fk, n in gruppi:
                 if _lineage.mode() == _lineage.MODE_POLICY:
-                    # modalita' policy: si ritira solo dentro lo stesso bucket di una classe che compete (SPEC §287)
+                    # policy mode: retire only within the same bucket of a class that competes (SPEC §287)
                     cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s "
                                 "AND payload->>'fact_key' = ANY(%s) "
                                 "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
@@ -129,10 +129,10 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
                                          "valid_from": pay[r[0]].get("valid_from"), "sopravvive": r[1]} for r in pl_.retire],
                     })
                     continue
-                # L'id serve a chi vuole SEPARARE invece di collassare: e' quello
-                # che si passa a /v1/memories/fact-key. Senza, l'interfaccia
-                # potrebbe solo dire di si' alla supersessione, cioe' offrire
-                # una sola delle due risposte possibili.
+                # The id is for whoever wants to SEPARATE instead of collapse: it is what
+                # is passed to /v1/memories/fact-key. Without it, the interface
+                # could only say yes to supersession, i.e. offer
+                # only one of the two possible answers.
                 cur.execute(
                     "SELECT id, payload->>'data', payload->>'valid_from', payload->>'created_at' "
                     "FROM mem0_memories "

@@ -2,8 +2,8 @@
 
 import os
 
-# Catalogo dei connettori: un file per servizio esterno sotto
-# packages/brain_core/connectors/, scoperti automaticamente.
+# Connector catalogue: one file per external service under
+# packages/brain_core/connectors/, discovered automatically.
 from brain_core.connectors import registry as conn_catalog
 # Chi possiede cosa (calendario, taccuini SiYuan, Wealthfolio): stesse regole
 # dell'ingest, vedi brain_core/scopes/labels.py (audit multi-utente 2026-10-11).
@@ -26,22 +26,22 @@ RAG_API = os.getenv("RAG_API_URL", "http://eri-rag-api:8771")
 _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
            if os.getenv("BRAIN_REST_TOKEN") else {})
 
-# ── Identità: una sola sorgente per i default ───────────────────────────────
-# Prima il nome dell'autore era cablato una trentina di volte come default di
-# parametro (`user_id: str = DEFAULT_USER`), il che rendeva il progetto inservibile
-# a chiunque altro: chi installava questo codice si ritrovava i propri dati
-# sotto un `user_id` che non era il suo, e non c'era una sola riga da cambiare.
+# ── Identity: a single source for the defaults ─────────────────────────────
+# Before, the author's name was hard-wired about thirty times as a parameter default
+# (`user_id: str = DEFAULT_USER`), which made the project unusable
+# to anyone else: whoever installed this code found their own data
+# under a `user_id` that was not theirs, and there was not a single line to change.
 #
-# Il ripiego e' neutro ("owner", lo stesso nome con cui il seed del registro
-# crea l'amministratore su un'installazione nuova): un deployment esistente
-# imposta BRAIN_DEFAULT_USER al proprio utente primario.
+# The fallback is neutral ("owner", the same name with which the registry seed
+# creates the administrator on a new installation): an existing deployment
+# sets BRAIN_DEFAULT_USER to its own primary user.
 #
-#   BRAIN_DEFAULT_USER  chi sei tu, quando il chiamante non lo dice.
-#   BRAIN_SHARED_SCOPE  il contenitore condiviso (vedi packages/brain_core/
-#                       scopes/README.md): non è il nome di una persona, è il
-#                       cassetto in cui finiscono i dati che appartengono
-#                       davvero a più persone. Stessa variabile che il seed del
-#                       registro usa per creare quell'utente.
+#   BRAIN_DEFAULT_USER  who you are, when the caller does not say.
+#   BRAIN_SHARED_SCOPE  the shared container (see packages/brain_core/
+#                       scopes/README.md): it is not a person's name, it is the
+#                       drawer where data that truly belongs to
+#                       several people ends up. Same variable that the registry
+#                       seed uses to create that user.
 DEFAULT_USER = (os.getenv("BRAIN_DEFAULT_USER") or "owner").strip().lower()
 SHARED_SCOPE = (os.getenv("BRAIN_SHARED_SCOPE") or "family").strip().lower()
 
@@ -52,9 +52,9 @@ SIYUAN_PROJECTS_NOTEBOOK = os.getenv("SIYUAN_PROJECTS_NOTEBOOK_ID", "")
 def _siyuan_headers() -> dict:
     return {"Authorization": f"Token {SIYUAN_TOKEN}"}
 
-# Proprietario dei taccuini SiYuan NON mappati in siyuan_notebook_owners:
-# l'utente primario, non lo scope condiviso (audit 2026-10-11, finding 13).
-# Stesso nome e stesso default di mem0-ingest.
+# Owner of the SiYuan notebooks NOT mapped in siyuan_notebook_owners:
+# the primary user, not the shared scope (audit 2026-10-11, finding 13).
+# Same name and same default as mem0-ingest.
 SIYUAN_OWNER = (os.getenv("SIYUAN_OWNER") or DEFAULT_USER).strip().lower()
 
 MONICA_URL   = os.getenv("MONICA_URL", "http://monica:80")
@@ -77,34 +77,34 @@ DAWARICH_HOST  = os.getenv("DAWARICH_HOST", "")
 NC_URL  = os.getenv("NEXTCLOUD_URL", "").rstrip("/")
 NC_USER = os.getenv("NEXTCLOUD_USER", "")
 NC_PASS = os.getenv("NEXTCLOUD_PASSWORD", "")
-# A chi APPARTENGONO le credenziali NC_* qui sopra, che sono UNA sola coppia per
-# tutto il servizio. Non è più un permesso — è un ripiego, esattamente come
-# MONICA_OWNER e WEALTHFOLIO_OWNER: nomina l'utente storico a cui attribuire il
-# calendario configurato dal compose, finché quell'utente non ne salva uno
-# proprio nel registro. Stesso nome, stesso default e stessa scaletta di
-# `caldav_creds` in mem0-ingest, così l'agenda è attribuita allo stesso
-# proprietario da entrambi i servizi (in un'installazione esistente tutti i
-# chunk `source='calendar'` sono di 'family').
+# Who the NC_* credentials above BELONG to, which are a SINGLE pair for
+# the whole service. It is no longer a permission — it is a fallback, exactly like
+# MONICA_OWNER and WEALTHFOLIO_OWNER: it names the historical user to whom the
+# calendar configured by the compose is attributed, until that user saves one
+# of their own in the registry. Same name, same default and same ladder as
+# `caldav_creds` in mem0-ingest, so the agenda is attributed to the same
+# owner by both services (in an existing installation all
+# `source='calendar'` chunks are 'family').
 #
-# Default: l'utente primario. In passato era `family`, e tutte le agende
-# dell'account admin erano servite a ogni membro della famiglia (audit,
-# finding 9). Le collezioni davvero condivise si elencano in
-# CALDAV_FAMILY_CALENDARS (nome visualizzato o segmento URI, separati da
-# virgola, vuoto per default): lo scope condiviso le legge dall'account del
-# proprietario, e solo quelle. Stessa variabile e stessa regola dell'ingest.
+# Default: the primary user. In the past it was `family`, and all the agendas
+# of the admin account were served to every family member (audit,
+# finding 9). The truly shared collections are listed in
+# CALDAV_FAMILY_CALENDARS (display name or URI segment, comma-separated, empty by
+# default): the shared scope reads them from the owner's account, and only those.
+# Same variable and same rule as the ingest.
 CALDAV_OWNER = (os.getenv("CALDAV_OWNER") or DEFAULT_USER).strip().lower()
 CALDAV_FAMILY_CALENDARS = _labels.parse_list(os.getenv("CALDAV_FAMILY_CALENDARS", ""))
 
-# Wealthfolio (finanze personali). Come Monica, i dati finanziari sono
-# per-profilo: la credenziale d'ambiente appartiene a un solo utente
-# (WEALTHFOLIO_OWNER, per default l'utente predefinito) → solo lui vede il
-# layer finance di ask_brain. La password non vive nel codice: arriva da env
-# (quando il compose la esporterà) oppure da un file di segreti root-only
-# sul volume già montato (/data/kuzu → second-brain/kuzu sul host).
+# Wealthfolio (personal finance). Like Monica, financial data is
+# per-profile: the environment credential belongs to a single user
+# (WEALTHFOLIO_OWNER, by default the default user) → only they see the
+# finance layer of ask_brain. The password does not live in code: it comes from env
+# (when the compose exports it) or from a root-only secrets file
+# on the already mounted volume (/data/kuzu → second-brain/kuzu on the host).
 WEALTHFOLIO_URL = os.getenv("WEALTHFOLIO_URL", f"http://wealthfolio_{DEFAULT_USER}:8088")
 WEALTHFOLIO_OWNER = (os.getenv("WEALTHFOLIO_OWNER") or DEFAULT_USER).strip().lower()
 _WF_PASSWORD_FILE = os.getenv("WEALTHFOLIO_PASSWORD_FILE", "/data/kuzu/.wealthfolio-password")
 
-# Nome con cui l'impianto si presenta (titolo OpenAPI, /v1/about, risorsa
-# OAuth di mem0-mcp). Era cablato sul nome del server dell'autore.
+# Name under which the installation presents itself (OpenAPI title, /v1/about, OAuth resource
+# of mem0-mcp). It used to be hard-wired to the author's server name.
 BRAIN_DISPLAY_NAME = (os.getenv("BRAIN_DISPLAY_NAME") or "ERI Brain").strip()

@@ -15,9 +15,9 @@ from .swr import swr
 
 router = APIRouter()
 
-# ── /v1/today: aggregatore per la home "Oggi" della dashboard ────────────────
-# Una chiamata → agenda, task, compleanni, reminder, ultima entry journal.
-# Ogni sezione fallisce in isolamento: {error: ...} al posto dei dati.
+# ── /v1/today: aggregator for the dashboard's "Oggi" home ────────────────────
+# One call → agenda, tasks, birthdays, reminders, latest journal entry.
+# Each section fails in isolation: {error: ...} in place of the data.
 
 @router.get("/v1/today")
 async def today_overview(user_id: str = ""):
@@ -35,7 +35,7 @@ async def today_overview(user_id: str = ""):
     def _events_now():
         tz = _cal_local_tz()
         d0 = datetime.combine(today_d, datetime.min.time()).replace(tzinfo=tz)
-        # `user_id`: la home "Oggi" leggeva l'agenda del compose per chiunque.
+        # `user_id`: the "Oggi" home used to read the compose's agenda for everyone.
         r = _calendar_events_scoped(user_id, start=d0.isoformat(),
                                     end=(d0 + timedelta(days=2)).isoformat())
         return r.get("events", [])
@@ -103,11 +103,11 @@ async def today_overview(user_id: str = ""):
     return out
 
 
-# ── /v1/timeline: vista storica cronologica multi-fonte su range arbitrario ──
-# Aggrega journal, coding sessions, eventi calendario passati e task completati
-# in un unico feed ordinato per data (più recente in cima). Come /v1/today ogni
-# sezione fallisce in isolamento ({error: ...}); il fested 'items' unisce solo
-# le sorgenti che hanno risposto.
+# ── /v1/timeline: chronological multi-source historical view over an arbitrary range ──
+# Aggregates journal, coding sessions, past calendar events and completed tasks
+# in a single feed ordered by date (most recent on top). Like /v1/today each
+# section fails in isolation ({error: ...}); the merged 'items' contains only
+# the sources that answered.
 
 @router.get("/v1/timeline")
 async def timeline_overview(user_id: str = "",
@@ -153,8 +153,8 @@ async def timeline_overview(user_id: str = "",
         tz = _cal_local_tz()
         d0 = datetime.combine(tl_start_d, datetime.min.time()).replace(tzinfo=tz)
         d1 = datetime.combine(tl_end_d, datetime.max.time()).replace(tzinfo=tz)
-        # Stessa correzione di /v1/today: la timeline di un utente non deve
-        # essere fatta con l'agenda di un altro.
+        # Same fix as /v1/today: a user's timeline must not
+        # be built with another user's agenda.
         r = _calendar_events_scoped(user_id, start=d0.isoformat(), end=d1.isoformat())
         items = []
         for e in r.get("events", []):
@@ -196,7 +196,7 @@ async def timeline_overview(user_id: str = "",
         else:
             sections[k] = {"count": len(v)}
             items.extend(v)
-    # più recente in cima; a parità di giorno l'orario evento fa da tiebreak
+    # most recent on top; within the same day the event time is the tiebreak
     items.sort(key=lambda x: (x.get("date") or "", (x.get("meta") or {}).get("time") or ""),
                reverse=True)
     return {"user_id": user_id, "start": start_s, "end": end_s,

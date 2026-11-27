@@ -1,4 +1,4 @@
-"""Errori nel formato del contratto: {"error": {"code", "message"}}."""
+"""Errors in the contract format: {"error": {"code", "message"}}."""
 from __future__ import annotations
 
 from fastapi import HTTPException

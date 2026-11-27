@@ -1,14 +1,14 @@
-"""Router veloce del turno (SPEC 1.4): regole + parole chiave.
+"""Fast turn router (SPEC 1.4): rules + keywords.
 
-Gli strumenti offerti sono SEMPRE tutti quelli di `CANONICAL` registrati, piu'
-tutti quelli annunciati dal telefono, in ordine stabile: il prefisso del prompt
-(strumenti + sistema) resta identico fra i turni e resta in cache. La vecchia
-selezione per parole chiave (`ROUTER_MODE=dynamic`, gruppi -> strumenti, tetto
-di 12) e' stata rimossa il 2026-10-13: in produzione girava solo `full`.
+The tools offered are ALWAYS all those of `CANONICAL` that are registered, plus
+all those announced by the phone, in a stable order: the prompt prefix
+(tools + system) stays identical between turns and stays cached. The old
+keyword selection (`ROUTER_MODE=dynamic`, groups -> tools, cap
+of 12) was removed on 2026-10-13: in production only `full` ran.
 
-Le regole servono ancora a: gruppi del turno (`groups`), prefetch di strumenti
-di sola lettura prevedibili, "intento" brain (domanda personale -> prefetch
-delle memorie) e scalata al modello che ragiona (`deep`).
+The rules are still used for: turn groups (`groups`), prefetch of predictable
+read-only tools, brain "intent" (personal question -> prefetch
+of memories) and escalation to the reasoning model (`deep`).
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ RULES: Dict[str, re.Pattern] = {
                       r"fai (?:una )?ricerca approfondit"),
     "mail": _rx(r"posta", r"casella", r"mail(?! di)", r"e-?mail(?! di)", r"inbox", r"newsletter",
                 r"spam"),
-    # Condividi con ERI: archiviare un file allegato
+    # Share with ERI: archive an attached file
     "files": _rx(r"paperless", r"next\s*cloud", r"cartell", r"archivia", r"carica(?:lo|la|li|le)?\b"),
     # SPEC §40: places around the caller (OpenStreetMap)
     "places": _rx(r"qui vicino", r"vicino a me", r"vicino a (?:qui|dove sono)", r"nei dintorni",
@@ -75,15 +75,15 @@ RULES: Dict[str, re.Pattern] = {
                   r"aperta adesso", r"aperti adesso", r"aperte adesso", r"tabacc", r"edicol"),
     "location": _rx(r"dove sono", r"dove sei", r"dov'[eè]", r"dove si trova", r"dove (?:era|eri|ero|stava)",
                      r"posizione", r"dove (?:sta|stai)"),
-    # P9 ops: stato del server in sola lettura (solo il proprietario lo vede)
+    # P9 ops: read-only server status (only the owner sees it)
     "ops": _rx(r"server", r"container", r"docker", r"\bgpu", r"vram", r"\bdisch?[io]\b",
                r"backup", r"restic", r"healthcheck", r"\bcheck\b", r"\blog\b", r"\blogs\b",
                r"llama-?swap", r"litellm", r"unraid", r"\bram\b", r"\bcpu", r"carico del",
                r"porte in ascolto", r"crontab", r"\bcron\b", r"compose", r"\bmodelli caricat",
-               # azioni con approvazione (azione_server)
+               # actions with approval (azione_server)
                r"riavvia", r"\brestart", r"carica(?:re)? il modello", r"scarica(?:re)? il modello"),
-    # I nomi delle persone di casa non stanno qui: vengono dal registro
-    # (person_rx() sotto), cosi' il sorgente non porta i nomi di nessuno.
+    # The names of the people in the household are not here: they come from the registry
+    # (person_rx() below), so the source carries nobody's names.
     "brain": _rx(r"\bmi[oae]?\b", r"\bmie[i]?\b", r"\bho\b", r"\bsono\b", r"\bnostr",
                  r"famiglia", r"quando", r"dove", r"chi ", r"ricordi",
                  r"documento", r"contratto", r"fattura", r"passaporto", r"scade", r"mutuo"),
@@ -113,9 +113,9 @@ class Route:
     groups: List[str] = field(default_factory=list)
     brain_intent: bool = False
     deep: bool = False
-    # Strumenti di SOLA LETTURA da eseguire subito, prima del modello, con il
-    # risultato iniettato nel turno: per le domande prevedibili ("quali luci
-    # sono accese") si risparmia un intero giro strumento+LLM (~1 s).
+    # READ-ONLY tools to run right away, before the model, with the
+    # result injected into the turn: for predictable questions ("which lights
+    # are on") a whole tool+LLM round is saved (~1 s).
     prefetch: List[Tuple[str, Dict[str, Any]]] = field(default_factory=list)
     # SPEC §180.5: tool packs to preload (used only when tool packs are on)
     packs: List[str] = field(default_factory=list)
@@ -135,7 +135,7 @@ DAY_PLAN = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cos
                r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
                r"la mia giornata")
 _ON = _rx(r"acces[aeio]", r"accese", r"spent[aeio]", r"spente", r"stato", r"quali", r"c'[eè]")
-# SPEC §187: «l'allarme è inserito?» reads the alarm panel straight away (read-only)
+# SPEC §187: «is the alarm armed?» reads the alarm panel straight away (read-only)
 _ALARM = _rx(r"allarm[ei](?! alle)", r"antifurt")
 _ALARM_Q = _rx(r"inserit", r"disinserit", r"attiv", r"armat", r"scattat", r"stato", r"acces", r"spent")
 
@@ -187,9 +187,9 @@ _PERSON_RX: Dict[str, Any] = {"key": None, "rx": None}
 
 
 def person_names() -> List[str]:
-    """Nomi delle persone di casa: `BRAIN_HOUSEHOLD_NAMES` (CSV) + gli utenti
-    umani del registro (user_id e primo nome del display_name), dalla cache di
-    brain.registry() — nessun I/O qui."""
+    """Names of the household's people: `BRAIN_HOUSEHOLD_NAMES` (CSV) + the human
+    users of the registry (user_id and first name of display_name), from the cache of
+    brain.registry() — no I/O here."""
     import os
     names = {n.strip().lower() for n in (os.getenv("BRAIN_HOUSEHOLD_NAMES") or "").split(",")
              if n.strip()}
@@ -230,9 +230,9 @@ def route(text: str, device_tools: Sequence[str] = (),
     phone_here = DEVICE_TOOL in device_tools
     brain_intent = "brain" in groups or "contacts" in groups
     server = [n for n in CANONICAL if n in REGISTRY]
-    # Tutti gli strumenti annunciati dal telefono, nell'ordine dell'app:
-    # l'elenco e' stabile per dispositivo, quindi il prefisso del prompt
-    # (strumenti + sistema) resta identico fra i turni e resta in cache.
+    # All the tools announced by the phone, in the app's order:
+    # the list is stable per device, so the prompt prefix
+    # (tools + system) stays identical between turns and stays cached.
     dev = [n for n in device_tools if n not in SERVER_ONLY_DEVICE_TOOLS]
     pre = _prefetch(t, groups, today)
     if phone_here:

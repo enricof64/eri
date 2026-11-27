@@ -1,48 +1,48 @@
-"""Job `mail-autoreply`: risposta automatica sulla casella di ERI (es. assistant@example.com).
+"""`mail-autoreply` job: automatic reply on ERI's mailbox (e.g. assistant@example.com).
 
-Lanciato dal cron dell'host come gli altri job (`POST /v1/internal/jobs/mail-autoreply`;
-il nome storico `mail-jarvis` resta un alias, vedi jobs.py).
-Forma di ogni job (jobs.py): raccolta deterministica → al massimo una chiamata
-LLM per mail, SENZA strumenti → invio + `notify()`.
+Launched by the host cron like the other jobs (`POST /v1/internal/jobs/mail-autoreply`;
+the historical name `mail-jarvis` remains as an alias, see jobs.py).
+Shape of every job (jobs.py): deterministic collection → at most one LLM
+call per mail, WITHOUT tools → send + `notify()`.
 
-ERI qui fa il SEGRETARIO del proprietario: non conosce e non rivela nulla di lui
-(l'LLM riceve solo la mail, nessun dato del Brain), puo' prendere un messaggio
-e avvisare il proprietario. Una richiesta che non sa gestire → ricevuta cortese +
-avviso al proprietario.
+ERI here acts as the owner's SECRETARY: it does not know and does not reveal anything about him
+(the LLM receives only the mail, no Brain data), it can take a message
+and notify the owner. A request it cannot handle → polite acknowledgement +
+notice to the owner.
 
-Protezioni (in codice, prima dell'LLM):
-- solo la casella `MAIL_AUTOREPLY_ACCOUNT` (nessun default): le caselle
-  del proprietario non inviano MAI da sole (seconda serratura in himalaya.send_raw);
-- mai a se stessi o alle nostre caselle; mai a risposte automatiche
-  (`Auto-Submitted`, `X-Auto-Response-Suppress`), rimbalzi, liste/newsletter,
-  `noreply@`, spam (filtro antispam o SPF/DKIM/DMARC falliti);
-- **firma onesta, messa dal codice**: ogni risposta finisce con «ERI,
-  assistente AI di <nome> — risposta automatica» (nella lingua della
-  risposta), qualunque cosa abbia scritto il modello;
-- al massimo `MAIL_AUTOREPLY_MAX_PER_DAY` (default 20) risposte al giorno in
-  tutto: un loop con un altro risponditore si ferma da solo;
-- `MAIL_AUTOREPLY_NEVER_REPLY`: altri indirizzi (separati da virgola) a cui non
-  rispondere mai, oltre alle nostre caselle (es. altri indirizzi del padrone);
-- **una risposta per discussione** ogni `MAIL_AUTOREPLY_THREAD_COOLDOWN_H` ore
-  (default 24) e al massimo `MAIL_AUTOREPLY_SENDER_PER_DAY` (default 3) per
-  mittente al giorno; al massimo `MAIL_AUTOREPLY_MAX_PER_RUN` (default 5) per giro;
-- ogni mail si guarda UNA volta (Message-ID nello stato), anche se l'invio
-  fallisce: un esito incerto non si ritenta (meglio una risposta persa che
-  doppia);
-- primo giro senza stato = solo «linea di base»: si segnano le mail gia'
-  presenti senza rispondere a nessuna (niente raffica sul pregresso);
-- `MAIL_AUTOREPLY_MODE` = `dry_run` (default!) | `live`: in prova si calcola e si
-  restituisce tutto (bozze comprese) ma non si invia, non si notifica e non si
-  scrive lo stato. Anche `{"dry_run": true}` nel corpo.
-- mai segnare come letto (peek): la casella resta com'e'.
+Protections (in code, before the LLM):
+- only the `MAIL_AUTOREPLY_ACCOUNT` mailbox (no default): the owner's
+  mailboxes NEVER send on their own (second lock in himalaya.send_raw);
+- never to ourselves or to our mailboxes; never to automatic replies
+  (`Auto-Submitted`, `X-Auto-Response-Suppress`), bounces, lists/newsletters,
+  `noreply@`, spam (antispam filter or failed SPF/DKIM/DMARC);
+- **honest signature, added by the code**: every reply ends with «ERI,
+  assistente AI di <nome> — risposta automatica» (in the language of the
+  reply), whatever the model wrote;
+- at most `MAIL_AUTOREPLY_MAX_PER_DAY` (default 20) replies per day in
+  total: a loop with another responder stops by itself;
+- `MAIL_AUTOREPLY_NEVER_REPLY`: other addresses (comma-separated) never to
+  reply to, besides our mailboxes (e.g. other addresses of the owner);
+- **one reply per thread** every `MAIL_AUTOREPLY_THREAD_COOLDOWN_H` hours
+  (default 24) and at most `MAIL_AUTOREPLY_SENDER_PER_DAY` (default 3) per
+  sender per day; at most `MAIL_AUTOREPLY_MAX_PER_RUN` (default 5) per run;
+- every mail is looked at ONCE (Message-ID in the state), even if sending
+  fails: an uncertain outcome is not retried (better a lost reply than a
+  double one);
+- first run without state = only a «baseline»: the mails already
+  present are marked without replying to any (no burst on the backlog);
+- `MAIL_AUTOREPLY_MODE` = `dry_run` (default!) | `live`: in trial everything is computed and
+  returned (drafts included) but nothing is sent, nothing is notified and no state is
+  written. Also `{"dry_run": true}` in the body.
+- never mark as read (peek): the mailbox stays as it is.
 
-Stato: `MAIL_AUTOREPLY_STATE` (default `/data/mail_autoreply_state.json`; se
-manca e c'e' il file del nome storico, `/data/mail_jarvis_state.json`, si usa
-quello: lo stato non si perde e nessuna mail riceve una seconda risposta).
+State: `MAIL_AUTOREPLY_STATE` (default `/data/mail_autoreply_state.json`; if it
+is missing and the historical-name file exists, `/data/mail_jarvis_state.json`, that
+one is used: the state is not lost and no mail gets a second reply).
 
-Nomi storici: ogni `MAIL_AUTOREPLY_<X>` non impostata ripiega su
-`MAIL_JARVIS_<X>`, il nome che le variabili avevano prima del cambio di nome
-del progetto: un impianto esistente continua a funzionare senza toccarle.
+Historical names: every `MAIL_AUTOREPLY_<X>` not set falls back to
+`MAIL_JARVIS_<X>`, the name the variables had before the project's rename:
+an existing installation keeps working without touching them.
 """
 from __future__ import annotations
 
@@ -67,13 +67,13 @@ KEEP_DAYS = 30
 
 
 PREFIX = "MAIL_AUTOREPLY_"
-LEGACY_PREFIX = "MAIL_JARVIS_"          # nome storico, letto come ripiego
+LEGACY_PREFIX = "MAIL_JARVIS_"          # historical name, read as a fallback
 STATE_DEFAULT = "/data/mail_autoreply_state.json"
 STATE_LEGACY = "/data/mail_jarvis_state.json"
 
 
 def env(key: str, default: str = "") -> str:
-    """`MAIL_AUTOREPLY_<key>`, altrimenti il nome storico `MAIL_JARVIS_<key>`."""
+    """`MAIL_AUTOREPLY_<key>`, otherwise the historical name `MAIL_JARVIS_<key>`."""
     e = os.environ
     v = e.get(PREFIX + key)
     if v is None:
@@ -153,9 +153,9 @@ def _key(h: Dict[str, str], env: himalaya.Envelope) -> str:
 
 
 def _thread(h: Dict[str, str], env: himalaya.Envelope) -> str:
-    """Chiave della discussione: la prima voce di References (la radice), poi
-    In-Reply-To, poi il proprio Message-ID (nuova discussione); senza nessuno,
-    mittente + oggetto senza Re:."""
+    """Thread key: the first entry of References (the root), then
+    In-Reply-To, then its own Message-ID (new thread); with none of them,
+    sender + subject without Re:."""
     refs = re.findall(r"<[^>]+>", h.get("references") or "")
     if refs:
         return refs[0]
@@ -163,12 +163,12 @@ def _thread(h: Dict[str, str], env: himalaya.Envelope) -> str:
     if irt:
         return irt[0]
     if (h.get("message-id") or "").strip():
-        return h["message-id"].strip()[:300]          # e' la radice di una nuova discussione
+        return h["message-id"].strip()[:300]          # is the root of a new thread
     subj = re.sub(r"^(?:\s*(?:re|r|fwd?|tr|aw)\s*:\s*)+", "", env.subject or "", flags=re.I).strip().lower()
     return f"{env.from_addr}|{subj}" if subj else env.from_addr
 
 
-# ── la risposta ─────────────────────────────────────────────────────────────
+# ── the reply ───────────────────────────────────────────────────────────────
 
 SYSTEM = (
     "You are ERI, {name}'s assistant. Reply to an e-mail that arrived in YOUR mailbox "
@@ -209,8 +209,8 @@ def _lang(text: str) -> str:
 
 
 def sign(reply: str, name: str) -> str:
-    """Firma onesta sempre in fondo: chi legge deve sapere che risponde un
-    assistente AI. Si toglie una eventuale firma del modello che dica solo «ERI»."""
+    """Honest signature always at the bottom: the reader must know that an
+    AI assistant is replying. Any model signature that says only «ERI» is removed."""
     body = re.sub(r"\n+\s*(?:—|--)?\s*ERI[^\n]{0,80}\s*$", "", reply.strip()).rstrip()
     return body + "\n\n" + SIGNATURES[_lang(body)].format(name=name)
 
@@ -253,7 +253,7 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
     return d, True
 
 
-# ── il job ──────────────────────────────────────────────────────────────────
+# ── the job ─────────────────────────────────────────────────────────────────
 
 async def job_mail_autoreply(params: Dict[str, Any]) -> Dict[str, Any]:
     cfg = _cfg()
@@ -278,8 +278,8 @@ def _skip(out: Dict[str, Any], why: str) -> None:
 async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                out: Dict[str, Any]) -> Dict[str, Any]:
     state = _load(cfg["state"])
-    # Il primo giro VERO segna il pregresso senza rispondere; in prova si
-    # mostra comunque cosa si risponderebbe (nulla viene scritto).
+    # The first REAL run marks the backlog without replying; in trial
+    # it still shows what would be replied (nothing is written).
     baseline = state is None and not dry
     out["first_run"] = state is None
     state = state or {}
@@ -296,7 +296,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
     own = tuple(himalaya.own_addresses()) + (acc.email.lower(),)
     now = time.time()
     sent_this_run = 0
-    for env in reversed(envs):                         # dal piu' vecchio
+    for env in reversed(envs):                         # from the oldest
         quick = f"env:{env.id}|{env.date}|{env.from_addr}"
         if quick in seen:
             _skip(out, "già vista")
@@ -346,11 +346,11 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             continue
         today = [t for v in senders.values() for t in v if now - t < 86400]
         if len(today) + (sent_this_run if dry else 0) >= cfg["max_per_day"]:
-            _skip(out, "limite giornaliero raggiunto")   # NON segnata: si riprova domani
+            _skip(out, "limite giornaliero raggiunto")   # NOT marked: retry tomorrow
             item["action"] = "deferred"
             continue
         if sent_this_run >= cfg["max_per_run"]:
-            _skip(out, "limite del giro (al prossimo)")   # NON segnata: la si guarda al giro dopo
+            _skip(out, "limite del giro (al prossimo)")   # NOT marked: look at it on the next run
             item["action"] = "deferred"
             continue
         reply, used_llm = await _compose(cfg, acc.email, msg, env)
@@ -383,7 +383,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             mark("replied")
             out["replied"] += 1
         except himalaya.MailError as e:
-            # Esito incerto: si segna lo stesso (mai due risposte), e si avvisa.
+            # Uncertain outcome: mark it anyway (never two replies), and notify.
             mark("send_failed")
             item["error"] = str(e)[:120]
             notify_body = notify_body.replace("Ho risposto con una ricevuta.",
@@ -391,7 +391,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
         sent_this_run += 1
         threads[th] = now
         senders.setdefault(sender, []).append(now)
-        _save(cfg["state"], state)          # dopo OGNI invio: un crash non fa rispondere due volte
+        _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
         res = await notify.notify(cfg["owner"], {"title": f"Mail a ERI da {env.sender()[:60]}",
                                                  "body": notify_body}, category="message",
                                  source="mail-autoreply")

@@ -1,13 +1,13 @@
 /**
- * Tab Calendario — agenda Nextcloud CalDAV con CRUD completo.
+ * Calendario tab — Nextcloud CalDAV agenda with full CRUD.
  * Endpoints: GET /v1/calendar/calendars, GET/POST /v1/calendar/events,
  *            PATCH/DELETE /v1/calendar/events/{uid}
  *
- * Giorno / Settimana / Mese (redesign 2026-10): una griglia oraria per giorno e
- * settimana — «quando sono libero» è metà delle domande che si fanno a
- * un'agenda — e la griglia del mese. Navigazione ‹ Oggi ›.
+ * Day / Week / Month (redesign 2026-10): an hourly grid for day and
+ * week — «when am I free» is half of the questions asked of
+ * an agenda — and the month grid. ‹ Oggi › navigation.
  *
- * Il titolo della sezione lo rende la topbar (`topbar.calendario.*`, app.js:269).
+ * The section title is rendered by the topbar (`topbar.calendario.*`, app.js:269).
  */
 import { api, errMessage } from '../api.js';
 import { state } from '../app.js';
@@ -15,19 +15,19 @@ import { escHtml, toast, spinner, empty, modal, icon, orb } from '../ui.js';
 import { t, d } from '../i18n.js';
 
 let root;
-let calendars = [];     // [{name,url,owner}] cache per il select del modal
-let calendarsUser = ''; // a QUALE utente appartiene la cache qui sopra
+let calendars = [];     // [{name,url,owner}] cache for the modal's select
+let calendarsUser = ''; // WHICH user the cache above belongs to
 
 const DAY_MS = 86400e3;
 const isoDate = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 
 /**
- * Data di un evento CalDAV, letta come data LOCALE quando non porta l'ora.
+ * Date of a CalDAV event, read as a LOCAL date when it carries no time.
  *
- * TRAPPOLA MISURATA sui dati veri: gli eventi tutto-il-giorno arrivano come
- * `"2026-07-30"`, e `new Date('2026-07-30')` è mezzanotte UTC per specifica
- * ECMAScript. In un fuso a ovest di Greenwich l'evento comparirebbe il giorno
- * prima; a est basta un'ora di scarto sul confine per fare lo stesso.
+ * TRAP MEASURED on real data: all-day events arrive as
+ * `"2026-07-30"`, and `new Date('2026-07-30')` is midnight UTC per the ECMAScript
+ * spec. In a timezone west of Greenwich the event would appear the day
+ * before; to the east, an hour of offset on the boundary is enough to do the same.
  */
 function parseCalDate(value) {
   const s = String(value || '');
@@ -38,15 +38,15 @@ function parseCalDate(value) {
 }
 
 /**
- * I giorni (ISO) coperti da un evento.
+ * The days (ISO) covered by an event.
  *
- * Serve perché un evento di più giorni deve apparire in OGNI cella che occupa:
- * filtrando sul solo `start` — come faceva la vista a lista — «Gers, 30/07 →
- * 04/08» era visibile soltanto il 30 e la settimana sembrava libera.
+ * It is needed because a multi-day event must appear in EVERY cell it occupies:
+ * filtering on `start` alone — as the list view did — «Gers, 30/07 →
+ * 04/08» was visible only on the 30th and the week looked free.
  *
- * Per gli eventi tutto-il-giorno DTEND è ESCLUSIVO (RFC 5545 §3.8.2.2): quel
- * 04/08 significa «fino al 3 compreso». Senza il -1 giorno ogni vacanza
- * occuperebbe un giorno di troppo.
+ * For all-day events DTEND is EXCLUSIVE (RFC 5545 §3.8.2.2): that
+ * 04/08 means «up to and including the 3rd». Without the -1 day every holiday
+ * would occupy one day too many.
  */
 function daySpan(ev) {
   const start = parseCalDate(ev.start);
@@ -55,31 +55,31 @@ function daySpan(ev) {
   if (ev.all_day) last = new Date(last.getTime() - DAY_MS);
   if (last < start) last = start;
   const days = [];
-  // Il tetto non è decorativo: un evento con una data d'inizio corrotta e una
-  // fine lontanissima farebbe girare questo ciclo per sempre dentro un render.
+  // The cap is not decorative: an event with a corrupt start date and a very
+  // distant end would make this loop run forever inside a render.
   for (let x = new Date(start); x <= last && days.length < 400; x.setDate(x.getDate() + 1))
     days.push(isoDate(x));
   return days;
 }
 
 /**
- * Classe di colore di un calendario.
+ * Color class of a calendar.
  *
- * L'API CalDAV di mem0-api restituisce solo `{name, url}`: NON c'è un colore, e
- * inventarne uno per evento sarebbe un dato falso. Quello che si può fare senza
- * mentire è una assegnazione DETERMINISTICA del nome su cinque token di
- * palette: lo stesso calendario ha sempre lo stesso colore, in ogni settimana e
- * dopo ogni ricarica, ed è tutto ciò che la legenda promette.
+ * The mem0-api CalDAV API returns only `{name, url}`: there is NO color, and
+ * inventing one per event would be false data. What can be done without
+ * lying is a DETERMINISTIC assignment of the name onto five palette
+ * tokens: the same calendar always has the same color, in every week and
+ * after every reload, and that is all the legend promises.
  *
- * Deliberatamente sul NOME e non sulla posizione nella lista di /calendars:
- * l'indice sarebbe garantito distinto per i primi cinque, ma aggiungere un
- * calendario in mezzo ricolorerebbe tutti quelli dopo. Con dieci calendari e
- * cinque toni le collisioni sono comunque inevitabili, e il nome nella legenda
- * è ciò che disambigua.
+ * Deliberately on the NAME and not on the position in the /calendars list:
+ * the index would be guaranteed distinct for the first five, but adding a
+ * calendar in the middle would recolor all the ones after it. With ten calendars and
+ * five hues collisions are inevitable anyway, and the name in the legend
+ * is what disambiguates.
  */
 function calTone(name) {
-  // Il modulo va applicato SOLO alla fine: un `% 9973` intermedio (9973 % 5 = 3)
-  // sbilanciava i cinque toni, e sui dieci calendari reali ne usava tre.
+  // The modulo must be applied ONLY at the end: an intermediate `% 9973` (9973 % 5 = 3)
+  // unbalanced the five hues, and on the ten real calendars it used three of them.
   let h = 0;
   for (const ch of String(name || '')) h = (Math.imul(h, 33) + ch.codePointAt(0)) | 0;
   return `cal-c${Math.abs(h % 5)}`;
@@ -173,12 +173,12 @@ export async function init(el) {
 export async function refresh() { if (root) await load(); }
 
 async function loadCalendars() {
-  /* La cache è LEGATA all'utente: la lista dei calendari è per-utente dal
-   * 2026-09-03, e una cache globale mostrerebbe a chi cambia profilo i
-   * calendari del profilo precedente. */
+  /* The cache is BOUND to the user: the calendar list has been per-user since
+   * 2026-09-03, and a global cache would show someone switching profile the
+   * previous profile's calendars. */
   if (calendars.length && calendarsUser === state.user) return calendars;
-  /* `user_id`: senza il parametro l'endpoint risponde per l'utente
-   * predefinito, cioè con l'agenda di un altro. */
+  /* `user_id`: without the parameter the endpoint answers for the default
+   * user, i.e. with someone else's agenda. */
   try {
     calendars = (await api(`/v1/calendar/calendars?user_id=${encodeURIComponent(state.user)}`)).calendars || [];
     calendarsUser = state.user;
@@ -190,8 +190,8 @@ function rangeLabel(r) {
   const last = new Date(r.start.getTime() + (r.days - 1) * DAY_MS);
   if (view === 'day') return d(r.start, { weekday: 'long', day: 'numeric', month: 'long' });
   if (view === 'month') return d(new Date(anchor.getFullYear(), anchor.getMonth(), 1), { month: 'long', year: 'numeric' });
-  /* Intervallo con d(): l'ordine di giorno e mese è parte della localizzazione.
-   * L'anno appare solo quando la settimana ne scavalca uno. */
+  /* Range with d(): the order of day and month is part of localization.
+   * The year appears only when the week spans one. */
   return r.start.getFullYear() === last.getFullYear()
     ? `${d(r.start, { day: 'numeric', month: 'short' })} – ${d(last, { day: 'numeric', month: 'short' })}`
     : `${d(r.start, { day: 'numeric', month: 'short', year: 'numeric' })} – ${d(last, { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -323,8 +323,8 @@ function eventBlock(x) {
 function eventChip(ev) { return eventButton(ev, 'cal-ev cal-ev--chip', ''); }
 
 function eventButton(ev, cls, style) {
-  /* Orari con d(), mai a fette di stringa ISO. Quando inizio e fine coincidono
-   * — i promemoria — si mostra un solo orario: «09:30–09:30» è rumore. */
+  /* Times with d(), never with ISO string slices. When start and end coincide
+   * — reminders — a single time is shown: «09:30–09:30» is noise. */
   let time = '';
   if (!ev.all_day) {
     const s = parseCalDate(ev.start), e = parseCalDate(ev.end);
@@ -414,9 +414,9 @@ export async function openEventModal(ev = null, onSaved = null) {
       </div>
     </div>`);
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'cal-modal-title');
-  /* Le <option> si iniettano dopo il template: un'interpolazione che porta
-   * markup non passa da escHtml() — e i nomi dei calendari arrivano da
-   * Nextcloud, cioè da fuori. */
+  /* The <option>s are injected after the template: an interpolation that carries
+   * markup doesn't go through escHtml() — and the calendar names come from
+   * Nextcloud, i.e. from outside. */
   const calSel = bk.querySelector('#ev-cal');
   if (calSel) calSel.innerHTML = cals.map(c =>
     `<option value="${escHtml(c.name)}">${escHtml(c.name)}</option>`).join('');

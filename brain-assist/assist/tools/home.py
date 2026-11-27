@@ -1,62 +1,62 @@
-"""home_state / home_control su Home Assistant (REST /api/states, /api/services).
+"""home_state / home_control on Home Assistant (REST /api/states, /api/services).
 
-Due perimetri distinti:
+Two distinct perimeters:
 
-- CONTROLLO (home_control) deliberatamente stretto (SPEC 1.5): luci,
-  prese/interruttori, clima, media player. Lista bianca di domini e servizi,
-  invariata.
-- LETTURA (home_state) un po' piu' larga: oltre ai domini comandabili vede i
-  sensori utili della casa (temperatura, umidita', CO2, rumore, pressione,
-  batterie, consumi, luminosita', particolato), porte/finestre, perdite
-  d'acqua, fumo, problemi, tapparelle, aspirapolvere, meteo. Sola lettura.
-- SICUREZZA in sola lettura (autorizzato dal proprietario il 07/10): lo stato della
-  centrale d'allarme (`alarm_control_panel.*`), lo stato delle telecamere
-  (`camera.*`) e dei loro interruttori di modalita' privacy. Si VEDONO, non si
-  comandano con home_control: rifiuta qualunque servizio d'allarme e gli
-  interruttori di privacy (vedi DENY in `_allowed`).
-- PRIVACY DELLE TELECAMERE comandabile (decisione del proprietario dell'08/11,
-  SPEC §187, supera il 07/10 SOLO per la privacy): lo strumento dedicato
-  `camera_privacy` accende/spegne gli interruttori `switch.<cam>_privacy` /
-  `switch.<cam>_privacy_mode` (mai `*_privacy_zones`, che sono zone di
-  rilevamento), di una telecamera o di tutte, sempre in due passi (bozza, poi
-  il «sì» della persona) e rileggendo lo stato. Sirene, serrature e allarme
-  restano NON comandabili.
+- CONTROL (home_control) deliberately narrow (SPEC 1.5): lights,
+  sockets/switches, climate, media players. Whitelist of domains and services,
+  unchanged.
+- READ (home_state) a bit wider: besides the controllable domains it sees the
+  useful home sensors (temperature, humidity, CO2, noise, pressure,
+  batteries, consumption, illuminance, particulate), doors/windows, water
+  leaks, smoke, problems, shutters, vacuum cleaners, weather. Read-only.
+- SECURITY read-only (authorized by the owner on 07/10): the state of the
+  alarm panel (`alarm_control_panel.*`), the state of the cameras
+  (`camera.*`) and of their privacy-mode switches. They are SEEN, not
+  controlled with home_control: it refuses any alarm service and the privacy
+  switches (see DENY in `_allowed`).
+- CAMERA PRIVACY controllable (owner's decision of 08/11,
+  SPEC §187, overrides 07/10 ONLY for privacy): the dedicated tool
+  `camera_privacy` turns on/off the `switch.<cam>_privacy` /
+  `switch.<cam>_privacy_mode` switches (never `*_privacy_zones`, which are detection
+  zones), of one camera or of all, always in two steps (draft, then
+  the person's «sì») and re-reading the state. Sirens, locks and alarm
+  remain NOT controllable.
 
-Serrature, sirene, campanello, sensori di intrusione/autoprotezione e il
-resto dei sensori della centrale restano invisibili (DENY). Il "rumore di sistema"
-(CPU del router, metriche del server ERI, system_monitor, telefoni...) resta
-nascosto salvo che la domanda lo nomini esplicitamente.
+Locks, sirens, doorbell, intrusion/tamper sensors and the
+rest of the alarm panel's sensors remain invisible (DENY). The "system noise"
+(router CPU, ERI server metrics, system_monitor, phones...) stays
+hidden unless the question names it explicitly.
 
-PROPRIETARI e ALTRI (multi-user audit 2026-10-11, finding 25). Chi e' in
-`HOME_OWNERS` (default `MAIL_OWNERS`, cioe' il proprietario) o ha un token
-`all` ha tutto quanto sopra. Tutti gli altri profili (il partner, nell'app
-o in DM; un gruppo condiviso; una conversazione condivisa, giudicata da chi
-scrive) hanno un perimetro piu' stretto:
-- i sensori dei TELEFONI e dei device tracker (batteria, posizione, stato
-  del pieghevole...) non si vedono mai, nemmeno nominandoli (`PERSONAL`, piu'
+OWNERS and OTHERS (multi-user audit 2026-10-11, finding 25). Whoever is in
+`HOME_OWNERS` (default `MAIL_OWNERS`, i.e. the owner) or has an `all` token
+has everything above. All other profiles (the partner, in the app
+or in DM; a shared group; a shared conversation, judged by whoever
+writes) have a narrower perimeter:
+- the sensors of PHONES and device trackers (battery, location, foldable
+  state...) are never seen, even when named (`PERSONAL`, plus
   `HOME_PERSONAL_PATTERN`);
-- home_control solo su `HOME_PARTNER_DOMAINS` (default luci, clima, media)
-  nelle stanze condivise: `HOME_PARTNER_AREAS` se impostata, altrimenti ogni
-  stanza tranne `HOME_PRIVATE_AREAS` (default studio/ufficio/server); senza
-  stanza in HA = no. `HOME_PARTNER_ENTITIES` aggiunge entita' singole.
-- camera_look (tools/camera.py) non e' offerto a una persona che non e'
-  proprietaria; il gruppo WhatsApp della coppia lo mantiene (deciso il 07/10,
-  e le risposte le leggono entrambi).
+- home_control only on `HOME_PARTNER_DOMAINS` (default lights, climate, media)
+  in shared rooms: `HOME_PARTNER_AREAS` if set, otherwise every
+  room except `HOME_PRIVATE_AREAS` (default studio/ufficio/server); without a
+  room in HA = no. `HOME_PARTNER_ENTITIES` adds individual entities.
+- camera_look (tools/camera.py) is not offered to a person who is not the
+  owner; the couple's WhatsApp group keeps it (decided on 07/10,
+  and both read the answers).
 
-CREDENZIALI PER PERSONA (SPEC §31.3, decisione del proprietario dell'11/10). Il
-controllo d'accesso sta in Home Assistant, non nel Second Brain: ogni persona
-collega il PROPRIO Home Assistant (URL + token di accesso a lunga durata) in
-Impostazioni -> I miei collegamenti, i "moduli collegati" (connettore `home_assistant`), e ogni chiamata
-fatta per lei usa quel token, quindi vede e comanda esattamente cio' che il suo
-utente HA puo'. Chi agisce: `caller.acting_user` (in una conversazione
-condivisa chi scrive; nel gruppo WhatsApp della coppia il mittente).
-`HA_URL`/`HA_TOKEN` dell'ambiente sono un ripiego SOLO per l'utente primario;
-chiunque altro senza connettore riceve "collega il tuo account" e Home
-Assistant non viene chiamato. Il perimetro "ALTRI" qui sopra si applica
-soltanto quando si usano le credenziali globali per un profilo non
-proprietario (in pratica: il gruppo della coppia quando scrive il primario);
-con il token della persona decide Home Assistant. Restano per tutti la lista
-bianca di home_control e le esclusioni di sicurezza (DENY).
+PER-PERSON CREDENTIALS (SPEC §31.3, owner's decision of 11/10). Access
+control lives in Home Assistant, not in the Second Brain: each person
+links their OWN Home Assistant (URL + long-lived access token) in
+Impostazioni -> I miei collegamenti, the "moduli collegati" (connector `home_assistant`), and every call
+made for them uses that token, so they see and control exactly what their HA
+user can. Who acts: `caller.acting_user` (in a shared conversation the
+writer; in the couple's WhatsApp group the sender).
+`HA_URL`/`HA_TOKEN` from the environment are a fallback ONLY for the primary user;
+anyone else without a connector gets "collega il tuo account" and Home
+Assistant is not called. The "OTHERS" perimeter above applies
+only when the global credentials are used for a non-owner profile
+(in practice: the couple's group when the primary user writes);
+with the person's token Home Assistant decides. For everyone the home_control
+whitelist and the security exclusions (DENY) remain.
 """
 from __future__ import annotations
 
@@ -88,20 +88,20 @@ SERVICES = {
                      "volume_mute", "media_next_track", "media_previous_track",
                      "turn_on", "turn_off"},
 }
-# Interruttori/sensori che in realta' riguardano sicurezza o telecamere
-# (privacy mode, sirene, allarme, campanello video): fuori portata anche in
-# sola lettura, qualunque sia il dominio.
-# Marche/nomi dell'installazione (centrale d'allarme, telecamere) si aggiungono
-# con `HA_DENY_EXTRA` (regex), non nel sorgente.
+# Switches/sensors that actually concern security or cameras
+# (privacy mode, sirens, alarm, video doorbell): out of reach even in
+# read-only, whatever the domain.
+# Installation brands/names (alarm panel, cameras) are added
+# with `HA_DENY_EXTRA` (regex), not in the source.
 _DENY_BASE = (r"alarm|allarm|siren|sirena|lock|serratur|camera_privacy|privacy|"
               r"cam\b|telecamer|detection|motion|record|doorbell|campanell|"
               r"intrusion|autoprotect")
 _DENY_EXTRA = (os.getenv("HA_DENY_EXTRA") or "").strip()
 DENY = re.compile(_DENY_BASE + (f"|{_DENY_EXTRA}" if _DENY_EXTRA else ""), re.I)
 
-# Eccezioni di SOLA LETTURA alla DENY (mai in `_allowed`): la centrale
-# d'allarme, le telecamere e i loro interruttori di privacy. Il campanello
-# resta fuori anche qui.
+# READ-ONLY exceptions to DENY (never in `_allowed`): the alarm
+# panel, the cameras and their privacy switches. The doorbell
+# stays out here too.
 SEC_HIDE = re.compile(r"doorbell|campanell", re.I)
 PRIVACY_SWITCH = re.compile(r"^switch\.(\w+?)_privacy(?:_mode)?$")
 
@@ -114,28 +114,28 @@ ALARM_IT = {"disarmed": "disinserito", "armed_away": "INSERITO (totale, fuori ca
 CAMERA_IT = {"recording": "registra", "streaming": "in diretta", "idle": "accesa, in attesa",
              "unavailable": "non disponibile", "unknown": "stato sconosciuto", "off": "spenta"}
 
-# Sensori in sola lettura: classi utili per "com'e' la casa".
+# Read-only sensors: classes useful for "how is the home".
 SENSOR_CLASSES = {"temperature", "humidity", "carbon_dioxide", "pressure",
                   "atmospheric_pressure", "sound_pressure", "battery", "power", "energy",
                   "pm25", "pm10", "illuminance"}
-SENSOR_UNITS = {"°C", "ppm", "dB", "dBA"}   # ripiego per sensori senza device_class
+SENSOR_UNITS = {"°C", "ppm", "dB", "dBA"}   # fallback for sensors without device_class
 BINARY_CLASSES = {"door", "window", "opening", "garage_door", "moisture", "smoke",
                   "carbon_monoxide", "gas", "problem"}
-# Rumore interno/di sistema: visibile solo se la domanda lo nomina.
-# Nomi propri dell'installazione (stanze, persone, citta' negli id delle
-# entita') si aggiungono con `HA_NOISE_EXTRA` (regex), non nel sorgente.
+# Internal/system noise: visible only if the question names it.
+# Installation proper names (rooms, people, cities in entity
+# ids) are added with `HA_NOISE_EXTRA` (regex), not in the source.
 _NOISE_BASE = (r"^sensor\.(eri_|system_monitor_)|router|adguard|electricity_maps|"
                r"zigbee2mqtt|threshold|iphone|ipad|pixel_?\d|galaxy|fold\d|_apparent|"
                r"meter_index|rpi_|raspberry")
 _NOISE_EXTRA = (os.getenv("HA_NOISE_EXTRA") or "").strip()
 NOISE = re.compile(_NOISE_BASE + (f"|{_NOISE_EXTRA}" if _NOISE_EXTRA else ""), re.I)
 
-# Interruttori di configurazione dei dispositivi (non "cose accese").
+# Device configuration switches (not "things that are on").
 CONFIG = re.compile(r"device_mode|led_in_dark|led_if_on|indicator|firmware|_identify|"
                     r"power_on_behavior|child_lock", re.I)
 
-# Sinonimi italiano -> parole che compaiono negli id, nei nomi (spesso inglesi)
-# e nelle device_class di Home Assistant.
+# Italian synonyms -> words that appear in Home Assistant's ids, names (often English)
+# and device_classes.
 SYN: Dict[str, Tuple[str, ...]] = {
     "temperatura": ("temperature", "temperatura", "climate", "termostat"),
     "temperature": ("temperature", "temperatura", "climate"),
@@ -182,8 +182,8 @@ STOP = {"in", "di", "del", "della", "dello", "dei", "delle", "la", "il", "lo", "
         "qual", "cosa", "the", "of", "sensore", "sensori", "dimmi", "fa"}
 _GENERIC = set(SYN) | {w for v in SYN.values() for w in v} | SENSOR_CLASSES | BINARY_CLASSES
 
-# Telefoni e device tracker: dati della PERSONA (batteria, posizione, stato
-# del telefono), non della casa. Mai visibili a chi non e' proprietario.
+# Phones and device trackers: data about the PERSON (battery, location, phone
+# state), not about the home. Never visible to non-owners.
 PERSONAL = re.compile(r"^device_tracker\.|^person\.|mobile_app|iphone|ipad|\bfold\d|fold\d_|"
                       r"pixel_?\d|galaxy|_phone\b|\bphone_|sm_[a-z]\d", re.I)
 
@@ -248,7 +248,7 @@ class HaCreds(NamedTuple):
 
 
 class NotLinked(Exception):
-    """Chi agisce non ha (ancora) collegato Home Assistant: non si chiama nulla."""
+    """Whoever acts has not (yet) linked Home Assistant: nothing is called."""
 
 
 def _clean(v: Any) -> str:
@@ -349,7 +349,7 @@ def reset_cache() -> None:
 
 
 def _ckey(c: HaCreds) -> str:
-    """Cache per account: states seen with one person's token must never
+    """Per-account cache: states seen with one person's token must never
     serve another person's request."""
     return c.url + "|" + hashlib.sha256(c.token.encode()).hexdigest()[:24]
 
@@ -379,8 +379,8 @@ _AREA_TPL = ("{% for a in areas() %}{% for e in area_entities(a) %}"
 
 
 async def _areas(c: HaCreds) -> Dict[str, str]:
-    """entity_id -> nome della stanza, dal registro delle aree di HA (via
-    /api/template). Se l'API non risponde si prosegue senza stanze."""
+    """entity_id -> room name, from HA's area registry (via
+    /api/template). If the API does not answer we go on without rooms."""
     k = _ckey(c)
     hit = _AREAS.get(k)
     if hit and hit[0] > time.time():
@@ -397,7 +397,7 @@ async def _areas(c: HaCreds) -> Dict[str, str]:
                     data[eid.strip()] = area.strip()
         else:
             ttl = 60
-    except Exception:  # noqa: BLE001  - le stanze sono un di piu'
+    except Exception:  # noqa: BLE001  - rooms are a nice-to-have
         ttl = 60
     _AREAS[k] = (time.time() + ttl, data)
     return data
@@ -416,7 +416,7 @@ def _denied(e: dict) -> bool:
 
 
 def _allowed(e: dict) -> bool:
-    """Perimetro di CONTROLLO: invariato (solo i 4 domini comandabili)."""
+    """CONTROL perimeter: unchanged (only the 4 controllable domains)."""
     return (e.get("entity_id", "").split(".")[0] in DOMAINS and not _denied(e)
             and not _security(e))
 
@@ -441,9 +441,9 @@ def _security(e: dict) -> bool:
 
 
 def privacy_for(cam: dict, states: List[dict]) -> Optional[dict]:
-    """L'interruttore di privacy della telecamera: `switch.<prefisso>_privacy`
-    dove `camera.<prefisso>_...` (es. camera.cam_kitchen_hd_stream ->
-    switch.cam_kitchen_privacy). Il prefisso piu' lungo vince."""
+    """The camera's privacy switch: `switch.<prefix>_privacy`
+    where `camera.<prefix>_...` (e.g. camera.cam_kitchen_hd_stream ->
+    switch.cam_kitchen_privacy). The longest prefix wins."""
     obj = cam.get("entity_id", "").split(".", 1)[-1]
     best, blen = None, 0
     for e in states:
@@ -454,7 +454,7 @@ def privacy_for(cam: dict, states: List[dict]) -> Optional[dict]:
 
 
 def _readable(e: dict) -> bool:
-    """Perimetro di LETTURA, senza contare il filtro del rumore."""
+    """READ perimeter, not counting the noise filter."""
     if _security(e):
         return True
     if _denied(e):
@@ -647,7 +647,7 @@ _CAM_WORD = re.compile(r"^(?:telecamer|videocamer|privacy|cam$|cameras?$)")
 
 
 def camera_status(states: List[dict]) -> List[Tuple[dict, Optional[dict]]]:
-    """Telecamere visibili con il rispettivo interruttore di privacy (o None)."""
+    """Visible cameras with their respective privacy switch (or None)."""
     return [(c, privacy_for(c, states)) for c in states if is_camera(c)]
 
 
@@ -672,7 +672,7 @@ def _security_text(states: List[dict], alarm: bool, cams: bool, toks: List[str])
             parts.append("Nessuna centrale d'allarme in Home Assistant.")
     if cams:
         cs = camera_status(states)
-        # "telecamera cucina": se le altre parole restringono, si restringe
+        # "telecamera cucina": if the other words narrow it down, narrow it down
         rest = [t for t in toks if not (_ALARM_WORD.match(t) or _CAM_WORD.match(t))]
         if rest:
             narrow = [(c, p) for c, p in cs if _score(rest, _hay(c, "")) == len(rest)]
@@ -709,7 +709,7 @@ def alarm_summary(panels: List[dict]) -> str:
 
 
 def _security_line(states: List[dict]) -> str:
-    """Una riga per la panoramica: allarme e telecamere."""
+    """One line for the overview: alarm and cameras."""
     bits = []
     panels = [e for e in states if is_alarm(e)]
     if panels:
@@ -723,8 +723,8 @@ def _security_line(states: List[dict]) -> str:
 
 
 def _linked(fn):
-    """Handler wrapper: NotLinked (nessun connettore, token rifiutato) diventa
-    il testo per il modello, senza che Home Assistant venga chiamato."""
+    """Handler wrapper: NotLinked (no connector, token rejected) becomes
+    the text for the model, without Home Assistant being called."""
     async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
         try:
             return await fn(ctx, args)

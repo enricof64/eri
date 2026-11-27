@@ -1,32 +1,32 @@
-"""Posta via la CLI `himalaya` (P9 «posta», decisione del proprietario del 06/10).
+"""Mail via the `himalaya` CLI (P9 «posta», owner's decision of 06/10).
 
-Perche' himalaya e non IMAP a mano: e' quello che usava Hermes, la config e'
-UN file TOML con un blocco per casella (`[accounts.<nome>]`), quindi le
-caselle si aggiungono una alla volta senza toccare il codice.
+Why himalaya and not hand-rolled IMAP: it is what Hermes used, the config is
+ONE TOML file with a block per mailbox (`[accounts.<nome>]`), so
+mailboxes are added one at a time without touching the code.
 
-Regole di sicurezza (valgono per TUTTO cio' che passa da qui):
-- **mai segnare come letto**: la lettura usa SEMPRE `message read --preview`
-  (`peek_messages`, cioe' `BODY.PEEK` in IMAP); `envelope list` non tocca i
-  flag. Nessun comando `flag`, `move`, `delete`, `copy`, `template` passa da
-  questo modulo: `_check_argv` li rifiuta prima di lanciare il processo.
-- **mai `shell=True`**: argv esplicito, testo dell'utente solo come argomento
-  validato (niente virgolette, barre rovesciate o caratteri di controllo).
-- l'invio passa SOLO da `send_raw()`, che pretende un motivo dichiarato
-  (`confirmed_by_user` oppure la casella della risposta automatica): le
-  regole su chi puo' inviare stanno negli strumenti e nel job, qui c'e' la
-  seconda serratura.
-- i segreti non passano mai da qui: li legge himalaya dalla sua config
-  (`backend.auth.cmd`/`raw`); al processo figlio si passano solo PATH, HOME,
-  lingua e le variabili `MAIL_*` (per `auth.cmd = "printenv MAIL_PW_…"`).
-- stderr di himalaya non finisce mai intero nei log o nelle risposte: solo
-  una riga ripulita e troncata.
+Security rules (they apply to EVERYTHING that goes through here):
+- **never mark as read**: reading ALWAYS uses `message read --preview`
+  (`peek_messages`, i.e. `BODY.PEEK` in IMAP); `envelope list` does not touch
+  flags. No `flag`, `move`, `delete`, `copy`, `template` command goes through
+  this module: `_check_argv` rejects them before launching the process.
+- **never `shell=True`**: explicit argv, user text only as a validated
+  argument (no quotes, backslashes or control characters).
+- sending goes ONLY through `send_raw()`, which demands a declared reason
+  (`confirmed_by_user` or the auto-reply mailbox): the rules on who may send
+  live in the tools and in the job, here is the second lock.
+- secrets never pass through here: himalaya reads them from its config
+  (`backend.auth.cmd`/`raw`); the child process only gets PATH, HOME,
+  locale and the `MAIL_*` variables (for `auth.cmd = "printenv MAIL_PW_…"`).
+- himalaya's stderr never ends up whole in logs or responses: only
+  a cleaned, truncated line.
 
-Configurazione:
-- `MAIL_HIMALAYA_CONFIG` (default `/config/himalaya/config.toml`, montato ro);
-- `HIMALAYA_BIN` (default `himalaya` nel PATH dell'immagine);
-- `MAIL_ACCOUNTS_ENABLED` (es. `eri,example`): caselle accese; vuota = tutte
-  quelle della config. Serve ad accenderle una per volta;
-- `MAIL_AUTOREPLY_ACCOUNT` (nessun default, es. `eri`): la casella di ERI.
+Configuration:
+- `MAIL_HIMALAYA_CONFIG` (default
+`/config/himalaya/config.toml`, mounted ro);
+- `HIMALAYA_BIN` (default `himalaya` in the image's PATH);
+- `MAIL_ACCOUNTS_ENABLED` (e.g. `eri,example`): enabled mailboxes; empty = all
+  those in the config. It lets you turn them on one at a time;
+- `MAIL_AUTOREPLY_ACCOUNT` (no default, e.g. `eri`): ERI's mailbox.
 """
 from __future__ import annotations
 
@@ -48,10 +48,10 @@ log = logging.getLogger("brain-assist.himalaya")
 
 DEFAULT_CONFIG = "/config/himalaya/config.toml"
 TIMEOUT_S = 25.0
-MAX_OUT = 2_000_000          # byte letti da stdout: una mail enorme non riempie la RAM
+MAX_OUT = 2_000_000          # bytes read from stdout: a huge mail does not fill the RAM
 
-# Sottocomandi ammessi. Tutto il resto (flag, move, delete, copy, template,
-# attachment, account configure…) e' rifiutato prima di lanciare il processo.
+# Allowed subcommands. Everything else (flag, move, delete, copy, template,
+# attachment, account configure…) is rejected before launching the process.
 _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("message", "save"),
             ("folder", "list")}
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
@@ -62,7 +62,7 @@ HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-
 
 
 class MailError(Exception):
-    """Errore di himalaya o della configurazione: `str(e)` e' gia' ripulito."""
+    """himalaya or configuration error: `str(e)` is already cleaned."""
 
 
 @dataclass
@@ -70,15 +70,15 @@ class Account:
     name: str
     email: str = ""
     default: bool = False
-    # Da dove viene la casella: `legacy` = config TOML dell'impianto
-    # (MAIL_HIMALAYA_CONFIG, solo dell'utente primario); `connector` = una
-    # casella che la persona ha collegato (Impostazioni → Moduli collegati,
-    # SPEC §32.4), con una config generata da assist/mailboxes.py.
+    # Where the mailbox comes from: `legacy` = the installation's TOML config
+    # (MAIL_HIMALAYA_CONFIG, the primary user's only); `connector` = a
+    # mailbox the person has linked (Settings → Linked modules,
+    # SPEC §32.4), with a config generated by assist/mailboxes.py.
     source: str = "legacy"
     label: str = ""
     owner: str = ""
-    # Config himalaya di QUESTA casella ("" = quella dell'impianto) e variabili
-    # da passare al processo (la password, letta con `auth.cmd = printenv`).
+    # himalaya config of THIS mailbox ("" = the installation's) and variables
+    # to pass to the process (the password, read with `auth.cmd = printenv`).
     config: str = ""
     env: Dict[str, str] = field(default_factory=dict, repr=False)
 
@@ -122,23 +122,23 @@ def binary() -> Optional[str]:
 
 
 def configured() -> bool:
-    """Config dell'impianto leggibile + binario (caselle `legacy`, job
-    mail-autoreply). Senza, il job risponde `error: mail non configurata`."""
+    """Readable installation config + binary (`legacy` mailboxes, mail-autoreply
+    job). Without it, the job answers `error: mail non configurata`."""
     return os.path.isfile(config_path()) and binary() is not None
 
 
 def available() -> bool:
-    """Il binario c'e': gli strumenti di posta si registrano anche senza la
-    config dell'impianto, perche' ognuno puo' collegare le proprie caselle."""
+    """The binary is there: the mail tools register even without the
+    installation config, because everyone can link their own mailboxes."""
     return binary() is not None
 
 
 def autoreply_account() -> str:
-    """Nome (nella config himalaya dell'impianto) della casella dell'assistente.
+    """Name (in the installation's himalaya config) of the assistant's mailbox.
 
-    Nessun default cablato: vuoto = nessuna casella dell'assistente, quindi
-    nessun invio senza conferma e il job mail-autoreply risponde «casella non
-    configurata». Un impianto che la usa imposta `MAIL_AUTOREPLY_ACCOUNT`."""
+    No hard-wired default: empty = no assistant mailbox, hence
+    no sending without confirmation and the mail-autoreply job answers
+    «casella non configurata». An installation that uses it sets `MAIL_AUTOREPLY_ACCOUNT`."""
     return os.getenv("MAIL_AUTOREPLY_ACCOUNT", "").strip().lower()
 
 
@@ -152,16 +152,16 @@ def autoreply_direct_send() -> bool:
 
 
 def is_autoreply(acc: Account) -> bool:
-    """La casella dell'assistente (invio senza conferma): SOLO dalla config
-    dell'impianto. Una casella collegata da una persona con lo stesso nome non
-    eredita mai l'eccezione."""
+    """The assistant's mailbox (sending without confirmation): ONLY from the
+    installation config. A mailbox linked by a person with the same name never
+    inherits the exception."""
     name = autoreply_account()
     return bool(name) and acc.source == "legacy" and acc.name.lower() == name
 
 
 def accounts() -> List[Account]:
-    """Caselle dalla config TOML (solo nome, indirizzo, default: i segreti si
-    leggono ma non escono da questa funzione), filtrate da MAIL_ACCOUNTS_ENABLED."""
+    """Mailboxes from the TOML config (only name, address, default: secrets are
+    read but do not leave this function), filtered by MAIL_ACCOUNTS_ENABLED."""
     import tomllib
     try:
         with open(config_path(), "rb") as f:
@@ -185,7 +185,7 @@ def account(name: str) -> Optional[Account]:
 
 
 def own_addresses() -> List[str]:
-    """Tutti gli indirizzi delle caselle configurate (anti-loop: mai rispondere a se stessi)."""
+    """All the addresses of the configured mailboxes (anti-loop: never reply to oneself)."""
     import tomllib
     try:
         with open(config_path(), "rb") as f:
@@ -200,8 +200,8 @@ def own_addresses() -> List[str]:
 # ── esecuzione ──────────────────────────────────────────────────────────────
 
 def _env(acc: Optional[Account] = None) -> Dict[str, str]:
-    # Caselle collegate da una persona: SOLO le variabili della casella (la sua
-    # password), mai le MAIL_* dell'impianto (password delle caselle legacy).
+    # Mailboxes linked by a person: ONLY the mailbox's own variables (its
+    # password), never the installation's MAIL_* (legacy mailboxes' passwords).
     if acc is not None and acc.source != "legacy":
         keep = dict(acc.env)
     else:
@@ -219,15 +219,15 @@ def _check_argv(args: Sequence[str]) -> None:
     if sub not in _ALLOWED:
         raise MailError(f"comando himalaya non ammesso: {' '.join(sub)}")
     if sub == ("message", "read") and "--preview" not in args:
-        # La serratura del «mai segnare come letto»: un read senza --preview
-        # applicherebbe \Seen. Non deve poter partire, nemmeno per errore.
+        # The lock for "never mark as read": a read without --preview
+        # would apply the Seen flag. It must not be able to start, not even by mistake.
         raise MailError("message read senza --preview: rifiutato")
 
 
 def _clean_err(raw: bytes) -> str:
     txt = raw.decode("utf-8", "replace")
     lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
-    # La riga piu' utile e' di solito l'ultima ("cannot authenticate…").
+    # The most useful line is usually the last one ("cannot authenticate…").
     msg = lines[-1] if lines else "errore sconosciuto"
     msg = re.sub(r"\x1b\[[0-9;]*m", "", msg)
     return msg[:200]
@@ -239,8 +239,8 @@ def _name(acc: Union[str, Account]) -> str:
 
 async def run(args: Sequence[str], *, stdin: Optional[bytes] = None, json_out: bool = True,
               timeout: float = TIMEOUT_S, acc: Optional[Account] = None) -> Any:
-    """Lancia himalaya con la config della casella (o quella montata).
-    Restituisce il JSON (o il testo)."""
+    """Launch himalaya with the mailbox's config (or the mounted one).
+    Returns the JSON (or the text)."""
     _check_argv(args)
     exe = binary()
     if not exe:
@@ -263,7 +263,7 @@ async def run(args: Sequence[str], *, stdin: Optional[bytes] = None, json_out: b
         await proc.wait()
         raise MailError(f"himalaya: tempo scaduto ({timeout:.0f} s)")
     ms = round((time.perf_counter() - t0) * 1000)
-    # Nel log solo sottocomando, casella ed esito: mai query, corpi o destinatari.
+    # In the log only subcommand, mailbox and outcome: never queries, bodies or recipients.
     acc = args[args.index("--account") + 1] if "--account" in args else "-"
     log.info("HIMALAYA %s account=%s rc=%s ms=%s", " ".join(args[:2]), acc, proc.returncode, ms)
     if proc.returncode != 0:
@@ -280,8 +280,8 @@ async def run(args: Sequence[str], *, stdin: Optional[bytes] = None, json_out: b
 # ── lettura ─────────────────────────────────────────────────────────────────
 
 def safe_text(s: str, n: int = 80) -> str:
-    """Testo dell'utente dentro una query himalaya: niente virgolette, barre
-    rovesciate, parentesi o caratteri di controllo (non puo' uscire dal pattern)."""
+    """User text inside a himalaya query: no quotes, backslashes,
+    parentheses or control characters (it cannot escape the pattern)."""
     s = re.sub(r'[\x00-\x1f\x7f"\\()]', " ", s or "")
     return re.sub(r"\s+", " ", s).strip()[:n]
 
@@ -334,9 +334,9 @@ _FNAME = re.compile(r'filename="?([^">]+)"?', re.I)
 
 
 def parse_read(text: str) -> Message:
-    """Uscita di `message read` (intestazioni richieste, riga vuota, corpo).
-    Gli allegati compaiono come marcatori MML `<#part … filename=…>`: si
-    elencano e si tolgono dal testo, mai scaricati."""
+    """Output of `message read` (requested headers, blank line, body).
+    Attachments appear as MML markers `<#part … filename=…>`: they are
+    listed and removed from the text, never downloaded."""
     if isinstance(text, (dict, list)):
         text = json.dumps(text, ensure_ascii=False)
     text = (text or "").replace("\r\n", "\n")
@@ -349,7 +349,7 @@ def parse_read(text: str) -> Message:
             continue
         k, sep, v = ln.partition(":")
         if not sep or not re.match(r"^[A-Za-z0-9-]+$", k.strip()):
-            # niente intestazioni (es. --no-headers): tutto e' corpo
+            # no headers (e.g. --no-headers): everything is body
             if not headers:
                 body = text
                 break
@@ -377,7 +377,7 @@ async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INB
     out = await run(args, acc=acc if isinstance(acc, Account) else None)
     m = parse_read(out if isinstance(out, str) else (out or ""))
     if not m.headers and not m.body:
-        # himalaya 1.2 risponde rc=0 e testo vuoto per un id inesistente (misurato)
+        # himalaya 1.2 answers rc=0 and empty text for a nonexistent id (measured)
         raise MailError(f"messaggio {mid} non trovato in {folder}")
     return m
 
@@ -423,23 +423,23 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
         m["In-Reply-To"] = in_reply_to
         m["References"] = (references + " " + in_reply_to).strip()[-900:]
     if auto_reply:
-        # RFC 3834: chi riceve una risposta automatica non deve rispondere a sua volta.
+        # RFC 3834: whoever receives an automatic reply must not reply in turn.
         m["Auto-Submitted"] = "auto-replied"
         m["X-Auto-Response-Suppress"] = "All"
     m.set_content(body)
     return m
 
 
-# himalaya invia via SMTP e POI salva una copia nella cartella `sent` via IMAP:
-# se la cartella non esiste (Stalwart la chiama «Sent Items», la config di
-# Hermes diceva «Sent») il processo esce con errore DOPO aver consegnato.
-# Misurato il 06/10 (log di Stalwart: «Delivery completed», himalaya rc=1).
+# himalaya sends via SMTP and THEN saves a copy in the `sent` folder via IMAP:
+# if the folder does not exist (Stalwart calls it «Sent Items», Hermes's config
+# said «Sent») the process exits with an error AFTER having delivered.
+# Measured on 06/10 (Stalwart log: «Delivery completed», himalaya rc=1).
 _COPY_FAILED = re.compile(r"(?i)\b(?:add|append|save|copy)\b.*\b(?:folder|mailbox)\b|"
                           r"\b(?:folder|mailbox)\b.*\b(?:not found|does ?n[o']t exist|nonexistent)\b")
 
 
 class SentButNotSaved(MailError):
-    """Consegnata, ma la copia in «Inviati» non e' stata salvata."""
+    """Delivered, but the copy in «Inviati» was not saved."""
 
 
 # ── who may send from a PERSON's mailbox ────────────────────────────────────

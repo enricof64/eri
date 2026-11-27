@@ -81,9 +81,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 # (Nominatim, SPEC §40.5) and API keys (Dawarich's `api_key`). Warnings only.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-# Condividi con ERI: i file del multipart restano in MEMORIA (mai su disco).
-# Starlette di suo riversa in un file temporaneo ogni parte oltre 1 MB; qui il
-# tetto della memoria e' quello dei file allegati (FILE_MAX_BYTES, 50 MB).
+# Share with ERI: the multipart files stay in MEMORY (never on disk).
+# Starlette by itself spills every part over 1 MB to a temporary file; here the
+# memory cap is that of the attached files (FILE_MAX_BYTES, 50 MB).
 from starlette.formparsers import MultiPartParser as _MPP  # noqa: E402
 _MPP.spool_max_size = max(_MPP.spool_max_size, attachments.max_bytes() + 1024 * 1024)
 
@@ -98,12 +98,12 @@ async def _lifespan(_app):
         suspended.purge()
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
-    # P9: lavori in background rimasti a meta' da un riavvio -> di nuovo in coda
+    # P9: background jobs left half-done by a restart -> back in the queue
     try:
         n = bgtasks.recover()
         if n:
             logging.getLogger("brain-assist").warning("lavori in background ripresi: %d", n)
-    except Exception:  # noqa: BLE001 — /data non montato: l'Assist parte lo stesso
+    except Exception:  # noqa: BLE001 — /data not mounted: the Assist starts anyway
         logging.getLogger("brain-assist").exception("ripristino dei lavori in background")
     bgtasks.start_worker()
     # B6: requests left `approved` by a restart (execution interrupted or
@@ -119,7 +119,7 @@ async def _lifespan(_app):
     instance_settings.start()             # Sistema → Istanza: seed + refresh from mem0-api
     timers.start_worker()                 # SPEC §33: ends the in-chat timers
     notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
-    followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti»
+    followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti» (check again in 10 minutes)
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
     proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
     from .tasks import shared as task_shared
@@ -143,7 +143,7 @@ async def _lifespan(_app):
     ticket_sync.start_worker()            # SPEC §68: tracker sync, inbound (TICKETS_SYNC_ENABLED)
     from .tickets.sync import hooks as ticket_hooks
     await ticket_hooks.start_listener()   # SPEC §70: the webhook-only port, when webhooks are on
-    # P7: chiamate rimaste a meta' da un riavvio -> di nuovo in coda
+    # P7: calls left half-done by a restart -> back in the queue
     try:
         n = calls.recover()
         if n:
@@ -151,8 +151,8 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("ripristino delle chiamate")
     calls.start_worker()
-    # P9: memoria di fine conversazione (sweeper; le conversazioni in attesa
-    # stanno su disco e sopravvivono al riavvio)
+    # P9: end-of-conversation memory (sweeper; pending conversations
+    # live on disk and survive the restart)
     try:
         n = memory_end.recover()
         if n:
@@ -193,8 +193,8 @@ async def _lifespan(_app):
             logging.getLogger("brain-assist").warning("ERI Code: sessions followed again: %d", n)
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("ERI Code: recovery at startup")
-    # P9: canale WhatsApp (sidecar wa-bridge), solo se configurato. Registra
-    # anche il proprio client in notify() come canale di consegna.
+    # P9: WhatsApp channel (wa-bridge sidecar), only if configured. Also registers
+    # its own client in notify() as a delivery channel.
     from .channels import whatsapp
     whatsapp.CHANNEL = whatsapp.build()
     if whatsapp.CHANNEL is not None:
@@ -265,7 +265,7 @@ app.include_router(push_router)  # notifiche UnifiedPush (SPEC 4.A)
 app.include_router(app_brain_router)   # sezioni dell'app (Memorie, Diario, File, Mappa, Grafo, Sistema)
 app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola lettura)
 app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
-app.include_router(notify.router)       # P9: preferenze dei canali di notifica
+app.include_router(notify.router)       # P9: notification channel preferences
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(mail_router)         # SPEC §263: the composer card (the person's Send click)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
@@ -279,20 +279,20 @@ app.include_router(undo_log_routes.router)  # owner/person counts of the undo lo
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)
 app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
-app.include_router(inbox.router)        # archivio delle notifiche (sezione «Notifiche»)
+app.include_router(inbox.router)        # notification archive («Notifiche» section)
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
 app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
 app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknown numbers (opt-in)
-app.include_router(calls.caller_router)  # P7a: /v1/app/caller (scheda del chiamante, indice dei numeri)
+app.include_router(calls.caller_router)  # P7a: /v1/app/caller (caller card, number index)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
-app.include_router(location.router)     # consenso alla condivisione della posizione
+app.include_router(location.router)     # consent to location sharing
 app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
 app.include_router(credential_router)   # SPEC §233: blind relay for the credential hand-off (flag, default off)
-app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
+app.include_router(approvals.router)    # P9 ops: approvals from the phone of actions on the server
 app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
 app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins
 app.include_router(ops_devices.router)  # phones that may ask for / approve server actions
@@ -432,7 +432,7 @@ class DeviceTool(BaseModel):
 
 class AssistIn(BaseModel):
     session_id: Optional[str] = Field(None, max_length=64)
-    # vuoto ammesso solo con un'immagine (multipart): lo controlla l'orchestratore
+    # empty allowed only with an image (multipart): the orchestrator checks it
     text: str = Field("", max_length=8_000)
     context: Optional[Dict[str, Any]] = None
     device_tools: Optional[List[DeviceTool]] = None
@@ -463,8 +463,8 @@ class AssistIn(BaseModel):
 
 
 async def _parse_assist(request: Request) -> tuple:
-    """JSON oppure multipart (`audio` -> STT; `image` o, per compatibilita',
-    `screenshot` -> immagine del turno, P3)."""
+    """JSON or multipart (`audio` -> STT; `image` or, for compatibility,
+    `screenshot` -> the turn's image, P3)."""
     ctype = request.headers.get("content-type", "")
     extra: Dict[str, Any] = {}
     if ctype.startswith("multipart/"):
@@ -486,7 +486,7 @@ async def _parse_assist(request: Request) -> tuple:
                 raise ApiError(422, "request.invalid", "context: invalid JSON")
         image = form.get("image")
         if image is None:
-            image = form.get("screenshot")          # nome del campo prima di P3
+            image = form.get("screenshot")          # field name before P3
         if image is not None:
             if not hasattr(image, "read"):
                 raise ApiError(422, "image.invalid", "image must be a file part")
@@ -495,9 +495,9 @@ async def _parse_assist(request: Request) -> tuple:
             # octet-stream o niente: decidono i byte (vision._sniff)
             ct = image.content_type if (image.content_type or "").startswith("image/") else None
             extra["image"] = await _aio.to_thread(vision.from_bytes, raw, ct, src or "screen")
-        # Condividi con ERI: uno o piu' campi `file` (qualunque tipo, tetto
-        # FILE_MAX_BYTES ciascuno, FILE_MAX_COUNT in tutto). Il nome e' quello
-        # della parte; il tipo vero lo decidono i byte.
+        # Share with ERI: one or more `file` fields (any type, cap
+        # FILE_MAX_BYTES each, FILE_MAX_COUNT in total). The name is that
+        # of the part; the real type is decided by the bytes.
         parts = [f for f in form.getlist("file") if hasattr(f, "read")]
         if len(form.getlist("file")) != len(parts):
             raise ApiError(422, "file.invalid", "file must be a file part")
@@ -589,8 +589,8 @@ class EndIn(BaseModel):
 
 @app.post("/v1/assist/end")
 async def assist_end(req: EndIn, p: Principal = Depends(require_principal)):
-    """«Nuova conversazione» nell'app: la conversazione e' finita adesso, la
-    memoria di fine conversazione non aspetta l'inattivita'. Idempotente."""
+    """«Nuova conversazione» (New conversation) in the app: the conversation has ended now, the
+    end-of-conversation memory does not wait for inactivity. Idempotent."""
     queued = memory_end.end_session(req.session_id, p.user_id, p.token_name, "app")
     s = orchestrator.SESSIONS.get(req.session_id)
     if s is not None and s.user_id == p.user_id and s.token_name == p.token_name:

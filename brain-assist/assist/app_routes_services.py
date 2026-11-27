@@ -1,9 +1,9 @@
-"""Sezioni «servizi» dell'app (2026-10-07): Finanza, Salute, Wiki, Meteo.
+"""«Services» sections of the app (2026-10-07): Finance, Health, Wiki, Weather.
 
-Tutte in SOLA LETTURA e nello scope del token: ogni `user_id` passa da
-`principal.ensure()`; i taccuini della wiki si filtrano per proprietario.
-Le chiavi (Wealthfolio, SiYuan) restano sul server (`services_app`).
-Il calendario non sta qui: `/v1/app/calendar` esiste gia' in `gateway.py`.
+All READ ONLY and within the token's scope: every `user_id` goes through
+`principal.ensure()`; wiki notebooks are filtered by owner.
+The keys (Wealthfolio, SiYuan) stay on the server (`services_app`).
+The calendar is not here: `/v1/app/calendar` already exists in `gateway.py`.
 """
 from __future__ import annotations
 
@@ -25,9 +25,9 @@ router = APIRouter(prefix="/v1/app")
 async def app_finance(user_id: Optional[str] = None,
                       history_days: int = Query(180, ge=0, le=1825),
                       p: Principal = Depends(require_principal)):
-    """Patrimonio, conti e gruppi dal vivo; con `history_days` > 0 anche
-    l'andamento del patrimonio (somma delle valutazioni dei conti). La storia
-    fallisce da sola: `history_error` al posto dei punti, il resto resta."""
+    """Net worth, accounts and groups live; with `history_days` > 0 also
+    the net worth trend (sum of the accounts' valuations). The history
+    fails on its own: `history_error` in place of the points, the rest stays."""
     uid = p.ensure(user_id)
     ov = await services_app.finance_overview(uid)
     out: Dict[str, Any] = {
@@ -104,8 +104,8 @@ async def app_wiki_doc(doc_id: str, p: Principal = Depends(require_principal)):
 async def app_weather(lat: Optional[float] = Query(None, ge=-90, le=90),
                       lon: Optional[float] = Query(None, ge=-180, le=180),
                       user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
-    """Meteo per le coordinate date; senza, per l'ultima posizione nota del
-    profilo (se ha meno di 12 ore), altrimenti per casa."""
+    """Weather for the given coordinates; without them, for the profile's last
+    known position (if it is less than 12 hours old), otherwise for home."""
     uid = p.ensure(user_id)
     place, source = None, "coords"
     if lat is None or lon is None:

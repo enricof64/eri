@@ -1,32 +1,32 @@
-"""Modello identita'/ruoli dei canali (P9, decisioni del proprietario del 06/10).
+"""Identity/roles model of the channels (P9, owner's decisions of 06/10).
 
-| Chi scrive                 | Ruolo          | Scope Brain          | Strumenti                          |
+| Who writes                 | Role           | Brain scope          | Tools                              |
 |----------------------------|----------------|----------------------|------------------------------------|
-| Alice (DM)                | `owner`        | alice + family      | tutti                              |
-| Bob (DM)                | `partner`      | bob + family      | tutti i suoi (gli scope li filtrano); casa nel perimetro partner, niente camera_look (SPEC §31) |
-| gruppo Alice + Bob     | `couple_group` | solo family          | casa (+telecamere), task, calendario, web, meteo, posizione (col consenso) |
-| chiunque altro / gruppi    | `secretary`    | NESSUNO              | leave_message (+ check_availability)|
-| contatto fidato (DM)       | `secretary`    | NESSUNO              | come sopra: la fiducia alza solo i limiti e da' il nome |
+| Alice (DM)                | `owner`        | alice + family      | all                              |
+| Bob (DM)                | `partner`      | bob + family      | all of his (the scopes filter them); home within the partner perimeter, no camera_look (SPEC §31) |
+| Alice + Bob group     | `couple_group` | family only          | home (+cameras), task, calendar, web, weather, location (with consent) |
+| anyone else / groups    | `secretary`    | NONE              | leave_message (+ check_availability)|
+| trusted contact (DM)       | `secretary`    | NONE              | as above: trust only raises the limits and gives the name |
 
-Configurazione: un file JSON su volume (`CHANNELS_CONFIG`, default
-`/data/channels.json`), MAI segreti dentro: i token `sbmcp_*` stanno in
-variabili d'ambiente e il file ne contiene solo il NOME (`token_env`).
-Esempio commentato in docs/brain-assist/SPEC.md §8.2.
+Configuration: a JSON file on a volume (`CHANNELS_CONFIG`, default
+`/data/channels.json`), NEVER secrets inside: the `sbmcp_*` tokens live in
+environment variables and the file contains only their NAME (`token_env`).
+Commented example in docs/brain-assist/SPEC.md §8.2.
 
-Contatti fidati (2026-10-22): `secretary.trusted` nel file + l'archivio che
-il proprietario gestisce con lo strumento `whatsapp_trust` (`WA_TRUSTED_STORE`,
-default `/data/wa-trusted.json`). Restano segretari: stessi strumenti, zero
-Brain; cambiano solo i limiti e il nome (quello configurato, non il push_name
-che chiunque puo' scegliere). La lista nera vince sulla fiducia.
+Trusted contacts (2026-10-22): `secretary.trusted` in the file + the store that
+the owner manages with the `whatsapp_trust` tool (`WA_TRUSTED_STORE`,
+default `/data/wa-trusted.json`). They remain secretaries: same tools, zero
+Brain; only the limits and the name change (the configured one, not the push_name
+that anyone can choose). The blacklist wins over trust.
 
-Difese (fail-closed):
-- ogni identita' usa il SUO token, verificato da mem0-api come l'app;
-- il token deve essere coerente col ruolo (`check_role_scope`): un token di
-  Bob che per errore includesse `alice`, o un token del gruppo con un
-  utente umano, viene rifiutato e il messaggio non riceve risposta;
-- il segretario non ha token: un Principal sintetico senza scope, quindi
-  qualunque strumento del Brain gli risponderebbe `scope.denied` anche se
-  per sbaglio gli venisse offerto (e non gli viene offerto).
+Defenses (fail-closed):
+- every identity uses ITS token, verified by mem0-api like the app;
+- the token must be consistent with the role (`check_role_scope`): a token of
+  Bob that by mistake included `alice`, or a group token with a human
+  user, is rejected and the message gets no reply;
+- the secretary has no token: a synthetic Principal without scope, so
+  any Brain tool would answer `scope.denied` even if
+  it were offered by mistake (and it is not offered).
 """
 from __future__ import annotations
 
@@ -48,13 +48,13 @@ log = logging.getLogger("brain-assist.channels")
 
 ROLES = ("owner", "partner", "couple_group", "secretary")
 
-# Strumenti per ruolo. None = tutti gli strumenti canonici (come l'app).
-# Le tuple sono fisse: il prefisso del prompt (strumenti + sistema) resta
-# identico per ruolo e quindi in cache.
+# Tools per role. None = all canonical tools (like the app).
+# The tuples are fixed: the prompt prefix (tools + system) stays
+# identical per role and therefore cached.
 COUPLE_TOOLS: Tuple[str, ...] = ("ask_brain", "remember", "task_list", "task_add", "calendar_list",
                                  "home_state", "home_control", "weather", "web_search", "read_url",
                                  "camera_look",
-                                 # posizione: solo con il consenso della persona cercata
+                                 # location: only with the consent of the person being looked for
                                  "location")
 SECRETARY_TOOLS: Tuple[str, ...] = ("leave_message",)
 SECRETARY_TOOLS_AVAIL: Tuple[str, ...] = ("leave_message", "check_availability")
@@ -102,9 +102,9 @@ class Identity:
     role: str
     ids: List[str]
     token_env: str
-    # Utente del Brain a cui consegnare le notifiche su questo numero
-    # (notify(user_id, ..., "whatsapp")). Default: l'owner per `owner`,
-    # nessuno per `partner` se non indicato.
+    # Brain user to deliver notifications to on this number
+    # (notify(user_id, ..., "whatsapp")). Default: the owner for `owner`,
+    # nobody for `partner` if not specified.
     user_id: str = ""
 
 
@@ -131,8 +131,8 @@ class SecretaryConf:
     rate_per_day: int = 60
     blocklist: List[str] = field(default_factory=list)
     groups: str = "mention"          # mention | ignore
-    # Contatti fidati dal file (quelli aggiunti a voce stanno nell'archivio,
-    # vedi `trusted_store_path`): limiti piu' alti, stesso ruolo.
+    # Trusted contacts from the file (those added by voice are in the store,
+    # see `trusted_store_path`): higher limits, same role.
     trusted: List[TrustedContact] = field(default_factory=list)
     trusted_rate_per_hour: int = 60
     trusted_rate_per_day: int = 200
@@ -146,9 +146,9 @@ class WhatsAppConf:
     session_ttl_s: float = 6 * 3600
     voice_reply: bool = True
     stt_language: str = "it"
-    # Parole che valgono come menzione nei gruppi in modalita' `mention`
-    # (oltre alla @menzione vera e alla risposta a un messaggio di ERI).
-    # Vuoto per default: "eri" in italiano e' anche il verbo ("tu eri").
+    # Words that count as a mention in groups in `mention` mode
+    # (besides the real @mention and the reply to an ERI message).
+    # Empty by default: "eri" in Italian is also the verb ("tu eri").
     mention_names: List[str] = field(default_factory=list)
     identities: List[Identity] = field(default_factory=list)
     groups: List[GroupConf] = field(default_factory=list)
@@ -164,8 +164,8 @@ class ChannelsConf:
 
 
 def parse(raw: Dict[str, Any]) -> ChannelsConf:
-    """Valida la configurazione. Un errore qui e' fatale per il canale (non
-    per brain-assist): meglio un canale spento e un log che un ruolo sbagliato."""
+    """Validates the configuration. An error here is fatal for the channel (not
+    for brain-assist): better a switched-off channel and a log than a wrong role."""
     wa = dict(raw.get("whatsapp") or {})
     ids = []
     for i in wa.get("identities") or []:
@@ -239,7 +239,7 @@ _conf: Optional[ChannelsConf] = None
 
 
 def config() -> ChannelsConf:
-    """Configurazione corrente (file letto una volta; `reset()` nei test)."""
+    """Current configuration (file read once; `reset()` in tests)."""
     global _conf
     if _conf is None:
         path = os.environ.get("CHANNELS_CONFIG", "/data/channels.json")
@@ -280,7 +280,7 @@ def load_trusted_store() -> List[Dict[str, Any]]:
 
 
 def save_trusted_store(rows: List[Dict[str, Any]]) -> None:
-    """Scrittura atomica: file temporaneo nella stessa directory + rename."""
+    """Atomic write: temporary file in the same directory + rename."""
     path = trusted_store_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.tmp-{os.getpid()}"
@@ -290,7 +290,7 @@ def save_trusted_store(rows: List[Dict[str, Any]]) -> None:
 
 
 def trusted_name(conf: WhatsAppConf, ids: List[str]) -> Optional[str]:
-    """Nome del contatto fidato (file ∪ archivio) che ha uno di questi id."""
+    """Name of the trusted contact (file ∪ store) that has one of these ids."""
     for t in conf.secretary.trusted:
         if any(x in t.ids for x in ids):
             return t.name
@@ -300,7 +300,7 @@ def trusted_name(conf: WhatsAppConf, ids: List[str]) -> Optional[str]:
     return None
 
 
-# ── decisione per messaggio ─────────────────────────────────────────────────
+# ── per-message decision ─────────────────────────────────────────────────
 
 @dataclass
 class Decision:
@@ -311,7 +311,7 @@ class Decision:
     token_env: str = ""
     session_key: str = ""
     sender_identity: Optional[Identity] = None
-    trusted: bool = False            # segretario con i limiti dei contatti fidati
+    trusted: bool = False            # secretary with the limits of trusted contacts
 
 
 def _match_identity(conf: WhatsAppConf, ids: List[str]) -> Optional[Identity]:
@@ -342,12 +342,12 @@ def resolve(conf: ChannelsConf, msg: Dict[str, Any]) -> Decision:
                 return Decision("ignore", "group_not_mentioned")
             return Decision("reply", "couple_group", "couple_group", name=who.name,
                             token_env=g.token_env, session_key=f"g|{chat}", sender_identity=who)
-        # Il gruppo di coppia concede i suoi strumenti a CHI SCRIVE, non al
-        # gruppo (harness review 2026-10-13 §4.3): chi e' stato aggiunto al
-        # gruppo ma non e' fra le identita' configurate e' un estraneo, come in
-        # un gruppo non configurato. Gruppo non configurato: anche se scrive
-        # il proprietario, qui ci sono terzi. Mai i suoi dati in un gruppo di
-        # estranei: segretario.
+        # The couple group grants its tools to WHO WRITES, not to the
+        # group (harness review 2026-10-13 §4.3): someone added to the
+        # group but not among the configured identities is a stranger, as in
+        # an unconfigured group. Unconfigured group: even if the
+        # owner writes, there are third parties here. Never his data in a group of
+        # strangers: secretary.
         if not w.secretary.enabled or w.secretary.groups == "ignore":
             return Decision("ignore", "group_member_unknown" if g is not None else "group_unknown")
         if not mentions(w, msg):
@@ -359,7 +359,7 @@ def resolve(conf: ChannelsConf, msg: Dict[str, Any]) -> Decision:
                         session_key=f"dm|{who.role}|{chat}", sender_identity=who)
     if not w.secretary.enabled:
         return Decision("ignore", "unknown_sender")
-    # Nei gruppi niente fiducia: solo DM (sopra si e' gia' usciti).
+    # In groups no trust: DM only (we already exited above).
     tname = trusted_name(w, sender_ids)
     if tname is not None:
         return Decision("reply", "secretary_trusted", "secretary", name=tname,
@@ -368,11 +368,11 @@ def resolve(conf: ChannelsConf, msg: Dict[str, Any]) -> Decision:
                     session_key=f"s|{chat}")
 
 
-# ── principal per ruolo ─────────────────────────────────────────────────────
+# ── principal per role ─────────────────────────────────────────────────────
 
 async def check_role_scope(role: str, p: Principal, owner: str) -> None:
-    """Il token deve corrispondere al ruolo. Errore = configurazione sbagliata
-    e il messaggio NON riceve risposta (fail-closed)."""
+    """The token must match the role. Error = wrong configuration
+    and the message gets NO reply (fail-closed)."""
     if role == "owner":
         if p.user_id != owner:
             raise ApiError(403, "channel.role_mismatch", f"token per owner con utente {p.user_id}")
@@ -411,12 +411,12 @@ async def principal_for(conf: ChannelsConf, dec: Decision) -> Principal:
     return p
 
 
-# ── limiti per mittente ─────────────────────────────────────────────────────
+# ── per-sender limits ─────────────────────────────────────────────────────
 
 class RateLimiter:
-    """Finestra scorrevole per mittente: `ok`, `limited_first` (il primo
-    messaggio oltre il limite: si risponde una volta con un avviso) o
-    `limited` (silenzio)."""
+    """Sliding window per sender: `ok`, `limited_first` (the first
+    message over the limit: one reply with a notice) or
+    `limited` (silence)."""
 
     def __init__(self, per_hour: int, per_day: int):
         self.per_hour, self.per_day = per_hour, per_day

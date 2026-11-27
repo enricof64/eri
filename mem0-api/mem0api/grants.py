@@ -29,31 +29,31 @@ router = APIRouter()
 # by sending the hash to /v1/mcp-tokens/verify (plaintext never leaves it).
 BRAIN_ADMIN_TOKEN = os.getenv("BRAIN_ADMIN_TOKEN", "")
 
-# ── Chi sta chiamando ────────────────────────────────────────────────────────
-# Due modi di autenticarsi, e l'ordine conta:
+# ── Who is calling ────────────────────────────────────────────────────────
+# Two ways to authenticate, and the order matters:
 #
-#   1. Identità OIDC. oauth2-proxy (brain-auth) verifica la sessione e passa
-#      X-Forwarded-Email; se quell'indirizzo risulta in brain_users.emails,
-#      l'attore è quella persona, amministratore solo se lo è davvero.
-#   2. Token di amministrazione. Nessuna identità ma X-Admin-Token valido:
-#      amministratore pieno. È il caso di un deployment su LAN fidata, dove il
-#      proxy inietta il token e non c'è OIDC davanti.
+#   1. OIDC identity. oauth2-proxy (brain-auth) verifies the session and passes
+#      X-Forwarded-Email; if that address is in brain_users.emails,
+#      the actor is that person, administrator only if they really are.
+#   2. Admin token. No identity but a valid X-Admin-Token:
+#      full administrator. This is the case of a deployment on a trusted LAN, where the
+#      proxy injects the token and there is no OIDC in front.
 #
-# L'identità vince sul token perché è più specifica: dietro autenticazione il
-# proxy inietta comunque il token di servizio, e se vincesse quello ogni utente
-# connesso risulterebbe amministratore.
-# L'autorizzazione è passata a brain_core.auth (vedi configure() più in alto):
-# il risolutore dell'attore, la fiducia in X-Forwarded-Email e le regole
-# self/admin vivono lì, in un posto solo e coperti da test. Le funzioni che
-# stavano qui — actor(), require_admin(), require_self_or_admin(), _check_admin()
-# — sono state rimosse invece di lasciate inerti: un helper di autorizzazione
-# morto è un invito a riusarlo credendolo attivo.
+# Identity wins over the token because it is more specific: behind authentication the
+# proxy injects the service token anyway, and if that won every connected
+# user would appear as administrator.
+# Authorization has been moved to brain_core.auth (see configure() above):
+# the actor resolver, the trust in X-Forwarded-Email and the self/admin rules
+# live there, in one place and covered by tests. The functions that
+# used to be here — actor(), require_admin(), require_self_or_admin(), _check_admin()
+# — were removed instead of left inert: a dead authorization helper
+# is an invitation to reuse it believing it is active.
 
-# ── Concessioni di visibilità ────────────────────────────────────────────────
-# Una sola tabella esprime tutto: appartenenza a un gruppo ('member') e
-# permesso di lettura ('reader', con cui un agente AI diventa visibile a una
-# persona e non a un'altra). L'amministratore le compone; l'utente vede solo
-# le proprie, per sapere cosa gli è concesso e da chi.
+# ── Visibility grants ────────────────────────────────────────────────
+# A single table expresses everything: group membership ('member') and
+# read permission ('reader', with which an AI agent becomes visible to one
+# person and not to another). The administrator composes them; the user sees only
+# their own, to know what is granted to them and by whom.
 
 class GrantRequest(BaseModel):
     object: str = Field(min_length=2, max_length=63)
@@ -70,8 +70,8 @@ def list_grants(user_id: str, act = Depends(self_or_admin_dep())):
 
 @router.post("/v1/users/{user_id}/grants")
 def add_grant(user_id: str, req: GrantRequest, act = Depends(admin_only)):
-    """Concedere visibilità è una decisione amministrativa: un utente non può
-    darsi da solo accesso ai dati di un altro."""
+    """Granting visibility is an administrative decision: a user cannot
+    give themselves access to another's data."""
     uid = norm_user(user_id)
     obj = norm_user(req.object)
     mode = (req.mode or "reader").strip().lower()
@@ -91,15 +91,15 @@ def add_grant(user_id: str, req: GrantRequest, act = Depends(admin_only)):
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
-            # DO NOTHING, non DO UPDATE: `granted_by` è un campo di audit e
-            # ri-concedere una visibilità che esiste già non deve riscriverne
-            # l'origine. Con l'upsert, un semplice ri-clic cancellava la traccia
-            # di chi l'aveva concessa davvero — trasformando un'operazione
-            # idempotente in una perdita silenziosa di provenienza.
+            # DO NOTHING, not DO UPDATE: `granted_by` is an audit field and
+            # re-granting a visibility that already exists must not rewrite its
+            # origin. With the upsert, a simple re-click erased the trace
+            # of who had really granted it — turning an idempotent operation
+            # into a silent loss of provenance.
             cur.execute("INSERT INTO brain_scope_grants(subject,object,mode,granted_by) "
                         "VALUES(%s,%s,%s,%s) ON CONFLICT (subject,object,mode) DO NOTHING",
                         (uid, obj, mode, f"api:{act.user_id}"))
-            if mode == "member":     # scrittura doppia finché la vecchia tabella esiste
+            if mode == "member":     # double write while the old table exists
                 cur.execute("INSERT INTO brain_user_groups VALUES(%s,%s) ON CONFLICT DO NOTHING",
                             (uid, obj))
         conn.commit()
@@ -135,9 +135,9 @@ def revoke_grant(user_id: str, object_id: str, mode: str = "reader", act = Depen
 
 @router.get("/v1/me")
 def whoami(act = Depends(any_actor)):
-    """Identità dell'utente corrente — la dashboard ci costruisce sopra il
-    self-service: chi non è amministratore vede e modifica solo i propri
-    collegamenti."""
+    """Identity of the current user — the dashboard builds self-service
+    on it: whoever is not an administrator sees and edits only their own
+    links."""
     from .mounts import _spaces_router  # lazy: mounts is loaded after this module
     d = registry()["users"].get(act.user_id, {})
     memberships = _memberships(act.user_id)

@@ -1,49 +1,49 @@
 /**
- * Sezione Documenti (RAG) — README.md §"Documenti (RAG)", UI refactor plan
- * §2.1 (restyling di token e markup), §2.3 (gli stati vanno in classi), §3.3
- * (restyling e i18n nella stessa `innerHTML`, non in due passaggi).
+ * Documents (RAG) section — README.md §"Documents (RAG)", UI refactor plan
+ * §2.1 (restyling of tokens and markup), §2.3 (states go in classes), §3.3
+ * (restyling and i18n in the same `innerHTML`, not in two passes).
  *
- * LA SPECIFICA SBAGLIA IL MOTORE, E QUI È L'ERRORE PEGGIORE POSSIBILE
- * -------------------------------------------------------------------
- * L'handoff descrive questa sezione come «Indice vettoriale sui tuoi file ·
- * Qdrant». Su questo stack Qdrant non esiste: i chunk stanno in **pgvector**,
- * dentro il Postgres del Second Brain (`jarvis_rag`), e la ricerca è **ibrida** —
- * cosine su pgvector + full-text di Postgres (configurazioni `simple` e
- * `italian`), fusi con RRF (k=60) e poi riordinati da un cross-encoder su CPU
- * (`eri-rag-api/server.py:523`). Il sottotitolo in topbar era già stato
- * corretto; qui si correggono i testi della sezione, perché è la scheda che dice
- * all'utente DOVE stanno i suoi documenti: sbagliare il nome del magazzino è
- * peggio che non nominarlo.
+ * THE SPEC GETS THE ENGINE WRONG, AND HERE IT IS THE WORST POSSIBLE ERROR
+ * -----------------------------------------------------------------------
+ * The handoff describes this section as «Vector index on your files ·
+ * Qdrant». On this stack Qdrant does not exist: the chunks live in **pgvector**,
+ * inside the Second Brain's Postgres (`jarvis_rag`), and search is **hybrid** —
+ * cosine on pgvector + Postgres full-text (`simple` and
+ * `italian` configurations), fused with RRF (k=60) and then reranked by a cross-encoder on CPU
+ * (`eri-rag-api/server.py:523`). The subtitle in the topbar had already been
+ * corrected; here the section's texts are corrected, because it is the card that tells
+ * the user WHERE their documents live: getting the name of the store wrong is
+ * worse than not naming it.
  *
- * TEMPI MISURATI il 30/07 contro la produzione. Sono la ragione di ogni stato di
- * attesa di questo file:
- *   · `GET /rag/sources?user_id=alice`   2,4-2,5 s e **1,2 MB** (4.454 righe:
- *     una riga per documento, non per sorgente — l'aggregazione è nostra).
- *   · `POST /rag/search`                  1,5-3,7 s, misurato 2,4 s. Dominato dal
- *     cross-encoder su CPU, ~250 ms per documento. Nessuno spinner "lampo": lo
- *     stato di attesa deve essere credibile per quei secondi, quindi è etichettato
- *     e pulsa (`.rag-dots`), come in Cerca.
- *   · `GET /api/v1/stats?user_id=…`       0,35 s. Da qui vengono i due KPI grossi
- *     (4.548 documenti, 197.314 chunk) *prima* dell'elenco: la riga KPI compare
- *     in mezzo secondo invece di aspettare i due secondi e mezzo del resto.
- *   · `GET /rag/ingest-status`            0,008 s. Stato operativo per sorgente.
+ * TIMINGS MEASURED on 30/07 against production. They are the reason for every wait state in
+ * this file:
+ *   · `GET /rag/sources?user_id=alice`   2.4-2.5 s and **1.2 MB** (4,454 rows:
+ *     one row per document, not per source — the aggregation is ours).
+ *   · `POST /rag/search`                  1.5-3.7 s, measured 2.4 s. Dominated by the
+ *     cross-encoder on CPU, ~250 ms per document. No "flash" spinner: the wait
+ *     state must be credible for those seconds, so it is labeled
+ *     and pulses (`.rag-dots`), as in Search.
+ *   · `GET /api/v1/stats?user_id=…`       0.35 s. This is where the two big KPIs come from
+ *     (4,548 documents, 197,314 chunks) *before* the list: the KPI row appears
+ *     in half a second instead of waiting for the two and a half seconds of the rest.
+ *   · `GET /rag/ingest-status`            0.008 s. Operational state per source.
  *
- * PERCHÉ `user_ids` VIENE MANDATO INSIEME A `user_id`, non al suo posto.
- * `SearchRequest` accetta `user_ids` (lista) da un commit recente, e una sola
- * chiamata per più scope evita di pagare due volte il rerank. Ma il container
- * `eri-rag-api` in esecuzione **non ha ancora quel codice** (verificato il
- * 30/07: `grep -c user_ids /app/server.py` → 0), e Pydantic ignora i campi
- * sconosciuti in silenzio: mandando solo `user_ids` il server vecchio ripiegava
- * sul default `user_id="alice"` e cercava nel solo scope sbagliato senza dirlo.
- * Mandando entrambi, il server nuovo usa la lista e quello vecchio lo scope
- * primario: peggio caso si perde `family`, mai si guarda nello scope di un'altra
- * persona credendo di guardare nel proprio.
+ * WHY `user_ids` IS SENT TOGETHER WITH `user_id`, not instead of it.
+ * `SearchRequest` has accepted `user_ids` (list) since a recent commit, and a single
+ * call for several scopes avoids paying for the rerank twice. But the running `eri-rag-api`
+ * container **does not have that code yet** (verified on 30/07:
+ * `grep -c user_ids /app/server.py` → 0), and Pydantic silently ignores unknown
+ * fields: sending only `user_ids`, the old server fell back to the default
+ * `user_id="alice"` and searched only the wrong scope without saying so.
+ * Sending both, the new server uses the list and the old one the primary
+ * scope: worst case `family` is lost, never looking in another person's scope
+ * believing it is one's own.
  *
- * SCOSTAMENTI DALLA SPECIFICA, dichiarati (dettaglio nei commenti sotto):
- *   1. la barra di avanzamento non mostra «in corso 64%»: una percentuale di
- *      avanzamento non esiste in questo stack (vedi `sourceState`);
- *   2. i risultati di ricerca non mostrano più il punteggio: `score` mescola due
- *      scale incomparabili (vedi `renderResults`).
+ * DEVIATIONS FROM THE SPEC, declared (details in the comments below):
+ *   1. the progress bar does not show «in progress 64%»: a progress
+ *      percentage does not exist in this stack (see `sourceState`);
+ *   2. search results no longer show the score: `score` mixes two
+ *      incomparable scales (see `renderResults`).
  */
 import { RAG, api } from '../api.js';
 import { escHtml, empty, icon, agoText } from '../ui.js';
@@ -52,7 +52,7 @@ import { t, n, d } from '../i18n.js';
 
 let root, kpiEl, bodyEl, inputEl;
 
-let docs = [];            // una riga per documento, unite su tutti gli scope
+let docs = [];            // one row per document, merged across all scopes
 let statuses = new Map(); // sorgente → riga di /rag/ingest-status
 let totals = null;        // /v1/stats: i due KPI grossi, senza aggregare 4.454 righe
 let view = 'sources';     // 'sources' | 'docs' | 'document' | 'search'
@@ -75,9 +75,9 @@ const fileIconName = name => {
   return (FILE_ICONS.find(([exts]) => exts.includes(ext)) || [null, 'article'])[1];
 };
 
-/* Il nome della sorgente è vocabolario dell'interfaccia (Paperless, Nextcloud…),
- * quindi si traduce — ma su chiave derivata e con ripiego sulla chiave grezza,
- * così una sorgente nuova lato ingest compare comunque invece di sparire. */
+/* The source name is interface vocabulary (Paperless, Nextcloud…),
+ * so it is translated — but on a derived key and with a fallback to the raw key,
+ * so that a source new on the ingest side still appears instead of vanishing. */
 /* A plural count with the number in the locale's format: the catalog's
  * `{count}` is interpolated raw (i18n.js), and 197314 must read «197.314». */
 const withNum = (text, count) => text.replace(String(count), n(count));
@@ -86,9 +86,9 @@ const sourceName = key => t(`tab.rag.source.${key}`, null, key);
 
 export async function init(el) {
   root = el;
-  // I colori, gli hover e i fondi stanno in css/components.css (blocco
-  // «Documenti (RAG)»): dipendono dal tema o da uno stato, e §2.3 vieta di
-  // lasciarli inline. Qui restano solo la struttura e le etichette.
+  // Colors, hovers and backgrounds live in css/components.css (block
+  // «Documents (RAG)»): they depend on the theme or on a state, and §2.3 forbids
+  // leaving them inline. Only the structure and the labels remain here.
   el.innerHTML = `
     <section class="rag" aria-label="${escHtml(t('tab.rag.region'))}">
       <p class="rag-kpis" id="rag-kpis" role="group"
@@ -120,12 +120,12 @@ export async function refresh() {
 // ── caricamento ──────────────────────────────────────────────────────────────
 
 /**
- * Due richieste in parallelo e due rendering, non uno.
+ * Two requests in parallel and two renderings, not one.
  *
- * `/v1/stats` risponde in 0,35 s e sa già quanti documenti e quanti chunk ha
- * l'utente; `/rag/sources` ci mette 2,4 s perché manda 1,2 MB di righe. Aspettare
- * la seconda per disegnare la prima significherebbe due secondi e mezzo di
- * pagina vuota per dei numeri che erano pronti da due.
+ * `/v1/stats` answers in 0.35 s and already knows how many documents and chunks
+ * the user has; `/rag/sources` takes 2.4 s because it sends 1.2 MB of rows. Waiting for
+ * the second to draw the first would mean two and a half seconds of
+ * empty page for numbers that were ready after two.
  */
 async function load() {
   view = 'sources';
@@ -133,10 +133,10 @@ async function load() {
   bodyEl.innerHTML = waiting(t('tab.rag.loading_sources'));
   kpiEl.innerHTML = kpiSkeleton();
 
-  // `scopes` viene da /v1/stats e non è indovinato qui: è la lista che il server
-  // considera leggibile da questo utente (sé stesso più i gruppi condivisi), ed è
-  // la stessa su cui ha contato i totali. Aggregare l'elenco su scope diversi da
-  // quelli dei KPI farebbe due numeri che non tornano nella stessa schermata.
+  // `scopes` comes from /v1/stats and is not guessed here: it is the list that the server
+  // considers readable by this user (themselves plus the shared groups), and it is
+  // the same one on which it counted the totals. Aggregating the list over different scopes
+  // than the KPIs would give two numbers that do not match on the same screen.
   const statsP = api(`/v1/stats?user_id=${encodeURIComponent(state.user)}`)
     .catch(() => null);
   const statusP = fetch(`${RAG}/ingest-status`)
@@ -151,9 +151,9 @@ async function load() {
     const rows = await Promise.all(scopes.map(u =>
       fetch(`${RAG}/sources?user_id=${encodeURIComponent(u)}`)
         .then(r => r.ok ? r.json() : { sources: [] })));
-    // Un documento condiviso può comparire in due scope: `doc_id` più sorgente è
-    // la sua identità (lo è anche lato server, che raggruppa su quelle colonne),
-    // e contarlo due volte gonfierebbe sia l'elenco sia la quota della barra.
+    // A shared document can appear in two scopes: `doc_id` plus source is
+    // its identity (it is also server-side, which groups on those columns),
+    // and counting it twice would inflate both the list and the share of the bar.
     const seen = new Set();
     docs = [];
     for (const r of rows)
@@ -210,24 +210,24 @@ function renderKpis() {
 // ── card «SORGENTI INDICIZZATE» ──────────────────────────────────────────────
 
 /**
- * Stato operativo di una sorgente, e il primo dei due scostamenti dichiarati.
+ * Operational state of a source, and the first of the two declared deviations.
  *
- * La specifica vuole un'etichetta fra «sincronizzata», «in corso 64%» e «in
- * pausa». Le prime due parole esistono, il 64% no: `ingest_source_status`
- * conosce **due soli** stati, `complete` e `failed`
- * (`mem0-ingest/ingest.py:2888`), scritti a fine giro — non c'è nessun
- * contatore di avanzamento da nessuna parte, e «in pausa» non è uno stato che
- * questo ingest sappia rappresentare. Inventare una percentuale in una scheda
- * che serve a dire se i documenti sono indicizzati sarebbe la bugia più
- * costosa possibile.
+ * The spec wants a label among «synchronized», «in progress 64%» and «paused».
+ * The first two words exist, the 64% does not: `ingest_source_status`
+ * knows **only two** states, `complete` and `failed`
+ * (`mem0-ingest/ingest.py:2888`), written at the end of a run — there is no
+ * progress counter anywhere, and «paused» is not a state that
+ * this ingest knows how to represent. Inventing a percentage in a card
+ * that serves to say whether documents are indexed would be the most
+ * costly lie possible.
  *
- * Quindi: il PALLINO e l'ETICHETTA dicono lo stato vero (quello che l'API sa),
- * e la BARRA — che la specifica vuole, ed è utile — misura un'altra cosa vera,
- * la quota di chunk che quella sorgente occupa nell'indice. È il numero che
- * risponde alla domanda per cui si guarda questa card («dove stanno i miei
- * documenti»): misurato, Nextcloud da sola è il 92% dei documenti. La barra non
- * mostra cifre, così non può essere letta come un avanzamento; la quota sta nel
- * `title` a parole.
+ * So: the DOT and the LABEL say the true state (what the API knows),
+ * and the BAR — which the spec wants, and which is useful — measures another true thing,
+ * the share of chunks that source occupies in the index. It is the number that
+ * answers the question this card is looked at for («where are my
+ * documents»): measured, Nextcloud alone is 92% of the documents. The bar does not
+ * show figures, so it cannot be read as progress; the share is in the
+ * `title` in words.
  */
 function sourceState(src, lastIndexed) {
   const row = statuses.get(src);
@@ -269,8 +269,8 @@ function renderSources() {
     by.set(k, e);
   }
   const allChunks = [...by.values()].reduce((s, e) => s + e.chunks, 0) || 1;
-  // Ordine per peso nell'indice e non alfabetico: la prima riga è quella che
-  // contiene quasi tutto, ed è l'informazione che si cerca aprendo la card.
+  // Ordered by weight in the index and not alphabetically: the first row is the one that
+  // contains almost everything, and it is the information one looks for when opening the card.
   const rows = [...by.entries()].sort((a, b) => b[1].chunks - a[1].chunks);
   // The bar is sqrt-scaled against the biggest source (DESIGN.md §4): linear,
   // Nextcloud at 92% left every other source an invisible sliver.
@@ -281,10 +281,10 @@ function renderSources() {
       const st = sourceState(src, info.last);
       const when = stateText(st);
       const share = info.chunks / allChunks;
-      // Precisione crescente al calare della quota. Misurato: Nextcloud è il
-      // 99% dei chunk, e con la sola cifra intera TUTTE le altre nove sorgenti
-      // dicevano «0%» — compresa Paperless, che di chunk ne ha 1.228. Uno zero
-      // al posto di un numero piccolo non è arrotondamento, è cancellazione.
+      // Increasing precision as the share shrinks. Measured: Nextcloud is
+      // 99% of the chunks, and with the integer figure alone ALL the other nine sources
+      // said «0%» — Paperless included, which has 1,228 chunks. A zero
+      // in place of a small number is not rounding, it is erasure.
       const pct = n(share, {
         style: 'percent',
         maximumFractionDigits: share < 0.001 ? 3 : (share < 0.01 ? 2 : 0),
@@ -323,7 +323,7 @@ function panelHead(count) {
   </div>`;
 }
 
-// ── vista di una sorgente ────────────────────────────────────────────────────
+// ── view of a source ─────────────────────────────────────────────────────
 
 function showSource(src) {
   view = 'docs';
@@ -362,10 +362,10 @@ function showSource(src) {
   bodyEl.innerHTML = crumbs + body;
 }
 
-// ── albero Nextcloud ─────────────────────────────────────────────────────────
-// Nextcloud tende a essere la gran parte dell'indice (migliaia di documenti): un
-// elenco piatto di migliaia di righe non è consultabile, e l'albero ricostruito dal `doc_id`
-// è l'unica gerarchia disponibile — /rag/sources non manda un percorso.
+// ── Nextcloud tree ───────────────────────────────────────────────────────────
+// Nextcloud tends to be most of the index (thousands of documents): a
+// flat list of thousands of rows is not browsable, and the tree rebuilt from `doc_id`
+// is the only hierarchy available — /rag/sources does not send a path.
 const NC_PREFIX = '/remote.php/dav/files/admin/';
 
 function ncTree(list) {
@@ -397,8 +397,8 @@ function ncNode(node, level = 0) {
     const sub = node.folders[name];
     const subChunks = ncChunks(sub);
     const id = `ncf-${ncCounter++}`;
-    // `padding-left` calcolato: è layout una-tantum che dipende dal livello, il
-    // solo caso che §2.3 lascia inline. Colori e fondi sono nella classe.
+    // Computed `padding-left`: it is one-off layout that depends on the level, the
+    // only case that §2.3 leaves inline. Colors and backgrounds are in the class.
     html += `<div class="rag-node">
       <button type="button" class="rag-folder" data-action="nc-folder" data-folder="${escHtml(id)}"
               aria-expanded="false" aria-controls="${escHtml(id)}-children"
@@ -497,9 +497,9 @@ function onType(value) {
     return;
   }
   view = 'search';
-  // 600 ms e non 400: ogni battuta costa 1,5-3,7 s di retrieval con un
-  // cross-encoder su CPU condivisa con tutto il resto della casa. Il debounce
-  // corto di prima mandava una ricerca completa a metà parola.
+  // 600 ms and not 400: every keystroke costs 1.5-3.7 s of retrieval with a
+  // cross-encoder on a CPU shared with everything else in the house. The earlier short
+  // debounce sent a full search in the middle of a word.
   searchTimer = setTimeout(() => search(q), 600);
 }
 
@@ -511,8 +511,8 @@ async function search(query) {
     const r = await fetch(`${RAG}/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // Entrambi i campi, per la ragione spiegata in testa al file: `user_ids`
-      // per il server nuovo, `user_id` perché quello in esecuzione lo ignora.
+      // Both fields, for the reason explained at the top of the file: `user_ids`
+      // for the new server, `user_id` because the running one ignores it.
       body: JSON.stringify({ query, user_id: state.user, user_ids: scopes, limit: 12 }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -524,20 +524,20 @@ async function search(query) {
 }
 
 /**
- * Secondo scostamento dichiarato: **il punteggio non si mostra più.**
+ * Second declared deviation: **the score is no longer shown.**
  *
- * `/v1/search` restituisce in `score` la cosine quando il chunk arriva dalla
- * gamba vettoriale e `rrf*K` (0,90-0,98) quando arriva solo dalla gamba
- * full-text — lo dice il server stesso (`eri-rag-api/server.py`, commento su
- * `SearchRequest.user_ids`). Il codice precedente scriveva «↑0,55» accanto a
- * «↑0,95» come se fossero la stessa misura: erano due scale diverse, e il
- * risultato peggiore sembrava il migliore. L'ordine della lista è invece
- * corretto — è quello del cross-encoder — quindi l'ordine è l'unico segnale che
- * resta. Un numero sbagliato è peggio di nessun numero.
+ * `/v1/search` returns in `score` the cosine when the chunk comes from the
+ * vector leg and `rrf*K` (0.90-0.98) when it comes only from the full-text
+ * leg — the server itself says so (`eri-rag-api/server.py`, comment on
+ * `SearchRequest.user_ids`). The previous code wrote «↑0.55» next to
+ * «↑0.95» as if they were the same measure: they were two different scales, and the
+ * worse result looked like the better one. The order of the list, on the other hand,
+ * is correct — it is the cross-encoder's — so order is the only signal that
+ * remains. A wrong number is worse than no number.
  *
- * Il tempo mostrato è quello misurato dal client (`performance.now()`), non un
- * valore del server: /v1/search non manda `took_ms`. È il tempo che la persona
- * ha davvero aspettato, ed è dichiarato come tale dall'etichetta.
+ * The time shown is the one measured by the client (`performance.now()`), not a
+ * server value: /v1/search does not send `took_ms`. It is the time the person
+ * actually waited, and the label declares it as such.
  */
 function renderResults(results, query, ms) {
   if (!results.length) {
@@ -552,9 +552,9 @@ function renderResults(results, query, ms) {
     results.map(res => {
       const src = res.source || 'unknown';
       const full = res.text || '';
-      // Il risultato porta al documento intero: `doc_id` e `source` ci sono, e
-      // un estratto senza il modo di vedere il resto del documento costringeva a
-      // ritrovarlo a mano nell'albero delle sorgenti.
+      // The result leads to the whole document: `doc_id` and `source` are there, and
+      // an excerpt without a way to see the rest of the document forced people to
+      // find it again by hand in the source tree.
       return `<article class="rag-hit" data-source="${escHtml(src)}">
         <button type="button" class="rag-hit-open" data-action="open-hit"
                 data-doc="${escHtml(res.doc_id || '')}" data-src="${escHtml(src)}"
@@ -571,7 +571,7 @@ function renderResults(results, query, ms) {
     }).join('');
 }
 
-/** Taglia l'estratto a 320 caratteri su un confine di parola. */
+/** Cuts the excerpt to 320 characters on a word boundary. */
 function clip(s) {
   s = String(s || '');
   if (s.length <= 320) return s;
@@ -583,13 +583,13 @@ function clip(s) {
 // ── pezzi condivisi ──────────────────────────────────────────────────────────
 
 /**
- * Stato di attesa etichettato, non uno spinner.
+ * Labeled wait state, not a spinner.
  *
- * I due percorsi lenti di questa sezione durano 2,4 s (elenco) e 1,5-3,7 s
- * (ricerca): uno spinner muto per tre secondi si legge come "bloccato". I
- * puntini pulsano con `sb-pulse` e i tre ritardi vivono in components.css;
- * `prefers-reduced-motion` li ferma dal blocco globale di tokens.css, e allora
- * resta l'etichetta — che è la parte che informa.
+ * The two slow paths of this section last 2.4 s (list) and 1.5-3.7 s
+ * (search): a mute spinner for three seconds reads as "stuck". The
+ * dots pulse with `sb-pulse` and the three delays live in components.css;
+ * `prefers-reduced-motion` stops them via the global block in tokens.css, and then
+ * the label remains — which is the part that informs.
  */
 function waiting(label) {
   return `<div class="rag-wait" role="status">
@@ -608,7 +608,7 @@ function breadcrumb(items) {
     }).join('') + '</nav>';
 }
 
-// ── delega degli eventi ──────────────────────────────────────────────────────
+// ── event delegation ──────────────────────────────────────────────────────
 
 function onClick(e) {
   const el = e.target.closest('[data-action]');
@@ -625,9 +625,9 @@ function onClick(e) {
   }
   if (act === 'back-source') { showSource(selected); return; }
   if (act === 'open-hit') {
-    // `selected` viene impostato qui perché il briciolo di pane «‹ sorgente» del
-    // documento aperto da una ricerca deve tornare alla sorgente giusta, non a
-    // quella visitata prima della ricerca.
+    // `selected` is set here because the «‹ source» breadcrumb of the
+    // document opened from a search must go back to the right source, not to
+    // the one visited before the search.
     selected = el.dataset.src;
     showDocument(el.dataset.doc, el.dataset.title, el.dataset.src);
     return;

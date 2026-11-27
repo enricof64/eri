@@ -1,53 +1,53 @@
 /**
- * Sezione Wiki — note SiYuan. README.md §"Wiki" (due colonne: albero 250px +
- * nota), UI refactor plan §2.1, §2.3, §3.3 (restyling e i18n nella
- * stessa `innerHTML`).
+ * Wiki section — SiYuan notes. README.md §"Wiki" (two columns: 250px tree +
+ * note), UI refactor plan §2.1, §2.3, §3.3 (restyling and i18n in the
+ * same `innerHTML`).
  *
- * DUE GUASTI VIVI TROVATI QUI, ENTRAMBI SILENZIOSI
- * ------------------------------------------------
- * 1. `toast` era usato in sei punti (salvataggio, append, creazione) ma **non
- *    era importato**: ogni salvataggio riuscito finiva con un ReferenceError
- *    subito dopo la PUT. La nota veniva scritta davvero, la conferma no, e il
- *    `catch` attorno mostrava «Errore: toast is not defined» su un'operazione
- *    andata a buon fine — il modo migliore per insegnare a non fidarsi.
- * 2. Aprire una nota dall'elenco non funzionava. L'elenco viene da
- *    `/rag/sources`, dove il `doc_id` è `siyuan:<blockid>`, e quel valore
- *    finiva tale e quale in `/v1/knowledge/doc/{id}`. Verificato contro la
- *    produzione: SiYuan risponde `{"code":-1,"msg":"invalid ID argument"}` con
- *    **HTTP 200**, quindi `r.ok` era vero, il markdown era vuoto e la nota
- *    appariva come «Documento vuoto o non trovato». Solo i risultati di ricerca
- *    si aprivano, perché quelli portano il `rootID` nudo. Il prefisso ora si
- *    toglie in un punto solo (`blockId`), e il `code` del corpo viene guardato.
+ * TWO LIVE FAULTS FOUND HERE, BOTH SILENT
+ * ---------------------------------------
+ * 1. `toast` was used in six places (save, append, create) but **was not
+ *    imported**: every successful save ended with a ReferenceError
+ *    right after the PUT. The note really was written, the confirmation was not, and the
+ *    surrounding `catch` showed «Errore: toast is not defined» on an operation
+ *    that had succeeded — the best way to teach people not to trust it.
+ * 2. Opening a note from the list didn't work. The list comes from
+ *    `/rag/sources`, where the `doc_id` is `siyuan:<blockid>`, and that value
+ *    ended up as is in `/v1/knowledge/doc/{id}`. Verified against
+ *    production: SiYuan answers `{"code":-1,"msg":"invalid ID argument"}` with
+ *    **HTTP 200**, so `r.ok` was true, the markdown was empty and the note
+ *    appeared as «Documento vuoto o non trovato». Only search results
+ *    could be opened, because they carry the bare `rootID`. The prefix is now
+ *    stripped in one place only (`blockId`), and the body's `code` is checked.
  *
- * DA DOVE VIENE L'ALBERO (aggiornato 2026-11-16, SPEC §237)
+ * WHERE THE TREE COMES FROM (updated 2026-11-16, SPEC §237)
  * ---------------------------------------------------------
- * Prima era l'elenco **già indicizzato nel RAG** (`/rag/sources`), che non porta
- * né percorso né cartelle: una lista piatta alfabetica. Ora viene da
- * `GET /v1/knowledge/tree` (mem0-api, solo proprietario): ogni documento con il
- * suo `path` di archiviazione SiYuan, cioè la catena vera dei genitori; la
- * costruzione sta in `wiki-model.js` (pura, con test). Se la rotta non risponde
- * (non proprietario, SiYuan spento) si ripiega sulla vecchia lista, mostrata
- * come un taccuino piatto per proprietario: mai una scheda vuota.
- * Il RAG serve ancora per i conteggi dei chunk nel piede della nota.
- * L'indirizzo è `#wiki/<id>`: sopravvive al ricaricamento e al tasto Indietro.
+ * It used to be the list **already indexed in the RAG** (`/rag/sources`), which carries
+ * neither path nor folders: a flat alphabetical list. Now it comes from
+ * `GET /v1/knowledge/tree` (mem0-api, owner only): each document with its
+ * SiYuan storage `path`, i.e. the real chain of parents; the
+ * construction lives in `wiki-model.js` (pure, with tests). If the route doesn't answer
+ * (not the owner, SiYuan off) we fall back to the old list, shown
+ * as a flat notebook per owner: never an empty tab.
+ * The RAG is still used for the chunk counts in the note's footer.
+ * The address is `#wiki/<id>`: it survives reload and the Back button.
  *
- * COSA DEL DESIGN NON È STATO FATTO, E PERCHÉ (misurato, non per pigrizia)
- * -----------------------------------------------------------------------
- * · I TAG in fondo alla nota (`#homelab`, `#networking`). Nelle note vere non
- *   ce n'è nessuno: verificato su tre documenti, zero occorrenze sia della
- *   sintassi `#tag#` di SiYuan sia di un attributo `tags=` negli IAL kramdown.
- *   Una fila di tag che non compare mai è codice morto; quando i tag
- *   esisteranno, il posto è la riga `.wiki-foot`.
- * · «2 MEMORIE COLLEGATE» in `--violet`. Un collegamento nota↔memoria non
- *   esiste nel modello dati, e la sostituzione ovvia — cercare il titolo della
- *   nota fra le memorie — è **misurabilmente priva di significato**: su
- *   `POST /v1/memories/search/` la query senza senso «zzz nota inesistente xyz»
- *   ottiene punteggi 0,476-0,495, cioè **più alti** del primo risultato di
- *   «adguard.md» (0,470). Con quella distribuzione qualunque soglia produce
- *   «5 memorie collegate» sotto ogni nota, fatture comprese. Al suo posto, in
- *   fondo alla nota, ci sono due fatti veri: quanti chunk di questa nota stanno
- *   nell'indice, e se il taccuino distilla le sue note in memorie
- *   (`distill_to_memory`), che è la relazione wiki↔memorie realmente esistente.
+ * WHAT OF THE DESIGN WAS NOT DONE, AND WHY (measured, not out of laziness)
+ * ------------------------------------------------------------------------
+ * · The TAGS at the bottom of the note (`#homelab`, `#networking`). In the real notes
+ *   there are none: verified on three documents, zero occurrences of both the
+ *   SiYuan `#tag#` syntax and a `tags=` attribute in the kramdown IALs.
+ *   A row of tags that never appears is dead code; when tags
+ *   exist, the place is the `.wiki-foot` row.
+ * · «2 MEMORIE COLLEGATE» in `--violet`. A note↔memory link does not
+ *   exist in the data model, and the obvious substitute — searching for the note's title
+ *   among the memories — is **measurably meaningless**: on
+ *   `POST /v1/memories/search/` the nonsense query «zzz nota inesistente xyz»
+ *   scores 0.476-0.495, i.e. **higher** than the top result for
+ *   «adguard.md» (0.470). With that distribution any threshold produces
+ *   «5 memorie collegate» under every note, invoices included. In its place, at the
+ *   bottom of the note, there are two true facts: how many chunks of this note are in
+ *   the index, and whether the notebook distills its notes into memories
+ *   (`distill_to_memory`), which is the wiki↔memories relationship that really exists.
  */
 import { RAG } from '../api.js';
 import { escHtml, toast, modal, empty, mdToHtml, icon, orb } from '../ui.js';
@@ -70,13 +70,13 @@ let closedBooks = new Set();  // `book:<id>` of the notebooks the person closed
 let chunksById = new Map();   // RAG chunk count per note id, filled in the background
 let ragLoaded = false;
 let current = null;   // nota aperta: {id, title}
-let rawMd = '';       // kramdown della nota aperta, sorgente della modifica
+let rawMd = '';       // kramdown of the open note, source for editing
 let searchTimer = null;
 let loadSeq = 0;      // a slow answer for an old note must not paint over a newer one
 let hashBound = false;
 
-/* `/rag/sources` numera i documenti SiYuan come `siyuan:<blockid>`; SiYuan
- * conosce solo il blockid. La conversione sta qui e in nessun altro punto. */
+/* `/rag/sources` numbers SiYuan documents as `siyuan:<blockid>`; SiYuan
+ * only knows the blockid. The conversion lives here and nowhere else. */
 const blockId = docId => String(docId || '').replace(/^siyuan:/, '');
 
 function loadTreeState() {
@@ -96,10 +96,10 @@ export async function init(el) {
   root = el;
   // A fresh container: nothing is open until the address or a click says so.
   current = null; rawMd = ''; loadSeq++;
-  // Colori, hover, stato attivo e le due colonne stanno in css/components.css
-  // (blocco «Wiki»): §2.3 vieta di lasciare inline un valore che cambia con il
-  // tema o con uno stato. Restano inline le sole indentazioni dell'albero, che
-  // dipendono dal livello e sono layout una-tantum.
+  // Colors, hover, active state and the two columns live in css/components.css
+  // («Wiki» block): §2.3 forbids leaving inline a value that changes with the
+  // theme or with a state. Only the tree indentations stay inline, which
+  // depend on the level and are one-off layout.
   el.innerHTML = `
     <section class="wiki" aria-label="${escHtml(t('tab.wiki.region'))}">
       <div class="wiki-side">
@@ -127,9 +127,9 @@ export async function init(el) {
   inputEl = el.querySelector('#wiki-q');
 
   root.addEventListener('click', onClick);
-  // Digitare cerca dopo una pausa breve (i titoli sono già a schermo); Invio
-  // apre il primo titolo, o cerca nel testo se non ce ne sono. La ricerca
-  // full-text di SiYuan costa 20-35 ms misurati: niente debounce lungo.
+  // Typing searches after a short pause (titles are already on screen); Enter
+  // opens the first title, or searches the text if there are none. SiYuan's full-text
+  // search costs 20-35 ms measured: no long debounce.
   inputEl.addEventListener('keydown', onSearchKey);
   treeEl.addEventListener('keydown', onListKey);
   inputEl.addEventListener('input', () => {
@@ -166,7 +166,7 @@ async function loadTree() {
     notebooks = await fetch('/api/v1/siyuan/notebooks')
       .then(r => r.ok ? r.json() : { notebooks: [] })
       .then(j => j.notebooks || [])
-      .catch(() => []);   // SiYuan spento: si ripiega sui soli documenti del RAG
+      .catch(() => []);   // SiYuan off: fall back to the RAG documents only
 
     // The real tree: every document with its storage path (owner-only route).
     const docs = await fetch('/api/v1/knowledge/tree')
@@ -193,9 +193,9 @@ async function loadTree() {
 
 /** `/rag/sources` of every notebook owner: chunk counts, and the flat fallback. */
 async function loadRag() {
-  // Un taccuino senza proprietario assegnato finisce comunque nel RAG sotto
-  // l'utente di ripiego dell'ingest ('family'): chiederlo sempre evita che la
-  // wiki appaia vuota finché nessuno ha aperto Impostazioni → Sorgenti.
+  // A notebook with no assigned owner ends up in the RAG anyway under the ingest's
+  // fallback user ('family'): always asking for it avoids the wiki
+  // appearing empty until someone has opened Settings → Sources.
   const owners = [...new Set(notebooks.map(x => x.owner_id).filter(Boolean))];
   if (!owners.length) owners.push('family');
   const out = [];
@@ -206,12 +206,12 @@ async function loadRag() {
       if (!r.ok) return;
       const list = [];
       for (const doc of (await r.json()).sources || []) {
-        if (seen.has(doc.doc_id)) continue;   // stesso documento su due scope
+        if (seen.has(doc.doc_id)) continue;   // same document on two scopes
         seen.add(doc.doc_id);
         list.push({
           id: blockId(doc.doc_id),
-          // Il titolo è il nome del file: il `.md` finale è rumore di
-          // trasporto, non parte del nome della nota.
+          // The title is the file name: the trailing `.md` is transport
+          // noise, not part of the note's name.
           title: (doc.title || doc.doc_id || '').replace(/\.md$/, '') || t('tab.wiki.untitled'),
           chunks: Number(doc.chunks) || 0,
         });
@@ -271,8 +271,8 @@ function renderTree() {
  * one place: the markup of a tree row has many small attributes, and spreading
  * them over template interpolations is how an unescaped one slips in. */
 function rowHtml(r) {
-  // L'indentazione della specifica è `8px + livello·16px`. Sta inline perché
-  // dipende dal livello dell'albero.
+  // The spec's indentation is `8px + level·16px`. It is inline because
+  // it depends on the tree level.
   const pad = 8 + r.depth * 16;
   const name = escHtml(r.title || t('tab.wiki.untitled'));
   if (r.kind === 'book') {
@@ -309,11 +309,11 @@ function crumbsHtml(crumbs, shownTitle) {
   }).join('') + '<span class="wiki-crumb-current" aria-current="page">' + escHtml(shownTitle) + '</span>';
 }
 
-// ── ricerca e apertura rapida ────────────────────────────────────────────────
-// Digitando compaiono SUBITO i titoli che combaciano (calcolati sull'albero già
-// in memoria, nessuna chiamata), e poco dopo il testo trovato da SiYuan. «/»
-// porta il cursore qui da qualunque punto della pagina; Ctrl/Cmd+K non si tocca,
-// è la palette globale «Chiedi al brain».
+// ── search and quick open ─────────────────────────────────────────────────────
+// While typing, matching titles appear IMMEDIATELY (computed on the tree already
+// in memory, no call), and shortly after the text found by SiYuan. «/»
+// brings the cursor here from anywhere on the page; Ctrl/Cmd+K is not touched,
+// it is the global «Chiedi al brain» palette.
 
 let searchSeq = 0;
 
@@ -346,9 +346,9 @@ function renderResults(q, text) {
     html += empty(t('tab.wiki.no_results', { query: q }));
   } else {
     html += '<ul class="wiki-hits">' + text.map(b => {
-      // `rootID` è il documento che contiene il blocco: aprire il blocco
-      // significa aprire la sua nota, ed è ciò che rende navigabile un
-      // risultato che punta a un titolo o a un paragrafo in mezzo al testo.
+      // `rootID` is the document that contains the block: opening the block
+      // means opening its note, and it is what makes navigable a
+      // result that points to a heading or a paragraph in the middle of the text.
       const path = String(b.hPath || '').replace(/^\//, '') || t('tab.wiki.untitled');
       return hitHtml(b.rootID || b.id, escHtml(path), segsHtml(clipMarked(b.content)));
     }).join('') + '</ul>';
@@ -359,13 +359,13 @@ function renderResults(q, text) {
 }
 
 /**
- * `fullTextSearchBlock` di SiYuan restituisce il testo del blocco con
- * l'evidenziazione **già dentro**: `content` contiene letteralmente
- * `<mark>caddy</mark>.md` (verificato contro la produzione). `clipMarked`
- * (wiki-model.js) lo spezza in pezzi di testo semplice con il flag «evidenziato»
- * e `segsHtml` scappa ogni pezzo: nessun HTML di SiYuan arriva mai alla pagina,
- * e il risultato resta una finestra attorno al primo termine trovato invece
- * dei primi 180 caratteri, dove il termine spesso non c'è.
+ * SiYuan's `fullTextSearchBlock` returns the block text with the
+ * highlighting **already inside**: `content` literally contains
+ * `<mark>caddy</mark>.md` (verified against production). `clipMarked`
+ * (wiki-model.js) splits it into plain-text pieces with the «highlighted» flag
+ * and `segsHtml` escapes each piece: no SiYuan HTML ever reaches the page,
+ * and the result remains a window around the first term found instead of
+ * the first 180 characters, where the term often isn't.
  */
 async function search(q) {
   if (!q) { clearSearch(); return; }
@@ -501,8 +501,8 @@ async function openNote(id) {
   try {
     const j = await fetch(`/api/v1/knowledge/doc/${encodeURIComponent(id)}`).then(r => r.json());
     if (seq !== loadSeq) return;
-    // SiYuan risponde 200 anche quando fallisce, con `code: -1` nel corpo: è la
-    // trappola che teneva vuoto questo pannello. `r.ok` non basta.
+    // SiYuan answers 200 even when it fails, with `code: -1` in the body: it is the
+    // trap that kept this panel empty. `r.ok` is not enough.
     if (j && j.code) { const e = new Error(j.msg || `SiYuan code ${j.code}`); e.notFound = true; throw e; }
     rawMd = j.markdown || (j.data && (j.data.kramdown || j.data.content)) || '';
     recent = touchRecent(recent, id); saveNav();
@@ -517,9 +517,9 @@ async function openNote(id) {
 }
 
 /**
- * Il titolo della nota è l'H1 del markdown quando c'è, e in quel caso la riga
- * viene tolta dal corpo: altrimenti comparirebbe due volte, una nella testata
- * da 21px della specifica e una come primo `<h1>` del corpo.
+ * The note's title is the markdown's H1 when there is one, and in that case the line
+ * is removed from the body: otherwise it would appear twice, once in the spec's
+ * 21px header and once as the first `<h1>` of the body.
  */
 function splitTitle(md) {
   const m = md.match(/^#\s+(.+?)\s*$/m);
@@ -532,8 +532,8 @@ function renderNote() {
   const { title, body } = splitTitle(rawMd);
   const shownTitle = title || current.title || titleOfId(current.id) || t('tab.wiki.untitled');
   const crumbs = breadcrumb(tree, current.id);
-  // Unico URL esterno del file, ed è il collegamento all'editor vero: SiYuan
-  // gira sulla stessa macchina della dashboard, sulla porta 6806.
+  // The only external URL in the file, and it is the link to the real editor: SiYuan
+  // runs on the same machine as the dashboard, on port 6806.
   const siyuanUrl = `http://${location.hostname}:6806/stage/build/desktop/?id=${encodeURIComponent(current.id)}`;
 
   // «In breve» (DESIGN.md §4): ERI writes the summary on request, in the
@@ -622,19 +622,19 @@ function renderFoot() {
   foot.innerHTML = items.join('');
 }
 
-// ── modifica e append, dentro il pannello ────────────────────────────────────
-// Prima vivevano in una finestra modale sopra un elenco. Con la nota già in una
-// colonna sua, la modale sarebbe una seconda copia dello stesso testo sopra la
-// prima: si modifica dove si legge.
+// ── edit and append, inside the panel ─────────────────────────────────────────
+// They used to live in a modal window above a list. With the note already in a
+// column of its own, the modal would be a second copy of the same text above the
+// first: you edit where you read.
 
 function startEdit() {
   const body = noteEl.querySelector('#wiki-body');
   if (!body) return;
   noteEl.querySelector('.wiki-toc')?.remove();   // no stale contents above the editor
   noteEl.querySelector('.wiki-pn')?.remove();
-  // Gli IAL kramdown (`{: id=… }`) si tolgono per la modifica: updateBlock
-  // riscrive comunque tutto il documento, e lasciarli significherebbe chiedere
-  // a una persona di non toccare righe che non capisce.
+  // The kramdown IALs (`{: id=… }`) are stripped for editing: updateBlock
+  // rewrites the whole document anyway, and leaving them would mean asking
+  // a person not to touch lines they don't understand.
   const editable = rawMd.replace(/\n?\{:[^}]*\}/g, '');
   body.innerHTML = `
     <label class="visually-hidden" for="wiki-editor">${escHtml(t('tab.wiki.editor_label'))}</label>
@@ -692,19 +692,19 @@ async function saveAppend() {
   } catch (e) { toast(t('tab.wiki.error', { message: e.message })); }
 }
 
-// ── nuova nota ───────────────────────────────────────────────────────────────
-// Resta in una finestra modale, e questa volta è la scelta giusta: è l'unica
-// azione che non riguarda la nota aperta, e occupare la colonna della lettura
-// per crearne un'altra farebbe perdere il posto in cui si stava.
+// ── new note ──────────────────────────────────────────────────────────────────
+// It stays in a modal window, and this time it is the right choice: it is the only
+// action that doesn't concern the open note, and occupying the reading column
+// to create another would lose the place where you were.
 
 async function newNote() {
   let list = [];
-  let preferred = '';   // SIYUAN_DEFAULT_NOTEBOOK di mem0-api: niente nomi cablati
+  let preferred = '';   // mem0-api's SIYUAN_DEFAULT_NOTEBOOK: no hardcoded names
   try {
     const nbData = await (await fetch('/api/v1/knowledge/notebooks')).json();
     preferred = nbData.default || '';
     list = (nbData.notebooks || []).filter(nb => !nb.closed);
-  } catch { /* elenco vuoto: il POST userà comunque il taccuino di default */ }
+  } catch { /* empty list: the POST will use the default notebook anyway */ }
 
   const bk = modal(`
     <h2 id="wiki-new-title" class="wiki-modal-title">${escHtml(t('tab.wiki.new_title'))}</h2>
@@ -738,8 +738,8 @@ async function newNote() {
       const r = await fetch('/api/v1/knowledge/note', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // La barra è il separatore di percorso di SiYuan: un titolo che la
-          // contiene creerebbe una gerarchia invece di una nota.
+          // The slash is SiYuan's path separator: a title that
+          // contains it would create a hierarchy instead of a note.
           path: `/${title.replace(/\//g, '-')}`,
           markdown: md.startsWith('#') ? md : `# ${title}\n\n${md}`,
           notebook: bk.querySelector('#wn-notebook')?.value || null,
@@ -747,8 +747,8 @@ async function newNote() {
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       bk.remove();
-      // Detto per intero di proposito: la nota esiste in SiYuan da subito, ma
-      // nell'albero — che legge il RAG — comparirà solo dopo l'ingest.
+      // Stated in full on purpose: the note exists in SiYuan immediately, but
+      // in the tree — which reads the RAG — it will appear only after the ingest.
       toast(t('tab.wiki.created'));
       await loadTree();
     } catch (err) { toast(t('tab.wiki.error', { message: err.message })); }
@@ -757,11 +757,11 @@ async function newNote() {
 
 // ── pezzi condivisi ──────────────────────────────────────────────────────────
 
-/* Attesa etichettata invece di uno spinner muto. Qui gli endpoint sono veloci
- * (20-35 ms la ricerca, ~30 ms una nota), ma `/rag/sources` per l'albero costa
- * qualche decimo: l'etichetta dice cosa si sta aspettando, e con
- * `prefers-reduced-motion` — che spegne l'animazione dal blocco globale di
- * tokens.css — resta lei, che è la parte che informa. */
+/* Labeled wait instead of a mute spinner. Here the endpoints are fast
+ * (20-35 ms for search, ~30 ms for a note), but `/rag/sources` for the tree costs
+ * a few tenths: the label says what is being waited for, and with
+ * `prefers-reduced-motion` — which turns the animation off from the global block in
+ * tokens.css — it remains, which is the part that informs. */
 function waiting(label) {
   return `<div class="wiki-wait" role="status">
     <span class="wiki-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -773,7 +773,7 @@ function placeholder(text) {
   return `<div class="wiki-placeholder">${escHtml(text)}</div>`;
 }
 
-// ── delega degli eventi ──────────────────────────────────────────────────────
+// ── event delegation ──────────────────────────────────────────────────────────
 
 function onClick(e) {
   const ask = e.target.closest('[data-ask]');

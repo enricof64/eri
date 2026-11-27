@@ -1,8 +1,8 @@
-"""Client HTTP condiviso.
+"""Shared HTTP client.
 
-Un solo AsyncClient per processo (pool di connessioni riusato: a queste
-latenze un handshake TCP in piu' per chiamata si vede). I test sostituiscono
-`TRANSPORT` con un httpx.MockTransport e chiamano `reset()`.
+A single AsyncClient per process (connection pool reused: at these
+latencies an extra TCP handshake per call shows). Tests replace
+`TRANSPORT` with an httpx.MockTransport and call `reset()`.
 """
 from __future__ import annotations
 

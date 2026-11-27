@@ -12,11 +12,11 @@ config = {
     "llm":      {"provider":"openai","config":{"model":os.getenv("LLM_MODEL"),"api_key":os.getenv("LLM_API_KEY","dummy"),"openai_base_url":os.getenv("LLM_BASE_URL"),"temperature":0.1,"max_tokens":8000}},
     "embedder": {"provider":"openai","config":{"model":os.getenv("EMBED_MODEL","eri-embed"),"api_key":EMBED_API_KEY,"openai_base_url":EMBED_BASE_URL,"embedding_dims":1024}},
 }
-# ── Guardia Qwopus per l'estrazione mem0 (2026-07-21) ────────────────────────
-# La libreria mem0 parsa message.content come JSON; con Qwopus il content può
-# essere nullo (thinking che consuma max_tokens) o sporco (fence/prosa) →
-# "Error parsing extraction response" a raffica. Stesso pattern già collaudato
-# nei call-site diretti (_diary_analyze, graph extract): thinking OFF + fallback.
+# ── Qwopus guard for mem0 extraction (2026-07-21) ────────────────────────────
+# The mem0 library parses message.content as JSON; with Qwopus the content may
+# be null (thinking that consumes max_tokens) or dirty (fence/prose) →
+# "Error parsing extraction response" in bursts. Same pattern already proven
+# in the direct call sites (_diary_analyze, graph extract): thinking OFF + fallback.
 from mem0.llms.openai import OpenAILLM as _OpenAILLM
 
 _orig_parse_response = _OpenAILLM._parse_response
@@ -129,8 +129,8 @@ _OpenAILLM._parse_response = _qwopus_parse_response
 
 memory = Memory.from_config(config)
 
-# Thinking OFF su tutte le chiamate LLM interne di mem0 (estrazione fatti/update):
-# content sempre presente e latenza per chiamata molto più bassa.
+# Thinking OFF on all of mem0's internal LLM calls (fact extraction/update):
+# content always present and much lower latency per call.
 _orig_llm_create = memory.llm.client.chat.completions.create
 
 def _coerce_response_format(rf):

@@ -1,13 +1,13 @@
-"""Client delle sezioni «servizi» dell'app (2026-10-07): Finanza (Wealthfolio),
-Salute (Open-Wearables), Wiki (SiYuan, sola lettura), Meteo (Open-Meteo).
+"""Client for the app's «services» sections (2026-10-07): Finance (Wealthfolio),
+Health (Open-Wearables), Wiki (SiYuan, read-only), Weather (Open-Meteo).
 
-Stessa regola di `brain_app.py`: ogni funzione riceve uno `user_id` GIA'
-controllato con `principal.ensure()`. Le credenziali dei servizi restano qui:
-si leggono dal registro dei connettori di mem0-api (rotta interna, token di
-servizio) e non arrivano mai al telefono.
+Same rule as `brain_app.py`: every function receives a `user_id` ALREADY
+checked with `principal.ensure()`. The services' credentials stay here:
+they are read from mem0-api's connector registry (internal route, service token)
+and never reach the phone.
 
-Tutto in sola lettura: nessuna funzione di questo modulo scrive su Wealthfolio
-o su SiYuan.
+Everything read-only: no function in this module writes to Wealthfolio
+or SiYuan.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .config import agent_user_ids
 from .errors import ApiError
 
 
-# ── Registro dei connettori (credenziali in chiaro, solo lato server) ───────
+# ── Connector registry (plaintext credentials, server side only) ───────────
 _CONN: Dict[str, Tuple[float, dict]] = {}
 CONN_TTL = 600.0
 
@@ -97,7 +97,7 @@ async def _wf_get(user_id: str, path: str, params: Optional[dict] = None) -> Any
         except httpx.HTTPError as e:
             raise _upstream("Wealthfolio", e)
         if r.status_code == 401 and not attempt:
-            continue                       # sessione scaduta: un nuovo login, una volta
+            continue                       # session expired: a new login, once
         if r.status_code >= 400:
             raise ApiError(502, "upstream.error", f"Wealthfolio HTTP {r.status_code}")
         return r.json()
@@ -107,18 +107,18 @@ async def _wf_get(user_id: str, path: str, params: Optional[dict] = None) -> Any
 def _downsample(points: List[dict], max_points: int) -> List[dict]:
     if len(points) <= max_points:
         return points
-    # indici distinti, primo e ULTIMO sempre dentro: l'ultimo e' il dato di oggi
+    # distinct indices, first and LAST always included: the last is today's data
     step = (len(points) - 1) / float(max_points - 1)
     idx = sorted({int(round(i * step)) for i in range(max_points)} | {len(points) - 1})
     return [points[i] for i in idx]
 
 
 def net_worth_series(histories: Iterable[List[dict]], start: str) -> List[dict]:
-    """Somma per data delle valutazioni dei conti, in valuta base.
+    """Sum by date of the account valuations, in base currency.
 
-    Un conto senza valutazione in un giorno vale quanto l'ultima nota (riporto
-    in avanti): Wealthfolio non valuta tutti i conti ogni giorno, e sommare
-    solo quelli presenti farebbe crollare il totale nei giorni «vuoti».
+    An account without a valuation on a given day is worth the same as its last one (carry
+    forward): Wealthfolio does not value all accounts every day, and summing
+    only those present would make the total collapse on the «empty» days.
     """
     per_acct: List[Dict[str, float]] = []
     days: set = set()
@@ -152,8 +152,8 @@ async def finance_history(user_id: str, days: int, account_ids: List[str]) -> di
     if hit and hit[0] > time.time():
         return hit[1]
     start = (date.today() - timedelta(days=days)).isoformat()
-    # Il riporto in avanti ha bisogno del valore PRIMA dell'inizio: si chiede
-    # tutta la storia di ogni conto (pochi KB) e si taglia dopo.
+    # The carry forward needs the value BEFORE the start: the
+    # whole history of every account is requested (a few KB) and cut afterwards.
     sem = asyncio.Semaphore(4)
 
     async def one(aid: str):
@@ -171,7 +171,7 @@ async def finance_history(user_id: str, days: int, account_ids: List[str]) -> di
 
 
 def change_over(points: List[dict], days: int) -> Optional[dict]:
-    """Variazione fra l'ultimo punto e quello di `days` giorni prima (o il primo)."""
+    """Change between the last point and the one `days` days earlier (or the first)."""
     if len(points) < 2:
         return None
     last = points[-1]
@@ -235,11 +235,11 @@ async def notebook_owners() -> Dict[str, Optional[str]]:
 
 
 def notebook_visible(owner: Optional[str], scope: Iterable[str], household: bool) -> bool:
-    """Un taccuino si vede se il proprietario e' nello scope del profilo.
+    """A notebook is visible if its owner is in the profile's scope.
 
-    Senza proprietario, o di un agente (BRAIN_AGENT_USER), e' della casa: lo vede solo
-    chi ha nello scope l'utente principale dell'installazione — la stessa
-    regola del wiki SiYuan (un solo account, il suo)."""
+    Without an owner, or of an agent (BRAIN_AGENT_USER), it belongs to the house: only
+    whoever has the installation's main user in their scope sees it — the same
+    rule as the SiYuan wiki (a single account, theirs)."""
     if owner and owner not in agent_user_ids():
         return owner in set(scope)
     return household
@@ -259,7 +259,7 @@ async def wiki_notebooks(scope: List[str], household: bool) -> List[dict]:
 async def _check_notebook(nid: str, scope: List[str], household: bool) -> None:
     owners = await notebook_owners()
     if nid not in owners or not notebook_visible(owners[nid], scope, household):
-        # 404 e non 403: non si conferma l'esistenza di un taccuino altrui
+        # 404 and not 403: the existence of someone else's notebook is not confirmed
         raise ApiError(404, "not_found", "notebook not found")
 
 
@@ -324,22 +324,22 @@ async def wiki_doc(doc_id: str, scope: List[str], household: bool) -> dict:
             "link": f"siyuan://blocks/{doc_id}"}
 
 
-# ── Meteo (Open-Meteo, senza chiave) ────────────────────────────────────────
+# ── Weather (Open-Meteo, no key) ────────────────────────────────────────────
 _WX: Dict[Tuple[float, float], Tuple[float, dict]] = {}
 WX_TTL = 900.0
 
 
 def home() -> Optional[Dict[str, Any]]:
-    """Dov'e' casa, per il meteo senza coordinate: `WEATHER_HOME_NAME`,
-    `WEATHER_HOME_LAT`, `WEATHER_HOME_LON`. Nessun default: la citta' e' di
-    chi installa, non del sorgente. None se mancano le coordinate."""
+    """Where home is, for weather without coordinates: `WEATHER_HOME_NAME`,
+    `WEATHER_HOME_LAT`, `WEATHER_HOME_LON`. No default: the city belongs to
+    whoever installs, not to the source. None if the coordinates are missing."""
     import os
     try:
         lat = float(os.getenv("WEATHER_HOME_LAT", "") or "nan")
         lon = float(os.getenv("WEATHER_HOME_LON", "") or "nan")
     except ValueError:
         return None
-    if lat != lat or lon != lon:          # NaN: non impostate
+    if lat != lat or lon != lon:          # NaN: not set
         return None
     return {"name": (os.getenv("WEATHER_HOME_NAME") or "").strip() or None, "lat": lat, "lon": lon}
 

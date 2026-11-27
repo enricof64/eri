@@ -1,12 +1,12 @@
-"""Client verso mem0-api / eri-rag-api / Immich per le sezioni dell'app
-(Memorie, Diario, Documenti, Task, Contatti, Mappa+Foto, Grafo, Sistema).
+"""Client towards mem0-api / eri-rag-api / Immich for the app's sections
+(Memories, Diary, Documents, Tasks, Contacts, Map+Photos, Graph, System).
 
-Stessa regola di `brain.py`: ogni funzione riceve uno `user_id` (o una lista)
-GIA' controllato contro lo scope del token con `principal.ensure()`. Il token
-di servizio vede tutto, quindi qui nessun default.
+Same rule as `brain.py`: every function receives a `user_id` (or a list)
+ALREADY checked against the token's scope with `principal.ensure()`. The service
+token sees everything, so there is no default here.
 
-Modulo separato da `brain.py` apposta: le sezioni crescono per conto loro e
-non devono toccare il percorso dell'Assist.
+Separate module from `brain.py` on purpose: the sections grow on their own and
+must not touch the Assist path.
 """
 from __future__ import annotations
 
@@ -68,18 +68,18 @@ async def memory_about(user_id: str, query: str, limit: int = 20) -> dict:
 
 
 def _mtype(m: dict) -> str:
-    # le memorie "vere" spesso non hanno `type`: assente vuol dire memory
+    # the "real" memories often have no `type`: missing means memory
     return (m.get("metadata") or {}).get("type") or "memory"
 
 
 async def memories_filtered(user_id: str, q: str, limit: int, category: Optional[str],
                             tag: Optional[str], mtype: Optional[str] = "memory") -> List[dict]:
-    """Ricerca semantica o elenco, con filtri su categoria, tag e tipo.
+    """Semantic search or listing, with filters on category, tag and type.
 
-    Il tipo si filtra QUI e non in mem0-api: lassu' `type=memory` vuole il
-    campo esplicito, e la maggior parte delle memorie non ce l'ha (verificato
-    il 2026-10-06: con il filtro a monte l'elenco tornava vuoto). Per lo stesso
-    motivo si chiede di piu' e si taglia dopo."""
+    The type is filtered HERE and not in mem0-api: up there `type=memory` wants the
+    explicit field, and most memories do not have it (verified
+    on 2026-10-06: with the filter upstream the list came back empty). For the same
+    reason more are requested and trimmed afterwards."""
     if q.strip():
         body: Dict[str, Any] = {"query": q.strip(), "user_id": user_id,
                                 "limit": min(limit * (3 if mtype else 1), 100)}
@@ -101,7 +101,7 @@ async def memories_filtered(user_id: str, q: str, limit: int, category: Optional
         res = [m for m in res if _mtype(m) == mtype]
     if tag:
         res = [m for m in res if tag in ((m.get("metadata") or {}).get("tags") or [])]
-    # le piu' recenti prima: e' cio' che ci si aspetta da un elenco
+    # most recent first: it is what one expects from a list
     res.sort(key=lambda m: m.get("updated_at") or m.get("created_at") or "", reverse=True)
     return res[:limit]
 
@@ -144,10 +144,10 @@ def _pub(name: str) -> str:
 
 
 def source_link(source: str, doc_id: str) -> Optional[str]:
-    """Link alla fonte originale, se la sua URL pubblica e' configurata.
+    """Link to the original source, if its public URL is configured.
 
-    Le basi arrivano da variabili d'ambiente (PUBLIC_*_URL): nel codice non ci
-    sono nomi di host, e senza variabile il link semplicemente non c'e'."""
+    The bases come from environment variables (PUBLIC_*_URL): there are no host
+    names in the code, and without the variable the link simply is not there."""
     s = (source or "").lower()
     did = doc_id or ""
     if s == "paperless":
@@ -163,7 +163,7 @@ def source_link(source: str, doc_id: str) -> Optional[str]:
         folder = path.rsplit("/", 1)[0] or "/"
         return f"{base}/index.php/apps/files/?dir={quote(folder)}&scrollto={quote(path.rsplit('/', 1)[-1])}"
     if s == "siyuan":
-        # Il protocollo di SiYuan apre il blocco nell'app, se installata.
+        # SiYuan's protocol opens the block in the app, if installed.
         bid = did.split(":")[-1]
         return f"siyuan://blocks/{bid}" if re.match(r"^\d{14}-[a-z0-9]{7}$", bid) else None
     if s == "immich":
@@ -174,9 +174,9 @@ def source_link(source: str, doc_id: str) -> Optional[str]:
 
 async def files_search(query: str, user_ids: List[str], limit: int,
                        source: Optional[str] = None) -> List[dict]:
-    """Ricerca unica su TUTTO lo scope leggibile (es. alice + family), una
-    sola chiamata: eri-rag-api accetta `user_ids` e fa un rerank unico,
-    quindi i punteggi sono confrontabili (vedi SearchRequest in rag-api)."""
+    """Single search over the WHOLE readable scope (e.g. alice + family), a
+    single call: eri-rag-api accepts `user_ids` and does a single rerank,
+    so scores are comparable (see SearchRequest in rag-api)."""
     body: Dict[str, Any] = {"query": query, "user_id": user_ids[0], "user_ids": user_ids,
                             "limit": limit}
     if source:
@@ -185,7 +185,7 @@ async def files_search(query: str, user_ids: List[str], limit: int,
     out, seen = [], set()
     for r in d.get("results") or []:
         key = (r.get("user_id"), r.get("doc_id"))
-        if key in seen:      # piu' chunk dello stesso documento: tieni il migliore
+        if key in seen:      # several chunks of the same document: keep the best
             continue
         seen.add(key)
         out.append({"doc_id": r.get("doc_id"), "title": unquote(r.get("title") or ""),
@@ -226,7 +226,7 @@ async def contact_note_delete(user_id: str, note_id: int) -> dict:
 
 
 async def birthdays_today(user_id: str) -> dict:
-    # tag vuoto = tutti i contatti, non solo quelli con la notifica attiva
+    # empty tag = all contacts, not only those with notification enabled
     return await _req("GET", _m("/v1/crm/birthdays-today"), timeout=30,
                       params={"user_id": user_id, "tag": ""})
 
@@ -251,14 +251,14 @@ async def photo_days(user_id: str) -> dict:
     return await _req("GET", _m("/v1/location/photodays"), params={"user_id": user_id}, timeout=20)
 
 
-# ── Immich (le chiavi restano sul server) ───────────────────────────────────
+# ── Immich (the keys stay on the server) ────────────────────────────────────
 _IMMICH: Dict[str, Any] = {"exp": 0.0, "users": {}}
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
 
 
 async def immich_conf(user_id: str) -> Tuple[str, str]:
-    """URL e API key Immich dell'utente, dal registro dei connettori di
-    mem0-api (rotta interna, token di servizio). Cache 10 min."""
+    """The user's Immich URL and API key, from mem0-api's connector
+    registry (internal route, service token). 10 min cache."""
     if _IMMICH["exp"] < time.time():
         d = await _req("GET", _m("/v1/internal/connections/immich"), timeout=10)
         _IMMICH["users"] = {u: c for u, c in (d.get("users") or {}).items()
@@ -333,11 +333,11 @@ async def photo_thumb(user_id: str, asset_id: str, size: str) -> Tuple[bytes, st
     return r.content, r.headers.get("content-type", "image/jpeg")
 
 
-# ── Grafo (dallo snapshot precalcolato) ─────────────────────────────────────
-# L'esploratore per entita' di mem0-api (`/v1/graph/entity`) passa da Kuzu,
-# che oggi risponde 503 ("kuzu graph unavailable", verificato il 2026-10-06).
-# Lo snapshot invece e' sempre li': ~2 MB, 6.600 nodi, rigenerato di notte.
-# Lo si tiene in memoria 10 minuti e si risponde dagli indici.
+# ── Graph (from the precomputed snapshot) ───────────────────────────────────
+# mem0-api's entity explorer (`/v1/graph/entity`) goes through Kuzu,
+# which currently answers 503 ("kuzu graph unavailable", verified on 2026-10-06).
+# The snapshot instead is always there: ~2 MB, 6,600 nodes, regenerated at night.
+# It is kept in memory for 10 minutes and answers are served from the indexes.
 _GRAPH: Dict[str, Dict[str, Any]] = {}
 GRAPH_TTL = 600.0
 

@@ -28,37 +28,37 @@ export function closeSheets() {
   document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   document.getElementById('sheet-backdrop').hidden = true; }
 
-// Formato secondo la lingua attiva, non più 'it-IT' fisso: l'ordine dei campi e
-// il separatore sono parte della localizzazione tanto quanto le etichette.
+// Format according to the active language, no longer a fixed 'it-IT': the order of the fields and
+// the separator are part of the localization as much as the labels.
 export function fmtDate(d) {
   return fmt(d, { dateStyle: 'short', timeStyle: 'short' });
 }
 /**
- * «12 min fa» — distanza nel tempo da un istante ISO, nella lingua attiva.
+ * «12 min ago» — distance in time from an ISO instant, in the active language.
  *
- * Sta qui e non in una scheda perché serve in due punti che non possono
- * importarsi a vicenda: la pill di stato in topbar (js/app.js) e le righe di
- * ingest recente (js/tabs/oggi.js). app.js non può importare una scheda — le
- * schede importano app.js, e il ciclo è l'incidente della pagina bianca
- * documentato in app.js — quindi l'unico posto comune è questo modulo foglia.
+ * It lives here and not in a tab because it is needed in two places that cannot
+ * import each other: the status pill in the topbar (js/app.js) and the recent
+ * ingest rows (js/tabs/oggi.js). app.js cannot import a tab — the tabs
+ * import app.js, and the cycle is the blank-page incident documented in
+ * app.js — so the only common place is this leaf module.
  *
- * Intl.RelativeTimeFormat e NON chiavi di traduzione: le unità ("min", "h",
- * "gg") e la loro posizione rispetto al numero sono dati CLDR, già corretti in
- * ogni lingua. Scriverle in en.json/it.json significherebbe mantenere a mano
- * qualcosa che la piattaforma sa fare meglio, e sbagliarlo alla terza lingua.
+ * Intl.RelativeTimeFormat and NOT translation keys: the units ("min", "h",
+ * "d") and their position relative to the number are CLDR data, already correct in
+ * every language. Writing them in en.json/it.json would mean maintaining by hand
+ * something the platform does better, and getting it wrong in the third language.
  *
- * `numeric: 'auto'` dà «poco fa» invece di «0 minuti fa» sotto il minuto, che è
- * esattamente il caso più frequente subito dopo un ingest.
+ * `numeric: 'auto'` gives «just now» instead of «0 minutes ago» under a minute, which is
+ * exactly the most frequent case right after an ingest.
  */
 export function agoText(value) {
   if (value === null || value === undefined || value === '') return '';
   const ms = Date.now() - new Date(value).getTime();
   if (!Number.isFinite(ms)) return '';
   const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' });
-  // Soglie in salita: si sceglie l'unità più grande che dà un numero ≥ 1, così
-  // «90 minuti» diventa «1 h» e non resta un numero da convertire a mente.
-  // Il segno è negativo perché è sempre passato: un `at` nel futuro (orologi
-  // fuori sincrono fra container e browser) cade su Math.max e legge «adesso».
+  // Ascending thresholds: the largest unit that gives a number ≥ 1 is chosen, so
+  // «90 minutes» becomes «1 h» and does not remain a number to convert in your head.
+  // The sign is negative because it is always in the past: an `at` in the future (clocks
+  // out of sync between container and browser) falls on Math.max and reads «now».
   const sec = Math.max(0, Math.round(ms / 1000));
   if (sec < 60) return rtf.format(-sec, 'second');
   const min = Math.round(sec / 60);

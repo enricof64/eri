@@ -12,46 +12,46 @@ from .overview import _SUPPORT_CACHE, _cached
 
 router = APIRouter()
 
-# ── Insight del brain ────────────────────────────────────────────────────────
-# La card in home che il piano di refactoring (§8.1) consigliava di NON
-# costruire, e il motivo del consiglio è ancora valido: «una "contraddizione"
-# falsa positiva mostrata in home ogni mattina erode la fiducia nell'intero
-# prodotto più di quanto la card valga». Quello che segue è quel consiglio preso
-# sul serio invece che ignorato, e si vede in tre punti:
+# ── Brain insights ───────────────────────────────────────────────────────────
+# The home card that the refactoring plan (§8.1) advised NOT to
+# build, and the reason for the advice still holds: «a false-positive "contradiction"
+# shown on the home every morning erodes trust in the whole
+# product more than the card is worth». What follows is that advice taken
+# seriously instead of ignored, and it shows in three points:
 #
-#   1. SPENTO DI DEFAULT. `BRAIN_INSIGHTS_ENABLED=0` è il valore di fabbrica.
-#      Chi aggiorna senza chiedere niente non vede comparire niente di nuovo:
-#      la rotta risponde 200 con una lista vuota e `status: "disabled"`, e la
-#      card in home mostra lo stato vuoto che mostrava già. Un 404 o un 503
-#      sarebbero stati sbagliati: la rotta esiste e funziona, è la funzione a
-#      essere spenta, e l'interfaccia deve poter distinguere le due cose senza
-#      leggere il testo di un errore.
-#   2. NIENTE PROVE, NIENTE INSIGHT. Ogni insight porta i suoi `evidence_ids` e
-#      questa rotta li risolve in lettura, non solo alla generazione: se una
-#      memoria è stata cancellata nel frattempo, l'insight sparisce invece di
-#      restare in home a citare qualcosa che non c'è più. È l'unico modo che ha
-#      chi guarda di verificare una segnalazione, quindi è un requisito e non
-#      una rifinitura.
-#   3. «IGNORA» DEVE DURARE. Vedi la migrazione 0004 e
-#      `brain_core.facts.insights`: l'id è derivato dal contenuto, il dismissal
-#      sopravvive alla rigenerazione della riga.
+#   1. OFF BY DEFAULT. `BRAIN_INSIGHTS_ENABLED=0` is the factory value.
+#      Whoever upgrades without asking sees nothing new appear:
+#      the route answers 200 with an empty list and `status: "disabled"`, and the
+#      home card shows the empty state it already showed. A 404 or a 503
+#      would have been wrong: the route exists and works, it is the feature
+#      that is off, and the interface must be able to tell the two apart without
+#      reading the text of an error.
+#   2. NO EVIDENCE, NO INSIGHT. Each insight carries its `evidence_ids` and
+#      this route resolves them at read time, not only at generation: if a
+#      memory has been deleted in the meantime, the insight disappears instead of
+#      staying on the home citing something that no longer exists. It is the only way
+#      the viewer can verify a flag, so it is a requirement and not
+#      a refinement.
+#   3. «IGNORA» (IGNORE) MUST LAST. See migration 0004 and
+#      `brain_core.facts.insights`: the id is derived from the content, the dismissal
+#      survives regeneration of the row.
 #
-# Ciò che questa rotta NON fa: non genera niente. La generazione è un job
-# notturno (`scripts/insights.py`), fuori dal percorso di richiesta — un LLM
-# locale davanti a una card della home avrebbe messo otto secondi di
-# ragionamento fra l'utente e la sua giornata.
+# What this route does NOT do: it generates nothing. Generation is a
+# nightly job (`scripts/insights.py`), outside the request path — a
+# local LLM in front of a home card would have put eight seconds of
+# reasoning between the user and their day.
 INSIGHTS_ENABLED = (os.getenv("BRAIN_INSIGHTS_ENABLED") or "0").strip().lower() \
                    not in ("", "0", "false", "no", "off")
 
 def _ensure_insights_tables():
-    """Le due tabelle di §4.3, con lo stesso `CREATE TABLE IF NOT EXISTS`
-    all'avvio che usano `_ensure_users_tables` e `_ensure_projects_table`.
+    """The two tables of §4.3, with the same `CREATE TABLE IF NOT EXISTS`
+    at startup that `_ensure_users_tables` and `_ensure_projects_table` use.
 
-    Duplica la migrazione `0004_brain_insights.sql`, ed è deliberato finché il
-    progetto è nello stato che `packages/brain_core/db/README.md` descrive in
-    fondo: le `_ensure_*` non sono ancora state rimosse, `migrate.py` non gira
-    ancora all'avvio dei container, e le due dicono la stessa cosa. Chi toglierà
-    le `_ensure_*` toglierà anche questa.
+    Duplicates migration `0004_brain_insights.sql`, and it is deliberate as long as the
+    project is in the state that `packages/brain_core/db/README.md` describes at
+    the end: the `_ensure_*` have not yet been removed, `migrate.py` does not yet run
+    at container startup, and the two say the same thing. Whoever removes the
+    `_ensure_*` will remove this too.
     """
     conn = get_pg_conn()
     try:
@@ -85,13 +85,13 @@ def _ensure_insights_tables():
 @router.get("/v1/insights")
 def list_insights(user_id: str = "", limit: int = 5,
                   act = Depends(require_scope_dep())):
-    """Gli insight vivi per questo utente, prove risolte, dismissal esclusi.
+    """The live insights for this user, evidence resolved, dismissals excluded.
 
-    `status` dice sempre in che stato è la funzione — `disabled`, `empty` o
-    `ok` — e la lista è vuota nei primi due casi. Una lista vuota e una funzione
-    spenta non sono la stessa cosa per chi guarda la home («non ho niente da
-    segnalarti» contro «non sto guardando»), e distinguerle nel payload evita
-    che l'interfaccia debba indovinarlo.
+    `status` always says what state the feature is in — `disabled`, `empty` or
+    `ok` — and the list is empty in the first two cases. An empty list and a
+    disabled feature are not the same thing for whoever looks at the home («I have nothing
+    to report» versus «I am not looking»), and distinguishing them in the payload
+    spares the interface from having to guess.
     """
     # SPEC §60: in a work space the insights are the space's (its scope), shown
     # to each member whose projects cover ALL their evidence (a project-scoped
@@ -111,9 +111,9 @@ def list_insights(user_id: str = "", limit: int = 5,
         conn = get_pg_conn()
         try:
             with conn.cursor() as cur:
-                # Il dismissal filtrato è quello di CHI GUARDA (`user`), non
-                # quello del proprietario dello scope: su `family` due persone
-                # vedono la stessa segnalazione e ognuna la scarta per sé.
+                # The dismissal filtered is that of WHOEVER IS LOOKING (`user`), not
+                # that of the scope's owner: on `family` two people
+                # see the same flag and each dismisses it for themselves.
                 cur.execute("""SELECT i.id, i.user_id, i.type, i.insight_key, i.text,
                                       i.action_kind, i.action_payload, i.evidence_ids,
                                       i.generated_at, i.model
@@ -128,11 +128,11 @@ def list_insights(user_id: str = "", limit: int = 5,
                 if not rows:
                     return {"user_id": user, "status": "empty", "insights": [],
                             "generated_at": None}
-                # Le prove, risolte in un colpo solo contro le memorie visibili
-                # a questo utente. Un insight le cui memorie sono state
-                # cancellate — o che appartengono a uno scope che questo utente
-                # non legge — non si mostra: sarebbe una segnalazione che chi
-                # guarda non può né controllare né smentire.
+                # The evidence, resolved in one go against the memories visible
+                # to this user. An insight whose memories have been
+                # deleted — or belong to a scope this user does not
+                # read — is not shown: it would be a flag the viewer
+                # can neither check nor refute.
                 wanted = sorted({e for r in rows for e in (r[7] or [])})
                 alive = set()
                 if wanted and pfilter is None:
@@ -169,8 +169,8 @@ def list_insights(user_id: str = "", limit: int = 5,
                 break
         return {"user_id": user, "status": "ok" if out else "empty",
                 "insights": out,
-                # Onesto e non decorativo: dice a chi legge i log che il
-                # generatore ha prodotto qualcosa che non regge più.
+                # Honest and not decorative: it tells whoever reads the logs that the
+                # generator produced something that no longer holds up.
                 "unresolved": dropped,
                 "generated_at": out[0]["generated_at"] if out else None}
 
@@ -184,10 +184,10 @@ class InsightDismissRequest(BaseModel):
 @router.post("/v1/insights/{insight_id}/dismiss")
 def dismiss_insight(insight_id: str, req: InsightDismissRequest,
                     act = Depends(require_scope_dep())):
-    """«Ignora»: nasconde una segnalazione per questo utente, per sempre.
+    """«Ignora» (Ignore): hides a flag for this user, forever.
 
-    Idempotente (`ON CONFLICT DO NOTHING`): premere due volte non è un errore,
-    e la data del primo «Ignora» è quella che conta.
+    Idempotent (`ON CONFLICT DO NOTHING`): pressing twice is not an error,
+    and the date of the first «Ignora» is the one that counts.
     """
     user = require_known_user(req.user_id, project_filtered=True)
     act = _actor()
@@ -200,9 +200,9 @@ def dismiss_insight(insight_id: str, req: InsightDismissRequest,
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
-            # Esiste E ricade in uno scope che questo utente legge: senza il
-            # secondo controllo un id basterebbe a scartare l'insight di
-            # chiunque altro. Stessa regola dell'UPDATE in /v1/memories/fact-key.
+            # It exists AND falls in a scope this user reads: without the
+            # second check an id would be enough to dismiss anyone else's insight.
+            # Same rule as the UPDATE in /v1/memories/fact-key.
             cur.execute("SELECT 1 FROM brain_insights WHERE id=%s AND user_id = ANY(%s)",
                         (insight_id, scopes))
             if not cur.fetchone():
@@ -213,8 +213,8 @@ def dismiss_insight(insight_id: str, req: InsightDismissRequest,
                         (insight_id, viewer, (req.reason or "")[:200] or None))
     finally:
         conn.close()
-    # La home rilegge subito dopo il click: senza questo vedrebbe per un minuto
-    # la lista di prima, cioè l'insight appena scartato ancora al suo posto.
+    # The home re-reads right after the click: without this it would see for a minute
+    # the previous list, i.e. the insight just dismissed still in place.
     for k in [k for k in _SUPPORT_CACHE if k.startswith(f"insights:{user}:{viewer}:")]:
         _SUPPORT_CACHE.pop(k, None)
     return {"status": "dismissed", "insight_id": insight_id, "user_id": user}

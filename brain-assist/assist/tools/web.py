@@ -236,7 +236,7 @@ def html_to_text(html: str) -> tuple:
     p = _Text()
     try:
         p.feed(html)
-    except Exception:  # noqa: BLE001 — HTML rotto: si tiene quel che c'e'
+    except Exception:  # noqa: BLE001 — broken HTML: keep what is there
         pass
     text = re.sub(r"[ \t\r\f\v]+", " ", "".join(p.parts))
     text = re.sub(r"\n\s*\n+", "\n", text).strip()

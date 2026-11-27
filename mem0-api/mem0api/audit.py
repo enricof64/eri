@@ -7,12 +7,12 @@ from typing import Any, Dict, List, Tuple
 from .store import get_pg_conn
 from .identity import _lc
 
-# ── Registro delle azioni fatte PER CONTO di un altro utente ───────────────
-# Un amministratore può aprire la configurazione di un'altra persona (i suoi
-# moduli collegati, il profilo, le visibilità) per aiutarla. Ogni lettura e
-# ogni modifica fatta su un utente diverso da sé finisce qui, e la persona
-# interessata la vede (GET /v1/users/<u>/audit), come l'amministratore
-# (GET /v1/admin/audit). Mai valori: solo QUALI chiavi, mai i segreti.
+# ── Log of actions done ON BEHALF OF another user ──────────────────────────
+# An administrator can open another person's configuration (their linked
+# modules, the profile, the visibilities) to help them. Every read and
+# every change made on a user other than oneself ends up here, and the person
+# concerned sees it (GET /v1/users/<u>/audit), like the administrator
+# (GET /v1/admin/audit). Never values: only WHICH keys, never the secrets.
 _audit_ready = False
 _AUDIT_VIEW_TTL_S = 600.0
 _audit_views: Dict[Tuple[str, str, str], float] = {}

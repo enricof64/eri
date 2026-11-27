@@ -42,7 +42,7 @@ def _clip(s: Any, n: int = TEXT_CHARS) -> str:
     return t if len(t) <= n else t[:n - 1] + "…"
 
 
-# ── «Non va» ────────────────────────────────────────────────────────────────
+# ── «Non va» (It doesn't work) ──────────────────────────────────────────────
 
 def _failed_tool(tr: Dict[str, Any]) -> str:
     for t in (tr or {}).get("tools") or []:

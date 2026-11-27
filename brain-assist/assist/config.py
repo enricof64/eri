@@ -1,11 +1,11 @@
-"""Configurazione da variabili d'ambiente.
+"""Configuration from environment variables.
 
-Tutto passa da `settings()`, che legge l'ambiente una volta sola: i test
-chiamano `reset()` dopo aver cambiato le variabili.
+Everything goes through `settings()`, which reads the environment only once: tests
+call `reset()` after changing the variables.
 
-Le impostazioni d'istanza (nome dell'assistente, fuso, modelli, voce, STT)
-seguono packages/brain_core/instance.py: variabile d'ambiente > valore salvato
-dalla dashboard (Sistema → Istanza, via assist/instance.py) > default neutro.
+Instance settings (assistant name, timezone, models, voice, STT)
+follow packages/brain_core/instance.py: environment variable > value saved
+by the dashboard (Sistema → Istanza, via assist/instance.py) > neutral default.
 """
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ from . import instance
 
 
 def agent_user_ids() -> frozenset:
-    """Lo scope dell'agente di casa (memorie infrastrutturali, non una persona),
-    tolto dalle viste personali dell'app: `BRAIN_AGENT_USER`, lo stesso nome che
-    mem0-api usa per crearlo (default `assistant`); piu' id separati da virgola.
-    Un impianto nato prima del cambio di nome del progetto lo imposta al suo id
-    storico, salvato nel DB e mai rinominato."""
+    """The home agent's scope (infrastructure memories, not a person),
+    removed from the app's personal views: `BRAIN_AGENT_USER`, the same name that
+    mem0-api uses to create it (default `assistant`); several ids separated by comma.
+    An installation born before the project's rename sets it to its
+    historical id, saved in the DB and never renamed."""
     raw = os.getenv("BRAIN_AGENT_USER", "") or "assistant"
     return frozenset(x.strip().lower() for x in raw.split(",") if x.strip())
 
@@ -47,38 +47,38 @@ class Settings:
     # default — one field-extraction call per document part, no reasoning
     # needed. Empty = `model_default`.
     extract_model: str = ""
-    # Modelli che il client puo' chiedere esplicitamente nel campo `model`:
-    # `ASSIST_MODELS_ALLOWED` (virgole) se impostata, altrimenti i due alias
-    # ERI piu' il modello base e quello profondo configurati.
+    # Models the client can explicitly request in the `model` field:
+    # `ASSIST_MODELS_ALLOWED` (comma-separated) if set, otherwise the two ERI
+    # aliases plus the configured base and deep models.
     models_allowed: tuple = ("eri-tastiera", "eri-high")
     stt_model: str = "whisper-1"
-    # Contesto per Whisper nei turni a voce e nella dettatura in italiano.
-    # Misurato il 2026-10-11 (12 frasi, rumore di strada e brusio a 15/5/0 dB):
-    # una FRASE italiana col vocabolario di casa batte sia nessun prompt sia la
-    # sola lista di nomi (WER brusio 5 dB 7,6% contro 12,1%, strada 0 dB 11,4%
-    # contro 16,7%). Vuoto = nessun prompt. `hotwords` peggiora (le inventa sul
-    # rumore): non usarle. Non e' piu' scritta qui: la compone
-    # brain_core.instance.stt_prompt() dal nome dell'assistente, dal
-    # vocabolario dell'istanza (STT_VOCABULARY / dashboard) e dai nomi delle
-    # persone nel registro utenti; STT_PROMPT la sostituisce per intero.
+    # Context for Whisper in voice turns and in Italian dictation.
+    # Measured on 2026-10-11 (12 sentences, street noise and chatter at 15/5/0 dB):
+    # an Italian SENTENCE with the home vocabulary beats both no prompt and the
+    # bare list of names (chatter 5 dB WER 7.6% vs 12.1%, street 0 dB 11.4%
+    # vs 16.7%). Empty = no prompt. `hotwords` makes it worse (it invents them on
+    # noise): do not use them. It is no longer written here: it is composed by
+    # brain_core.instance.stt_prompt() from the assistant's name, the
+    # instance vocabulary (STT_VOCABULARY / dashboard) and the names of the
+    # people in the user registry; STT_PROMPT replaces it entirely.
     stt_prompt: str = ""
-    # STT diretto (speaches, API OpenAI) per i turni a voce e la dettatura:
-    # permette `vad_filter` e `verbose_json` (probabilita' per segmento, per
-    # buttare le frasi inventate sul rumore). Vuoto = LiteLLM (`STT_MODEL`).
-    # Se il diretto fallisce si ripiega su LiteLLM.
+    # Direct STT (speaches, OpenAI API) for voice turns and dictation:
+    # allows `vad_filter` and `verbose_json` (per-segment probability, to
+    # throw away sentences invented on noise). Empty = LiteLLM (`STT_MODEL`).
+    # If the direct one fails it falls back to LiteLLM.
     stt_base: str = ""
     stt_direct_model: str = "deepdml/faster-whisper-large-v3-turbo-ct2"
     stt_vad_filter: bool = True
-    # Prova di voce per i turni a voce (stt_filter): in parallelo alla
-    # trascrizione si chiedono a speaches i tratti di voce (Silero,
-    # /audio/speech/timestamps). Sotto `stt_min_speech_ms` di voce il turno e'
-    # vuoto (una sillaba, un colpo, un verso: Whisper ci inventa "Grazie.");
-    # le frasi brevi di cortesia con poca voce e poca sicurezza vanno via.
-    # 0 = spento (solo il filtro sul testo e sulle probabilita').
+    # Voice check for voice turns (stt_filter): in parallel with
+    # transcription, speaches is asked for the voice segments (Silero,
+    # /audio/speech/timestamps). Below `stt_min_speech_ms` of voice the turn is
+    # empty (a syllable, a bump, a noise: Whisper invents "Grazie." from it);
+    # short courtesy phrases with little voice and little confidence are dropped.
+    # 0 = off (only the filter on text and probabilities).
     stt_min_speech_ms: int = 250
-    # SPEC §91: testo provvisorio mentre si parla (dettatura e pillola), una
-    # trascrizione ogni tanti ms dell'audio arrivato finora. 0 = spento (il
-    # telefono mostra il testo solo alla fine, come prima).
+    # SPEC §91: provisional text while speaking (dictation and pill), one
+    # transcription every so many ms of audio received so far. 0 = off (the
+    # phone shows the text only at the end, as before).
     stt_partials_ms: int = 1000
     # SPEC §161: transcript taken at the user's first pause (`audio_pause`),
     # reused at `audio_end` when only silence followed; also gives the phone
@@ -86,10 +86,10 @@ class Settings:
     voice_early_stt: bool = True
     tts_model: str = "tts-1"
     tts_voice: str = "alloy"
-    # Base dell'API TTS. Vuota = LiteLLM. MISURATO il 2026-10-06: LiteLLM
-    # bufferizza tutto l'audio (primo byte 2,3-2,8 s per una frase), mentre
-    # pocket-tts-proxy diretto manda il primo pezzo in 0,26 s. Per lo
-    # streaming a frasi conviene puntare qui pocket-tts-proxy (TTS_MODEL=tts-1).
+    # Base of the TTS API. Empty = LiteLLM. MEASURED on 2026-10-06: LiteLLM
+    # buffers all the audio (first byte 2.3-2.8 s for a sentence), whereas
+    # pocket-tts-proxy directly sends the first chunk in 0.26 s. For
+    # sentence streaming it is better to point pocket-tts-proxy here (TTS_MODEL=tts-1).
     tts_base: str = ""
     # Empty = web search is off (and the web tools are not offered). An
     # explicit URL turns it on: `compose --profile search` ships one
@@ -110,9 +110,9 @@ class Settings:
     ha_token: str = ""
     timezone: str = "UTC"
     tool_timeout_s: float = 8.0
-    # Il layer documenti di /v1/ask costa 1,4-1,7 s di rerank su CPU (misurato
-    # il 2026-10-06): oltre questo budget ask_brain risponde con la corsia
-    # veloce (memorie + contatti) invece di aspettare.
+    # The documents layer of /v1/ask costs 1.4-1.7 s of CPU rerank (measured
+    # on 2026-10-06): beyond this budget ask_brain answers with the fast lane
+    # (memories + contacts) instead of waiting.
     ask_budget_s: float = 2.5
     # SPEC §163: the wait of the ask_brain TOOL for the full /v1/ask (documents
     # included). The model chose to search, so a few seconds more beat an answer
@@ -135,8 +135,8 @@ class Settings:
     # Ceiling for the retry after a `finish_reason=length` step (the budget
     # doubles once per truncated step, up to this).
     llm_max_tokens_retry_cap: int = 4096
-    # Prefetch dal Brain iniettato nel turno quando il router vede una domanda
-    # personale: evita un giro strumento+LLM per le domande facili.
+    # Prefetch from the Brain injected into the turn when the router sees a
+    # personal question: avoids a tool+LLM round trip for easy questions.
     prefetch: bool = True
     weather_enabled: bool = True
     # SPEC §180.9: lazy-loaded tool packs. `TOOL_PACKS` = off (default) | on;

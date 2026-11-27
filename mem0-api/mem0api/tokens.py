@@ -47,8 +47,8 @@ def _ensure_mcp_tokens_table():
                         "user_scope TEXT NOT NULL DEFAULT 'all'")
             cur.execute("ALTER TABLE mcp_tokens ADD COLUMN IF NOT EXISTS "
                         "expires_at TIMESTAMPTZ")
-            # Chi ha emesso il token: senza questo un utente non amministratore
-            # non può vedere né revocare i propri, e li vedrebbe tutti.
+            # Who issued the token: without this a non-administrator user
+            # cannot see or revoke their own, and would see all of them.
             cur.execute("ALTER TABLE mcp_tokens ADD COLUMN IF NOT EXISTS "
                         "created_by TEXT NOT NULL DEFAULT ''")
         _mcp_tokens_ready = True
@@ -70,9 +70,9 @@ class TokenCreateRequest(BaseModel):
     agent: Optional[str] = None
     agent_scope: Optional[str] = None
     owner: Optional[str] = None
-    # Token legato a UNO spazio di lavoro (SPEC §50): vede e scrive solo le
-    # scope di quello spazio, finché chi lo emette ne resta membro. Default:
-    # lo spazio attivo della richiesta (X-Brain-Space), se di lavoro.
+    # Token bound to ONE work space (SPEC §50): it sees and writes only the
+    # scopes of that space, as long as its issuer remains a member. Default:
+    # the request's active space (X-Brain-Space), if it is a work one.
     space_id: Optional[str] = None
     # SPEC §65: with `space_id`, bind the token to ONE project of that space
     # and/or narrow it to some capabilities (brain_core.auth.capabilities).
@@ -84,11 +84,11 @@ class TokenVerifyRequest(BaseModel):
 
 @router.post("/v1/mcp-tokens/")
 def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
-    """Un client MCP non può ricevere più di quanto abbia chi lo emette.
+    """An MCP client cannot receive more than its issuer has.
 
-    Solo un amministratore può emettere un token con scope 'all', cioè un
-    assistente che vede le memorie di tutti. Chiunque altro può emetterne solo
-    per sé e per i gruppi condivisi a cui appartiene (tipicamente 'family')."""
+    Only an administrator can issue a token with scope 'all', i.e. an
+    assistant that sees everyone's memories. Anyone else can only issue them
+    for themselves and for the shared groups they belong to (typically 'family')."""
     _ensure_mcp_tokens_table()
     name = req.name.strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,63}", name):
@@ -113,7 +113,7 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
     if space_id:
         scope = _space_token_scope(act, space_id, req, project_id)
     elif req.agent or req.agent_scope:
-        # Token di un agente: una sola scope agente del proprietario, mai 'all'.
+        # An agent's token: a single agent scope of the owner, never 'all'.
         bound = memory_access.agent_token_scope(
             act, registry(), get_pg_conn, _refresh_registry,
             requested=req.agent_scope, owner=req.owner)
@@ -155,8 +155,8 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
                             (name, token_hash, prefix, scope, issuer, days, days, space_id,
                              project_id or None, sorted(caps) if caps is not None else None))
             elif space_id:
-                # La colonna esiste solo con la 0006: è dentro questo ramo, così
-                # i token normali restano scritti esattamente come prima.
+                # The column exists only with 0006: it is inside this branch, so
+                # normal tokens stay written exactly as before.
                 days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
                 cur.execute(_spaces_api.TOKEN_INSERT_SPACE_SQL,
                             (name, token_hash, prefix, scope, issuer, days, days, space_id))
@@ -220,9 +220,9 @@ def _space_token_scope(act, space_id: str, req: "TokenCreateRequest", project_id
 
 @router.get("/v1/mcp-tokens/")
 def list_mcp_tokens(act = Depends(any_actor)):
-    """L'amministratore vede tutti i token; chiunque altro solo quelli che ha
-    emesso lui. I token creati prima dell'introduzione di created_by non hanno
-    emittente e restano visibili solo all'amministratore."""
+    """The administrator sees all tokens; anyone else only those they
+    issued. Tokens created before created_by was introduced have no
+    issuer and remain visible only to the administrator."""
     _ensure_mcp_tokens_table()
     conn = get_pg_conn()
     try:
@@ -331,12 +331,12 @@ def verify_mcp_token(req: TokenVerifyRequest):
         conn.close()
     scope = (row[1] or "").strip().lower() if row else ""
     if not row or not scope:
-        # Scope vuoto = dato malformato, non una concessione: invalido.
+        # Empty scope = malformed data, not a grant: invalid.
         return {"valid": False, "name": None, "user_scope": None}
     space_id = (row[2] or "") if len(row) > 2 else ""
     if space_id:
-        # Token legato a uno spazio: le scope le decide l'appartenenza ADESSO
-        # (chi è stato tolto dallo spazio perde anche i suoi token).
+        # Token bound to a space: scopes are decided by membership NOW
+        # (whoever was removed from the space also loses their tokens).
         owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
         project_id = ((row[4] if len(row) > 4 else "") or "").strip()
         caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
@@ -372,8 +372,8 @@ def verify_mcp_token(req: TokenVerifyRequest):
                     writable.append(s)
         out = {"valid": True, "name": row[0], "user_scope": scope,
                "allowed_scopes": allowed, "primary": default_user(),
-               # Dove il token può SCRIVERE (i grant 'reader' ne restano
-               # fuori). brain_core.auth lo usa per Actor.write_scopes.
+               # Where the token can WRITE ('reader' grants stay
+               # out of it). brain_core.auth uses it for Actor.write_scopes.
                "writable_scopes": [w for w in writable if w in allowed]}
         return out
     return {"valid": True, "name": row[0], "user_scope": scope,

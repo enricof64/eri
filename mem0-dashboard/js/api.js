@@ -28,30 +28,30 @@ export async function api(path, { method, body, abortKey, space = true, archive 
     let detail = res.status;
     try { detail = (await res.json()).detail || detail; } catch {}
     const err = new Error(typeof detail === 'string' ? detail : `HTTP ${res.status}`);
-    // Il codice di stato viaggia con l'errore, e non solo il messaggio.
+    // The status code travels with the error, and not just the message.
     //
-    // Serve perché «non collegato» e «non risponde» sono due esiti diversi che
-    // arrivano dalla stessa `throw`: il backend distingue 404 (il profilo non ha
-    // quel connettore — nulla è rotto, si va in Impostazioni) da 502 (il
-    // servizio a valle è irraggiungibile — è un guasto, si riprova). Senza lo
-    // stato l'unico appiglio sarebbe leggere il testo del `detail`, cioè far
-    // dipendere il comportamento dell'interfaccia dalla formulazione italiana di
-    // un messaggio del server: si romperebbe alla prima riscrittura di quella
-    // frase, e in silenzio — mostrando «errore» dove andava mostrato l'invito a
-    // collegare il connettore.
+    // It is needed because «not connected» and «not responding» are two different outcomes that
+    // arrive from the same `throw`: the backend distinguishes 404 (the profile doesn't have
+    // that connector — nothing is broken, go to Settings) from 502 (the
+    // downstream service is unreachable — it is a fault, retry). Without the
+    // status the only hold would be reading the `detail` text, i.e. making the
+    // interface's behavior depend on the Italian wording of
+    // a server message: it would break at the first rewrite of that
+    // sentence, and silently — showing «errore» where the invitation to
+    // connect the connector should have been shown.
     //
-    // È additivo: chi legge solo `e.message` non si accorge di nulla.
+    // It is additive: whoever reads only `e.message` notices nothing.
     err.status = res.status;
-    // Il codice d'errore macchina-leggibile, quando c'è (docs/i18n.md §6).
+    // The machine-readable error code, when there is one (docs/i18n.md §6).
     //
-    // Il `detail` di un'eccezione HTTP è diagnostica: sta in inglese, non si
-    // traduce, e lo leggono i log, `curl`, i client MCP e chi incolla uno
-    // stack trace in una issue. Ma una manciata di quelle eccezioni sono
-    // *interfaccia* — la risposta al form che l'utente ha appena compilato —
-    // e quelle portano un `X-Error-Code` stabile su cui la dashboard può
-    // tradurre. Stabile è la parola: il codice non cambia quando si riformula
-    // la frase inglese, che è esattamente ciò che rendeva impossibile
-    // agganciarsi al testo del `detail`.
+    // The `detail` of an HTTP exception is diagnostics: it is in English, not
+    // translated, and is read by logs, `curl`, MCP clients and whoever pastes a
+    // stack trace into an issue. But a handful of those exceptions are
+    // *interface* — the response to the form the user has just filled in —
+    // and those carry a stable `X-Error-Code` that the dashboard can
+    // translate on. Stable is the word: the code doesn't change when the
+    // English sentence is reworded, which is exactly what made it impossible to
+    // hook onto the text of the `detail`.
     err.code = res.headers.get('X-Error-Code') || '';
     // «Configure as» (SPEC 321): a dead session reloads the page as the
     // administrator; a hard limit says why, in the user's language.
@@ -66,12 +66,12 @@ export async function api(path, { method, body, abortKey, space = true, archive 
   return res.status === 204 ? null : res.json();
 }
 
-/** Testo da mostrare per un errore di `api()`.
+/** Text to show for an `api()` error.
  *
- * Stessa proprietà dei connettori (§5): un errore senza codice, o con un
- * codice che nessuna traduzione copre, ripiega sul `detail` inglese — mai
- * vuoto, mai una chiave grezza in faccia all'utente. Va usata ovunque oggi si
- * scriva `e.message`, che resta il ripiego e quindi continua a funzionare.
+ * Same property as the connectors (§5): an error without a code, or with a
+ * code that no translation covers, falls back to the English `detail` — never
+ * empty, never a raw key in the user's face. It should be used wherever today
+ * `e.message` is written, which remains the fallback and so keeps working.
  */
 export function errMessage(e) {
   const msg = (e && e.message) || '';
@@ -81,7 +81,7 @@ export function errMessage(e) {
 export const RAG = '/rag';  // nginx proxies /rag/ → the RAG service (RAG_UPSTREAM, default eri-rag-api:8771) (v1 uses same prefix)
 
 export function debounce(fn, ms = 300) {
-  // `timer`, non `t`: in questo modulo `t` è ora la funzione di traduzione, e
-  // una variabile locale con quel nome la coprirebbe in silenzio.
+  // `timer`, not `t`: in this module `t` is now the translation function, and
+  // a local variable with that name would silently shadow it.
   let timer; return (...a) => { clearTimeout(timer); timer = setTimeout(() => fn(...a), ms); };
 }

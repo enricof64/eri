@@ -1,13 +1,13 @@
-"""Log degli strumenti: UNA riga per ogni chiamata (server e telefono).
+"""Tool log: ONE line for each call (server and phone).
 
     TOOL turn=<id> user=<uid> tool=ask_brain source=mem0+rag args="query=chi è Bob" results=7 ms=412 ok=true
 
-Serve a vedere al volo, quando ERI risponde male, quale fonte ha interrogato
-e quanti risultati ha avuto (zero risultati = il modello ha inventato o ha
-detto "non lo so" a ragione). Logger `brain_assist.tools`, livello INFO.
+It serves to see at a glance, when ERI answers badly, which source it queried
+and how many results it got (zero results = the model made it up or
+rightly said "non lo so"). Logger `brain_assist.tools`, INFO level.
 
-Gli argomenti sono riassunti, mai copiati: niente segreti, niente immagini,
-niente corpi di messaggi (di un SMS si logga solo destinatario e lunghezza).
+The arguments are summarized, never copied: no secrets, no images,
+no message bodies (for an SMS only recipient and length are logged).
 """
 from __future__ import annotations
 
@@ -19,13 +19,13 @@ from urllib.parse import urlsplit
 log = logging.getLogger("brain_assist.tools")
 
 ARGS_MAX = 120
-# Chiavi il cui valore non si logga MAI (nemmeno la lunghezza ha senso).
+# Keys whose value is NEVER logged (not even the length makes sense).
 _SECRET = re.compile(r"token|secret|pass|pwd|key|auth|cookie|credential|otp|pin\b", re.I)
-# Chiavi binarie/immagini: si logga solo che c'erano.
+# Binary/image keys: only the fact that they were there is logged.
 _BLOB = re.compile(r"image|photo|picture|screenshot|audio|data_url|base64|b64|bytes|file", re.I)
-# Corpi di testo personali: solo la lunghezza.
+# Personal text bodies: length only.
 _BODY = re.compile(r"^(text|message|body|content|fact|note|description|html|reply)$", re.I)
-# Chi riceve un messaggio: si logga per capire a chi e' andato.
+# Who receives a message: logged to understand who it went to.
 _RECIPIENT = ("contact", "to", "name", "number", "recipient", "phone")
 _MSG_TOOLS = {"send_sms", "reply_notification", "send_message", "send_whatsapp", "send_email"}
 
@@ -69,7 +69,7 @@ def summarize_args(tool: str, args: Optional[Dict[str, Any]]) -> str:
 
 
 def count_results(result: Any) -> Optional[int]:
-    """Numero di elementi in un risultato di strumento del telefono."""
+    """Number of items in a phone tool result."""
     if isinstance(result, list):
         return len(result)
     if isinstance(result, dict):
@@ -90,7 +90,7 @@ def _short_err(err: Any) -> str:
 
 def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, Any]],
          results: Optional[int], ms: Any, ok: bool, err: Any = None) -> Dict[str, Any]:
-    """Scrive la riga di log e restituisce la voce per `timings.tools`."""
+    """Writes the log line and returns the entry for `timings.tools`."""
     line = (f'TOOL turn={turn or "-"} user={user or "-"} tool={tool} source={source or "?"} '
             f'args="{summarize_args(tool, args)}" '
             f'results={"null" if results is None else results} ms={ms} '

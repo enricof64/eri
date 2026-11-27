@@ -1,13 +1,13 @@
-"""WebSocket /v1/assist/ws (SPEC 1.3) — percorso principale dell'Assist (P1).
+"""WebSocket /v1/assist/ws (SPEC 1.3) — the Assist's main path (P1).
 
-Una connessione = una sessione. Il ciclo di ricezione non si blocca mai su un
-turno: il turno gira in un task a parte, cosi' `cancel` (barge-in) e
-`action_result` arrivano anche mentre il modello sta parlando.
+One connection = one session. The receive loop never blocks on a turn: the
+turn runs in a separate task, so `cancel` (barge-in) and `action_result`
+arrive even while the model is speaking.
 
-Voce: il testo del modello arriva in streaming, viene tagliato a frasi e ogni
-frase va in sintesi appena e' completa (una coda, un lavoratore: l'audio esce
-nell'ordine giusto). Audio in uscita: PCM16 mono 24 kHz in frame binari, fra
-`audio_start` e `audio_end`. Audio in entrata: PCM16 mono 16 kHz.
+Voice: the model's text arrives streaming, is cut into sentences and each
+sentence goes to synthesis as soon as it is complete (one queue, one worker: the audio comes out
+in the right order). Outgoing audio: PCM16 mono 24 kHz in binary frames, between
+`audio_start` and `audio_end`. Incoming audio: PCM16 mono 16 kHz.
 """
 from __future__ import annotations
 
@@ -36,10 +36,10 @@ log = logging.getLogger("brain-assist.ws")
 
 IN_RATE = 16000
 OUT_RATE = 24000
-MAX_AUDIO_BYTES = IN_RATE * 2 * 60          # 60 s di parlato
+MAX_AUDIO_BYTES = IN_RATE * 2 * 60          # 60 s of speech
 _BOUNDARY = re.compile(r"[.!?…]+[\"'»)]*(?=\s|$)|\n+")
-# Confini "deboli" (due punti, punto e virgola): si usano solo se il pezzo e'
-# gia' abbastanza lungo da suonare naturale da solo.
+# "Weak" boundaries (colon, semicolon): used only if the piece is
+# already long enough to sound natural on its own.
 _SOFT = re.compile(r"[:;](?=\s)")
 MIN_SOFT = 25
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
@@ -59,10 +59,10 @@ def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
 
 
 def split_sentences(buf: str, force_len: int = 90) -> tuple:
-    """Restituisce (frasi complete, resto). Se manca un confine ma il testo e'
-    gia' lungo, taglia all'ultima virgola: la prima frase lunga non deve
-    ritardare il primo audio (misurato: col taglio a 160 caratteri il primo
-    audio del meteo arrivava 1 s dopo il primo token)."""
+    """Returns (complete sentences, remainder). If a boundary is missing but the text is
+    already long, cuts at the last comma: the first long sentence must not
+    delay the first audio (measured: with the cut at 160 characters the first
+    audio of the weather arrived 1 s after the first token)."""
     out = []
     while True:
         m = _BOUNDARY.search(buf)
@@ -84,8 +84,8 @@ def split_sentences(buf: str, force_len: int = 90) -> tuple:
 
 
 class WavStripper:
-    """pocket-tts manda un WAV anche in streaming: si salta l'intestazione
-    (fino al blocco `data`) e si tengono i campioni allineati a 2 byte."""
+    """pocket-tts sends a WAV even when streaming: the header is skipped
+    (up to the `data` chunk) and samples are kept 2-byte aligned."""
 
     def __init__(self):
         self.head = b""
@@ -99,7 +99,7 @@ class WavStripper:
             if i < 0 or len(self.head) < i + 8:
                 if len(self.head) <= 4096:
                     return b""
-                self.done, chunk = True, self.head      # non e' un WAV: gia' PCM
+                self.done, chunk = True, self.head      # not a WAV: already PCM
             else:
                 self.done, chunk = True, self.head[i + 8:]
             self.head = b""
@@ -193,10 +193,10 @@ class Speaker:
             sem.release()
 
     async def _worker(self) -> None:
-        """Al massimo due frasi in sintesi insieme (quella che suona e la
-        successiva): pocket-tts su CPU carica va a 0,6-0,7x il tempo reale, e
-        tre frasi in parallelo passano da 18,8 s a 12,8 s (misurato il
-        2026-10-06). L'audio esce comunque nell'ordine delle frasi."""
+        """At most two sentences in synthesis together (the one playing and the
+        next): pocket-tts on loaded CPU runs at 0.6-0.7x real time, and
+        three sentences in parallel go from 18.8 s to 12.8 s (measured on
+        2026-10-06). The audio still comes out in the order of the sentences."""
         sem = asyncio.Semaphore(2)
         order: asyncio.Queue = asyncio.Queue()
         jobs: list = []
@@ -276,10 +276,10 @@ class Conn:
         # The turn this connection drives or is attached to (SPEC §16.8).
         self.run: Optional[turns.TurnRun] = None
         self.client = "assist"
-        # immagine (P3) in attesa del suo turno: (turn_id, TurnImage)
+        # image (P3) waiting for its turn: (turn_id, TurnImage)
         self.image: Optional[tuple] = None
-        # Condividi con ERI: file completi in attesa del turno, e quello che
-        # sta arrivando a pezzi (file_start/file_chunk/file_end). Solo memoria.
+        # Share with ERI: complete files waiting for the turn, and the one
+        # arriving in pieces (file_start/file_chunk/file_end). Memory only.
         self.files: list = []                       # [(turn_id, Attachment)]
         self.upload: Optional[attachments.Upload] = None
         self.prewarm: Optional[asyncio.Task] = None
@@ -466,8 +466,8 @@ class Conn:
         orchestrator.note_interrupted(sess.pending)
 
     async def wait_stopped(self, timeout: float = 2.0) -> None:
-        """Dopo un cancel: aspetta che turno e voce siano davvero fermi, cosi'
-        `audio_end` arriva al client PRIMA di `done`, non dopo."""
+        """After a cancel: waits for the turn and the voice to be really stopped, so that
+        `audio_end` reaches the client BEFORE `done`, not after."""
         tasks = [t for t in (self.turn_task, self.speaker.task if self.speaker else None)
                  if t is not None and not t.done()]
         if tasks:
@@ -497,8 +497,8 @@ class Conn:
             await turns.finish(run, status, err)
 
     def take_image(self, turn_id: str) -> Optional["vision.TurnImage"]:
-        """L'immagine arriva PRIMA di `text`/`audio_end` dello stesso turno.
-        Una di un altro turno e' rimasta orfana: si butta."""
+        """The image arrives BEFORE `text`/`audio_end` of the same turn.
+        One from another turn has been left orphaned: it is thrown away."""
         pend, self.image = self.image, None
         if pend is None:
             return None
@@ -509,8 +509,8 @@ class Conn:
         return img
 
     def take_files(self, turn_id: str) -> list:
-        """File arrivati PRIMA di `text`/`audio_end` dello stesso turno; quelli
-        di un altro turno sono orfani e si buttano (come le immagini)."""
+        """Files arrived BEFORE `text`/`audio_end` of the same turn; those
+        of another turn are orphans and are thrown away (like the images)."""
         pend, self.files = self.files, []
         keep = [a for tid, a in pend if not (tid and turn_id and tid != turn_id)]
         if len(keep) != len(pend):
@@ -1087,8 +1087,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             await _replay_approvals(conn)
     elif t == "cancel":
         if conn.audio is not None and (not turn_id or turn_id == conn.audio_turn):
-            # turno a voce scartato dal telefono prima di `audio_end` (solo
-            # rumore, vedi SpeechEvidence): l'audio raccolto non serve piu'
+            # voice turn discarded by the phone before `audio_end` (noise
+            # only, see SpeechEvidence): the collected audio is no longer needed
             conn.audio = None
             conn.stop_partials()
             conn.drop_early()
@@ -1120,12 +1120,12 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         await conn.send({"type": "done", "turn_id": turn_id or conn.turn_id,
                          "expect_followup": False, "cancelled": was, "timings": {}})
     elif t == "screenshot":
-        # P3: si valida subito (errore strutturato se non va) e si tiene in
-        # memoria fino al `text`/`audio_end` dello stesso turno. Mai su disco.
+        # P3: validated immediately (structured error if it fails) and kept in
+        # memory until the `text`/`audio_end` of the same turn. Never on disk.
         conn.image = None
         try:
-            # in un thread: la riduzione con Pillow costa CPU e non deve
-            # fermare il ciclo (l'ordine resta: il prossimo messaggio si legge dopo)
+            # in a thread: the Pillow downscale costs CPU and must not
+            # block the loop (the order holds: the next message is read afterwards)
             img = await asyncio.to_thread(vision.from_b64, str(msg.get("data_b64") or ""),
                                           msg.get("mime"), msg.get("source"))
         except ApiError as e:
@@ -1136,12 +1136,12 @@ async def dispatch(conn: Conn, msg: dict) -> None:
     elif t in ("file", "file_start", "file_chunk", "file_end"):
         await _file_message(conn, t, turn_id, msg)
     elif t == "end_session":
-        # P9: «Nuova conversazione» -> la memoria di fine conversazione parte
-        # subito invece di aspettare l'inattivita'.
+        # P9: «Nuova conversazione» -> the end-of-conversation memory starts
+        # immediately instead of waiting for inactivity.
         queued = False
         if conn.sess and conn.p:
             queued = memory_end.end_session(conn.sess.id, conn.p.user_id, conn.p.token_name, "app")
-            conn.sess.history = []      # quello che viene dopo e' un'altra conversazione
+            conn.sess.history = []      # what comes next is another conversation
             conn.sess.summary, conn.sess.summary_cid = "", None
             conn.sess.conversation_id, conn.sess.conversation_new = None, False
         conn.conversation_id = None
@@ -1246,12 +1246,12 @@ async def _close(ws: WebSocket, code: int) -> None:
 
 
 async def _file_message(conn: Conn, t: str, turn_id: str, msg: dict) -> None:
-    """Condividi con ERI sul WebSocket. Un file piccolo in un colpo solo:
-    `file {turn_id, name, mime, data_b64}`; uno grande a pezzi:
+    """Share with ERI on the WebSocket. A small file in one go:
+    `file {turn_id, name, mime, data_b64}`; a large one in pieces:
     `file_start {turn_id, name, mime, size}` → `file_chunk {turn_id, data_b64}`
-    (≤ 1 MB decodificato ciascuno) → `file_end {turn_id}`. Sempre PRIMA di
-    `text`/`audio_end` dello stesso turno. Nessuna risposta in caso di
-    successo; errori `file.*` strutturati. Solo memoria, mai disco."""
+    (≤ 1 MB decoded each) → `file_end {turn_id}`. Always BEFORE
+    `text`/`audio_end` of the same turn. No reply on
+    success; structured `file.*` errors. Memory only, never disk."""
     try:
         if t == "file":
             if len(conn.files) >= attachments.max_count():
@@ -1277,5 +1277,5 @@ async def _file_message(conn: Conn, t: str, turn_id: str, msg: dict) -> None:
             conn.files.append((up.turn_id, await asyncio.to_thread(up.finish)))
     except ApiError as e:
         if t in ("file_start", "file_chunk"):
-            conn.upload = None          # un pezzo sbagliato invalida tutto il file
+            conn.upload = None          # one bad piece invalidates the whole file
         await conn.send({"type": "error", "turn_id": turn_id, "code": e.code, "message": e.message})

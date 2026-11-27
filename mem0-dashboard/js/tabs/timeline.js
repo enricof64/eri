@@ -1,10 +1,10 @@
 /**
- * Tab Timeline — vista storica cronologica multi-fonte (journal, coding
- * sessions, eventi calendario passati, task completati) su un range di date
- * navigabile. Una GET /v1/timeline?user_id=&start=&end= aggrega le sorgenti
- * (ognuna fallisce in isolamento) e restituisce items ordinati più-recente-in-cima.
+ * Timeline tab — chronological multi-source history view (journal, coding
+ * sessions, past calendar events, completed tasks) over a navigable
+ * date range. A GET /v1/timeline?user_id=&start=&end= aggregates the sources
+ * (each fails in isolation) and returns items sorted most-recent-first.
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  */
 import { api } from '../api.js';
 import { escHtml, empty, spinner, icon } from '../ui.js';
@@ -30,9 +30,9 @@ const KINDS = {
   task_done:      { icon: 'task_alt',  tone: 'ink',   tab: 'task' },
 };
 
-/* Il tipo arriva dall'API come identificatore: è vocabolario dell'interfaccia e
- * si traduce, ma su chiave derivata e con ripiego sul valore grezzo — così un
- * tipo nuovo lato server compare invece di sparire (stessa disciplina di
+/* The type comes from the API as an identifier: it is interface vocabulary and
+ * gets translated, but on a derived key and with a fallback to the raw value — so a
+ * new type on the server side shows up instead of disappearing (same discipline as
  * `layerName` in cerca.js). */
 const kindLabel = key => t(`tab.timeline.kind_${key}`, null, key);
 
@@ -42,12 +42,12 @@ function presetRange(name) {
   const now = new Date();
   const end = new Date(now);
   let start = new Date(now);
-  if (name === 'week') {           // lunedì di questa settimana → oggi
+  if (name === 'week') {           // Monday of this week → today
     const dow = (now.getDay() + 6) % 7;   // 0 = lunedì
     start.setDate(now.getDate() - dow);
   } else if (name === 'month') {   // ultimi 30 giorni
     start.setDate(now.getDate() - 30);
-  } else if (name === 'lastmonth') {  // mese di calendario precedente
+  } else if (name === 'lastmonth') {  // previous calendar month
     start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     end.setTime(new Date(now.getFullYear(), now.getMonth(), 0).getTime());
   } else if (name === 'year') {
@@ -59,9 +59,9 @@ function presetRange(name) {
 export async function init(el) {
   root = el;
   if (!range.start) range = presetRange('month');
-  // Nessun <h1> qui: titolo e sottotitolo della sezione li mette la topbar dello
-  // shell (app.js:renderTopbar, chiavi topbar.timeline.*). Il vecchio
-  // «⧗ Timeline» era un duplicato, e duplicava anche il font sbagliato.
+  // No <h1> here: the section's title and subtitle are put by the shell's topbar
+  // (app.js:renderTopbar, keys topbar.timeline.*). The old
+  // «⧗ Timeline» was a duplicate, and it also duplicated the wrong font.
   el.innerHTML = `
     <section class="tl-col" aria-label="${escHtml(t('tab.timeline.region'))}">
       <div class="tl-bar">
@@ -112,11 +112,11 @@ async function load() {
 
   items = data.items || [];
 
-  /* Il conteggio è mono e sta a destra, come la specifica. `count` seleziona la
-   * forma plurale *e* viene interpolato: l'italiano ne ha tre (one/many/other) e
-   * `many` scatta sui multipli di 10⁶ — «1.000.000 di elementi» è la forma
-   * corretta, non un errore di battitura. Concatenare la parola a un numero
-   * funzionerebbe in italiano e in inglese e si romperebbe alla terza lingua. */
+  /* The count is mono and sits on the right, as in the spec. `count` selects the
+   * plural form *and* is interpolated: Italian has three (one/many/other) and
+   * `many` kicks in on multiples of 10⁶ — «1.000.000 di elementi» is the
+   * correct form, not a typo. Concatenating the word to a number
+   * would work in Italian and English and break at the third language. */
   const cnt = root.querySelector('#tl-count');
   const failed = Object.entries(data.sections || {})
     .filter(([, v]) => v && v.error).map(([k]) => k);
@@ -125,8 +125,8 @@ async function load() {
     t('tab.timeline.range', { start: d(range.start, { dateStyle: 'medium' }),
                               end: d(range.end, { dateStyle: 'medium' }) }),
   ];
-  // Le sezioni in errore restano nomi grezzi dell'API: servono a chi va a leggere
-  // il log del container, non a chi sta guardando il proprio diario.
+  // Sections in error stay raw API names: they are for whoever goes to read
+  // the container log, not for whoever is looking at their own diary.
   if (failed.length) bits.push(t('tab.timeline.sections_failed', { sections: failed.join(', ') }));
   cnt.textContent = bits.join(' · ');
   cnt.classList.toggle('tl-count--warn', failed.length > 0);
@@ -168,10 +168,10 @@ function renderBody() {
   body.innerHTML = html;
 }
 
-/* Etichetta di giornata, con la lingua attiva e mai 'it-IT' cablato: l'ordine di
- * giorno e mese fa parte della localizzazione tanto quanto i nomi dei mesi.
- * `T12:00:00` perché 'YYYY-MM-DD' nudo viene letto a mezzanotte UTC, e a ovest di
- * Greenwich la data mostrata slitta di un giorno. */
+/* Day label, with the active language and never a hardwired 'it-IT': the order of
+ * day and month is as much a part of localization as the month names.
+ * `T12:00:00` because a bare 'YYYY-MM-DD' is read at midnight UTC, and west of
+ * Greenwich the displayed date slips by a day. */
 function dayLabel(day) {
   if (!day) return '—';
   return d(`${day}T12:00:00`, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -183,9 +183,9 @@ function renderItem(it) {
   let sub = '';
   if (it.type === 'event') {
     const parts = [];
-    // m.time è 'HH:MM' già composto dal server, non un istante: passarlo a d() lo
-    // restituirebbe invariato (d() non è un parser di orari) e riformattarlo a
-    // mano cablerebbe un formato. Si mostra come arriva.
+    // m.time is an 'HH:MM' already composed by the server, not an instant: passing it to d() would
+    // return it unchanged (d() is not a time parser) and reformatting it by
+    // hand would hardwire a format. It is shown as it arrives.
     if (m.time) parts.push(m.time);
     if (m.location) parts.push(t('tab.timeline.at_location', { place: m.location }));
     sub = parts.join(' · ');
@@ -196,8 +196,8 @@ function renderItem(it) {
   }
   const title = it.title || (it.type === 'journal' ? t('tab.timeline.journal_entry') : kindLabel(it.type));
   const text = String(it.text || '');
-  // 240 caratteri è una riga di anteprima: il testo intero sta nella sezione di
-  // provenienza, che è dove porta il click.
+  // 240 characters is a preview line: the full text lives in the section of
+  // origin, which is where the click leads.
   const preview = text.length > 240 ? `${text.slice(0, 240)}…` : text;
   // A real button when the item leads somewhere: keyboard and screen readers
   // reach it like the mouse does.
@@ -233,8 +233,8 @@ function handleClick(e) {
   if (act === 'tl-apply') {
     const s = root.querySelector('#tl-start').value;
     const en = root.querySelector('#tl-end').value;
-    // Una data scelta a mano spegne il preset attivo: due controlli che dicono
-    // cose diverse sullo stesso intervallo sono peggio di nessuno dei due.
+    // A hand-picked date turns off the active preset: two controls that say
+    // different things about the same interval are worse than neither.
     if (s && en) { preset = null; range = { start: s, end: en }; return load(); }
   }
   const goto = e.target.closest('[data-goto]')?.dataset.goto;

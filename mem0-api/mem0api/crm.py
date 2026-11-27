@@ -100,17 +100,17 @@ async def crm_list_contacts(query: str = "", limit: int = 0, user_id: str = "",
                 page += 1
         return {"contacts": [_crm_slim(x) for x in data], "total": total}
 
-MONICA_MAX_PAGES = 20   # 2000 voci per elenco: oltre e' un contatto anomalo, non un caso d'uso
+MONICA_MAX_PAGES = 20   # 2000 entries per list: beyond that it is an anomalous contact, not a use case
 
 
 async def _monica_all_pages(c, url: str, headers: dict, max_pages: int = MONICA_MAX_PAGES) -> list:
-    """Tutte le pagine di un elenco Monica (note, attivita', campi...).
+    """All pages of a Monica list (notes, activities, fields...).
 
-    L'API pagina (15 voci se non si chiede altro, 100 al massimo) e ordina per
-    `created_at` ASCENDENTE. Leggere la sola prima pagina — come faceva il
-    dettaglio contatto fino al 2026-10-07, con `limit=50` — tiene le voci PIU'
-    VECCHIE e scarta in silenzio le piu' recenti: HTTP 200, nessun errore, e
-    l'app che mostra una scheda plausibile ma ferma al passato.
+    The API paginates (15 entries if nothing else is requested, 100 at most) and sorts by
+    `created_at` ASCENDING. Reading only the first page — as the contact
+    detail did until 2026-10-07, with `limit=50` — keeps the OLDEST entries
+    and silently discards the most recent: HTTP 200, no error, and the
+    app showing a plausible card but stuck in the past.
     """
     out: list = []
     sep = "&" if "?" in url else "?"
@@ -155,8 +155,8 @@ async def crm_get_contact(contact_id: int, user_id: str = "",
                   "description": a.get("description"),
                   "happened_at": a.get("happened_at")} for a in activities],
                 key=lambda a: a.get("happened_at") or "", reverse=True)[:50],
-            # TUTTE le note, senza tetto: sono poche per contatto ed e' proprio
-            # quel che l'app mostra per intero.
+            # ALL the notes, uncapped: there are few per contact and it is
+            # exactly what the app shows in full.
             "notes": sorted(
                 [{"id": n.get("id"), "body": n.get("body"),
                   "created_at": n.get("created_at")} for n in notes],
@@ -193,11 +193,11 @@ async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):
         r.raise_for_status()
         return r.json().get("data", {})
 
-# ── P7 Chiamate (brain-assist): indice numeri e annullamento ────────────────
-# L'app mostra la scheda del chiamante da un indice numero→contatto tenuto sul
-# telefono; brain-assist lo costruisce da qui. Una richiesta per pagina con
-# `with=contactfields` (Monica 4.x include i recapiti nel contatto, verificato
-# il 2026-10-07): ~7 chiamate per 629 contatti invece di una per contatto.
+# ── P7 Calls (brain-assist): number index and undo ───────────────────────────
+# The app shows the caller card from a number→contact index kept on the
+# phone; brain-assist builds it from here. One request per page with
+# `with=contactfields` (Monica 4.x includes contact details in the contact, verified
+# on 2026-10-07): ~7 calls for 629 contacts instead of one per contact.
 
 @router.get("/v1/crm/phone-index")
 async def crm_phone_index(user_id: str = "", act = Depends(require_scope_dep())):
@@ -314,10 +314,10 @@ BIRTHDAY_NOTIFY_TAG = "notifica-compleanno"
 
 @router.post("/v1/crm/contacts/{contact_id}/birthday-notify")
 async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Depends(any_actor)):
-    """Attiva/disattiva il tag Monica 'notifica-compleanno' su un contatto.
-    Monica 4.x: POST /api/contacts/{id}/setTags {"tags": ["name"]} aggiunge
-    (creando il tag se serve); POST /api/contacts/{id}/unsetTag {"tags": [id]}
-    rimuove per id numerico (verificato empiricamente)."""
+    """Turns the Monica tag 'notifica-compleanno' on/off on a contact.
+    Monica 4.x: POST /api/contacts/{id}/setTags {"tags": ["name"]} adds
+    (creating the tag if needed); POST /api/contacts/{id}/unsetTag {"tags": [id]}
+    removes by numeric id (verified empirically)."""
     req.user_id = _guard_scope(act, req.user_id)
     _crm_ready(req.user_id)
     async with httpx.AsyncClient(timeout=30) as c:
@@ -344,8 +344,8 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
 @router.get("/v1/crm/birthdays-today")
 async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
                               act = Depends(require_scope_dep())):
-    """Contatti taggati `tag` il cui compleanno (mese+giorno) è oggi.
-    Usato dal job Hermes 'auguri-compleanno' (13:00) e dal briefing mattutino."""
+    """Contacts tagged `tag` whose birthday (month+day) is today.
+    Used by the Hermes job 'auguri-compleanno' (13:00) and by the morning briefing."""
     _crm_ready(user_id)
     from datetime import date as _date
     today = _date.today()
@@ -389,7 +389,7 @@ async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
 @router.get("/v1/crm/reminders")
 async def crm_list_reminders(user_id: str = "", days: int = 30,
                              act = Depends(require_scope_dep())):
-    """Reminder con prossima scadenza entro `days` giorni (per home/CRM tab)."""
+    """Reminders with next due date within `days` days (for home/CRM tab)."""
     _crm_ready(user_id)
     from datetime import date as _date
     horizon = (_date.today() + timedelta(days=days)).isoformat()

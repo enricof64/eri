@@ -1,39 +1,39 @@
 /**
- * Tab Contatti — le persone, da Monica CRM, e ciò che il brain sa su di loro.
+ * Contatti tab — the people, from Monica CRM, and what the brain knows about them.
  * Endpoint: GET /v1/crm/contacts, GET /v1/crm/contacts/{id},
  *           POST /v1/crm/contacts, PATCH /v1/crm/contacts/{id},
  *           POST /v1/crm/notes, POST /v1/crm/reminders,
  *           POST /v1/crm/contacts/{id}/birthday-notify,
- *           POST /v1/memories/search/ (il blocco «Cosa sa il brain»).
+ *           POST /v1/memories/search/ (the «Cosa sa il brain» block).
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  *
- * ══ DUE COLONNE INVECE DI UN MODAL ══════════════════════════════════════════
- * La specifica chiede «lista 280px + dettaglio», e il dettaglio è un pannello,
- * non una finestra. Non è un vezzo: sfogliare centinaia di contatti aprendo e chiudendo
- * un modal a ogni riga è il gesto sbagliato per l'unico compito della sezione.
- * La lista è il proprio contenitore di scorrimento, che è anche ciò che fa
- * funzionare le lettere `sticky` — in #main scorrevano via con tutto il resto.
+ * ══ TWO COLUMNS INSTEAD OF A MODAL ══════════════════════════════════════════
+ * The spec asks for «280px list + detail», and the detail is a panel,
+ * not a window. It's not a whim: browsing hundreds of contacts by opening and closing
+ * a modal on every row is the wrong gesture for the section's only task.
+ * The list is its own scroll container, which is also what makes
+ * the `sticky` letters work — in #main they scrolled away with everything else.
  *
- * ══ «COSA SA IL BRAIN»: PERCHÉ NON È LA RICERCA SEMANTICA NUDA ══════════════
- * La fase 9 del piano lo definisce come «POST /v1/memories/search/ filtrata sul
- * nome del contatto — nuovo, ma solo client». La prima metà è giusta: non esiste
- * nessun endpoint che leghi un contatto alle memorie, e cercarne uno è stato il
- * primo controllo fatto. La seconda metà, «filtrata sul nome», è esattamente il
- * punto in cui l'implementazione ingenua produce un dato falso.
+ * ══ «COSA SA IL BRAIN»: WHY IT ISN'T BARE SEMANTIC SEARCH ═══════════════════
+ * Phase 9 of the plan defines it as «POST /v1/memories/search/ filtered on the
+ * contact's name — new, but client-only». The first half is right: there is
+ * no endpoint that ties a contact to memories, and looking for one was the
+ * first check made. The second half, «filtered on the name», is exactly the
+ * point where the naive implementation produces false data.
  *
- * Provando con la query = nome completo del contatto, per alcuni contatti
- * la maggior parte dei risultati li riguarda davvero, per altri NESSUNO: la
- * ricerca vettoriale restituisce comunque righe con score simili, su tutt'altro
- * argomento. Mostrarle sotto il nome di quel contatto significherebbe scrivere sotto la sua scheda cose che non la
- * riguardano: il peggior modo di rompersi, perché sembra un dato.
+ * Trying with query = the contact's full name, for some contacts
+ * most of the results really concern them, for others NONE: the
+ * vector search returns rows with similar scores anyway, on a completely different
+ * topic. Showing them under that contact's name would mean writing things on their card that don't
+ * concern them: the worst way to break, because it looks like data.
  *
- * Quindi il filtro non è opzionale ed è LETTERALE: si tiene una memoria solo se
- * il nome (o il cognome) del contatto compare nel testo. Non è un ranking, è un
- * predicato verificabile — e l'etichetta a schermo dice qual è il criterio,
- * perché un blocco intitolato «cosa sa il brain» che in realtà mostra «memorie
- * in cui compare questo nome» sarebbe una promessa più grande del dato.
- * Quando non resta nulla, lo stato vuoto lo dice.
+ * So the filter is not optional and it is LITERAL: a memory is kept only if
+ * the contact's name (or surname) appears in the text. It is not a ranking, it is a
+ * verifiable predicate — and the on-screen label says what the criterion is,
+ * because a block titled «cosa sa il brain» that actually shows «memories
+ * in which this name appears» would be a bigger promise than the data.
+ * When nothing remains, the empty state says so.
  */
 import { api } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, orb, icon } from '../ui.js';
@@ -43,16 +43,16 @@ import { t, d, n } from '../i18n.js';
 let root;
 let crmAll = null;          // lista completa in cache
 let crmTotal = 0;
-let crmUser = null;         // utente a cui appartiene la cache
+let crmUser = null;         // user the cache belongs to
 let crmQuery = '';
 let selectedId = null;
-/* L'ultimo dettaglio caricato, per intero. Serve al form di modifica: il
- * pannello mostra il nome composto e non i campi separati, e ricostruirli dal
- * DOM perderebbe soprannome e data di nascita — che PATCH invece scrive. */
+/* The last loaded detail, in full. It is needed by the edit form: the
+ * panel shows the composed name and not the separate fields, and rebuilding them from the
+ * DOM would lose nickname and birth date — which PATCH does write. */
 let currentDetail = null;
-/* Contatore di richieste del dettaglio. Su centinaia di righe si clicca più veloce di
- * quanto Monica risponda, e senza questo la risposta lenta del contatto
- * precedente sovrascriverebbe quella del contatto appena scelto. */
+/* Detail request counter. Over hundreds of rows you click faster than
+ * Monica responds, and without this the slow response of the previous contact
+ * would overwrite that of the contact just chosen. */
 let detailToken = 0;
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -62,25 +62,25 @@ function crmInitials(c) {
   return ((a + b) || (c.name || c.complete_name || '?').trim().charAt(0) || '?').toUpperCase();
 }
 
-/** Il sottotitolo di riga. La specifica lo chiama «relazione», ma il grafo delle
- *  relazioni di Monica è vuoto (love/family/friend/work: 0 contatti su tutti i
- *  contatti controllati) e la lista non lo trasporta comunque: l'unica cosa che
- *  l'API dà per ogni riga è lavoro e azienda. */
+/** The row subtitle. The spec calls it «relazione», but Monica's relationship
+ *  graph is empty (love/family/friend/work: 0 contacts on all the
+ *  contacts checked) and the list doesn't carry it anyway: the only thing the
+ *  API gives for each row is job and company. */
 function crmSubtitle(c) {
   if (c.job && c.company) return `${c.job} @ ${c.company}`;
   return c.job || c.company || '';
 }
 
-/* Solo la data: nessun compleanno e nessuna attività ha un'ora, e `T12:00:00`
- * non è superfluo — 'YYYY-MM-DD' lo `Date` lo legge a mezzanotte UTC, e a ovest
- * di Greenwich la data mostrata scala di un giorno. */
+/* Date only: no birthday and no activity has a time, and `T12:00:00`
+ * is not superfluous — 'YYYY-MM-DD' is read by `Date` at midnight UTC, and west
+ * of Greenwich the displayed date goes back one day. */
 function crmDate(v) {
   if (!v) return '';
   return d(`${String(v).slice(0, 10)}T12:00:00`, { dateStyle: 'medium' });
 }
 
-/** I token di nome usabili come predicato: ≥3 caratteri, senza il soprannome fra
- *  parentesi che Monica accoda al nome completo («Anna Bianchi (Anna)»). */
+/** The name tokens usable as a predicate: ≥3 characters, without the nickname in
+ *  parentheses that Monica appends to the full name («Anna Bianchi (Anna)»). */
 function nameTokens(c) {
   const raw = [c.first_name, c.last_name, (c.complete_name || '').replace(/\(.*?\)/g, '')];
   const out = new Set();
@@ -114,8 +114,8 @@ export async function init(el) {
     </section>`;
 
   root.addEventListener('click', handleClick);
-  // Nessun debounce: il filtro è in memoria sui nomi già caricati, quindi
-  // non c'è nessuna richiesta da risparmiare e un ritardo si sentirebbe solo.
+  // No debounce: the filter is in memory on the names already loaded, so
+  // there is no request to save and a delay would only be felt.
   root.querySelector('#crm-search').addEventListener('input', e => {
     crmQuery = e.target.value;
     renderList();
@@ -130,12 +130,12 @@ export async function refresh() {
   await loadContacts();
 }
 
-// ── caricamento della lista ───────────────────────────────────────────────────
+// ── loading the list ─────────────────────────────────────────────────────────
 async function loadContacts() {
   const list = root.querySelector('#crm-list');
   if (!list) return;
 
-  // Monica è personale: cambiare profilo cambia archivio, non filtro.
+  // Monica is personal: changing profile changes archive, not filter.
   if (crmUser !== state.user) { crmAll = null; crmUser = state.user; selectedId = null; }
 
   if (!crmAll) {
@@ -143,8 +143,8 @@ async function loadContacts() {
     try {
       const r = await fetch(`/api/v1/crm/contacts?user_id=${encodeURIComponent(state.user)}`);
       if (r.status === 503) {
-        // 503 non è un errore da mostrare come tale: significa «questo profilo
-        // non ha un account Monica», che è una configurazione, non un guasto.
+        // 503 is not an error to show as such: it means «this profile
+        // has no Monica account», which is a configuration, not a failure.
         list.innerHTML = `<div class="empty">
           <div class="cr-empty-glyph" aria-hidden="true">${icon('group', { size: 28 })}</div>
           <div>${escHtml(t('tab.crm.no_crm', { user: state.user }))}</div>
@@ -155,8 +155,8 @@ async function loadContacts() {
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
-      // Ordinamento con `sensitivity:'base'` sulla lingua attiva e non su 'it'
-      // cablato: è la stessa ragione per cui le date passano da d().
+      // Sorting with `sensitivity:'base'` on the active language and not on a hardwired
+      // 'it': it is the same reason why dates go through d().
       crmAll = (j.contacts || []).slice().sort((a, b) =>
         String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
       crmTotal = j.total || crmAll.length;
@@ -185,7 +185,7 @@ function renderList() {
     return;
   }
 
-  // Etichetta di conteggio: mono maiuscola come tutte le label del design.
+  // Count label: mono uppercase like all the design's labels.
   let html = `<div class="cr-count">${escHtml(needle
     ? t('tab.crm.count_filtered', { count: shown.length, total: n(crmTotal) })
     : t('tab.crm.count', { count: crmTotal }))}</div>`;
@@ -213,9 +213,9 @@ function renderList() {
   list.innerHTML = html;
 }
 
-// ── pannello di dettaglio ─────────────────────────────────────────────────────
-/** Stato «niente scelto»: uno slot tratteggiato, che nel design è la forma di
- *  «qui ci va qualcosa e non c'è ancora», non un errore. */
+// ── detail panel ─────────────────────────────────────────────────────────────
+/** «Nothing chosen» state: a dashed slot, which in the design is the form of
+ *  «something goes here and isn't there yet», not an error. */
 function renderDetail() {
   const el = root.querySelector('#crm-detail');
   if (!el) return;
@@ -231,7 +231,7 @@ async function openContact(id) {
   const el = root.querySelector('#crm-detail');
   if (!el) return;
   selectedId = id;
-  renderList();                       // marca la riga attiva subito
+  renderList();                       // mark the active row immediately
   const token = ++detailToken;
   el.innerHTML = spinner();
   // On a phone the list gives way to the detail (list → detail, DESIGN.md
@@ -243,10 +243,10 @@ async function openContact(id) {
     const r = await fetch(`/api/v1/crm/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const data = await r.json();
-    if (token !== detailToken) return;         // un clic più recente ha vinto
+    if (token !== detailToken) return;         // a more recent click won
     renderContact(id, data);
-    // Le memorie arrivano dopo: sono una seconda chiamata e il resto della
-    // scheda non deve aspettarla.
+    // The memories arrive later: they are a second call and the rest of the
+    // card must not wait for it.
     loadBrainFacts(id, data.contact || {}, token);
   } catch (e) {
     if (token !== detailToken) return;
@@ -254,9 +254,9 @@ async function openContact(id) {
   }
 }
 
-/** Un blocco con etichetta mono maiuscola. Restituisce '' se è vuoto: una
- *  sezione intitolata «INDIRIZZI» senza indirizzi è rumore, e su una scheda che
- *  ne ha sette diventa una pagina di titoli. */
+/** A block with a mono uppercase label. Returns '' if empty: a
+ *  section titled «INDIRIZZI» with no addresses is noise, and on a card that
+ *  has seven of them it becomes a page of headings. */
 function section(label, inner) {
   if (!inner) return '';
   return `<section class="cr-block">
@@ -301,8 +301,8 @@ function renderContact(id, data) {
     return `<div class="cr-field"><span class="cr-glyph" aria-hidden="true">${icon('home', { size: 17 })}</span>${escHtml(parts.join(', '))}</div>`;
   }).join('');
 
-  // ATTIVITÀ RECENTE: data mono in colonna fissa + testo, righe divise da un
-  // bordo inferiore. La colonna fissa è ciò che incolonna le date fra le righe.
+  // RECENT ACTIVITY: mono date in a fixed column + text, rows separated by a
+  // bottom border. The fixed column is what aligns the dates across rows.
   const activities = (data.activities || []).map(a => `
     <div class="cr-act">
       <span class="cr-act-when">${escHtml(crmDate(a.happened_at))}</span>
@@ -376,7 +376,7 @@ function renderContact(id, data) {
     <div class="cr-cards">${cardsHtml}</div>`;
 }
 
-// ── «Cosa sa il brain» ────────────────────────────────────────────────────────
+// ── «Cosa sa il brain» ───────────────────────────────────────────────────────
 async function loadBrainFacts(id, c, token) {
   const slot = () => root.querySelector('#crm-brain');
   const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
@@ -400,8 +400,8 @@ async function loadBrainFacts(id, c, token) {
       slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
       return;
     }
-    // Otto righe: il blocco vive accanto ad ATTIVITÀ in una colonna da 250px, e
-    // oltre quella soglia diventa la sezione più lunga della scheda.
+    // Eight rows: the block lives next to ATTIVITÀ in a 250px column, and
+    // beyond that threshold it becomes the longest section of the card.
     slot().innerHTML = hits.slice(0, 8).map(m => `
       <div class="cr-fact">
         <span class="cr-glyph cr-glyph--fact tdot" data-tone="lilac" aria-hidden="true"></span>
@@ -413,7 +413,7 @@ async function loadBrainFacts(id, c, token) {
   }
 }
 
-// ── delega degli eventi ───────────────────────────────────────────────────────
+// ── event delegation ─────────────────────────────────────────────────────────
 function handleClick(e) {
   if (e.target.closest('#crm-refresh')) { crmAll = null; selectedId = null; loadContacts(); return; }
   if (e.target.closest('#crm-new')) { openContactForm(); return; }
@@ -430,10 +430,10 @@ function handleClick(e) {
   if (bday) { toggleBirthday(bday); return; }
 }
 
-/* La modifica riparte dalla risposta già in memoria e non da una seconda GET:
- * `currentDetail` è la stessa che il pannello sta mostrando, campi separati
- * compresi. Ricavarli dal DOM avrebbe perso soprannome e data di nascita, che
- * il pannello non stampa ma il PATCH sovrascrive. */
+/* Editing restarts from the response already in memory and not from a second GET:
+ * `currentDetail` is the same one the panel is showing, separate fields
+ * included. Deriving them from the DOM would have lost nickname and birth date, which
+ * the panel doesn't print but the PATCH overwrites. */
 function openEditFromCurrent() {
   const c = currentDetail?.contact;
   if (!c) return;
@@ -455,7 +455,7 @@ async function toggleBirthday(btn) {
       method: 'POST', body: { enabled: !on, user_id: state.user }
     });
     toast(t(on ? 'tab.crm.bday_off' : 'tab.crm.bday_on'));
-    openContact(btn.dataset.id);        // il tag arriva da Monica: si rilegge
+    openContact(btn.dataset.id);        // the tag comes from Monica: re-read it
   } catch (err) {
     btn.disabled = false;
     toast(t('tab.crm.error', { message: err.message }));
@@ -528,9 +528,9 @@ function openReminderForm(id) {
   });
 }
 
-/* Creazione e modifica sono lo stesso form con due differenze reali: in modifica
- * il nome arriva già spezzato da Monica, e email/telefono non ci sono perché
- * PATCH non li tocca — mostrarli vuoti farebbe credere di poterli cancellare. */
+/* Creation and editing are the same form with two real differences: in editing
+ * the name already arrives split by Monica, and email/phone are absent because
+ * PATCH doesn't touch them — showing them empty would suggest they can be cleared. */
 function openContactForm(c = null) {
   const isEdit = !!c?.id;
   const bk = modal(`

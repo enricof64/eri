@@ -1,13 +1,13 @@
-"""Canali di ERI oltre all'app (P9): WhatsApp e modello identita'/ruoli.
+"""ERI channels beyond the app (P9): WhatsApp and the identity/roles model.
 
-- `identity`: chi scrive -> ruolo (owner, partner, couple_group, secretary),
-  scope del Second Brain, strumenti, variante del prompt.
-- `secretary_tools`: strumenti del ruolo segretario (leave_message,
-  check_availability), registrati in REGISTRY ma fuori da CANONICAL: l'app
-  non li vede mai.
-- `whatsapp`: adattatore verso il sidecar `wa-bridge`.
+- `identity`: who writes -> role (owner, partner, couple_group, secretary),
+  Second Brain scope, tools, prompt variant.
+- `secretary_tools`: tools of the secretary role (leave_message,
+  check_availability), registered in REGISTRY but outside CANONICAL: the app
+  never sees them.
+- `whatsapp`: adapter towards the `wa-bridge` sidecar.
 
-Questo pacchetto non deve importare l'orchestratore al livello del modulo
-(`tools/__init__` importa `secretary_tools`): gli import pesanti stanno dentro
-le funzioni.
+This package must not import the orchestrator at module level
+(`tools/__init__` imports `secretary_tools`): heavy imports live inside
+the functions.
 """

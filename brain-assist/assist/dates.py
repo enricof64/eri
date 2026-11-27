@@ -1,15 +1,15 @@
-"""Date in italiano per il modello, con il giorno della settimana CALCOLATO.
+"""Dates in Italian for the model, with the day of the week COMPUTED.
 
-Perche' esiste: gli strumenti davano «04/10 17:59» e il modello ci ha messo
-un giorno della settimana a caso («giovedì 4 ottobre», ed era domenica). Un
-LLM non sa fare il calendario a mente: il giorno della settimana va scritto
-dal codice, nel fuso di casa (`ASSIST_TZ`), cosi' il modello lo ripete e
-basta.
+Why it exists: the tools gave «04/10 17:59» and the model put
+a random day of the week on it («giovedì 4 ottobre», and it was Sunday). An
+LLM cannot do the calendar in its head: the day of the week must be written
+by the code, in the home timezone (`ASSIST_TZ`), so the model just repeats
+it.
 
     quando(dt)      -> "oggi alle 17:59" | "ieri alle 08:10"
                        | "domenica 4 ottobre alle 17:59" (| "... 2025 alle ...")
-    giorno(d)       -> "domenica 4 ottobre" (anno solo se diverso da quello corrente)
-    quando_iso(s)   -> come quando(), da una stringa ISO 8601 ("" se illeggibile)
+    giorno(d)       -> "domenica 4 ottobre" (year only if different from the current one)
+    quando_iso(s)   -> like quando(), from an ISO 8601 string ("" if unreadable)
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", 
 def tz() -> ZoneInfo:
     try:
         return ZoneInfo(settings().timezone)
-    except Exception:  # noqa: BLE001 — fuso sbagliato nell'ambiente: meglio Parigi che un crash
+    except Exception:  # noqa: BLE001 — wrong timezone in the environment: better Paris than a crash
         return ZoneInfo("Europe/Paris")
 
 
@@ -37,8 +37,8 @@ def _now(now: Optional[datetime], zone: ZoneInfo) -> datetime:
 
 def giorno(d: Union[date, datetime], now: Optional[datetime] = None,
            year: Optional[bool] = None) -> str:
-    """«domenica 4 ottobre»; l'anno si aggiunge se diverso da quello di `now`
-    (o sempre/mai con `year=True/False`)."""
+    """«domenica 4 ottobre»; the year is added if different from `now`'s
+    (or always/never with `year=True/False`)."""
     if isinstance(d, datetime):
         d = d.date()
     ref = _now(now, tz()).date()
@@ -49,8 +49,8 @@ def giorno(d: Union[date, datetime], now: Optional[datetime] = None,
 
 
 def quando(dt: datetime, now: Optional[datetime] = None, relative: bool = True) -> str:
-    """Data e ora leggibili nel fuso di casa. `relative`: «oggi»/«ieri»/«domani»
-    al posto della data quando si puo' (sono inequivocabili)."""
+    """Readable date and time in the home timezone. `relative`: «oggi»/«ieri»/«domani»
+    instead of the date when possible (they are unambiguous)."""
     zone = tz()
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=zone)

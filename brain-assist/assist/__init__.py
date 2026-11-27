@@ -1,5 +1,5 @@
-"""brain-assist: assistente vocale/testuale veloce del Second Brain.
+"""brain-assist: fast voice/text assistant of the Second Brain.
 
-Vedi docs/brain-assist/SPEC.md per il contratto app <-> server.
+See docs/brain-assist/SPEC.md for the app <-> server contract.
 """
 __version__ = "0.1.0"

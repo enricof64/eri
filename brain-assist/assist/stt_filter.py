@@ -1,32 +1,32 @@
-"""Pulizia della trascrizione di Whisper per i turni a voce brevi.
+"""Cleaning of Whisper's transcript for short voice turns.
 
-Whisper e' addestrato anche su sottotitoli: su un pezzo di solo rumore (la VAD
-del telefono apre un turno per un rumore, o resta la coda di un brusio) non
-restituisce "niente" ma una delle frasi finali dei sottotitoli. Misurato il
-2026-10-11 su large-v3-turbo (speaches) con rumore di strada/brusio senza
-parole: "Grazie.", "Grazie a tutti.", "Grazie a tutti, grazie a tutti...",
-"No, no, no...". Nella storia delle conversazioni di ERI ci sono turni a voce
-identici ("Grazie per la visione!", "Grazie a tutti.") a cui ERI ha risposto
-"Di niente!": quei turni non li aveva detti nessuno.
+Whisper is also trained on subtitles: on a piece of pure noise (the phone's VAD
+opens a turn for a noise, or the tail of a murmur remains) it does not
+return "nothing" but one of the closing subtitle phrases. Measured on
+2026-10-11 on large-v3-turbo (speaches) with street noise/murmur without
+words: "Grazie.", "Grazie a tutti.", "Grazie a tutti, grazie a tutti...",
+"No, no, no...". In ERI's conversation history there are identical voice turns
+("Grazie per la visione!", "Grazie a tutti.") that ERI answered
+"Di niente!": nobody had said those turns.
 
-Tre livelli:
-- [clean_text]: solo testo (la strada di ripiego, LiteLLM → proxy STT, non
-  restituisce i segmenti). Toglie le frasi che non sono MAI un comando a ERI
-  (credits dei sottotitoli, "grazie per la visione", "grazie a tutti", e le
-  stesse in inglese/spagnolo/portoghese/francese/tedesco/russo che escono
-  quando la lingua e' automatica).
-- [clean_segments]: con `verbose_json` (STT diretto su speaches) si hanno
-  anche le probabilita': si tolgono i segmenti in loop (compression_ratio
-  alto) e quelli "senza voce" secondo Whisper stesso.
-- prova di voce (`speech_ms`, Silero di speaches): quanti ms di voce vera ci
-  sono nel turno. Misurato il 2026-10-13 (scripts/stt-eval): le invenzioni sul
-  rumore che Silero scambia per voce (una sillaba tagliata, un "ah", un colpo)
-  hanno <= 320 ms di voce, mentre un "Grazie." detto davvero ne ha >= 450.
-  avg_logprob da solo non basta: un "Grazie." vero col rumore arriva a -0,67,
-  uno inventato a -0,72; un "No." vero a -0,89.
+Three levels:
+- [clean_text]: text only (the fallback path, LiteLLM → STT proxy, does not
+  return the segments). Removes the phrases that are NEVER a command to ERI
+  (subtitle credits, "grazie per la visione", "grazie a tutti", and the
+  same in English/Spanish/Portuguese/French/German/Russian that come out
+  when the language is automatic).
+- [clean_segments]: with `verbose_json` (direct STT on speaches) the
+  probabilities are available too: segments in a loop (high compression_ratio)
+  and those "without speech" according to Whisper itself are removed.
+- voice evidence (`speech_ms`, speaches' Silero): how many ms of real voice
+  there are in the turn. Measured on 2026-10-13 (scripts/stt-eval): the inventions on
+  noise that Silero mistakes for voice (a cut syllable, an "ah", a bang)
+  have <= 320 ms of voice, while a "Grazie." really spoken has >= 450.
+  avg_logprob alone is not enough: a real "Grazie." with noise reaches -0.67,
+  an invented one -0.72; a real "No." -0.89.
 
-Regola d'oro: "grazie" DENTRO una frase vera non si tocca mai; le frasi brevi
-plausibili vanno via solo se sono TUTTO il turno e le prove dicono "rumore".
+Golden rule: "grazie" INSIDE a real sentence is never touched; plausible short
+phrases go away only if they are the WHOLE turn and the evidence says "noise".
 """
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ import re
 import unicodedata
 from typing import Any, Iterable, List, Mapping, Optional
 
-# Frasi che a ERI non si dicono mai: si tolgono sempre (anche ripetute, anche
-# come coda di una frase vera).
+# Phrases that are never said to ERI: always removed (even repeated, even
+# as the tail of a real sentence).
 _ALWAYS = [
     # italiano
     r"grazie (mille |a tutti )?per (la )?(vostra )?(visione|l ascolto|l attenzione|aver (guardato|seguito|ascoltato)).*",
@@ -62,40 +62,40 @@ _ALWAYS = [
     r"продолжение следует", r"субтитры.*", r"редактор субтитров.*",
     r"ご視聴ありがとうございました",
 ]
-# Brevi e plausibili ("Grazie." a ERI si dice): via solo se sono TUTTO il turno
-# e il modello e' insicuro / c'e' troppo poca voce. Sono le invenzioni tipiche
-# di Whisper sul rumore e sui versi.
+# Short and plausible ("Grazie." is said to ERI): removed only if they are the WHOLE turn
+# and the model is unsure / there is too little voice. They are Whisper's typical
+# inventions on noise and on vocalizations.
 _COURTESY = [
     r"grazie( mille| tante)?", r"ciao", r"buongiorno", r"buonasera", r"ok", r"okay", r"boh",
     r"thank you( very much)?", r"thanks", r"gracias", r"obrigad[oa]", r"tchau", r"merci", r"danke",
 ]
-# Versi senza parole ("Mmh.", "Ehm...", "Ah."): come TUTTO il turno non sono
-# mai una richiesta (e Whisper li scrive proprio sui versi e sui respiri).
+# Wordless vocalizations ("Mmh.", "Ehm...", "Ah."): as the WHOLE turn they are
+# never a request (and Whisper writes them exactly on vocalizations and breaths).
 _FILLER_RE = re.compile(r"^(?:(?:m+h*|h+m*|e+h*[mn]*|a+h*|o+h+|u+h*m*)(?: |$))+$")
-# Risposte a ERI: si/no. Contano molto (ERI fa domande), quindi con la prova
-# di voce si tolgono solo se manca la voce, non per la sola insicurezza.
+# Answers to ERI: yes/no. They matter a lot (ERI asks questions), so with the
+# voice evidence they are removed only if the voice is missing, not for insecurity alone.
 _ANSWERS = [r"si", r"no", r"(no ?)+"]
 
-# Testo normalizzato: minuscole, senza accenti, solo lettere e cifre (anche non
-# latine: il cirillico delle invenzioni deve restare confrontabile).
+# Normalized text: lowercase, no accents, only letters and digits (also non-
+# Latin: the Cyrillic of the inventions must remain comparable).
 _ALWAYS_RE = re.compile(r"^(?:%s)$" % "|".join(f"(?:{p})" for p in _ALWAYS))
 _COURTESY_RE = re.compile(r"^(?:%s)$" % "|".join(f"(?:{p})" for p in _COURTESY))
 _ANSWERS_RE = re.compile(r"^(?:%s)$" % "|".join(f"(?:{p})" for p in _ANSWERS))
 
-# Soglie (misurate sul set di prova, vedi PR): segmenti veri >= -0,17 col
-# parlato pulito, >= -0,67 col brusio a 0 dB; quelli inventati <= -0,63.
-# Usata solo quando la prova di voce manca (STT di ripiego).
+# Thresholds (measured on the test set, see PR): real segments >= -0.17 with clean
+# speech, >= -0.67 with murmur at 0 dB; invented ones <= -0.63.
+# Used only when the voice evidence is missing (fallback STT).
 WEAK_MAX_LOGPROB = -0.5
-# Con la prova di voce (scripts/stt-eval, 2026-10-13):
-# - una frase breve di cortesia con meno di SHORT_SPEECH_MS di voce e
-#   avg_logprob < SHORT_MAX_LOGPROB e' inventata (veri: >= 448 ms; inventati:
-#   <= 320 ms, -0,72/-0,75);
-# - qualunque frase con avg_logprob < VERY_UNSURE_LOGPROB e meno di
-#   SHORT_SPEECH_MS di voce e' una sillaba scambiata per parola ("Allai.").
+# With the voice evidence (scripts/stt-eval, 2026-10-13):
+# - a short courtesy phrase with less than SHORT_SPEECH_MS of voice and
+#   avg_logprob < SHORT_MAX_LOGPROB is invented (real: >= 448 ms; invented:
+#   <= 320 ms, -0.72/-0.75);
+# - any phrase with avg_logprob < VERY_UNSURE_LOGPROB and less than
+#   SHORT_SPEECH_MS of voice is a syllable mistaken for a word ("Allai.").
 SHORT_SPEECH_MS = 450
 SHORT_MAX_LOGPROB = -0.6
 VERY_UNSURE_LOGPROB = -0.8
-# Valori standard di Whisper (transcribe.py di OpenAI) per "segmento da buttare".
+# Whisper standard values (OpenAI transcribe.py) for "segment to discard".
 LOOP_COMPRESSION_RATIO = 2.4
 NO_SPEECH_PROB = 0.6
 NO_SPEECH_LOGPROB = -1.0
@@ -109,7 +109,7 @@ def _norm(s: str) -> str:
 
 
 def _clauses(text: str) -> List[str]:
-    # frasi e incisi: "Spegni la luce. Grazie per la visione!" → 2 pezzi
+    # sentences and asides: "Spegni la luce. Grazie per la visione!" → 2 pieces
     return [c for c in re.split(r"(?<=[.!?…,;])\s+", text.strip()) if c.strip()]
 
 
@@ -119,10 +119,10 @@ def _keep(clause: str) -> bool:
 
 
 def _echoes(sentence: str, prompt: str) -> bool:
-    """Il prompt ripetuto da Whisper sul brusio forte (misurato con large-v3):
-    tutta la frase ("Si parla di Nextcloud, Immich, ...") o un pezzo di almeno 4
-    parole di fila con al piu' una parola in piu' ("IRI, l'assistente di casa.",
-    misurato su una TV lontana il 2026-10-13)."""
+    """The prompt repeated by Whisper on loud murmur (measured with large-v3):
+    the whole phrase ("Si parla di Nextcloud, Immich, ...") or a piece of at least 4
+    consecutive words with at most one extra word ("IRI, l'assistente di casa.",
+    measured on a distant TV on 2026-10-13)."""
     if not prompt:
         return False
     words = _norm(sentence).split()
@@ -139,14 +139,14 @@ def _echoes(sentence: str, prompt: str) -> bool:
 
 
 def is_weak(text: str) -> bool:
-    """La frase e' una di quelle brevi che Whisper inventa sul rumore?"""
+    """Is the phrase one of the short ones that Whisper invents on noise?"""
     n = _norm(text)
     return bool(n) and bool(_COURTESY_RE.match(n) or _ANSWERS_RE.match(n))
 
 
 def clean_text(text: str, unsure: bool = False, prompt: str = "") -> str:
-    """Toglie le allucinazioni note. `unsure` = il modello non era sicuro
-    (avg_logprob basso): allora vanno via anche le frasi brevi plausibili."""
+    """Removes the known hallucinations. `unsure` = the model was not sure
+    (low avg_logprob): then plausible short phrases go away too."""
     text = (text or "").strip()
     if not text:
         return ""
@@ -159,15 +159,15 @@ def clean_text(text: str, unsure: bool = False, prompt: str = "") -> str:
     parts = _clauses(text)
     kept = [c for c in parts if _keep(c)]
     out = text if len(kept) == len(parts) else " ".join(kept).strip()
-    # una virgola rimasta in fondo dopo aver tolto la coda
+    # a comma left at the end after removing the tail
     out = re.sub(r"[,;]\s*$", ".", out) if out != text else out
-    # le frasi brevi plausibili si tolgono solo se sono TUTTO il turno
+    # plausible short phrases are removed only if they are the WHOLE turn
     if out and _FILLER_RE.match(_norm(out)):
         return ""
     if out and unsure and is_weak(out):
         return ""
-    # una sola parola ripetuta in loop ("No, no, no, no, no...") e' il modello
-    # che gira a vuoto sul brusio, non una richiesta
+    # a single word repeated in a loop ("No, no, no, no, no...") is the model
+    # spinning idle on murmur, not a request
     words = _norm(out).split()
     if len(words) >= 4 and len(set(words)) == 1:
         return ""
@@ -175,12 +175,12 @@ def clean_text(text: str, unsure: bool = False, prompt: str = "") -> str:
 
 
 def is_short(text: str, max_words: int = 3) -> bool:
-    """Testo breve: quelli su cui serve la prova di voce."""
+    """Short text: those that need the voice evidence."""
     return len(_norm(text).split()) <= max_words
 
 
 def no_speech(speech_ms: Optional[int], min_speech_ms: int) -> bool:
-    """Prova di voce: nel turno non c'e' abbastanza voce per una parola."""
+    """Voice evidence: there is not enough voice in the turn for a word."""
     return speech_ms is not None and min_speech_ms > 0 and speech_ms < min_speech_ms
 
 
@@ -198,11 +198,11 @@ def _weak_without_evidence(text: str, lp: float, speech_ms: int) -> bool:
 
 def clean_segments(segments: Iterable[Mapping[str, Any]], prompt: str = "",
                    speech_ms: Optional[int] = None) -> str:
-    """Testo dai segmenti di `verbose_json`, senza quelli inventati.
+    """Text from the `verbose_json` segments, without the invented ones.
 
-    `speech_ms` = ms di voce nel turno (Silero), se si conoscono: allora le
-    frasi brevi che sono tutto il turno si giudicano con la voce e non solo con
-    la sicurezza del modello (che per una parola sola dice poco)."""
+    `speech_ms` = ms of voice in the turn (Silero), if known: then the
+    short phrases that are the whole turn are judged by the voice and not only by
+    the model's confidence (which says little for a single word)."""
     segs = [s for s in (segments or []) if str(s.get("text") or "").strip()]
     out: List[str] = []
     lps: List[float] = []
@@ -215,8 +215,8 @@ def clean_segments(segments: Iterable[Mapping[str, Any]], prompt: str = "",
             continue
         if nsp > NO_SPEECH_PROB and lp < NO_SPEECH_LOGPROB:
             continue
-        # con un segmento solo e la prova di voce decide il controllo finale;
-        # con piu' segmenti una coda insicura ("... Grazie.") va via come prima
+        # with a single segment the voice evidence decides the final check;
+        # with several segments an unsure tail ("... Grazie.") goes away as before
         unsure = lp < WEAK_MAX_LOGPROB and (speech_ms is None or len(segs) > 1)
         t = clean_text(t, unsure=unsure, prompt=prompt)
         if t:

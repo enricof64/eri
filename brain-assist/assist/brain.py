@@ -1,10 +1,10 @@
-"""Client verso mem0-api e eri-rag-api con il token di servizio.
+"""Client towards mem0-api and eri-rag-api with the service token.
 
-REGOLA (SPEC 1.1): qui si passa SEMPRE un `user_id` esplicito, gia' controllato
-contro lo scope del token dell'app. Il token di servizio vede tutto: e' il
-chiamante (gateway, strumenti) che deve aver fatto `principal.ensure(uid)`
-prima di arrivare qui. Nessuna funzione di questo modulo ha un user_id di
-default, apposta.
+RULE (SPEC 1.1): an explicit `user_id` is ALWAYS passed here, already checked
+against the app token's scope. The service token sees everything: it is the
+caller (gateway, tools) that must have done `principal.ensure(uid)`
+before getting here. No function in this module has a default
+user_id, on purpose.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ async def registry() -> Dict[str, Any]:
         _REG["primary"] = d.get("primary") or ""
         _REG["exp"] = time.time() + 600
     except ApiError:
-        _REG["exp"] = time.time() + 30   # tieni il vecchio, riprova fra poco
+        _REG["exp"] = time.time() + 30   # keep the old one, retry shortly
     return _REG
 
 
@@ -118,7 +118,7 @@ async def integrations_status(user_id: str) -> Dict[str, Any]:
     return data
 
 
-# ── Persona (memoria L3 'l3-persona' di ogni utente) ────────────────────────
+# ── Persona (L3 'l3-persona' memory of each user) ───────────────────────────
 _PERSONA: Dict[str, tuple] = {}
 
 
@@ -136,8 +136,8 @@ async def persona(user_id: str) -> str:
             text = (res[0].get("memory") or "").strip()
     except ApiError:
         pass
-    # 6 h: la persona si rigenera di notte, e deve restare IDENTICA fra i
-    # turni perche' sta nel prompt di sistema (cache del prefisso).
+    # 6 h: the persona is regenerated at night, and must stay IDENTICAL across
+    # turns because it sits in the system prompt (prefix cache).
     _PERSONA[user_id] = (time.time() + 6 * 3600, text)
     return text
 
@@ -169,7 +169,7 @@ async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = Non
         payload["category"] = category
     if project:
         payload["project"] = project
-    # infer=True fa girare l'estrazione LLM di mem0: puo' metterci secondi.
+    # infer=True runs mem0's LLM extraction: it can take seconds.
     return await _req("POST", _m("/v1/memories/"), timeout=60, json=payload)
 
 
@@ -312,10 +312,10 @@ async def document(doc_id: str, user_id: str, source: Optional[str] = None,
     return await _req("GET", f"{settings().rag_api}/v1/document", params=params, timeout=timeout)
 
 
-# ── Progetti di uno spazio (SPEC §51-§52), letti/scritti COME la persona ────
-# mem0-api /v1/internal/spaces/…: il token di servizio porta `as_user`, e
-# mem0-api applica le regole di appartenenza di QUELLA persona (404 se non è
-# membro). Il chiamante deve aver già autenticato la persona (require_owner).
+# ── Projects of a space (SPEC §51-§52), read/written AS the person ─────────
+# mem0-api /v1/internal/spaces/…: the service token carries `as_user`, and
+# mem0-api applies THAT person's membership rules (404 if they are not a
+# member). The caller must have already authenticated the person (require_owner).
 
 async def space_projects(space_id: str, user_id: str) -> List[dict]:
     d = await _req("GET", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects"),

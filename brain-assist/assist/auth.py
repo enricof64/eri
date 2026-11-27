@@ -1,13 +1,13 @@
-"""Autenticazione dell'app: token `sbmcp_*` del Second Brain (SPEC 1.1).
+"""App authentication: Second Brain `sbmcp_*` token (SPEC 1.1).
 
-Il token si verifica mandando a mem0-api solo il suo SHA-256
-(`POST /v1/mcp-tokens/verify`, rotta pubblica): il testo in chiaro non esce
-mai da questo processo. Il verdetto si tiene in cache 60 s, come fa
-rest_auth.py: un token revocato smette di funzionare entro un minuto.
+The token is verified by sending mem0-api only its SHA-256
+(`POST /v1/mcp-tokens/verify`, public route): the plaintext never leaves
+this process. The verdict is cached for 60 s, as rest_auth.py does:
+a revoked token stops working within a minute.
 
-Lo scope che conta e' `allowed_scopes` della verify, gia' espanso da mem0-api
-con i gruppi condivisi (alice+family -> alice, family, assistant). Il primo
-utente dello scope dichiarato e' il "principale" del profilo.
+The scope that matters is the verify's `allowed_scopes`, already expanded by mem0-api
+with the shared groups (alice+family -> alice, family, assistant). The first
+user of the declared scope is the profile's "principal".
 """
 from __future__ import annotations
 
@@ -37,11 +37,11 @@ _cache: Dict[str, Tuple[float, Optional["Principal"]]] = {}
 
 @dataclass(frozen=True)
 class Principal:
-    user_id: str                 # utente principale del profilo
+    user_id: str                 # profile's primary user
     scopes: Tuple[str, ...]      # utenti/gruppi leggibili (gia' espansi)
     token_name: str
-    declared_scope: str          # lo user_scope del token, cosi' com'e'
-    unrestricted: bool = False   # token con scope 'all'
+    declared_scope: str          # the token's user_scope, as is
+    unrestricted: bool = False   # token with scope 'all'
     display_name: str = ""
     # Scopes this profile may WRITE (multi-user audit 2026-10-11, finding 11):
     # itself + the shared groups it is a MEMBER of. A `reader` grant (e.g.
@@ -68,10 +68,10 @@ class Principal:
         return bool(u) and (self.unrestricted or u in self.scopes)
 
     def ensure(self, user_id: Optional[str]) -> str:
-        """Restituisce lo user_id da usare verso mem0-api, o 403.
+        """Returns the user_id to use towards mem0-api, or 403.
 
-        Vuoto = l'utente principale del profilo. Mai un ripiego silenzioso su
-        un altro utente: fuori scope e' un errore, non un 'quasi'."""
+        Empty = the profile's primary user. Never a silent fallback to
+        another user: out of scope is an error, not an 'almost'."""
         u = (user_id or "").strip().lower() or self.user_id
         if not self.allows(u):
             raise ApiError(403, "scope.denied", f"user '{u}' is outside this profile's scope")
@@ -102,8 +102,8 @@ class Principal:
         return self.unrestricted or len(self.scopes) > 1
 
     def personal_users(self, kinds: Dict[str, str]) -> list:
-        """Utenti 'umani' e gruppi dello scope, senza gli agenti (assistant):
-        le memorie infrastrutturali non servono a rispondere sulla vita."""
+        """'Human' users and groups of the scope, without the agents (assistant):
+        infrastructure memories are not needed to answer about life."""
         base = [self.user_id] + [s for s in self.scopes if s != self.user_id]
         return [u for u in base if kinds.get(u, "human") != "agent"]
 
@@ -189,8 +189,8 @@ async def verify_token(token: str) -> Principal:
         r.raise_for_status()
         data = r.json()
     except (httpx.HTTPError, ValueError):
-        # Fail-closed: un guasto di mem0-api non deve far passare un token
-        # revocato. Non si mette in cache: al prossimo tentativo si riprova.
+        # Fail-closed: a mem0-api failure must not let a revoked token
+        # through. It is not cached: the next attempt retries.
         raise ApiError(503, "auth.unavailable", "token verification unavailable")
     if not data.get("valid"):
         _store(h, None, now + NEG_TTL)

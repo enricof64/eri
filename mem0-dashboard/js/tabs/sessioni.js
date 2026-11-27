@@ -1,10 +1,10 @@
 /**
- * Tab Sessioni — il diario di bordo degli agenti di codice: una card per
- * sessione, con sommario, decisioni prese, file toccati e prossimi passi.
- * Endpoint: GET /v1/projects/, GET /v1/sessions/?user_id=&project=&limit=,
+ * Sessions tab — the logbook of the coding agents: one card per
+ * session, with summary, decisions made, files touched and next steps.
+ * Endpoints: GET /v1/projects/, GET /v1/sessions/?user_id=&project=&limit=,
  *           PATCH /v1/sessions/{id} (retag).
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  */
 import { api } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
@@ -13,14 +13,14 @@ import { t, d, n } from '../i18n.js';
 
 let root;
 let projects = [];
-let currentProject = null;   // slug, oppure null = tutti i progetti
+let currentProject = null;   // slug, or null = all projects
 let sessions = [];
 
 // ── Module entry points ───────────────────────────────────────────────────────
 export async function init(el) {
   root = el;
-  // Nessun titolo di sezione qui: «CODING SESSIONS» duplicava quello che la
-  // topbar dello shell già scrive (topbar.sessioni.*).
+  // No section title here: «CODING SESSIONS» duplicated what the shell's
+  // topbar already writes (topbar.sessioni.*).
   el.innerHTML = `
     <section class="ss-col" aria-label="${escHtml(t('tab.sessioni.region'))}">
       <div class="ss-bar">
@@ -34,19 +34,19 @@ export async function init(el) {
     </section>`;
 
   root.addEventListener('click', handleClick);
-  // I due carichi in parallelo e non in sequenza: la lista non dipende
-  // dall'elenco dei progetti, che serve solo a risolvere lo slug in un nome.
+  // The two loads in parallel and not in sequence: the list doesn't depend
+  // on the project list, which is only needed to resolve the slug into a name.
   await Promise.all([loadProjects(), loadSessions(null)]);
 }
 
 export async function refresh() { if (root) await loadSessions(currentProject); }
 
 // ── Projects ──────────────────────────────────────────────────────────────────
-/* La specifica non prevede il selettore di progetto: mostra una colonna di card,
- * e basta. Resta perché l'API accetta `project=` e con 75 sessioni su una decina
- * di repo il filtro è l'unico modo di rileggere quello che si è fatto su uno solo
- * di essi. La differenza rispetto a prima è che ora esiste un "tutti" ed è il
- * default: la sezione si apriva su «Seleziona un progetto», cioè su niente. */
+/* The spec doesn't provide a project selector: it shows a column of cards,
+ * and that's it. It stays because the API accepts `project=` and with 75 sessions across about ten
+ * repos the filter is the only way to reread what was done on just one
+ * of them. The difference from before is that there is now an "all" and it is the
+ * default: the section used to open on «Seleziona un progetto», i.e. on nothing. */
 async function loadProjects() {
   const projEl = root.querySelector('#sess-projects');
   if (!projEl) return;
@@ -73,8 +73,8 @@ function syncProjectPills() {
   }
 }
 
-/** Slug → nome leggibile. Ripiego sullo slug: una sessione può citare un progetto
- *  che non è (più) nell'elenco, e in quel caso lo slug è comunque l'informazione. */
+/** Slug → readable name. Fall back to the slug: a session may cite a project
+ *  that is not (or no longer) in the list, and in that case the slug is the information anyway. */
 const projectName = slug => projects.find(p => p.slug === slug)?.name || slug || '';
 
 // ── Sessions ──────────────────────────────────────────────────────────────────
@@ -104,14 +104,14 @@ function renderSessions() {
   list.innerHTML = sessions.map(renderSession).join('');
 }
 
-/* Il testo della sessione è un documento a sezioni, scritto dall'hook SessionEnd
- * di Claude Code: sommario libero, poi `Decisions:`, `Files:`, `Next steps:`.
- * Non è JSON e non lo sarà: è la stessa stringa che finisce nell'embedding, e
- * darle una struttura significherebbe indicizzare le etichette insieme al
- * contenuto. Da cui questo parser di righe.
+/* The session text is a document with sections, written by Claude Code's SessionEnd
+ * hook: free-form summary, then `Decisions:`, `Files:`, `Next steps:`.
+ * It is not JSON and never will be: it is the same string that ends up in the embedding, and
+ * giving it a structure would mean indexing the labels together with the
+ * content. Hence this line parser.
  *
- * Le etichette sono in inglese perché le scrive l'hook, non l'interfaccia:
- * tradurle qui vorrebbe dire non riconoscere più i testi già salvati. */
+ * The labels are in English because the hook writes them, not the interface:
+ * translating them here would mean no longer recognizing the already-saved texts. */
 function parseSession(memory) {
   const out = { summary: [], decisions: [], files: [], next: [] };
   let section = 'summary';
@@ -135,27 +135,27 @@ function parseSession(memory) {
   return out;
 }
 
-/** Righe di un blocco: il produttore separa con `;` le decisioni e i passi, con
- *  `,` i percorsi. Una lista di una riga sola non è una lista. */
+/** Lines of a block: the producer separates decisions and steps with `;`, and
+ *  paths with `,`. A list of a single row is not a list. */
 const splitOn = (lines, sep) =>
   lines.flatMap(l => l.split(sep)).map(x => x.trim()).filter(Boolean);
 
 function renderSession(s) {
   const meta = s.metadata || {};
   const p = parseSession(s.memory);
-  // Il prefisso «[Coding session — slug]» è il progetto, che sta già nella
-  // testata: ripeterlo come prima riga del sommario è rumore.
+  // The «[Coding session — slug]» prefix is the project, which is already in the
+  // header: repeating it as the first line of the summary is noise.
   const summary = p.summary.join(' ').replace(/^\[[^\]]*\]\s*/, '');
   const decisions = splitOn(p.decisions, ';');
   const files = splitOn(p.files, ',');
   const next = splitOn(p.next, ';');
   const tags = meta.tags || [];
 
-  /* La testata della specifica è «chip agente · progetto · data+durata». La
-   * durata NON c'è: la risposta porta solo `created_at`, e nessun campo dice
-   * quanto è durata la sessione (l'hook SessionEnd non lo registra). Mostrare un
-   * numero calcolato dal nulla sarebbe peggio che non mostrarlo, quindi la
-   * testata si ferma alla data. */
+  /* The spec's header is «agent chip · project · date+duration». The
+   * duration is NOT there: the response carries only `created_at`, and no field says
+   * how long the session lasted (the SessionEnd hook doesn't record it). Showing a
+   * number computed out of nothing would be worse than not showing it, so the
+   * header stops at the date. */
   const agent = meta.source_ui || '';
   // The three blocks fold under one disclosure (DESIGN.md §4: «an expandable
   // 3-column section»); its summary line says what is inside.
@@ -171,9 +171,9 @@ function renderSession(s) {
       ${block('decisions', t('tab.sessioni.decisions'), decisions.map(x =>
         `<li class="ss-line">${escHtml(x)}</li>`).join(''))}
       ${block('files', t('tab.sessioni.files_count', { count: files.length }), files.slice(0, 20).map(f =>
-        // Solo il nome del file: il percorso intero è largo quanto la colonna e
-        // il pezzo che identifica il file è l'ultimo. Il percorso completo resta
-        // nel title, per chi deve andarci.
+        // Only the file name: the full path is as wide as the column and
+        // the part that identifies the file is the last one. The full path stays
+        // in the title, for whoever needs to go there.
         `<li class="ss-file" title="${escHtml(f)}">${escHtml(f.split('/').pop() || f)}</li>`).join('')
         + (files.length > 20
           ? `<li class="ss-file ss-file--more">${escHtml(t('tab.sessioni.more_files', { count: files.length - 20 }))}</li>`
@@ -189,8 +189,8 @@ function renderSession(s) {
   </article>`;
 }
 
-/* Un blocco vuoto non si disegna: la griglia è `auto-fit`, quindi due blocchi su
- * tre riempiono la riga da soli invece di lasciare un buco etichettato. */
+/* An empty block is not drawn: the grid is `auto-fit`, so two blocks out of
+ * three fill the row by themselves instead of leaving a labeled hole. */
 function block(kind, label, inner) {
   if (!inner) return '';
   return `<div class="ss-block ss-block--${escHtml(kind)}">
@@ -225,8 +225,8 @@ function openRetagModal(id) {
         await api(`/v1/sessions/${id}`, { method: 'PATCH', body: { tags }, archive: state.user });
         bk.remove();
         toast(t('tab.sessioni.retag_saved'));
-        // Cache locale aggiornata invece di un ricarico: la PATCH ha già
-        // confermato, e ricaricare 50 sessioni per un tag è sproporzionato.
+        // Local cache updated instead of a reload: the PATCH has already
+        // confirmed, and reloading 50 sessions for a tag is disproportionate.
         const idx = sessions.findIndex(x => x.id === id);
         if (idx >= 0) sessions[idx] = { ...sessions[idx], metadata: { ...sessions[idx].metadata, tags } };
         renderSessions();

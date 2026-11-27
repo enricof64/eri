@@ -77,20 +77,20 @@ def _ensure_users_tables():
                     distill_to_memory BOOLEAN NOT NULL DEFAULT false,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
             """)
-            # Backfill una tantum: su un'installazione preesistente l'utente
-            # primario è chi ha sempre amministrato, quindi diventa admin. Senza
-            # questo nessuno lo sarebbe e la dashboard resterebbe inutilizzabile
-            # dietro autenticazione.
+            # One-time backfill: on a pre-existing installation the primary user
+            # is the one who has always administered, so they become admin. Without
+            # this nobody would be, and the dashboard would be unusable
+            # behind authentication.
             cur.execute("UPDATE brain_users SET is_admin=true "
                         "WHERE is_primary AND NOT is_admin "
                         "AND NOT EXISTS (SELECT 1 FROM brain_users WHERE is_admin)")
             cur.execute("SELECT count(*) FROM brain_users")
             if cur.fetchone()[0] == 0:
-                # Il seed di un'installazione nuova: un amministratore, uno
-                # scope condiviso, un agente. Chi sono lo dice l'ambiente, non
-                # il sorgente — qui c'erano due persone reali con le loro email,
-                # il che rendeva il progetto inservibile a chiunque altro.
-                # Gli altri utenti si creano dalla dashboard.
+                # The seed of a new installation: one administrator, one shared
+                # scope, one agent. Who they are is set by the environment, not
+                # the source — two real people with their emails used to be here,
+                # which made the project unusable for anyone else.
+                # Other users are created from the dashboard.
                 owner = _lc(os.getenv("BRAIN_PRIMARY_USER", "owner"))
                 owner_name = os.getenv("BRAIN_PRIMARY_NAME", "") or owner.title()
                 owner_mail = [e.strip() for e in
@@ -104,8 +104,8 @@ def _ensure_users_tables():
                     (agent, agent_name, "agent", [], False, _AGENT_PERSONA),
                 ]
                 for u in seed_users:
-                    # Il primario nasce amministratore: su un'installazione nuova
-                    # dev'esserci qualcuno che può creare gli altri.
+                    # The primary user is born an administrator: on a new installation
+                    # someone must be able to create the others.
                     cur.execute("INSERT INTO brain_users(user_id,display_name,kind,emails,is_primary,persona_prompt,is_admin) "
                                 "VALUES(%s,%s,%s,%s,%s,%s,%s)", (*u, u[4]))
                 for uid in (owner, agent):
@@ -142,13 +142,13 @@ _REG_CACHE: Dict[str, Any] = {"exp": 0.0, "users": {}, "groups": {}, "services":
                               "shared": {}, "grants": [], "primary": DEFAULT_USER,
                               "locked": {}, "shared_locked": {}}
 
-# ── Segreti dei connettori a riposo ─────────────────────────────────────────
-# Nel database i campi segreti (token, password, chiavi API) sono cifrati,
-# legati a (utente, riga, campo): vedi brain_core/connector_crypto.py. In
-# memoria, dentro registry(), sono in chiaro: tutto il resto del server li
-# legge come prima. Un valore che non si decifra (chiave sbagliata o assente)
-# viene TOLTO dalla vista — mai passato a un consumatore come password — e la
-# riga finisce in `locked`, così una scrittura non lo cancella senza volerlo.
+# ── Connector secrets at rest ────────────────────────────────────────────────
+# In the database the secret fields (tokens, passwords, API keys) are encrypted,
+# bound to (user, row, field): see brain_core/connector_crypto.py. In
+# memory, inside registry(), they are in clear: everything else in the server
+# reads them as before. A value that cannot be decrypted (wrong or missing key)
+# is REMOVED from the view — never passed to a consumer as a password — and the
+# row ends up in `locked`, so a write does not wipe it by accident.
 _CC_WARNED = {"plain": False}
 
 def _keyring():
@@ -220,7 +220,7 @@ def registry(force: bool = False) -> Dict[str, Any]:
                             "active, is_admin, owner_id FROM brain_users")
                 rows = cur.fetchall()
             except Exception:
-                conn.rollback()      # colonna owner_id non ancora creata
+                conn.rollback()      # owner_id column not created yet
                 cur.execute("SELECT user_id, display_name, kind, emails, is_primary, persona_prompt, "
                             "active, is_admin, NULL FROM brain_users")
                 rows = cur.fetchall()
@@ -228,22 +228,22 @@ def registry(force: bool = False) -> Dict[str, Any]:
                             "emails": r[3] or [], "is_primary": r[4],
                             "persona_prompt": r[5], "active": r[6],
                             "is_admin": r[7],
-                            # 8 colonne = lettore che non conosce owner_id
-                            # (doppi di test, driver vecchi): nessun proprietario.
+                            # 8 columns = a reader that does not know owner_id
+                            # (test doubles, old drivers): no owner.
                             "owner_id": r[8] if len(r) > 8 else None} for r in rows}
             cur.execute("SELECT user_id, shared_id FROM brain_user_groups")
             groups: Dict[str, list] = {}
             for uid, sid in cur.fetchall():
                 groups.setdefault(uid, []).append(sid)
-            # I grant sostituiscono brain_user_groups come fonte di verità sulla
-            # visibilità. La vecchia tabella resta letta per i "gruppi" mostrati
-            # nella UI e come rete di rollback finché non si toglie di mezzo.
+            # Grants replace brain_user_groups as the source of truth for
+            # visibility. The old table is still read for the "groups" shown in the
+            # UI and as a rollback safety net until it is removed.
             try:
                 cur.execute("SELECT subject, object, mode, granted_by "
                             "FROM brain_scope_grants ORDER BY subject, mode, object")
                 grants = [tuple(r) for r in cur.fetchall()]
             except Exception:
-                conn.rollback()      # tabella non ancora migrata: si ripiega sui gruppi
+                conn.rollback()      # table not migrated yet: fall back to groups
                 grants = [(u, g, "member", "legacy") for u, gs in groups.items() for g in gs]
             cur.execute("SELECT user_id, service, config FROM brain_user_services")
             services, locked = _open_rows((((r[0], r[1]), r[1], r[2]) for r in cur.fetchall()),
@@ -254,8 +254,8 @@ def registry(force: bool = False) -> Dict[str, Any]:
             _REG_CACHE["grants"] = grants
             _REG_CACHE["locked"] = locked
             _REG_CACHE["shared_locked"] = shared_locked
-            # account_type (0006): letta a parte, così un database senza la
-            # colonna (rollback dello schema) dà 'member' a tutti come prima.
+            # account_type (0006): read separately, so a database without the
+            # column (schema rollback) gives 'member' to everyone as before.
             try:
                 cur.execute("SELECT user_id, account_type FROM brain_users")
                 for uid, atype in cur.fetchall():
@@ -264,8 +264,8 @@ def registry(force: bool = False) -> Dict[str, Any]:
             except Exception:
                 conn.rollback()
         conn.close()
-        # Spazi e appartenenze (SPEC §49): fotografia per chi risolve lo
-        # spazio attivo. Tabelle assenti = nessuno spazio, nient'altro cambia.
+        # Spaces and memberships (SPEC §49): snapshot for whoever resolves the
+        # active space. Missing tables = no spaces, nothing else changes.
         try:
             _REG_CACHE.update(_space_store.snapshot())
         except Exception:
@@ -278,11 +278,11 @@ def registry(force: bool = False) -> Dict[str, Any]:
         print(traceback.format_exc())  # keep stale cache on DB hiccup
     return _REG_CACHE
 
-# ── Autorizzazione unificata ────────────────────────────────────────────────
-# Un solo risolutore per i quattro modi di autenticarsi (identità OIDC, token di
-# amministrazione, token MCP, token di servizio). Prima ogni endpoint rifaceva
-# il ragionamento per conto proprio: 19 punti, ed è così che nasce un endpoint
-# silenziosamente permissivo. Ora dichiarano cosa serve e basta.
+# ── Unified authorization ────────────────────────────────────────────────────
+# A single resolver for the four ways of authenticating (OIDC identity, admin
+# token, MCP token, service token). Before, every endpoint redid the reasoning
+# on its own: 19 places, which is how a silently permissive endpoint is born.
+# Now they just declare what they need.
 from brain_core.auth import deps as auth_deps
 from brain_core.auth.actor import AuthConfig
 from brain_core.auth.deps import require_actor as any_actor
@@ -290,14 +290,14 @@ from brain_core.auth.deps import require_actor as any_actor
 _MCP_VERDICTS: Dict[str, tuple] = {}
 
 def _verify_mcp_local(token: str):
-    """Verifica di un token MCP senza uscire dal processo: mem0-api è già il
-    servizio che possiede la tabella, chiamare via HTTP se stesso sarebbe solo
-    un giro in più. I nomi risolvono a runtime, quando sono definiti.
+    """Verify an MCP token without leaving the process: mem0-api is already the
+    service that owns the table, calling itself over HTTP would just be an
+    extra hop. Names resolve at runtime, when they are defined.
 
-    Verdetto in cache 60 s per hash, come rest_auth: ora ogni rotta con
-    `user_id` risolve l'attore (norm_user), e il token di servizio è un token
-    MCP — senza cache sarebbe una UPDATE su mcp_tokens per ogni richiesta.
-    Un token revocato smette di funzionare entro un minuto, come già prima."""
+    Verdict cached 60 s per hash, like rest_auth: now every route with
+    `user_id` resolves the actor (norm_user), and the service token is an MCP
+    token — without a cache it would be an UPDATE on mcp_tokens for every request.
+    A revoked token stops working within a minute, as before."""
     from .tokens import TokenVerifyRequest, verify_mcp_token  # lazy: tokens is loaded after this module
     h = hashlib.sha256(token.encode()).hexdigest()
     now = time.time()
@@ -330,8 +330,8 @@ def _clamp_users(users: List[str]) -> List[str]:
     merge_scopes(): a token scoped to one person must not reach 'family'
     just because that person belongs to it)."""
     act = _actor()
-    # `deny` vince anche sull'amministratore: le scope degli spazi di lavoro
-    # non attivi non entrano in nessun fan-out (SPEC §50).
+    # `deny` wins even over the administrator: the scopes of inactive work
+    # spaces do not enter any fan-out (SPEC §50).
     return [u for u in users if (act.is_admin and u not in act.deny) or act.allows(u)]
 
 def require_owner():
@@ -344,8 +344,8 @@ def require_owner():
     and any credential whose scope contains the owner."""
     act = _actor()
     if act.space is not None:
-        # Integrazioni personali del proprietario: mai dentro uno spazio di
-        # lavoro, nemmeno per il proprietario stesso (SPEC §50).
+        # The owner's personal integrations: never inside a work space,
+        # not even for the owner themself (SPEC §50).
         raise HTTPException(403, "personal integrations are not available in a work space",
                             headers={"X-Error-Code": "space.personal_only"})
     owner = default_user()
@@ -358,9 +358,9 @@ def _owns_integrations(user: str) -> bool:
     """Is `user` the owner of the single-account integrations?"""
     return _lc(user) == default_user()
 
-# I token di servizio ammessi su /v1/internal/*: per nome (mcp_tokens.name),
-# oltre al valore di BRAIN_REST_TOKEN di questo processo. Un qualunque token
-# con scope 'all' NON basta: quelle rotte restituiscono credenziali in chiaro.
+# The service tokens allowed on /v1/internal/*: by name (mcp_tokens.name),
+# plus the value of this process's BRAIN_REST_TOKEN. Any token with
+# scope 'all' is NOT enough: those routes return credentials in clear.
 _SERVICE_TOKEN_NAMES = {n.strip().lower() for n in
                         (os.getenv("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
                         if n.strip()}
@@ -391,10 +391,10 @@ def require_service(request: Request, act = Depends(any_actor)):
 
 
 def _guard_memory(act, mem: Dict[str, Any], write: bool = False):
-    """Una memoria si tocca solo se il suo proprietario è nello scope di chi
-    chiama. Questi endpoint operano per UUID puro: senza questo controllo
-    chiunque possieda un token valido, qualunque ne sia lo scope, potrebbe
-    leggere o cancellare la memoria di un altro conoscendone l'id."""
+    """A memory can be touched only if its owner is within the caller's scope.
+    These endpoints operate on bare UUIDs: without this check anyone holding
+    a valid token, whatever its scope, could read or delete someone
+    else's memory by knowing its id."""
     owner = (mem or {}).get("user_id") or ((mem or {}).get("metadata") or {}).get("user_id")
     from . import agent_notes as _agent_notes
     if _agent_notes.memory_is_note(mem):
@@ -405,27 +405,27 @@ def _guard_memory(act, mem: Dict[str, Any], write: bool = False):
         o = str(owner).strip().lower()
         act.ensure_scope(o)
         if act.space is not None and not _spaces_api.sp.project_visible(mem, act.space):
-            # Membro a progetti selezionati: una memoria fuori dai suoi
-            # progetti non esiste, per lui (SPEC §51).
+            # Member limited to selected projects: a memory outside their
+            # projects does not exist, for them (SPEC §51).
             raise HTTPException(404, "memory not found")
-        if write:       # modificare/cancellare: serve la scrittura, non la lettura
+        if write:       # modify/delete: requires write access, not read
             act.ensure_write(o)
 
 def _guard_scope(act, user_id: str) -> str:
-    """Il chiamante può toccare i dati di `user_id`?
+    """Can the caller touch the data of `user_id`?
 
-    Per i *dati* (memorie, contatti, posizione, grafo) la regola non è
-    self-or-admin ma lo scope: uno scope condiviso come 'family' è legittimo,
-    perché quei dati appartengono davvero a più persone. Serve per gli endpoint
-    che ricevono l'utente nel corpo della richiesta, dove una dipendenza non
-    può leggerlo."""
+    For *data* (memories, contacts, location, graph) the rule is not
+    self-or-admin but scope: a shared scope like 'family' is legitimate,
+    because that data really belongs to several people. It is for endpoints
+    that receive the user in the request body, where a dependency cannot
+    read it."""
     uid = norm_user(user_id)
     act.ensure_scope(uid)
     return uid
 
 def _actor_dict(act) -> Dict[str, Any]:
-    """Forma dell'attore sul filo, identica a quella che la UI leggeva prima
-    che l'autorizzazione passasse alle dipendenze."""
+    """Shape of the actor on the wire, identical to what the UI read before
+    authorization moved to dependencies."""
     d = {"user_id": act.user_id, "is_admin": act.is_admin,
          "via": act.via, "email": act.email}
     if act.space is not None:       # additive: personal requests unchanged
@@ -435,27 +435,27 @@ def _actor_dict(act) -> Dict[str, Any]:
     return d
 
 def _token_scopes(part: str) -> List[str]:
-    """Espansione degli scope per un token MCP: **solo i grant, mai la
-    scorciatoia dell'amministratore**.
+    """Scope expansion for an MCP token: **grants only, never the
+    administrator shortcut**.
 
-    `ScopeResolver.scopes_of()` concede all'amministratore l'unione di tutti gli
-    scope attivi, ed è giusto per una sessione umana: chi può riscrivere il
-    registro potrebbe comunque concedersi ogni grant. Ma un token scopato su
-    una persona rappresenta i *dati* di quella persona, non i suoi *poteri*:
-    applicare lì la scorciatoia darebbe a ogni client MCP di un amministratore i dati
-    di tutti gli altri utenti, cioè il contrario dello scoping.
+    `ScopeResolver.scopes_of()` gives the administrator the union of all
+    active scopes, which is right for a human session: whoever can rewrite the
+    registry could grant themselves every grant anyway. But a token scoped to
+    a person represents that person's *data*, not their *powers*:
+    applying the shortcut there would give every MCP client of an administrator the data
+    of all other users, i.e. the opposite of scoping.
 
-    Gli agenti AI arrivano dai grant 'reader', uno per persona — non più dalla
-    co-appartenenza a un gruppo, che li rendeva visibili a tutti i membri o a
-    nessuno.
+    AI agents come from the 'reader' grants, one per person — no longer from
+    group co-membership, which made them visible to all members or to
+    none.
     """
-    # brain_core.scopes.ownership: sé, gruppi di cui è membro, scope agente
-    # di cui è proprietario, grant 'reader'. Una scope agente vede solo sé.
+    # brain_core.scopes.ownership: self, groups they are a member of, agent scopes
+    # they own, 'reader' grants. An agent scope sees only itself.
     return _scope_resolver.readable_of(part)
 
 def _token_writable(part: str) -> List[str]:
-    """Dove un token scopato su `part` può SCRIVERE: sé, i gruppi di cui è
-    membro, le scope agente di cui è proprietario — mai un grant 'reader'."""
+    """Where a token scoped to `part` can WRITE: self, the groups they are a
+    member of, the agent scopes they own — never a 'reader' grant."""
     return _scope_resolver.writable_of(part)
 
 def default_user() -> str:
@@ -477,23 +477,23 @@ def known_users() -> set:
     return {u for u, d in reg["users"].items()
             if d["active"] and not _own.is_space_scope(reg, u)}
 
-# Il risolutore della visibilità vive in brain_core: una sola implementazione
-# per tutti i servizi, con i suoi test. Legge brain_scope_grants, dove
-# 'member' è l'appartenenza a un gruppo condiviso e 'reader' è la concessione
-# esplicita — è quest'ultima che permette di rendere un agente AI visibile a
-# una persona e non a un'altra, cosa che con i soli gruppi era impossibile.
+# The visibility resolver lives in brain_core: a single implementation
+# for all services, with its own tests. It reads brain_scope_grants, where
+# 'member' is membership in a shared group and 'reader' is the explicit
+# grant — the latter is what makes it possible to make an AI agent visible to
+# one person and not to another, which was impossible with groups alone.
 from brain_core.scopes.resolver import ScopeResolver
 
 _scope_resolver = ScopeResolver(registry, lambda: registry().get("grants") or [])
 
 def merge_scopes(user: str) -> List[str]:
-    """[user] + gli scope che quell'utente può leggere (fan-out delle query)."""
+    """[user] + the scopes that user can read (query fan-out)."""
     return _scope_resolver.merge_scopes(user)
 
 from brain_core.scopes import ownership as _own  # noqa: E402
 
 def _refresh_registry() -> None:
-    """Ricarica registro e risolutore dopo una scrittura sul registro."""
+    """Reload registry and resolver after a write to the registry."""
     registry(force=True)
     _scope_resolver.invalidate()
 
@@ -510,21 +510,21 @@ def norm_user(user_id: str, *, project_filtered: bool = False) -> str:
     signed-in person, so the token alone proves nothing about who is asking.
     Fail-closed outside of a request."""
     act = _actor()
-    # Senza user_id: la persona, o — in uno spazio di lavoro — la scope dello
-    # spazio (Actor.data_user, SPEC §50).
+    # Without user_id: the person, or — in a work space — the space's
+    # scope (Actor.data_user, SPEC §50).
     u = _lc(user_id) or act.data_user
     if act.space is not None and act.space.project_filter is not None and not project_filtered:
-        # Membri a progetti selezionati (SPEC §51): solo le rotte che filtrano
-        # per progetto (`project_filtered=True` + _project_visible) li servono;
-        # tutte le altre restano chiuse (fail-closed).
+        # Members limited to selected projects (SPEC §51): only routes that filter
+        # by project (`project_filtered=True` + _project_visible) serve them;
+        # all the others stay closed (fail-closed).
         raise HTTPException(403, "project-scoped members cannot use this route",
                             headers={"X-Error-Code": "space.project_scoped"})
     act.ensure_scope(u)
-    # Con un token MCP l'attore È il bearer, già espanso qui dentro da
-    # verify_mcp_token (gruppi, scope agente possedute, grant 'reader'): il
-    # controllo grezzo di rest_auth sulle sole parti di user_scope negherebbe
-    # proprio quell'espansione. Resta per tutti gli altri casi, dove il bearer
-    # (token di servizio della dashboard) e l'identità sono due cose diverse.
+    # With an MCP token the actor IS the bearer, already expanded here inside
+    # verify_mcp_token (groups, owned agent scopes, 'reader' grants): the raw
+    # rest_auth check on the user_scope parts alone would deny precisely that
+    # expansion. It remains for all other cases, where the bearer
+    # (the dashboard's service token) and the identity are two different things.
     if act.via != "mcp-token" and not rest_auth.allowed_user(u):
         raise HTTPException(403, "token is not authorized for this user")
     return u
@@ -558,11 +558,11 @@ def require_known_user(user_id: str, *, project_filtered: bool = False) -> str:
 def require_writable_user(user_id: str, *, project_filtered: bool = False) -> str:
     """Like require_known_user, and the caller must be allowed to WRITE there.
 
-    Leggere e scrivere non sono la stessa concessione: un grant 'reader' (per
-    esempio sulle memorie degli agenti di un'altra persona) fa leggere e basta.
-    Scrive chi è il proprietario dei dati — sé stessi, i gruppi di cui si è
-    membri, le scope agente che si possiedono — oltre ad amministratori e
-    servizi (Actor.can_write)."""
+    Reading and writing are not the same grant: a 'reader' grant (for
+    example on another person's agent memories) allows reading only.
+    Writing belongs to whoever owns the data — oneself, the groups one is a
+    member of, the agent scopes one owns — plus administrators and
+    services (Actor.can_write)."""
     u = require_known_user(user_id, project_filtered=project_filtered)
     _actor().ensure_write(u)
     return u

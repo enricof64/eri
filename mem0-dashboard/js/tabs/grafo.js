@@ -1,54 +1,54 @@
 /**
- * Sezione Grafo — il grafo semantico della conoscenza.
+ * Graph section — the semantic knowledge graph.
  *
- * README.md §"Grafo" (canvas + inspector 300px, legenda a pill, conteggio mono),
- * UI refactor plan §2.1, §2.3 (classi invece di inline), §3.3-3.4
- * (restyling e i18n nella stessa `innerHTML`), §7.
+ * README.md §"Grafo" (canvas + 300px inspector, pill legend, mono count),
+ * UI refactor plan §2.1, §2.3 (classes instead of inline), §3.3-3.4
+ * (restyling and i18n in the same `innerHTML`), §7.
  *
- * La specifica dice esplicitamente che il canvas «resta quello già implementato,
- * da ristilare con i token, non da riscrivere»: la simulazione a forze D3, la
- * ego-view, il salvataggio delle posizioni e i filtri sono quelli di prima. Ciò
- * che cambia è dove stanno i colori e in che lingua sono le parole.
+ * The spec explicitly says the canvas «resta quello già implementato,
+ * da ristilare con i token, non da riscrivere»: the D3 force simulation, the
+ * ego-view, position saving and filters are the same as before. What
+ * changes is where the colors live and what language the words are in.
  *
- * IL DEBITO DI COLORE, che era il vero motivo di questa sezione
- * -------------------------------------------------------------
- * Erano 30 esadecimali cablati, il file peggiore del progetto e tre quarti del
- * debito residuo. Ora sono zero: la mappatura tipo → tinta e la ruota delle
- * comunità stanno in `css/components.css` (blocco «Grafo»), che spiega per
- * esteso *perché* quella e non un'altra. Qui restano solo i due attributi che la
- * pilotano, `data-type` e `data-com`, che sono dati e non colori.
+ * THE COLOR DEBT, which was the real reason for this section
+ * ----------------------------------------------------------
+ * There were 30 hardcoded hex values, the worst file in the project and three quarters of the
+ * remaining debt. Now there are zero: the type → hue mapping and the community
+ * wheel live in `css/components.css` («Grafo» block), which explains at
+ * length *why* that one and not another. Only the two attributes that
+ * drive it remain here, `data-type` and `data-com`, which are data and not colors.
  *
- * Nota della consegna, e vale la pena ripeterla: `fill` e `stroke` come attributi
- * SVG non sono «stile inline» nel senso di §2.3 — sono attributi di presentazione
- * — ma un colore scritto lì nessun tema può ridefinirlo. Stessa regola, quindi
- * niente `.attr('fill', …)` calcolato in JS: i cerchi prendono il colore da una
- * classe e da `--tone`.
+ * Note from the delivery, worth repeating: `fill` and `stroke` as SVG attributes
+ * are not "inline style" in the sense of §2.3 — they are presentation attributes
+ * — but a color written there cannot be redefined by any theme. Same rule, so
+ * no `.attr('fill', …)` computed in JS: the circles take their color from a
+ * class and from `--tone`.
  *
- * TRE COSE TROVATE GUARDANDO I DATI VERI, non il codice
- * -----------------------------------------------------
- * Snapshot reale (`/v1/graph/snapshot?user_id=alice`): 1.671 nodi, 2.555 link.
+ * THREE THINGS FOUND BY LOOKING AT THE REAL DATA, not the code
+ * ------------------------------------------------------------
+ * Real snapshot (`/v1/graph/snapshot?user_id=alice`): 1,671 nodes, 2,555 links.
  *
- * 1. GUASTO VIVO E SILENZIOSO. `renderRelatedInto` chiamava
- *    `/v1/graph/related/<nome>?limit=15` senza `user_id`. L'endpoint risponde
- *    **422** (`{"detail":"parametro 'user_id' mancante"}`), il `catch {}` lo
- *    inghiottiva, e i due blocchi «DOCUMENTI COLLEGATI» ed «ENTITÀ CORRELATE»
- *    non comparivano mai — su nessuna entità, per nessun utente. Verificato con
- *    curl in entrambi i modi: senza `user_id` 422, con `user_id` una risposta
- *    piena. Il parametro c'è ora.
- * 2. `Project` NON era nella mappa dei colori. È il terzo tipo per numerosità
- *    (231 nodi su 1.671) e finiva tutto nel grigio del ramo di default, insieme
- *    ai tipi davvero sconosciuti. Ora ha il suo colore, `--accent`, che è quello
- *    che la specifica gli assegna.
- * 3. `Event` e `Organization` avevano lo STESSO esadecimale (`#fb923c`): 8 chiavi
- *    per 7 tinte. La palette «distinta» non lo era.
+ * 1. LIVE AND SILENT FAULT. `renderRelatedInto` called
+ *    `/v1/graph/related/<name>?limit=15` without `user_id`. The endpoint answers
+ *    **422** (`{"detail":"parametro 'user_id' mancante"}`), the `catch {}` swallowed it,
+ *    and the two blocks «DOCUMENTI COLLEGATI» and «ENTITÀ CORRELATE»
+ *    never appeared — on no entity, for no user. Verified with
+ *    curl both ways: without `user_id` 422, with `user_id` a full response. The
+ *    parameter is there now.
+ * 2. `Project` was NOT in the color map. It is the third type by count
+ *    (231 nodes out of 1,671) and all of it ended up in the grey of the default branch, together
+ *    with the truly unknown types. Now it has its own color, `--accent`, which is the one
+ *    the spec assigns it.
+ * 3. `Event` and `Organization` had the SAME hex (`#fb923c`): 8 keys
+ *    for 7 hues. The "distinct" palette was not.
  *
- * QUELLO CHE NON C'È, e non è una dimenticanza
- * --------------------------------------------
- * · Nessun conteggio di «memorie collegate» oltre quelle che l'API restituisce:
- *   `/v1/graph/entity/<nome>` dà al massimo 5 memorie (limite lato server), e
- *   mostrarne il numero come se fosse il totale sarebbe una cifra inventata.
- * · Le comunità non hanno un nome: il backend le numera e basta (477 gruppi).
- *   La legenda mostra «Gruppo N · dimensione», che è tutto ciò che esiste.
+ * WHAT IS NOT THERE, and it is not an oversight
+ * ---------------------------------------------
+ * · No count of «linked memories» beyond those the API returns:
+ *   `/v1/graph/entity/<name>` gives at most 5 memories (server-side limit), and
+ *   showing their number as if it were the total would be an invented figure.
+ * · Communities have no name: the backend just numbers them (477 groups).
+ *   The legend shows «Gruppo N · dimensione», which is all that exists.
  */
 import { api } from '../api.js';
 import { escHtml, spinner, empty, icon } from '../ui.js';
@@ -58,37 +58,37 @@ import { state, showTab } from '../app.js';
 import * as LiveBrain from './live-brain.js';   // SPEC §221: the Live Brain View overlay
 import { t, n as num, d as fmtDate } from '../i18n.js';
 
-// ── stato della vista ────────────────────────────────────────────────────────
-let activeTypeFilter = null;   // null = tutti i tipi
+// ── view state ────────────────────────────────────────────────────────────────
+let activeTypeFilter = null;   // null = all types
 let focusEntity = null;        // radice della ego-view (null = grafo intero)
-const FOCUS_HOPS = 2;          // raggio del vicinato quando c'è un focus
-let minMentions = 1;           // soglia di importanza (node.count)
+const FOCUS_HOPS = 2;          // neighborhood radius when there is a focus
+let minMentions = 1;           // importance threshold (node.count)
 let colorMode = 'type';        // 'type' | 'community'
 
-// Dodici tinte sulla ruota, contro 477 comunità: la tinta si ripete ~40 volte e
-// distingue solo localmente — che è l'unico servizio che può rendere a quel
-// rapporto. Il numero vive qui e in `css/components.css`, dove ci sono le
-// dodici regole `[data-com="…"]`: cambiarne uno solo lascerebbe i gruppi in
-// coda senza colore.
+// Twelve hues on the wheel, against 477 communities: the hue repeats ~40 times and
+// only distinguishes locally — which is the only service that can be rendered at that
+// ratio. The number lives here and in `css/components.css`, where the
+// twelve `[data-com="…"]` rules are: changing just one would leave the groups at the
+// tail without color.
 const COMMUNITY_SLOTS = 12;
 const communitySlot = c => ((Math.trunc(c || 0) % COMMUNITY_SLOTS) + COMMUNITY_SLOTS) % COMMUNITY_SLOTS;
 
-/* Le etichette dei tipi arrivano dal backend già in inglese (`Person`,
- * `Organization`, …). La chiave si costruisce dal valore e il valore stesso fa
- * da ripiego: un tipo nuovo inventato dall'estrattore LLM appare col suo nome
- * inglese invece che con una chiave grezza a schermo. */
+/* The type labels arrive from the backend already in English (`Person`,
+ * `Organization`, …). The key is built from the value and the value itself
+ * serves as fallback: a new type invented by the LLM extractor appears with its
+ * English name instead of a raw key on screen. */
 const typeLabel = ty => t(`tab.grafo.type.${ty || 'Entity'}`, null, ty || 'Entity');
 
-/* Chi ha chiesto di non vedere animazioni. Letto a ogni disegno e non una volta
- * sola: la preferenza si cambia a sistema operativo acceso, e il grafo si
- * ridisegna a ogni filtro. */
+/* Whoever asked not to see animations. Read at every draw and not once
+ * only: the preference changes while the operating system is running, and the graph
+ * redraws at every filter. */
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// I link hanno source/target come stringhe prima della simulazione e come
-// riferimenti al nodo dopo che D3 li ha mutati.
+// Links have source/target as strings before the simulation and as
+// references to the node after D3 has mutated them.
 function lid(x) { return (x && typeof x === 'object') ? x.id : x; }
 
-// Rete ego in ampiezza: radice + tutto ciò che sta entro `hops` passi.
+// Breadth-first ego network: root + everything within `hops` steps.
 function egoSet(rootId, links, hops) {
   const adj = {};
   links.forEach(l => { const s = lid(l.source), tg = lid(l.target);
@@ -116,21 +116,21 @@ function savePositions(nodes) {
 }
 
 let root;
-let snapshotData = null;   // snapshot in cache, condiviso fra le due viste
+let snapshotData = null;   // cached snapshot, shared between the two views
 let graphZoomBehavior = null;
 let d3 = null;             // libreria D3 caricata pigramente
 let lastNodes = null;      // nodes from last drawGraph call, for fitView
 let radiusOf = null;       // radius function from drawGraph, for fitView
 let live = null;           // Live Brain View layer over the full graph (null elsewhere)
 
-// ── caricatore di D3 ─────────────────────────────────────────────────────────
+// ── D3 loader ─────────────────────────────────────────────────────────────────
 async function loadD3() {
   if (d3) return d3;
-  // d3@7.8.5, non-ESM: si carica come <script> e si presenta su window.d3, per
-  // cui questo resta un iniettore di tag e non un import. Il src è locale dal
-  // 29/07: era cdnjs, cioè una dipendenza di rete per aprire il grafo e una
-  // richiesta a Cloudflare a ogni apertura (vendor/README.md). La CSP in
-  // nginx.conf ora rifiuterebbe comunque un src esterno.
+  // d3@7.8.5, non-ESM: loaded as a <script> and exposed on window.d3, so
+  // this stays a tag injector and not an import. The src has been local since
+  // 29/07: it was cdnjs, i.e. a network dependency just to open the graph and a
+  // request to Cloudflare on every open (vendor/README.md). The CSP in
+  // nginx.conf would now reject an external src anyway.
   if (window.d3) { d3 = window.d3; return d3; }
   await new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -143,7 +143,7 @@ async function loadD3() {
   return d3;
 }
 
-// ── punti d'ingresso del modulo ──────────────────────────────────────────────
+// ── module entry points ───────────────────────────────────────────────────────
 const isMobile = () => matchMedia('(max-width: 899.98px)').matches;
 
 /* The redesign opens on the ring (DESIGN.md §4): one entity in the centre,
@@ -380,9 +380,9 @@ async function initDesktop(el) {
     el.querySelector('#graph-min-val').textContent = num(minMentions);
     redrawWithFilter();
   });
-  // `change` e non `input`: con un datalist il campo emette `input` a ogni
-  // battuta, e riposizionare il grafo mentre si digita renderebbe la ricerca
-  // inutilizzabile. `change` scatta alla scelta o all'uscita dal campo.
+  // `change` and not `input`: with a datalist the field emits `input` on every
+  // keystroke, and repositioning the graph while typing would make the search
+  // unusable. `change` fires on selection or on leaving the field.
   el.querySelector('#graph-goto').addEventListener('change', e => {
     const name = e.target.value.trim();
     if (!name) return;
@@ -404,7 +404,7 @@ function liveGraphView() {
     transform: { x: tr.x, y: tr.y, k: tr.k }, radius: radiusOf };
 }
 
-// entra nella ego-view centrata su un'entità
+// enters the ego-view centered on an entity
 function setFocus(name) {
   focusEntity = name;
   const b = root && root.querySelector('#btn-unfocus');
@@ -418,7 +418,7 @@ function clearFocus() {
   redrawWithFilter();
 }
 
-// ridisegna lo snapshot corrente rispettando i filtri attivi, senza rete
+// redraws the current snapshot honoring the active filters, without network
 function redrawWithFilter() {
   const svgEl = root.querySelector('#graph-svg');
   if (!svgEl || !snapshotData) return;
@@ -431,22 +431,22 @@ function redrawWithFilter() {
     showBlank(false);
     drawGraph(svg, nodes, links, saved);
   } else {
-    // Vuoto per i filtri ≠ vuoto perché il grafo non esiste: sono due situazioni
-    // diverse e chi guarda deve poterle distinguere — nella prima basta togliere
-    // un filtro, nella seconda serve un ingest.
+    // Empty because of filters ≠ empty because the graph doesn't exist: they are two
+    // different situations and whoever looks must be able to tell them apart — in the first it is enough to remove
+    // a filter, in the second an ingest is needed.
     showBlank(true, t('tab.grafo.empty_filtered'));
   }
   drawLegend(snapshotData.nodes || []);
 }
 
-// somma dei filtri focus (ego) + tipo + menzioni minime. Un nodo sopravvive solo
-// se passa ogni filtro attivo; un link solo se sopravvivono entrambi gli estremi.
+// sum of the focus (ego) + type + minimum mentions filters. A node survives only
+// if it passes every active filter; a link only if both endpoints survive.
 function applyFilters(nodes, links) {
   let keep = new Set(nodes.map(nd => nd.id));
   if (focusEntity) keep = egoSet(focusEntity, links, FOCUS_HOPS);
   if (activeTypeFilter) {
     const tset = new Set(nodes.filter(nd => keep.has(nd.id) && (nd.type || 'Entity') === activeTypeFilter).map(nd => nd.id));
-    // tira dentro i vicini diretti, così un tipo filtrato mostra ancora il suo contesto
+    // pulls in the direct neighbors, so a filtered type still shows its context
     links.forEach(l => { const s = lid(l.source), tg = lid(l.target);
       if (tset.has(s)) tset.add(tg); if (tset.has(tg)) tset.add(s); });
     keep = new Set([...keep].filter(id => tset.has(id)));
@@ -460,12 +460,12 @@ function applyFilters(nodes, links) {
   return { nodes: fnodes, links: flinks };
 }
 
-// riempie l'autocompletamento di «Vai a entità…» dallo snapshot corrente
+// fills the «Vai a entità…» autocomplete from the current snapshot
 function populateGotoList(nodes) {
   const dl = root.querySelector('#graph-nodes');
   if (!dl) return;
-  // 400 su 1.671: un datalist con tutto dentro è una lista che nessuno scorre,
-  // e i nodi ordinati per menzioni sono quelli che si cercano davvero.
+  // 400 out of 1,671: a datalist with everything in it is a list nobody scrolls,
+  // and the nodes sorted by mentions are the ones people actually look for.
   dl.innerHTML = [...nodes].sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 400)
     .map(nd => `<option value="${escHtml(nd.label)}">`).join('');
 }
@@ -495,8 +495,8 @@ function handleDesktopClick(e) {
     return;
   }
   if (e.target.closest('[data-action="close-panel"]')) { closeInspector(); return; }
-  // la legenda è anche il filtro per tipo: è il solo percorso da tastiera che il
-  // canvas non può offrire (vedi la nota sull'accessibilità in fondo al file)
+  // the legend is also the type filter: it is the only keyboard path the
+  // canvas cannot offer (see the accessibility note at the end of the file)
   const all = e.target.closest('[data-action="type-all"]');
   if (all) { activeTypeFilter = null; redrawWithFilter(); return; }
   const pill = e.target.closest('[data-action="type"]');
@@ -516,7 +516,7 @@ async function recomputeGraph() {
   if (currentGraphKey) localStorage.removeItem(currentGraphKey);
   try {
     await api(`/v1/graph/rebuild?user_id=${encodeURIComponent(state.user)}`, { method: 'POST' });
-  } catch { /* la rigenerazione è un di più: se fallisce si ricarica comunque */ }
+  } catch { /* regeneration is an extra: if it fails we reload anyway */ }
   await loadGraphDesktop(true);
 }
 
@@ -563,8 +563,8 @@ function updateStats(nodes, links, generatedAt) {
   const el = root.querySelector('#graph-count');
   if (!el) return;
   el.textContent = t('tab.grafo.count', { nodes: num(nodes), links: num(links) });
-  // `generated_at` esiste davvero nello snapshot: metterlo nel `title` è un dato
-  // vero a costo zero, e dice se si sta guardando un grafo di ieri.
+  // `generated_at` really exists in the snapshot: putting it in the `title` is a true
+  // fact at zero cost, and it says whether we are looking at yesterday's graph.
   if (generatedAt) el.title = fmtDate(generatedAt);
 }
 
@@ -574,15 +574,15 @@ function drawGraph(svg, nodes, links, saved) {
   saved = saved || {};
   const haveAll = nodes.length > 0 && nodes.every(nd => saved[nd.id]);
   const fresh = Object.keys(saved).length === 0;
-  // Blocca sulla posizione salvata i nodi già noti, così SOLO quelli davvero
-  // nuovi vengono simulati: un cambiamento del grafo (una nota, un'entità in
-  // più) non rimescola tutto il disegno, incastra il nuovo arrivato.
+  // Pins already-known nodes to their saved position, so ONLY the truly
+  // new ones are simulated: a change to the graph (one more note, one more entity)
+  // doesn't reshuffle the whole drawing, it slots the newcomer in.
   nodes.forEach(nd => {
     if (saved[nd.id]) { nd.x = nd.fx = saved[nd.id][0]; nd.y = nd.fy = saved[nd.id][1]; }
   });
 
-  // il raggio codifica le menzioni totali (count) — stabile e significativo, non
-  // il grado dentro il sottoinsieme filtrato del momento
+  // the radius encodes total mentions (count) — stable and meaningful, not
+  // the degree within the currently filtered subset
   const radius = dd => Math.max(6, Math.min(6 + Math.sqrt(dd.count || 1) * 3.4, 30));
 
   const zoom = d3.zoom().scaleExtent([0.1, 4]).on('zoom', ev => {
@@ -610,7 +610,7 @@ function drawGraph(svg, nodes, links, saved) {
     .force('y', d3.forceY(H / 2).strength(0.05))
     .alphaDecay(0.035);
 
-  // L'opacità del link codifica la freschezza: weight (decaduto) / weight_raw.
+  // Link opacity encodes freshness: weight (decayed) / weight_raw.
   const linkFresh = dd => {
     const raw = dd.weight_raw || dd.weight || 1;
     return Math.max(0.12, Math.min(0.6, 0.12 + 0.5 * ((dd.weight || 1) / raw)));
@@ -620,8 +620,8 @@ function drawGraph(svg, nodes, links, saved) {
     .attr('class', 'graph-link')
     .attr('stroke-opacity', linkFresh);
 
-  // Le etichette dei link esistono ma restano nascoste finché non si passa sopra
-  // un nodo: 2.555 etichette insieme sono un muro grigio, non informazione.
+  // Link labels exist but stay hidden until the pointer is over
+  // a node: 2,555 labels at once are a grey wall, not information.
   const linkLabel = g.append('g').selectAll('text')
     .data(links).join('text')
     .attr('class', 'graph-link-label')
@@ -632,7 +632,7 @@ function drawGraph(svg, nodes, links, saved) {
   // Label visibility: which nodes' labels are always shown
   const always = GL.labelIds(nodes, links);
 
-  // adiacenza per l'evidenziazione dei vicini al passaggio del mouse
+  // adjacency for highlighting neighbors on mouse hover
   const neighbors = {};
   links.forEach(l => { const s = lid(l.source), tg = lid(l.target);
     (neighbors[s] = neighbors[s] || new Set()).add(tg);
@@ -641,10 +641,10 @@ function drawGraph(svg, nodes, links, saved) {
   const node = g.append('g').selectAll('g')
     .data(nodes).join('g')
     .attr('class', 'graph-node')
-    // Il colore non si calcola più qui: si dichiara di che TIPO è il nodo, e la
-    // tinta arriva dal foglio di stile. In modalità comunità l'attributo del
-    // tipo resta (serve al tooltip) ma `data-com` vince, perché in
-    // components.css le sue regole vengono dopo.
+    // Color is no longer computed here: we declare what TYPE the node is, and the
+    // hue comes from the stylesheet. In community mode the type attribute
+    // stays (the tooltip needs it) but `data-com` wins, because in
+    // components.css its rules come later.
     .attr('data-type', dd => dd.type || 'Entity')
     .attr('data-com', dd => colorMode === 'community' ? communitySlot(dd.community) : null)
     .call(d3.drag()
@@ -667,10 +667,10 @@ function drawGraph(svg, nodes, links, saved) {
 
   function placeTip(ev) {
     if (!tooltip || !canvas) return;
-    // Il tooltip è in posizione assoluta DENTRO il canvas, quindi va posizionato
-    // in coordinate del canvas. Prima usava clientX/clientY, cioè coordinate di
-    // viewport: con la sidebar da 258px e la topbar, appariva spostato di quella
-    // quantità rispetto al puntatore. Si vedeva ed era un difetto vero.
+    // The tooltip is absolutely positioned INSIDE the canvas, so it must be positioned
+    // in canvas coordinates. It used to use clientX/clientY, i.e. viewport coordinates:
+    // with the 258px sidebar and the topbar, it appeared shifted by that
+    // amount relative to the pointer. It was visible and it was a real defect.
     const r = canvas.getBoundingClientRect();
     tooltip.style.left = (ev.clientX - r.left + 12) + 'px';
     tooltip.style.top  = (ev.clientY - r.top - 10) + 'px';
@@ -717,26 +717,26 @@ function drawGraph(svg, nodes, links, saved) {
   radiusOf = radius;
 
   if (haveAll) {
-    // tutte le posizioni sono salvate: niente da simulare, si disegna e basta
+    // all positions are saved: nothing to simulate, just draw
     sim.alpha(0).stop();
     ticked();
     return;
   }
 
   if (reducedMotion()) {
-    // `prefers-reduced-motion` e una simulazione a forze: NON è un'animazione
-    // CSS, quindi il blocco in tokens.css non la tocca. Ma è esattamente ciò
-    // che quella preferenza chiede di non vedere — il grafo che si agita da solo
-    // per qualche secondo all'apertura.
+    // `prefers-reduced-motion` and a force simulation: it is NOT a CSS
+    // animation, so the block in tokens.css doesn't touch it. But it is exactly what
+    // that preference asks not to see — the graph jiggling on its own
+    // for a few seconds on open.
     //
-    // La scelta è farla girare a porte chiuse invece di spegnerla: la
-    // simulazione È l'algoritmo di layout, non un effetto. Fermarla darebbe un
-    // grafo tutto ammucchiato al centro, cioè un'interfaccia rotta al posto di
-    // un'interfaccia ferma. Con `tick()` sincrono si arriva allo stesso disegno
-    // e si dipinge una volta sola.
+    // The choice is to run it behind closed doors instead of turning it off: the
+    // simulation IS the layout algorithm, not an effect. Stopping it would give a
+    // graph all piled up in the center, i.e. a broken interface instead of
+    // a still one. With a synchronous `tick()` we reach the same drawing
+    // and paint only once.
     //
-    // 300 iterazioni: con alphaDecay 0.035 l'alpha scende da 1 a ~0.001 in ~260
-    // tick, che è dove la simulazione si sarebbe fermata da sé.
+    // 300 iterations: with alphaDecay 0.035 alpha drops from 1 to ~0.001 in ~260
+    // ticks, which is where the simulation would have stopped by itself.
     for (let i = 0; i < 300; i++) sim.tick();
     sim.stop();
     ticked();
@@ -756,22 +756,22 @@ function drawGraph(svg, nodes, links, saved) {
   sim.on('end', () => { savePositions(nodes); if (fresh) fitView(true); });
 }
 
-// ── legenda: pill con pallino, e insieme il filtro per tipo ──────────────────
+// ── legend: pills with a dot, and at the same time the type filter ─────────────
 function drawLegend(nodes) {
   const leg = root.querySelector('#graph-legend');
   if (!leg) return;
 
   if (colorMode === 'community') {
-    // Le comunità non hanno un nome: il backend le numera e basta. Si mostrano
-    // le più grandi, che sono le uniche riconoscibili a colpo d'occhio sul
-    // canvas; le altre 469 non entrerebbero comunque in una testata.
+    // Communities have no name: the backend just numbers them. The largest are
+    // shown, which are the only ones recognizable at a glance on the
+    // canvas; the other 469 wouldn't fit in a header anyway.
     const sizes = {};
     nodes.forEach(nd => { const c = communitySlot(nd.community); sizes[c] = (sizes[c] || 0) + 1; });
     const top = Object.entries(sizes).sort((a, b) => b[1] - a[1]).slice(0, 8);
-    // In modalità comunità la legenda non elenca più i tipi, quindi un filtro
-    // per tipo lasciato attivo diventerebbe irraggiungibile: si vedrebbe un
-    // grafo mutilato senza alcun comando per rimetterlo a posto. Il pulsante di
-    // sblocco compare solo quando serve davvero.
+    // In community mode the legend no longer lists types, so a type
+    // filter left active would become unreachable: you would see a
+    // mutilated graph with no control to put it right. The unlock
+    // button appears only when truly needed.
     leg.innerHTML = (activeTypeFilter ? `
       <button type="button" class="graph-pill" data-action="type-all"
               title="${escHtml(t('tab.grafo.legend_all_title'))}">✕ ${escHtml(t('tab.grafo.legend_all'))}</button>` : '') +
@@ -802,8 +802,8 @@ function drawLegend(nodes) {
 function graphZoom(factor) {
   if (!d3 || !graphZoomBehavior) return;
   const svg = d3.select(root.querySelector('#graph-svg'));
-  // Lo zoom a scatti è l'unica animazione della sezione, e va spenta come le
-  // altre: durata 0 dà lo stesso risultato, subito.
+  // The stepped zoom is the only animation in the section, and must be turned off like the
+  // others: duration 0 gives the same result, immediately.
   svg.transition().duration(reducedMotion() ? 0 : 300).call(graphZoomBehavior.scaleBy, factor);
 }
 
@@ -831,9 +831,9 @@ function closeInspector() {
 }
 
 function insHead(name, backOnMobile) {
-  // Su mobile l'inspector copre l'elenco, quindi il comando è «indietro»; su
-  // desktop sta accanto al canvas e il comando è «chiudi». Stessa azione, due
-  // parole diverse, perché descrivono due gesti diversi.
+  // On mobile the inspector covers the list, so the command is «indietro»; on
+  // desktop it sits next to the canvas and the command is «chiudi». Same action, two
+  // different words, because they describe two different gestures.
   const label = backOnMobile ? t('tab.grafo.back') : t('tab.grafo.close');
   return `
     <div class="graph-ins-head">
@@ -876,10 +876,10 @@ async function openEntityPanel(name, onMobile) {
           </button>`).join('');
     }
 
-    // `memories` è il nome attuale del campo; `matches` è quello che l'endpoint
-    // restituiva prima e che ancora compare quando l'entità non ha memorie ma ha
-    // omonimi. Si accettano entrambi perché costa una riga e la risposta reale
-    // varia a seconda del ramo che l'API prende.
+    // `memories` is the current name of the field; `matches` is what the endpoint
+    // used to return and still appears when the entity has no memories but has
+    // homonyms. Both are accepted because it costs one line and the real response
+    // varies depending on the branch the API takes.
     const mems = dd.memories || dd.matches || [];
     if (mems.length) {
       html += `<div class="graph-block-label">${escHtml(t('tab.grafo.memories'))}</div>` +
@@ -904,8 +904,8 @@ async function renderRelatedInto(container, name) {
   holder.dataset.relatedFor = name;
   container.appendChild(holder);
   try {
-    // `user_id` NON è opzionale: senza, la rotta risponde 422 e questo blocco
-    // non è mai comparso in produzione (vedi la nota in testa al file).
+    // `user_id` is NOT optional: without it the route answers 422 and this block
+    // never appeared in production (see the note at the top of the file).
     const r = await api(`/v1/graph/related/${encodeURIComponent(name)}` +
       `?limit=15&user_id=${encodeURIComponent(state.user)}`);
     const ents = r.related_entities || [];
@@ -934,27 +934,27 @@ async function renderRelatedInto(container, name) {
           </button>`).join('');
     }
     holder.innerHTML = h;
-  } catch { /* i correlati sono un di più: se mancano, il pannello resta valido */ }
+  } catch { /* related items are an extra: if missing, the panel stays valid */ }
 }
 
-/* ACCESSIBILITÀ DA TASTIERA — cosa è raggiungibile e cosa no
+/* KEYBOARD ACCESSIBILITY — what is reachable and what is not
  * ----------------------------------------------------------
- * Raggiungibile: il campo «Vai a entità…» (con l'autocompletamento, che è il
- * modo per arrivare a QUALUNQUE nodo senza mouse), le pill della legenda — che
- * sono bottoni proprio per questo, e hanno preso il posto del `<select>` dei
- * tipi — lo slider delle menzioni, i comandi di zoom, e ogni riga
- * dell'inspector, che è un `<button>` e non un `<div>` cliccabile. Il contorno
- * di focus arriva da `base.css` (`:focus-visible`, 2px `--cyan`).
+ * Reachable: the «Vai a entità…» field (with the autocomplete, which is the
+ * way to get to ANY node without a mouse), the legend pills — which
+ * are buttons precisely for this, and took the place of the types
+ * `<select>` — the mentions slider, the zoom controls, and every row
+ * of the inspector, which is a `<button>` and not a clickable `<div>`. The focus
+ * outline comes from `base.css` (`:focus-visible`, 2px `--cyan`).
  *
- * NON raggiungibile, e va detto invece di fingere: **i nodi sul canvas**. Non
- * sono focusabili e non lo sono diventati. Metterli in sequenza di tabulazione
- * significherebbe 1.671 fermate prima di uscire dalla sezione — una trappola,
- * non un miglioramento. Il percorso equivalente esiste ed è il campo «Vai a
- * entità…»: scegliere un nome apre lo stesso inspector e centra la stessa
- * ego-view del clic sul nodo.
+ * NOT reachable, and it must be said instead of pretending: **the nodes on the canvas**. They
+ * are not focusable and have not become so. Putting them in the tab sequence
+ * would mean 1,671 stops before leaving the section — a trap,
+ * not an improvement. The equivalent path exists and is the «Vai a
+ * entità…» field: choosing a name opens the same inspector and centers the same
+ * ego-view as clicking the node.
  *
- * Resta senza equivalente da tastiera **il trascinamento di un nodo**, cioè
- * spostare a mano un nodo e salvarne la posizione. È l'unica funzione della
- * sezione che richiede il mouse. Non è stata inventata una scorciatoia perché
- * non c'era modo di provarla.
+ * Still without a keyboard equivalent is **dragging a node**, i.e.
+ * moving a node by hand and saving its position. It is the only function of the
+ * section that requires the mouse. No shortcut was invented because
+ * there was no way to test it.
  */

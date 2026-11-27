@@ -1,9 +1,9 @@
-"""Strumenti lato server (SPEC 1.5) e registro.
+"""Server-side tools (SPEC 1.5) and registry.
 
-Ogni strumento e' un `ServerTool`: schema OpenAI per il modello + handler
-asincrono che riceve il contesto del turno (principal, sessione) e restituisce
-TESTO compatto per il modello. Niente JSON grezzo verso il modello: ogni token
-in piu' nel risultato e' prefill pagato al passo successivo.
+Each tool is a `ServerTool`: OpenAI schema for the model + async handler
+that receives the turn context (principal, session) and returns compact
+TEXT for the model. No raw JSON to the model: every extra token in the result
+is prefill paid at the next step.
 """
 from __future__ import annotations
 
@@ -28,29 +28,29 @@ class ToolContext:
     principal: Principal
     session: Any = None          # orchestrator.Session
     user_text: str = ""
-    turn_id: str = ""            # solo per il log degli strumenti
-    # Ricerca /v1/ask partita in anticipo all'inizio del turno (vedi
-    # orchestrator): se il modello chiede ask_brain la si riusa.
+    turn_id: str = ""            # only for the tool log
+    # /v1/ask search started early at the beginning of the turn (see
+    # orchestrator): if the model asks for ask_brain it is reused.
     speculative: Dict[str, Any] = field(default_factory=dict)
     background: List[Any] = field(default_factory=list)
-    # Dati del canale (P9): mittente, chat, ruolo... Servono agli strumenti
-    # del canale (es. leave_message), non entrano mai nel prompt.
+    # Channel data (P9): sender, chat, role... They are for the channel's tools
+    # (e.g. leave_message), they never enter the prompt.
     channel: Dict[str, Any] = field(default_factory=dict)
-    # Immagini prodotte da uno strumento (camera_look) da mostrare al modello
-    # nello STESSO turno: (etichetta, vision.TurnImage). L'orchestratore le
-    # aggiunge come contenuto multimodale e poi svuota la lista. Solo memoria.
+    # Images produced by a tool (camera_look) to show the model in the SAME
+    # turn: (label, vision.TurnImage). The orchestrator adds them
+    # as multimodal content and then empties the list. Memory only.
     images: List[Any] = field(default_factory=list)
-    # Promemoria testuale opzionale che accompagna il messaggio con le
-    # immagini di sopra (incident 2026-11-12 bis, camera_look): il testo con
-    # la domanda vive in un messaggio `tool` SEPARATO e precedente — llama.cpp
-    # non accetta immagini nei messaggi `tool` — mentre il messaggio che porta
-    # davvero i pixel aveva solo un elenco di etichette, nessuna domanda: la
-    # domanda era testualmente lontana dai pixel. Uno strumento la imposta
-    # quando vuole che il promemoria stia nello STESSO messaggio delle
-    # immagini; l'orchestratore lo svuota insieme a `images`. A differenza di
-    # `images` (che si estende: niente si perde), questo è un campo unico —
-    # chi lo imposta deve APPENDERE al valore già presente, non sovrascrivere,
-    # altrimenti due chiamate concorrenti nello stesso passo ne perdono una.
+    # Optional text reminder accompanying the message with the images
+    # above (incident 2026-11-12 bis, camera_look): the text with the question
+    # lives in a SEPARATE, earlier `tool` message — llama.cpp does not accept
+    # images in `tool` messages — while the message that actually carries
+    # the pixels had only a list of labels, no question: the question was
+    # textually far from the pixels. A tool
+    # sets it when it wants the reminder to be in the
+    # SAME message as the images; the orchestrator empties it together with `images`.
+    # Unlike `images` (which extends: nothing is lost), this is a single field —
+    # whoever sets it must APPEND to the value already present, not overwrite,
+    # otherwise two concurrent calls in the same step lose one of them.
     image_hint: Optional[str] = None
     # Live `progress_list` updates of the running tool call: `async fn(call_id, display)`, set by
     # the orchestrator per step (SPEC «turn timeline»); tools call `tools.progress(display)`.
@@ -58,10 +58,10 @@ class ToolContext:
     # The image the PERSON sent with this turn (vision.TurnImage), for tools
     # that work on it later (the Deep Research brief, 2026-10-25). Memory only.
     user_image: Any = None
-    # Richiesta di conferma preparata da uno strumento che scrive fuori dal
-    # Brain (Condividi con ERI: paperless_upload/nextcloud_upload; mail_send):
-    # `{id, tool, text}`. Esce nella risposta come `confirm`, cosi' l'app puo'
-    # mostrare una scheda Si'/No invece di far scrivere «sì».
+    # Confirmation request prepared by a tool that writes outside the
+    # Brain (Share with ERI: paperless_upload/nextcloud_upload; mail_send):
+    # `{id, tool, text}`. It goes out in the response as `confirm`, so the app can
+    # show a Yes/No card instead of making the user type «sì».
     confirm: Optional[Dict[str, Any]] = None
     # The email composer card prepared in this turn (SPEC §263, `mail_send` from a
     # person's mailbox): `{id, nonce, state, to, subject, body, ...}`. It goes out in
@@ -140,14 +140,14 @@ class ServerTool:
     parameters: Dict[str, Any]
     handler: Handler
     timeout_s: Optional[float] = None
-    # Fonte interrogata, per il log degli strumenti; lo handler puo'
-    # precisarla a runtime con report(source=...).
+    # Source queried, for the tool log; the handler can
+    # refine it at runtime with report(source=...).
     source: str = ""
-    # Solo per i profili del proprietario (P9 posta): agli altri lo strumento
-    # non viene nemmeno offerto (vedi `visible`).
+    # Only for the owner's profiles (P9 mail): the tool is not even
+    # offered to the others (see `visible`).
     owner_only: bool = False
-    # Filtro di visibilita' piu' fine di `owner_only` (P9 ops: solo il
-    # proprietario E solo certi token). None = nessun filtro aggiuntivo.
+    # Finer visibility filter than `owner_only` (P9 ops: only the
+    # owner AND only certain tokens). None = no additional filter.
     allow: Optional[Callable[[Principal], bool]] = None
     # SPEC §39 (harness review #3): the result is EXTERNAL content (mail,
     # calendar invites, a research report...). Non-empty = the label of the
@@ -200,19 +200,19 @@ class ServerTool:
 
 REGISTRY: Dict[str, ServerTool] = {}
 
-# Ordine canonico: e' l'ordine in cui gli strumenti entrano nel prompt. Il
-# template di Qwen mette il blocco `# Tools` PRIMA del prompt di sistema, quindi
-# a parita' di strumenti iniziali il prefisso resta in cache. I piu' usati per
-# primi.
+# Canonical order: it is the order in which tools enter the prompt. Qwen's
+# template puts the `# Tools` block BEFORE the system prompt, so
+# with the same initial tools the prefix stays in cache. Most used
+# first.
 CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "calendar_list", "contact_info", "home_state", "home_control",
              "weather", "web_search", "read_url", "deep_research", "research_status",
-             # P9 (in coda: aggiungerli cambia il prefisso UNA volta sola)
+             # P9 (at the tail: adding them changes the prefix only ONCE)
              "delegate_task",
              # SPEC §114: delegate_task's result says to use it, so it is offered
              # with it (it used to be outside CANONICAL and never offered)
              "background_task_status", "mail_search",
-             # P9 posta (himalaya): in coda, solo per il proprietario
+             # P9 mail (himalaya): at the tail, owner only
              "mail_read", "mail_triage", "mail_send", "mail_accounts",
              # telecamere (07/10): in coda, mai al segretario
              "camera_look",
@@ -222,18 +222,18 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "stato_server",
              # Condividi con ERI (2026-10-07): file allegati -> Paperless/Nextcloud
              "paperless_upload", "nextcloud_upload",
-             # azioni sul server con approvazione dal telefono (2026-10-07):
-             # in coda, solo il proprietario e solo se configurate
+             # server actions with approval from the phone (2026-10-07):
+             # at the tail, owner only and only if configured
              "azione_server",
-             # ERI Agenda (SPEC §35): spazi liberi, scritture del calendario con
-             # conferma, task, quadro della giornata. In coda (prefisso in cache).
+             # ERI Agenda (SPEC §35): free slots, calendar writes with
+             # confirmation, tasks, overview of the day. At the tail (prefix in cache).
              "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
              # live location (SPEC §40): places around the caller, in coda
              "nearby_places",
              # ERI Skills (SPEC §42): read an on-request skill, in coda
              "load_skill",
-             # contatti fidati del segretario WhatsApp (2026-10-22): in coda,
-             # solo il proprietario e solo con WhatsApp acceso
+             # trusted contacts of the WhatsApp secretary (2026-10-22): at the tail,
+             # owner only and only with WhatsApp on
              "whatsapp_trust",
              # offline knowledge (Kiwix): in coda
              "cerca_wiki", "leggi_wiki",
@@ -259,19 +259,19 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
 # everything else, and only for chat clients.
 
 
-# ── Resoconto per il log degli strumenti ─────────────────────────────────────
-# L'orchestratore apre un dict per ogni esecuzione (ContextVar: le chiamate in
-# parallelo dello stesso turno non si pestano) e lo handler ci scrive quale
-# fonte ha interrogato davvero e quanti elementi ha trovato. Lo handler
-# continua a restituire solo TESTO per il modello.
+# ── Report for the tool log ───────────────────────────────────────────────────
+# The orchestrator opens a dict for each execution (ContextVar: parallel calls
+# in the same turn do not step on each other) and the handler writes into it which
+# source it really queried and how many items it found. The handler
+# keeps returning only TEXT for the model.
 _REPORT: ContextVar[Optional[Dict[str, Any]]] = ContextVar("tool_report", default=None)
 
 
 def report(source: Optional[str] = None, results: Optional[int] = None,
            err: Optional[str] = None, detail: Optional[str] = None,
            display: Optional[Dict[str, Any]] = None, no_undo: bool = False) -> None:
-    """Annota fonte, numero di risultati ed eventuale errore "morbido" (lo
-    strumento ha risposto al modello, ma la fonte ha fallito). `detail`
+    """Record source, number of results and any "soft" error (the
+    tool answered the model, but the source failed). `detail`
     (SPEC §153.2): a few words for the person on the step, e.g. «parte 2/3»."""
     d = _REPORT.get()
     if d is None:
@@ -325,14 +325,14 @@ def register(tool: ServerTool) -> ServerTool:
 
 
 def owner_users() -> List[str]:
-    """Utenti principali che vedono gli strumenti `owner_only` (oggi la posta)."""
+    """Principal users who see the `owner_only` tools (today, mail)."""
     from .. import owner
     return owner.users_from_env("MAIL_OWNERS")
 
 
 def visible(names: List[str], principal: Optional[Principal]) -> List[str]:
-    """Toglie gli strumenti `owner_only` ai profili che non sono del proprietario.
-    L'insieme resta fisso per profilo, quindi il prefisso del prompt resta in cache."""
+    """Removes the `owner_only` tools from profiles that are not the owner's.
+    The set stays fixed per profile, so the prompt prefix stays in cache."""
     uid = principal.user_id if principal is not None else ""
     ok = uid in owner_users()
 
@@ -349,10 +349,10 @@ def visible(names: List[str], principal: Optional[Principal]) -> List[str]:
 
 
 async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]:
-    """Toglie gli strumenti di una funzione non collegata in questa installazione
-    o per questo profilo (niente SearXNG, niente Home Assistant): non si offrono.
-    Ogni funzione si controlla una volta sola per chiamata; l'insieme resta
-    fisso per profilo, quindi il prefisso del prompt resta in cache."""
+    """Removes the tools of a feature not linked in this installation
+    or for this profile (no SearXNG, no Home Assistant): they are not offered.
+    Each feature is checked once per call; the set stays
+    fixed per profile, so the prompt prefix stays in cache."""
     from ..config import settings
     s = settings()
     checks: Dict[str, bool] = {}
@@ -396,14 +396,14 @@ def clip(text: str, n: int = MAX_RESULT_CHARS) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-# Import per effetto collaterale: ogni modulo registra i propri strumenti.
+# Import for side effect: each module registers its own tools.
 from . import brain_tools, web, home, camera, weather, background, mail, location, ops, files  # noqa: E402,F401
 from . import ops_azione  # noqa: E402,F401  (dopo ops: ne usa i controlli)
 from . import agenda  # noqa: E402,F401  (ERI Agenda, SPEC §35)
 from . import places  # noqa: E402,F401  (nearby_places, SPEC §40)
 from . import terapia  # noqa: E402,F401  (ERI Health: therapy reminders, outside CANONICAL)
-from ..channels import secretary_tools  # noqa: E402,F401  (strumenti del segretario, fuori da CANONICAL)
-from ..artifacts import tool as _artifact_tool  # noqa: E402,F401  (SPEC §18, solo client di chat)
+from ..channels import secretary_tools  # noqa: E402,F401  (secretary tools, outside CANONICAL)
+from ..artifacts import tool as _artifact_tool  # noqa: E402,F401  (SPEC §18, chat clients only)
 from .. import ask_user as _ask_user  # noqa: E402,F401  (SPEC §22, chat clients only)
 from .. import timers as _timers  # noqa: E402,F401  (SPEC §33, chat clients and WhatsApp)
 from ..skills import tool as _skills_tool  # noqa: E402,F401  (load_skill, SPEC §42)

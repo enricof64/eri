@@ -11,8 +11,8 @@ from .tokens import TokenCreateRequest, _ensure_mcp_tokens_table, create_mcp_tok
 
 router = APIRouter()
 
-# ── Accessi alle memorie: scope agente con proprietario, grant, gateway ──────
-# Moduli separati da server.py (vedi memory_access.py): qui solo il montaggio.
+# ── Memory access: agent scope with owner, grants, gateway ───────────────────
+# Modules separate from server.py (see memory_access.py): here only the mounting.
 import memory_access  # noqa: E402
 router.include_router(memory_access.make_router(
     get_pg_conn=get_pg_conn, any_actor=any_actor, admin_only=admin_only,
@@ -38,17 +38,17 @@ router.include_router(app_login.make_router(
     make_actor=lambda uid: _LoginActor(user_id=uid, is_admin=False, via="app-login", scopes=[uid]),
     audit=lambda act, target, action, **kw: _audit(act, target, action, **kw)))
 
-# ── Sistema → Aggiornamenti (solo amministratori) ─────────────────────────────
-# Legge lo snapshot che scripts/container_updates.py scrive sull’host: qui
-# nessun accesso a Docker. Vedi system_updates.py.
+# ── Sistema → Aggiornamenti (admins only) ──────────────────────────────────────
+# Reads the snapshot that scripts/container_updates.py writes on the host: here
+# no Docker access. See system_updates.py.
 import system_updates  # noqa: E402
 router.include_router(system_updates.make_router(admin_only=admin_only))
 
-# ── Sistema → Istanza: impostazioni dell'installazione ───────────────────────
-# Nome dell'assistente, voce, modelli, fuso, vocabolario STT: ambiente >
-# valore salvato dalla dashboard > default neutro. Vedi instance_settings.py e
-# packages/brain_core/instance.py. Il seed copia una volta sola nel DB i
-# valori che l'ambiente di questo servizio fissa, senza cambiare nulla.
+# ── Sistema → Istanza: installation settings ─────────────────────────────────
+# Assistant name, voice, models, timezone, STT vocabulary: environment >
+# value saved by the dashboard > neutral default. See instance_settings.py and
+# packages/brain_core/instance.py. The seed copies once into the DB the
+# values that this service's environment sets, without changing anything.
 import instance_settings  # noqa: E402
 _instance_router = instance_settings.make_router(
     get_pg_conn=get_pg_conn, any_actor=any_actor, admin_only=admin_only,
@@ -56,21 +56,21 @@ _instance_router = instance_settings.make_router(
 router.include_router(_instance_router)
 _instance_router.startup_seed("mem0-api")
 
-# ── Primo avvio: il benvenuto della dashboard (#381) ─────────────────────────
-# Per persona, in brain_settings (`welcome:<user_id>`). Vedi welcome.py.
+# ── First start: the dashboard welcome (#381) ─────────────────────────────────
+# Per person, in brain_settings (`welcome:<user_id>`). See welcome.py.
 import welcome as _welcome  # noqa: E402
 router.include_router(_welcome.make_router(get_pg_conn=get_pg_conn, any_actor=any_actor))
 
-# ── Avvio a freddo della persona: stato dell'onboarding (SPEC §220) ──────────
-# `onboarding:<user_id>` in brain_settings, stesso schema del benvenuto.
+# ── Person's cold start: onboarding state (SPEC §220) ─────────────────────────
+# `onboarding:<user_id>` in brain_settings, same scheme as the welcome.
 import onboarding as _onboarding  # noqa: E402
 router.include_router(_onboarding.make_router(get_pg_conn=get_pg_conn, any_actor=any_actor,
                                               require_service=require_service, admin_only=admin_only))
 
-# ── Spazi: spazi di lavoro, membri, membri dei progetti (SPEC §49) ───────────
-# Regole pure in brain_core.scopes.spaces; qui solo il montaggio. Lo schema è
-# la migrazione 0006 eseguita tale e quale (spaces.ensure_spaces_tables), solo
-# se il database non ce l'ha già.
+# ── Spaces: workspaces, members, project members (SPEC §49) ──────────────────
+# Pure rules in brain_core.scopes.spaces; here only the mounting. The schema is
+# migration 0006 executed as is (spaces.ensure_spaces_tables), only
+# if the database does not already have it.
 import spaces as _spaces_api  # noqa: E402
 
 def _list_space_memories(scope: str, limit: int) -> List[Dict[str, Any]]:
@@ -88,11 +88,11 @@ _spaces_router = _spaces_api.make_router(
     list_memories=_list_space_memories, require_service=require_service)
 router.include_router(_spaces_router)
 
-# Progetti di prima classe (SPEC §51): un contenitore in uno spazio, allegati
-# facoltativi; doppia scrittura col registro storico `projects`.
+# First-class projects (SPEC §51): a container in a space, optional
+# attachments; double write with the historical `projects` registry.
 import projects as _projects_api  # noqa: E402
-# Ticket nativi dei progetti di lavoro (SPEC §58): Postgres, accanto ai
-# progetti; lo spazio di un ticket è quello del suo progetto.
+# Native tickets of work projects (SPEC §58): Postgres, next to the
+# projects; a ticket's space is that of its project.
 import tickets as _tickets_api  # noqa: E402
 _ticket_store = _tickets_api.PgTicketStore(get_pg_conn)
 # Decisioni e documenti dei progetti (SPEC §61)
@@ -134,9 +134,9 @@ router.include_router(_sync_api.make_router(
     get_ticket_store=lambda: _ticket_store, spaces_router=_spaces_router,
     any_actor=any_actor, require_service=require_service))
 
-# Spostare un progetto in un altro spazio (SPEC §57): la metà in Postgres
-# (progetto, memorie col suo slug, registro dello spostamento, audit nei due
-# spazi). brain-assist guida le fasi e sposta i propri archivi.
+# Moving a project to another space (SPEC §57): the Postgres half
+# (project, memories with its slug, move log, audit in both
+# spaces). brain-assist drives the phases and moves its own archives.
 import project_move as _move_api  # noqa: E402
 _move_store = _move_api.PgMoveStore(get_pg_conn)
 router.include_router(_move_api.make_router(

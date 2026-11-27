@@ -1,19 +1,19 @@
-"""Memoria di fine conversazione (P9 §4.6, porta della distillazione di Hermes).
+"""End-of-conversation memory (P9 §4.6, the door to Hermes' distillation).
 
-Quando una conversazione finisce, ERI ne scrive nel Second Brain:
-- UNA voce di journal con un riassunto breve (tag `assist-chat`);
-- i fatti DUREVOLI emersi, con `fact_key` per quelli a valore singolo
-  (indirizzo, lavoro, stipendio...), cosi' la supersessione di mem0-api
-  sostituisce il valore vecchio invece di accumulare contraddizioni.
+When a conversation ends, ERI writes to the Second Brain:
+- ONE journal entry with a short summary (tag `assist-chat`);
+- the DURABLE facts that emerged, with `fact_key` for single-valued ones
+  (address, job, salary...), so that mem0-api's supersession replaces the old
+  value instead of accumulating contradictions.
 
-«Un canale, una via di scrittura»: e' questo modulo che prende il posto del
-memory provider di Hermes e dei suoi cron delle 02:10 e 02:40. Vanno spenti
-nello stesso passaggio in cui qui si passa a `live` (note in fondo alla PR).
+«One channel, one write path»: this module takes the place of Hermes' memory
+provider and its 02:10 and 02:40 crons. They must be switched off in the same
+step in which this one goes `live` (notes at the bottom of the PR).
 
-Quando una conversazione e' «finita»
-- inattiva da `MEMORY_END_SESSION_IDLE_S` (default 20 min; WhatsApp ha la sua
-  soglia `MEMORY_END_SESSION_IDLE_WA_S`, default uguale);
-- oppure l'app lo dice (`POST /v1/assist/end`, o `{"type":"end_session"}` sul
+When a conversation is «finished»
+- idle for `MEMORY_END_SESSION_IDLE_S` (default 20 min; WhatsApp has its own
+  threshold `MEMORY_END_SESSION_IDLE_WA_S`, same default);
+- or the app says so (`POST /v1/assist/end`, or `{"type":"end_session"}` on the
   WebSocket: «Nuova conversazione»).
 Transcript: since SPEC §16 there is ONE transcript store, the conversation
 history (`assist/history`). This module keeps only the bookkeeping of the
@@ -23,7 +23,7 @@ processes it. A restart loses nothing: episodes and messages are on disk and
 the sweeper resumes them. A conversation continued after its episode was
 processed opens a new episode from the next message.
 
-Che cosa si scrive, e per chi
+What is written, and for whom
 - user_id = the OWNER of the conversation the turn was recorded in: the
   token's primary user (owner, partner).
 - Conversations of a SHARED account (`family`: a member continuing one, the
@@ -31,14 +31,14 @@ Che cosa si scrive, e per chi
   (multi-user audit 2026-10-11, finding 14): the extraction would turn what
   one person said into "family" facts every member reads. Facts the members
   want shared they save explicitly (`remember` with the shared scope).
-- Il segretario (sconosciuti su WhatsApp) NON produce mai memorie: le sue tracce sono solo i messaggi
-  di `leave_message`, che esistono gia'. Nemmeno la trascrizione si salva.
-- Conversazioni senza sostanza saltate: servono almeno 2 turni utente non
-  banali, o un'azione che conta (remember, task, journal, calendario). Un
-  timer o una luce accesa non sono una conversazione da ricordare.
-- Niente doppioni: i fatti salvati DURANTE la conversazione con `remember`
-  sono passati al modello come gia' salvati e filtrati anche dopo; ogni fatto
-  nuovo si confronta con una ricerca su mem0 prima di scriverlo.
+- The secretary (strangers on WhatsApp) NEVER produces memories: its only traces are the
+  `leave_message` messages, which already exist. The transcript is not saved either.
+- Conversations without substance are skipped: they need at least 2 non-trivial
+  user turns, or an action that counts (remember, task, journal, calendar). A
+  timer or a light turned on is not a conversation worth remembering.
+- No duplicates: facts saved DURING the conversation with `remember` are
+  passed to the model as already saved and filtered afterwards too; each new
+  fact is compared against a mem0 search before it is written.
 - Privacy: what reaches the extraction model has no images (only their
   label), no raw tool results (the history stores tool NAMES only) and no
   mail bodies (a turn that used `mail_*` tools is passed without its answer).
@@ -54,12 +54,12 @@ Che cosa si scrive, e per chi
   retention (`CHAT_HISTORY_RETENTION_DAYS`, per-user setting), not this
   module's: deleting a conversation also drops its pending episode.
 
-Interruttori
+Switches
 - `MEMORY_END_SESSION=on|off` (default on): off = no episodes (the
   conversation history keeps recording).
-- `MEMORY_END_SESSION_MODE=dry_run|live` (default dry_run): in prova si fa
-  TUTTO tranne le scritture (la ricerca anti-doppioni si', e' una lettura),
-  e si logga cosa si sarebbe scritto. Contatori in `/v1/internal/status`.
+- `MEMORY_END_SESSION_MODE=dry_run|live` (default dry_run): in trial mode
+  EVERYTHING is done except the writes (the anti-duplicate search is, being a read),
+  and what would have been written is logged. Counters in `/v1/internal/status`.
 """
 from __future__ import annotations
 
@@ -84,13 +84,13 @@ from .history import service as history
 log = logging.getLogger("brain-assist.memory_end")
 
 VALID_CATEGORIES = {"personal", "finance", "health", "homelab", "work", "travel", "coding"}
-# Azioni che rendono una conversazione degna di memoria anche se corta.
+# Actions that make a conversation worth remembering even if short.
 SUBSTANTIVE_TOOLS = {"remember", "journal_note", "task_add", "task_update", "calendar_list",
                      "delegate_task"}
 _SUBSTANTIVE_DEVICE = re.compile(r"calendar|event|reminder|promemoria|agenda", re.I)
-# Strumenti «da telecomando»: un turno che usa solo questi e' un comando.
+# "Remote control" tools: a turn that uses only these is a command.
 TRIVIAL_TOOLS = {"home_control", "home_state", "weather", "camera_look", "camera_privacy"}
-# Strumenti il cui contenuto non deve finire nel Brain (corpi di mail).
+# Tools whose content must not end up in the Brain (mail bodies).
 PRIVATE_TOOLS = re.compile(r"^mail_")
 # Health: the whole episode is skipped (see the module doc).
 SENSITIVE_TOOLS_DEFAULT = r"^(oapi__health__|terapia_|aderenza_terapia$)"
@@ -123,7 +123,7 @@ def sensitive_episode(row: Dict[str, Any], turns: List[Dict[str, Any]]) -> bool:
         return True
     return False
 MSG_CHARS = 1200          # per messaggio in trascrizione
-MAX_TURNS = 40            # turni conservati per conversazione (gli ultimi)
+MAX_TURNS = 40            # turns kept per conversation (the latest ones)
 PROMPT_CHARS = 12000      # trascrizione passata al modello (la coda)
 
 STATS: Dict[str, int] = {
@@ -157,10 +157,10 @@ def _cfg() -> Dict[str, Any]:
         "dedup_text": num("MEMORY_END_SESSION_DEDUP_TEXT", 0.85),
         "attempts": int(num("MEMORY_END_SESSION_MAX_ATTEMPTS", 3)),
         "interval": num("MEMORY_END_SESSION_SWEEP_S", 60),
-        # La voce di journal porta anche il tag `digest`: la consolidazione
-        # delle 03:00 la salta, altrimenti ri-estrarrebbe dal riassunto gli
-        # stessi fatti che qui si scrivono gia', ma SENZA fact_key (e' cosi'
-        # che nacquero le 34 memorie sullo stipendio).
+        # The journal entry also carries the `digest` tag: the 03:00 consolidation
+        # skips it, otherwise it would re-extract from the summary the same facts
+        # that are already written here, but WITHOUT fact_key (that is how the 34
+        # memories about salary came about).
         "skip_consolidation": e.get("MEMORY_END_SESSION_SKIP_CONSOLIDATION", "1")
         not in ("0", "false", "no"),
     }
@@ -202,8 +202,8 @@ def _clip(s: str, n: int = MSG_CHARS) -> str:
 
 def turn_record(user_text: str, answer: str, calls: List[Tuple[str, Dict[str, Any]]],
                 device_tools: Optional[set] = None) -> Dict[str, Any]:
-    """Il turno come arriva al modello di estrazione: testo utente, risposta,
-    NOMI degli strumenti (mai i loro risultati) e i fatti passati a `remember`."""
+    """The turn as it reaches the extraction model: user text, answer,
+    NAMES of the tools (never their results) and the facts passed to `remember`."""
     names = [n for n, _ in calls if n]
     remembered = [_clip(str(a.get("fact") or ""), 300) for n, a in calls
                   if n == "remember" and str(a.get("fact") or "").strip()]
@@ -316,8 +316,8 @@ def _member_of(user_id: str, owner: str) -> bool:
 
 
 def end_session(session_id: str, user_id: str, token_name: str, by: str = "app") -> bool:
-    """Chiusura esplicita («Nuova conversazione»): la conversazione passa
-    subito in coda. Solo il token che l'ha aperta puo' chiuderla."""
+    """Explicit close («Nuova conversazione»): the conversation goes
+    straight into the queue. Only the token that opened it can close it."""
     if not enabled():
         return False
     row = _open_row(session_id)
@@ -329,7 +329,7 @@ def end_session(session_id: str, user_id: str, token_name: str, by: str = "app")
     return True
 
 
-# ── decisione: vale la pena? ─────────────────────────────────────────────────
+# ── decision: is it worth it? ─────────────────────────────────────────────────
 
 def _substantive_turn(t: Dict[str, Any]) -> bool:
     return any(n in SUBSTANTIVE_TOOLS or (n in t.get("device", []) and _SUBSTANTIVE_DEVICE.search(n))
@@ -448,8 +448,8 @@ def _pick_content(message: Dict[str, Any]) -> str:
 
 
 def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
-    """JSON del modello -> {summary, facts[], people[]}. Tollerante: un JSON
-    rotto vale «niente da scrivere», non un errore."""
+    """Model JSON -> {summary, facts[], people[]}. Tolerant: broken JSON
+    means «nothing to write», not an error."""
     out: Dict[str, Any] = {"summary": "", "facts": [], "people": []}
     if not raw or not raw.strip():
         return out
@@ -487,9 +487,9 @@ def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
     return out
 
 
-# Riassunti che descrivono l'assenza di contenuto («non sono stati forniti
-# dettagli», «nessun fatto durevole»): visti nella prova del 2026-10-08, sono
-# rumore nel journal. Si scartano in codice, il prompt da solo non basta.
+# Summaries that describe the absence of content («no details were provided»,
+# «no durable fact»): seen in the 2026-10-08 trial, they are noise in the
+# journal. They are discarded in code, the prompt alone is not enough.
 _EMPTY_SUMMARY = re.compile(
     r"non (?:sono|e') stat[oiae] (?:fornit|condivis|menzionat)|nessun (?:fatto|dettaglio|"
     r"informazione|dato) (?:durevol|personal|rilevant|da ricordare)|fatti durevoli|"
@@ -497,8 +497,8 @@ _EMPTY_SUMMARY = re.compile(
 
 
 def clean(data: Dict[str, Any], who: str, user_id: str = "") -> Dict[str, Any]:
-    """Pulizia dopo il modello: niente riassunti «vuoti», e nella lista delle
-    persone non compare chi parla (ne' l'assistente)."""
+    """Cleanup after the model: no «empty» summaries, and the list of
+    people does not include the speaker (nor the assistant)."""
     if data.get("summary") and _EMPTY_SUMMARY.search(data["summary"]):
         data["summary"] = ""
     me = {_norm(who), _norm(user_id), "assistente", "assistant", "eri"}
@@ -519,12 +519,12 @@ CANONICAL_KEYS = ("home_address", "employer", "job_title", "salary_net_monthly",
 
 
 async def _fact_keys(user_id: str, conversation: str = "", limit: int = 60) -> List[str]:
-    """Chiavi in uso da proporre al modello, perche' converga invece di
-    inventarne di nuove. NON le prime N e basta: misurato il 2026-10-07,
-    alice ne ha 371 e le prime 60 (per frequenza, poi alfabetiche) non
-    contenevano `home_address` ma `casa_<citta'>`, e il modello ha messo il
-    NUOVO indirizzo di casa sotto `casa_<citta'>`. Percio': le canoniche se in
-    uso, poi quelle con parole presenti nella conversazione, poi le piu' usate."""
+    """Keys in use to propose to the model, so that it converges instead of
+    inventing new ones. NOT just the first N: measured on 2026-10-07,
+    alice has 371 and the first 60 (by frequency, then alphabetical) did not
+    contain `home_address` but `casa_<citta'>`, and the model put the
+    NEW home address under `casa_<citta'>`. Hence: the canonical ones if in
+    use, then those with words present in the conversation, then the most used."""
     try:
         d = await brain._req("GET", brain._m("/v1/memories/fact-keys"), timeout=5,
                              params={"user_id": user_id, "limit": 1000})
@@ -542,19 +542,19 @@ async def _fact_keys(user_id: str, conversation: str = "", limit: int = 60) -> L
 
 async def is_duplicate(fact: Dict[str, Any], user_id: str, remembered: List[str],
                        cfg: Dict[str, Any]) -> Optional[str]:
-    """Motivo per non scrivere il fatto, o None.
+    """Reason not to write the fact, or None.
 
-    Il punteggio della ricerca di mem0 NON basta da solo: misurato il
-    2026-10-07, «Alice è celibe.» contro la memoria identica «Alice è
-    celibe» da' 0,51 (la ricerca e' ibrida), mentre una parafrasi da' 0,76.
-    Percio' si usa ANCHE il confronto di testo sui primi risultati."""
+    The mem0 search score is NOT enough on its own: measured on
+    2026-10-07, «Alice è celibe.» against the identical memory «Alice è
+    celibe» gives 0.51 (the search is hybrid), while a paraphrase gives 0.76.
+    Hence the text comparison on the top results is used TOO."""
     for r in remembered:
         if similar(fact["text"], r) >= cfg["dedup_text"]:
             return "remembered_in_session"
     try:
         res = await brain.search_memories(fact["text"], user_id, limit=3)
     except ApiError:
-        return None     # ricerca giu': meglio un doppione che perdere un fatto
+        return None     # search down: better a duplicate than losing a fact
     for m in res:
         mem = m.get("memory") or ""
         key = (m.get("metadata") or {}).get("fact_key")
@@ -568,10 +568,10 @@ async def is_duplicate(fact: Dict[str, Any], user_id: str, remembered: List[str]
 
 def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                  conversation_id: Optional[str] = None) -> Dict[str, Any]:
-    """STESSA forma del plugin di Hermes (client.add_memory), cosi' la
-    supersessione per fact_key di mem0-api funziona: `messages` (non `text`),
-    `infer: False` (il fatto e' gia' distillato), `fact_key` e `source_ui`
-    dentro `metadata`. SPEC §166: `provenance` names the conversation; who
+    """SAME shape as the Hermes plugin (client.add_memory), so that
+    mem0-api's supersession by fact_key works: `messages` (not `text`),
+    `infer: False` (the fact is already distilled), `fact_key` and `source_ui`
+    inside `metadata`. SPEC §166: `provenance` names the conversation; who
     said it is not known here (None), so the fact waits in «Da rivedere»."""
     body: Dict[str, Any] = {
         "messages": [{"role": "user", "content": fact["text"]}],
@@ -598,7 +598,7 @@ def journal_payload(summary: str, people: List[str], user_id: str, channel: str,
 # ── elaborazione ────────────────────────────────────────────────────────────
 
 async def process(row: Dict[str, Any]) -> Dict[str, Any]:
-    """Una conversazione finita -> journal + fatti (o il loro log in prova)."""
+    """A finished conversation -> journal + facts (or their log in trial mode)."""
     cfg = _cfg()
     live = cfg["mode"] == "live"
     uid, ch = row["user_id"], row["channel"]
@@ -727,7 +727,7 @@ def due(now: Optional[float] = None) -> List[Dict[str, Any]]:
 
 
 async def sweep(now: Optional[float] = None) -> int:
-    """Elabora le conversazioni finite. Una alla volta: la GPU e' una."""
+    """Processes the finished conversations. One at a time: there is only one GPU."""
     cfg = _cfg()
     n = 0
     for row in due(now):
@@ -812,7 +812,7 @@ async def _worker() -> None:
 
 
 def start_worker() -> None:
-    """Avviato nel lifespan. `MEMORY_END_WORKER=0` lo spegne (test)."""
+    """Started in the lifespan. `MEMORY_END_WORKER=0` turns it off (tests)."""
     global _WORKER, _WAKE
     if not enabled() or os.getenv("MEMORY_END_WORKER", "1") in ("0", "false", "no"):
         return

@@ -11,17 +11,17 @@ from .llm import llm_conf
 
 router = APIRouter()
 
-# ── Trasformazioni ───────────────────────────────────────────────────────────
-# Prompt riusabili, con un nome, applicabili a un documento. Nascono per
-# generalizzare l'autotag di mem0-ingest, che e' un prompt CABLATO nel codice
-# con categorie fisse: per cambiarlo si tocca il sorgente e si ricostruisce
-# l'immagine. Qui il prompt e' un dato, non codice — si crea e si modifica
-# dall'API (e domani dalla dashboard) senza toccare nulla.
+# ── Transformations ───────────────────────────────────────────────────────────
+# Reusable prompts, with a name, applicable to a document. They were born to
+# generalize mem0-ingest's autotag, which is a prompt HARD-WIRED in the code
+# with fixed categories: to change it you touch the source and rebuild
+# the image. Here the prompt is data, not code — it is created and modified
+# from the API (and tomorrow from the dashboard) without touching anything.
 #
-# Il risultato viene MEMORIZZATO: applicare due volte la stessa trasformazione
-# allo stesso documento non ripaga una seconda chiamata al modello, a meno che
-# non si chieda esplicitamente di rifarla. Su un archivio di decine di migliaia
-# di chunk questa non e' un'ottimizzazione, e' la differenza fra usabile e no.
+# The result is STORED: applying the same transformation twice
+# to the same document does not pay for a second model call, unless
+# you explicitly ask to redo it. On an archive of tens of thousands
+# of chunks this is not an optimization, it is the difference between usable and not.
 
 def _ensure_transformations_tables():
     conn = get_pg_conn()
@@ -83,9 +83,9 @@ def list_transformations():
 def upsert_transformation(slug: str, body: TransformationIn):
     require_owner()
     if "{text}" not in body.prompt:
-        # Senza il segnaposto la trasformazione girerebbe sul nulla e
-        # restituirebbe comunque qualcosa di plausibile: il difetto muto
-        # peggiore. Meglio un 422 subito.
+        # Without the placeholder the transformation would run on nothing and
+        # still return something plausible: the worst silent defect.
+        # Better a 422 right away.
         raise HTTPException(422, "il prompt deve contenere il segnaposto {text}")
     if body.output_kind not in ("text", "json"):
         raise HTTPException(422, "output_kind deve essere 'text' o 'json'")
@@ -123,11 +123,11 @@ def delete_transformation(slug: str):
 
 @router.post("/v1/transformations/{slug}/apply")
 async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
-    """Applica una trasformazione a un documento e memorizza il risultato.
+    """Applies a transformation to a document and stores the result.
 
-    `rifai=true` forza una nuova chiamata al modello. Senza, un risultato gia'
-    calcolato viene restituito dalla cache: su un archivio di decine di migliaia
-    di chunk questa non e' un'ottimizzazione ma la differenza fra usabile e no.
+    `rifai=true` forces a new call to the model. Without it, an already
+    computed result is returned from the cache: on an archive of tens of thousands
+    of chunks this is not an optimization but the difference between usable and not.
     """
     require_owner()
     conn = get_pg_conn()
@@ -150,9 +150,9 @@ async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
     finally:
         conn.close()
 
-    # `_REST_H` porta il bearer verso eri-rag-api: senza, risponde 401 e il
-    # documento risulta "non trovato" — messaggio fuorviante su un problema di
-    # autenticazione. E' lo stesso header usato da /v1/ask poche righe piu' su.
+    # `_REST_H` carries the bearer to eri-rag-api: without it, it answers 401 and the
+    # document shows as "not found" — a misleading message for an
+    # authentication problem. It is the same header used by /v1/ask a few lines above.
     async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
         r = await c.get(f"{RAG_API}/v1/document/{doc_id}")
     if r.status_code != 200:
@@ -160,10 +160,10 @@ async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
             raise HTTPException(502, f"eri-rag-api ha rifiutato l'autenticazione ({r.status_code})")
         raise HTTPException(404, f"documento '{doc_id}' non trovato nel RAG ({r.status_code})")
     d = r.json()
-    # eri-rag-api restituisce il documento a CHUNK ordinati (`chunks`, ognuno
-    # con `index` e `text`), non come testo unico: assumere un campo `text` dava
-    # "documento senza testo estraibile" su documenti pieni — un messaggio che
-    # accusava il documento invece del lettore.
+    # eri-rag-api returns the document as ordered CHUNKS (`chunks`, each
+    # with `index` and `text`), not as a single text: assuming a `text` field gave
+    # "documento senza testo estraibile" on full documents — a message that
+    # blamed the document instead of the reader.
     pezzi = d.get("chunks")
     if isinstance(pezzi, list) and pezzi:
         testo = "\n".join((c.get("text") or "") for c in
@@ -171,9 +171,9 @@ async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
     else:
         testo = (d.get("text") or d.get("content") or "").strip()
     if not testo:
-        # Un documento senza testo produrrebbe comunque una risposta plausibile
-        # del modello: e' esattamente il difetto muto che questi controlli
-        # esistono per evitare.
+        # A document without text would still produce a plausible answer
+        # from the model: it is exactly the silent defect these checks
+        # exist to prevent.
         raise HTTPException(422, f"documento '{doc_id}' senza testo estraibile")
 
     base, key, model = llm_conf("autotag")
@@ -188,8 +188,8 @@ async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
         if resp.status_code != 200:
             raise HTTPException(502, f"il modello ha risposto {resp.status_code}: {resp.text[:200]}")
         msg = resp.json()["choices"][0]["message"]
-        # I modelli di ragionamento mettono il testo in reasoning_content quando
-        # content e' vuoto: senza questo ripiego il risultato sparisce in silenzio.
+        # Reasoning models put the text in reasoning_content when
+        # content is empty: without this fallback the result disappears silently.
         out = (msg.get("content") or msg.get("reasoning_content") or "").strip()
     except HTTPException:
         raise
@@ -233,9 +233,9 @@ def transformation_results(slug: str, limit: int = 50):
                          "created_at": r[3].isoformat()} for r in righe]}
 
 
-# La creazione delle tabelle sta QUI e non accanto a quella del registro utenti:
-# lassu' la funzione non e' ancora definita e l'avvio falliva con un NameError
-# inghiottito dal try/except — le tabelle non nascevano e il primo uso dava 500.
+# Table creation lives HERE and not next to that of the user registry:
+# up there the function is not yet defined and startup failed with a NameError
+# swallowed by the try/except — the tables were not created and first use gave 500.
 try:
     _ensure_transformations_tables()
 except Exception as _e:

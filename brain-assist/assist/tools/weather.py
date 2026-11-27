@@ -1,8 +1,8 @@
-"""weather: previsioni da Open-Meteo (gratuito, senza chiave).
+"""weather: forecasts from Open-Meteo (free, no key).
 
-Non e' nella lista P0 della SPEC ma risponde in ~0,3 s a una domanda
-frequentissima, che con web_search costerebbe 2-3 giri di modello (i frammenti
-dei siti meteo non contengono le temperature: serve read_url)."""
+It is not in the SPEC's P0 list but it answers in ~0.3 s a very
+frequent question, which with web_search would cost 2-3 model rounds (the
+snippets of weather sites do not contain temperatures: read_url is needed)."""
 from __future__ import annotations
 
 import os
@@ -43,7 +43,7 @@ async def _geocode(place: str) -> dict:
 
 
 def _default_place() -> str:
-    """`WEATHER_DEFAULT_LOCATION`, altrimenti il nome di casa (WEATHER_HOME_NAME)."""
+    """`WEATHER_DEFAULT_LOCATION`, otherwise the home name (WEATHER_HOME_NAME)."""
     return ((os.getenv("WEATHER_DEFAULT_LOCATION") or "").strip()
             or (os.getenv("WEATHER_HOME_NAME") or "").strip())
 

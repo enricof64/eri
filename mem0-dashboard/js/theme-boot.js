@@ -1,45 +1,45 @@
-/* Bootstrap dell'ASPETTO: tema, accento, densità, tipografia. Deve girare PRIMA
- * che il browser dipinga, altrimenti si vede un lampo scuro all'apertura in tema
- * chiaro (o viceversa): il CSS di default è il tema scuro, e la correzione
- * arriverebbe solo quando app.js parte, cioè dopo il primo paint e dopo due
- * fetch di traduzioni.
+/* Bootstrap of the LOOK: theme, accent, density, typography. It must run BEFORE
+ * the browser paints, otherwise a dark flash is seen on opening in the light theme
+ * (or vice versa): the default CSS is the dark theme, and the correction
+ * would arrive only when app.js starts, i.e. after the first paint and after two
+ * translation fetches.
  *
- * Per questo NON è un modulo ES e non ha `defer`: entrambi sono differiti per
- * definizione. È uno script classico e bloccante in <head>, che è l'unica forma
- * che garantisce l'ordine, ed è messo prima dei <link> ai fogli di stile.
+ * That is why it is NOT an ES module and has no `defer`: both are deferred by
+ * definition. It is a classic blocking script in <head>, which is the only form
+ * that guarantees the order, and it is placed before the <link>s to the stylesheets.
  *
- * La specifica del design lo vuole INLINE. Non può esserlo: dal 29/07 la
- * dashboard serve una CSP con `script-src 'self'`, che rifiuta gli script
- * inline. Un file esterno same-origin la soddisfa ed è indistinguibile in
- * pratica — un GET in più su una rete locale, dopo il quale la scelta è la
- * stessa. L'alternativa sarebbe autorizzare l'inline con un hash: si romperebbe
- * a ogni modifica dello snippet, e il sintomo sarebbe un lampo bianco che
- * nessuno segnala come bug.
+ * The design spec wants it INLINE. It cannot be: since 29/07 the
+ * dashboard serves a CSP with `script-src 'self'`, which rejects inline
+ * scripts. An external same-origin file satisfies it and is indistinguishable
+ * in practice — one more GET on a local network, after which the choice is
+ * the same. The alternative would be to authorize the inline with a hash: it would break
+ * on every change to the snippet, and the symptom would be a white flash that
+ * nobody reports as a bug.
  *
- * ── Perché anche accento, densità e tipografia stanno QUI (fase 12) ──────────
- * Fino al 30/07 questo file conosceva solo il tema. Le altre tre preferenze
- * della sezione Aspetto hanno però lo stesso identico problema, e due di esse
- * in forma peggiore: `--fs`, `--pad` e `--gap` non cambiano un colore, cambiano
- * le METRICHE. Applicarle da app.js significa che la pagina viene impaginata a
- * densità 7, dipinta, e poi ri-impaginata alla densità scelta: non un lampo di
- * colore ma un salto di layout, con il testo che cambia corpo sotto gli occhi e
- * lo scroll che si sposta. È lo stesso motivo per cui il tema sta qui, applicato
- * al caso più visibile dei due.
+ * ── Why accent, density and typography are also HERE (phase 12) ─────────────
+ * Until 30/07 this file knew only the theme. The other three preferences
+ * of the Appearance section have exactly the same problem, and two of them in a
+ * worse form: `--fs`, `--pad` and `--gap` do not change a color, they change the
+ * METRICS. Applying them from app.js means the page is laid out at
+ * density 7, painted, and then re-laid out at the chosen density: not a flash of
+ * color but a layout jump, with the text changing size before your eyes and
+ * the scroll shifting. It is the same reason the theme lives here, applied
+ * to the more visible of the two cases.
  *
- * Conseguenza: questo file NON può più essere solo un effetto collaterale.
- * La sezione Impostazioni → Aspetto deve poter riapplicare le stesse variabili
- * quando l'utente muove uno slider, e le formule della densità devono avere una
- * sola sorgente di verità (duplicarle in js/tabs/sistema.js vorrebbe dire che
- * fra un anno le due copie non coincidono più). Quindi espone `sbAppearance` su
- * `window`: è l'unico canale possibile fra uno script classico e un modulo ES —
- * un modulo non può essere importato da qui (girerebbe dopo il paint, cioè
- * troppo tardi) e un modulo non può importare uno script classico.
+ * Consequence: this file can NO LONGER be just a side effect.
+ * The Settings → Appearance section must be able to reapply the same variables
+ * when the user moves a slider, and the density formulas must have a
+ * single source of truth (duplicating them in js/tabs/sistema.js would mean that
+ * in a year the two copies no longer coincide). So it exposes `sbAppearance` on
+ * `window`: it is the only possible channel between a classic script and an ES module —
+ * a module cannot be imported from here (it would run after the paint, i.e.
+ * too late) and a module cannot import a classic script.
  */
 (function () {
-  // ── deposito ──────────────────────────────────────────────────────────────
-  // localStorage lancia in navigazione privata e con i cookie di terze parti
-  // bloccati su alcuni browser. Un aspetto sbagliato è un difetto estetico; una
-  // eccezione qui è una pagina bianca, perché lo script è bloccante.
+  // ── storage ────────────────────────────────────────────────────────────────
+  // localStorage throws in private browsing and with third-party cookies
+  // blocked on some browsers. A wrong look is an aesthetic defect; an
+  // exception here is a blank page, because the script is blocking.
   function read(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
   }
@@ -66,11 +66,11 @@
     arancio: '#f97316'
   };
 
-  // 'mixed' = interfaccia sans + mono dove porta informazione (numeri, ID,
-  // label). 'mono' = tutto mono, che è l'aspetto storico della dashboard e resta
-  // una preferenza legittima. Si ottiene ripuntando la sola `--font-ui`:
-  // `--font-mono` non cambia mai, altrimenti in modalità mono non esisterebbe
-  // più alcun contrasto tipografico fra un numero e la frase che lo circonda.
+  // 'mixed' = sans interface + mono where it carries information (numbers, IDs,
+  // labels). 'mono' = all mono, which is the dashboard's historical look and remains
+  // a legitimate preference. It is obtained by repointing only `--font-ui`:
+  // `--font-mono` never changes, otherwise in mono mode there would no longer be
+  // any typographic contrast between a number and the sentence surrounding it.
   var FONTS = {
     mixed: "'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif",
     mono:  "'Geist Mono', ui-monospace, 'SFMono-Regular', monospace"
@@ -80,11 +80,11 @@
 
   function onAccent(name) { return name === 'neutro' ? 'var(--bg)' : '#fff'; }
 
-  // Le formule della specifica (README §"Spaziature, raggi, densità"). Una
-  // decimale, come i valori statici di css/tokens.css: a densità 7 devono dare
-  // ESATTAMENTE quei numeri (14.0 / 11.3 / 13.3), altrimenti la pagina si
-  // ridisegna di mezzo pixel appena questo script gira — cioè il salto che
-  // tutto questo file serve a evitare.
+  // The spec's formulas (README §"Spacing, radii, density"). One
+  // decimal, like the static values of css/tokens.css: at density 7 they must give
+  // EXACTLY those numbers (14.0 / 11.3 / 13.3), otherwise the page
+  // redraws by half a pixel as soon as this script runs — i.e. the jump that
+  // this whole file serves to avoid.
   function metrics(d) {
     return {
       pad: (22 - (d - 1) * 1.33).toFixed(1),
@@ -95,10 +95,10 @@
 
   function normDensity(value) {
     var d = Math.round(Number(value));
-    // NaN compreso: `NaN >= 1` è falso, quindi un valore corrotto in
-    // localStorage ricade sul default invece di scrivere `--fs: NaNpx` — che
-    // renderebbe la pagina illeggibile e sarebbe impossibile da correggere,
-    // perché anche la sezione Impostazioni diventerebbe illeggibile.
+    // NaN included: `NaN >= 1` is false, so a corrupted value in
+    // localStorage falls back to the default instead of writing `--fs: NaNpx` — which
+    // would make the page unreadable and impossible to fix,
+    // because the Settings section would become unreadable too.
     return d >= 1 && d <= 10 ? d : DEFAULTS.density;
   }
 
@@ -119,11 +119,11 @@
     };
   }
 
-  // Scrive le variabili su <html>. Si applicano SEMPRE, anche quando coincidono
-  // con i default: le tre proprietà inline valgono più dei token di
-  // css/tokens.css e non introducono differenze quando i valori sono gli stessi,
-  // mentre un ramo "se è il default non toccare nulla" sarebbe una seconda
-  // strada da tenere in piedi per non guadagnare niente.
+  // Writes the variables on <html>. They are ALWAYS applied, even when they coincide
+  // with the defaults: the three inline properties outrank the tokens of
+  // css/tokens.css and introduce no differences when the values are the same,
+  // while an "if it is the default touch nothing" branch would be a second
+  // path to maintain for no gain.
   function apply(pref) {
     var root = document.documentElement;
     var m = metrics(pref.density);
@@ -133,16 +133,16 @@
     root.style.setProperty('--gap', m.gap + 'px');
     root.style.setProperty('--fs', m.fs + 'px');
     root.style.setProperty('--font-ui', FONTS[pref.font]);
-    // Per il CSS: permette di distinguere la modalità tipografica senza
-    // rileggere la variabile (che è una stringa di famiglie, non un'etichetta).
+    // For the CSS: it makes it possible to distinguish the typography mode without
+    // re-reading the variable (which is a string of families, not a label).
     root.dataset.font = pref.font;
     root.dataset.density = String(pref.density);
   }
 
-  // Applica E persiste: è la porta che usa la sezione Aspetto. Accetta un
-  // sottoinsieme, così un cambio di densità non riscrive anche l'accento —
-  // riscrivere un valore mai scelto lo trasformerebbe in una scelta esplicita,
-  // che è la stessa trappola documentata per il tema in app.js.
+  // Applies AND persists: it is the door used by the Appearance section. It accepts a
+  // subset, so a density change does not also rewrite the accent —
+  // rewriting a never-chosen value would turn it into an explicit choice,
+  // which is the same trap documented for the theme in app.js.
   function set(patch) {
     var cur = get();
     if (patch && patch.accent !== undefined)  write('sb-accent', normAccent(patch.accent));
@@ -153,10 +153,10 @@
     return next;
   }
 
-  // Rimuove le preferenze: si torna a seguire i token statici, cioè densità 7,
-  // accento viola, tipografia mista. Non è `set(DEFAULTS)`: quello *scriverebbe*
-  // i default, e da quel momento non si distinguerebbe più «non ho mai scelto»
-  // da «ho scelto proprio questi».
+  // Removes the preferences: it goes back to following the static tokens, i.e. density 7,
+  // purple accent, mixed typography. It is not `set(DEFAULTS)`: that would *write*
+  // the defaults, and from then on "I never chose" could no longer be told apart
+  // from "I chose exactly these".
   function reset() {
     try {
       localStorage.removeItem('sb-accent');
@@ -172,18 +172,18 @@
   var stored = read('sb-theme');
   var theme = stored === 'light' || stored === 'dark' ? stored : null;
   if (!theme) {
-    // Nessuna scelta salvata: si segue il sistema operativo. matchMedia manca
-    // solo su browser che questa dashboard non ha mai supportato, ma il
-    // controllo costa una riga e il ripiego è il tema storico.
+    // No saved choice: follow the operating system. matchMedia is missing
+    // only on browsers this dashboard has never supported, but the
+    // check costs one line and the fallback is the historical theme.
     theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
       ? 'light' : 'dark';
   }
   document.documentElement.dataset.theme = theme;
 
-  // La barra di stato del browser su mobile legge <meta name="theme-color">, che
-  // era cablato su #0b0b1c — un colore che dal 30/07 non esiste più in nessuno
-  // dei due temi. Lasciarlo significa una barra scura sopra un'interfaccia
-  // chiara, che su iOS è la cosa più visibile di tutto il tema.
+  // The browser's status bar on mobile reads <meta name="theme-color">, which
+  // was hardwired to #0b0b1c — a color that since 30/07 no longer exists in either
+  // theme. Leaving it means a dark bar above a light interface, which on iOS is
+  // the most visible thing of the whole theme.
   // Two <meta theme-color> in index.html follow the system; an explicit choice
   // (stored) overwrites both, or the bar would contradict the page.
   if (stored === 'light' || stored === 'dark') {
@@ -192,7 +192,7 @@
       metas[i].setAttribute('content', theme === 'light' ? '#F7F7F5' : '#0C0D0F');
   }
 
-  // ── il resto dell'aspetto, prima del paint ────────────────────────────────
+  // ── the rest of the look, before the paint ────────────────────────────────
   apply(get());
 
   window.sbAppearance = {

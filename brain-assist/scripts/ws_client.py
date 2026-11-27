@@ -134,9 +134,9 @@ async def turn(ws, kind: str, payload, turn_id: str, cancel_after_audio=False,
         await ws.send(json.dumps({"type": "audio_end", "turn_id": turn_id}))
     else:
         await ws.send(json.dumps({"type": "audio_start", "turn_id": turn_id}))
-        for i in range(0, len(payload), 3200):          # frame da 100 ms
+        for i in range(0, len(payload), 3200):          # 100 ms frames
             await ws.send(payload[i:i + 3200])
-        t0 = time.perf_counter()                         # fine del parlato
+        t0 = time.perf_counter()                         # end of speech
         await ws.send(json.dumps({"type": "audio_end", "turn_id": turn_id}))
     while True:
         m = await asyncio.wait_for(ws.recv(), timeout=60)
@@ -172,7 +172,7 @@ async def turn(ws, kind: str, payload, turn_id: str, cancel_after_audio=False,
             res["timings"] = d.get("timings")
             res["cancelled"] = d.get("cancelled")
             if cancel_after_audio:
-                # dopo il cancel non devono arrivare altri frame audio
+                # no more audio frames must arrive after the cancel
                 try:
                     extra = await asyncio.wait_for(ws.recv(), timeout=1.5)
                     res["after_cancel"] = "bytes" if isinstance(extra, bytes) else json.loads(extra).get("type")
@@ -208,9 +208,9 @@ async def main():
                                   "tts": not a.no_tts, "audio_format": "pcm16_16k",
                                   "partials": a.partials}))
         print("ready:", json.loads(await ws.recv()))
-        # L'utente apre l'Assist e poi parla: in quel secondo e mezzo il server
-        # porta in cache il prefisso del prompt (prewarm). Senza attesa si
-        # misura il caso peggiore (turno e prewarm in gara sulla GPU).
+        # The user opens the Assist and then speaks: in that second and a half the server
+        # caches the prompt prefix (prewarm). Without waiting we
+        # measure the worst case (turn and prewarm racing on the GPU).
         await asyncio.sleep(a.think_ms / 1000)
         n = 0
         for r in range(a.rounds):

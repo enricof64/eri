@@ -1,20 +1,20 @@
-"""Chi e' il proprietario dell'installazione, senza nomi nel sorgente.
+"""Who the installation's owner is, without names in the source.
 
-Prima una dozzina di default cablavano l'id e il nome dell'autore
-(`OPS_OWNERS`, `MAIL_OWNERS`, `BIRTHDAY_USERS`, le rotte push, i testi «chiedo
-l'approvazione a …»). Ora passano tutti da qui:
+Before, a dozen defaults hard-wired the author's id and name
+(`OPS_OWNERS`, `MAIL_OWNERS`, `BIRTHDAY_USERS`, the push routes, the texts «chiedo
+l'approvazione a …»). Now they all go through here:
 
-  user_id: utente primario del registro (cache di brain.registry(), se gia'
-           letta) > `BRAIN_DEFAULT_USER` (solo avvio a freddo / registro
-           senza primario) > "owner" — vedi assist/authz.py (SPEC §39.5):
-           il registro e' la fonte di verita', l'ambiente solo il bootstrap
-  nome:    `BRAIN_OWNER_NAME` > display_name di quell'utente nel registro >
+  user_id: primary user of the registry (cache of brain.registry(), if already
+           read) > `BRAIN_DEFAULT_USER` (cold start only / registry
+           without a primary) > "owner" — see assist/authz.py (SPEC §39.5):
+           the registry is the source of truth, the environment only the bootstrap
+  name:    `BRAIN_OWNER_NAME` > that user's display_name in the registry >
            "il proprietario"
 
-Le funzioni sono sincrone e non fanno I/O: leggono solo la cache del registro.
-Prima che il registro sia stato letto (avvio a freddo) vale l'ambiente o il
-ripiego neutro; un'installazione che vuole un comportamento deterministico
-imposta `BRAIN_DEFAULT_USER` (e `BRAIN_OWNER_NAME`).
+The functions are synchronous and do no I/O: they read only the registry cache.
+Before the registry has been read (cold start) the environment or the neutral
+fallback applies; an installation that wants deterministic behavior
+sets `BRAIN_DEFAULT_USER` (and `BRAIN_OWNER_NAME`).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _reg() -> dict:
     try:
         from . import brain
         return brain._REG
-    except Exception:  # noqa: BLE001 - mai bloccare per la cache
+    except Exception:  # noqa: BLE001 - never block on the cache
         return {}
 
 
@@ -47,22 +47,22 @@ def name() -> str:
 
 
 def static_name() -> str:
-    """Per i testi fissati all'import (descrizioni degli strumenti, etichette):
-    solo l'ambiente, perche' il registro a quel punto non e' ancora stato letto
-    e il prefisso del prompt deve restare stabile fra un turno e l'altro."""
+    """For texts fixed at import time (tool descriptions, labels):
+    only the environment, because the registry has not yet been read at that point
+    and the prompt prefix must stay stable from one turn to the next."""
     return (os.getenv("BRAIN_OWNER_NAME") or "").strip() or FALLBACK_NAME
 
 
 def with_prep(prep: str, who: str) -> str:
-    """«a»/«di» + nome, con l'articolo giusto per il ripiego neutro:
-    «a Anna», ma «al proprietario» / «del proprietario»."""
+    """«a»/«di» + name, with the right article for the neutral fallback:
+    «a Anna», but «al proprietario» / «del proprietario»."""
     if who == FALLBACK_NAME:
         return {"a": "al proprietario", "di": "del proprietario"}.get(prep, f"{prep} {who}")
     return f"{prep} {who}"
 
 
 def users_from_env(var: str) -> List[str]:
-    """CSV di user_id da `var`; vuota o assente -> [user_id()]
-    (authz.owners: una sola regola per tutte le liste per funzione)."""
+    """CSV of user_ids from `var`; empty or missing -> [user_id()]
+    (authz.owners: a single rule for all the per-function lists)."""
     from . import authz
     return list(authz.owners(var))

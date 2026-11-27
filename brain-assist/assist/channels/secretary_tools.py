@@ -1,18 +1,18 @@
-"""Strumenti del ruolo segretario (P9).
+"""Secretary role tools (P9).
 
-Registrati in REGISTRY ma FUORI da CANONICAL: il router dell'app non li offre
-mai; li offre solo un profilo di canale che li elenca (identity.SECRETARY_TOOLS).
+Registered in REGISTRY but OUTSIDE CANONICAL: the app's router never offers them;
+only a channel profile that lists them offers them (identity.SECRETARY_TOOLS).
 
-- `leave_message`: il messaggio (con eventuale proposta di appuntamento) va in
-  un archivio locale JSONL (`SECRETARY_STORE`, default
-  `/data/secretary-messages.jsonl`) e al proprietario via notify(). Il segretario non
-  scrive nel Brain: gli estranei non devono poter riempire la memoria del proprietario.
-- `check_availability`: solo fasce occupate, mai titoli/luoghi. Offerto solo se
-  `secretary.share_availability` e' acceso (default spento).
+- `leave_message`: the message (with any appointment proposal) goes into
+  a local JSONL archive (`SECRETARY_STORE`, default
+  `/data/secretary-messages.jsonl`) and to the owner via notify(). The secretary does not
+  write to the Brain: strangers must not be able to fill the owner's memory.
+- `check_availability`: only busy slots, never titles/places. Offered only if
+  `secretary.share_availability` is on (default off).
 
-Fuori dal segretario, solo per il proprietario (in CANONICAL, con `allow`):
-- `whatsapp_trust`: aggiunge/toglie/elenca i contatti fidati dell'archivio
-  (`identity.trusted_store_path`). Offerto solo se WhatsApp e' acceso.
+Outside the secretary, for the owner only (in CANONICAL, with `allow`):
+- `whatsapp_trust`: adds/removes/lists the archive's trusted contacts
+  (`identity.trusted_store_path`). Offered only if WhatsApp is on.
 """
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ register(ServerTool(
     _check_availability, idempotency="natural"))
 
 
-# ── contatti fidati (solo il proprietario) ──────────────────────────────────
+# ── trusted contacts (owner only) ────────────────────────────────────────────
 
 def _trust_visible(p) -> bool:
     from . import identity

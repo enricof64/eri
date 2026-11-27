@@ -11,20 +11,20 @@ from .identity import registry
 # served to the dashboard as a precomputed snapshot (no live recompute).
 
 def llm_conf(purpose: str = "") -> tuple:
-    """(base_url, api_key, model) del modello generativo — registro, poi ambiente.
+    """(base_url, api_key, model) of the generative model — registry, then environment.
 
-    Erano tre costanti lette all'import. Risolverle a ogni chiamata è ciò che
-    rende il modello configurabile dal pannello senza riavviare il contenitore:
-    `registry()` ha già una cache di 60 secondi, quindi il costo è una lettura
-    di dizionario e il ritardo massimo fra il salvataggio e l'effetto è un
-    minuto.
+    They used to be three constants read at import. Resolving them at every call is what
+    makes the model configurable from the panel without restarting the container:
+    `registry()` already has a 60-second cache, so the cost is a dictionary
+    read and the maximum delay between saving and taking effect is one
+    minute.
 
-    `purpose` seleziona un modello specializzato ('distill', 'autotag') quando
-    configurato, ripiegando sul generale: serve a mandare il lavoro di volume su
-    un modello più economico senza cambiare il resto.
+    `purpose` selects a specialized model ('distill', 'autotag') when
+    configured, falling back to the general one: it serves to send the volume work to a
+    cheaper model without changing the rest.
 
-    Il ripiego sull'ambiente non è transitorio: un'installazione che preferisce
-    tenere tutto in `.env` non deve mai aprire il pannello.
+    The environment fallback is not transitional: an installation that prefers
+    to keep everything in `.env` must never open the panel.
     """
     cfg = (registry().get("shared") or {}).get("llm") or {}
     base = (cfg.get("base_url") or os.getenv("LLM_BASE_URL", "")).rstrip("/")

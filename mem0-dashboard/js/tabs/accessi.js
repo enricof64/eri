@@ -152,7 +152,7 @@ function memberView(d) {
     + sect(t('tab.accessi.can_read_title'), readable || note(t('tab.accessi.nobody')));
 }
 
-// ── «Collega un agente» ──────────────────────────────────────────────────────
+// ── «Connect an agent» ───────────────────────────────────────────────────
 function connectAgent(d) {
   const me = d.user_id;
   const mine = (d.is_admin ? (d.scopes || []).filter(s => s.kind === 'agent' && s.owner === me)

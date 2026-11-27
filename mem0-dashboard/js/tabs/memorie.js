@@ -1,49 +1,49 @@
 /**
- * Tab Memorie — il layer 1 del Second Brain: fatti brevi su una persona, più i
- * due layer sintetizzati che ci stanno sopra.
- * Endpoint: GET /v1/memories/?user_id=, POST /v1/memories/search/,
- *           POST /v1/memories/, PATCH/DELETE /v1/memories/{id}.
+ * Memories tab — layer 1 of the Second Brain: short facts about a person, plus the
+ * two synthesized layers that sit on top of it.
+ * Endpoints: GET /v1/memories/?user_id=, POST /v1/memories/search/,
+ *            POST /v1/memories/, PATCH/DELETE /v1/memories/{id}.
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3): sono
- * la stessa `innerHTML`, e riscriverla due volte vorrebbe dire ri-verificare due
- * volte la disciplina di escaping.
+ * Restyling + i18n in the same pass (UI refactor plan §3.3): they are
+ * the same `innerHTML`, and rewriting it twice would mean re-verifying the
+ * escaping discipline twice.
  *
- * ══ LA PIRAMIDE L3/L2/L1: PERCHÉ RESTA, CONTRO §8.2 DEL PIANO ═══════════════
- * §8.2 rinvia la piramide dicendo che «non esiste: né in `memorie.js`, né come
- * endpoint», e che esporla richiederebbe «una decisione su cosa sia esattamente
- * L2 (per categoria? per periodo?) che il design non risponde». Entrambe le
- * affermazioni sono false su questo stack, verificato:
+ * ══ THE L3/L2/L1 PYRAMID: WHY IT STAYS, AGAINST PLAN §8.2 ═══════════════════
+ * §8.2 defers the pyramid, saying it «does not exist: neither in `memorie.js`, nor as
+ * an endpoint», and that exposing it would require «a decision on what exactly
+ * L2 is (per category? per period?) that the design does not answer». Both
+ * statements are false on this stack, verified:
  *
- *  1. La piramide ESISTE in questo file da prima del refactoring (c'erano
- *     `renderPyramid`, i toggle L3/L2 e le sotto-card per categoria).
- *  2. La domanda su L2 ha già una risposta, ed è nel codice che li produce:
- *     `scripts/hierarchy.py` scrive **un L2 per (utente, categoria) con ≥4
- *     memorie**, tag `l2-scenario`, e **un L3 per utente**, tag `l3-persona`.
- *     È per categoria, non per periodo, e non è un'opinione: è un upsert per
- *     chiave nello script settimanale.
- *  3. Non serve nessun endpoint nuovo, e nemmeno quello che §8.2 propone come
- *     ripiego (`/v1/ingest/overview`, che parla di connettori e non di layer):
- *     i tre livelli si leggono dai tag della stessa lista che la sezione carica
- *     comunque. Ordine di grandezza tipico: 1 L3, una decina di L2, centinaia di L1.
+ *  1. The pyramid EXISTS in this file from before the refactoring (there were
+ *     `renderPyramid`, the L3/L2 toggles and the per-category sub-cards).
+ *  2. The question about L2 already has an answer, and it is in the code that produces them:
+ *     `scripts/hierarchy.py` writes **one L2 per (user, category) with ≥4
+ *     memories**, tag `l2-scenario`, and **one L3 per user**, tag `l3-persona`.
+ *     It is per category, not per period, and it is not an opinion: it is an upsert by
+ *     key in the weekly script.
+ *  3. No new endpoint is needed, and not even the one that §8.2 proposes as a
+ *     fallback (`/v1/ingest/overview`, which is about connectors and not layers):
+ *     the three levels are read from the tags of the same list that the section loads
+ *     anyway. Typical order of magnitude: 1 L3, a dozen L2, hundreds of L1.
  *
- * Quello che si prende da §8.2 è il **layout**: tre card affiancate di
- * conteggio, e NON le due invenzioni del design che i dati non sostengono —
- * niente sotto-card espanse dentro la card L2 (starebbero in una colonna da
- * 230px) e niente barra segmentata L1 per categoria, che con circa metà delle
- * memorie senza categoria sarebbe per metà un segmento «non lo so». I conteggi per
- * categoria stanno sui chip del filtro, dove sono anche azionabili.
+ * What is taken from §8.2 is the **layout**: three side-by-side count cards,
+ * and NOT the two inventions of the design that the data does not support —
+ * no expanded sub-cards inside the L2 card (they would sit in a 230px column) and
+ * no segmented L1 bar per category, which with about half of the
+ * memories uncategorized would be half a «don't know» segment. The per-category
+ * counts live on the filter chips, where they are also actionable.
  *
- * Quello che si tiene contro §8.2 è l'**espansione**: il testo della persona e i
- * scenari sono l'unica via per leggerli in tutta la dashboard, e cancellarla
- * sarebbe una perdita di funzionalità per una motivazione («i dati non ci sono»)
- * che non regge. Si apre sotto la griglia e non dentro la card, così le tre
- * colonne restano quelle del design.
+ * What is kept against §8.2 is the **expansion**: the persona text and the
+ * scenarios are the only way to read them in the whole dashboard, and removing it
+ * would be a loss of functionality for a reason («the data is not there»)
+ * that does not hold up. It opens below the grid and not inside the card, so the three
+ * columns stay as in the design.
  *
- * Nessun uso di `/v1/stats`: dà 780 memorie per `alice` perché somma lo scope
- * `family` E conta journal e sessioni di coding, che questa sezione esclude per
- * definizione. Sarebbero due numeri diversi per la stessa parola nella stessa
- * schermata. Tutti i conteggi qui derivano dall'unica lista caricata: coerenti
- * per costruzione, e senza una seconda chiamata (§7.8).
+ * No use of `/v1/stats`: it gives 780 memories for `alice` because it sums the `family`
+ * scope AND counts journal and coding sessions, which this section excludes by
+ * definition. That would be two different numbers for the same word on the same
+ * screen. All counts here derive from the single loaded list: consistent
+ * by construction, and without a second call (§7.8).
  */
 import { api, debounce, errMessage, RAG } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, orb, icon } from '../ui.js';
@@ -53,35 +53,35 @@ import * as MR from './memory-review-model.js';
 import { sourceDocHtml } from '../chat/citations.js';
 
 let root;
-/* Tutte le memorie caricate, prima della divisione in livelli. Serve solo alla
- * sezione dei conflitti, che ha bisogno del testo INTERO di una memoria: la
- * passata di supersessione tronca a 300 caratteri, e su un IBAN o un indirizzo
- * i caratteri tagliati sono spesso proprio quelli che distinguono un fatto
- * dall'altro — cioè quelli su cui si decide. */
+/* All loaded memories, before the split into levels. Needed only by the
+ * conflicts section, which needs the FULL text of a memory: the
+ * supersession pass truncates to 300 characters, and on an IBAN or an address
+ * the truncated characters are often exactly the ones that tell one fact
+ * from another — that is, the ones the decision is based on. */
 let allMems = [];
-/* Le tre popolazioni della piramide, disgiunte per costruzione: un atomo è una
- * memoria che non porta nessuno dei due tag di gerarchia. */
+/* The three populations of the pyramid, disjoint by construction: an atom is a
+ * memory that carries neither of the two hierarchy tags. */
 let l1 = [], l2 = [], l3 = [];
-/* Insieme correntemente in vista: gli atomi, oppure i risultati di una ricerca.
- * Esiste perché i chip di categoria filtrano *quello che si sta guardando*: con
- * `l1` cablato, cliccare un chip dopo una ricerca la cancellava senza dirlo. */
+/* Set currently in view: the atoms, or the search results.
+ * It exists because the category chips filter *what is being looked at*: with
+ * `l1` hardwired, clicking a chip after a search wiped it without saying so. */
 let viewSet = [];
 let currentFilter = 'all';
-/* Quale livello è aperto nel pannello sotto la griglia, o null. Uno solo alla
- * volta: sono due letture diverse dello stesso archivio, non due pannelli. */
+/* Which level is open in the panel below the grid, or null. Only one at a
+ * time: they are two different readings of the same archive, not two panels. */
 let openLayer = null;
 
-/* Stato della sezione «fatti in conflitto». Tre valori distinti e NON due:
- * `null` è «non lo so ancora» (in caricamento), `[]` è «lo so, e non ce ne
- * sono». Collassarli in un array vuoto farebbe apparire «tutto a posto» per
- * mezzo secondo a ogni apertura del tab, cioè una rassicurazione data prima di
- * avere i dati — che è il difetto peggiore possibile in una schermata il cui
- * unico scopo è dire la verità su delle contraddizioni. */
+/* State of the «conflicting facts» section. Three distinct values, NOT two:
+ * `null` is «I don't know yet» (loading), `[]` is «I know, and there
+ * are none». Collapsing them into an empty array would show «all fine» for
+ * half a second on every tab open, i.e. a reassurance given before
+ * having the data — the worst possible defect in a screen whose
+ * only purpose is to tell the truth about contradictions. */
 let conflicts = null;
 let conflictsErr = null;
-/* Chiusa all'apertura del tab: è una funzione che si usa raramente, e chi apre
- * Memorie quasi sempre vuole le memorie. L'intestazione da sola dice già se c'è
- * qualcosa da guardare. */
+/* Closed when the tab opens: it is a rarely used feature, and whoever opens
+ * Memories almost always wants the memories. The header alone already says whether there is
+ * anything to look at. */
 let conflictsOpen = false;
 
 /* SPEC §166 «Da rivedere»: memories in conflict with a document, and facts
@@ -94,19 +94,19 @@ let reviewOpen = false;
 const memTags = m => m.metadata?.tags || [];
 const memCat = m => m.metadata?.category || '';
 
-/* Le memorie di gerarchia sono scritte con un prefisso che dice al retrieval di
- * che layer sono («[Persona] …», «[Scenario: finance] …»). A schermo il badge
- * L3/L2 dice già la stessa cosa, quindi il prefisso è rumore. */
+/* Hierarchy memories are written with a prefix that tells retrieval
+ * which layer they belong to («[Persona] …», «[Scenario: finance] …»). On screen the L3/L2
+ * badge already says the same thing, so the prefix is noise. */
 function cleanTxt(m) {
   return (m.memory || m.text || '').replace(/^\[(Persona|Scenario:[^\]]*)[^\]]*\]\s*/, '');
 }
 
-/** La data più recente fra aggiornamento e creazione, che è quella che conta per
- *  una memoria "vivente" riscritta in place dal cron settimanale. */
+/** The most recent date between update and creation, which is the one that matters for
+ *  a "living" memory rewritten in place by the weekly cron. */
 function lastTouch(m) { return m.updated_at || m.created_at || ''; }
 
-/* Solo la data, senza ora: su una memoria distillata da un documento l'ora
- * dell'ingest non significa niente e ruba spazio alla riga. */
+/* Date only, without time: on a memory distilled from a document the ingest
+ * time means nothing and takes up space in the row. */
 const dateOnly = v => d(v, { dateStyle: 'short' });
 
 function isToday(iso) {
@@ -115,8 +115,8 @@ function isToday(iso) {
   return !Number.isNaN(dt.getTime()) && dt.toDateString() === new Date().toDateString();
 }
 
-/** Conteggio per categoria sugli atomi, ordinato per frequenza: i chip così
- *  mettono davanti le categorie che esistono davvero e non l'alfabeto. */
+/** Count per category over the atoms, sorted by frequency: this way the chips
+ *  put the categories that really exist first, not the alphabet. */
 function catCounts(mems) {
   const map = new Map();
   for (const m of mems) {
@@ -160,8 +160,8 @@ export async function init(el) {
       <div id="mem-list">${spinner()}</div>
     </section>`;
 
-  // Delega sul contenitore del tab: showTab() lo ricrea a ogni cambio di
-  // sezione, quindi i listener muoiono con lui e non si accumulano.
+  // Delegation on the tab container: showTab() recreates it on every section
+  // change, so the listeners die with it and do not accumulate.
   el.addEventListener('click', handleClick);
   el.querySelector('#mem-search').addEventListener('input', debounce(handleSearch, 400));
 
@@ -176,9 +176,9 @@ async function load() {
   list.innerHTML = spinner();
   try {
     const data = await api(`/v1/memories/?user_id=${encodeURIComponent(state.user)}`);
-    // journal e sessioni di coding vivono nello stesso archivio ma hanno una
-    // sezione ciascuna: qui sarebbero 219 righe su 771 che l'utente non ha
-    // scritto come memorie e non può modificare come tali.
+    // journal and coding sessions live in the same archive but each has its own
+    // section: here they would be 219 rows out of 771 that the user did not
+    // write as memories and cannot edit as such.
     const all = (data.results || data || []).filter(
       m => !['coding_session', 'journal'].includes(m.metadata?.type)
     );
@@ -195,20 +195,20 @@ async function load() {
     root.querySelector('#mem-pyramid').innerHTML = '';
     list.innerHTML = empty(t('tab.memorie.error', { message: e.message }));
   }
-  // Fuori dal try: la passata di supersessione è una chiamata indipendente, e
-  // un suo errore non deve portarsi via la lista delle memorie (né viceversa).
-  // Non se ne aspetta il completamento per la stessa ragione — la lista è il
-  // contenuto principale del tab e non deve attendere una query di controllo.
+  // Outside the try: the supersession pass is an independent call, and
+  // an error in it must not take down the list of memories (nor vice versa).
+  // It is not awaited for the same reason — the list is the main
+  // content of the tab and must not wait for a check query.
   loadConflicts();
   loadReview();
 }
 
-// ── la piramide ──────────────────────────────────────────────────────────────
-/* Una card per livello. L3 e L2 sono <button> perché aprono qualcosa; L1 è un
- * <div> perché il suo contenuto è la lista qui sotto e un comando che non fa
- * niente è peggio di nessun comando. Il chevron è ::after in CSS: è decorazione,
- * non testo, e non deve finire in una traduzione né in uno screen reader —
- * `aria-expanded` dice già la stessa cosa a chi non lo vede. */
+// ── the pyramid ───────────────────────────────────────────────────────────────
+/* One card per level. L3 and L2 are <button> because they open something; L1 is a
+ * <div> because its content is the list below and a command that does
+ * nothing is worse than no command. The chevron is ::after in CSS: it is decoration,
+ * not text, and must not end up in a translation or in a screen reader —
+ * `aria-expanded` already says the same thing to whoever cannot see it. */
 function renderPyramid() {
   const el = root.querySelector('#mem-pyramid');
   if (!el) return;
@@ -217,9 +217,9 @@ function renderPyramid() {
   const l2cats = new Set(l2.map(memCat).filter(Boolean)).size;
   const todayCount = l1.filter(m => isToday(m.created_at)).length;
   const l1cats = catCounts(l1).length;
-  // Composto fuori dal markup: un template literal annidato dentro
-  // l'interpolazione di un altro è leggibile solo da chi l'ha scritto, e ui-lint
-  // conta le interpolazioni per letterale — annidarli falsa il suo conteggio.
+  // Composed outside the markup: a template literal nested inside the
+  // interpolation of another is readable only by whoever wrote it, and ui-lint
+  // counts the interpolations per literal — nesting them skews its count.
   const l1body = t('tab.memorie.l1_body', { count: l1cats })
     + (todayCount ? ` · ${t('tab.memorie.l1_today', { count: todayCount })}` : '');
 
@@ -246,10 +246,10 @@ function renderPyramid() {
     + level('l1', l1.length, t('tab.memorie.l1_name'), l1body, false);
 }
 
-/** Il pannello sotto la griglia: il testo della persona, o l'elenco degli
- *  scenari. Vuoto e `hidden` quando nessun livello è aperto — `hidden` e non
- *  `display:none` inline, così il pannello non è nemmeno nell'albero
- *  accessibile mentre è chiuso. */
+/** The panel below the grid: the persona text, or the list of
+ *  scenarios. Empty and `hidden` when no level is open — `hidden` and not
+ *  inline `display:none`, so the panel is not even in the accessibility
+ *  tree while closed. */
 function renderLayerBody() {
   const el = root.querySelector('#mem-layer-body');
   if (!el) return;
@@ -262,8 +262,8 @@ function renderLayerBody() {
     return;
   }
 
-  // Ordinati per categoria: sono uno per categoria, quindi l'ordine alfabetico
-  // è anche l'unico ordine stabile fra due aperture.
+  // Sorted by category: there is one per category, so alphabetical order
+  // is also the only stable order between two openings.
   const sorted = [...l2].sort((a, b) => memCat(a).localeCompare(memCat(b)));
   el.innerHTML = sorted.map(m => `
     <article class="mm-scenario">
@@ -275,43 +275,43 @@ function renderLayerBody() {
     </article>`).join('');
 }
 
-/* ══ FATTI IN CONFLITTO ═══════════════════════════════════════════════════════
+/* ══ CONFLICTING FACTS ════════════════════════════════════════════════════════
  *
- * COS'È. Il brain tiene i fatti a valore singolo — stipendio, indirizzo, IBAN —
- * sotto una `fact_key`: scrivere un valore nuovo ritira automaticamente il
- * precedente, così la ricerca non restituisce mai due stipendi diversi. Il
- * backfill del 27/07 ha però assegnato la chiave a memorie che quella regola
- * non l'avevano mai attraversata, e ha accorpato troppo: al 2026-08-01
- * `bank_iban` copre TRE conti diversi, `payment_day_of_month` DUE pagamenti
- * distinti. Sono valori vivi che si contraddicono a vicenda.
+ * WHAT IT IS. The brain keeps single-valued facts — salary, address, IBAN —
+ * under a `fact_key`: writing a new value automatically retires the
+ * previous one, so search never returns two different salaries. The
+ * 27/07 backfill, however, assigned the key to memories that had never gone
+ * through that rule, and merged too much: as of 2026-08-01
+ * `bank_iban` covers THREE different accounts, `payment_day_of_month` TWO distinct
+ * payments. They are live values that contradict each other.
  *
- * PERCHÉ UN'INTERFACCIA, e non uno script. Finora l'unico modo di risolverli era
- * che il proprietario del brain aprisse Postgres e modificasse i payload a mano.
- * Per un progetto destinato a essere pubblicato è inaccettabile due volte: chi
- * lo installa non ha né le credenziali del database in testa né il dovere di
- * conoscerne lo schema, e un'operazione che ritira delle memorie non può
- * dipendere da una `UPDATE` scritta al momento.
+ * WHY AN INTERFACE, and not a script. Until now the only way to resolve them was
+ * for the brain's owner to open Postgres and edit the payloads by hand.
+ * For a project meant to be published that is unacceptable twice over: whoever
+ * installs it neither has the database credentials in their head nor the duty to
+ * know its schema, and an operation that retires memories cannot
+ * depend on an `UPDATE` written on the spot.
  *
- * LE DUE RISPOSTE, e perché servono entrambe. Davanti a un gruppo in conflitto
- * ci sono esattamente due verità possibili, e nessuna macchina può scegliere:
- *   1. «sono lo stesso fatto» → si collassa, uno vince e gli altri si ritirano
- *      (POST supersede-sweep con dry_run=false);
- *   2. «sono fatti diversi»   → si separano sotto chiavi proprie
+ * THE TWO ANSWERS, and why both are needed. Faced with a conflicting group
+ * there are exactly two possible truths, and no machine can choose:
+ *   1. «they are the same fact» → collapse, one wins and the others are retired
+ *      (POST supersede-sweep with dry_run=false);
+ *   2. «they are different facts» → separate them under keys of their own
  *      (POST /v1/memories/fact-key).
- * Offrire solo la prima trasformerebbe una perdita di informazione vera nel
- * comportamento di default: tre conti bancari diventerebbero uno.
+ * Offering only the first would turn a real loss of information into the
+ * default behavior: three bank accounts would become one.
  *
- * PERCHÉ SI MOSTRA LA REGOLA. Il vincitore non è scelto a caso e non è sempre
- * scelto bene: `recenza` prende il `valid_from` più alto, che è giusto per una
- * busta paga arrivata fuori ordine e sbagliato quando quella data è la data del
- * fatto — è così che una data di nascita con giorno e mese invertiti ha battuto
- * molte memorie corrette. Un'interfaccia che dicesse solo «terrei questa»
- * chiederebbe di fidarsi proprio della parte fallibile. Quindi si dice sempre
- * *con quale regola*, e la regola porta con sé la sua spiegazione.
+ * WHY THE RULE IS SHOWN. The winner is not chosen at random and is not always
+ * chosen well: `recenza` takes the highest `valid_from`, which is right for a
+ * payslip that arrived out of order and wrong when that date is the date of the
+ * fact — that is how a birth date with day and month swapped beat
+ * many correct memories. An interface that only said «I'd keep this one»
+ * would ask for trust in precisely the fallible part. So it always says
+ * *by which rule*, and the rule carries its explanation with it.
  * ════════════════════════════════════════════════════════════════════════════ */
 
-/** La passata è idempotente e in prova: `dry_run=true` non tocca nulla, quindi
- *  si può ricaricare a ogni apertura del tab senza conseguenze. */
+/** The pass is idempotent and a dry run: `dry_run=true` touches nothing, so
+ *  it can be reloaded on every tab open without consequences. */
 async function loadConflicts() {
   conflicts = null; conflictsErr = null;
   renderConflicts();
@@ -326,23 +326,23 @@ async function loadConflicts() {
   renderConflicts();
 }
 
-/** Il testo intero della memoria, quando la lista già caricata ce l'ha.
+/** The full text of the memory, when the already loaded list has it.
  *
- *  La passata tronca a 300 caratteri per non spedire l'archivio intero, ma la
- *  decisione dell'utente dipende dal contenuto: due IBAN differiscono nelle
- *  ultime cifre, due indirizzi di fatturazione nel numero civico. La lista del
- *  tab ha già in memoria le stesse righe, complete e senza una seconda chiamata:
- *  si preferisce quella, e si ripiega sul testo troncato solo quando la memoria
- *  non è nell'insieme caricato (utente diverso, o riga esclusa dai filtri). */
+ *  The pass truncates to 300 characters so as not to ship the whole archive, but the
+ *  user's decision depends on the content: two IBANs differ in the
+ *  last digits, two billing addresses in the street number. The tab's list
+ *  already holds the same rows in memory, complete and without a second call:
+ *  that one is preferred, and the truncated text is the fallback only when the memory
+ *  is not in the loaded set (different user, or row excluded by the filters). */
 function fullTxt(v) {
   const hit = allMems.find(m => String(m.id) === String(v && v.id));
   return (hit && (hit.memory || hit.text)) || (v && v.testo) || '';
 }
 
-/** `regola` è una stringa del backend: 'recenza', 'recenza (nessun consenso)'
- *  oppure 'consenso N/M'. Si traduce in etichetta + spiegazione; un valore che
- *  non si riconosce si mostra com'è invece di sparire — una regola futura deve
- *  restare leggibile anche da una dashboard che non la conosce ancora. */
+/** `regola` is a backend string: 'recenza', 'recenza (nessun consenso)'
+ *  or 'consenso N/M'. It is translated into label + explanation; a value that
+ *  is not recognized is shown as is instead of vanishing — a future rule must
+ *  stay readable even by a dashboard that does not know it yet. */
 function ruleText(regola) {
   const m = /^consenso\s+(\d+)\s*\/\s*(\d+)/.exec(regola || '');
   if (m) return {
@@ -360,9 +360,9 @@ function ruleText(regola) {
   return { label: String(regola || ''), why: '' };
 }
 
-/** Una memoria del gruppo. `keep` distingue il vincitore dai ritirati: è la sola
- *  differenza visiva che conta, e sta anche nel testo del badge — un bordo
- *  colorato da solo non dice niente a chi non distingue i colori. */
+/** A memory of the group. `keep` distinguishes the winner from the retired ones: it is the only
+ *  visual difference that matters, and it is also in the badge text — a
+ *  colored border alone says nothing to someone who cannot distinguish colors. */
 function memRow(v, keep) {
   const when = v.valid_from
     ? t('tab.memorie.conflicts.valid_from', { date: d(v.valid_from, { dateStyle: 'medium' }) })
@@ -378,18 +378,18 @@ function memRow(v, keep) {
     </li>`;
 }
 
-/* Le liste di memorie si concatenano invece di essere interpolate. Non è uno
- * stilismo: ui-lint conta le interpolazioni non scappate dentro un letterale
- * che contiene tag, e `${righe.map(...).join('')}` è indistinguibile — per una
- * regex — da un dato dell'API infilato crudo nel markup. Concatenare tiene il
- * conteggio onesto invece di alzare la baseline con un falso positivo. */
+/* Lists of memories are concatenated instead of interpolated. It is not a
+ * stylism: ui-lint counts the unescaped interpolations inside a literal
+ * that contains tags, and `${righe.map(...).join('')}` is indistinguishable — to a
+ * regex — from API data pushed raw into the markup. Concatenating keeps the
+ * count honest instead of raising the baseline with a false positive. */
 function groupHtml(g) {
   const rule = ruleText(g.regola);
   const drop = g.ritirerebbe || [];
-  // La separazione ha bisogno degli id, che la passata restituisce solo dalla
-  // versione del 2026-08-01 in poi. Contro un backend più vecchio si mostra
-  // comunque il conflitto e si offre il solo collasso, invece di rendere il
-  // pannello inutilizzabile per un campo mancante.
+  // Separation needs the ids, which the pass returns only from the
+  // 2026-08-01 version onward. Against an older backend the conflict is
+  // still shown and only collapsing is offered, instead of making the
+  // panel unusable because of a missing field.
   const hasIds = !!(g.terrebbe && g.terrebbe.id);
   const acts = (hasIds ? `<button type="button" class="btn btn-sm" data-action="cf-split"
         data-key="${escHtml(g.fact_key)}">${escHtml(t('tab.memorie.conflicts.split_action'))}</button>` : '')
@@ -413,16 +413,16 @@ function renderConflicts() {
   const el = root && root.querySelector('#mem-conflicts');
   if (!el) return;
 
-  // Quattro stati, ognuno con il proprio pallino e la propria frase. Lo stato
-  // "pulito" è un'informazione a pieno titolo — «ho guardato, non c'è niente» —
-  // e non un pannello vuoto, che si legge come un difetto di caricamento.
+  // Four states, each with its own dot and its own sentence. The "clean"
+  // state is information in its own right — «I looked, there is nothing» —
+  // and not an empty panel, which reads as a loading defect.
   let stato = 'wait', sub = t('tab.memorie.conflicts.loading');
   if (conflictsErr) { stato = 'err'; sub = t('tab.memorie.conflicts.error', { message: conflictsErr }); }
   else if (conflicts && conflicts.length) { stato = 'warn'; sub = t('tab.memorie.conflicts.summary', { count: conflicts.length }); }
   else if (conflicts) { stato = 'ok'; sub = t('tab.memorie.conflicts.clean'); }
 
-  // Con zero conflitti non c'è corpo da aprire: l'intestazione dice già tutto, e
-  // un disclosure che si apre sul nulla è un comando che mente.
+  // With zero conflicts there is no body to open: the header already says everything, and
+  // a disclosure that opens onto nothing is a command that lies.
   const apribile = !!(conflicts && conflicts.length) || !!conflictsErr;
   const head = `<button type="button" class="mm-cf-head" data-action="cf-toggle"
         aria-expanded="${conflictsOpen && apribile ? 'true' : 'false'}" aria-controls="mem-cf-body"
@@ -439,12 +439,12 @@ function renderConflicts() {
         <button type="button" class="btn btn-sm" data-action="cf-retry">${escHtml(t('tab.memorie.conflicts.retry'))}</button>
       </div>`;
   } else if (conflicts && conflicts.length) {
-    // La spiegazione della regola sta qui e non sotto ogni gruppo: prima era
-    // ripetuta identica cinque volte, e un paragrafo lungo che si ripete
-    // smette di essere letto — diventa sfondo, e con lui la ragione per cui
-    // quel valore sta vincendo. Se convivono regole diverse si mostrano
-    // entrambe una volta sola, perché è proprio la differenza a essere
-    // informativa: «qui ha deciso la recenza, là il consenso».
+    // The explanation of the rule lives here and not under each group: before it was
+    // repeated identically five times, and a long paragraph that repeats
+    // stops being read — it becomes background, and with it the reason why
+    // that value is winning. If different rules coexist, both are shown
+    // once each, because the difference is precisely what is
+    // informative: «here recency decided, there consensus».
     const spiegazioni = [...new Set(conflicts.map(g => ruleText(g.regola).why))];
     body = `<p class="mm-cf-intro">${escHtml(t('tab.memorie.conflicts.intro'))}</p>`
       + spiegazioni.map(w => `<p class="mm-cf-why">${escHtml(w)}</p>`).join('')
@@ -456,12 +456,12 @@ function renderConflicts() {
     + body + `</div>`;
 }
 
-// ── collassare: «sono lo stesso fatto» ───────────────────────────────────────
-/* Passa da una finestra di conferma e non da un `confirm()` del browser per una
- * ragione precisa: qui la conferma DEVE mostrare le memorie che verranno
- * ritirate, per intero, e un confirm() nativo può contenere solo una riga di
- * testo. Il bottone che esegue è l'unico rosso della schermata e dice quante
- * memorie ritira, non «OK». */
+// ── collapse: «they are the same fact» ───────────────────────────────────────
+/* It goes through a confirmation window and not a browser `confirm()` for a
+ * precise reason: here the confirmation MUST show the memories that will be
+ * retired, in full, and a native confirm() can contain only one line of
+ * text. The button that executes is the only red one on the screen and says how many
+ * memories it retires, not «OK». */
 function openCollapseModal(key) {
   const g = (conflicts || []).find(x => x.fact_key === key);
   if (!g) return;
@@ -496,19 +496,19 @@ function openCollapseModal(key) {
   });
 }
 
-// ── separare: «sono fatti diversi» ───────────────────────────────────────────
-/* Un campo per memoria, precompilato con la chiave attuale. Si spedisce solo
- * quello che è cambiato: chi separa un IBAN su tre tocca due righe e lascia la
- * terza dov'è, e rimandare anche la terza sarebbe una scrittura inutile su un
- * dato che nessuno ha deciso di cambiare.
+// ── separate: «they are different facts» ───────────────────────────────────────
+/* One field per memory, prefilled with the current key. Only what changed
+ * is sent: whoever separates one IBAN out of three touches two rows and leaves the
+ * third where it is, and resending the third too would be a useless write on a
+ * piece of data that nobody decided to change.
  *
- * NON si valida lo slug qui. Il server ha già la regola (`[a-z0-9][a-z0-9._-]*`)
- * e risponde 422 spiegando quale chiave ha rifiutato e perché: duplicare quel
- * controllo nel browser significherebbe mantenerne due, e il giorno in cui
- * divergono vince quello sbagliato — quello che l'utente vede. Il messaggio del
- * server viene mostrato dentro la finestra, che resta aperta con i valori
- * digitati, perché un 422 è una correzione da fare, non un'operazione da
- * ricominciare. */
+ * The slug is NOT validated here. The server already has the rule (`[a-z0-9][a-z0-9._-]*`)
+ * and answers 422 explaining which key it rejected and why: duplicating that
+ * check in the browser would mean maintaining two, and the day they
+ * diverge the wrong one wins — the one the user sees. The server's message
+ * is shown inside the window, which stays open with the values
+ * typed, because a 422 is a correction to make, not an operation to
+ * start over. */
 function openSplitModal(key) {
   const g = (conflicts || []).find(x => x.fact_key === key);
   if (!g) return;
@@ -557,9 +557,9 @@ function openSplitModal(key) {
   });
 }
 
-/** L'errore va DENTRO la finestra, accanto ai campi che l'hanno causato. Un
- *  toast sparisce dopo tre secondi e vive fuori dalla modale: sopra un elenco di
- *  IBAN è precisamente il posto in cui non lo si legge. */
+/** The error goes INSIDE the window, next to the fields that caused it. A
+ *  toast disappears after three seconds and lives outside the modal: above a list of
+ *  IBANs it is precisely the place where it won't be read. */
 function showModalError(bk, message) {
   const box = bk.querySelector('#cf-err');
   if (!box) { toast(message); return; }
@@ -568,20 +568,20 @@ function showModalError(bk, message) {
   box.scrollIntoView({ block: 'nearest' });
 }
 
-// ── chip di categoria ────────────────────────────────────────────────────────
-/* I chip portano il conteggio, ed è la sostituzione della "barra segmentata L1"
- * del design (fase 8 del piano la degrada a «una riga di conteggi per
- * categoria»): la riga di conteggi e la riga di filtri sarebbero state la stessa
- * riga scritta due volte.
+// ── category chips ────────────────────────────────────────────────────────
+/* The chips carry the count, and it is the replacement for the design's "segmented L1
+ * bar" (phase 8 of the plan downgrades it to «a row of counts per
+ * category»): the row of counts and the row of filters would have been the same
+ * row written twice.
  *
- * Le categorie sono quelle dei dati, non quelle del design: la specifica elenca
- * «work, casa, homelab, finance, health, travel, coding», ma `casa` e `travel`
- * non esistono in archivio e `commitment`, `preference`, `relationship`,
- * `legal`, `asset` sì — 96 memorie che una lista cablata avrebbe nascosto.
+ * The categories are those of the data, not those of the design: the spec lists
+ * «work, casa, homelab, finance, health, travel, coding», but `casa` and `travel`
+ * do not exist in the archive and `commitment`, `preference`, `relationship`,
+ * `legal`, `asset` do — 96 memories that a hardwired list would have hidden.
  *
- * Il chip «senza categoria» è in più rispetto a ieri, e non è un vezzo: 386
- * memorie su 771 non hanno categoria, cioè il bucket più grande dell'archivio
- * era raggiungibile solo da «Tutte». */
+ * The «uncategorized» chip is new compared to yesterday, and it is not a whim: 386
+ * memories out of 771 have no category, i.e. the largest bucket of the archive
+ * was reachable only from «All». */
 function renderChips() {
   const el = root.querySelector('#mem-filters');
   if (!el) return;
@@ -613,9 +613,9 @@ function renderMemories() {
   const list = root.querySelector('#mem-list');
   const filtered = applyFilter(viewSet);
   if (!filtered.length) {
-    // Due stati vuoti distinti: «nessuna memoria» è un fatto sull'archivio,
-    // «nessuna con questo filtro» è un fatto sul filtro, e confonderli manda a
-    // cercare un problema dove non c'è.
+    // Two distinct empty states: «no memories» is a fact about the archive,
+    // «none with this filter» is a fact about the filter, and confusing them sends people
+    // looking for a problem where there is none.
     const narrowed = currentFilter !== 'all' || viewSet !== l1;
     list.innerHTML = `<div class="empty">
       <div class="mm-empty-glyph" aria-hidden="true">${orb(64, { nohalo: true })}</div>
@@ -692,9 +692,9 @@ async function handleSearch(e) {
     const data = await api('/v1/memories/about', {
       body: { query: val, user_id: state.user, limit: 20, check: true }, abortKey: 'memsearch'
     });
-    // I due layer sintetizzati non sono risultati di pari grado: sono riassunti
-    // di ciò che si sta cercando e uscirebbero primi su quasi ogni query,
-    // spingendo fuori dalle venti righe gli atomi che le rispondono davvero.
+    // The two synthesized layers are not results of equal rank: they are summaries
+    // of what is being searched for and would come out first on almost every query,
+    // pushing the atoms that really answer it out of the twenty rows.
     viewSet = (data.results || data || []).filter(m => {
       const tg = memTags(m);
       return !tg.includes('l2-scenario') && !tg.includes('l3-persona');
@@ -705,15 +705,15 @@ async function handleSearch(e) {
   }
 }
 
-// ── delega degli eventi ──────────────────────────────────────────────────────
+// ── event delegation ──────────────────────────────────────────────────────
 function handleClick(e) {
   const ask = e.target.closest('[data-ask]');
   if (ask) { import('../dock.js').then(m => m.askDock(ask.dataset.ask)); return; }
   const lvl = e.target.closest('.mm-lvl[data-layer]');
   if (lvl) {
-    // Ri-cliccare il livello aperto lo chiude: è la stessa disciplina dei filtri
-    // di Journal, e l'unico modo di tornare a "niente aperto" senza un comando
-    // di chiusura in più.
+    // Re-clicking the open level closes it: it is the same discipline as the Journal
+    // filters, and the only way back to "nothing open" without an extra
+    // close command.
     openLayer = openLayer === lvl.dataset.layer ? null : lvl.dataset.layer;
     renderPyramid();
     renderLayerBody();
@@ -732,9 +732,9 @@ function handleClick(e) {
 
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
-  // I conflitti prima del CRUD: `cf-collapse` e `del` sono due azioni distruttive
-  // diverse, e farle passare dallo stesso ramo di `if` è il modo in cui un
-  // giorno si esegue quella sbagliata.
+  // Conflicts before CRUD: `cf-collapse` and `del` are two different
+  // destructive actions, and routing them through the same `if` branch is how one
+  // day the wrong one gets executed.
   if (btn.dataset.action === 'cf-toggle') {
     conflictsOpen = !conflictsOpen;
     renderConflicts();
@@ -754,10 +754,10 @@ function handleClick(e) {
 }
 
 // ── CRUD ─────────────────────────────────────────────────────────────────────
-/* Le categorie del form sono la lista canonica del README (§Second Brain, «four
- * memory layers»), non quelle presenti in archivio: qui si sceglie cosa
- * scrivere, e offrire come opzione una categoria che un ingest ha inventato una
- * volta ne farebbe una convenzione. */
+/* The form's categories are the canonical list from the README (§Second Brain, «four
+ * memory layers»), not those present in the archive: here you choose what to
+ * write, and offering as an option a category that an ingest invented once
+ * would turn it into a convention. */
 const CATEGORIES = ['personal', 'finance', 'health', 'homelab', 'work', 'travel', 'coding'];
 
 function openAddModal() {
@@ -805,8 +805,8 @@ function openAddModal() {
 }
 
 function openEditModal(id, text) {
-  // `text` arriva da un dataset: `getAttribute` ha già decodificato le entità,
-  // quindi è testo grezzo e va ri-scappato per rientrare nel markup.
+  // `text` comes from a dataset: `getAttribute` has already decoded the entities,
+  // so it is raw text and must be re-escaped to go back into the markup.
   const bk = modal(`
     <h2 id="edit-mem-title" class="mm-modal-title">${escHtml(t('tab.memorie.edit_title'))}</h2>
     <textarea id="edit-text" rows="5" class="mm-modal-text mm-modal-text--tall"

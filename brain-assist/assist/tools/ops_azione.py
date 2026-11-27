@@ -1,15 +1,15 @@
-"""azione_server: azioni di SCRITTURA sull'host, solo dopo l'approvazione del
-proprietario sul telefono (P9 ops, 2026-10-07). Logica e sicurezza in
-`assist/approvals.py`; qui solo lo strumento per il modello.
+"""azione_server: WRITE actions on the host, only after the owner's
+approval on the phone (P9 ops, 2026-10-07). Logic and security in
+`assist/approvals.py`; here only the tool for the model.
 
-Lo strumento NON esegue mai nulla: crea la richiesta, manda la notifica con
-«Approva» / «Nega» e restituisce «in attesa». Il testo per il modello non
-contiene ne' l'id ne' il nonce della richiesta: anche un modello manipolato da
-un prompt ostile non ha in mano nulla con cui approvare.
+The tool NEVER executes anything: it creates the request, sends the notification with
+«Approva» / «Nega» and returns «in attesa». The text for the model
+contains neither the id nor the nonce of the request: even a model manipulated by
+a hostile prompt has nothing in hand with which to approve.
 
-Chi lo vede: gli stessi di `stato_server` (`ops.allowed`: proprietario, ruolo
-del canale owner, `OPS_TOKENS`), e solo se le approvazioni sono configurate
-(chiave condivisa col broker + `OPS_APPROVER_TOKENS`) e la chiave SSH c'e'.
+Who sees it: the same as `stato_server` (`ops.allowed`: owner, owner
+channel role, `OPS_TOKENS`), and only if approvals are configured
+(key shared with the broker + `OPS_APPROVER_TOKENS`) and the SSH key is there.
 """
 from __future__ import annotations
 

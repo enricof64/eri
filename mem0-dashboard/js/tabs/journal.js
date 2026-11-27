@@ -1,12 +1,12 @@
 /**
- * Tab Journal — diario datato: voci scritte a mano, digest automatici notturni,
- * riassunti delle conversazioni con gli agenti e diario vocale.
- * Endpoint: GET/POST /v1/journal/, DELETE /v1/memories/{id} (le voci sono
- * memorie con metadata.type = 'journal', da cui la cancellazione "altrove").
+ * Journal tab — dated diary: hand-written entries, automatic nightly digests,
+ * summaries of conversations with agents and the voice diary.
+ * Endpoints: GET/POST /v1/journal/, DELETE /v1/memories/{id} (entries are
+ * memories with metadata.type = 'journal', hence deletion "elsewhere").
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3): sono
- * la stessa `innerHTML`, e riscriverla due volte vorrebbe dire ri-verificare due
- * volte la disciplina di escaping.
+ * Restyling + i18n in the same pass (UI refactor plan §3.3): they are
+ * the same `innerHTML`, and rewriting it twice would mean re-verifying the
+ * escaping discipline twice.
  */
 import { api } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, icon } from '../ui.js';
@@ -16,33 +16,33 @@ import { t, d } from '../i18n.js';
 
 let root;
 
-/* Filtro attivo. Due assi indipendenti perché lo sono anche nella specifica:
- * "Ultimi 7 giorni / 30 giorni" restringe il *periodo* (e va al server come
- * date_from), "Solo digest / Solo vocali" restringe il *tipo* (e si applica sui
- * tag, che l'API già manda: nessun parametro server esiste per il tipo, e
- * inventarne uno qui vorrebbe dire chiedere all'API una cosa che non ha).
- * Dentro ogni asse i pulsanti si escludono a vicenda: "ultimi 7 e ultimi 30
- * giorni" insieme non significa niente. */
-let days = null;      // 7 | 30 | null (tutto, entro il limite di 100 voci)
+/* Active filter. Two independent axes because they are in the spec too:
+ * "Ultimi 7 giorni / 30 giorni" narrows the *period* (and goes to the server as
+ * date_from), "Solo digest / Solo vocali" narrows the *type* (and is applied on
+ * the tags, which the API already sends: no server parameter exists for the type, and
+ * inventing one here would mean asking the API for something it doesn't have).
+ * Within each axis the buttons are mutually exclusive: "last 7 and last 30
+ * days" together means nothing. */
+let days = null;      // 7 | 30 | null (everything, up to the 100-entry limit)
 let onlyKind = null;  // 'digest' | 'voice' | null
 
-/* Il tipo di una voce si legge dai suoi tag: è l'unico segnale che l'API dà, e
- * ogni produttore ne mette uno stabile (il cron dei digest, la pipeline vocale,
- * l'ingest di Hermes). L'ordine conta: una voce vocale ripresa dal digest ha
- * entrambi i tag, e "vocale" è l'informazione più specifica.
+/* An entry's type is read from its tags: it is the only signal the API gives, and
+ * each producer sets a stable one (the digest cron, the voice pipeline,
+ * Hermes's ingest). Order matters: a voice entry picked up by the digest has
+ * both tags, and "vocale" is the more specific information.
  *
- * Il colore è quello della specifica (README §Journal): vocale --cyan,
- * digest --amber, chat agente --violet. Una voce scritta a mano non è nessuno
- * dei tre e prende --border-2, il bordo neutro: non è un tipo mancante, è
- * l'assenza di automazione.
+ * The color is the spec's (README §Journal): voice --cyan,
+ * digest --amber, agent chat --violet. A hand-written entry is none
+ * of the three and takes --border-2, the neutral border: it is not a missing type, it is
+ * the absence of automation.
  *
- * Il quarto tipo NON è nella specifica e c'è per una ragione misurata: sulle 81
- * voci di `alice`, 57 sono `supersession` e altre 10 fra `consolidation`,
- * `hygiene` e `cleanup`. Sono note di manutenzione della memoria, scritte dai job
- * notturni, e con i soli tre tipi del design finivano tutte nel bordo neutro
- * insieme alle voci scritte a mano — cioè il 70% del diario indistinguibile dal
- * 5% che l'utente ha scritto davvero. --text-dim, che è il token dei metadati:
- * si vedono, contano meno. */
+ * The fourth type is NOT in the spec and is there for a measured reason: of the 81
+ * entries of `alice`, 57 are `supersession` and another 10 among `consolidation`,
+ * `hygiene` and `cleanup`. They are memory maintenance notes, written by the nightly
+ * jobs, and with only the design's three types they all ended up in the neutral border
+ * together with the hand-written entries — i.e. 70% of the diary indistinguishable from the
+ * 5% the user really wrote. --text-dim, which is the metadata token:
+ * they are visible, they count less. */
 const KINDS = [
   { id: 'voice',       tags: ['audio-diary'],              tone: 'aqua' },
   { id: 'digest',      tags: ['digest', 'journal-digest'], tone: 'amber' },
@@ -69,18 +69,18 @@ function tagBadge(tag) {
   return `<span class="jr-tag"${tone ? ` data-tone="${escHtml(tone)}"` : ''}>#${escHtml(tag)}</span>`;
 }
 
-/** ISO 'YYYY-MM-DD' di oggi meno `n` giorni, che è ciò che l'API accetta. */
+/** ISO 'YYYY-MM-DD' of today minus `n` days, which is what the API accepts. */
 function isoDaysAgo(n) {
   const dt = new Date();
   dt.setDate(dt.getDate() - n);
   return dt.toISOString().slice(0, 10);
 }
 
-/* Intestazione di giornata: il "kicker" della specifica, mono e maiuscolo.
- * `T12:00:00` non è superfluo — 'YYYY-MM-DD' da solo lo `Date` lo interpreta a
- * mezzanotte UTC, e a ovest di Greenwich la data mostrata scala di un giorno.
- * Mezzogiorno locale è a prova di qualunque fuso. Il maiuscolo lo fa il CSS:
- * `toUpperCase()` in JS sbaglia su alcune lingue e non si può disattivare. */
+/* Day heading: the spec's "kicker", mono and uppercase.
+ * `T12:00:00` is not superfluous — 'YYYY-MM-DD' alone is interpreted by `Date` at
+ * UTC midnight, and west of Greenwich the displayed date slips by a day.
+ * Local noon is proof against any time zone. The uppercase is done by CSS:
+ * `toUpperCase()` in JS is wrong for some languages and cannot be turned off. */
 function dayLabel(iso) {
   if (!iso) return '—';
   return d(`${iso}T12:00:00`, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -119,8 +119,8 @@ export async function init(el) {
 
 export async function refresh() { if (root) await load(); }
 
-/** Marca i pulsanti attivi. Una classe e non uno `style` inline: lo stato attivo
- *  cambia bordo e fondo, due valori che dipendono dal tema. */
+/** Marks the active buttons. A class and not an inline `style`: the active state
+ *  changes border and background, two values that depend on the theme. */
 function syncFilters() {
   for (const b of root.querySelectorAll('.jr-filter')) {
     const active = b.dataset.days ? Number(b.dataset.days) === days
@@ -147,9 +147,9 @@ async function load() {
     if (onlyKind) entries = entries.filter(e => kindOf(e.metadata?.tags)?.id === onlyKind);
 
     if (!entries.length) {
-      // Stato vuoto in due livelli: cosa manca, e da dove arriverebbe. Con un
-      // filtro attivo il messaggio è diverso, perché "nessuna voce" mentre si
-      // guarda una settimana sola è un'informazione sul filtro, non sul diario.
+      // Empty state in two levels: what is missing, and where it would come from. With an
+      // active filter the message is different, because "no entries" while
+      // looking at a single week is information about the filter, not about the diary.
       const filtered = days || onlyKind;
       list.innerHTML = `<div class="empty">
         <div class="jr-empty-glyph" aria-hidden="true">${icon('menu_book', { size: 28 })}</div>
@@ -196,8 +196,8 @@ async function load() {
 function handleClick(e) {
   const filter = e.target.closest('.jr-filter');
   if (filter) {
-    // Ri-cliccare il filtro attivo lo spegne: è l'unico modo di tornare a "tutto"
-    // senza un quinto pulsante che la specifica non prevede.
+    // Re-clicking the active filter turns it off: it is the only way back to "all"
+    // without a fifth button that the spec doesn't provide.
     if (filter.dataset.days) {
       const v = Number(filter.dataset.days);
       days = days === v ? null : v;
@@ -208,8 +208,8 @@ function handleClick(e) {
     return;
   }
   if (e.target.closest('#journal-filter')) {
-    // Una data esplicita vince sul preset, altrimenti i due controlli si
-    // contraddicono e non si sa quale dei due si sta guardando.
+    // An explicit date wins over the preset, otherwise the two controls
+    // contradict each other and you don't know which of the two you are looking at.
     days = null;
     load();
     return;
@@ -260,8 +260,8 @@ function openAddModal() {
 async function doDelete(id) {
   if (!confirm(t('tab.journal.delete_confirm'))) return;
   try {
-    // Le voci di journal sono memorie con metadata.type='journal': non esiste
-    // DELETE /v1/journal/{id}, si cancella dal layer sottostante.
+    // Journal entries are memories with metadata.type='journal': there is no
+    // DELETE /v1/journal/{id}, deletion happens on the underlying layer.
     await api(`/v1/memories/${id}`, { method: 'DELETE', archive: state.user });
     toast(t('tab.journal.deleted'));
     await load();

@@ -1,15 +1,15 @@
 /**
- * Sistema → Aggiornamenti — quali container del server sono indietro.
+ * System → Updates — which of the server's containers are behind.
  *
- * Solo amministratori: la voce esiste solo per loro (SECTIONS in sistema.js) e
- * mem0-api risponde 403 a chiunque altro, quindi nascondere la voce non è la
- * protezione, è la cortesia. Sola lettura: nessun pulsante «aggiorna», solo il
- * nome del progetto compose da copiare.
+ * Administrators only: the entry exists only for them (SECTIONS in sistema.js) and
+ * mem0-api answers 403 to anyone else, so hiding the entry is not
+ * the protection, it is a courtesy. Read-only: no «update» button, only the
+ * name of the compose project to copy.
  *
- * Dati: GET /v1/system/updates, cioè lo snapshot che
- * scripts/container_updates.py scrive sull'host ogni 6 ore dopo Diun.
- * Diun non manda più una notifica per immagine (2026-10-12): questa pagina è
- * dove si guarda.
+ * Data: GET /v1/system/updates, i.e. the snapshot that
+ * scripts/container_updates.py writes on the host every 6 hours after Diun.
+ * Diun no longer sends a notification per image (2026-10-12): this page is
+ * where you look.
  */
 import { api } from '../api.js';
 import { escHtml } from '../ui.js';
@@ -21,9 +21,9 @@ const ui = { onlyUpdates: false, q: '' };
 try { ui.onlyUpdates = localStorage.getItem('sb-upd-only') === '1'; } catch { /* storage bloccato */ }
 
 /**
- * `fmt` = { fmtDt, fmtAgo, copyable } di sistema.js, passati e non importati:
- * sistema.js importa già questo modulo, e un import all'indietro sarebbe un
- * ciclo (vedi docs/i18n.md §2 sull'incidente della pagina bianca).
+ * `fmt` = { fmtDt, fmtAgo, copyable } from sistema.js, passed in and not imported:
+ * sistema.js already imports this module, and a backward import would be a
+ * cycle (see docs/i18n.md §2 on the blank-page incident).
  */
 export async function renderAggiornamenti(body, fmt) {
   const d = await api('/v1/system/updates');

@@ -173,7 +173,7 @@ def _owners() -> Tuple[str, ...]:
     return authz.owners("OPS_OWNERS")
 
 
-# ── avvisi se nessun approvatore ─────────────────────────────────────────────
+# ── alerts if no approver ───────────────────────────────────────────────────
 
 _WARNED: Dict[str, str] = {}  # user_id -> date_warned (YYYY-MM-DD)
 
@@ -208,9 +208,9 @@ def approvers(uid: str) -> Tuple[str, ...]:
 
 
 async def warn_if_no_approver(uid: str, reason: str) -> None:
-    """Avvisa se `uid` (owner) ha perso il suo unico approvatore.
+    """Warns if `uid` (owner) has lost their only approver.
 
-    Una volta al giorno per utente, non solleva, si esegue in background (2026-10-25).
+    Once a day per user, does not raise, runs in the background (2026-10-25).
     """
     if uid not in _owners():
         return
@@ -245,7 +245,7 @@ def _prune(uid: str, owned: Dict[str, Dict[str, Any]]) -> bool:
             log.info("ops_devices: %s removed (token revoked)", r["token_name"])
             removed = True
     if removed:
-        # Avvisa se l'utente è un owner senza più approvatori (2026-10-25)
+        # Warns if the user is an owner with no approvers left (2026-10-25)
         _schedule_warning(uid, "token revocato")
     return removed
 
@@ -271,7 +271,7 @@ def _view(uid: str, owned: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         "request_open": not names("request"),
         "devices": devices,
     }
-    # Avvisa la dashboard se un owner ha perso il suo approvatore (2026-10-25)
+    # Warns the dashboard if an owner has lost their approver (2026-10-25)
     if is_owner:
         out["no_approver"] = not bool(approvers(uid))
     return out

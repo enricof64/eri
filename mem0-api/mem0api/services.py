@@ -31,15 +31,15 @@ class ServicePut(BaseModel):
 
 @router.get("/v1/users/{user_id}/services")
 def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
-    """Collegamenti personali di un utente. Ogni persona vede e modifica i propri;
-    l'amministratore quelli di chiunque. I segreti escono sempre mascherati, anche
-    per l'amministratore: la UI non ha mai bisogno del valore in chiaro."""
+    """Personal links of a user. Each person sees and edits their own;
+    the administrator those of anyone. Secrets always come out masked, even
+    for the administrator: the UI never needs the plaintext value."""
     uid = norm_user(user_id)
     reg = registry(force=True)
-    # mem0-api vede solo il proprio ambiente: le credenziali di Immich, Wearables
-    # e HiNotes vivono in mem0-ingest, quindi _with_env() da qui non le trova e
-    # un connettore perfettamente funzionante risulterebbe "non configurato".
-    # L'unica prova affidabile è che la sorgente abbia davvero girato.
+    # mem0-api sees only its own environment: the credentials of Immich, Wearables
+    # and HiNotes live in mem0-ingest, so _with_env() from here does not find them and
+    # a perfectly working connector would appear "not configured".
+    # The only reliable proof is that the source actually ran.
     running = _sources_that_ran()
     out = {}
     for key, c in conn_catalog.catalog(conn_catalog.SCOPE_PER_USER).items():
@@ -53,17 +53,17 @@ def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
         # (primary) account only: for anyone else a per-user connector without
         # a registry row of their own is simply not configured.
         env_only = primary and not cfg and conn_catalog.source_name(key) in running
-        # Si espone la configurazione *efficace*, non solo la riga di registro:
-        # altrimenti un campo che arriva dall'ambiente appare vuoto nella UI e
-        # sembra da riempire, quando in realtà è già attivo.
+        # We expose the *effective* configuration, not just the registry row:
+        # otherwise a field coming from the environment appears empty in the UI and
+        # looks like it needs filling, when it is in fact already active.
         out[key] = {"config": conn_catalog.mask(key, effective),
                     "locked": list(reg.get("locked", {}).get((uid, key), [])),
                     "configured": bool(effective) or env_only,
                     "from_env": sorted(k for k in effective if k not in (cfg or {})),
                     "elsewhere": env_only,
                     "missing": [] if env_only else conn_catalog.missing_required(key, effective)}
-    # Righe salvate per servizi non più nel catalogo: mostrarle invece di
-    # nasconderle, altrimenti restano credenziali orfane invisibili.
+    # Rows saved for services no longer in the catalog: show them instead of
+    # hiding them, otherwise orphaned invisible credentials remain.
     for (u, svc), cfg in reg["services"].items():
         if u == uid and svc not in out and not conn_catalog.split_key(svc)[1]:
             out[svc] = {"config": conn_catalog.mask(svc, cfg), "configured": True,
@@ -74,8 +74,8 @@ def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
 @router.put("/v1/users/{user_id}/services/{service}")
 def put_user_service(user_id: str, service: str, req: ServicePut,
                      act = Depends(self_or_admin_dep())):
-    """Sostituzione integrale — nella UI serve solo a scollegare (config vuota).
-    Per aggiornare usare PATCH: qui un campo omesso viene cancellato."""
+    """Full replacement — in the UI it is only used to disconnect (empty config).
+    To update use PATCH: here an omitted field is deleted."""
     uid = norm_user(user_id)
     _owner_only_for_private(act, uid, service)
     _no_single_row_mailbox(service)
@@ -142,12 +142,12 @@ def patch_user_service(user_id: str, service: str, req: ServicePut,
 
 @router.post("/v1/users/{user_id}/services/{service}/test")
 async def test_user_service(user_id: str, service: str, act = Depends(self_or_admin_dep())):
-    """Pulsante «Prova» dei moduli collegati: UNA richiesta autenticata, quella
-    che il connettore dichiara (`probe`, brain_core), con la configurazione
-    salvata. Risponde solo esito e codice HTTP, mai il corpo: il pulsante serve
-    a sapere se URL e chiave funzionano, non a leggere il servizio da qui.
-    Nessun redirect seguito. URL vuoto = istanza del server, che conosce solo
-    il servizio che la usa (brain-assist, media-agent): non si prova da qui."""
+    """«Prova» button of the connected modules: ONE authenticated request, the one
+    the connector declares (`probe`, brain_core), with the saved configuration.
+    It answers only outcome and HTTP code, never the body: the button is for knowing
+    whether URL and key work, not for reading the service from here.
+    No redirect followed. Empty URL = server instance, which knows only
+    the service that uses it (brain-assist, media-agent): it is not tested from here."""
     uid = norm_user(user_id)
     _owner_only_for_private(act, uid, service)
     _no_single_row_mailbox(service)
@@ -181,10 +181,10 @@ async def test_user_service(user_id: str, service: str, act = Depends(self_or_ad
                                else "failed")
     return {"ok": ok, "status": r.status_code, "reason": reason}
 
-# ── Connettori a più istanze (es. più caselle email per persona) ───────────
-# Una riga di brain_user_services per istanza, chiave `<service>:<id>` (id
-# scelto dalla persona: `personale`, `lavoro`). Rotte separate da quelle a una
-# riga: il PATCH storico resta identico per tutti gli altri connettori.
+# ── Multi-instance connectors (e.g. several email mailboxes per person) ───────────
+# One brain_user_services row per instance, key `<service>:<id>` (id
+# chosen by the person: `personale`, `lavoro`). Routes separate from the single-
+# row ones: the historical PATCH stays identical for all the other connectors.
 
 def _instances_of(reg: Dict[str, Any], uid: str, service: str) -> Dict[str, Dict[str, Any]]:
     out = {}
@@ -265,7 +265,7 @@ def _write_service_rows(uid: str, rows: Dict[str, Optional[Dict[str, Any]]]) -> 
 
 @router.get("/v1/users/{user_id}/services/{service}/instances")
 def list_service_instances(user_id: str, service: str, act = Depends(self_or_admin_dep())):
-    """Le istanze di un connettore multi-account di una persona (segreti mascherati)."""
+    """The instances of a person's multi-account connector (secrets masked)."""
     uid = norm_user(user_id)
     _multi_or_404(service)
     _audit_view(act, uid, f"services/{service}")
@@ -275,9 +275,9 @@ def list_service_instances(user_id: str, service: str, act = Depends(self_or_adm
 @router.patch("/v1/users/{user_id}/services/{service}/instances/{instance}")
 def patch_service_instance(user_id: str, service: str, instance: str, req: ServicePut,
                            act = Depends(self_or_admin_dep())):
-    """Crea o aggiorna UNA istanza (merge come il PATCH dei connettori: chiave
-    omessa = invariata, stringa vuota = rimossa). Un campo `exclusive` (es.
-    `default`) messo a vero si spegne nelle altre istanze della persona."""
+    """Creates or updates ONE instance (merge like the connectors' PATCH: omitted
+    key = unchanged, empty string = removed). An `exclusive` field (e.g.
+    `default`) set to true is turned off in the person's other instances."""
     uid = norm_user(user_id)
     _owner_only_for_private(act, uid, service)
     if uid not in known_users():
@@ -384,9 +384,9 @@ async def _run_check(inst, cfg) -> Dict[str, Any]:
 @router.post("/v1/users/{user_id}/services/{service}/instances/{instance}/test")
 async def test_service_instance(user_id: str, service: str, instance: str,
                                 act = Depends(self_or_admin_dep())):
-    """Pulsante «Prova» di un'istanza: il connettore verifica le credenziali
-    SALVATE con il proprio protocollo (`check`, es. login IMAP e SMTP e
-    logout). Solo esito, mai testo del server né segreti."""
+    """«Prova» button of an instance: the connector verifies the SAVED
+    credentials with its own protocol (`check`, e.g. IMAP and SMTP login and
+    logout). Outcome only, never server text nor secrets."""
     uid = norm_user(user_id)
     _multi_or_404(service)
     iid = _instance_or_422(instance)
@@ -421,9 +421,9 @@ def _remember_test(uid: str, service: str, iid: str, out: Dict[str, Any]) -> Non
 @router.post("/v1/users/{user_id}/services/{service}/check")
 async def check_draft_service(user_id: str, service: str, request: Request,
                               act = Depends(self_or_admin_dep())):
-    """«Prova» PRIMA di salvare (la procedura guidata): la configurazione sta nel
-    corpo, non viene salvata né registrata. Il corpo si legge a mano: un 422 di
-    validazione di FastAPI rimanda indietro l'input, password compresa."""
+    """«Prova» BEFORE saving (the guided procedure): the configuration is in the
+    body, it is neither saved nor recorded. The body is read by hand: a FastAPI
+    validation 422 sends the input back, password included."""
     uid = norm_user(user_id)
     _multi_or_404(service)
     _owner_only_for_private(act, uid, service)
@@ -450,8 +450,8 @@ def mail_provider_catalog(act = Depends(require_actor)):
     return {"providers": mail_providers.public()}
 
 def _sources_that_ran() -> set:
-    """Sorgenti che hanno scritto almeno uno stato di ingest: la prova che il
-    connettore è configurato da qualche parte, ovunque stiano le credenziali."""
+    """Sources that have written at least one ingest state: the proof that the
+    connector is configured somewhere, wherever the credentials live."""
     try:
         conn = get_pg_conn()
         with conn.cursor() as cur:
@@ -464,9 +464,9 @@ def _sources_that_ran() -> set:
         except Exception: pass
 
 def _with_env(service: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
-    """Vista effettiva: registro davanti, ambiente dietro. È l'ordine che rende
-    indolore la migrazione — un deployment esistente continua a funzionare e si
-    sposta sulla UI un connettore alla volta."""
+    """Effective view: registry in front, environment behind. It is the order that makes
+    the migration painless — an existing deployment keeps working and a
+    connector at a time moves to the UI."""
     merged = {}
     for k, var in (conn_catalog.CONNECTORS.get(service, {}).get("env") or {}).items():
         v = conn_catalog.getenv(var)

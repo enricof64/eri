@@ -1,27 +1,27 @@
-"""Strumenti «Condividi con ERI»: `paperless_upload`, `nextcloud_upload`.
+"""«Condividi con ERI» (Share with ERI) tools: `paperless_upload`, `nextcloud_upload`.
 
-Agiscono sui file allegati al turno (o al turno precedente, per 10 minuti:
-`attachments.current`). Scrivono fuori dal Brain, quindi due serrature in
-CODICE, come `mail_send`:
+They act on the files attached to the turn (or to the previous turn, for 10 minutes:
+`attachments.current`). They write outside the Brain, so two locks in
+CODE, like `mail_send`:
 
-1. **ordine esplicito**: il messaggio dell'utente di QUESTO turno deve
-   contenere un verbo di archiviazione (aggiungi, metti, carica, salva,
-   archivia, sposta, upload…). Il modello non carica nulla di sua iniziativa;
-2. **conferma** quando la destinazione non e' stata detta per intero
-   dall'utente: Paperless non nominato, cartella non nominata, cartella che
-   non esiste (si crea solo dopo il sì). La prima chiamata prepara una BOZZA
-   (10 min, legata a utente, token, sessione) e restituisce il riepilogo; il
-   caricamento parte con `confirm_id` in un turno SUCCESSIVO il cui testo e'
-   un sì (`mail_rules.is_confirmation`). Stesso turno = rifiuto.
+1. **explicit order**: the user's message of THIS turn must
+   contain an archiving verb (aggiungi, metti, carica, salva,
+   archivia, sposta, upload…). The model uploads nothing on its own initiative;
+2. **confirmation** when the destination was not stated in full
+   by the user: Paperless not named, folder not named, folder that
+   does not exist (it is created only after the yes). The first call prepares a DRAFT
+   (10 min, bound to user, token, session) and returns the summary; the
+   upload starts with `confirm_id` in a LATER turn whose text is
+   a yes (`mail_rules.is_confirmation`). Same turn = refusal.
 
-Mai sovrascrivere: su Nextcloud un nome occupato diventa «nome (2).ext»
-(controllo prima + `If-None-Match: *` sul PUT).
+Never overwrite: on Nextcloud a taken name becomes «nome (2).ext»
+(check first + `If-None-Match: *` on the PUT).
 
-Chi li vede: i profili di una PERSONA (owner e partner, app e DM WhatsApp).
-Non il gruppo di coppia (non sono in `COUPLE_TOOLS`: un gruppo non allega
-file e scriverebbe nell'account di una persona), non il segretario, non un
-token di solo `family` (nessun account Nextcloud «di famiglia»; l'archivio
-condiviso resta Paperless, che si raggiunge dai profili personali).
+Who sees them: the profiles of a PERSON (owner and partner, app and WhatsApp DMs).
+Not the couple group (they are not in `COUPLE_TOOLS`: a group does not attach
+files and would write into a person's account), not the secretary, not a
+`family`-only token (no «family» Nextcloud account; the shared
+archive remains Paperless, reachable from the personal profiles).
 """
 from __future__ import annotations
 
@@ -41,10 +41,10 @@ from . import ServerTool, ToolContext, register, report
 log = logging.getLogger("brain-assist.files")
 
 DRAFT_TTL_S = 600.0
-PAPERLESS_WAIT_S = 8.0               # attesa nel turno (OCR di una pagina misurato: ~5 s); oltre, notifica
+PAPERLESS_WAIT_S = 8.0               # wait within the turn (OCR of one page measured: ~5 s); beyond that, notify
 PAPERLESS_BG_WAIT_S = 600.0
 
-# Verbi di archiviazione (it/fr/en), con le forme enclitiche («mettilo», «caricala»).
+# Archiving verbs (it/fr/en), with the enclitic forms («mettilo», «caricala»).
 STORE_ORDER = re.compile(
     r"(?<![a-zà-ù])(?:aggiung\w*|mett\w*|carica\w*|salva\w*|archivia\w*|sposta\w*|"
     r"conserva\w*|metti\w*|manda\w*|invia\w*|butta\w*|copia\w*|upload\w*|add|put|save|"
@@ -110,7 +110,7 @@ def _new_draft(ctx: ToolContext, tool: str, files: List[Attachment], params: Dic
     d = Draft(id=uuid.uuid4().hex[:8], tool=tool, user_id=p.user_id, token_name=p.token_name,
               session_id=ctx.session.id, turn_id=ctx.turn_id, files=list(files), params=params)
     DRAFTS[d.id] = d
-    # scheda di conferma nell'app (campo `confirm` della risposta): Sì / No
+    # confirmation card in the app (the response's `confirm` field): Sì / No
     ctx.confirm = {"id": d.id, "tool": tool, "text": summary}
     report(results=0, source=f"{tool}:draft")
     return (f"NOT DONE YET — needs the user's confirmation.\n{summary}\n"
@@ -120,7 +120,7 @@ def _new_draft(ctx: ToolContext, tool: str, files: List[Attachment], params: Dic
 
 
 def _take_draft(ctx: ToolContext, tool: str, cid: str):
-    """(draft, None) se la conferma e' valida, altrimenti (None, messaggio)."""
+    """(draft, None) if the confirmation is valid, otherwise (None, message)."""
     _purge()
     d = DRAFTS.get(cid)
     p = ctx.principal
@@ -133,7 +133,7 @@ def _take_draft(ctx: ToolContext, tool: str, cid: str):
     if not mail_rules.is_confirmation(ctx.user_text):
         return None, ("Not done: the user's message is not an explicit confirmation (yes). "
                       "If they want changes, call the tool again; otherwise ask again.")
-    DRAFTS.pop(cid, None)                 # una richiesta, un'esecuzione
+    DRAFTS.pop(cid, None)                 # one request, one execution
     return d, None
 
 
@@ -190,7 +190,7 @@ async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[
     report(source="paperless", results=len(tasks))
     log.info("PAPERLESS caricati user=%s file=%d byte=%d tag=%d", uid, len(tasks),
              sum(a.size for a, _ in tasks), len(tag_ids))
-    # attesa breve del consumo (OCR) per dare subito il link
+    # short wait for consumption (OCR) to give the link right away
     lines = []
     pending = []
     for a, tid in tasks:
@@ -216,7 +216,7 @@ async def _paperless_do(ctx: ToolContext, files: List[Attachment], params: Dict[
 
 
 async def _paperless_follow(user_id: str, conf: "docstores.PaperlessConf", pending) -> None:
-    """Dopo il turno: aspetta il consumo e avvisa con il link (notify)."""
+    """After the turn: waits for consumption and notifies with the link (notify)."""
     from .. import notify
     for name, tid in pending:
         try:
@@ -367,8 +367,8 @@ async def _nextcloud_upload(ctx: ToolContext, args: Dict[str, Any]) -> str:
     params = {"folder": m.path, "missing": m.missing, "filename": args.get("filename"),
               "conf_owner": conf_owner}
     segs = [s for s in m.path.split("/") if s]
-    # Destinazione «esatta»: la cartella esiste e l'utente l'ha nominata
-    # (l'ultimo segmento compare nel suo messaggio). Altrimenti si conferma.
+    # «Exact» destination: the folder exists and the user named it
+    # (the last segment appears in their message). Otherwise confirm.
     exact = not m.missing and segs and _named_in(ctx.user_text, segs[-1])
     if exact:
         return await _nextcloud_do(ctx, files, params, conf)

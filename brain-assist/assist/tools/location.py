@@ -1,20 +1,20 @@
-"""Strumento `location`: «dove sono?», «dov'e' Bob adesso?».
+"""`location` tool: «dove sono?», «dov'e' Bob adesso?».
 
-La logica (consenso, credenziali, Dawarich, Photon) sta in `assist/location.py`;
-qui solo chi chiede, di chi, e il testo per il modello.
+The logic (consent, credentials, Dawarich, Photon) lives in `assist/location.py`;
+here only who asks, about whom, and the text for the model.
 
-Chi chiede:
-- app / DM WhatsApp (`owner`, `partner`): l'utente del token;
-- gruppo di coppia (`couple_group`): il mittente riconosciuto dalle identita'
-  del canale (`channel.sender_user`); se non si sa chi scrive, «io» non si
-  risolve e ogni persona conta come «un'altra»;
-- segretario: MAI (non gli viene offerto, e se arrivasse lo stesso si rifiuta).
+Who asks:
+- app / WhatsApp DM (`owner`, `partner`): the token's user;
+- couple group (`couple_group`): the sender recognised from the channel's
+  identities (`channel.sender_user`); if it is not known who writes, «io» is not
+  resolved and every person counts as «another»;
+- secretary: NEVER (it is not offered to it, and if it came anyway it is refused).
 
-La posizione di se stessi non chiede consenso; quella di un altro si', sempre,
-anche per l'amministratore: consenso alla posizione attuale, consenso a parte
-per lo storico (`at`/`day`), e chi chiede dev'essere membro di un gruppo con
-cui l'altra persona condivide (`location.access_denied`). In una conversazione
-di un account condiviso chi chiede e' chi scrive (`principal.speaker`).
+One's own position needs no consent; someone else's does, always,
+even for the administrator: consent to the current position, separate consent
+for the history (`at`/`day`), and the asker must be a member of a group
+that the other person shares with (`location.access_denied`). In a conversation
+of a shared account the asker is whoever writes (`principal.speaker`).
 """
 from __future__ import annotations
 

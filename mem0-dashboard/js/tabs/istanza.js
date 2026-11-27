@@ -1,29 +1,29 @@
 /**
- * Sistema → Istanza — le impostazioni dell'installazione.
+ * System → Instance — the installation's settings.
  *
- * Nome dell'assistente, fuso orario, modelli, voce e vocabolario della
- * trascrizione: prima stavano nel compose o, peggio, scritti nel sorgente (il
- * prompt STT nominava le persone di una casa precisa). Qui li cambia un
- * amministratore, senza toccare il server.
+ * Assistant name, time zone, models, voice and transcription vocabulary:
+ * before, they lived in the compose or, worse, were written in the source (the
+ * STT prompt named the people of one specific household). Here an
+ * administrator changes them, without touching the server.
  *
- * Regola (packages/brain_core/instance.py): variabile d'ambiente > valore
- * salvato qui > default neutro. Un campo fissato dall'ambiente si vede
- * bloccato, col nome della variabile da togliere dal compose per gestirlo da
- * qui. Al primo avvio i servizi copiano qui i valori che il loro ambiente
- * fissa (seed), quindi togliere la variabile non cambia nulla.
+ * Rule (packages/brain_core/instance.py): environment variable > value
+ * saved here > neutral default. A field fixed by the environment is shown
+ * locked, with the name of the variable to remove from the compose to manage it from
+ * here. On first start the services copy here the values that their environment
+ * fixes (seed), so removing the variable changes nothing.
  *
- * Chi è il proprietario e chi abita la casa NON sono impostazioni: vengono dal
- * registro utenti (sezione Utenti). I loro nomi non vanno più nel prompt STT
- * (2026-10-14: «Che ora è?» diventava un nome di casa); se servono, vocabolario.
+ * Who the owner is and who lives in the house are NOT settings: they come from the
+ * user registry (Users section). Their names no longer go in the STT prompt
+ * (2026-10-14: «Che ora è?» became a household name); if needed, vocabulary.
  *
- * Dati: GET/PATCH /v1/admin/instance (solo amministratori).
+ * Data: GET/PATCH /v1/admin/instance (administrators only).
  */
 import { api } from '../api.js';
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { collectChanges } from './istanza-model.js';
 
-// Ordine e tipo dei campi nella pagina. Le chiavi sono quelle dell'API.
+// Order and type of the fields on the page. The keys are the API's.
 const GROUPS = [
   { id: 'identity', keys: ['assistant_name', 'timezone'] },
   { id: 'models', keys: ['model_default', 'model_deep'] },

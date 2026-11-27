@@ -1,53 +1,53 @@
 /**
- * Dock dell'assistente — conversazione testuale nella terza colonna, e su
- * mobile la scheda «ERI» che ne prende il posto (redesign 2026-10, step 4).
+ * Assistant dock — text conversation in the third column, and on
+ * mobile the «ERI» tab that takes its place (redesign 2026-10, step 4).
  *
- * Backend: brain-assist (`/assist/v1/chat/completions`, ex `/hermes` fino al 2026-10-08) in streaming SSE, la stessa strada della chat vocale, e la
- * scelta è motivata in UI refactor plan §4.2. Non `/v1/ask/answer`:
- * quello risponde a UNA domanda sui risultati di una ricerca e non ha memoria del
- * discorso, mentre qui servono i turni. Lo streaming e le tool call verso il
- * brain sono di brain-assist, e la sua chiave la inietta nginx — nel bundle non
- * entra nessun segreto.
+ * Backend: brain-assist (`/assist/v1/chat/completions`, formerly `/hermes` until 2026-10-08) streaming over SSE, the same path as the voice chat, and the
+ * choice is justified in UI refactor plan §4.2. Not `/v1/ask/answer`:
+ * that answers ONE question about the results of a search and has no memory of the
+ * conversation, whereas here we need turns. Streaming and the tool calls to the
+ * brain belong to brain-assist, and its key is injected by nginx — no secret
+ * enters the bundle.
  *
- * La cronologia vive in RAM e muore col ricaricamento della pagina, come nel
- * vocale. Persistere una conversazione significa decidere dove, per quanto e con
- * quale visibilità fra utenti: è una scelta di prodotto, non un dettaglio, e non
- * si prende di straforo dentro una fase di layout.
+ * The history lives in RAM and dies with the page reload, as in the
+ * voice chat. Persisting a conversation means deciding where, for how long and with
+ * what visibility between users: it is a product choice, not a detail, and it is not
+ * made in passing inside a layout phase.
  *
- * Una conversazione, due viste: il dock (desktop, colonna di 380px) e la
- * scheda ERI (mobile, js/tabs/eri.js). Condividono la cronologia: chi passa da
- * una all'altra ritrova lo stesso discorso. L'orb segue lo stato di ERI
- * (js/orb-ui.js setEriMode): thinking mentre aspetta, speaking mentre la
- * risposta arriva, idle dopo.
+ * One conversation, two views: the dock (desktop, 380px column) and the
+ * ERI tab (mobile, js/tabs/eri.js). They share the history: whoever switches from
+ * one to the other finds the same conversation. The orb follows ERI's state
+ * (js/orb-ui.js setEriMode): thinking while waiting, speaking while the
+ * answer arrives, idle afterwards.
  *
- * «Vede la pagina X»: il system prompt dice a ERI quale sezione della dashboard
- * la persona ha davanti (solo il nome della sezione, nessun dato). Se la testata
- * lo dichiara, deve essere vero.
+ * «Sees page X»: the system prompt tells ERI which dashboard section
+ * the person has in front of them (only the section name, no data). If the header
+ * claims it, it must be true.
  */
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { escHtml, icon, orb, setEriMode, eriMode } from './ui.js';
 import { t } from './i18n.js';
 import { assistantName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 
-// Il system prompt nomina l'assistente col nome deciso dal server (assistant.js).
+// The system prompt names the assistant with the name decided by the server (assistant.js).
 let NAME = DEFAULT_ASSISTANT_NAME;
 let SYSTEM = dockSystemPrompt(NAME);
 
-// Tre inneschi generici. La specifica li vuole generati dal contesto
-// (`/v1/today` + insight): gli insight sono un endpoint che non esiste ancora
-// (fase 5, e §8.1 ne discute il valore), quindi per ora sono prompt fissi. Sono
-// PROMPT e non dati: una chip che dice «Riassumi la settimana» non afferma
-// niente sul mondo, a differenza di un sottotitolo che dichiara «214 persone».
-// Suffissi e non chiavi intere: `t(k)` con `k` variabile è invisibile al linter,
-// mentre `t(`dock.starter.${k}`)` gli mostra il prefisso statico e gli fa
-// coprire tutte le chiavi sotto di esso. È la regola di docs/i18n.md §12.3.
+// Three generic triggers. The spec wants them generated from context
+// (`/v1/today` + insights): insights are an endpoint that doesn't exist yet
+// (phase 5, and §8.1 discusses its value), so for now they are fixed prompts. They are
+// PROMPTS and not data: a chip saying «Riassumi la settimana» asserts
+// nothing about the world, unlike a subtitle declaring «214 persone».
+// Suffixes and not whole keys: `t(k)` with a variable `k` is invisible to the linter,
+// whereas `t(`dock.starter.${k}`)` shows it the static prefix and makes it
+// cover all the keys under it. It is the rule in docs/i18n.md §12.3.
 const STARTERS = ['week', 'open_threads', 'today'];
 const STARTERS_WORK = ['decided_week', 'coding_sessions', 'next_steps'];
 const STARTER_ICONS = { week: 'history', open_threads: 'flag', today: 'wb_sunny',
   decided_week: 'history', coding_sessions: 'terminal', next_steps: 'flag' };
 
-let history = [];       // [{role, content}] effimera, quella che va al modello
-let log = [];           // [{role: user|assistant|error, text}] quella che si vede
+let history = [];       // [{role, content}] ephemeral, the one that goes to the model
+let log = [];           // [{role: user|assistant|error, text}] the one that is displayed
 let streaming = false;
 let abort = null;
 let page = { id: '', label: '' };   // la sezione aperta (app.js setDockPage)
@@ -65,8 +65,8 @@ export function isOpen() {
 export function toggleDock(force) {
   const open = force === undefined ? !isOpen() : !!force;
   document.documentElement.dataset.dock = open ? 'open' : 'closed';
-  // Sotto i 1400px il dock diventa un overlay fisso e la griglia non si
-  // stringe: è desktop.css a decidere, qui si cambia solo la variabile.
+  // Below 1400px the dock becomes a fixed overlay and the grid does not
+  // shrink: desktop.css decides that, here only the variable changes.
   document.documentElement.style.setProperty('--dock-w', open ? WIDTH : '0px');
   try { localStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch { /* vedi theme-boot.js */ }
   const btn = document.getElementById('dock-btn');
@@ -87,17 +87,17 @@ export function setDockPage(id, label) {
   renderSub();
 }
 
-/** Apre il dock e gli manda una domanda. `false` se il dock non è utilizzabile.
+/** Opens the dock and sends it a question. `false` if the dock is not usable.
  *
- * Esiste perché la barra «chiedi» di Oggi deve poter parlare al dock: con una
- * funzione esportata, rinominare un id qui diventa un errore di import invece
- * di un ripiego silenzioso sulla scheda Cerca.
+ * It exists because the «chiedi» bar in Today must be able to talk to the dock: with an
+ * exported function, renaming an id here becomes an import error instead
+ * of a silent fallback to the Search tab.
  *
- * Su mobile il dock è `display:none`: la domanda va alla scheda ERI, che ne
- * prende il posto (handoff PWA). `false` solo per un testo vuoto.
+ * On mobile the dock is `display:none`: the question goes to the ERI tab, which
+ * takes its place (PWA handoff). `false` only for empty text.
  *
- * Non attende la risposta: lo stream dura secondi e il chiamante deve poter
- * svuotare il proprio campo subito.
+ * It does not wait for the answer: the stream lasts seconds and the caller must be able to
+ * clear its own field immediately.
  */
 export function askDock(text) {
   const q = String(text || '').trim();
@@ -107,7 +107,7 @@ export function askDock(text) {
     import('./app.js').then(m => m.showTab('eri')).then(() => send(q));
     return true;
   }
-  toggleDock(true);   // monta alla prima apertura
+  toggleDock(true);   // mounts on first open
   send(q);
   return true;
 }
@@ -143,7 +143,7 @@ function starters() {
 }
 const lookHeaders = () => spaceHeader((lookingAtNow() || {}).id);
 
-/** Costruisce il dock la prima volta che serve davvero. */
+/** Builds the dock the first time it is really needed. */
 function mountDock() {
   if (views.get('dock')?.root?.isConnected) return;
   const el = document.getElementById('dock');
@@ -195,9 +195,9 @@ function mountDock() {
   renderSub();
   renderLog(v);
 
-  // Il modello si LEGGE, non si scrive a mano: brain-assist espone il proprio
-  // id e non il modello sotto, e mostrare altro sarebbe inventare. Resta nel
-  // `title` della testata; se la fetch fallisce resta «locale», che è vero.
+  // The model is READ, not written by hand: brain-assist exposes its own
+  // id and not the model underneath, and showing anything else would be inventing. It stays in the
+  // header's `title`; if the fetch fails it stays «locale», which is true.
   fetch('/assist/v1/models', { cache: 'no-store', headers: lookHeaders() })
     .then(r => r.ok ? r.json() : null)
     .then(d => {
@@ -205,7 +205,7 @@ function mountDock() {
       const node = document.getElementById('dock-sub');
       if (node) node.title = id ? `${id} · ${t('dock.local')}` : t('dock.local');
     })
-    .catch(() => { /* nessun errore da mostrare per un title */ });
+    .catch(() => { /* no error to show for a title */ });
 }
 
 /**
@@ -371,8 +371,8 @@ async function send(text) {
         let delta;
         try { delta = JSON.parse(payload).choices?.[0]?.delta; } catch { continue; }
         if (!delta) continue;
-        // I modelli che ragionano mandano prima `reasoning_content`: non è
-        // la risposta, e mostrarlo come tale sarebbe sbagliato.
+        // Reasoning models send `reasoning_content` first: it is not
+        // the answer, and showing it as such would be wrong.
         if (!delta.content && delta.reasoning_content) continue;
         const tok = delta.content;
         if (!tok) continue;
@@ -410,7 +410,7 @@ async function send(text) {
   }
 }
 
-/** Stato iniziale. Chiamata una volta all'avvio, non apre nulla da sé. */
+/** Initial state. Called once at startup, it does not open anything by itself. */
 export function initDock() {
   let open = false;
   try { open = localStorage.getItem(OPEN_KEY) === '1'; } catch { /* vedi theme-boot.js */ }

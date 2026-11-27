@@ -76,9 +76,9 @@ async def knowledge_tree():
 
 _notebook_cache: Dict[str, str] = {}
 
-# Taccuino SiYuan in cui finiscono le note senza `notebook` esplicito (per
-# NOME). Era cablato sul taccuino dell'autore; vuoto = nessun default, e la
-# richiesta senza taccuino riceve 422 invece di scrivere chissà dove.
+# SiYuan notebook where notes without an explicit `notebook` end up (by
+# NAME). It used to be hard-wired to the author's notebook; empty = no default, and the
+# request without a notebook gets 422 instead of writing who knows where.
 SIYUAN_DEFAULT_NOTEBOOK = (os.getenv("SIYUAN_DEFAULT_NOTEBOOK") or "").strip()
 
 def _get_notebook_id(name: str) -> str:
@@ -142,8 +142,8 @@ async def knowledge_notebooks():
 
 @router.put("/v1/knowledge/doc/{block_id}")
 async def knowledge_update_doc(block_id: str, req: KnowledgeDocUpdateRequest):
-    """Riscrive il contenuto markdown di un documento (updateBlock sul doc root
-    id: mantiene stabile l'id, stessa tecnica di knowledge_note)."""
+    """Rewrites the markdown content of a document (updateBlock on the root doc
+    id: keeps the id stable, same technique as knowledge_note)."""
     require_owner()
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{SIYUAN_URL}/api/block/updateBlock",

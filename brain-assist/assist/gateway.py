@@ -1,9 +1,9 @@
-"""Gateway dell'app (SPEC 1.2, /v1/app/*): proxy verso mem0-api e
-eri-rag-api nello scope del token.
+"""App gateway (SPEC 1.2, /v1/app/*): proxy towards mem0-api and
+eri-rag-api within the token's scope.
 
-Ogni `user_id` passa da `principal.ensure()` PRIMA di toccare il Brain: il
-token di servizio con cui brain-assist parla a mem0-api vede tutto, quindi lo
-scope si applica qui o da nessuna parte.
+Every `user_id` goes through `principal.ensure()` BEFORE touching the Brain: the
+service token brain-assist uses to talk to mem0-api sees everything, so the
+scope is applied here or nowhere.
 """
 from __future__ import annotations
 

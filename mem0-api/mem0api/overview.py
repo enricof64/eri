@@ -20,10 +20,10 @@ from .swr import swr
 router = APIRouter()
 
 # ── Ingest overview (dashboard "Sorgenti" / "Copertura") ────────────────────
-# I metadati statici dei connettori vengono dal catalogo condiviso
-# (packages/brain_core/connectors/), non ridichiarati qui: una seconda lista si sarebbe
-# disallineata alla prima aggiunta di un connettore. Tutto ciò che è dinamico
-# — è configurato? ha girato? cosa ha prodotto? — è derivato dal database.
+# Static connector metadata comes from the shared catalog
+# (packages/brain_core/connectors/), not redeclared here: a second list would
+# have drifted from the first as soon as a connector was added. Everything that is dynamic
+# — is it configured? has it run? what did it produce? — is derived from the database.
 
 def _overview_meta(key: str) -> Dict[str, Any]:
     c = conn_catalog.CONNECTORS[key]
@@ -154,28 +154,28 @@ def ingest_overview():
                        "memories": sum(m["total"] for m in memories.values())},
             "generated_at": datetime.now(timezone.utc).isoformat()}
 
-# ── Endpoint di supporto per la dashboard «Oggi» ─────────────────────────────
+# ── Support endpoints for the «Oggi» dashboard ───────────────────────────────
 #
-# Tre rotte di sola lettura. Esistono perché oggi la home ricava gli stessi
-# numeri con quattro fetch a mano e due probe dal browser, e perché la pill di
-# stato in topbar non ha una sorgente: senza queste, l'unico modo di riempirla
-# sarebbe scrivere un numero fisso.
+# Three read-only routes. They exist because today the home page derives the same
+# numbers with four hand-made fetches and two probes from the browser, and because the
+# status pill in the topbar has no source: without these, the only way to fill it
+# would be to write a fixed number.
 #
-# `/v1/ingest/overview` fa già le scansioni raggruppate pesanti, ma è globale e
-# per amministratori: queste tre sono per-utente e devono restare veloci, perché
-# `/v1/stats` viene chiamata a ogni apertura di Oggi.
+# `/v1/ingest/overview` already does the heavy grouped scans, but it is global and
+# admin-only: these three are per-user and must stay fast, because
+# `/v1/stats` is called every time Oggi is opened.
 
-# Cache a tempo, e solo dove serve davvero. Misurato nel 2026-11 (jarvis_rag a
-# 489k righe): `/v1/stats` costava 4-14 s a freddo (il vecchio «21 ms» era di
-# quando le righe erano mille) e ~5 ms dalla cache: ora è servita con
-# stale-while-revalidate (`swr.py`), quindi nessuna richiesta paga più il conto.
-# Per le altre: `/v1/stats` 8 ms con la cache, `/v1/ingest/recent` 9 ms, `/v1/health/services` 47 ms con
-# otto sonde in parallelo — quest'ultima quindi NON è cachata, perché a 47 ms una
-# cache aggiungerebbe solo il rischio di mostrare un servizio spento come sano.
-# Le altre due sono sotto la soglia dei 300 ms del piano anche a freddo: il TTL è
-# lì per il giorno in cui il corpus cresce, non per oggi. Corto di proposito —
-# questi numeri dicono «com'è adesso», e una cache lunga li trasformerebbe in
-# «com'era», che è peggio di non averli.
+# Time-based cache, and only where it is really needed. Measured in 2026-11 (jarvis_rag at
+# 489k rows): `/v1/stats` cost 4-14 s cold (the old «21 ms» dated from
+# when there were a thousand rows) and ~5 ms from cache: it is now served with
+# stale-while-revalidate (`swr.py`), so no request pays the bill any more.
+# For the others: `/v1/stats` 8 ms with the cache, `/v1/ingest/recent` 9 ms, `/v1/health/services` 47 ms with
+# eight probes in parallel — the latter is therefore NOT cached, because at 47 ms a
+# cache would only add the risk of showing a stopped service as healthy.
+# The other two are below the plan's 300 ms threshold even when cold: the TTL is
+# there for the day the corpus grows, not for today. Short on purpose —
+# these numbers say «how it is now», and a long cache would turn them into
+# «how it was», which is worse than not having them.
 _SUPPORT_CACHE = _swr_mod.CACHE      # one dict for both caches: `_cached` and `swr.swr`
 
 def _cached(key: str, ttl: float, produce):
@@ -187,7 +187,7 @@ def _cached(key: str, ttl: float, produce):
     return val
 
 async def _cached_async(key: str, ttl: float, produce):
-    """Come `_cached`, per i produttori che fanno I/O di rete."""
+    """Like `_cached`, for producers that do network I/O."""
     hit = _SUPPORT_CACHE.get(key)
     if hit and time.monotonic() - hit[0] < ttl:
         return hit[1]
@@ -197,24 +197,24 @@ async def _cached_async(key: str, ttl: float, produce):
 
 @router.get("/v1/stats")
 async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
-    """Conteggi per i KPI della home, nello scope leggibile dall'utente.
+    """Counts for the home KPIs, in the scope readable by the user.
 
-    Conta sugli STESSI scope da cui la ricerca pesca (`merge_scopes`), non sul
-    solo `user_id`: un KPI che dice «1053 memorie» mentre una ricerca ne trova
-    anche di `family` racconterebbe un archivio più piccolo di quello reale.
+    Counts over the SAME scopes the search draws from (`merge_scopes`), not over
+    `user_id` alone: a KPI saying «1053 memorie» while a search also finds
+    `family` ones would describe an archive smaller than the real one.
 
-    Le memorie superate (fatti a valore unico rimpiazzati) sono escluse dal
-    totale, come in `/v1/ingest/overview`: restano nel database ma non sono più
-    cercabili, e contarle gonfierebbe il numero con roba che non si può trovare.
+    Superseded memories (single-value facts that were replaced) are excluded from the
+    total, as in `/v1/ingest/overview`: they stay in the database but are no longer
+    searchable, and counting them would inflate the number with things that cannot be found.
     """
-    # `require_known_user` e non `norm_user`: con un token di servizio l'actor ha
-    # tutti gli scope, quindi `require_scope` da sola lascia passare qualunque
-    # stringa. Un `user_id` scritto male tornava 200 con tutti zeri — cioè un
-    # archivio vuoto invece di un errore, che è il modo peggiore di sbagliare un
-    # KPI: sembra un dato.
+    # `require_known_user` and not `norm_user`: with a service token the actor has
+    # all scopes, so `require_scope` alone lets any string through. A misspelled
+    # `user_id` returned 200 with all zeros — that is, an empty archive instead of
+    # an error, which is the worst way to get a KPI
+    # wrong: it looks like data.
     user = require_known_user(user_id)
     scopes = merge_scopes(user)
-    # La chiave porta anche `user`: `tasks` è per persona, gli scope no.
+    # The key also carries `user`: `tasks` is per person, scopes are not.
     return await swr(_stats_key(user, scopes), 60.0, lambda: _stats_compute(user, scopes))
 
 async def _chunk_count(scopes) -> Optional[int]:
@@ -244,9 +244,9 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
         """`{open, overdue}` of the person's own task store, or None when it
         cannot be counted (no store linked, brain-assist down).
 
-        None e non `{0,0}`: «non ho potuto contare» e «non ce ne sono» sono cose
-        diverse, e uno zero inventato su un KPI di cose scadute è il tipo di
-        bugia che fa perdere una scadenza.
+        None and not `{0,0}`: «could not count» and «there are none» are different
+        things, and an invented zero on an overdue-items KPI is the kind of
+        lie that makes someone miss a deadline.
         """
         try:
             items = await _own_tasks(user, "false", timeout=8.0)
@@ -263,20 +263,20 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
         conn = get_pg_conn()
         try:
             with conn.cursor() as cur:
-                # `payload->>'created_at'` e non una colonna: mem0_memories non ha
-                # created_at come colonna, solo dentro il payload. Su 1060 righe è
-                # una scansione irrilevante; su jarvis_rag la colonna esiste.
-                # `type` distingue i quattro layer che vivono in questa tabella:
-                # memoria vera (NULL), journal, sessione di coding. `total` conta
-                # SOLO le memorie, perché è la parola che compare sulla card.
+                # `payload->>'created_at'` and not a column: mem0_memories has no
+                # created_at column, only inside the payload. On 1060 rows it is an
+                # irrelevant scan; on jarvis_rag the column exists.
+                # `type` distinguishes the four layers that live in this table:
+                # real memory (NULL), journal, coding session. `total` counts
+                # ONLY memories, because that is the word that appears on the card.
                 #
-                # La prima versione non filtrava e dava 780 per alice: 560
-                # memorie più 82 voci di journal più 138 sessioni. Una card che
-                # dice «780 memorie» accanto a una sezione Memorie che ne mostra
-                # 560 è lo stesso numero con due valori, ed è il modo in cui un
-                # KPI smette di essere creduto. Gli altri layer non spariscono,
-                # sono in `by_type`: nascondere il totale sarebbe stato l'errore
-                # opposto.
+                # The first version did not filter and gave 780 for alice: 560
+                # memories plus 82 journal entries plus 138 sessions. A card that
+                # says «780 memorie» next to a Memorie section that shows 560
+                # is the same number with two values, and that is how a
+                # KPI stops being believed. The other layers do not disappear,
+                # they are in `by_type`: hiding the total would have been the
+                # opposite mistake.
                 cur.execute("""SELECT coalesce(payload->>'type','memory') AS t,
                                       count(*),
                                       count(*) FILTER (WHERE (payload->>'created_at') >= %s),
@@ -292,16 +292,16 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
                     if since_v: sinces.append(since_v)
                     if typ == 'memory':
                         mem_total, mem_today = tot, today_n
-                # `since` resta sull'insieme dei layer: «da quanto il brain
-                # ricorda» non è una domanda sulle sole memorie.
+                # `since` stays on the set of layers: «how long the brain
+                # has remembered» is not a question about memories alone.
                 mem_since = min(sinces) if sinces else None
 
-                # Documenti: si contano le TESTE (chunk_index = '0'), non tutti i
-                # chunk. `count(DISTINCT doc_id)` sui ~340k chunk di uno scope
-                # ordinava su disco (4 s a freddo); sulle teste usa l'indice
-                # parziale `jarvis_rag_doc_head_idx` (0.17 s). DISTINCT resta,
-                # perché lo stesso doc_id può esistere in due scope o sorgenti.
-                # Verificato su ogni utente: stesso numero del DISTINCT completo.
+                # Documents: we count the HEADS (chunk_index = '0'), not all
+                # chunks. `count(DISTINCT doc_id)` over the ~340k chunks of a scope
+                # sorted on disk (4 s cold); on the heads it uses the
+                # partial index `jarvis_rag_doc_head_idx` (0.17 s). DISTINCT stays,
+                # because the same doc_id can exist in two scopes or sources.
+                # Verified on every user: same number as the full DISTINCT.
                 cur.execute("""SELECT count(DISTINCT payload->>'doc_id'),
                                       count(DISTINCT payload->>'doc_id')
                                         FILTER (WHERE created_at >= %s),
@@ -315,8 +315,8 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
         finally:
             conn.close()
 
-        # Il primo giorno coperto è il più vecchio fra memorie e documenti: è
-        # l'unica lettura sensata di «da quanto tempo il brain ricorda».
+        # The first covered day is the oldest between memories and documents: it is
+        # the only sensible reading of «how long the brain has remembered».
         candidates = [d for d in (
             (mem_since or "")[:10],
             doc_since.date().isoformat() if doc_since else "") if d]
@@ -336,9 +336,9 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
                 "history": {"days": days, "since": since}}
 
     async def _produce():
-        # Database e task in parallelo: il primo è CPU su Postgres, il secondo
-        # è rete. Farli in fila sommerebbe due attese che non hanno niente a che
-        # vedere l'una con l'altra.
+        # Database and tasks in parallel: the first is CPU on Postgres, the second
+        # is network. Running them in sequence would add up two waits that have nothing to do
+        # with each other.
         db, tasks, chunks = await asyncio.gather(
             asyncio.to_thread(_db), _tasks(), _chunk_count(scopes))
         db["documents"]["chunks"] = chunks or 0
@@ -350,15 +350,15 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
 @router.get("/v1/ingest/recent")
 def support_ingest_recent(user_id: str = "", limit: int = 5,
                           act = Depends(require_scope_dep())):
-    """Ultimi giri di ingest, con quanti documenti hanno aggiunto.
+    """Latest ingest runs, with how many documents they added.
 
-    `delta` è calcolato, non registrato: `ingest_source_status.details` contiene
-    `last_started_at`/`last_completed_at`/`last_error` ma **nessun conteggio**.
-    Si contano quindi i documenti di quella sorgente creati da `last_started_at`
-    in poi. Ha un limite noto e va detto: un giro che non aggiunge nulla e un
-    giro il cui `last_started_at` è illeggibile danno entrambi `0`, e sono cose
-    diverse. Per distinguerle c'è `status`, che viene dal database e non da un
-    calcolo.
+    `delta` is computed, not recorded: `ingest_source_status.details` contains
+    `last_started_at`/`last_completed_at`/`last_error` but **no counts**.
+    So we count the documents of that source created since `last_started_at`.
+    It has a known limit that must be stated: a run that adds nothing and
+    a run whose `last_started_at` is unreadable both give `0`, and they are different
+    things. To tell them apart there is `status`, which comes from the database and not from
+    a computation.
     """
     user = require_known_user(user_id)   # vedi la nota in /v1/stats
     scopes = merge_scopes(user)
@@ -388,8 +388,8 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
                                 (source, scopes, started))
                             delta = cur.fetchone()[0]
                         except (ValueError, psycopg2.Error):
-                            # Una data illeggibile non deve far cadere l'elenco:
-                            # `delta` resta None, che l'interfaccia distingue da 0.
+                            # An unreadable date must not bring down the list:
+                            # `delta` stays None, which the interface distinguishes from 0.
                             conn.rollback()
                             delta = None
                     out.append({
@@ -403,9 +403,9 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
 
     return _cached(f"ingest_recent:{','.join(scopes)}:{limit}", 60.0, _produce)
 
-# Servizi sondati da /v1/health/services. `internal` = raggiungibile solo dalla
-# rete Docker, quindi la dashboard non potrebbe sondarlo dal browser: è metà del
-# motivo per cui questa rotta esiste invece di lasciare i probe al client.
+# Services probed by /v1/health/services. `internal` = reachable only from the
+# Docker network, so the dashboard could not probe it from the browser: that is half the
+# reason this route exists instead of leaving the probes to the client.
 _HEALTH_TARGETS = [
     ("mem0-api",        None),                                  # siamo noi
     ("eri-rag-api",     f"{RAG_API}/health"),
@@ -420,16 +420,16 @@ _HEALTH_TARGETS = [
 
 @router.get("/v1/health/services")
 async def support_health_services(act = Depends(any_actor)):
-    """Stato dei servizi in un payload solo, per la card e per la pill in topbar.
+    """Service status in a single payload, for the card and for the pill in the topbar.
 
-    Sostituisce tre probe fatti dal browser: oltre a essere tre viaggi, dal
-    browser non si possono raggiungere i servizi interni alla rete Docker, che
-    quindi risultavano assenti invece che sani.
+    Replaces three probes made from the browser: besides being three round trips, from the
+    browser the services internal to the Docker network cannot be reached, which
+    therefore showed up as absent instead of healthy.
 
-    Timeout corto e sonde in parallelo: questa rotta sta davanti a una pill di
-    stato, e una pill che arriva in ritardo di quattro secondi ha già fallito il
-    suo compito. Un servizio lento è indistinguibile da uno spento — è la scelta
-    corretta qui, perché per chi guarda la dashboard lo sono davvero.
+    Short timeout and parallel probes: this route sits in front of a status pill, and
+    a pill that arrives four seconds late has already failed its
+    job. A slow service is indistinguishable from a stopped one — which is the correct
+    choice here, because for whoever looks at the dashboard they really are.
     """
     async def _probe(name: str, url: Optional[str]) -> dict:
         t0 = time.monotonic()
@@ -450,10 +450,10 @@ async def support_health_services(act = Depends(any_actor)):
         try:
             async with httpx.AsyncClient(timeout=2.0) as c:
                 r = await c.get(url)
-                # < 500 e non == 200: diversi di questi servizi rispondono 401 o
-                # 404 su una rotta senza credenziali, e un 401 dimostra che il
-                # servizio è in piedi e sta rispondendo. Qui si misura se il
-                # processo è vivo, non se abbiamo il permesso.
+                # < 500 and not == 200: several of these services answer 401 or
+                # 404 on a route without credentials, and a 401 proves that the
+                # service is up and answering. Here we measure whether the
+                # process is alive, not whether we have permission.
                 ok = r.status_code < 500
         except Exception:
             ok = False

@@ -46,8 +46,8 @@ def list_journal(user_id: str = "", date_from: Optional[str] = None,
             FROM mem0_memories WHERE {where}
             ORDER BY payload->>'date' DESC, payload->>'created_at' DESC LIMIT %s""", params + [limit])
         rows = cur.fetchall(); cur.close(); conn.close()
-        # Il diario non ha progetto: per un membro a progetti selezionati
-        # resta vuoto (_project_visible).
+        # The diary has no project: for a member with selected projects
+        # it stays empty (_project_visible).
         return {"results": _project_visible([
             {"id": str(r[0]), "memory": r[1],
              "metadata": {"date": r[2], "tags": r[3], "source_ui": r[4],

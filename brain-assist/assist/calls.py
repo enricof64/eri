@@ -1,27 +1,27 @@
-"""P7 «Chiamate»: scheda del chiamante e registrazioni → Brain.
+"""P7 «Chiamate»: caller card and recordings → Brain.
 
-Due pezzi, decisi il 2026-10-06 (requisiti, linee guida §5.7):
+Two pieces, decided on 2026-10-06 (requirements, guidelines §5.7):
 
-**P7a — scheda del chiamante.** L'app riconosce il numero (PHONE_STATE +
-READ_CALL_LOG) e mostra sopra lo schermo il contatto Monica. Per essere
-istantanea e funzionare offline usa un indice numero→contatto tenuto sul
-telefono (`GET /v1/app/caller/index`); il dettaglio (TUTTE le note, attivita',
-compleanno, task aperti, «di cosa avevate parlato l'ultima volta») arriva da
-`GET /v1/app/caller?number=`. Numero sconosciuto: si cerca nei documenti (RAG)
-e l'app offre «crea contatto» (`POST /v1/app/caller/contact`).
+**P7a — caller card.** The app recognizes the number (PHONE_STATE +
+READ_CALL_LOG) and shows the Monica contact over the screen. To be
+instant and work offline it uses a number→contact index kept on the phone
+(`GET /v1/app/caller/index`); the detail (ALL the notes, activities,
+birthday, open tasks, «what you talked about last time») comes from
+`GET /v1/app/caller?number=`. Unknown number: documents (RAG) are searched
+and the app offers «crea contatto» (`POST /v1/app/caller/contact`).
 
-**P7b — registrazioni.** Registra ShizuCallRecorder (GPL-3: niente codice
-suo qui); l'app carica i file di `/sdcard/CallRecording/` con `POST /v1/calls`.
-Il server, in una coda persistente (sqlite in /data, un lavoro per volta: la
-GPU e' una): trascrizione (Whisper via LiteLLM, a pezzi se lunga) → riassunto
-JSON con `eri-nothink` (impegni, date, cifre, follow-up, task PROPOSTI) →
-contatto per numero (ultime 9 cifre, come wa-analisi) → attivita' Monica +
-voce di diario → audio cancellato (default) → notifica «salvato in Monica»
-con annullamento (`POST /v1/calls/{id}/undo`).
+**P7b — recordings.** ShizuCallRecorder records (GPL-3: none of its code
+here); the app uploads the files from `/sdcard/CallRecording/` with `POST /v1/calls`.
+The server, in a persistent queue (sqlite in /data, one job at a time: there is
+one GPU): transcription (Whisper via LiteLLM, in chunks if long) → JSON summary
+with `eri-nothink` (commitments, dates, figures, follow-ups, PROPOSED tasks) →
+contact by number (last 9 digits, like wa-analisi) → Monica activity +
+diary entry → audio deleted (default) → «salvato in Monica» notification
+with undo (`POST /v1/calls/{id}/undo`).
 
-Confronto dei numeri: E.164 per mostrarli, ultime 9 cifre per abbinarli
-(stessa chiave di /srv/appdata/wa-analisi/corpus.py `chiave()`): in
-rubrica gli stessi numeri compaiono come «06 16…», «+33 6 16…», «0033…».
+Number comparison: E.164 to display them, last 9 digits to match them
+(same key as /srv/appdata/wa-analisi/corpus.py `chiave()`): in the
+address book the same numbers appear as «06 16…», «+33 6 16…», «0033…».
 """
 from __future__ import annotations
 
@@ -81,15 +81,15 @@ def _cfg() -> Dict[str, Any]:
 # ── numeri ──────────────────────────────────────────────────────────────────
 
 def normalize_number(raw: Optional[str], default_cc: Optional[str] = None) -> Optional[str]:
-    """Numero in E.164 (`+33639980001`), o None se non si puo' dire.
+    """Number in E.164 (`+33639980001`), or None if it cannot be determined.
 
-    - `+…` e `00…` hanno gia' il prefisso internazionale;
-    - 10 cifre che iniziano per 0 = numero nazionale del paese di default
-      (Francia: `06 39 98 00 01` → `+33639980001`);
-    - 11+ cifre senza `+` = prefisso internazionale gia' dentro;
-    - il resto (numeri brevi, `3331234567` senza prefisso) resta None: per
-      abbinarli basta la chiave a 9 cifre.
-    Stessa logica dell'app (`shared/calls/PhoneNumbers.kt`)."""
+    - `+…` and `00…` already have the international prefix;
+    - 10 digits starting with 0 = national number of the default country
+      (France: `06 39 98 00 01` → `+33639980001`);
+    - 11+ digits without `+` = international prefix already included;
+    - the rest (short numbers, `3331234567` without a prefix) stays None: to
+      match them the 9-digit key is enough.
+    Same logic as the app (`shared/calls/PhoneNumbers.kt`)."""
     s = (raw or "").strip()
     if not s:
         return None
@@ -111,14 +111,14 @@ def normalize_number(raw: Optional[str], default_cc: Optional[str] = None) -> Op
 
 
 def match_key(raw: Optional[str]) -> Optional[str]:
-    """Ultime 9 cifre: la chiave con cui si abbinano i numeri (None se < 9)."""
+    """Last 9 digits: the key used to match numbers (None if < 9)."""
     d = re.sub(r"\D", "", raw or "")
     return d[-9:] if len(d) >= 9 else None
 
 
-# ── nomi dei file di ShizuCallRecorder ──────────────────────────────────────
-# `20260912_195316.892+0200_out_+33639980001.ogg`: data, ora(.millisecondi),
-# fuso, direzione, numero. Numero nascosto → parte vuota o non numerica.
+# ── ShizuCallRecorder file names ─────────────────────────────────────────────
+# `20260912_195316.892+0200_out_+33639980001.ogg`: date, time(.milliseconds),
+# timezone, direction, number. Hidden number → empty or non-numeric part.
 _NAME = re.compile(
     r"^(?P<d>\d{8})_(?P<t>\d{6})(?:\.(?P<ms>\d{1,3}))?(?P<tz>[+-]\d{4})?_"
     r"(?P<dir>in|out|incoming|outgoing)_(?P<num>[^/\\]*?)\.(?P<ext>[A-Za-z0-9]{2,5})$")
@@ -165,11 +165,11 @@ def _due(v: Any) -> Optional[str]:
 
 
 def validate_summary(obj: Any) -> Dict[str, Any]:
-    """Riporta il JSON del modello allo schema fisso (o ValueError).
+    """Brings the model's JSON back to the fixed schema (or ValueError).
 
-    `summary` obbligatorio; le liste si ripuliscono (voci senza testo scartate,
-    al massimo 10, date non ISO → null): un campo sbagliato non deve buttare
-    via il riassunto, ma nemmeno arrivare all'app in una forma inattesa."""
+    `summary` is required; lists are cleaned (entries without text discarded,
+    at most 10, non-ISO dates → null): a wrong field must not throw
+    away the summary, but must not reach the app in an unexpected form either."""
     if not isinstance(obj, dict):
         raise ValueError("summary is not an object")
     summary = _s(obj.get("summary"), 1500)
@@ -252,7 +252,7 @@ def get(cid: str) -> Optional[Dict[str, Any]]:
 def _owned(cid: str, p: Principal) -> Dict[str, Any]:
     r = get(cid)
     if r is None or r["user_id"] != p.user_id:
-        # 404 e non 403: non si conferma l'esistenza di una chiamata altrui
+        # 404 and not 403: we do not confirm the existence of someone else's call
         raise ApiError(404, "calls.not_found", "call not found")
     return r
 
@@ -365,8 +365,8 @@ async def phone_index(user_id: str, force: bool = False) -> Dict[str, Any]:
                         "relation": _relation(e), "birthday": e.get("birthdate") or None,
                         "excluded": _excluded(e.get("tags") or [])})
     entries.sort(key=lambda x: (x["key"], x["contact_id"]))
-    # Intero (l'app lo decodifica come Int): 7 cifre esadecimali = 28 bit, sta in un Int32.
-    # Era una stringa esadecimale → «Unexpected symbol in numeric literal» nell'app (07/10).
+    # Integer (the app decodes it as Int): 7 hex digits = 28 bits, fits in an Int32.
+    # It used to be a hex string → «Unexpected symbol in numeric literal» in the app (07/10).
     version = int(hashlib.sha1(json.dumps(entries, sort_keys=True).encode()).hexdigest()[:7], 16)
     out = {"user_id": user_id, "generated_at": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds"),
            "version": version, "default_cc": cc, "entries": entries}
@@ -381,7 +381,7 @@ def lookup(index: Dict[str, Any], number: Optional[str]) -> List[Dict[str, Any]]
     return [e for e in index.get("entries") or [] if e["key"] == key]
 
 
-# ── scheda del chiamante ────────────────────────────────────────────────────
+# ── caller card ──────────────────────────────────────────────────────────────
 
 def _birthday_info(contact: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:
     bd = (((contact.get("information") or {}).get("dates") or {}).get("birthdate") or {})
@@ -467,14 +467,14 @@ def _last_talk(user_id: str, key: str, detail: Dict[str, Any]) -> Optional[Dict[
 
 
 async def _number_hits(p: Principal, number: str) -> List[Dict[str, Any]]:
-    """Il numero compare in qualche documento (fatture, email)? Si tengono solo
-    i risultati il cui testo contiene davvero le cifre: per un numero la
-    ricerca semantica, da sola, porta rumore.
+    """Does the number appear in any document (invoices, emails)? Only the
+    results whose text really contains the digits are kept: for a number,
+    semantic search alone brings noise.
 
-    UNA ricerca sola, col numero in E.164: ognuna costa 3-5 s di rerank su CPU
-    e in parallelo si mettono in fila (misurato il 2026-10-07: due forme
-    insieme 8,9 s). Risultati giusti per forma: `+33…` 3, `06…` compatto 3,
-    `06 16 69…` spaziato 1, solo cifre 0, due forme nella stessa query 0."""
+    ONE search only, with the number in E.164: each one costs 3-5 s of CPU rerank
+    and in parallel they queue up (measured on 2026-10-07: two forms
+    together 8.9 s). Correct results per form: `+33…` 3, compact `06…` 3,
+    spaced `06 16 69…` 1, digits only 0, two forms in the same query 0."""
     cc = _cfg()["default_cc"]
     e164 = normalize_number(number, cc)
     key = match_key(number) or ""
@@ -547,7 +547,7 @@ async def caller_card(p: Principal, uid: str, number: str) -> Dict[str, Any]:
     return out
 
 
-# ── elaborazione di una registrazione ───────────────────────────────────────
+# ── processing a recording ───────────────────────────────────────────────────
 
 _MIME = {"ogg": "audio/ogg", "opus": "audio/ogg", "m4a": "audio/mp4", "mp4": "audio/mp4",
          "aac": "audio/aac", "mp3": "audio/mpeg", "wav": "audio/wav", "amr": "audio/amr",
@@ -555,10 +555,10 @@ _MIME = {"ogg": "audio/ogg", "opus": "audio/ogg", "m4a": "audio/mp4", "mp4": "au
 
 
 def _split_audio(path: str, chunk_s: float) -> Tuple[Optional[float], Optional[List[bytes]]]:
-    """Decodifica (PyAV) in PCM 16 kHz mono e taglia in WAV da `chunk_s`.
+    """Decodes (PyAV) to 16 kHz mono PCM and cuts into WAVs of `chunk_s`.
 
-    Ritorna (durata, pezzi); pezzi None = mandare il file com'e' (corto, o PyAV
-    assente: in quel caso si prova comunque, con un timeout lungo)."""
+    Returns (duration, chunks); chunks None = send the file as is (short, or PyAV
+    absent: in that case we try anyway, with a long timeout)."""
     try:
         import av  # type: ignore
     except ImportError:
@@ -575,7 +575,7 @@ def _split_audio(path: str, chunk_s: float) -> Tuple[Optional[float], Optional[L
                     pcm += bytes(out.planes[0])[:out.samples * 2]
             for out in res.resample(None):
                 pcm += bytes(out.planes[0])[:out.samples * 2]
-    except Exception:  # noqa: BLE001 — formato strano: si manda il file intero
+    except Exception:  # noqa: BLE001 — odd format: send the whole file
         log.warning("audio non decodificabile con PyAV: mando il file intero", exc_info=True)
         return None, None
     duration = len(pcm) / (2 * rate)
@@ -639,8 +639,8 @@ def _verso(direction: str, who: str) -> str:
 
 async def summarize(transcript: str, me: str, direction: str, who: str,
                     started_at: str) -> Tuple[Dict[str, Any], bool]:
-    """(riassunto validato, ok). Se il modello non risponde o sbaglia lo schema
-    due volte, un riassunto di ripiego dal testo: la chiamata non si perde."""
+    """(validated summary, ok). If the model does not answer or gets the schema wrong
+    twice, a fallback summary from the text: the call is not lost."""
     text = transcript
     if len(text) > TRANSCRIPT_CAP:
         half = TRANSCRIPT_CAP // 2
@@ -710,7 +710,7 @@ async def run_call(cid: str) -> Dict[str, Any]:
     uid = r["user_id"]
     _exec("UPDATE calls SET status='processing', attempts=attempts+1 WHERE id=?", (cid,))
     try:
-        # 1) contatto (prima della trascrizione: un contatto escluso non si trascrive)
+        # 1) contact (before transcription: an excluded contact is not transcribed)
         contact: Optional[Dict[str, Any]] = None
         if r.get("mkey"):
             try:
@@ -769,7 +769,7 @@ async def run_call(cid: str) -> Dict[str, Any]:
             log.warning("chiamata %s: voce di diario non salvata (%s)", cid, e.code)
         _exec("UPDATE calls SET status='done', finished=?, monica_activity_id=?, journal_id=?, error=? WHERE id=?",
               (time.time(), act_id, jid, None if ok else "summary_fallback", cid))
-        # 5) notifica con annullamento
+        # 5) notification with undo
         if act_id:
             ntitle = f"Chiamata con {who} salvata in Monica"
         elif contact:
@@ -781,7 +781,7 @@ async def run_call(cid: str) -> Dict[str, Any]:
                                         "turn_id": f"call-{cid}"}, category="message",
                                   source="calls")
         _exec("UPDATE calls SET delivery=? WHERE id=?", (json.dumps(res.as_dict()), cid))
-    except Exception as e:  # noqa: BLE001 — una chiamata fallita va ritentata o notificata, non persa
+    except Exception as e:  # noqa: BLE001 — a failed call must be retried or reported, not lost
         err = f"{e.code}: {e.message}" if isinstance(e, ApiError) else f"{type(e).__name__}: {e}"[:300]
         log.exception("chiamata %s non elaborata", cid)
         row = get(cid) or r
@@ -819,7 +819,7 @@ async def _worker() -> None:
         try:
             while await process_next():
                 workers.beat("calls")
-        except Exception:  # noqa: BLE001 — il worker non deve morire
+        except Exception:  # noqa: BLE001 — the worker must not die
             log.exception("worker delle chiamate")
         _WAKE.clear()
         try:
@@ -829,7 +829,7 @@ async def _worker() -> None:
 
 
 def start_worker() -> None:
-    """Avviato nel lifespan; `CALLS_WORKER=0` lo spegne (i test lo pilotano)."""
+    """Started in the lifespan; `CALLS_WORKER=0` turns it off (tests drive it)."""
     global _WORKER, _WAKE
     if os.getenv("CALLS_WORKER", "1") in ("0", "false", "no"):
         return
@@ -887,7 +887,7 @@ async def caller_new_contact(req: NewContactIn, p: Principal = Depends(require_p
     res = await _req("POST", _m("/v1/crm/contacts"), timeout=30, json={
         "first_name": req.first_name.strip(), "last_name": req.last_name.strip() or None,
         "phone": phone, "user_id": uid})
-    _INDEX.pop(uid, None)        # il prossimo indice lo contiene
+    _INDEX.pop(uid, None)        # the next index contains it
     name = " ".join(x for x in (req.first_name.strip(), req.last_name.strip()) if x)
     return {"contact_id": _first_id(res) or (str(res.get("id")) if isinstance(res, dict) else None),
             "name": res.get("complete_name") if isinstance(res, dict) and res.get("complete_name") else name}
@@ -929,7 +929,7 @@ async def upload_call(request: Request, response: Response, p: Principal = Depen
 
     existing = _exec("SELECT * FROM calls WHERE user_id=? AND filename=?", (p.user_id, filename))
     if existing and existing[0]["status"] != "failed":
-        # Idempotenza per nome file: l'app puo' ricaricare senza paura.
+        # Idempotency by file name: the app can safely re-upload.
         response.status_code = 200
         return public(existing[0], duplicate=True)
 
@@ -978,8 +978,8 @@ async def get_call(cid: str, p: Principal = Depends(require_principal)):
 
 @router.post("/{cid}/undo")
 async def undo_call(cid: str, p: Principal = Depends(require_principal)):
-    """«Annulla»: toglie da Monica l'attivita' e dal Brain la voce di diario.
-    La trascrizione resta nello storico (si cancella con DELETE)."""
+    """«Annulla»: removes the activity from Monica and the diary entry from the Brain.
+    The transcript stays in the history (it is deleted with DELETE)."""
     r = _owned(cid, p)
     if r["status"] == "undone":
         return public(r, full=True)
@@ -1013,8 +1013,8 @@ async def undo_call(cid: str, p: Principal = Depends(require_principal)):
 
 @router.delete("/{cid}")
 async def delete_call(cid: str, p: Principal = Depends(require_principal)):
-    """Cancella dallo storico trascrizione e audio (NON tocca Monica: per
-    quello c'e' l'annullamento)."""
+    """Deletes the transcript and audio from the history (does NOT touch Monica: for
+    that there is the undo)."""
     r = _owned(cid, p)
     _delete_audio(r)
     _exec("DELETE FROM calls WHERE id=?", (cid,))

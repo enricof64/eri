@@ -88,7 +88,7 @@ def _hhmm(w: Any, tz) -> Optional[str]:
     return w.astimezone(tz).strftime("%H:%M") if isinstance(w, datetime) else None
 
 
-# ── Piano di oggi ───────────────────────────────────────────────────────────
+# ── Piano di oggi (Today's plan) ────────────────────────────────────────────
 
 @dataclass
 class _Item:

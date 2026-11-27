@@ -1,22 +1,22 @@
-"""Lavori lunghi in background (P5, P9 §4.8).
+"""Long-running background jobs (P5, P9 §4.8).
 
-L'utente chiede «cercami X e fammi sapere»: il modello chiama lo strumento
-`delegate_task(goal)`, il turno risponde subito («ci lavoro, ti avviso») e il
-lavoro finisce in una coda persistente (sqlite in `/data`, sopravvive ai
-riavvii). Un worker asincrono li esegue **uno per volta** (la GPU e' una:
-l'interattivo ha la precedenza), con:
-- modello `BG_MODEL` (default `eri-high`), al massimo `BG_MAX_STEPS` passi;
-- tempo totale `BG_BUDGET_S` (default 600 s);
-- SOLO strumenti di lettura (`BG_TOOLS`): niente `device_action`, niente
-  scritture, niente strumenti che aspettano un umano, e niente `delegate_task`
-  (nessuna ricorsione);
-- niente `read_url` accanto a posta e memorie (`egress.unattended_tools`):
-  nessuno guarda il lavoro, e un'injection in una mail potrebbe far aprire
+The user asks «cercami X e fammi sapere»: the model calls the tool
+`delegate_task(goal)`, the turn answers immediately («ci lavoro, ti avviso») and the
+job goes into a persistent queue (sqlite in `/data`, survives
+restarts). An async worker runs them **one at a time** (there is one GPU:
+interactive has priority), with:
+- model `BG_MODEL` (default `eri-high`), at most `BG_MAX_STEPS` steps;
+- total time `BG_BUDGET_S` (default 600 s);
+- ONLY read tools (`BG_TOOLS`): no `device_action`, no
+  writes, no tools that wait for a human, and no `delegate_task`
+  (no recursion);
+- no `read_url` alongside mail and memories (`egress.unattended_tools`):
+  nobody watches the job, and an injection in a mail could make it open
   `https://attaccante/?q=<dati>`.
 
-A fine lavoro: `notify()` con il resoconto e il deep link
-`brain://eri?task_id=…`. Un lavoro fallito **si notifica come fallito**, non
-sparisce. L'app legge lo stato con `GET /v1/app/tasks-bg`.
+At the end of the job: `notify()` with the report and the deep link
+`brain://eri?task_id=…`. A failed job **is notified as failed**, it does not
+vanish. The app reads the state with `GET /v1/app/tasks-bg`.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ log = logging.getLogger("brain-assist.bg")
 # Strumenti concessi al lavoro in background: sola lettura.
 BG_TOOLS = ["ask_brain", "task_list", "calendar_list", "contact_info", "home_state",
             "weather", "web_search", "read_url", "mail_search",
-            # P9 posta: solo lettura (mail_send MAI in background); visibili solo all'owner
+            # P9 mail: read only (mail_send NEVER in background); visible only to the owner
             "mail_read", "mail_triage", "mail_accounts",
             # elenco/conteggio documenti (RAG), sola lettura
             "elenca_documenti", "conta_documenti",
@@ -117,7 +117,7 @@ def _db() -> sqlite3.Connection:
 def _exec(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
     c = _db()
     try:
-        with c:                       # commit (o rollback) della transazione
+        with c:                       # commit (or rollback) of the transaction
             rows = [dict(r) for r in c.execute(sql, args).fetchall()]
     finally:
         c.close()
@@ -444,8 +444,8 @@ def counts() -> Dict[str, int]:
 
 
 def recover() -> int:
-    """All'avvio: i lavori rimasti `running` (processo morto a meta') tornano in
-    coda una volta; al secondo giro si dichiarano falliti (e si notificano)."""
+    """At startup: jobs left `running` (process died halfway) go back to the
+    queue once; the second time they are declared failed (and notified)."""
     # SPEC §144: a code task follows its session, it is never re-run here
     rows = _exec("SELECT id, attempts FROM bg_tasks WHERE status='running' AND COALESCE(origin,'')!=?",
                  (ORIGIN_CODE,))
@@ -551,7 +551,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
                     "interrotta. Riprova con una domanda più circoscritta.")
     except ApiError as e:
         status, error, friendly = "failed", f"{e.code}: {e.message}", e.message
-    except Exception as e:  # noqa: BLE001 — il fallimento va notificato, non perso
+    except Exception as e:  # noqa: BLE001 — the failure must be notified, not lost
         log.exception("lavoro in background %s fallito", tid)
         status, error, friendly = "failed", type(e).__name__, ""
     if stopped:
@@ -689,7 +689,7 @@ async def _worker() -> None:
         try:
             while await process_next():
                 workers.beat("bgtasks")
-        except Exception:  # noqa: BLE001 — il worker non deve morire
+        except Exception:  # noqa: BLE001 — the worker must not die
             log.exception("worker dei lavori in background")
         _WAKE.clear()
         try:
@@ -699,7 +699,7 @@ async def _worker() -> None:
 
 
 def start_worker() -> None:
-    """Avviato nel lifespan; `BG_WORKER=0` lo spegne (i test lo pilotano a mano)."""
+    """Started in the lifespan; `BG_WORKER=0` turns it off (tests drive it by hand)."""
     global _WORKER, _WAKE
     if os.getenv("BG_WORKER", "1") in ("0", "false", "no"):
         return

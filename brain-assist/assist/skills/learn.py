@@ -330,7 +330,7 @@ async def review_episode(user_id: str, turns: List[Dict[str, Any]], *, who: str 
         return {"action": "error", "error": type(e).__name__, "why": why}
 
 
-# ── «Non va» (SPEC §152) ────────────────────────────────────────────────────
+# ── «Non va» (SPEC §152) ─────────────────────────────────────────────────────
 
 def after_feedback(person: str, message: Dict[str, Any], verdict: Dict[str, Any], *,
                    space_id: Optional[str] = None, ctx: Optional[Dict[str, Any]] = None

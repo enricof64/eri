@@ -1,12 +1,12 @@
-"""Gateway delle sezioni dell'app (SPEC 1.2, aggiunte del 2026-10-06 sera):
-Memorie (dettaglio/modifica/cancellazione), Diario vocale, Documenti/File,
-Task (progetti), Contatti (note, compleanni), Mappa + Foto (Immich via
-proxy), Grafo (esploratore per entita'), Sistema (sola lettura).
+"""Gateway for the app's sections (SPEC 1.2, additions of the evening of 2026-10-06):
+Memories (detail/edit/delete), Voice diary, Documents/Files,
+Tasks (projects), Contacts (notes, birthdays), Map + Photos (Immich via
+proxy), Graph (per-entity explorer), System (read-only).
 
-Router a parte rispetto a `gateway.py` per non intrecciarsi con chi lavora
-sull'Assist. Stesse regole: ogni `user_id` passa da `principal.ensure()`
-prima di toccare il Brain, e le memorie si controllano anche DOPO averle
-lette (il proprietario sta nella memoria, non nella richiesta).
+A separate router from `gateway.py` so as not to get tangled with whoever works
+on the Assist. Same rules: every `user_id` goes through `principal.ensure()`
+before touching the Brain, and memories are also checked AFTER being
+read (the owner is in the memory, not in the request).
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ AUDIO_MAX_BYTES = 25 * 1024 * 1024   # ~25 min di AAC a 128 kbit/s
 
 
 def _personal_scope(p: Principal) -> List[str]:
-    """Principale prima, poi i gruppi condivisi; senza gli agenti (BRAIN_AGENT_USER)."""
+    """Principal first, then the shared groups; without the agents (BRAIN_AGENT_USER)."""
     users = [p.user_id] + [s for s in p.scopes if s != p.user_id]
     skip = agent_user_ids() | {"all"}
     return [u for u in users if u not in skip]
@@ -39,10 +39,10 @@ async def _owned_memory(memory_id: str, p: Principal, write: bool = False) -> di
     m = await brain_app.memory_get(memory_id)
     owner = (m.get("user_id") or "").strip().lower()
     if not owner or not p.allows(owner):
-        # 404 e non 403: non si conferma l'esistenza di una memoria altrui.
+        # 404 and not 403: we do not confirm the existence of someone else's memory.
         raise ApiError(404, "not_found", "memory not found")
     if write and not p.can_write(owner):
-        # leggibile (grant `reader`) ma non sua ne' di un gruppo di cui e' membro
+        # readable (`reader` grant) but neither theirs nor of a group they belong to
         raise ApiError(403, "scope.read_only", f"memories of '{owner}' are read-only for this profile")
     return m
 
@@ -111,8 +111,8 @@ async def app_memory_list(q: str = "", limit: int = Query(50, ge=1, le=200),
                           tag: Optional[str] = None,
                           type: str = Query("memory", pattern="^(memory|journal|coding_session|all)$"),
                           p: Principal = Depends(require_principal)):
-    """Come `GET /v1/app/memories`, con i filtri categoria, tag e tipo
-    (default `memory`: senza, l'elenco e' per meta' voci di diario)."""
+    """Like `GET /v1/app/memories`, with category, tag and type filters
+    (default `memory`: without it, the list is half diary entries)."""
     uid = p.ensure(user_id)
     cat = (category or "").strip().lower() or None
     tg = (tag or "").strip().lower() or None
@@ -207,8 +207,8 @@ async def app_contact_note(contact_id: int, req: NoteIn, p: Principal = Depends(
 @router.get("/birthdays")
 async def app_birthdays(days: int = Query(30, ge=1, le=366), user_id: Optional[str] = None,
                         p: Principal = Depends(require_principal)):
-    """Compleanni di oggi (tutti i contatti) + promemoria Monica nei prossimi
-    `days` giorni (dove Monica mette anche gli auguri ricorrenti)."""
+    """Today's birthdays (all contacts) + Monica reminders in the next
+    `days` days (where Monica also puts recurring greetings)."""
     uid = p.ensure(user_id)
     out: Dict[str, Any] = {"user_id": uid}
     try:
@@ -255,7 +255,7 @@ async def app_photos_of_day(day: str, user_id: Optional[str] = None,
 async def app_photo_thumb(asset_id: str, size: str = Query("thumbnail", pattern="^(thumbnail|preview)$"),
                           user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
     data, ctype = await brain_app.photo_thumb(p.ensure(user_id), asset_id, size)
-    # private: la miniatura e' del profilo, nessuna cache condivisa deve tenerla
+    # private: the thumbnail belongs to the profile, no shared cache must keep it
     return Response(content=data, media_type=ctype,
                     headers={"Cache-Control": "private, max-age=86400"})
 
@@ -291,13 +291,13 @@ async def app_graph_entity(name: str = Query(..., min_length=1), limit: int = Qu
 @router.get("/system")
 async def app_system(p: Principal = Depends(require_principal)):
     scope = set(_personal_scope(p))
-    # Le fonti sono dell'installazione: i loro errori (percorsi, nomi di
-    # cartelle e account, messaggi dei servizi) parlano anche dei dati degli
-    # altri. Solo l'amministratore li vede (audit 2026-10-11, finding 26).
+    # The sources belong to the installation: their errors (paths, folder and
+    # account names, service messages) also speak of other people's data.
+    # Only the administrator sees them (audit 2026-10-11, finding 26).
     from . import authz
     admin = await authz.can_administer(p)
     out: Dict[str, Any] = {"brain_assist": {"version": __version__, "ok": True}}
-    # in parallelo: la panoramica dell'ingest da sola costa qualche secondo
+    # in parallel: the ingest overview alone costs a few seconds
     health, ov = await asyncio.gather(brain_app.services_health(), brain_app.ingest_overview(),
                                       return_exceptions=True)
     if isinstance(health, ApiError):
@@ -313,7 +313,7 @@ async def app_system(p: Principal = Depends(require_principal)):
         for s in ov.get("sources") or []:
             if s.get("kind") == "ai" or s.get("key") == "prova":
                 continue
-            # Solo i conteggi dello scope: non si mostra quanto hanno gli altri.
+            # Only the scope's counts: we do not show how much the others have.
             by = {u: v for u, v in (s.get("by_user") or {}).items() if u in scope}
             sources.append({
                 "key": s.get("key"), "label": s.get("label"), "kind": s.get("kind"),

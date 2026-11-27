@@ -1,38 +1,38 @@
-"""Notifiche verso una persona: UnifiedPush e/o WhatsApp (P9, §4.4).
+"""Notifications to a person: UnifiedPush and/or WhatsApp (P9, §4.4).
 
-Un solo punto d'uscita per tutto cio' che il server manda di sua iniziativa
-(job, push degli script, lavori in background, allarmi):
+A single exit point for everything the server sends on its own initiative
+(jobs, script pushes, background work, alarms):
 
     res = await notify("alice", {"title": "...", "body": "...", "category": "job"})
-    res.delivered  # True solo se ALMENO un canale ha consegnato
+    res.delivered  # True only if AT LEAST one channel delivered
 
-Regole (dalle lezioni della casa, P9 §3):
-- **ogni consegna ha un esito esplicito** (`DeliveryResult`), con il dettaglio
-  per canale; nessun canale riuscito = errore loggato e CONTATO
-  (`STATS["failed"]`), mai un 200 silenzioso;
-- il canale si sceglie per **categoria** (`briefing`, `reminder`, `alert`,
-  `message`, `job`) secondo le preferenze dell'utente, salvate sul server e
-  modificabili dall'app (`GET/PUT /v1/app/notify/prefs`);
-- se il canale scelto non consegna (es. WhatsApp giu': e' gia' successo per
-  settimane senza che nessuno lo vedesse) si **ripiega** sull'altro, e il
-  ripiego e' scritto nell'esito (`fallback_used`);
-- **ogni notifica e' archiviata** (`inbox.py`, sezione «Notifiche» dell'app)
-  con il testo completo e l'esito, ANCHE se nessun canale l'ha consegnata:
-  niente va perso. `source` dice chi l'ha mandata (job, rotta, lavoro...).
+Rules (from the house's lessons, P9 §3):
+- **every delivery has an explicit outcome** (`DeliveryResult`), with the detail
+  per channel; no successful channel = error logged and COUNTED
+  (`STATS["failed"]`), never a silent 200;
+- the channel is chosen by **category** (`briefing`, `reminder`, `alert`,
+  `message`, `job`) according to the user's preferences, stored on the server and
+  editable from the app (`GET/PUT /v1/app/notify/prefs`);
+- if the chosen channel does not deliver (e.g. WhatsApp down: it already happened for
+  weeks without anyone noticing) it **falls back** to the other, and the
+  fallback is written in the outcome (`fallback_used`);
+- **every notification is archived** (`inbox.py`, «Notifiche» section of the app)
+  with the full text and the outcome, EVEN if no channel delivered it:
+  nothing is lost. `source` says who sent it (job, route, work...).
 
-**Quale app** (2026-10-08): Second Brain, ERI Chat, ERI Note ed ERI Task hanno ognuna
-il suo endpoint UnifiedPush. `notify(..., app=)` sceglie l'app; senza, la si
-deduce dall'origine (`target_app`): una conversazione (`brain://chat/...`) o una
-sessione Code (`brain://code/...`) vanno a ERI Chat, `brain://tasks...` a ERI
-Task (2026-10-13), tutto il resto
-(assistente/voce, allarmi, sistema, approvazioni delle azioni sul server) a
-Second Brain. Se l'app scelta non ha registrazioni si ripiega su Second Brain
+**Which app** (2026-10-08): Second Brain, ERI Chat, ERI Note and ERI Task each have
+their own UnifiedPush endpoint. `notify(..., app=)` chooses the app; without it, it is
+inferred from the origin (`target_app`): a conversation (`brain://chat/...`) or a
+Code session (`brain://code/...`) go to ERI Chat, `brain://tasks...` to ERI
+Task (2026-10-13), everything else
+(assistant/voice, alarms, system, approvals of server actions) to Second
+Brain. If the chosen app has no registrations it falls back to Second Brain
 (`push.send_push`).
 
-WhatsApp passa da un'interfaccia (`WhatsAppSender`): l'implementazione vera e'
-il client del sidecar `wa-bridge` (ramo dei canali), che la registra con
-`set_whatsapp_sender()`. Finche' non c'e', il `_NullWhatsApp` risponde «non
-disponibile» e si ripiega su UnifiedPush.
+WhatsApp goes through an interface (`WhatsAppSender`): the real implementation is
+the client of the `wa-bridge` sidecar (channels branch), which registers it with
+`set_whatsapp_sender()`. Until it exists, `_NullWhatsApp` answers «non
+disponibile» and falls back to UnifiedPush.
 """
 from __future__ import annotations
 
@@ -53,22 +53,22 @@ from .errors import ApiError
 
 log = logging.getLogger("brain-assist.notify")
 
-# `approval` (2026-10-07): richieste di approvazione delle azioni sul server
-# (approvals.py) e il loro esito. Sempre push: i tasti Approva/Nega esistono
-# solo nell'app, e i dati della richiesta non vanno su WhatsApp.
+# `approval` (2026-10-07): approval requests for server actions
+# (approvals.py) and their outcome. Always push: the Approve/Deny buttons exist
+# only in the app, and the request data must not go on WhatsApp.
 CATEGORIES = ("briefing", "reminder", "alert", "message", "job", "approval")
 CHANNELS = ("push", "whatsapp", "both")
 PRIORITY_HINTS = ("info", "warning", "critical")
 _NTFY_PRIORITY = {"1": "info", "2": "info", "3": "info", "4": "warning", "5": "critical",
                   "min": "info", "low": "info", "default": "info", "high": "warning",
                   "urgent": "critical", "max": "critical"}
-# Default per categoria. Push ovunque: WhatsApp oggi e' giu', e per un allarme
-# conta che arrivi (P9 §4.4: «ntfy/UnifiedPush prima»). Gli allarmi vanno su
-# entrambi i canali quando WhatsApp torna, per ridondanza.
+# Default per category. Push everywhere: WhatsApp is down today, and for an alarm
+# what matters is that it arrives (P9 §4.4: «ntfy/UnifiedPush prima»). Alarms go on
+# both channels when WhatsApp comes back, for redundancy.
 DEFAULTS: Dict[str, str] = {"briefing": "push", "reminder": "push", "alert": "both",
                             "message": "push", "job": "push", "approval": "push"}
-# Categoria -> `type` del payload UnifiedPush (SPEC 4.A.1: decide il canale
-# Android e quindi suono/importanza sul telefono).
+# Category -> `type` of the UnifiedPush payload (SPEC 4.A.1: it decides the Android
+# channel and therefore sound/importance on the phone).
 PUSH_TYPE: Dict[str, str] = {"briefing": "briefing", "reminder": "reminder", "alert": "system",
                              "message": "assist", "job": "system", "approval": "approval"}
 
@@ -98,11 +98,11 @@ def target_app(payload: Dict[str, Any], source: Optional[str] = None) -> str:
 
 @runtime_checkable
 class WhatsAppSender(Protocol):
-    """Contratto per il client del sidecar WhatsApp (ramo `feat/p9-canali`).
+    """Contract for the WhatsApp sidecar client (branch `feat/p9-canali`).
 
-    `send_text` NON solleva: restituisce `{"ok": bool, "error"?: str, ...}`.
-    `available` dice se il bridge e' collegato e se l'utente ha un numero
-    associato (mappa identita' dei canali)."""
+    `send_text` does NOT raise: it returns `{"ok": bool, "error"?: str, ...}`.
+    `available` says whether the bridge is connected and whether the user has an
+    associated number (channel identity map)."""
 
     async def available(self, user_id: str) -> bool: ...
 
@@ -121,7 +121,7 @@ _WA: WhatsAppSender = _NullWhatsApp()
 
 
 def set_whatsapp_sender(sender: Optional[WhatsAppSender]) -> None:
-    """Il sidecar registra qui il proprio client (None = torna al no-op)."""
+    """The sidecar registers its own client here (None = back to the no-op)."""
     global _WA
     _WA = sender or _NullWhatsApp()
 
@@ -183,7 +183,7 @@ def user_prefs(user_id: str) -> Dict[str, Any]:
     bt = raw.get("briefing_time")
     return {"categories": cats,
             "briefing_time": bt if isinstance(bt, str) and _valid_hhmm(bt) else default_briefing_time(),
-            "briefing_enabled": raw.get("briefing_enabled"),   # None = default del server
+            "briefing_enabled": raw.get("briefing_enabled"),   # None = server default
             "explicit": sorted((raw.get("categories") or {}).keys())}
 
 
@@ -246,12 +246,12 @@ async def set_user_section(user_id: str, name: str, fields: Dict[str, Any]) -> D
 class DeliveryResult:
     user_id: str
     category: str
-    requested: str                       # canale chiesto (o da preferenza)
+    requested: str                       # channel requested (or from preference)
     delivered: bool = False
     channels: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     fallback_used: bool = False
     error: Optional[str] = None
-    notification_id: Optional[str] = None   # id nell'archivio (None = non archiviata)
+    notification_id: Optional[str] = None   # id in the archive (None = not archived)
     app: str = "brain"                      # app the push was meant for
 
     @property
@@ -300,7 +300,7 @@ def reset_stats() -> None:
 async def _send_push(user_id: str, payload: Dict[str, Any], app: str = "brain") -> Dict[str, Any]:
     try:
         r = await push.send_push(user_id, payload, app=app)
-    except Exception as e:  # noqa: BLE001 — un canale non deve far cadere l'altro
+    except Exception as e:  # noqa: BLE001 — one channel must not bring down the other
         log.exception("push verso %s fallito", user_id)
         return {"ok": False, "error": type(e).__name__}
     if not r.get("results"):
@@ -386,24 +386,24 @@ def _clean_payload(payload: Dict[str, Any], category: str) -> Dict[str, Any]:
            "title": title, "body": body, "deep_link": payload.get("deep_link")}
     if payload.get("turn_id"):
         out["turn_id"] = str(payload["turn_id"])[:64]
-    # Urgenza per il telefono: `warning`/`critical` vanno sul canale Android
-    # degli allarmi (heads-up). Un allarme senza indicazione e' `warning`.
+    # Urgency for the phone: `warning`/`critical` go to the Android alarm
+    # channel (heads-up). An alarm with no indication is `warning`.
     hint = str(payload.get("priority_hint") or payload.get("priority") or "").strip().lower()
     hint = _NTFY_PRIORITY.get(hint, hint)      # mittenti in stile ntfy (4/5, high/urgent)
     if hint not in PRIORITY_HINTS:
         hint = "warning" if category == "alert" else ""
     if hint:
         out["priority_hint"] = hint
-    # Dati strutturati di una richiesta di approvazione (tasti della
-    # notifica). Vanno SOLO nel push: `_wa_text` usa titolo e corpo, e
-    # l'archivio registra titolo, corpo e link.
+    # Structured data of an approval request (notification
+    # buttons). They go ONLY in the push: `_wa_text` uses title and body, and
+    # the archive records title, body and link.
     if isinstance(payload.get("approval"), dict):
         out["approval"] = payload["approval"]
     return out
 
 
 def _full_body(payload: Dict[str, Any]) -> str:
-    """Il corpo INTERO per l'archivio (il push lo taglia a 1000 caratteri)."""
+    """The FULL body for the archive (the push truncates it to 1000 characters)."""
     return str(payload.get("body") or "").strip()
 
 
@@ -421,20 +421,20 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
                  app: Optional[str] = None,
                  space: Optional[Dict[str, Any]] = None,
                  notification_id: Optional[str] = None) -> DeliveryResult:
-    """Consegna `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
-    a `user_id`.
+    """Deliver `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
+    to `user_id`.
 
-    `channel`: `push` | `whatsapp` | `both`; None = preferenza dell'utente per
-    la categoria. Con un solo canale, se fallisce si prova l'altro (ripiego).
-    `source`: chi la manda (`job:briefing`, `push:<rotta>`, `delegate_task`...),
-    scritto nell'archivio delle notifiche.
-    `app`: `brain` | `chat` | `notes` | `tasks`; None = dedotta dall'origine (`target_app`).
+    `channel`: `push` | `whatsapp` | `both`; None = the user's preference for
+    the category. With a single channel, if it fails the other is tried (fallback).
+    `source`: who sends it (`job:briefing`, `push:<rotta>`, `delegate_task`...),
+    written in the notification archive.
+    `app`: `brain` | `chat` | `notes` | `tasks`; None = inferred from the origin (`target_app`).
     `space` (SPEC §54.6): `{id, name}` of the WORK space the notification
     belongs to — archived with it, carried by the push and its deep link,
     and never sent on WhatsApp (work stays off the personal channels).
-    `notification_id`: nuovo tentativo di una notifica gia' archiviata (il
-    briefing ritentato): si aggiorna quella, niente copia nell'archivio.
-    Non solleva: l'esito e' sempre nel `DeliveryResult`."""
+    `notification_id`: retry of an already archived notification (the
+    retried briefing): that one is updated, no copy in the archive.
+    Does not raise: the outcome is always in the `DeliveryResult`."""
     cat = category or payload.get("category") or "job"
     if cat not in CATEGORIES:
         cat = "job"
@@ -461,9 +461,9 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
         log.error("notify a %s con messaggio vuoto (categoria %s)", uid, cat)
         return res
     text = _wa_text(clean)
-    # Archivio PRIMA dei canali: se tutto fallisce (o il processo muore a meta')
-    # la notifica resta comunque nell'app. L'id viaggia nel push, cosi' l'app
-    # la segna come letta quando la si tocca.
+    # Archive BEFORE the channels: if everything fails (or the process dies halfway)
+    # the notification stays in the app anyway. The id travels in the push, so the app
+    # marks it as read when it is tapped.
     src = source or payload.get("source") or "server"
     res.notification_id = inbox.reopen(notification_id, uid) or inbox.record(
         uid, cat, clean["title"], _full_body(payload) or clean["body"],
@@ -497,8 +497,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     return res
 
 
-# Errori dei canali -> cosa fare, in una riga per l'avviso di ntfy (il dettaglio
-# tecnico resta nel log e nell'archivio).
+# Channel errors -> what to do, in one line for the ntfy notice (the technical
+# detail stays in the log and in the archive).
 _WHY = (("revoked token", "token del dispositivo revocato, riapri l'app per registrarla di nuovo"),
         ("no push registration", "nessun dispositivo registrato, apri l'app"),
         ("endpoint gone", "registrazione scaduta, riapri l'app"),
@@ -508,7 +508,7 @@ _WHY = (("revoked token", "token del dispositivo revocato, riapri l'app per regi
 
 
 def explain(res: DeliveryResult) -> str:
-    """Perche' una notifica non e' arrivata, in breve: «push: token ...; whatsapp: ...»."""
+    """Why a notification did not arrive, in short: «push: token ...; whatsapp: ...»."""
     out = []
     for ch, r in res.channels.items():
         err = str(r.get("error") or "")

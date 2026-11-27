@@ -16,14 +16,14 @@ router = APIRouter()
 
 @router.get("/v1/connectors")
 def list_connectors(act = Depends(any_actor)):
-    """Catalogo dei connettori disponibili. La UI si disegna da qui: aggiungere
-    un servizio al progetto non richiede di toccare il frontend."""
+    """Catalogue of the available connectors. The UI is drawn from here: adding
+    a service to the project does not require touching the frontend."""
     out = {}
     for key, c in conn_catalog.CONNECTORS.items():
         entry = {k: v for k, v in c.items() if k != "env"}
         entry["key"] = key
-        # Quali campi arrivano oggi dall'ambiente: la UI lo dice all'utente,
-        # invece di mostrare un campo vuoto per un connettore che funziona.
+        # Which fields currently come from the environment: the UI tells the user,
+        # instead of showing an empty field for a connector that works.
         entry["env_fallback"] = sorted(k for k, var in (c.get("env") or {}).items()
                                        if conn_catalog.getenv(var))
         out[key] = entry
@@ -35,7 +35,7 @@ class SharedServicePut(BaseModel):
 
 @router.get("/v1/services/{service}")
 def get_shared_service(service: str, act = Depends(admin_only)):
-    """Configurazione di un connettore condiviso (una istanza per tutti)."""
+    """Configuration of a shared connector (one instance for everyone)."""
     c = conn_catalog.CONNECTORS.get(service)
     if not c or c["scope"] != conn_catalog.SCOPE_SHARED:
         raise HTTPException(404, f"'{service}' is not a shared connector")

@@ -1,23 +1,23 @@
-"""Job programmati (P9 §4.4): lanciati dal cron dell'HOST via `hc-run`.
+"""Scheduled jobs (P9 §4.4): launched by the HOST cron via `hc-run`.
 
-Perche' non uno scheduler interno: (1) Healthchecks vede anche il SILENZIO di
-un cron; (2) un riavvio/deploy di brain-assist non perde gli orari; (3) un
-solo worker uvicorn non si carica di timer.
+Why not an internal scheduler: (1) Healthchecks also sees the SILENCE of
+a cron; (2) a restart/deploy of brain-assist does not lose the schedules; (3) a
+single uvicorn worker is not loaded with timers.
 
-Forma di ogni job (lezione del 14/09: niente agenti che ciclano nei cron):
-raccolta DETERMINISTICA dei dati in codice → **al massimo una** chiamata LLM,
-SENZA strumenti → `notify()`. Se l'LLM non risponde si manda un testo
-costruito dal codice: meglio un messaggio spoglio che nessun messaggio.
+Shape of every job (lesson of 14/09: no agents looping in crons):
+DETERMINISTIC collection of the data in code → **at most one** LLM call,
+WITHOUT tools → `notify()`. If the LLM does not answer, a text
+built by the code is sent: better a bare message than no message.
 
-Esito: `{status, delivered, detail, ...}` con `status`:
-- `ok`          — fatto (anche «niente da dire»: compleanni a zero);
-- `undelivered` — c'era da avvisare ma nessun canale ha consegnato (HTTP 502);
-- `error`       — il job non e' riuscito a raccogliere i dati (HTTP 500).
+Outcome: `{status, delivered, detail, ...}` with `status`:
+- `ok`          — done (also «nothing to say»: zero birthdays);
+- `undelivered` — there was something to report but no channel delivered (HTTP 502);
+- `error`       — the job could not collect the data (HTTP 500).
 
-Un esito non `ok` identico a quello gia' segnalato oggi per lo stesso job
-(`already_reported`) torna HTTP 200: il cron del briefing ritenta ogni 15
-minuti e l'avviso su ntfy deve partire una volta (o quando l'esito cambia),
-non 20 volte (21/10). Il `detail` dice il perche' in chiaro.
+A non-`ok` outcome identical to the one already reported today for the same job
+(`already_reported`) returns HTTP 200: the briefing cron retries every 15
+minutes and the ntfy notice must go out once (or when the outcome changes),
+not 20 times (21/10). The `detail` says the why in plain words.
 """
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def _model() -> str:
 
 
 async def _one_llm_call(system: str, user: str, max_tokens: int) -> Optional[str]:
-    """L'unica chiamata LLM di un job: nessuno strumento. None se fallisce."""
+    """A job's only LLM call: no tools. None if it fails."""
     try:
         r = await llm.chat([{"role": "system", "content": system},
                             {"role": "user", "content": user}], None, _model(), max_tokens)
@@ -190,7 +190,7 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-# ── briefing del mattino ────────────────────────────────────────────────────
+# ── morning briefing ────────────────────────────────────────────────────────
 
 BRIEFING_SYSTEM = (
     "You are ERI. Compose {name}'s morning briefing for a notification: in Italian, at most 8 "
@@ -276,10 +276,10 @@ def _with_waiting(full: str, lines: List[str]) -> str:
 
 
 async def _weather_line() -> str:
-    """Meteo del briefing: `BRIEFING_PLACE`, altrimenti la casa configurata
-    (`WEATHER_HOME_*` / `WEATHER_DEFAULT_LOCATION`); nessuna delle due = niente meteo.
-    Mai la località vuota: per lo strumento vorrebbe dire «dove sono adesso», che
-    un job senza sessione non sa (finiva in AttributeError su `ctx` None)."""
+    """Briefing weather: `BRIEFING_PLACE`, otherwise the configured home
+    (`WEATHER_HOME_*` / `WEATHER_DEFAULT_LOCATION`); neither of the two = no weather.
+    Never an empty location: for the tool it would mean «where I am now», which
+    a job without a session does not know (it ended in AttributeError on `ctx` None)."""
     from .services_app import home
     from .tools.weather import _default_place, _weather
     place = os.getenv("BRIEFING_PLACE", "").strip()
@@ -289,7 +289,7 @@ async def _weather_line() -> str:
         place = "casa"
     try:
         txt = await asyncio.wait_for(_weather(None, {"location": place, "days": 1}), timeout=6)
-    except Exception as e:  # noqa: BLE001 — il meteo e' un di piu'
+    except Exception as e:  # noqa: BLE001 — the weather is a nice-to-have
         log.info("briefing: meteo non disponibile (%s)", type(e).__name__)
         return ""
     return " ".join(txt.splitlines()[:2])[:300]
@@ -304,9 +304,9 @@ async def _sleep_line(uid: str) -> str:
     except ApiError:
         return ""
     last = d.get("ultimi") or {}
-    # Solo dati di stanotte: un punteggio vecchio di giorni (orologio non
-    # sincronizzato) nel briefing sembrerebbe di oggi, e capita che l'ultimo
-    # punteggio disponibile sia vecchio di settimane.
+    # Only tonight's data: a days-old score (clock not
+    # synchronised) in the briefing would look like today's, and it happens that the latest
+    # available score is weeks old.
     oldest = (_now().date() - timedelta(days=1)).isoformat()
     bits = []
     for cat in ("sleep", "recovery"):
@@ -419,10 +419,10 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
 
 
 async def _deliver_briefing(uid: str, note: Dict[str, Any]) -> Dict[str, Any]:
-    """Consegna il briefing gia' scritto. Se nessun canale consegna lo si tiene
-    (`briefing_pending`): i giri successivi del cron ritentano QUELLO, senza
-    rifarlo con l'LLM, senza ripubblicarlo in «ERI Agenda» e aggiornando la
-    stessa voce dell'archivio (21/10: 38 copie «Non consegnata» in una mattina)."""
+    """Delivers the already written briefing. If no channel delivers it is kept
+    (`briefing_pending`): the following cron runs retry THAT one, without
+    redoing it with the LLM, without republishing it in «ERI Agenda» and updating the
+    same archive entry (21/10: 38 «Non consegnata» copies in one morning)."""
     res = await notify.notify(uid, {"title": note["title"], "body": note["body"],
                                     "deep_link": note["deep_link"]},
                               category="briefing", source="job:briefing",
@@ -453,10 +453,10 @@ def briefing_candidates(params: Dict[str, Any]) -> List[str]:
 
 
 async def job_briefing(params: Dict[str, Any]) -> Dict[str, Any]:
-    """`mode`: `scheduled` (default: il cron gira ogni 15 min fra le 6 e le 11 e
-    il job manda a chi ha l'orario passato e non l'ha ancora ricevuto oggi —
-    cosi' l'ora la sceglie l'utente nell'app; e solo nei giorni scelti, vedi
-    `agenda/prefs.py`) oppure `now` (subito, a tutti)."""
+    """`mode`: `scheduled` (default: the cron runs every 15 min between 6 and 11 and
+    the job sends to whoever's time has passed and has not yet received it today —
+    so the user picks the time in the app; and only on the chosen days, see
+    `agenda/prefs.py`) or `now` (immediately, to everyone)."""
     from .agenda import prefs as agenda_prefs
     now = _now()
     mode = params.get("mode") or "scheduled"
@@ -569,8 +569,8 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "self-review": job_self_review,
     "agents-backup": job_agents_backup,
     "matrix-monica": job_matrix_monica,
-    # nome storico del job, prima del cambio di nome del progetto: il cron di
-    # un impianto esistente lo chiama ancora cosi'
+    # historical name of the job, before the project's rename: the cron of
+    # an existing installation still calls it that
     "mail-jarvis": job_mail_autoreply,
 }
 
@@ -595,7 +595,7 @@ async def run(name: str, params: Dict[str, Any]) -> Dict[str, Any]:
             rep = prev.get("reported") or {}
             if out.get("status") != "ok":
                 if rep.get("day") == day and rep.get("sig") == sig:
-                    out["already_reported"] = True        # stesso esito gia' segnalato oggi
+                    out["already_reported"] = True        # same outcome already reported today
                 else:
                     rep = {"day": day, "sig": sig}
             else:

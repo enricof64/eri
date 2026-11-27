@@ -7,9 +7,9 @@ import os
 import re
 import time
 import traceback
-# La normalizzazione dei punteggi per scope vive in brain_core perché lì è
-# collaudabile senza tirare su FastAPI, mem0 e Postgres: è la parte di /v1/ask
-# che ha sbagliato in silenzio più a lungo (vedi retrieval/test_fusion.py).
+# Per-scope score normalisation lives in brain_core because there it can be
+# tested without bringing up FastAPI, mem0 and Postgres: it is the part of /v1/ask
+# that went wrong silently for the longest time (see retrieval/test_fusion.py).
 from brain_core.retrieval import (
     aggregate_notice,
     calendar_sources,
@@ -54,12 +54,12 @@ router = APIRouter()
 _MARK_RE = re.compile(r"</?mark[^>]*>", re.I)
 
 def _strip_marks(text: str) -> str:
-    """Toglie l'evidenziazione HTML che SiYuan mette dentro il testo trovato.
+    """Strips the HTML highlighting that SiYuan puts inside the matched text.
 
-    Solo i tag <mark>: qualunque altro markup resterebbe, ed è giusto così —
-    questa non è una sanificazione HTML e non deve sembrarlo. Se un giorno
-    arrivasse altro markup da quella sorgente, il posto della sanificazione è
-    l'ingresso, non qui.
+    Only the <mark> tags: any other markup would stay, and rightly so —
+    this is not HTML sanitisation and must not look like it. If other markup
+    ever came from that source, the place for sanitisation is the entry
+    point, not here.
     """
     return _MARK_RE.sub("", text)
 
@@ -69,40 +69,40 @@ class AskRequest(BaseModel):
     limit: int = Field(default=12, ge=1, le=50)
     include_shared: bool = True
 
-# Profondità di fetch del layer documenti, PER SCOPE. Era 10, e non era gratis:
-# ogni risultato chiesto in più a eri-rag-api costa ~250 ms, perché il
-# cross-encoder bge-reranker-v2-m3 gira su CPU e il suo costo è lineare nei
-# documenti da riordinare. Misurato su una CPU desktop, 12 documenti da 800 caratteri:
-# 1 doc 0,30 s · 2 doc 0,55 s · 4 doc 1,02 s · 8 doc 2,19 s · 12 doc 3,44 s;
-# e end-to-end su /v1/search per uno scope personale: limit=2 0,59 s · limit=6
-# 1,52 s · limit=10 2,38 s. Nel top-12 finale il layer documenti non ha mai
-# piazzato oltre il proprio rango 1 su nessuna delle query di prova, quindi i
-# ranghi 7-10 si pagavano ~0,9 s a query per non essere mai mostrati.
+# Fetch depth of the documents layer, PER SCOPE. It used to be 10, and it was not free:
+# every extra result requested from eri-rag-api costs ~250 ms, because the
+# bge-reranker-v2-m3 cross-encoder runs on CPU and its cost is linear in the
+# documents to rerank. Measured on a desktop CPU, 12 documents of 800 characters:
+# 1 doc 0.30 s · 2 docs 0.55 s · 4 docs 1.02 s · 8 docs 2.19 s · 12 docs 3.44 s;
+# and end-to-end on /v1/search for a personal scope: limit=2 0.59 s · limit=6
+# 1.52 s · limit=10 2.38 s. In the final top-12 the documents layer never
+# placed beyond its own rank 1 on any of the test queries, so
+# ranks 7-10 cost ~0.9 s per query without ever being shown.
 ASK_RAG_LIMIT = 6
 
-# Cross-encoder sul layer memorie. Stessi nomi di env di eri-rag-api, così
-# chi cambia reranker lo cambia in un posto solo; il default punta al servizio
-# che c'è sulla rete (nessuna RERANK_* è impostata su mem0-api oggi).
+# Cross-encoder on the memories layer. Same env names as eri-rag-api, so
+# whoever changes the reranker changes it in one place only; the default points to the service
+# on the network (no RERANK_* is set on mem0-api today).
 ASK_RERANK_URL = os.getenv("RERANK_URL", "http://sb-reranker:7997").rstrip("/")
 ASK_RERANK_PATH = os.getenv("RERANK_PATH", "/rerank")
 ASK_RERANK_MODEL = os.getenv("RERANK_MODEL", "reranker")
-# Interruttore di sicurezza: la funzionalità è attiva per scelta di prodotto, ma
-# se il reranker degrada si spegne con una env invece che con un rollback.
+# Safety switch: the feature is on by product choice, but
+# if the reranker degrades it is turned off with an env instead of a rollback.
 ASK_RERANK_MEMORIES = os.getenv("ASK_RERANK_MEMORIES", "1") not in ("0", "false", "no")
-# 12 candidati: il costo del cross-encoder è lineare nei token e le memorie sono
-# frasi corte, quindi qui 12 costano 0,4-1,0 s misurati contro i 3,4 s che
-# costano 12 chunk di documento da 800 caratteri.
+# 12 candidates: the cross-encoder cost is linear in tokens and memories are
+# short sentences, so here 12 cost 0.4-1.0 s measured, against the 3.4 s that
+# 12 document chunks of 800 characters cost.
 ASK_RERANK_MEM_TOPN = int(os.getenv("ASK_RERANK_MEM_TOPN", "12"))
-# K standard dell'RRF. Misurato sui due criteri di accettazione: K=10 non basta
-# (Zeplug resta terzo sulla query del mutuo), K=20 e K=60 passano entrambi, e si
-# tiene 60 per non stare sul filo.
+# Standard RRF K. Measured against the two acceptance criteria: K=10 is not enough
+# (Zeplug stays third on the mortgage query), K=20 and K=60 both pass, and 60
+# is kept so as not to sit on the edge.
 ASK_RERANK_K = float(os.getenv("ASK_RERANK_K", "60"))
 
 async def _timed(timings: Dict[str, float], name: str, coro) -> None:
-    """Ogni layer resta isolato: un connettore giù non deve far cadere la
-    query. Ma l'eccezione viene STAMPATA, non ingoiata — i `except: pass`
-    muti di prima sono il motivo per cui durante questa diagnosi il layer
-    grafo risultava rotto (lock Kuzu) senza che nulla lo segnalasse."""
+    """Each layer stays isolated: a connector being down must not bring the
+    query down. But the exception is PRINTED, not swallowed — the silent
+    `except: pass` of before is why, during this diagnosis, the graph layer
+    appeared broken (Kuzu lock) without anything signalling it."""
     t0 = time.perf_counter()
     try:
         await coro
@@ -111,18 +111,18 @@ async def _timed(timings: Dict[str, float], name: str, coro) -> None:
     timings[name] = round(time.perf_counter() - t0, 3)
 
 async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> None:
-    # Si chiede piu' del necessario perche' i due filtri qui sotto tolgono
-    # righe: con `limit=15` netto, quindici memorie ritirate producevano
-    # zero risultati utili.
+    # More than needed is requested because the two filters below remove
+    # rows: with a strict `limit=15`, fifteen retired memories produced
+    # zero useful results.
     res = await asyncio.to_thread(memory.search, query, filters={"user_id": uid}, limit=30)
     for m in res.get("results", []):
         meta = m.get("metadata") or {}
         tags = meta.get("tags") or []
-        # Le memorie ritirate non sono risposte: sono la storia di una
-        # risposta. /v1/memories/search/ le filtra dal 27/07, questa rotta
-        # no — e questa e' quella che usa `ask_brain`, cioe' l'entry point
-        # principale degli assistenti. Alla domanda "quando sono nato"
-        # rispondeva con cinque fatti ritirati su sei.
+        # Retired memories are not answers: they are the history of an
+        # answer. /v1/memories/search/ has filtered them out since 27/07, this route
+        # did not — and this is the one `ask_brain` uses, i.e. the assistants'
+        # main entry point. To the question "when was I born" it
+        # answered with five retired facts out of six.
         if "superseded" in tags or "archived" in tags:
             continue
         if _agent_notes.memory_is_note(m):      # SPEC §422: an agent's scratchpad is never an answer
@@ -131,10 +131,10 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
         # salta journal infra-daily (rumore di monitoraggio)
         if layer == "journal" and "infra-daily" in (meta.get("tags") or []):
             continue
-        # Le tracce di supersessione sono contabilita', non fatti: dicono
-        # "X e' stato sostituito da Y", e affiorando in cima alla ricerca
-        # occupano i posti di Y. Sono generate a ogni riscrittura, quindi
-        # crescono da sole.
+        # Supersession traces are bookkeeping, not facts: they say
+        # "X was replaced by Y", and surfacing at the top of the search
+        # they take Y's places. They are generated at every rewrite, so
+        # they grow by themselves.
         if "supersession" in tags or "full-consolidation" in tags:
             continue
         item = {
@@ -150,22 +150,22 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
         layers[layer].append(item)
 
 async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[str], user: str) -> None:
-    """UNA chiamata per tutti gli scope, non una per scope.
+    """ONE call for all scopes, not one per scope.
 
-    Il layer documenti è l'unico che paga un cross-encoder su CPU, e lo
-    pagava due volte (2,52 s per lo scope personale + 0,66 s per quello
-    condiviso = 3,18 s,
-    il 96% dell'intera latenza dell'endpoint). Non era nemmeno un problema
-    di serializzazione: lanciare le due in parallelo misurava 3,11 s contro
-    3,18 s, perché il reranker si accoda comunque. Il modo di pagarlo una
-    volta sola è chiederne uno solo.
+    The documents layer is the only one that pays a cross-encoder on CPU, and it
+    paid it twice (2.52 s for the personal scope + 0.66 s for the shared one
+    = 3.18 s,
+    96% of the endpoint's entire latency). It was not even a
+    serialisation problem: launching the two in parallel measured 3.11 s against
+    3.18 s, because the reranker queues anyway. The way to pay it
+    only once is to ask for only one.
 
-    E soprattutto: due liste separate non erano fondibili. Il `score` che
-    torna da /v1/search è la cosine per gli hit vettoriali ma `rrf*60`
-    (0,90-0,98) per quelli solo-lessicali, quindi riordinare per `score`
-    promuoveva gli hit FTS di un'altra scala e buttava via l'ordinamento
-    del reranker — 2,4 s di CPU spesi e poi scartati. Con un solo ranking
-    l'ordine di ARRIVO è quello del reranker, ed è quello che teniamo.
+    And above all: two separate lists could not be merged. The `score` that
+    comes back from /v1/search is the cosine for vector hits but `rrf*60`
+    (0.90-0.98) for lexical-only ones, so reordering by `score`
+    promoted FTS hits from another scale and threw away the reranker's
+    ordering — 2.4 s of CPU spent and then discarded. With a single ranking
+    the ARRIVAL order is the reranker's, and that is what we keep.
     """
     async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
         r = await c.post(f"{RAG_API}/v1/search",
@@ -178,8 +178,8 @@ async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[st
             "layer": "document", "id": str(h.get("doc_id", "")),
             "user_id": h.get("user_id") or user,
             "text": h.get("text", ""), "score": h.get("score"), "date": "",
-            # l'ordine del reranker, reso esplicito perché la fusione
-            # ordina per `_norm` e `score` qui non è una scala sola
+            # the reranker's order, made explicit because the fusion
+            # sorts by `_norm` and `score` here is not a single scale
             "_norm": 1.0 / (1 + pos),
             "meta": {"title": h.get("title"), "source": h.get("source"),
                      "doc_id": h.get("doc_id"),
@@ -190,11 +190,11 @@ async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[st
         })
 
 async def _collect_knowledge(query: str, layers: Dict[str, List[Dict]], users: List[str]) -> None:
-    # SiYuan e' UN'istanza con i taccuini di tutti: il layer mostra solo i
-    # blocchi dei taccuini il cui proprietario e' fra gli scope leggibili
-    # da chi chiede (audit 2026-10-11, finding 8 — prima tutto era
-    # `family`, cioe' le note private di Alice arrivavano a Bob). Il
-    # filtro e' DOPO la ricerca, quindi si chiede di piu' e si taglia a 8.
+    # SiYuan is ONE instance with everyone's notebooks: the layer shows only the
+    # blocks of notebooks whose owner is among the scopes readable
+    # by the requester (audit 2026-10-11, finding 8 — before, everything was
+    # `family`, i.e. Alice's private notes reached Bob). The
+    # filter comes AFTER the search, so more is requested and cut down to 8.
     nb_map = await asyncio.to_thread(_siyuan_notebook_owner_map)
     async with httpx.AsyncClient(timeout=15) as c:
         r = await c.post(f"{SIYUAN_URL}/api/search/fullTextSearchBlock",
@@ -208,8 +208,8 @@ async def _collect_knowledge(query: str, layers: Dict[str, List[Dict]], users: L
                 continue
             if len(layers["knowledge"]) >= 8:
                 break
-            # fullTextSearchBlock lascia 'updated' vuoto: il timestamp vero
-            # sta in ial.updated; fallback sul prefisso timestamp dell'id
+            # fullTextSearchBlock leaves 'updated' empty: the real timestamp
+            # is in ial.updated; fall back to the timestamp prefix of the id
             raw_upd = (blk.get("updated")
                        or (blk.get("ial") or {}).get("updated")
                        or (blk.get("id") or "")[:14])
@@ -223,19 +223,19 @@ async def _collect_knowledge(query: str, layers: Dict[str, List[Dict]], users: L
                 "layer": "knowledge",
                 "id": blk.get("rootID") or blk.get("id"),
                 "user_id": nb_owner,
-                # `content` di SiYuan arriva con l'evidenziazione della ricerca
-                # già dentro: <mark>backup</mark> <mark>restic</mark>. Otto layer
-                # su nove restituiscono testo semplice, e questo no — un
-                # consumatore non ha modo di sapere quale sta leggendo. Chi
-                # scappa correttamente l'HTML mostra i tag alla lettera; chi non
-                # lo scappa inietta il markup di SiYuan.
+                # SiYuan's `content` arrives with the search highlighting
+                # already inside: <mark>backup</mark> <mark>restic</mark>. Eight layers
+                # out of nine return plain text, and this one does not — a
+                # consumer has no way of knowing which one it is reading. Whoever
+                # correctly escapes the HTML shows the tags literally; whoever does not
+                # escape it injects SiYuan's markup.
                 #
-                # Decide l'MCP: `ask_brain` dà questi testi in pasto a un
-                # modello, e dei tag di evidenziazione lì sono rumore che il
-                # modello può ripetere. Quindi il contratto diventa uniforme:
-                # `text` è testo. La dashboard evidenzia per conto suo, e la
-                # scheda Wiki continua ad avere i marcatori perché interroga
-                # SiYuan direttamente, non da qui.
+                # The MCP decides: `ask_brain` feeds these texts to a
+                # model, and highlighting tags there are noise that the
+                # model may repeat. So the contract becomes uniform:
+                # `text` is text. The dashboard highlights on its own, and the
+                # Wiki tab keeps the markers because it queries
+                # SiYuan directly, not from here.
                 "text": _strip_marks(blk.get("content") or "")[:500], "score": 1.0,
                 "date": blk_date,
                 "meta": {"title": blk.get("hPath") or blk.get("box")},
@@ -284,17 +284,17 @@ async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> 
             if not text:
                 continue
             overlap = len({w for w in re.findall(r"\w+", text.lower())} & qwords)
-            # Lo stesso cancello che il layer task applica venti righe sopra,
-            # e che qui mancava. La ricerca di Monica va in OR sui token: su
-            # una domanda in lingua naturale restituisce comunque 8 contatti
-            # con overlap ZERO — misurato su «quando ho firmato il mutuo e a
+            # The same gate that the task layer applies twenty lines above,
+            # and that was missing here. Monica's search ORs the tokens: on
+            # a natural-language question it still returns 8 contacts
+            # with ZERO overlap — measured on «quando ho firmato il mutuo e a
             # che tasso?»: Anna Bianchi, Sofia Marchi, Elena Fabbri,
-            # Rossi Quadri Snc, Maria Neri Con…, Luca Verdi, tutti a
-            # overlap 0. Senza filtro entravano tutti con score 0.5, e siccome
-            # il layer è piccolo si prendevano i ranghi 0-7, cioè TRE posti
-            # del top-12 di OGNI query, sopra la memoria sul mutuo. Con il
-            # cancello il contatto entra solo se la query lo nomina davvero
-            # (su «Anna» l'overlap è 1 e le quattro Anna passano).
+            # Rossi Quadri Snc, Maria Neri Con…, Luca Verdi, all at
+            # overlap 0. Without the filter they all got in with score 0.5, and since
+            # the layer is small the ranks 0-7 were taken, i.e. THREE places
+            # of the top-12 of EVERY query, above the memory about the mortgage. With the
+            # gate the contact gets in only if the query really names it
+            # (on «Anna» the overlap is 1 and the four Annas pass).
             if overlap == 0:
                 continue
             layers["crm"].append({
@@ -305,10 +305,10 @@ async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> 
                          "contact_id": x.get("id")},
             })
 
-# finance (Wealthfolio): patrimonio, conti e movimenti recenti. Come il
-# CRM Monica, i dati finanziari sono personali: il layer si attiva solo
-# per il profilo alice (_wealthfolio_password_for è vuoto per gli altri).
-# Leggero: login (in cache) + 2 GET; movimenti solo se la query li evoca.
+# finance (Wealthfolio): net worth, accounts and recent transactions. Like the
+# Monica CRM, financial data is personal: the layer is active only
+# for the alice profile (_wealthfolio_password_for is empty for the others).
+# Light: login (cached) + 2 GETs; transactions only if the query evokes them.
 async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
     qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
     _FIN_TERMS = {"patrimonio", "portafoglio", "soldi", "conto", "conti",
@@ -339,7 +339,7 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
                          f"€{_eur(total)}. Conti principali — {top}"),
                 "score": 10.0, "date": as_of,
                 "meta": {"title": "Patrimonio netto", "source": "wealthfolio"}})
-            # conti che matchano lessicalmente la query
+            # accounts that lexically match the query
             for v in vals:
                 a = accounts.get(v["accountId"]) or {}
                 name = (a.get("name") or "").strip()
@@ -385,80 +385,80 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
                         "meta": {"title": f"Movimento {t.get('activityType')}",
                                  "source": "wealthfolio"}})
 
-# calendar (Nextcloud CalDAV): eventi nell'INTERVALLO nominato dalla
-# domanda. È l'unico layer che non fa una ricerca per similarità, ed è
-# deliberato.
+# calendar (Nextcloud CalDAV): events in the RANGE named by the
+# question. It is the only layer that does not do a similarity search, and that is
+# deliberate.
 #
-# Il difetto che lo motiva: alla domanda «appuntamenti in calendario
-# questa settimana» /v1/ask restituiva vecchi PDF con «calendar» nel
-# titolo e ZERO eventi, pur avendone centinaia indicizzati con
-# `source='calendar'`. Non è un problema di taratura: una
-# domanda per intervallo di date non è una domanda di similarità. «questa
-# settimana» non assomiglia al testo di nessun evento, mentre assomiglia
-# moltissimo a un documento che si chiama "calendario" — il retrieval
-# semantico stava facendo esattamente il suo mestiere, sulla domanda
-# sbagliata.
+# The defect that motivates it: to the question «appuntamenti in calendario
+# questa settimana» /v1/ask returned old PDFs with «calendar» in the
+# title and ZERO events, even though hundreds were indexed with
+# `source='calendar'`. It is not a tuning problem: a
+# question by date range is not a similarity question. «questa
+# settimana» does not resemble the text of any event, while it resembles
+# a document called "calendario" very much — semantic retrieval
+# was doing exactly its job,
+# on the wrong question.
 #
-# Perché CalDAV in diretta e non i chunk già nel RAG, che sarebbe la
-# correzione apparentemente più economica. Tre fatti, tutti verificati in
-# Postgres o sull'endpoint:
-#  1. il payload di `jarvis_rag` non ha nessun campo data (chiavi presenti:
+# Why live CalDAV and not the chunks already in the RAG, which would be the apparently cheaper
+# fix. Three facts, all verified in
+# Postgres or on the endpoint:
+#  1. the `jarvis_rag` payload has no date field at all (keys present:
 #     text, title, doc_id, source, tags, category, file_type, chunk_index,
-#     content_hash, status, user_id, pipeline_version, part_*): la data
-#     esiste solo DENTRO il testo. Filtrare per intervallo richiederebbe
-#     aggiungere il campo, reindicizzare, e aggiungere un parametro di range
-#     a /v1/search di eri-rag-api — tre servizi toccati;
-#  2. e anche a quel punto non basterebbe finché il corpus non è stato
-#     reindicizzato: le ricorrenze annuali erano salvate col DTSTART della
-#     PRIMA occorrenza (un compleanno archiviato con l'anno di nascita come
-#     data), e un filtro sulla settimana corrente su quel dato non le
-#     troverebbe mai. Da quando l'ingest espande le ricorrenze lato server (PR #7), quindi il difetto
-#     si esaurirà da sé — ma solo per gli eventi già ripassati. CalDAV
-#     interrogato con `expand=True` è corretto subito, per tutti;
-#  3. l'ingest gira una volta a notte all'01:00: alla domanda «cosa ho
-#     oggi» il RAG risponde con una fotografia vecchia fino a 24 ore, e un
-#     appuntamento preso stamattina non c'è.
+#     content_hash, status, user_id, pipeline_version, part_*): the date
+#     exists only INSIDE the text. Filtering by range would require
+#     adding the field, reindexing, and adding a range parameter
+#     to /v1/search of eri-rag-api — three services touched;
+#  2. and even then it would not be enough until the corpus was reindexed:
+#     yearly recurrences were stored with the DTSTART of the
+#     FIRST occurrence (a birthday archived with the birth year as
+#     the date), and a filter on the current week over that data would never
+#     find them. Since the ingest expands recurrences server-side (PR #7), the defect
+#     will fade by itself — but only for events already re-processed. CalDAV
+#     queried with `expand=True` is correct immediately, for everyone;
+#  3. the ingest runs once a night at 01:00: to the question «cosa ho
+#     oggi» the RAG answers with a snapshot up to 24 hours old, and an
+#     appointment made this morning is not there.
 #
-# Costo: una chiamata CalDAV misurata fra 0,76 e 1,14 s su cinque giri,
-# dentro un fan-out che per il layer documenti dura già 1,47 s (il
-# cross-encoder su CPU). Essendo in parallelo agli altri, la latenza
-# dell'endpoint non cambia.
+# Cost: one CalDAV call measured between 0.76 and 1.14 s over five runs,
+# inside a fan-out that for the documents layer already lasts 1.47 s (the
+# cross-encoder on CPU). Being in parallel with the others, the endpoint's
+# latency does not change.
 #
-# Risultato end-to-end sulla domanda di partenza, riproducendo la fusione
-# con i dati veri: i primi quattro dei dodici risultati diventano gli
-# appuntamenti dei giorni intorno a oggi, e i due PDF del 2018 escono dalla
-# lista. Prima gli eventi in risposta erano zero.
+# End-to-end result on the original question, reproducing the fusion
+# with real data: the first four of the twelve results become
+# the appointments of the days around today, and the two 2018 PDFs drop out of the
+# list. Before, the events in the answer were zero.
 #
-# Di CHI è il calendario. Dal 2026-09-03 (PR #8) le connessioni CalDAV sono
-# per-utente, quindi la domanda «quale agenda» ha la stessa risposta di
-# «quali memorie»: `users`, cioè il richiedente più gli scope condivisi che
-# può leggere (o solo sé stesso con include_shared=false). Non una variabile
-# d'ambiente: ancorare il layer a CALDAV_OWNER dava il caso muto descritto
-# nella PR #8 — Bob vedeva l'agenda di `family` e mai la propria, con il
-# gate verde mentre rispondeva coi dati di qualcun altro. Nessun errore,
-# nessun log: solo la risposta sbagliata.
+# WHOSE calendar it is. Since 2026-09-03 (PR #8) CalDAV connections are
+# per-user, so the question «which agenda» has the same answer as
+# «which memories»: `users`, i.e. the requester plus the shared scopes they
+# can read (or only themselves with include_shared=false). Not an
+# environment variable: anchoring the layer to CALDAV_OWNER gave the silent case described
+# in PR #8 — Bob saw the `family` agenda and never his own, with the
+# gate green while it answered with someone else's data. No error,
+# no log: only the wrong answer.
 async def _collect_calendar(cal_win: Dict[str, Any], cal_raw: List[Dict[str, Any]], owner: str, creds: tuple, win) -> None:
     d0, d1 = window_iso(win.start, win.end, _cal_local_tz())
-    # `_calendar_events` è sync (python-caldav lo è): fuori dal loop.
+    # `_calendar_events` is sync (python-caldav is): off the loop.
     r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
                                 only=_cal_only(owner))
-    # Un calendario irraggiungibile non deve passare per «non hai niente
-    # questa settimana»: è una risposta sbagliata data con sicurezza, e
-    # `_calendar_events` raccoglie gli errori per calendario invece di
-    # sollevarli, quindi senza queste due righe sparirebbero.
+    # An unreachable calendar must not pass for «you have nothing
+    # this week»: it is a wrong answer given with confidence, and
+    # `_calendar_events` collects errors per calendar instead of
+    # raising them, so without these two lines they would vanish.
     if r.get("calendar_errors"):
         errs = [f"{owner}: {e}" for e in r["calendar_errors"]]
         print(f"ask_brain calendar: {errs}")
         cal_win.setdefault("errors", []).extend(errs)
-    # `owner` sull'evento, non sull'item: gli eventi di tutti gli scope
-    # confluiscono in una lista sola e `events_to_items` gira UNA volta, per
-    # due ragioni misurabili. Il tetto di otto eventi è del layer, non
-    # dell'utente — costruendo gli item per utente, due agende ne
-    # produrrebbero sedici e il calendario si prenderebbe tutti e dodici i
-    # posti della risposta. E lo stesso appuntamento presente sia
-    # sull'agenda personale sia su quella di famiglia va deduplicato fra
-    # utenti, non dentro ciascuno: lo stesso appuntamento copiato in due
-    # calendari compare due volte con UID diversi.
+    # `owner` on the event, not on the item: events from all scopes
+    # converge into a single list and `events_to_items` runs ONCE, for
+    # two measurable reasons. The cap of eight events belongs to the layer, not to the
+    # user — building items per user, two calendars would
+    # produce sixteen and the calendar would take all twelve
+    # places of the answer. And the same appointment present both
+    # on the personal agenda and on the family one must be deduplicated across
+    # users, not within each: the same appointment copied into two
+    # calendars appears twice with different UIDs.
     for ev in r.get("events", []):
         cal_raw.append({**ev, "owner": owner})
 
@@ -468,9 +468,9 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     cal_win: Dict[str, Any] = {}
     cal_raw: List[Dict[str, Any]] = []
 
-    # I connettori sono indipendenti fra loro: si lanciano tutti insieme e la
-    # latenza diventa il massimo invece della somma. I gate (`if TOKEN`) restano
-    # dove erano — un connettore non configurato non deve nemmeno partire.
+    # The connectors are independent of each other: they are all launched together and
+    # the latency becomes the maximum instead of the sum. The gates (`if TOKEN`) stay
+    # where they were — an unconfigured connector must not even start.
     jobs = [_timed(timings, f"mem0:{uid}", _collect_mem0(query, layers, uid)) for uid in users]
     jobs.append(_timed(timings, "document", _collect_rag(query, layers, users, user)))
     jobs.append(_timed(timings, "knowledge", _collect_knowledge(query, layers, users)))
@@ -480,35 +480,35 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
         jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
     if _wealthfolio_password_for(user):
         jobs.append(_timed(timings, "finance", _collect_finance(query, layers, user)))
-    # Un giro di calendario per ogni scope leggibile che ne ha uno configurato.
-    # Le credenziali si deduplicano: se due scope risolvono alla stessa agenda
-    # (l'utente storico e `family` sulle stesse NC_*), interrogarla due volte
-    # costerebbe una seconda chiamata CalDAV da ~1 s per gli stessi eventi.
-    # Vince il primo in `users`, che è sempre il richiedente.
+    # One calendar pass for each readable scope that has one configured.
+    # Credentials are deduplicated: if two scopes resolve to the same agenda
+    # (the historical user and `family` on the same NC_*), querying it twice
+    # would cost a second CalDAV call of ~1 s for the same events.
+    # The first in `users` wins, which is always the requester.
     _win = calendar_window(query)
-    # Su una finestra retrospettiva la finestra da sola non è la domanda: «quando
-    # ho visto Bob l'ultima volta» cerca un soggetto, non un elenco. Senza
-    # questi termini il layer immetterebbe nella fusione gli otto eventi più
-    # recenti a prescindere da Bob — la stessa risposta sicura di sé che il
-    # 02/09 rispondeva con tre RDV futuri, solo voltata all'indietro.
+    # On a retrospective window the window alone is not the question: «quando
+    # ho visto Bob l'ultima volta» looks for a subject, not a list. Without
+    # these terms the layer would feed the eight most recent events into the fusion
+    # regardless of Bob — the same confident answer that on 02/09
+    # answered with three future RDVs, only turned backwards.
     _cal_terms = content_terms(query) if (_win is not None and _win.retrospective) else []
     if _win is not None:
         _cal_sources = calendar_sources(users, _caldav_creds_for)
         for _owner, _creds in _cal_sources:
             jobs.append(_timed(timings, f"calendar:{_owner}", _collect_calendar(cal_win, cal_raw, _owner, _creds, _win)))
-        # La finestra si dichiara solo se qualcuno la sta davvero interrogando:
-        # senza nemmeno un calendario configurato, esporla farebbe dire all'MCP
-        # «controllato il calendario, nessun evento» a un brain che il
-        # calendario non ce l'ha.
+        # The window is declared only if someone is really querying it:
+        # without even one calendar configured, exposing it would make the MCP say
+        # «checked the calendar, no events» about a brain that has no
+        # calendar.
         if _cal_sources:
             cal_win.update({"start": _win.start.isoformat(), "end": _win.end.isoformat(),
                             "label": _win.label, "explicit": _win.explicit,
                             "users": [o for o, _ in _cal_sources]})
-            # `retrospective` e `terms` non sono ornamento: senza, «nessun evento
-            # in quel range» e «nessun evento che nomini Bob in quel range»
-            # arrivano al modello come la stessa frase, e la seconda diventa la
-            # prima — cioè si torna ad affermare con sicurezza una cosa non
-            # verificata. È la stessa ragione per cui `explicit` è già qui.
+            # `retrospective` and `terms` are not ornament: without them, «no events
+            # in that range» and «no events naming Bob in that range»
+            # reach the model as the same sentence, and the second becomes
+            # the first — i.e. we are back to asserting with confidence something
+            # unverified. It is the same reason why `explicit` is already here.
             if _win.retrospective:
                 cal_win["retrospective"] = True
             if _cal_terms:
@@ -524,9 +524,9 @@ async def _collect_graph(query: str, layers: Dict[str, List[Dict]], users: List[
                          timings: Dict[str, float]) -> None:
     """Phase 2: graph layer, outside the fan-out on purpose (Kuzu holds an exclusive lock)."""
     # graph layer: entities named in the query → their typed relations (Kuzu, ~free)
-    # Resta FUORI dal fan-out di proposito: Kuzu prende un lock esclusivo sul
-    # file del grafo, e comunque costa 0,06 s misurati — parallelizzarlo non
-    # comprerebbe niente e introdurrebbe contesa su una risorsa non condivisibile.
+    # It stays OUTSIDE the fan-out on purpose: Kuzu takes an exclusive lock on the
+    # graph file, and it costs only 0.06 s measured anyway — parallelising it would
+    # buy nothing and would introduce contention on a non-shareable resource.
     _t_graph = time.perf_counter()
     try:
         c_kuzu = _kuzu(user)
@@ -572,9 +572,9 @@ async def _collect_graph(query: str, layers: Dict[str, List[Dict]], users: List[
                 except Exception:
                     continue
                 linked.extend((ename, d) for d in rel.get("related_documents", []))
-            # Stesso filtro per taccuino del layer `knowledge`: il grafo puo'
-            # essere stato costruito prima della correzione e contenere note di
-            # altri. Un documento di cui non si sa il taccuino non passa.
+            # Same per-notebook filter as the `knowledge` layer: the graph may
+            # have been built before the fix and
+            # contain other people's notes. A document whose notebook is unknown does not pass.
             doc_owner = _siyuan_doc_owners([d.get("doc_id") or "" for _, d in linked], users)
             for ename, d in linked:
                 did = d.get("doc_id") or ""
@@ -596,32 +596,32 @@ async def _collect_graph(query: str, layers: Dict[str, List[Dict]], users: List[
 
 async def _rerank_memories(query: str, layers: Dict[str, List[Dict]], timings: Dict[str, float]) -> None:
     """Phase 3: cross-encoder rank fused into the memory layer (in place)."""
-    # ── cross-encoder sul layer memorie ─────────────────────────────────────
+    # ── cross-encoder on the memories layer ─────────────────────────────────
     #
-    # Perché serve: normalise_by_scope garantisce a ogni scope un `_norm` di
-    # esattamente 1.0 per il proprio migliore, quindi il miglior vicino
-    # vettoriale dello scope personale si prende un posto in cima QUALUNQUE sia
-    # la sua qualità assoluta — è l'immagine speculare del difetto corretto per
-    # lo scope condiviso. E le 901 memorie personali sono in gran parte auto-distillate
-    # da fatture, ricche di frasi generiche («payment deadline is the 13th of
-    # each month») che sono vettori hub, vicini a qualsiasi domanda su date,
-    # pagamenti o tassi. Nessuna soglia assoluta le separa: sulla query del
-    # mutuo quella frase ha la cosine più alta di TUTTO il brain (0.5901).
-    # Il cross-encoder invece la manda ottava su dodici.
+    # Why it is needed: normalise_by_scope guarantees each scope a `_norm` of
+    # exactly 1.0 for its best item, so the personal scope's best vector
+    # neighbour takes a place at the top WHATEVER its absolute quality
+    # is — the mirror image of the defect fixed for the shared scope. And the 901
+    # personal memories are largely auto-distilled from invoices, rich in generic
+    # sentences («payment deadline is the 13th of each month») that are hub vectors,
+    # close to any question about dates, payments or rates. No absolute threshold
+    # separates them: on the mortgage query that sentence has the highest cosine
+    # of the WHOLE brain (0.5901).
+    # The cross-encoder instead sends it eighth out of twelve.
     #
-    # Come: si FONDONO i due ranghi, non si sostituisce l'ordine. Sostituirlo
-    # regredirebbe «chi è <persona>» (il reranker mette un dettaglio marginale
-    # sopra la frase che dichiara la relazione), e sommare i punteggi è impossibile
-    # perché stanno su scale diverse — lo stesso errore che rendeva il layer
-    # documenti insensibile al proprio reranker. Il rango del reranker entra
-    # sgrossato a terzili: vedi coarse_rank per i numeri che lo motivano.
+    # How: the two ranks are MERGED, the order is not replaced. Replacing it
+    # would regress «chi è <persona>» (the reranker puts a marginal detail
+    # above the sentence that declares the relationship), and summing the scores is impossible
+    # because they are on different scales — the same mistake that made the documents
+    # layer insensitive to its own reranker. The reranker's rank enters
+    # coarsened to terciles: see coarse_rank for the numbers that motivate it.
     if ASK_RERANK_MEMORIES and len(layers["memory"]) > 1:
         _t_rr = time.perf_counter()
         timings["rerank:memory"] = 0.0
         try:
-            # L'ordine corrente, con gli stessi criteri (e la stessa deduplica)
-            # che userebbe la fusione: è il rango A, e va calcolato qui perché
-            # dopo la fusione non è più ricostruibile.
+            # The current order, with the same criteria (and the same deduplication)
+            # that the fusion would use: it is rank A, and must be computed here because
+            # after the fusion it can no longer be reconstructed.
             _cur = sorted(layers["memory"], key=lambda x: (
                 -(x.get("_norm") if x.get("_norm") is not None else (x.get("score") or 0)),
                 -(x.get("score") or 0), x.get("user_id") or "", str(x.get("id") or "")))
@@ -644,8 +644,8 @@ async def _rerank_memories(query: str, layers: Dict[str, List[Dict]], timings: D
                 _res = _r.json().get("results", [])
             _scores = [x.get("relevance_score") or 0.0 for x in _res]
             if rerank_informative(_scores):
-                # ordinamento del reranker, con spareggio sull'indice: due
-                # punteggi identici non devono dipendere dall'ordine di ritorno
+                # reranker ordering, with the index as tie-breaker: two identical
+                # scores must not depend on the return order
                 _by_rr = sorted(_res, key=lambda x: (-(x.get("relevance_score") or 0.0),
                                                      x.get("index", 0)))
                 _rank_b = {o.get("index"): p for p, o in enumerate(_by_rr)}
@@ -655,15 +655,15 @@ async def _rerank_memories(query: str, layers: Dict[str, List[Dict]], timings: D
                     key=lambda i: (-rrf_score(i + 1, coarse_rank(_rank_b.get(i, _n - 1), _n),
                                               ASK_RERANK_K), i))
                 _order = [_head[i] for i in _fused] + _cand[ASK_RERANK_MEM_TOPN:]
-                # `_norm` strettamente decrescente: la fusione più sotto ordina
-                # per `_norm` e così riproduce esattamente quest'ordine, senza
-                # una seconda strada che si può disallineare da questa.
+                # strictly decreasing `_norm`: the fusion further down sorts
+                # by `_norm` and so reproduces exactly this order, without
+                # a second path that could get out of sync with this one.
                 for _p, _it in enumerate(_order):
                     _it["_norm"] = 1.0 / (1 + _p)
                 layers["memory"] = _order
                 timings["rerank:gate"] = 1
             else:
-                # opinione priva di informazione: si lascia l'ordine corrente
+                # opinion without information: keep the current order
                 timings["rerank:gate"] = 0
         except Exception:
             print("ask_brain memory rerank failed:\n" + traceback.format_exc())
@@ -673,28 +673,28 @@ def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
     """Phase 4: per-layer deterministic sort, dedup, prior x recency, global sort. Pure."""
     # graph fires only when the query literally names an entity — a high prior
     # is safe: at most ~10 compact relation facts about explicitly asked things
-    # `calendar` ha il prior più alto di tutti, e può permetterselo per lo stesso
-    # motivo del grafo: si accende solo quando la domanda nomina un intervallo di
-    # date o l'agenda, e in quel caso un evento in quell'intervallo è un
-    # riscontro ESATTO, non una somiglianza. Con K=20 il suo primo item vale
-    # 1.10/21 × 1.5 (moltiplicatore di recency, massimo perché l'evento è di
-    # oggi o futuro) = 0.0786 contro lo 0.0595 del primo documento: su «cosa ho
-    # questa settimana» l'appuntamento vero passa davanti al PDF del 2018, che è
-    # esattamente il comportamento che mancava. Il tetto di otto eventi
-    # (MAX_EVENTS) impedisce che si prenda tutta la risposta.
+    # `calendar` has the highest prior of all, and can afford it for the same
+    # reason as the graph: it fires only when the question names a date
+    # range or the agenda, and in that case an event in that range is an EXACT
+    # match, not a similarity. With K=20 its first item is worth
+    # 1.10/21 × 1.5 (recency multiplier, maximum because the event is today
+    # or in the future) = 0.0786 against 0.0595 for the first document: on «cosa ho
+    # questa settimana» the real appointment goes ahead of the 2018 PDF, which is
+    # exactly the behaviour that was missing. The cap of eight events
+    # (MAX_EVENTS) prevents it from taking the whole answer.
     PRIORS = {"memory": 1.0, "document": 1.0, "journal": 0.85, "coding_session": 0.7, "knowledge": 1.0, "task": 1.0, "crm": 0.9, "finance": 0.85, "graph": 1.05, "calendar": 1.1}
     K = 20
     now = datetime.now(timezone.utc)
     merged: List[Dict] = []
     for layer, items in layers.items():
-        # Ordinamento DETERMINISTICO. Il solo `_norm` non basta: normalise_by_scope
-        # porta il primo di ogni scope esattamente a 1.0, quindi in cima al layer
-        # c'è sempre un pareggio fra scope. Con la raccolta in parallelo l'ordine
-        # di append varia fra una richiesta e l'altra, e un sort stabile su un
-        # pareggio conserva quell'ordine: misurato in produzione, due giri
-        # identici della stessa query si scambiavano il primo risultato. I
-        # criteri di spareggio sono il punteggio grezzo, poi lo scope, poi l'id —
-        # arbitrari ma fissi, che è tutto quello che serve.
+        # DETERMINISTIC ordering. `_norm` alone is not enough: normalise_by_scope
+        # brings the first of each scope to exactly 1.0, so at the top of the layer
+        # there is always a tie between scopes. With parallel collection the append order
+        # varies between requests, and a stable sort on a tie preserves that order:
+        # measured in production, two identical runs of the same query swapped the first
+        # result. The tie-break criteria are the raw score, then the scope, then the id —
+        # arbitrary but fixed,
+        # which is all that is needed.
         items.sort(key=lambda x: (
             -(x.get("_norm") if x.get("_norm") is not None else (x.get("score") or 0)),
             -(x.get("score") or 0),
@@ -703,13 +703,13 @@ def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
         ))
         seen, rank = set(), 0
         for it in items:
-            # Due chiavi, non una in alternativa all'altra. Prima era
-            # `id or text[:60]`, e siccome per le memorie l'`id` c'è SEMPRE (è un
-            # UUID mem0) il ripiego sul testo non entrava mai in funzione: di
-            # deduplica di contenuto non ce n'era. Misurato su «quando è nata
-            # <persona>»: le prime tre memorie erano tre volte la stessa frase
-            # 'Nato il <data>' con tre UUID diversi. Ora si scarta se si è già visto
-            # l'identificatore OPPURE la stessa frase normalizzata.
+            # Two keys, not one as an alternative to the other. Before it was
+            # `id or text[:60]`, and since for memories the `id` is ALWAYS there (it is a
+            # mem0 UUID) the fallback on the text never came into play: there was
+            # no content deduplication. Measured on «quando è nata
+            # <persona>»: the first three memories were three times the same sentence
+            # 'Nato il <data>' with three different UUIDs. Now an item is discarded if either the
+            # identifier OR the same normalised sentence has already been seen.
             ckey = content_key(it["text"])
             if it.get("id") in seen or (ckey and ckey in seen):
                 continue
@@ -733,7 +733,7 @@ def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
             merged.append(it)
             rank += 1
     merged.sort(key=lambda x: x["rank_score"], reverse=True)
-    # `_norm` è un dettaglio della fusione, non un campo del contratto
+    # `_norm` is a detail of the fusion, not a field of the contract
     for it in merged:
         it.pop("_norm", None)
     return merged
@@ -747,23 +747,23 @@ async def ask_brain(req: AskRequest):
     layer, so fusion is rank-based with layer priors, plus a recency multiplier
     on dated items.
 
-    Otto layer su nove rispondono per SOMIGLIANZA; `calendar` no, risponde per
-    intervallo di date, e questo è il punto — vedi `_collect_calendar` per
-    perché una domanda come «cosa ho questa settimana» non è risolvibile con
-    l'embedding, e cosa restituiva prima che quel layer esistesse.
+    Eight layers out of nine answer by SIMILARITY; `calendar` does not, it answers by
+    date range, and that is the point — see `_collect_calendar` for
+    why a question like «cosa ho questa settimana» cannot be solved with
+    the embedding, and what was returned before that layer existed.
 
-    I layer vengono raccolti in PARALLELO. Non perché il grosso del tempo sia
-    attesa — misurato, non lo è: dei 3,3 s di partenza 3,18 s erano le due
-    chiamate a eri-rag-api, ed è lavoro CPU vero (il reranker), tanto che
-    lanciarle insieme non guadagnava nulla (3,11 s in parallelo contro 3,18 s
-    in sequenza: il cross-encoder si accoda comunque). Il parallelismo serve
-    per un'altra ragione, più solida: in sequenza la latenza dell'endpoint è
-    la SOMMA dei connettori, quindi un solo connettore lento o al timeout la
-    paga per intero ogni query; in parallelo è il massimo, non la somma.
+    The layers are collected in PARALLEL. Not because most of the time is
+    waiting — measured, it is not: of the starting 3.3 s, 3.18 s were the two
+    calls to eri-rag-api, and that is real CPU work (the reranker), so much so that
+    launching them together gained nothing (3.11 s in parallel against 3.18 s
+    in sequence: the cross-encoder queues anyway). Parallelism is there
+    for another, sounder reason: in sequence the endpoint's latency is
+    the SUM of the connectors, so a single slow or timing-out connector
+    makes every query pay for it in full; in parallel it is the maximum, not the sum.
 
-    La risposta espone `timings` (secondi per layer). La diagnosi dei 5,7 s è
-    stata fatta a mano una volta; senza questo campo va rifatta a mano ogni
-    volta che qualcuno dice che /v1/ask è lento.
+    The response exposes `timings` (seconds per layer). The diagnosis of the 5.7 s was
+    done by hand once; without this field it has to be redone by hand every
+    time someone says /v1/ask is slow.
     """
     user = norm_user(req.user_id)
     users = _clamp_users(merge_scopes(user)) if req.include_shared else [user]
@@ -773,12 +773,12 @@ async def ask_brain(req: AskRequest):
     cal_win = await _fan_out(req.query, user, users, layers, timings)
     await _collect_graph(req.query, layers, users, user, timings)
 
-    # I layer mem0 sono gli unici in cui una stessa lista mescola i punteggi di
-    # ricerche diverse (una per scope): vanno normalizzati prima di ordinarli, o
-    # vince chi ha il corpus più grosso (vedi _normalise_by_scope). I documenti
-    # ora arrivano da una query sola e portano già il loro `_norm` dall'ordine
-    # del reranker; gli altri layer hanno una sorgente sola e il punteggio
-    # grezzo è confrontabile con sé stesso.
+    # The mem0 layers are the only ones where a single list mixes the scores of
+    # different searches (one per scope): they must be normalised before sorting, or
+    # whoever has the biggest corpus wins (see _normalise_by_scope). Documents
+    # now come from a single query and already carry their `_norm` from the reranker's
+    # order; the other layers have a single source and the raw score
+    # is comparable with itself.
     for _lay in ("memory", "journal", "coding_session"):
         normalise_by_scope(layers[_lay])
 
@@ -795,9 +795,9 @@ async def ask_brain(req: AskRequest):
     merged = _fuse_layers(layers)
     out = {"query": req.query, "user_id": user, "results": merged[:req.limit],
            "timings": timings}
-    # La finestra riconosciuta è la sola cosa che distingue «non hai niente
-    # questa settimana» da «non ho capito che stavi chiedendo della settimana».
-    # Senza esporla, quella diagnosi va rifatta a mano ogni volta.
+    # The recognised window is the only thing that distinguishes «you have nothing
+    # this week» from «I did not understand you were asking about the week».
+    # Without exposing it, that diagnosis has to be redone by hand every time.
     if cal_win:
         out["calendar_window"] = cal_win
     # SPEC §121: a count, a total or «all of them» is not a relevance search.
@@ -808,19 +808,19 @@ async def ask_brain(req: AskRequest):
         out["notice"] = notice
     return out
 
-# ── /v1/ask/answer — sintesi in streaming sopra i risultati di /v1/ask ───────
+# ── /v1/ask/answer — streaming synthesis on top of the /v1/ask results ───────
 #
-# `/v1/ask` è retrieval puro: fonde i ranking di sette layer e restituisce i
-# passaggi. Questo endpoint aggiunge il pezzo che mancava — una risposta scritta
-# *sui risultati mostrati*, con i riferimenti alle fonti — e la manda a token a
-# token, perché la sintesi di dodici passaggi con un 31B in locale prende
-# secondi e una card che resta bianca per cinque secondi viene letta come rotta.
+# `/v1/ask` is pure retrieval: it merges the rankings of seven layers and returns the
+# passages. This endpoint adds the missing piece — an answer written
+# *on the results shown*, with references to the sources — and sends it token by
+# token, because synthesising twelve passages with a local 31B takes
+# seconds and a card that stays blank for five seconds is read as broken.
 #
-# Il contratto è: le fonti arrivano PRIME e complete, la sintesi dopo. Così se
-# l'LLM è giù, lento o produce un vuoto, l'interfaccia ha già tutto per mostrare
-# «N risultati» con le chip di provenienza — cioè il ripiego che il piano
-# descrive (§8.4), servito dallo stesso endpoint invece che da un ramo di codice
-# separato che nessuno prova mai.
+# The contract is: the sources arrive FIRST and complete, the synthesis after. So if
+# the LLM is down, slow or produces nothing, the interface already has everything to show
+# «N results» with the provenance chips — i.e. the fallback that the plan
+# describes (§8.4), served by the same endpoint instead of by a separate
+# code branch that nobody ever tests.
 
 ANSWER_SYSTEM = (
     "You answer questions using ONLY the numbered excerpts from the user's "
@@ -831,18 +831,18 @@ ANSWER_SYSTEM = (
     "- Never invent a figure, a date or a name that is not in an excerpt.\n"
     "- Answer in the language of the question.\n"
     "- Be brief: three sentences unless the question needs more.\n"
-    # Senza questa riga il modello non sa a chi sta parlando e produce risposte
-    # con la condizionale — misurato: «<B> è la partner di <A>. Se tu sei <A>,
-    # allora è la tua partner; altrimenti non risultano riferimenti».
-    # Il chiamante l'identità la ha, ed è l'unico che la ha.
+    # Without this line the model does not know who it is talking to and produces answers
+    # with a conditional — measured: «<B> is <A>'s partner. If you are <A>,
+    # then she is your partner; otherwise there are no references».
+    # The caller has the identity, and is the only one who does.
     "- The excerpts are {who}'s own knowledge base and the question comes from "
     "{who}. Address them in the second person; never hedge about who they are."
 )
 
 class AskAnswerRequest(AskRequest):
-    # Più basso del `limit` di /v1/ask di proposito: qui i passaggi finiscono in
-    # un prompt, e oltre la dozzina il modello inizia a citare il meno
-    # pertinente per il gusto di usarlo. Il retrieval resta a `limit`.
+    # Lower than the `limit` of /v1/ask on purpose: here the passages end up in
+    # a prompt, and beyond a dozen the model starts citing the least
+    # relevant one just for the sake of using it. Retrieval stays at `limit`.
     synth_limit: int = Field(default=8, ge=1, le=20)
 
 def _sse(event: dict) -> bytes:
@@ -850,12 +850,12 @@ def _sse(event: dict) -> bytes:
 
 @router.post("/v1/ask/answer")
 async def ask_answer(req: AskAnswerRequest):
-    """Come /v1/ask, ma seguito da una sintesi in streaming (SSE).
+    """Like /v1/ask, but followed by a streaming synthesis (SSE).
 
-    Eventi, nell'ordine: `sources` (una volta, con i risultati e il tempo di
-    retrieval), zero o più `thinking`, zero o più `delta`, e esattamente un
-    `done` oppure un `error`. Chi consuma può ignorare tutto tranne `sources` e
-    avere già un'interfaccia utile.
+    Events, in order: `sources` (once, with the results and the
+    retrieval time), zero or more `thinking`, zero or more `delta`, and exactly one
+    `done` or one `error`. A consumer can ignore everything except `sources` and
+    still have a useful interface.
     """
     t0 = time.monotonic()
     retrieval = await ask_brain(req)
@@ -867,12 +867,12 @@ async def ask_answer(req: AskAnswerRequest):
                     "user_id": retrieval["user_id"],
                     "results": results, "took_ms": took_ms})
 
-        # In pratica raro: la ricerca vettoriale restituisce i vicini più
-        # prossimi anche a una query priva di senso, quindi `results` è quasi
-        # sempre pieno — a volte di roba irrilevante, che è un problema di
-        # retrieval e non di questo endpoint. Il ramo resta perché l'alternativa
-        # è mandare un prompt senza estratti, e a quel punto il modello
-        # risponderebbe a memoria: esattamente ciò che il prompt vieta.
+        # Rare in practice: vector search returns the nearest
+        # neighbours even for a meaningless query, so `results` is almost
+        # always full — sometimes of irrelevant stuff, which is a retrieval
+        # problem and not this endpoint's. The branch stays because the alternative
+        # is to send a prompt without excerpts, and then the model would
+        # answer from memory: exactly what the prompt forbids.
         if not results:
             yield _sse({"type": "done", "answer": "", "reason": "no_results",
                         "took_ms": took_ms})
@@ -897,23 +897,23 @@ async def ask_answer(req: AskAnswerRequest):
         answer = []
         thinking = False
         try:
-            # Il timeout è per-chunk (`read`), non totale: un timeout totale
-            # taglierebbe una risposta lunga a metà proprio quando il modello
-            # sta funzionando. `connect` corto perché LiteLLM è nella stessa
-            # rete Docker: se non risponde subito, non risponderà.
+            # The timeout is per-chunk (`read`), not total: a total timeout
+            # would cut a long answer in half just when the model
+            # is working. `connect` is short because LiteLLM is on the same
+            # Docker network: if it does not answer right away, it will not answer.
             timeout = httpx.Timeout(connect=5.0, read=120.0, write=10.0, pool=5.0)
             async with httpx.AsyncClient(timeout=timeout) as c:
                 async with c.stream(
                     "POST", f"{base}/chat/completions",
                     headers={"Authorization": f"Bearer {key}"},
                     json={"model": model, "stream": True, "temperature": 0.2,
-                          # Generoso di proposito. Gemma 4 31B è un modello di
-                          # ragionamento: emette `reasoning_content` prima di
-                          # `content`, e i due condividono il budget. Con un
-                          # max_tokens stretto il ragionamento se lo mangia
-                          # tutto e `content` esce VUOTO — nessun errore, solo
-                          # una risposta che non c'è. È la stessa trappola
-                          # documentata per Qwopus in CLAUDE.md.
+                          # Generous on purpose. Gemma 4 31B is a
+                          # reasoning model: it emits `reasoning_content` before
+                          # `content`, and the two share the budget. With a tight
+                          # max_tokens the reasoning eats it
+                          # all and `content` comes out EMPTY — no error, just
+                          # an answer that is not there. It is the same trap
+                          # documented for Qwopus in CLAUDE.md.
                           "max_tokens": 2000,
                           "messages": [{"role": "system", "content": system},
                                        {"role": "user", "content": prompt}]},
@@ -933,11 +933,11 @@ async def ask_answer(req: AskAnswerRequest):
                             delta = json.loads(payload)["choices"][0]["delta"]
                         except (json.JSONDecodeError, KeyError, IndexError):
                             continue
-                        # `reasoning_content` NON si concatena alla risposta:
-                        # è il monologo del modello e mostrarlo come risposta è
-                        # il modo più rapido di rendere inutile la card. Diventa
-                        # invece lo stato "pensa" dell'interfaccia, che è
-                        # informazione vera: sta lavorando, non è bloccato.
+                        # `reasoning_content` is NOT concatenated to the answer:
+                        # it is the model's monologue and showing it as the answer is
+                        # the quickest way to make the card useless. It becomes
+                        # instead the interface's "thinking" state, which is real
+                        # information: it is working, not stuck.
                         if delta.get("reasoning_content") and not thinking:
                             thinking = True
                             yield _sse({"type": "thinking"})
@@ -952,10 +952,10 @@ async def ask_answer(req: AskAnswerRequest):
 
         text = "".join(answer).strip()
         if not text:
-            # Distinto da `no_results`: qui le fonti ci sono e il modello ha
-            # risposto, ma di risposta non è arrivato nulla — quasi sempre tutto
-            # budget speso in ragionamento. Dirlo esplicitamente evita che
-            # l'interfaccia mostri una card vuota indistinguibile da un successo.
+            # Distinct from `no_results`: here the sources are there and the model
+            # answered, but no answer came out — almost always the whole
+            # budget spent on reasoning. Saying it explicitly keeps
+            # the interface from showing an empty card indistinguishable from a success.
             yield _sse({"type": "error", "reason": "empty_answer",
                         "message": "Model produced no content (reasoning only)"})
             return
@@ -963,10 +963,10 @@ async def ask_answer(req: AskAnswerRequest):
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={
         "Cache-Control": "no-store",
-        # nginx bufferizza per default e un proxy che bufferizza annulla lo
-        # streaming: la risposta arriverebbe tutta insieme alla fine. La
-        # location dedicata in mem0-dashboard/nginx.conf ha già
-        # `proxy_buffering off`, questo header è la cintura per ogni altro
-        # proxy davanti (è la convenzione che nginx stesso rispetta).
+        # nginx buffers by default and a proxy that buffers defeats
+        # streaming: the answer would arrive all at once at the end. The
+        # dedicated location in mem0-dashboard/nginx.conf already has
+        # `proxy_buffering off`, this header is the belt for any other
+        # proxy in front (it is the convention nginx itself honours).
         "X-Accel-Buffering": "no",
     })

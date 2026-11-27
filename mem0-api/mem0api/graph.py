@@ -50,7 +50,7 @@ def get_graph(user_id: str = ""):
                     nodes[ent] = {"id": ent, "label": ent, "type": "Entity", "source": source, "count": 0}
                 nodes[ent]["count"] += 1
 
-            # Collega entità che co-occorrono nella stessa memoria
+            # Links entities that co-occur in the same memory
             for i, e1 in enumerate(entities):
                 for e2 in entities[i+1:]:
                     links.append({"source": e1, "target": e2, "label": "co-occurs", "memory": str(row_id)[:8]})
@@ -67,13 +67,13 @@ def get_graph(user_id: str = ""):
         return {"nodes": list(nodes.values()), "links": unique_links}
     except Exception as e:
         return {"nodes": [], "links": [], "error": str(e)}
-# Un grafo per persona. Prima era uno solo, condiviso: e siccome _kuzu_load()
-# comincia con DETACH DELETE di tutti i nodi, ricostruire il grafo di qualcuno
-# cancellava quello di tutti gli altri — nel database viveva soltanto l'ultimo
-# utente ricostruito. Gli snapshot JSON erano già per utente: era la
-# materializzazione a essere collassata, non l'intenzione.
-# Ogni grafo contiene le memorie del suo proprietario più quelle degli scope
-# condivisi a cui appartiene (merge_scopes), che è il legame via 'family'.
+# One graph per person. It used to be a single shared one: and since _kuzu_load()
+# starts with DETACH DELETE of all nodes, rebuilding someone's graph
+# deleted everyone else's — the database only held the last
+# rebuilt user. The JSON snapshots were already per user: it was the
+# materialization that had collapsed, not the intention.
+# Each graph contains its owner's memories plus those of the shared
+# scopes they belong to (merge_scopes), which is the link via 'family'.
 KUZU_BASE  = "/data/kuzu/graphs"
 KUZU_DIR   = "/data/kuzu/graph"          # percorso storico, migrato ad avvio
 SNAP_DIR   = "/data/kuzu/snapshots"
@@ -199,11 +199,11 @@ def _siyuan_docs_for_graph(limit: int = 300) -> list:
 _NB_OWNERS: Dict[str, Any] = {"exp": 0.0, "map": {}}
 
 def _siyuan_notebook_owner_map() -> Dict[str, str]:
-    """{notebook_id: owner} da siyuan_notebook_owners, cache 60 s.
+    """{notebook_id: owner} from siyuan_notebook_owners, 60 s cache.
 
-    Solleva se la tabella non si legge: chi la usa per FILTRARE deve fallire
-    chiuso. Con una mappa vuota ogni taccuino ricadrebbe su SIYUAN_OWNER e un
-    taccuino mappato a un altro utente apparirebbe al proprietario primario."""
+    Raises if the table cannot be read: whoever uses it to FILTER must fail
+    closed. With an empty map every notebook would fall back to SIYUAN_OWNER and a
+    notebook mapped to another user would appear to the primary owner."""
     if time.time() < _NB_OWNERS["exp"]:
         return _NB_OWNERS["map"]
     conn = get_pg_conn()
@@ -217,10 +217,10 @@ def _siyuan_notebook_owner_map() -> Dict[str, str]:
     return m
 
 def _siyuan_doc_owners(doc_ids: List[str], readable: List[str]) -> Dict[str, str]:
-    """{doc_id: owner} per i documenti SiYuan leggibili da `readable`.
+    """{doc_id: owner} for the SiYuan documents readable by `readable`.
 
-    Un id che SiYuan non conosce (o un errore) non compare: chi filtra con
-    questo dizionario esclude cio' che non sa attribuire."""
+    An id that SiYuan does not know (or an error) does not appear: whoever filters with
+    this dictionary excludes what it cannot attribute."""
     ids = sorted({d for d in doc_ids if d and re.fullmatch(r"[0-9A-Za-z-]{6,40}", d)})
     if not ids:
         return {}
@@ -248,8 +248,8 @@ def _kuzu(user_id: str = ""):
         import kuzu, pathlib, shutil
         pathlib.Path(KUZU_BASE).mkdir(parents=True, exist_ok=True)
         path = f"{KUZU_BASE}/{user}"
-        # Migrazione dal grafo unico: conteneva di fatto il solo utente
-        # ricostruito per ultimo, quindi diventa il grafo di quello primario.
+        # Migration from the single graph: it in fact contained only the user
+        # rebuilt last, so it becomes the primary user's graph.
         if not os.path.exists(path) and os.path.exists(KUZU_DIR) \
            and user == registry()["primary"]:
             try:
@@ -960,9 +960,9 @@ def graph_query(req: CypherRequest, act = Depends(admin_only)):
     """Read-only Cypher against the Kuzu mirror (Entity/RELATES schema).
     Mutating clauses are rejected.
 
-    Riservato all'amministratore: il Cypher è arbitrario e gira sull'intero
-    grafo, quindi non esiste modo affidabile di limitarlo allo scope di chi
-    chiama — l'unica scelta onesta è non darlo a chi non vede già tutto."""
+    Reserved to the administrator: the Cypher is arbitrary and runs on the whole
+    graph, so there is no reliable way to restrict it to the caller's scope — the
+    only honest choice is not to give it to whoever does not already see everything."""
     if _CYPHER_FORBIDDEN.search(req.cypher):
         raise HTTPException(400, "read-only: mutating Cypher clauses are not allowed")
     c = _kuzu(act.user_id)

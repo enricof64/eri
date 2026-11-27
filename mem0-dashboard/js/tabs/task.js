@@ -9,15 +9,15 @@
  * A task's `id` is its short ref; `due` is a day (YYYY-MM-DD) or an ISO
  * datetime with offset; priority 0 (none) to 3 (high).
  *
- * Il raggruppamento è per SCADENZA, non più per progetto (design §Task). Quello
- * che si cerca aprendo un board di task è cosa è in ritardo e cosa scade oggi:
- * il progetto è un attributo del singolo task, e resta come chip nella riga di
- * meta. Raggruppare per progetto nascondeva un task scaduto in fondo alla terza
- * lista.
+ * Grouping is by DUE DATE, no longer by project (design §Task). What you look for
+ * when opening a task board is what is overdue and what is due today:
+ * the project is an attribute of the single task, and stays as a chip in the meta
+ * row. Grouping by project hid an overdue task at the bottom of the third
+ * list.
  *
- * Il titolo della sezione non è qui: la topbar lo rende già da
- * `topbar.task.title`/`.subtitle` (app.js:269). L'etichetta «TASK APERTI —
- * VIKUNJA» che stava in cima al tab era un duplicato.
+ * The section title is not here: the topbar already renders it from
+ * `topbar.task.title`/`.subtitle` (app.js:269). The «TASK APERTI —
+ * VIKUNJA» label that sat at the top of the tab was a duplicate.
  */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
@@ -34,9 +34,9 @@ let allTasks = [];
 const who = () => encodeURIComponent(state.user || '');
 
 
-/* Data locale in ISO, non `toISOString().slice(0,10)`: quest'ultima è UTC e
- * spostava il confine di «oggi» di un'ora o due secondo il fuso, cioè
- * esattamente sul dato in cui il confine conta. */
+/* Local date in ISO, not `toISOString().slice(0,10)`: the latter is UTC and
+ * shifted the boundary of «today» by an hour or two depending on the timezone, i.e.
+ * exactly on the data where the boundary matters. */
 const isoDate = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 
 /**
@@ -101,8 +101,8 @@ function renderParse() {
 
 export async function refresh() { await load(); }
 
-/* Priorità del task store: 0 nessuna, 1 bassa, 2 media, 3 alta (SPEC §36.2).
- * L'etichetta la dà i18n. */
+/* Task store priority: 0 none, 1 low, 2 medium, 3 high (SPEC §36.2).
+ * The label is given by i18n. */
 function prioOptions(selected) {
   return [0, 1, 2, 3].map(p =>
     `<option value="${escHtml(String(p))}"${p === selected ? ' selected' : ''}>${escHtml(prioLabel(p))}</option>`).join('');
@@ -121,9 +121,9 @@ async function load() {
   if (!list) return;
   list.innerHTML = spinner();
   try {
-    /* Le liste sono un fetch separato e best-effort: se cadono, i task si
-     * vedono comunque con il nome della lista che porta ciascuno. Un board
-     * vuoto perché è caduta la lista delle liste sarebbe un errore peggiore. */
+    /* The lists are a separate best-effort fetch: if they fail, the tasks are
+     * still shown with the list name each one carries. A board that is
+     * empty because the list of lists failed would be a worse error. */
     try {
       const r = await api(`/v1/tasks/lists?user_id=${who()}`);
       taskLists = {};
@@ -282,8 +282,8 @@ function openEditModal(task) {
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'task-edit-title');
   bk.querySelector('#te-proj').innerHTML = listOptions(task.list_id);
   bk.querySelector('#te-prio').innerHTML = prioOptions(task.priority);
-  // Il focus entra nel modal, altrimenti resta sulla card dietro il backdrop e
-  // chi naviga da tastiera tabula dentro una finestra che non vede.
+  // Focus enters the modal, otherwise it stays on the card behind the backdrop and
+  // whoever navigates by keyboard tabs inside a window they can't see.
   setTimeout(() => bk.querySelector('#te-title')?.focus(), 50);
   bk.addEventListener('click', async e => {
     const act = e.target.dataset.action;

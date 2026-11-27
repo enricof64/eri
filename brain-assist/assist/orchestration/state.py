@@ -301,7 +301,7 @@ def set_device_tools(sess: Session, tools: Optional[List[dict]]) -> None:
     out = {}
     for t in tools:
         name = (t or {}).get("name", "")
-        if not name or name in REGISTRY:   # mai ombreggiare uno strumento server
+        if not name or name in REGISTRY:   # never shadow a server tool
             continue
         if name.startswith("computer."):   # only the desktop channel registers these (desktops.py)
             continue

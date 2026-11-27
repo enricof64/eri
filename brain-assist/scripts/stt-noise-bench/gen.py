@@ -1,4 +1,4 @@
-"""Genera il set di prova: frasi italiane (Kokoro) + rumore a vari SNR, 16 kHz mono."""
+"""Generates the test set: Italian sentences (Kokoro) + noise at various SNRs, 16 kHz mono."""
 import io, json, os, wave
 import numpy as np, httpx
 
@@ -82,7 +82,7 @@ refs = {}
 for i, s in enumerate(SENT):
     v = "if_sara" if i % 2 == 0 else "im_nicola"
     x = tts(v, s)
-    # 400 ms prima e 500 ms dopo, come il pre-roll e la coda della VAD
+    # 400 ms before and 500 ms after, like the VAD pre-roll and tail
     x = np.concatenate([np.zeros(6400, np.float32), x, np.zeros(8000, np.float32)])
     x = x / rms(x) * 0.08
     save(f"{OUT}/clean/s{i:02d}.wav", x)

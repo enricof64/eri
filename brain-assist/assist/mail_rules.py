@@ -1,8 +1,8 @@
-"""Regole deterministiche della posta: smistamento economico e serrature.
+"""Deterministic mail rules: cheap triage and locks.
 
-Tutto qui e' codice, non modello: decide PRIMA dell'LLM (smistamento) o AL
-POSTO del modello (posso inviare? l'utente ha confermato? e' una mail
-automatica a cui non si risponde?). Il modello non puo' convincere una regex.
+Everything here is code, not model: it decides BEFORE the LLM (triage) or INSTEAD
+OF the model (may I send? did the user confirm? is it an automatic mail
+that must not be replied to?). The model cannot talk a regex into anything.
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ def addr_of(v: str) -> str:
 
 
 def auth_fail(headers: Dict[str, str]) -> bool:
-    """SPF e DKIM entrambi falliti, oppure DMARC fallito, secondo il server che
-    ha ricevuto la mail (Authentication-Results)."""
+    """SPF and DKIM both failed, or DMARC failed, according to the server that
+    received the mail (Authentication-Results)."""
     ar = _h(headers, "Authentication-Results").lower()
     if not ar:
         return False
@@ -57,8 +57,8 @@ def is_list(headers: Dict[str, str]) -> bool:
 
 
 def automated_reason(headers: Dict[str, str], own: Tuple[str, ...] = ()) -> Optional[str]:
-    """Motivo per NON rispondere automaticamente, o None. Ordine: anti-loop
-    prima di tutto (noi stessi, risposte automatiche), poi liste e spam."""
+    """Reason NOT to auto-reply, or None. Order: anti-loop
+    first of all (ourselves, automatic replies), then lists and spam."""
     frm = addr_of(_h(headers, "From"))
     rto = addr_of(_h(headers, "Reply-To"))
     if not frm or "@" not in frm:
@@ -71,8 +71,8 @@ def automated_reason(headers: Dict[str, str], own: Tuple[str, ...] = ()) -> Opti
     if _h(headers, "X-Auto-Response-Suppress"):
         return "chiede di non rispondere (X-Auto-Response-Suppress)"
     if _h(headers, "Return-Path") == "<>":
-        # Return-Path vuoto = rimbalzo/notifica di consegna (RFC 5321). Assente
-        # del tutto non e' un indizio.
+        # Empty Return-Path = bounce/delivery notification (RFC 5321). Entirely
+        # absent is not a clue.
         return "rimbalzo (Return-Path vuoto)"
     ct = _h(headers, "Content-Type").lower()
     if "multipart/report" in ct or "delivery-status" in ct:
@@ -112,13 +112,13 @@ def heuristic_category(headers: Dict[str, str], *, known_sender: bool = False,
 
 # ── serrature dell'invio ────────────────────────────────────────────────────
 
-# Ordine ESPLICITO di inviare nel messaggio dell'utente di QUESTO turno.
+# EXPLICIT order to send in the user's message of THIS turn.
 SEND_ORDER = re.compile(
     r"(?<![a-zà-ù])(?:invia|inviala|invialo|inviagli|inviale|manda|mandala|mandalo|mandagli|"
     r"mandale|spedisci|spediscila|rispondi|rispondigli|rispondile|scrivi|scrivigli|scrivile|"
     r"inoltra|inoltrala|send|reply|envoie|envoyer|réponds|repond|répondre|écris)", re.I)
 
-# Conferma nel turno SUCCESSIVO alla bozza: deve cominciare con un si'.
+# Confirmation in the turn FOLLOWING the draft: it must begin with a yes.
 CONFIRM = re.compile(
     r"^\s*(?:s[iì]+|ok(?:ay)?|va bene|conferm\w*|invia\w*|manda\w*|procedi|vai|certo|esatto|"
     r"yes|oui|d'accord|go)\b", re.I)

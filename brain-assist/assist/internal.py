@@ -1,19 +1,19 @@
-"""Endpoint interni server-a-server (P9 §4.4).
+"""Internal server-to-server endpoints (P9 §4.4).
 
-- `POST /v1/internal/push/{rotta}` — **compatibile con i webhook di Hermes**
-  (`/webhooks/push-<utente>`): stesso corpo `{"message": "..."}`, stessa firma
-  `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 del corpo grezzo>`. Gli script
-  che oggi parlano a Hermes cambiano SOLO l'URL. Risponde **200 solo se almeno
-  un canale ha consegnato**, altrimenti 502 (come il `deliver_only` di Hermes),
-  cosi' chi guarda l'esito smette di credere di aver avvisato.
-- `POST /v1/internal/jobs/{nome}` — lanciato dal cron dell'host via `hc-run`
-  (token di servizio `INTERNAL_TOKEN`). Esito `{status, delivered, detail}`;
-  HTTP 200 solo con `status == "ok"`, cosi' `curl -f` fa fallire il ping.
-- `GET /v1/internal/status` — contatori delle notifiche, ultimo esito dei job,
-  lavori in background: la parte «contro la cecita' silenziosa» (§4.9).
+- `POST /v1/internal/push/{route}` — **compatible with Hermes' webhooks**
+  (`/webhooks/push-<user>`): same body `{"message": "..."}`, same signature
+  `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>`. The scripts
+  that talk to Hermes today change ONLY the URL. Answers **200 only if at least
+  one channel delivered**, otherwise 502 (like Hermes' `deliver_only`),
+  so whoever watches the outcome stops believing they notified.
+- `POST /v1/internal/jobs/{name}` — launched by the host's cron via `hc-run`
+  (service token `INTERNAL_TOKEN`). Outcome `{status, delivered, detail}`;
+  HTTP 200 only with `status == "ok"`, so that `curl -f` fails the ping.
+- `GET /v1/internal/status` — notification counters, last job outcome,
+  background jobs: the «against silent blindness» part (§4.9).
 
-Segreti mai nel repo: rotte e segreti da variabili d'ambiente o da file
-(`PUSH_ROUTE_SECRETS_FILE`, `INTERNAL_TOKEN_FILE`) fuori da git.
+Secrets never in the repo: routes and secrets from environment variables or files
+(`PUSH_ROUTE_SECRETS_FILE`, `INTERNAL_TOKEN_FILE`) outside git.
 """
 from __future__ import annotations
 
@@ -40,38 +40,38 @@ router = APIRouter(prefix="/v1/internal")
 MAX_BODY = 64 * 1024
 _ROUTE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
-# Rotte di Hermes da coprire. `push` (senza suffisso) e' l'URL scritto A MANO
-# in monica-avatar-proposal.py, photo-geo-backfill.py e nel default di
-# health_insights.py: su Hermes quella rotta NON esiste (404 da sempre), qui
-# la si accetta con lo stesso segreto di push-alice, cosi' quei push
-# ricominciano ad arrivare quando l'URL viene cambiato.
-# La rotta personale del proprietario si chiama `push-<user_id>` (storicamente
-# `push-<nome>` su Hermes): il nome e il segreto PUSH_ROUTE_SECRET_PUSH_<ID>
-# seguono l'utente primario (assist/owner.py), niente nomi nel sorgente.
-# `user: None` = l'utente primario, risolto quando la rotta viene letta.
+# Hermes routes to cover. `push` (without suffix) is the URL written BY HAND
+# in monica-avatar-proposal.py, photo-geo-backfill.py and in the default of
+# health_insights.py: on Hermes that route does NOT exist (always 404), here
+# it is accepted with the same secret as push-alice, so those pushes
+# start arriving again when the URL is changed.
+# The owner's personal route is called `push-<user_id>` (historically
+# `push-<name>` on Hermes): the name and the secret PUSH_ROUTE_SECRET_PUSH_<ID>
+# follow the primary user (assist/owner.py), no names in the source.
+# `user: None` = the primary user, resolved when the route is read.
 DEFAULT_ROUTES: Dict[str, Dict[str, Any]] = {
     "push": {"user": None, "category": "job", "secret_route": "push-{owner}"},
-    # Ex `/webhooks/infra` di Hermes (P9, spegnimento 2026-10-08): cron
-    # dell'host (cron-monitor, backup, sb-scripts-drift), diun, n8n
-    # (infra-notify, Error to Hermes Infra) e un eventuale canale Healthchecks.
-    # Corpo «infra» invece di `{"message"}`; diun firma con un token statico
-    # (`X-Gitlab-Token`, busybox senza openssl): accettato SOLO su questa rotta.
+    # Former Hermes `/webhooks/infra` (P9, shutdown 2026-10-08): host
+    # cron (cron-monitor, backup, sb-scripts-drift), diun, n8n
+    # (infra-notify, Error to Hermes Infra) and a possible Healthchecks channel.
+    # «infra» body instead of `{"message"}`; diun signs with a static token
+    # (`X-Gitlab-Token`, busybox without openssl): accepted ONLY on this route.
     "infra": {"user": None, "category": "job", "format": "infra", "token_header": True,
               "title": "Infrastruttura"},
 }
 
-# Esiti «buoni» dei mittenti infra: si accettano e non si notificano (su
-# Hermes finivano tutti scartati; un successo al giorno per job sul telefono
-# sarebbe rumore: i successi li vede gia' Healthchecks).
+# «Good» outcomes from infra senders: accepted and not notified (on
+# Hermes they all ended up discarded; one success per job per day on the phone
+# would be noise: successes are already seen by Healthchecks).
 _INFRA_OK = {"ok", "success", "succeeded", "up", "resolved", "info", ""}
 INFRA_CONTENT_TTL = 3600.0
 
 
 def infra_message(payload: Dict[str, Any]) -> Tuple[Optional[str], str]:
-    """Corpo infra -> (testo della notifica | None se da non notificare, titolo).
+    """Infra body -> (notification text | None if not to be notified, title).
 
-    Formati accettati (quelli che arrivavano a Hermes):
-    - `{"message": ...}` come le altre rotte;
+    Accepted formats (those that used to arrive at Hermes):
+    - `{"message": ...}` like the other routes;
     - Healthchecks: `{"event_type": "down", "job": ..., "last_output": ...}`;
     - script/n8n/diun: `{"name", "status", "source", "output", "error"}`.
     """
@@ -109,7 +109,7 @@ def _read_file(path: str) -> str:
 
 
 def routes() -> Dict[str, Dict[str, Any]]:
-    """Rotte: default + `PUSH_ROUTES` (JSON, opzionale) che le estende o sostituisce."""
+    """Routes: default + `PUSH_ROUTES` (optional JSON) that extends or replaces them."""
     me = owner.user_id()
     out: Dict[str, Dict[str, Any]] = {f"push-{me}": {"user": me, "category": "job"}}
     for k, v in DEFAULT_ROUTES.items():
@@ -136,8 +136,8 @@ def _env_name(route: str) -> str:
 
 
 def route_secret(route: str) -> str:
-    """Segreto HMAC della rotta: file JSON `{rotta: segreto}` oppure
-    `PUSH_ROUTE_SECRET_<ROTTA>` (trattini -> underscore). Vuoto = rotta chiusa."""
+    """HMAC secret of the route: JSON file `{route: secret}` or
+    `PUSH_ROUTE_SECRET_<ROUTE>` (hyphens -> underscore). Empty = route closed."""
     cfg = routes().get(route) or {}
     name = cfg.get("secret_route") or route
     f = os.getenv("PUSH_ROUTE_SECRETS_FILE", "").strip()
@@ -159,8 +159,8 @@ def internal_token() -> str:
 
 
 def require_internal(request: Request) -> None:
-    """Token di servizio per job e stato. Fail-closed: senza token
-    configurato gli endpoint rispondono 503, non si aprono."""
+    """Service token for jobs and status. Fail-closed: without a configured
+    token the endpoints answer 503, they do not open up."""
     expected = internal_token()
     if not expected:
         raise ApiError(503, "internal.not_configured", "INTERNAL_TOKEN is not configured")
@@ -182,7 +182,7 @@ def valid_signature(secret: str, body: bytes, header: str) -> bool:
     return hmac.compare_digest(header.strip().encode(), sign(secret, body).encode())
 
 
-# ── antiduplicato e limite di frequenza (come Hermes, in memoria) ───────────
+# ── dedup and rate limit (like Hermes, in memory) ───────────
 _SEEN: Dict[str, float] = {}
 _HITS: Dict[str, list] = {}
 RATE_PER_MIN = 30
@@ -265,8 +265,8 @@ async def push_compat(route: str, request: Request):
         if message is None:
             return JSONResponse({"status": "ignored", "route": route,
                                  "reason": "esito positivo o evento non di guasto"})
-        # Lo stesso avviso ripetuto entro un'ora (diun a ogni giro, un job che
-        # rifallisce) arriva una volta sola.
+        # The same notice repeated within an hour (diun on every round, a job that
+        # fails again) arrives only once.
         ckey = f"{route}:c:" + hashlib.sha256(message.encode()).hexdigest()[:24]
         if _dup(ckey, now):
             return JSONResponse({"status": "duplicate", "route": route})
@@ -279,11 +279,11 @@ async def push_compat(route: str, request: Request):
                    or "")
     if delivery_id and _dup(f"{route}:{delivery_id}", now):
         return JSONResponse({"status": "duplicate", "delivery_id": delivery_id})
-    # Campi in piu' (facoltativi, assenti nei mittenti di oggi): titolo,
-    # categoria, deep link. Il corpo minimo resta quello di Hermes.
-    # `approval` e' riservata alle richieste vere di approvals.py: un mittente
-    # esterno non deve poter far comparire sul telefono una notifica che
-    # sembra una richiesta di ERI da approvare.
+    # Extra fields (optional, absent in today's senders): title,
+    # category, deep link. The minimal body stays Hermes'.
+    # `approval` is reserved for the real requests of approvals.py: an
+    # external sender must not be able to make appear on the phone a notification that
+    # looks like an ERI request to approve.
     category = payload.get("category") if payload.get("category") in notify.CATEGORIES \
         and payload.get("category") != "approval" else cfg.get("category", "job")
     res = await notify.notify(cfg["user"], {
@@ -298,7 +298,7 @@ async def push_compat(route: str, request: Request):
     if not res.delivered:
         out["error"] = "Delivery failed"
         if delivery_id:
-            _SEEN.pop(f"{route}:{delivery_id}", None)   # un nuovo tentativo deve poter passare
+            _SEEN.pop(f"{route}:{delivery_id}", None)   # a new attempt must be able to go through
         if ckey:
             _SEEN.pop(ckey, None)
         return JSONResponse(out, status_code=502)
@@ -346,7 +346,7 @@ async def run_job(name: str, request: Request):
     if not isinstance(params, dict):
         raise ApiError(422, "request.invalid", "body must be a JSON object")
     out = await jobs.run(name, params)
-    # Un esito gia' segnalato oggi torna 200: il cron avvisa una volta, non a ogni giro.
+    # An outcome already reported today returns 200: the cron notifies once, not on every round.
     code = 200 if out.get("status") == "ok" or out.get("already_reported") \
         else (502 if out.get("status") == "undelivered" else 500)
     return JSONResponse(out, status_code=code)
@@ -376,20 +376,20 @@ async def status(request: Request):
 
 
 def _calls_status() -> Dict[str, Any]:
-    """P7: chiamate per stato e ultima arrivata (un registratore spento si vede
-    qui come `last_created` che invecchia)."""
+    """P7: calls by status and latest arrived (a switched-off recorder shows
+    up here as an aging `last_created`)."""
     from . import calls
     try:
         rows = calls._exec("SELECT status, COUNT(*) AS n, MAX(created) AS last FROM calls GROUP BY status")
-    except Exception:  # noqa: BLE001 — /data assente: lo stato non deve cadere
+    except Exception:  # noqa: BLE001 — /data absent: the status must not crash
         return {}
     return {"by_status": {r["status"]: r["n"] for r in rows},
             "last_created": max((r["last"] or 0 for r in rows), default=None)}
 
 
 def _mail_status() -> Dict[str, Any]:
-    """Posta (P9): configurata? quali caselle? modalita' della risposta automatica.
-    Solo nomi: niente indirizzi completi, niente segreti."""
+    """Mail (P9): configured? which mailboxes? auto-reply mode.
+    Names only: no full addresses, no secrets."""
     from . import himalaya, mail_autoreply
     ok = himalaya.configured()
     return {"configured": ok, "accounts": [a.name for a in himalaya.accounts()] if ok else [],

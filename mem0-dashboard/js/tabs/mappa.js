@@ -1,31 +1,31 @@
 /**
- * Tab Mappa — heatmap dei punti GPS (Dawarich) + giorni con foto (Immich).
- * Endpoint: GET /api/v1/location/points?start=&end=&user_id=
- *           GET /api/v1/location/photodays?user_id=
+ * Map tab — heatmap of GPS points (Dawarich) + days with photos (Immich).
+ * Endpoints: GET /api/v1/location/points?start=&end=&user_id=
+ *            GET /api/v1/location/photodays?user_id=
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  *
- * Leaflet arriva da vendor/, non da unpkg come faceva la v1: la CDN rendeva
- * l'offline-first una finzione e diceva a un terzo quando qualcuno apre questo
- * cervello. Vedi vendor/README.md.
+ * Leaflet comes from vendor/, not from unpkg as v1 did: the CDN made
+ * offline-first a pretense and told a third party whenever someone opens this
+ * brain. See vendor/README.md.
  *
- * DUE PEZZI DELLA SPECIFICA NON ESISTONO NEI DATI, e non sono stati inventati.
- * README §Mappa chiede un conteggio «1.842 foto geolocalizzate · 96 luoghi» e un
- * pannello «LUOGHI PIÙ FREQUENTI» con nome del luogo e barra proporzionale.
- * Misurato sulle risposte vere, non sulla documentazione:
+ * TWO PIECES OF THE SPEC DO NOT EXIST IN THE DATA, and were not invented.
+ * README §Map asks for a count «1,842 geolocated photos · 96 places» and a
+ * «MOST FREQUENT PLACES» panel with place name and proportional bar.
+ * Measured on the real responses, not on the documentation:
  *   /v1/location/points    → { points: [[lat,lng], …], count, start, end }
- *                            e, quando il profilo non ha sorgente, { no_source }.
- *                            Coordinate grezze: nessun toponimo, nessuna
- *                            frequenza, nessun raggruppamento per luogo.
- *   /v1/location/photodays → { days: [{ date, title }] } dove `title` è
- *                            "Photos <data>", cioè la data un'altra volta:
- *                            niente coordinate e niente conteggio per giorno.
- * Un nome di luogo si otterrebbe solo con un reverse-geocoder, cioè spedendo a
- * un terzo esattamente le coordinate che il §1.6 del piano ha appena smesso di
- * spedire. Quindi: il conteggio dice quello che sappiamo davvero (punti GPS e
- * giorni con foto) e il pannello di destra elenca i giorni con foto — dato vero,
- * già presente prima, e utile perché filtra l'intervallo. Una barra
- * proporzionale non c'è perché non esiste la grandezza da misurare.
+ *                            and, when the profile has no source, { no_source }.
+ *                            Raw coordinates: no place name, no
+ *                            frequency, no grouping by place.
+ *   /v1/location/photodays → { days: [{ date, title }] } where `title` is
+ *                            "Photos <date>", i.e. the date again:
+ *                            no coordinates and no per-day count.
+ * A place name would be obtained only with a reverse geocoder, i.e. by sending to
+ * a third party exactly the coordinates that §1.6 of the plan has just stopped
+ * sending. So: the count says what we truly know (GPS points and
+ * days with photos) and the right-hand panel lists the days with photos — real data,
+ * already present before, and useful because it filters the range. A
+ * proportional bar is not there because the quantity to measure does not exist.
  */
 import { escHtml, spinner, empty, icon } from '../ui.js';
 import { state } from '../app.js';
@@ -35,9 +35,9 @@ let root;
 let mapInstance = null;
 let heatLayer = null;
 let mapLoadSeq = 0;
-// Il conteggio in testata unisce due chiamate che tornano in momenti diversi:
-// tenerle qui e ricomporre la riga a ogni arrivo evita che la seconda risposta
-// cancelli il numero della prima.
+// The header count merges two calls that return at different times:
+// keeping them here and recomposing the row on every arrival prevents the second
+// response from erasing the number of the first.
 let pointCount = null;
 let photodayCount = null;
 let countError = null;
@@ -45,29 +45,29 @@ let countError = null;
 const iso = dt => dt.toISOString().slice(0, 10);
 
 /**
- * "2026-07-29" → Date a mezzanotte LOCALE.
+ * "2026-07-29" → Date at LOCAL midnight.
  *
- * `new Date('2026-07-29')` è mezzanotte UTC per specifica ECMAScript: a ovest di
- * Greenwich la stessa stringa si formatta come il giorno prima, ed è il tipo di
- * difetto che non si vede da un fuso a est di Greenwich (sempre in avanti) e si vede
- * subito dal primo utente in America.
+ * `new Date('2026-07-29')` is UTC midnight per the ECMAScript spec: west of
+ * Greenwich the same string formats as the day before, and it is the kind of
+ * defect that is not seen from a time zone east of Greenwich (always ahead) and is seen
+ * right away by the first user in America.
  */
 function localDay(isoDate) {
   const [y, m, dd] = String(isoDate).split('-').map(Number);
   return (y && m && dd) ? new Date(y, m - 1, dd) : isoDate;
 }
 
-// ── caricatore pigro di Leaflet ──────────────────────────────────────────────
+// ── lazy loader for Leaflet ───────────────────────────────────────────────
 async function loadLeaflet() {
   if (window.L) return;
   await new Promise((resolve, reject) => {
     if (!document.querySelector('link[href*="leaflet"]')) {
       const css = document.createElement('link');
       css.rel = 'stylesheet';
-      // Percorso relativo alla radice del sito, non al modulo: nginx serve
-      // vendor/ come qualunque altro asset statico, e leaflet.css cerca i suoi
-      // PNG in ./images/ relativo a sé stesso — che è il motivo per cui
-      // vendor/leaflet/images/ esiste e non va potata.
+      // Path relative to the site root, not to the module: nginx serves
+      // vendor/ like any other static asset, and leaflet.css looks for its
+      // PNGs in ./images/ relative to itself — which is why
+      // vendor/leaflet/images/ exists and must not be pruned.
       css.href = 'vendor/leaflet/leaflet.css';
       document.head.appendChild(css);
     }
@@ -77,7 +77,7 @@ async function loadLeaflet() {
       const h = document.createElement('script');
       h.src = 'vendor/leaflet-heat/leaflet-heat.js';
       h.onload = resolve;
-      h.onerror = resolve;   // senza plugin restano i controlli, non la heatmap
+      h.onerror = resolve;   // without the plugin the controls remain, not the heatmap
       document.head.appendChild(h);
     };
     s.onerror = reject;
@@ -85,12 +85,12 @@ async function loadLeaflet() {
   });
 }
 
-// ── ingresso del modulo ──────────────────────────────────────────────────────
+// ── module entry point ────────────────────────────────────────────────────
 export async function init(el) {
   root = el;
-  // La v1 ricreava la mappa a ogni apertura della scheda e la cosa va tenuta:
-  // Leaflet misura il contenitore al momento della creazione, e un'istanza
-  // sopravvissuta a un `display:none` riapre con dimensioni zero.
+  // v1 recreated the map on every opening of the tab and that must be kept:
+  // Leaflet measures the container at creation time, and an instance that
+  // survived a `display:none` reopens with zero dimensions.
   if (mapInstance) {
     try { mapInstance.remove(); } catch {}
     mapInstance = null;
@@ -101,8 +101,8 @@ export async function init(el) {
   const today = new Date();
   const start30 = new Date(); start30.setDate(today.getDate() - 30);
 
-  // Nessun <h1>: titolo e sottotitolo della sezione li mette la topbar dello
-  // shell (topbar.mappa.*), come nelle altre sezioni già rifatte.
+  // No <h1>: the section's title and subtitle are set by the shell's topbar
+  // (topbar.mappa.*), as in the other sections already redone.
   el.innerHTML = `
     <section class="mappa" aria-label="${escHtml(t('tab.mappa.region'))}">
       <div class="mappa-main">
@@ -140,8 +140,8 @@ export async function init(el) {
     </section>`;
 
   root.addEventListener('click', handleClick);
-  // `change` e non `input`: un campo data emette `input` a ogni cifra digitata,
-  // e ognuna sarebbe una chiamata all'API con una data mezza scritta.
+  // `change` and not `input`: a date field emits `input` on every digit typed,
+  // and each would be an API call with a half-written date.
   root.querySelector('#mappa-start').addEventListener('change', () => loadPoints());
   root.querySelector('#mappa-end').addEventListener('change', () => loadPoints());
   syncPresets('30');
@@ -174,31 +174,31 @@ async function initMap() {
 
   mapInstance = L.map(mapEl).setView([48.87, 2.33], 11);
 
-  // Lo sfondo raster è OPT-IN, e il default vuoto è la scelta, non una
-  // dimenticanza. Un tile server riceve a ogni pan e zoom la bounding box di
-  // ciò che si sta guardando: su questa mappa sono i luoghi realmente
-  // frequentati, ricostruibili in poche sessioni. Cablato su
-  // tile.openstreetmap.org, come era fino al 29/07, significava spedirli a un
-  // terzo per il solo fatto di aprire la scheda — su un prodotto il cui banner
-  // dice che nessun dato lascia il server.
+  // The raster background is OPT-IN, and the empty default is the choice, not an
+  // oversight. A tile server receives on every pan and zoom the bounding box of
+  // what is being looked at: on this map that is the places actually
+  // frequented, reconstructable in a few sessions. Hardwired to
+  // tile.openstreetmap.org, as it was until 29/07, it meant sending them to a
+  // third party for the mere fact of opening the tab — on a product whose banner
+  // says that no data leaves the server.
   //
-  // Senza tile la mappa non è vuota: heatmap e marcatori sono disegnati dal
-  // nostro GeoJSON e restano tutti. Si perdono le strade sotto, cioè il
-  // contesto, non i dati. Chi lo vuole indietro punta MAP_TILE_URL a un
-  // tileserver locale, o accetta esplicitamente quello pubblico.
+  // Without tiles the map is not empty: heatmap and markers are drawn from our
+  // GeoJSON and all remain. What is lost is the streets underneath, i.e. the
+  // context, not the data. Whoever wants it back points MAP_TILE_URL at a local
+  // tileserver, or explicitly accepts the public one.
   const tileUrl = window.SB_CONFIG?.mapTileUrl || '';
   if (tileUrl) {
     L.tileLayer(tileUrl, {
       maxZoom: 19,
       attribution: window.SB_CONFIG?.mapTileAttribution || ''
     }).addTo(mapInstance);
-    // La griglia della specifica è il *sostituto* dello sfondo stradale: sotto
-    // i tile mezzi caricati si vedrebbe a scacchi, quindi sparisce.
+    // The spec's grid is the *substitute* for the street background: under
+    // half-loaded tiles it would look checkered, so it disappears.
     mapEl.classList.add('mappa-canvas--tiles');
   } else if (note) {
-    // Un rettangolo a griglia senza strade è indistinguibile da un caricamento
-    // fallito, ed è il modo più rapido per far archiviare come guasto una scelta
-    // deliberata. La didascalia dice che è deliberata, e cosa si sta vedendo.
+    // A grid rectangle without streets is indistinguishable from a failed
+    // load, and it is the quickest way to get a deliberate choice filed as a fault.
+    // The caption says it is deliberate, and what is being seen.
     note.hidden = false;
     note.textContent = t('tab.mappa.no_tiles');
   }
@@ -207,27 +207,27 @@ async function initMap() {
     heatLayer = L.heatLayer([], {
       radius: 12,
       blur: 18,
-      // `maxZoom` di leaflet-heat NON è il massimo zoom della mappa: è lo zoom
-      // al quale un punto raggiunge intensità piena. Il plugin moltiplica ogni
-      // punto per 1/2^(maxZoom − zoomCorrente) (cfr. `_redraw` in
-      // vendor/leaflet-heat/leaflet-heat.js). Cablato a 17, come era fino al
-      // 2026-08-01, su una vista a zoom 6 — quello che fitBounds sceglie per un
-      // mese di punti sparsi fra il Gers e Parigi — ogni punto vale 1/2048.
-      // Con ~12 punti al giorno le celle non si sommano mai abbastanza per
-      // risalire, quindi simpleheat disegnava tutto al suo minimo (5% di
-      // opacità) su fondo `--bg-2` scuro: la traccia c'era, era invisibile, e
-      // sulla scheda restavano solo i giorni con foto nel pannello.
-      // Tenendolo allineato allo zoom corrente (vedi syncHeatIntensity)
-      // l'intensità non dipende più dal livello di zoom.
+      // leaflet-heat's `maxZoom` is NOT the map's maximum zoom: it is the zoom
+      // at which a point reaches full intensity. The plugin multiplies each
+      // point by 1/2^(maxZoom − currentZoom) (cf. `_redraw` in
+      // vendor/leaflet-heat/leaflet-heat.js). Hardwired to 17, as it was until
+      // 2026-08-01, on a view at zoom 6 — what fitBounds picks for a
+      // month of points scattered between the Gers and Paris — each point is worth 1/2048.
+      // With ~12 points per day the cells never add up enough to climb back,
+      // so simpleheat drew everything at its minimum (5% opacity) on a dark
+      // `--bg-2` background: the track was there, it was invisible, and
+      // on the tab only the days with photos in the panel remained.
+      // Keeping it aligned to the current zoom (see syncHeatIntensity)
+      // the intensity no longer depends on the zoom level.
       maxZoom: mapInstance.getZoom(),
-      // Con l'intensità sganciata dallo zoom serve una scala esplicita, altrimenti
-      // il massimo di default (1) satura ogni cella e la heatmap diventa una
-      // macchia rossa uniforme. 3 punti nella stessa cella = rosso pieno.
+      // With intensity decoupled from zoom an explicit scale is needed, otherwise
+      // the default maximum (1) saturates every cell and the heatmap becomes a uniform
+      // red blotch. 3 points in the same cell = full red.
       max: 3,
-      // Un punto isolato vale 1/3 della scala: senza un minimo esplicito
-      // finirebbe nella parte trasparente del gradiente, cioè di nuovo
-      // invisibile. Con dati radi «sono passato di qui» conta più della
-      // sfumatura.
+      // An isolated point is worth 1/3 of the scale: without an explicit minimum it
+      // would land in the transparent part of the gradient, i.e. invisible
+      // again. With sparse data «I passed through here» counts more than the
+      // gradation.
       minOpacity: 0.45,
       // The orb's palette (DESIGN.md §1: colour comes from the orb), read from
       // the theme's tokens so light and dark each get their own.
@@ -247,10 +247,10 @@ function heatGradient() {
 }
 
 /**
- * Riallinea `maxZoom` della heatmap allo zoom corrente della mappa.
+ * Realigns the heatmap's `maxZoom` to the map's current zoom.
  *
- * `setOptions` rifà da sé il redraw, e non cambia zoom: nessun rischio di
- * rientrare in `zoomend` all'infinito.
+ * `setOptions` redraws by itself, and does not change zoom: no risk of
+ * re-entering `zoomend` forever.
  */
 function syncHeatIntensity() {
   if (!heatLayer || !mapInstance) return;
@@ -267,9 +267,9 @@ async function loadPoints() {
   countError = null;
   pointCount = null;
   renderCount(t('tab.mappa.loading'));
-  // Le date arrivano da un <input type="date">, quindi l'utente può digitarne
-  // una che precede l'altra: l'API non se ne lamenta, restituisce zero punti, e
-  // il risultato sembra "nessun dato" invece di "intervallo rovesciato".
+  // The dates come from an <input type="date">, so the user can type
+  // one that precedes the other: the API does not complain, it returns zero points, and
+  // the result looks like "no data" instead of "reversed range".
   if (start > end) { countError = t('tab.mappa.range_reversed'); renderCount(); return; }
 
   const seq = ++mapLoadSeq;
@@ -282,7 +282,7 @@ async function loadPoints() {
       throw new Error(detail);
     }
     const data = await r.json();
-    if (seq !== mapLoadSeq) return;   // risposta di una richiesta già superata
+    if (seq !== mapLoadSeq) return;   // response to an already superseded request
 
     const points = data.points || [];
     if (heatLayer) heatLayer.setLatLngs(points);
@@ -291,8 +291,8 @@ async function loadPoints() {
       mapInstance.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 14 });
       pointCount = data.count ?? points.length;
     } else if (data.no_source) {
-      // Distinzione che conta: "questo profilo non ha una sorgente GPS" non è
-      // "non sei uscito di casa". Il primo è configurazione, il secondo è dato.
+      // A distinction that matters: "this profile has no GPS source" is not
+      // "you did not leave the house". The first is configuration, the second is data.
       countError = data.detail || t('tab.mappa.no_source', { user: state.user });
     } else {
       pointCount = 0;
@@ -303,7 +303,7 @@ async function loadPoints() {
   renderCount();
 }
 
-// ── giorni con foto ──────────────────────────────────────────────────────────
+// ── days with photos ─────────────────────────────────────────────────────
 async function loadPhotodays() {
   const box = root.querySelector('#mappa-photodays');
   if (!box) return;
@@ -315,8 +315,8 @@ async function loadPhotodays() {
     renderCount();
     if (!days.length) { box.innerHTML = empty(t('tab.mappa.days_empty')); return; }
 
-    // `title` vale "Photos <data>" per ogni giorno — la data una seconda volta.
-    // Non finisce a schermo: sarebbe rumore travestito da informazione.
+    // `title` is "Photos <date>" for every day — the date a second time.
+    // It does not reach the screen: it would be noise dressed up as information.
     box.innerHTML = days.map(day => `
       <button type="button" class="mappa-day" data-action="mappa-day" data-date="${escHtml(day.date)}"
               aria-pressed="false">
@@ -331,7 +331,7 @@ async function loadPhotodays() {
 }
 
 // ── testata ──────────────────────────────────────────────────────────────────
-/** Ricompone la riga di conteggio dai due caricamenti indipendenti. */
+/** Recomposes the count row from the two independent loads. */
 function renderCount(override) {
   const el = root?.querySelector('#mappa-count');
   if (!el) return;
@@ -339,9 +339,9 @@ function renderCount(override) {
   if (override) { el.textContent = override; return; }
   if (countError) { el.textContent = countError; return; }
 
-  // n() e i plurali CLDR, mai `toLocaleString('it')` come prima: in italiano la
-  // forma `_many` scatta sui multipli di 10⁶ — «1.000.000 di punti» — e non è
-  // un refuso, è la regola della lingua.
+  // n() and the CLDR plurals, never `toLocaleString('it')` as before: in Italian the
+  // `_many` form kicks in on multiples of 10⁶ — «1.000.000 di punti» — and it is not
+  // a typo, it is the rule of the language.
   const parts = [];
   if (pointCount !== null)
     parts.push(t('tab.mappa.points', { count: pointCount, n: n(pointCount) }));
@@ -365,7 +365,7 @@ function clearDaySelection() {
   }
 }
 
-// ── delega degli eventi ──────────────────────────────────────────────────────
+// ── event delegation ──────────────────────────────────────────────────────
 function handleClick(e) {
   if (e.target.closest('[data-action="mappa-apply"]')) {
     syncPresets(null); clearDaySelection(); loadPoints(); return;
@@ -376,8 +376,8 @@ function handleClick(e) {
     const days = preset.dataset.preset;
     const end = new Date();
     const start = new Date();
-    // "Tutto" non è un intervallo aperto: l'API vuole due date. Il 2020-01-01 è
-    // la stessa soglia della v1, e precede qualunque sorgente collegata.
+    // "All" is not an open interval: the API wants two dates. 2020-01-01 is
+    // the same threshold as v1, and precedes any connected source.
     if (days === 'all') start.setTime(new Date('2020-01-01').getTime());
     else start.setDate(end.getDate() - parseInt(days, 10));
     root.querySelector('#mappa-start').value = iso(start);

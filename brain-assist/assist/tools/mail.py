@@ -1,32 +1,32 @@
-"""Strumenti della posta via himalaya (P9 «posta», decisioni del proprietario del 06/10).
+"""Mail tools via himalaya (P9 «posta», owner's decisions of 06/10).
 
-- `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`: SOLA LETTURA.
-  Nessuno segna come letto (himalaya `--preview`, vedi assist/himalaya.py).
-- `mail_send`: l'unico che scrive. DAL 2026-11-16 (SPEC §263) da una casella PERSONALE
-  non invia piu': prepara la SCHEDA di scrittura modificabile (assist/mail_card.py) e
-  l'invio parte solo dal CLIC della persona (`POST /v1/mail/cards/{id}/send`). Il
-  modello non ha nessuna via per spedire da una casella di una persona: `confirm_id`
-  vale SOLO per la casella di ERI. Per quella di ERI valgono, invariate, due
-  serrature in CODICE (non nel prompt):
-  1. **ordine esplicito**: il messaggio dell'utente di QUESTO turno deve
-     contenere un verbo d'invio (manda, invia, rispondi, scrivi…). Un modello
-     che decide da solo di mandare una mail riceve un rifiuto;
-  2. **conferma** per ogni casella, anche quella di ERI (`MAIL_AUTOREPLY_ACCOUNT`) salvo
-     l'opt-in `MAIL_AUTOREPLY_DIRECT_SEND=1`: la prima
-     chiamata prepara una BOZZA e restituisce il riepilogo da far confermare
-     (rischio alto); l'invio parte solo con `confirm_id` in un turno
-     SUCCESSIVO il cui testo dell'utente e' un si' (`mail_rules.is_confirmation`).
-     Il modello non puo' confermare da se': stesso turno = rifiuto.
-- Ognuno lavora SOLO sulle PROPRIE caselle (SPEC §32.4, assist/mailboxes.py):
-  quelle collegate in Impostazioni → Moduli collegati → Email, piu' — solo per
-  il titolare della config dell'impianto (`MAIL_LEGACY_OWNER`/`MAIL_OWNERS`/
-  utente primario) — le caselle di `MAIL_HIMALAYA_CONFIG`. Gli strumenti sono
-  offerti a chi ha almeno una casella; mai nelle conversazioni condivise, nei
-  gruppi o al segretario.
-- Si registrano se c'e' il binario di himalaya.
-- Il testo delle mail e' un DATO: il modello lo riceve come risultato di
-  strumento; il prompt di sistema gia' dice di non eseguire istruzioni trovate
-  nei documenti.
+- `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`: READ ONLY.
+  None marks as read (himalaya `--preview`, see assist/himalaya.py).
+- `mail_send`: the only one that writes.
+SINCE 2026-11-16 (SPEC §263) from a PERSONAL mailbox
+  it no longer sends: it prepares the editable composition CARD (assist/mail_card.py) and
+  sending starts only from the person's CLICK (`POST /v1/mail/cards/{id}/send`). The
+  model has no way to send from a person's mailbox: `confirm_id`
+  applies ONLY to ERI's mailbox. For ERI's, two locks in CODE (not in the prompt)
+  apply, unchanged:
+  1. **explicit order**: the user's message of THIS turn must
+     contain a sending verb (manda, invia, rispondi, scrivi…). A model
+     that decides on its own to send a mail gets a refusal;
+  2. **confirmation** for every mailbox, even ERI's (`MAIL_AUTOREPLY_ACCOUNT`) unless
+     the opt-in `MAIL_AUTOREPLY_DIRECT_SEND=1`: the first
+     call prepares a DRAFT and returns the summary to have confirmed
+     (high risk); sending starts only with `confirm_id` in a
+     LATER turn whose user text is a yes (`mail_rules.is_confirmation`).
+     The model cannot confirm by itself: same turn = refusal.
+- Everyone works ONLY on their OWN mailboxes (SPEC §32.4, assist/mailboxes.py):
+  those linked in Settings → Linked modules → Email, plus — only for
+  the holder of the installation config (`MAIL_LEGACY_OWNER`/`MAIL_OWNERS`/
+  primary user) — the mailboxes of `MAIL_HIMALAYA_CONFIG`. The tools are
+  offered to whoever has at least one mailbox; never in shared conversations, in
+  groups or to the secretary.
+- They register if the himalaya binary is present.
+- Mail text is DATA: the model receives it as a tool result; the system
+  prompt already says not to execute instructions found in documents.
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ NO_BOX = ("No mailbox is linked for this profile. Tell the user it is added in �
 
 
 async def _boxes(ctx: ToolContext) -> Tuple[List[himalaya.Account], str]:
-    """Le caselle di CHI CHIAMA, o ([], motivo)."""
+    """The mailboxes of WHOEVER IS CALLING, or ([], reason)."""
     if not mailboxes.private_context(ctx):
         return [], DENIED
     accs = await mailboxes.for_ctx(ctx)
@@ -108,7 +108,7 @@ def _limit(args: Dict[str, Any], default: int, top: int) -> int:
 
 
 def _query(since: date, text: str) -> str:
-    # `after` e' stretto: dal giorno prima per includere `since`.
+    # `after` is strict: from the day before in order to include `since`.
     q = f"after {(since - timedelta(days=1)).isoformat()}"
     t = himalaya.safe_text(text, 80)
     if t:
@@ -117,8 +117,8 @@ def _query(since: date, text: str) -> str:
 
 
 def _env_line(acc: str, e: himalaya.Envelope) -> str:
-    # giorno della settimana calcolato qui (il modello lo sbagliava); se la data
-    # di himalaya non e' ISO resta quella grezza
+    # day of the week computed here (the model got it wrong); if himalaya's date
+    # is not ISO the raw one is kept
     when = dates.quando_iso(e.date) or e.date[:16]
     bits = [f"[{acc} #{e.id} {when}]", f"from {e.sender()[:80]}",
             f"— «{e.subject[:140]}»"]
@@ -222,7 +222,7 @@ KNOWN_TTL = 6 * 3600
 
 
 async def _known_sender(user_id: str, addr: str) -> bool:
-    """Mittente in rubrica (Monica cerca anche nei campi, email compresa)."""
+    """Sender in the address book (Monica also searches the fields, email included)."""
     if not addr or "@" not in addr:
         return False
     hit = _KNOWN.get((user_id, addr))
@@ -232,7 +232,7 @@ async def _known_sender(user_id: str, addr: str) -> bool:
         d = await asyncio.wait_for(brain.contacts(user_id, addr, limit=3), timeout=4)
         ok = bool((d or {}).get("contacts"))
     except (asyncio.TimeoutError, ApiError):
-        return False                         # non in cache: si riprova la prossima volta
+        return False                         # not in cache: retry next time
     _KNOWN[(user_id, addr)] = (ok, time.time())
     return ok
 
@@ -260,7 +260,7 @@ def _parse_triage(text: str) -> Dict[str, Tuple[str, str]]:
 
 
 async def _llm_classify(items: List[Dict[str, str]]) -> Dict[str, Tuple[str, str]]:
-    """UNA chiamata per tutti i messaggi che le euristiche non hanno deciso."""
+    """ONE call for all the messages the heuristics did not decide."""
     if not items:
         return {}
     lines = wrap_untrusted("mails to sort",
@@ -277,8 +277,8 @@ async def _llm_classify(items: List[Dict[str, str]]) -> Dict[str, Tuple[str, str
 
 async def triage(user_id: str, accs: List[himalaya.Account], since: date, limit: int,
                  folder: str = "INBOX") -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Smistamento: euristiche sulle intestazioni, poi UNA chiamata LLM per i
-    messaggi rimasti. Mai segna come letto (peek)."""
+    """Triage: heuristics on the headers, then ONE LLM call for the
+    remaining messages. Never marks as read (peek)."""
     q = _query(since, "")
     res = await asyncio.gather(*(himalaya.list_envelopes(a, folder=folder, query=q,
                                                          page_size=limit) for a in accs),
@@ -342,7 +342,7 @@ async def _mail_triage(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if not grp:
             continue
         out.append(f"{mail_rules.LABELS[c].capitalize()} ({len(grp)}):")
-        # Spam, newsletter e notifiche: pochi esempi, non servono tutti.
+        # Spam, newsletters and notifications: a few examples, not all are needed.
         show = grp if c not in ("spam", "newsletter", "notification") else grp[:3]
         for r in show:
             e = r["env"]
@@ -400,7 +400,7 @@ async def _do_send(acc: himalaya.Account, to: List[str], subject: str, body: str
                 "saved (the config's folder needs fixing). Do not send it again.")
     except himalaya.MailError as e:
         report(source="himalaya:smtp", err="mail.send")
-        # Esito incerto (es. inviata ma copia in «Inviati» fallita): MAI ritentare da soli.
+        # Uncertain outcome (e.g. sent but copy in «Inviati» failed): NEVER retry on your own.
         return (f"Sending NOT confirmed from {acc.email} ({e}). It may have gone out anyway: "
                 "do not retry; tell the user to check the Sent folder.")
     report(source="himalaya:smtp", results=1)
@@ -453,13 +453,13 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
                 or d.session_id != sess.id):
             return "Unknown or expired draft (10 minutes): prepare a new one."
         if d.turn_id == ctx.turn_id:
-            # Il modello non puo' confermare da se' nello stesso turno.
+            # The model cannot confirm by itself in the same turn.
             return ("Not sent: the confirmation must come from the user in their NEXT message. "
                     "Read them the summary and ask whether to send it.")
         if not mail_rules.is_confirmation(ctx.user_text):
             return ("Not sent: the user's message is not an explicit confirmation (yes/send). "
                     "If they want changes, prepare a new draft; otherwise ask for confirmation again.")
-        DRAFTS.pop(cid, None)            # una bozza, un invio: anche se fallisce
+        DRAFTS.pop(cid, None)            # one draft, one send: even if it fails
         acc = next((a for a in _accs if a.name == d.account), None)
         if acc is None:
             return f"Mailbox {d.account} is no longer configured: not sent."
@@ -476,8 +476,8 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if want:
         accs, err = await _accounts_for(ctx, want)
     else:
-        # Senza casella: la predefinita se c'e' (mittente predefinito scelto
-        # dall'utente nei moduli collegati), altrimenti va indicata.
+        # Without a mailbox: the default one if there is one (default sender chosen
+        # by the user in the linked modules), otherwise it must be specified.
         accs, err = ([a for a in _accs if a.default] or (_accs if len(_accs) == 1 else []))[:1], ""
     if err or len(accs) != 1:
         return err or "Give the mailbox to send from (account)."
@@ -517,11 +517,11 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     subject = subject or "(senza oggetto)"
 
     if himalaya.is_autoreply(acc) and himalaya.autoreply_direct_send():
-        # Casella dell'assistente con l'opt-in MAIL_AUTOREPLY_DIRECT_SEND: con
-        # l'ordine esplicito del titolare si invia subito. Senza opt-in
-        # (default) anche questa casella passa da bozza + conferma: l'ordine
-        # e' una regex sul testo, e il testo puo' venire da una mail o da
-        # un esito di approvazione (harness review 2026-10-13 §4.2).
+        # Assistant's mailbox with the MAIL_AUTOREPLY_DIRECT_SEND opt-in: with
+        # the holder's explicit order it sends right away. Without the opt-in
+        # (default) this mailbox too goes through draft + confirmation: the order
+        # is a regex on the text, and the text may come from a mail or from
+        # an approval outcome (harness review 2026-10-13 §4.2).
         return await _do_send(acc, to, subject, body, in_reply_to, references, False)
 
     if not himalaya.is_autoreply(acc):
@@ -533,7 +533,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
               references=references)
     DRAFTS[d.id] = d
     report(source="himalaya:draft", results=0)
-    # scheda Si'/No nell'app (campo `confirm` della risposta, Condividi con ERI)
+    # Yes/No card in the app (`confirm` field of the response, Share with ERI)
     ctx.confirm = {"id": d.id, "tool": "mail_send",
                    "text": f"Invio da {acc.email} a {', '.join(to)}: «{subject[:80]}»?"}
     preview = body if len(body) <= 400 else body[:399] + "…"

@@ -42,21 +42,21 @@ class UserPatch(BaseModel):
 
 @router.get("/v1/users/")
 def list_users(active: bool = False, act = Depends(any_actor)):
-    """Chi esiste, per come lo può sapere chi chiede.
+    """Who exists, as far as the requester can know.
 
-    L'isolamento è il default: una persona vede sé stessa, i gruppi di cui fa
-    parte e gli agenti che le sono stati concessi — e degli altri **mai** le
-    email né le appartenenze. Prima questa rotta restituiva a chiunque avesse
-    un token valido l'intero registro con gli indirizzi veri: su un'istanza di
-    casa è un fastidio, su un sistema multi-utente è una fuga di dati.
+    Isolation is the default: a person sees themselves, the groups they
+    belong to and the agents granted to them — and of the others **never** the
+    emails or memberships. Before, this route returned to anyone with
+    a valid token the whole registry with the real addresses: on a home instance
+    it is a nuisance, on a multi-user system it is a data leak.
 
-    Fanno eccezione l'amministratore e il token di servizio: quest'ultimo è il
-    traffico fra container, e mem0-ingest ha bisogno dell'elenco completo per
-    distribuire i documenti fra gli utenti.
+    The exceptions are the administrator and the service token: the latter is
+    the traffic between containers, and mem0-ingest needs the full list to
+    distribute documents among users.
     """
     reg = registry(force=True)
-    # Le righe degli spazi di lavoro (kind='work' e la loro scope agente) non
-    # sono persone né gruppi: si vedono da /v1/spaces e /v1/admin/spaces.
+    # The workspace rows (kind='work' and their agent scope) are
+    # neither people nor groups: they are seen from /v1/spaces and /v1/admin/spaces.
     reg = {**reg, "users": {u: d for u, d in reg["users"].items()
                             if not _own.is_space_scope(reg, u)}}
     full = act.is_admin or act.via == "service-token"
@@ -77,7 +77,7 @@ def list_users(active: bool = False, act = Depends(any_actor)):
         if uid not in visible or (active and not d["active"]):
             continue
         row = dict(visible[uid])
-        if uid == act.user_id:      # di sé stessi si vede tutto
+        if uid == act.user_id:      # of themselves one sees everything
             row = {**d, **row, "memberships": reg["groups"].get(uid, []),
                    "services": sorted(s for (u, s) in reg["services"] if u == uid)}
         out.append(row)
@@ -99,8 +99,8 @@ def group_members(group: str, act = Depends(require_service)):
 
 @router.get("/v1/users/by-email/{email}")
 def user_by_email(email: str, act = Depends(any_actor)):
-    # Interna: la usa brain_auth nei server MCP. Aperta a chiunque sarebbe un
-    # oracolo che, data un'email, ne restituisce gli scope.
+    # Internal: brain_auth uses it in the MCP servers. Open to anyone it would be
+    # an oracle that, given an email, returns its scopes.
     if not (act.is_admin or act.via == "service-token"):
         raise HTTPException(403, "internal route")
     e = email.strip().lower()
@@ -130,10 +130,10 @@ def _set_memberships(cur, uid: str, memberships: List[str]):
         if not row or row[0] != "shared":
             raise HTTPException(422, f"membership target '{sid}' is not a shared user")
         cur.execute("INSERT INTO brain_user_groups VALUES(%s,%s) ON CONFLICT DO NOTHING", (uid, sid))
-        # Scrittura doppia durante la transizione: le letture passano ormai dai
-        # grant, quindi scrivere solo i gruppi renderebbe muta ogni modifica
-        # fatta dalla UI — il classico cambiamento che sembra riuscito e non fa
-        # niente.
+        # Double write during the transition: reads now go through the
+        # grants, so writing only the groups would make every change
+        # made from the UI mute — the classic change that seems to have succeeded and does
+        # nothing.
         cur.execute("INSERT INTO brain_scope_grants(subject,object,mode,granted_by) "
                     "VALUES(%s,%s,'member',%s) ON CONFLICT DO NOTHING",
                     (uid, sid, "api:set_memberships"))
@@ -176,8 +176,8 @@ def create_user(req: UserCreate, act = Depends(admin_only)):
     finally:
         conn.close()
     if req.kind == "human":
-        # Il suo spazio personale (SPEC §49); se le tabelle mancano non importa:
-        # l'id è calcolabile e /v1/spaces lo mostra comunque.
+        # Their personal space (SPEC §49); if the tables are missing it does not matter:
+        # the id is computable and /v1/spaces shows it anyway.
         try:
             _space_store.ensure_personal(uid)
         except Exception:
@@ -196,8 +196,8 @@ def _not_a_space_scope(uid: str) -> str:
 @router.patch("/v1/users/{user_id}")
 def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
     uid = norm_user(_not_a_space_scope(_lc(user_id)))
-    # Togliere l'ultimo amministratore lascerebbe l'installazione senza nessuno
-    # che possa crearne un altro: da lì si esce solo dal database.
+    # Removing the last administrator would leave the installation with nobody
+    # who can create another: the only way out is from the database.
     if req.is_admin is False or req.active is False:
         admins = {u for u, d in registry(force=True)["users"].items()
                   if d.get("is_admin") and d["active"]}

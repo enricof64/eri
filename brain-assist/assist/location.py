@@ -1,35 +1,35 @@
-"""Posizione delle persone di casa: consenso, credenziali Dawarich, lettura.
+"""Location of the household members: consent, Dawarich credentials, reading.
 
-Chiesto dal proprietario il 2026-10-07: «dove sono?», «dov'è Bob adesso?».
+Asked for by the owner on 2026-10-07: «dove sono?», «dov'è Bob adesso?» (where am I? where is Bob now?).
 
-Tre regole, in quest'ordine:
+Three rules, in this order:
 
-1. **Consenso.** Chiedere la posizione di UN'ALTRA persona richiede che lei
-   condivida con la famiglia (`share_with: ["family"]`). L'impostazione sta sul
-   server (`LOCATION_SHARING_STORE`, default `/data/location_sharing.json`) e la
-   cambia solo la persona stessa (o l'amministratore, e in quel caso la persona
-   riceve una notifica). Due consensi distinti (audit 2026-10-11, finding 12):
-   `share_with` apre la posizione ATTUALE; lo storico («dov'era ieri», «alle
-   10», i punti della mappa) richiede in piu' `share_history: true`.
-   Default: SPENTO per tutti (opt-in). `LOCATION_SHARE_DEFAULT_USERS` puo'
-   accendere di default la sola posizione attuale per alcuni utenti; lo
-   storico resta sempre una scelta esplicita.
-   Pubblico: chi chiede deve essere MEMBRO di un gruppo con cui la persona
-   condivide (registro, `memberships`); chi non si sa chi sia (mittente
-   sconosciuto in un gruppo) non vede nessuno.
-   Il consenso si controlla PRIMA delle credenziali: a chi non ha il consenso
-   non si dice nemmeno se l'altra persona ha Dawarich.
-2. **Credenziali della persona.** Ognuno ha il proprio account Dawarich: il
-   connettore `dawarich` per-utente del registro di mem0-api
-   (`GET /v1/internal/connections/dawarich`, token di servizio). Nessun
-   ripiego sull'account di un altro.
-3. **Onesta' sull'eta'.** Il «tempo reale» e' l'ultimo punto che il telefono
-   ha mandato: si dice sempre quanto e' vecchio, e oltre `STALE_S` si avverte
-   il modello di non dire «e' li' adesso».
+1. **Consent.** Asking for ANOTHER person's location requires that they
+   share with the family (`share_with: ["family"]`). The setting lives on the
+   server (`LOCATION_SHARING_STORE`, default `/data/location_sharing.json`) and
+   only the person themselves can change it (or the administrator, in which case the person
+   receives a notification). Two distinct consents (audit 2026-10-11, finding 12):
+   `share_with` opens the CURRENT location; history («dov'era ieri», «alle
+   10», the map points) additionally requires `share_history: true`.
+   Default: OFF for everyone (opt-in). `LOCATION_SHARE_DEFAULT_USERS` can
+   turn on the current location only by default for some users; history
+   always remains an explicit choice.
+   Group: the asker must be a MEMBER of a group the person
+   shares with (registry, `memberships`); whoever is unknown (unknown
+   sender in a group) sees nobody.
+   Consent is checked BEFORE credentials: someone without consent is not even
+   told whether the other person has Dawarich.
+2. **The person's credentials.** Everyone has their own Dawarich account: the
+   per-user `dawarich` connector of the mem0-api registry
+   (`GET /v1/internal/connections/dawarich`, service token). No fallback
+   to someone else's account.
+3. **Honesty about age.** The «real time» is the last point the phone
+   sent: how old it is is always stated, and beyond `STALE_S` the model
+   is warned not to say «è lì adesso» (they are there now).
 
-Ogni lettura della posizione di un'altra persona si registra
-(`LOCATION_LOOKUP_LOG`, JSONL, MAI coordinate) e, se la persona lo vuole
-(default si'), le arriva una notifica «ERI ha mostrato la tua posizione a …».
+Every reading of another person's location is logged
+(`LOCATION_LOOKUP_LOG`, JSONL, NEVER coordinates) and, if the person wants it
+(default yes), they get a notification «ERI ha mostrato la tua posizione a …» (ERI showed your location to …).
 """
 from __future__ import annotations
 
@@ -55,13 +55,13 @@ from .errors import ApiError
 log = logging.getLogger("brain-assist.location")
 
 SHARE_TARGETS = ("family",)
-STALE_S = 30 * 60            # oltre: "non dire che e' li' adesso"
+STALE_S = 30 * 60            # beyond: "non dire che e' li' adesso" (do not say they are there now)
 MOVING_MPS = 0.8             # ~3 km/h: sotto e' rumore del GPS
-NOTIFY_THROTTLE_S = 15 * 60  # una notifica per coppia chi-chiede/chi-e'-cercato
+NOTIFY_THROTTLE_S = 15 * 60  # one notification per asker/person-sought pair
 CRED_TTL_S = 60.0
 
 
-# ── consenso (file JSON in /data, come le preferenze delle notifiche) ───────
+# ── consent (JSON file in /data, like the notification preferences) ────────
 
 def _store_path() -> str:
     return os.getenv("LOCATION_SHARING_STORE", "/data/location_sharing.json")
@@ -82,8 +82,8 @@ def _load() -> Dict[str, Any]:
     except FileNotFoundError:
         return {}
     except (OSError, ValueError):
-        # Fail-closed: un file illeggibile non deve accendere la condivisione
-        # di nessuno. I default restano quelli del codice.
+        # Fail-closed: an unreadable file must not turn on anyone's
+        # sharing. Defaults remain those of the code.
         log.exception("consenso posizione illeggibile: %s", _store_path())
         return {}
 
@@ -193,11 +193,11 @@ async def guard_app_lookup(p: Principal, uid: str, history: bool, what: str) -> 
         log.exception("notifica di posizione a %s fallita", uid)
 
 
-# ── registro delle letture (chi ha chiesto la posizione di chi) ─────────────
+# ── read log (who asked for whose location) ────────────────────────────────
 
 def log_lookup(requester: str, target: str, outcome: str, *, role: str = "",
                channel: str = "", requester_name: str = "") -> None:
-    """Una riga per lettura della posizione di un ALTRO. Mai coordinate."""
+    """One line per reading of ANOTHER person's location. Never coordinates."""
     rec = {"ts": time.time(), "requester": requester or "?", "requester_name": requester_name,
            "target": target, "outcome": outcome, "role": role, "channel": channel}
     log.info("LOCATION_LOOKUP requester=%s target=%s outcome=%s role=%s channel=%s",
@@ -235,9 +235,9 @@ _LAST_NOTIFY: Dict[Tuple[str, str], float] = {}
 
 
 async def notify_located(target: str, requester_label: str, requester_key: str) -> bool:
-    """Avvisa la persona cercata (se lo vuole). Al massimo una notifica ogni
-    `NOTIFY_THROTTLE_S` per la stessa coppia: le letture si registrano tutte,
-    le notifiche no (tre domande di fila non sono tre eventi diversi)."""
+    """Notifies the person sought (if they want it). At most one notification every
+    `NOTIFY_THROTTLE_S` for the same pair: all readings are logged,
+    notifications are not (three questions in a row are not three different events)."""
     if not (await sharing(target))["notify_on_lookup"]:
         return False
     key = (requester_key, target)
@@ -258,12 +258,12 @@ def reset_state() -> None:
     _GEO.clear()
 
 
-# ── credenziali Dawarich della persona (registro di mem0-api) ───────────────
+# ── the person's Dawarich credentials (mem0-api registry) ──────────────────
 _CRED: Dict[str, Any] = {"exp": 0.0, "users": {}}
 
 
 async def dawarich_conf(user_id: str) -> Optional[Dict[str, str]]:
-    """{url, token, host} del connettore `dawarich` di QUESTA persona, o None."""
+    """{url, token, host} of THIS person's `dawarich` connector, or None."""
     if _CRED["exp"] < time.time():
         d = await brain._req("GET", brain._m("/v1/internal/connections/dawarich"), timeout=8)
         _CRED["users"] = {u: c for u, c in (d.get("users") or {}).items() if isinstance(c, dict)}
@@ -278,8 +278,8 @@ async def dawarich_conf(user_id: str) -> Optional[Dict[str, str]]:
 async def _dawarich_get(conf: Dict[str, str], params: Dict[str, Any]) -> List[dict]:
     headers = {"X-Forwarded-Proto": "https"}
     if conf.get("host"):
-        # Rails host authorization: Dawarich risponde solo se crede di essere
-        # raggiunto dal suo nome pubblico in https (vedi mem0-api).
+        # Rails host authorization: Dawarich answers only if it believes it is
+        # reached by its public name over https (see mem0-api).
         headers["Host"] = conf["host"]
     try:
         r = await http.client().get(f"{conf['url']}/api/v1/points", headers=headers, timeout=15,
@@ -287,7 +287,7 @@ async def _dawarich_get(conf: Dict[str, str], params: Dict[str, Any]) -> List[di
     except httpx.TimeoutException:
         raise ApiError(504, "dawarich.timeout", "Dawarich is not responding")
     except httpx.HTTPError as e:
-        # Il token va in query: mai nel messaggio d'errore.
+        # The token goes in the query: never in the error message.
         raise ApiError(502, "dawarich.unreachable",
                        f"Dawarich irraggiungibile ({type(e).__name__})".replace(conf["token"], "***"))
     if r.status_code in (401, 403):
@@ -302,15 +302,15 @@ async def _dawarich_get(conf: Dict[str, str], params: Dict[str, Any]) -> List[di
 
 
 async def latest_points(conf: Dict[str, str], n: int = 2) -> List[dict]:
-    """Gli ultimi `n` punti, dal piu' recente."""
+    """The last `n` points, most recent first."""
     pts = await _dawarich_get(conf, {"per_page": n, "order": "desc"})
     return sorted((p for p in pts if _ts(p)), key=_ts, reverse=True)
 
 
 async def points_between(conf: Dict[str, str], start: datetime, end: datetime,
                          max_pages: int = 5) -> List[dict]:
-    """Punti fra `start` e `end` (aware), in ordine di tempo. Tetto: 5 pagine
-    da 1000, cioe' una giornata intera anche col tracciamento fitto."""
+    """Points between `start` and `end` (aware), in time order. Cap: 5 pages
+    of 1000, i.e. a whole day even with dense tracking."""
     out: List[dict] = []
     for page in range(1, max_pages + 1):
         batch = await _dawarich_get(conf, {
@@ -324,7 +324,7 @@ async def points_between(conf: Dict[str, str], start: datetime, end: datetime,
     return sorted((p for p in out if s <= _ts(p) <= e), key=_ts)
 
 
-# ── nomi dei luoghi ─────────────────────────────────────────────────────────
+# ── place names ─────────────────────────────────────────────────────────────
 
 def _ts(p: dict) -> int:
     try:
@@ -345,8 +345,8 @@ def _s(v: Any) -> str:
 
 
 def place_from_props(props: Dict[str, Any], fallback: Optional[dict] = None) -> str:
-    """'Nome del posto, via civico, citta'' dal geocoding di Photon (quello che
-    Dawarich salva in `geodata`, o una chiamata nostra)."""
+    """'Place name, street number, city' from Photon geocoding (what
+    Dawarich stores in `geodata`, or a call of ours)."""
     fb = fallback or {}
     name = _s(props.get("name"))
     street = _s(props.get("street"))
@@ -368,8 +368,8 @@ def place_of(p: dict) -> str:
 
 
 def area_of(p: dict) -> str:
-    """Etichetta piu' grossa, per il riepilogo di una giornata: il posto (o la
-    via) e la citta', senza civico (camminando il civico cambia a ogni punto)."""
+    """Coarser label, for a day's summary: the place (or the
+    street) and the city, without the street number (when walking the number changes at every point)."""
     props = ((p.get("geodata") or {}).get("properties") or {}) if isinstance(p.get("geodata"), dict) else {}
     head = _s(props.get("name")) or _s(props.get("street"))
     city = _s(props.get("city")) or _s(p.get("city"))
@@ -381,8 +381,8 @@ _GEO: Dict[Tuple[float, float], Tuple[float, str]] = {}
 
 
 async def reverse_geocode(lat: float, lon: float) -> str:
-    """Photon, solo quando Dawarich non ha ancora geocodificato il punto (lo fa
-    in differita, a 1 punto/s su komoot). `PHOTON_URL` vuota = spento."""
+    """Photon, only when Dawarich has not yet geocoded the point (it does so
+    deferred, at 1 point/s on komoot). Empty `PHOTON_URL` = off."""
     base = os.getenv("PHOTON_URL", "https://photon.komoot.io").strip().rstrip("/")
     if not base:
         return ""
@@ -406,8 +406,8 @@ async def reverse_geocode(lat: float, lon: float) -> str:
 # ── formattazione ───────────────────────────────────────────────────────────
 
 def ago(seconds: Optional[float]) -> str:
-    """Quanto e' vecchio il punto, arrotondato al piu' vicino (troncare lo
-    farebbe sembrare piu' fresco: l'errore nella direzione sbagliata)."""
+    """How old the point is, rounded to the nearest (truncating
+    would make it look fresher: the error in the wrong direction)."""
     if seconds is None:
         return "at an unknown time"
     s = max(0, int(seconds))
@@ -445,7 +445,7 @@ def _when(ts: int, tz: ZoneInfo, now: float) -> str:
         return f"alle {_hhmm(ts, tz)}"
     if d == today - timedelta(days=1):
         return f"ieri alle {_hhmm(ts, tz)}"
-    # giorno della settimana dal codice: «04/10» faceva inventare il giorno al modello
+    # weekday computed in code: «04/10» made the model invent the day
     return f"{dates.giorno(d, datetime.fromtimestamp(now, tz))} alle {_hhmm(ts, tz)}"
 
 
@@ -456,9 +456,9 @@ def _dist_m(a: Tuple[float, float], b: Tuple[float, float]) -> float:
 
 
 def speed_mps(p: dict, prev: Optional[dict] = None) -> Optional[float]:
-    """Velocita' del punto. Il campo `velocity` di Dawarich e' in m/s (dal
-    telefono, Location.getSpeed); se manca o e' negativo si ricava dai due
-    ultimi punti, ma solo se sono vicini nel tempo."""
+    """Speed of the point. Dawarich's `velocity` field is in m/s (from the
+    phone, Location.getSpeed); if missing or negative it is derived from the two
+    latest points, but only if they are close in time."""
     try:
         v = float(p.get("velocity"))
         if v >= 0 and math.isfinite(v):
@@ -508,12 +508,12 @@ def describe_latest(pts: List[dict], name: str, place: str, now: float, tz: Zone
 
 def _coords_text(p: dict) -> str:
     c = _coords(p)
-    # ~100 m: basta per capire la zona, senza fingere una precisione da GPS.
+    # ~100 m: enough to understand the area, without pretending GPS precision.
     return f"unnamed place (coordinates {c[0]:.3f}, {c[1]:.3f})" if c else "unknown place"
 
 
 def pick_at(pts: List[dict], target: datetime) -> Optional[dict]:
-    """L'ultimo punto non dopo `target`; se non c'e', il primo dopo."""
+    """The last point not after `target`; if there is none, the first after it."""
     t = target.timestamp()
     before = [p for p in pts if _ts(p) <= t]
     return before[-1] if before else (pts[0] if pts else None)
@@ -547,8 +547,8 @@ def describe_day(pts: List[dict], name: str, day_label: str, tz: ZoneInfo, max_i
     if not segs:
         return (f"{name}, {day_label}: {len(pts)} GPS points, none named yet "
                 "(Dawarich geocodes them later).")
-    # Le soste brevi (< 10 min) in mezzo sono passaggi: si tolgono e si
-    # riuniscono i vicini uguali, cosi' una passeggiata non fa 40 righe.
+    # Short stops (< 10 min) in between are passages: they are removed and
+    # equal neighbors are merged, so a walk does not produce 40 lines.
     if len(segs) > max_items:
         keep = [s for i, s in enumerate(segs)
                 if i in (0, len(segs) - 1) or s[2] - s[1] >= 600]
@@ -580,7 +580,7 @@ class SharingIn(BaseModel):
     notify_on_lookup: Optional[bool] = None
     # separate consent for the history (past days, times, map points)
     share_history: Optional[bool] = None
-    # Solo l'amministratore puo' cambiare l'impostazione di un altro.
+    # Only the administrator can change another person's setting.
     user_id: Optional[str] = Field(None, max_length=64)
 
 
@@ -612,7 +612,7 @@ async def _view(uid: str) -> Dict[str, Any]:
     try:
         has = await dawarich_conf(uid) is not None
     except ApiError:
-        has = None   # registro irraggiungibile: non si sa
+        has = None   # registry unreachable: unknown
     return {**s, "targets": list(SHARE_TARGETS), "dawarich_connected": has,
             "recent_lookups": recent_lookups(uid, 10)}
 
@@ -627,8 +627,8 @@ async def put_sharing(req: SharingIn, p: Principal = Depends(require_principal))
     uid = await _target_for_settings(p, req.user_id)
     await set_sharing(uid, p.user_id, req.share_with, req.notify_on_lookup, req.share_history)
     if uid != p.user_id:
-        # L'amministratore ha toccato il consenso di un altro: la persona deve
-        # saperlo, sempre (non e' una lettura, non c'e' limite di frequenza).
+        # The administrator touched another person's consent: the person must
+        # know, always (it is not a reading, there is no rate limit).
         from .notify import notify
         reg = await brain.registry()
         who = (reg.get("users", {}).get(p.user_id) or {}).get("display_name") or p.user_id

@@ -1,46 +1,46 @@
 /**
- * Tab AgentMem — sessioni, osservazioni e smart-search di agentmemory.
- * Tutte le rotte passano dal DOPPIO prefisso (nginx riscrive /api/agentmemory/):
+ * AgentMem tab — agentmemory sessions, observations and smart-search.
+ * All routes go through the DOUBLE prefix (nginx rewrites /api/agentmemory/):
  *   GET  /api/agentmemory/agentmemory/health
  *   GET  /api/agentmemory/agentmemory/sessions
  *   GET  /api/agentmemory/agentmemory/observations?sessionId=&limit=
  *   POST /api/agentmemory/agentmemory/smart-search
- * Legame col brain: GET /api/v1/sessions/?limit=200 (le sessioni di chi guarda)
+ * Link to the brain: GET /api/v1/sessions/?limit=200 (the viewer's sessions)
  *
- * Restyling + i18n nello stesso passaggio (UI refactor plan §3.3).
+ * Restyling + i18n in the same pass (UI refactor plan §3.3).
  *
- * LA «GRIGLIA CARD AGENTE» DELLA SPECIFICA NON HA UN'ENTITÀ DIETRO.
- * README §AgentMem chiede card con pallino di stato, nome dell'agente, harness,
- * ruolo, osservazioni e ultima attività. Misurato sulle risposte vere:
+ * THE SPEC'S «AGENT CARD GRID» HAS NO ENTITY BEHIND IT.
+ * README §AgentMem asks for cards with a status dot, agent name, harness,
+ * role, observations and last activity. Measured on the real responses:
  *   /sessions → { cwd, endedAt, firstPrompt, id, observationCount, project,
  *                 startedAt, status, updatedAt }
- * su 196 sessioni, e nient'altro: nessun nome di agente, nessun harness, nessun
- * ruolo. Non esiste nemmeno una rotta /agents (provata: risposta vuota).
- * agentmemory registra *sessioni*, non una flotta di agenti con un'anagrafica.
+ * over 196 sessions, and nothing else: no agent name, no harness, no
+ * role. There is not even a /agents route (tried: empty response).
+ * agentmemory records *sessions*, not a fleet of agents with a registry.
  *
- * La griglia resta, con la stessa grammatica visiva, applicata all'unica entità
- * che quei dati aggregano davvero: il PROGETTO. Pallino = ha una sessione
- * aperta; nome mono = il progetto; a destra il numero di sessioni al posto
- * dell'harness; sotto il percorso di lavoro al posto del ruolo; nel piede
- * osservazioni e ultima attività, che sono i due campi della specifica che
- * esistono per davvero. Inventare un nome di agente e un harness plausibili
- * significherebbe scrivere a schermo qualcosa che nessuna riga di dati sostiene.
+ * The grid stays, with the same visual grammar, applied to the only entity
+ * that this data really aggregates: the PROJECT. Dot = has an open
+ * session; mono name = the project; on the right the number of sessions in place of
+ * the harness; below the working path in place of the role; in the footer
+ * observations and last activity, which are the two spec fields that
+ * really exist. Inventing a plausible agent name and harness
+ * would mean writing on screen something that no row of data supports.
  *
- * Anche «confidenza / origine» nel piede delle righe è vero solo a metà, e in
- * modo diverso nei due percorsi:
- *   · dettaglio di sessione → l'osservazione ha `confidence` e `type`;
- *   · smart-search → risposta in modalità `compact`, che restituisce solo
- *     obsId/score/sessionId/timestamp/title/type. Niente `confidence` e niente
- *     `narrative`; passare `mode: "full"` non cambia la risposta (provato).
- * Quindi le righe di ricerca mostrano lo score, che è il dato che c'è.
+ * Also «confidence / origin» in the row footer is only half true, and
+ * in different ways on the two paths:
+ *   · session detail → the observation has `confidence` and `type`;
+ *   · smart-search → response in `compact` mode, which returns only
+ *     obsId/score/sessionId/timestamp/title/type. No `confidence` and no
+ *     `narrative`; passing `mode: "full"` doesn't change the response (tried).
+ * So the search rows show the score, which is the datum that is there.
  */
 import { escHtml, spinner, empty, icon, orb } from '../ui.js';
 import { t, n, d } from '../i18n.js';
 
 let root;
 let amSessions = [];
-let amBrainLinks = {};       // UUID di sessione → record di coding session nel brain
-let projectFilter = null;    // progetto selezionato nella griglia, o null = tutti
+let amBrainLinks = {};       // session UUID → coding session record in the brain
+let projectFilter = null;    // project selected in the grid, or null = all
 
 const AMEM = '/api/agentmemory/agentmemory';
 const SESSION_LIMIT = 40;
@@ -55,11 +55,11 @@ function projectTone(name) {
   return PROJECT_TONES[h % PROJECT_TONES.length];
 }
 
-// ── ingresso del modulo ──────────────────────────────────────────────────────
+// ── module entry ──────────────────────────────────────────────────────────────
 export async function init(el) {
   root = el;
   projectFilter = null;
-  // Nessun <h1>: titolo e sottotitolo li mette la topbar (topbar.agentmem.*).
+  // No <h1>: title and subtitle are set by the topbar (topbar.agentmem.*).
   el.innerHTML = `
     <section class="am" aria-label="${escHtml(t('tab.agentmem.region'))}">
       <div id="am-stats" class="am-kpis">${spinner()}</div>
@@ -126,8 +126,8 @@ async function loadAgentMem() {
 
   let health = null;
 
-  // Le tre chiamate falliscono in isolamento, di proposito: agentmemory giù non
-  // deve nascondere le coding session del brain, e viceversa.
+  // The three calls fail in isolation, on purpose: agentmemory being down must not
+  // hide the brain's coding sessions, and vice versa.
   try {
     const r = await fetch(`${AMEM}/health`);
     health = (await r.json()).health || {};
@@ -136,19 +136,19 @@ async function loadAgentMem() {
   try {
     const r = await fetch(`${AMEM}/sessions`);
     amSessions = ((await r.json()).sessions || [])
-      // Le sessioni senza `id` esistono davvero nella risposta (quattro su 196,
-      // con il solo endedAt): sono righe monche di cui non si può chiedere
-      // un'osservazione, e in elenco sarebbero voci che non si aprono.
+      // Sessions without an `id` really exist in the response (four out of 196,
+      // with only endedAt): they are truncated rows for which no observation
+      // can be requested, and in the list they would be entries that don't open.
       .filter(s => s.id)
       .sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || ''));
   } catch { amSessions = []; }
 
   try {
-    // Nessun user_id: il server risponde per chi guarda (le proprie sessioni
-    // di coding). Prima qui c'era un nome cablato, che mostrava le sessioni di
-    // quella persona a chiunque aprisse la scheda (audit 2026-10-11 #1/#10).
-    // Le sessioni di agentmemory qui sopra passano dal gateway: ognuno vede
-    // quelle dei propri agenti, l'amministratore tutte.
+    // No user_id: the server answers for the viewer (their own coding
+    // sessions). There used to be a hardcoded name here, which showed that person's sessions
+    // to anyone opening the tab (audit 2026-10-11 #1/#10).
+    // The agentmemory sessions above go through the gateway: everyone sees
+    // those of their own agents, the administrator all of them.
     const r = await fetch('/api/v1/sessions/?limit=200');
     amBrainLinks = {};
     for (const rec of ((await r.json()).results || []))
@@ -173,16 +173,16 @@ function renderStats(health) {
       up ? 'ok' : 'ko'),
     amKpi(t('tab.agentmem.kpi_sessions'), n(amSessions.length), t('tab.agentmem.kpi_sessions_sub')),
     amKpi(t('tab.agentmem.kpi_observations'), n(obsTotal), t('tab.agentmem.kpi_observations_sub')),
-    // Byte → MB con l'unità formattata da Intl, non concatenata a mano: è la
-    // stessa disciplina delle date, e l'abbreviazione dell'unità è dato CLDR.
+    // Bytes → MB with the unit formatted by Intl, not concatenated by hand: it is
+    // the same discipline as dates, and the unit abbreviation is CLDR data.
     amKpi(t('tab.agentmem.kpi_rss'),
       rss ? n(rss / 1048576, { style: 'unit', unit: 'megabyte', unitDisplay: 'short',
                                maximumFractionDigits: 0 }) : '—',
       t('tab.agentmem.kpi_rss_sub')),
   ].join('');
 
-  // `alerts` e `notes` sono i due canali con cui agentmemory dice che sta per
-  // stare male (l'heap all'85% era lì e non si vedeva da nessuna parte).
+  // `alerts` and `notes` are the two channels through which agentmemory says it is about to
+  // get sick (the heap at 85% was there and was visible nowhere).
   const warns = [...(health?.alerts || []), ...(health?.notes || [])];
   root.querySelector('#am-alerts').innerHTML = warns.length
     ? `<div class="am-alert" role="status">${warns.map(w =>
@@ -190,7 +190,7 @@ function renderStats(health) {
     : '';
 }
 
-/** Una cella KPI. Nome corto perché ui-lint la conosce come helper di markup. */
+/** A KPI cell. Short name because ui-lint knows it as a markup helper. */
 function amKpi(label, value, sub, tone) {
   return `<div class="am-kpi">
     <div class="am-kpi-l">${escHtml(label)}</div>
@@ -199,7 +199,7 @@ function amKpi(label, value, sub, tone) {
   </div>`;
 }
 
-// ── griglia dei progetti ─────────────────────────────────────────────────────
+// ── project grid ──────────────────────────────────────────────────────────────
 function renderProjects() {
   const box = root.querySelector('#am-projects');
   if (!box) return;
@@ -211,7 +211,7 @@ function renderProjects() {
     p.sessions++;
     p.obs += s.observationCount || 0;
     if (s.status === 'active') p.active++;
-    // `updatedAt` manca su un terzo delle sessioni; `startedAt` c'è sempre.
+    // `updatedAt` is missing on a third of the sessions; `startedAt` is always there.
     const at = s.updatedAt || s.endedAt || s.startedAt || '';
     if (at > p.last) { p.last = at; p.cwd = s.cwd || ''; }
     byProject.set(key, p);
@@ -233,7 +233,7 @@ function renderProjects() {
     </button>`).join('');
 }
 
-// ── elenco delle sessioni ────────────────────────────────────────────────────
+// ── session list ──────────────────────────────────────────────────────────────
 function renderSessions() {
   const list = root.querySelector('#am-sessions-list');
   const note = root.querySelector('#am-sessions-note');
@@ -255,9 +255,9 @@ function renderSessions() {
     { shown: n(shown), total: n(rows.length) });
 
   list.innerHTML = rows.slice(0, SESSION_LIMIT).map(s => {
-    // Il prompt è tagliato a 110 caratteri come prima; il taglio sta nel CSS
-    // solo per l'ellissi, perché una riga da 4 kB di prompt nel DOM la si paga
-    // comunque anche se non si vede.
+    // The prompt is cut at 110 characters as before; the cut lives in CSS
+    // only for the ellipsis, because a 4 kB prompt line in the DOM is paid for
+    // anyway even if it isn't seen.
     const prompt = s.firstPrompt || t('tab.agentmem.no_prompt');
     const tone = { completed: 'ink', active: 'aqua', abandoned: 'amber' }[s.status] || 'amber';
     return `<button type="button" class="am-session" data-action="am-session" data-id="${escHtml(s.id)}">
@@ -276,7 +276,7 @@ function renderSessions() {
   }).join('');
 }
 
-// ── dettaglio di una sessione ────────────────────────────────────────────────
+// ── session detail ────────────────────────────────────────────────────────────
 async function selectSession(id) {
   const s = amSessions.find(x => x.id === id);
   if (!s) return;
@@ -295,8 +295,8 @@ async function selectSession(id) {
     const brain = amBrainLinks[s.id];
     const tone = projectTone(s.project || t('tab.agentmem.no_project'));
 
-    // La coding session del brain in testa: è la stessa sessione vista dall'altro
-    // lato del ponte, ed è l'unico blocco con un riassunto scritto in italiano.
+    // The brain's coding session at the top: it is the same session seen from the other
+    // side of the bridge, and it is the only block with a summary written in Italian.
     const brainBlock = brain ? `
       <article class="am-obs am-obs--brain">
         <div class="am-obs-head">
@@ -333,8 +333,8 @@ async function doSearch() {
   const det = root.querySelector('#am-detail');
   const note = root.querySelector('#am-detail-note');
   if (!q) {
-    // Campo svuotato = si torna allo stato di partenza, non una ricerca vuota
-    // che l'API accetterebbe restituendo il primo che capita.
+    // Field cleared = back to the initial state, not an empty search
+    // that the API would accept, returning whatever comes first.
     if (note) note.textContent = '';
     det.innerHTML = `<p class="am-placeholder">${escHtml(t('tab.agentmem.obs_placeholder'))}</p>`;
     for (const el of root.querySelectorAll('.am-session')) el.classList.remove('active');
@@ -354,9 +354,9 @@ async function doSearch() {
     if (!results.length) { det.innerHTML = empty(t('tab.agentmem.search_empty')); return; }
 
     det.innerHTML = results.map(o => {
-      // Il chip riporta il risultato al progetto da cui viene: la risposta dà
-      // solo `sessionId`, e senza questa risoluzione una riga «Bash · score
-      // 0,016» non dice da dove arriva.
+      // The chip takes the result back to the project it came from: the response gives
+      // only `sessionId`, and without this resolution a «Bash · score
+      // 0,016» row doesn't say where it comes from.
       const s = amSessions.find(x => x.id === o.sessionId);
       const project = s?.project || t('tab.agentmem.no_project');
       return `<article class="am-obs${escHtml(obsMod(o.type))}" data-tone="${escHtml(projectTone(project))}">
@@ -378,19 +378,19 @@ async function doSearch() {
 }
 
 // ── helper ───────────────────────────────────────────────────────────────────
-/* Il tipo dell'osservazione arriva dall'API come identificatore: è vocabolario
- * dell'interfaccia e si traduce, su chiave derivata e con ripiego sul valore
- * grezzo, così un tipo nuovo lato server compare invece di sparire.
+/* The observation type arrives from the API as an identifier: it is interface
+ * vocabulary and gets translated, on a derived key and with fallback to the raw
+ * value, so a new server-side type appears instead of vanishing.
  *
- * La chiave è PUNTATA (`type.other`) e non con underscore (`type_other`): il
- * suffisso `_other` è una categoria di plurale CLDR, e i18n-lint leggerebbe la
- * famiglia `type` come un plurale a cui mancano `one` e `many`. Sono dodici
- * tipi visti sulle risposte vere: conversation, command_run, subagent,
+ * The key is DOTTED (`type.other`) and not with an underscore (`type_other`): the
+ * `_other` suffix is a CLDR plural category, and i18n-lint would read the
+ * `type` family as a plural missing `one` and `many`. These are twelve
+ * types seen in the real responses: conversation, command_run, subagent,
  * file_read/write/edit, search, web_fetch, notification, decision, error, other. */
 
-/** Modificatore di classe per il tipo di osservazione. I due che meritano un
- *  colore sono la decisione (`--amber`, come nella specifica) e l'errore, che
- *  prima si perdeva in mezzo a trecento `command_run` identici. */
+/** Class modifier for the observation type. The two that deserve a
+ *  color are the decision (`--amber`, as in the spec) and the error, which
+ *  used to get lost among three hundred identical `command_run`s. */
 function obsMod(type) {
   if (type === 'decision') return ' am-obs--decision';
   if (type === 'error') return ' am-obs--error';
@@ -398,17 +398,17 @@ function obsMod(type) {
 }
 
 /**
- * Testo leggibile di un'osservazione.
+ * Human-readable text of an observation.
  *
- * Per i `command_run` — che sono l'85% dello store — `narrative` non è prosa ma
- * due oggetti JSON incollati con " | ": l'invocazione dello strumento e il suo
- * risultato completo, stdout compreso. Riversato a schermo com'era prima, un
- * pannello di osservazioni è un muro di virgolette escapate.
+ * For `command_run` — which make up 85% of the store — `narrative` is not prose but
+ * two JSON objects glued with " | ": the tool invocation and its
+ * full result, stdout included. Dumped on screen as it was before, an
+ * observation panel is a wall of escaped quotes.
  *
- * Si prova a leggere il primo dei due e a tenerne `description` e `command`,
- * che sono le uniche due cose che un umano vuole vedere. Tutto è dentro un
- * try: un formato diverso, o un giorno in cui agentmemory smette di incollare
- * JSON, ricade sul testo grezzo invece di svuotare la riga.
+ * We try to read the first of the two and keep its `description` and `command`,
+ * which are the only two things a human wants to see. Everything is inside a
+ * try: a different format, or a day when agentmemory stops gluing
+ * JSON, falls back to the raw text instead of emptying the row.
  */
 function obsText(o) {
   const raw = o.narrative || '';
@@ -422,10 +422,10 @@ function obsText(o) {
 }
 
 /**
- * Secondi di uptime → «3 gg 4 h».
- * Le unità arrivano da Intl e non da chiavi di traduzione: «gg»/«h»/«min» e la
- * loro posizione rispetto al numero sono dati CLDR, già corretti in ogni lingua,
- * e scriverli a mano vuol dire sbagliarli alla terza (stessa scelta di agoText
+ * Uptime seconds → «3 gg 4 h».
+ * The units come from Intl and not from translation keys: «gg»/«h»/«min» and
+ * their position relative to the number are CLDR data, already correct in every language,
+ * and writing them by hand means getting them wrong by the third (same choice as agoText
  * in ui.js).
  */
 function fmtUptime(sec) {
@@ -439,15 +439,15 @@ function fmtUptime(sec) {
   return u(mins, 'minute');
 }
 
-// ── delega degli eventi ──────────────────────────────────────────────────────
+// ── event delegation ──────────────────────────────────────────────────────────
 function handleClick(e) {
   if (e.target.closest('[data-action="am-refresh"]')) { loadAgentMem(); return; }
   if (e.target.closest('[data-action="am-search"]')) { doSearch(); return; }
 
   const proj = e.target.closest('[data-action="am-project"]');
   if (proj) {
-    // Secondo clic sullo stesso progetto = filtro tolto. Un pulsante che si
-    // accende e non si spegne costringe a ricaricare la scheda per vedere tutto.
+    // Second click on the same project = filter removed. A button that turns
+    // on and doesn't turn off forces reloading the tab to see everything.
     projectFilter = projectFilter === proj.dataset.project ? null : proj.dataset.project;
     renderProjects();
     renderSessions();

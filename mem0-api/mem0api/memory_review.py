@@ -112,7 +112,7 @@ def _row_to_memory(mid: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
             "created_at": payload.get("created_at"), "updated_at": payload.get("updated_at")}
 
 
-# ── «Da rivedere» ───────────────────────────────────────────────────────────
+# ── «Da rivedere» ────────────────────────────────────────────────────────────
 
 _REVIEW_SQL = (
     "SELECT id, payload FROM mem0_memories "

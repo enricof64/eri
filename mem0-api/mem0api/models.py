@@ -6,10 +6,10 @@ from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
-# Termini tecnici riconosciuti come entità anche se non capitalizzati. L'elenco
-# è generico (prodotti self-hosted pubblici); chi vuole aggiungere i propri
-# (una banca, un fornitore, un progetto) li mette in MEM0_TECH_TERMS, separati da
-# virgola, senza toccare il codice: i nomi personali non stanno nel repository.
+# Technical terms recognized as entities even if not capitalized. The list
+# is generic (public self-hosted products); whoever wants to add their own
+# (a bank, a supplier, a project) puts them in MEM0_TECH_TERMS, comma-separated,
+# without touching the code: personal names are not in the repository.
 _DEFAULT_TECH_TERMS = (
     "Unraid", "ERI", r"RTX\s*\d+\w*", "Nextcloud", "Paperless", "AFFiNE", "LibreChat", "Ollama", "Docker",
     "Gemma", "pgvector", "Kuzu", "Tailscale", "Cloudflare", "Forgejo", "Immich", "Authentik", "Vaultwarden",
@@ -31,13 +31,13 @@ def _tech_terms_pattern(extra: str = "") -> "re.Pattern[str]":
 _TECH_TERMS = _tech_terms_pattern(os.getenv("MEM0_TECH_TERMS", ""))
 
 
-# Estrai entità semplici dal testo (nomi propri, sistemi tecnici)
+# Extract simple entities from the text (proper names, technical systems)
 def extract_entities(text: str) -> List[str]:
     # Nomi propri capitalizzati (non inizio frase)
     words = re.findall(r'(?<=[^.!?\s])\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)', text)
     # Termini tecnici noti (elenco generico + MEM0_TECH_TERMS)
     tech = _TECH_TERMS.findall(text)
-    # Nomi propri singoli maiuscoli nel mezzo della frase
+    # Single capitalized proper names in the middle of the sentence
     proper = re.findall(r'\b([A-Z][a-z]{2,})\b', text)
     all_ents = list(set([w.strip() for w in words + tech + proper if len(w.strip()) > 2]))
     # Filtra stopwords comuni
@@ -69,13 +69,13 @@ class PatchRequest(BaseModel):
     confirm: bool = False
 
 class RiassegnaFactKey(BaseModel):
-    """Sposta una memoria sotto un'altra chiave di fatto.
+    """Moves a memory under another fact key.
 
-    Serve al caso opposto della supersessione: non «questi sono lo stesso fatto,
-    tienine uno» ma «questi NON sono lo stesso fatto, separali». Il backfill del
-    fact_key del 27/07 ha accorpato troppo — `bank_iban` copriva tre conti
-    diversi, `payment_day_of_month` due pagamenti distinti — e senza un modo per
-    separarli l'unica alternativa era lasciarli in contraddizione per sempre.
+    It serves the opposite case of supersession: not «these are the same fact,
+    keep one» but «these are NOT the same fact, separate them». The fact_key backfill
+    of 27/07 merged too much — `bank_iban` covered three different accounts,
+    `payment_day_of_month` two distinct payments — and without a way to
+    separate them the only alternative was leaving them contradictory forever.
     """
     id: str
     fact_key: str = Field(min_length=1, max_length=64)
@@ -101,25 +101,25 @@ class SessionRequest(BaseModel):
     source_ui: str = "unknown"
     # Claude session UUID — same key agentmemory uses, links the two stores
     session_id: Optional[str] = None
-    # Che tipo di sessione e', quando non e' di codice.
+    # What kind of session it is, when it is not a code one.
     #
-    # PERCHE' esiste: il plugin di Hermes lo manda da sempre
-    # (`session_type: "hermes_chat"`), ma non essendo dichiarato qui pydantic
-    # lo scartava in silenzio — verificato il 2026-08-01, zero righe su 143 lo
-    # portavano. Il plugin credeva di marcare le conversazioni WhatsApp e non
-    # marcava nulla, quindi finivano indistinguibili dalle sessioni di codice
-    # e uscivano da `recall_coding_sessions`: dieci­mila caratteri di chat sul
-    # limoncello in cima al contesto di ogni sessione di sviluppo.
+    # WHY it exists: the Hermes plugin has always sent it
+    # (`session_type: "hermes_chat"`), but not being declared here pydantic
+    # silently dropped it — verified on 2026-08-01, zero rows out of 143
+    # carried it. The plugin believed it was marking WhatsApp conversations and
+    # marked nothing, so they were indistinguishable from code sessions
+    # and came out of `recall_coding_sessions`: ten thousand characters of chat about
+    # limoncello at the top of the context of every development session.
     #
-    # Il filtro oggi vive nell'MCP e si appoggia a `source_ui`/`project`, che
-    # funzionano ma sono indizi. Questo e' il campo che dice la cosa
-    # direttamente, ed e' quello su cui appoggiare il filtro a monte quando
-    # tutti i consumatori saranno pronti.
+    # The filter today lives in the MCP and relies on `source_ui`/`project`, which
+    # work but are hints. This is the field that says the thing
+    # directly, and the one to rely on for the upstream filter when
+    # all consumers are ready.
     session_type: str = "coding_session"
 
 class KnowledgeSearchRequest(BaseModel):
     query: str
-    notebook: Optional[str] = None   # notebook id; default = tutti
+    notebook: Optional[str] = None   # notebook id; default = all
     limit: int = 10
 
 class KnowledgeNoteRequest(BaseModel):
@@ -160,18 +160,18 @@ class KnowledgeDocUpdateRequest(BaseModel):
 class CalendarEventCreate(BaseModel):
     summary: str
     start: str                      # ISO: YYYY-MM-DD (all-day) o YYYY-MM-DDTHH:MM
-    end: Optional[str] = None       # default: start+1h (o stesso giorno se all-day)
+    end: Optional[str] = None       # default: start+1h (or same day if all-day)
     all_day: bool = False
     location: str = ""
     description: str = ""
     calendar: Optional[str] = None  # display name; default: primo calendario
-    # Su QUALE agenda si scrive. Senza questo campo la creazione finiva sempre
-    # sull'account CalDAV del compose, chiunque avesse premuto il bottone.
+    # WHICH calendar to write to. Without this field creation always ended up
+    # on the compose's CalDAV account, whoever pressed the button.
     user_id: str = ""
-    # Promemoria dell'evento (VALARM DISPLAY), minuti PRIMA dell'inizio: 0 = all'ora
-    # dell'evento. None = nessun allarme (comportamento di prima).
+    # Event reminder (VALARM DISPLAY), minutes BEFORE the start: 0 = at the event
+    # time. None = no alarm (previous behavior).
     alarm_minutes: Optional[int] = Field(None, ge=0, le=10080)
-    # «Mostra come: Libero» (TRANSP:TRANSPARENT). False = occupato, come prima.
+    # «Show as: Free» (TRANSP:TRANSPARENT). False = busy, as before.
     transparent: bool = False
 
 class CalendarEventUpdate(BaseModel):

@@ -1,12 +1,12 @@
-"""Immagini del turno (P3 "Occhi"): screenshot, fotocamera, galleria.
+"""Images of the turn (P3 "Eyes"): screenshot, camera, gallery.
 
-Regole:
-- l'immagine vive SOLO in memoria (sessione, TTL 30 min): mai su disco, mai
-  nei log. Nei log vanno solo dimensioni, byte e sorgente;
-- formati ammessi: JPEG, PNG, WebP; massimo 3 MB decodificati;
-- se il lato lungo supera 1024 px e Pillow c'e', si riduce a 896 px JPEG q80
-  (misurato il 2026-10-06 su eri-tastiera: 896 px JPEG ~385 token di prompt e
-  1,8 s; PNG pieno 1080x2400 ~2.571 token e 6 s). Senza Pillow passa com'e'.
+Rules:
+- the image lives ONLY in memory (session, TTL 30 min): never on disk, never
+  in the logs. Only sizes, bytes and source go in the logs;
+- allowed formats: JPEG, PNG, WebP; at most 3 MB decoded;
+- if the long side exceeds 1024 px and Pillow is present, it is reduced to 896 px JPEG q80
+  (measured on 2026-10-06 on eri-tastiera: 896 px JPEG ~385 prompt tokens and
+  1.8 s; full PNG 1080x2400 ~2,571 tokens and 6 s). Without Pillow it passes as is.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from typing import Optional
 
 from .errors import ApiError
 
-try:  # facoltativo: senza Pillow niente riduzione, l'immagine passa intatta
+try:  # optional: without Pillow no reduction, the image passes untouched
     from PIL import Image as _PIL
 except Exception:  # noqa: BLE001
     _PIL = None
@@ -50,7 +50,7 @@ class TurnImage:
         return f"data:{self.mime};base64,{self.b64}"
 
     def info(self) -> dict:
-        """Cio' che si puo' mostrare/loggare: mai il contenuto."""
+        """What can be shown/logged: never the content."""
         return {"source": self.source, "mime": self.mime, "bytes": self.nbytes,
                 "w": self.width, "h": self.height, "resized": self.resized}
 
@@ -73,7 +73,7 @@ def norm_source(source: Optional[str]) -> str:
 def from_b64(data_b64: str, mime: Optional[str], source: Optional[str]) -> TurnImage:
     t0 = time.perf_counter()
     data_b64 = (data_b64 or "").strip()
-    if data_b64.startswith("data:") and "," in data_b64:      # tollera un data URL
+    if data_b64.startswith("data:") and "," in data_b64:      # tolerates a data URL
         data_b64 = data_b64.split(",", 1)[1]
     if not data_b64:
         raise ApiError(422, "image.empty", "data_b64 is empty")
@@ -88,9 +88,9 @@ def from_b64(data_b64: str, mime: Optional[str], source: Optional[str]) -> TurnI
 
 def from_bytes(raw: bytes, mime: Optional[str], source: Optional[str],
                t0: Optional[float] = None, max_bytes: int = MAX_BYTES) -> TurnImage:
-    """`max_bytes` > 3 MB solo per le foto allegate come FILE («Condividi con
-    ERI»): l'originale resta per Paperless/Nextcloud, al modello va comunque
-    una versione ridotta (oltre 3 MB si ricodifica sempre)."""
+    """`max_bytes` > 3 MB only for photos attached as FILES («Condividi con
+    ERI»): the original stays for Paperless/Nextcloud, the model still gets
+    a reduced version (above 3 MB it is always re-encoded)."""
     t0 = t0 or time.perf_counter()
     mime = (mime or "").split(";")[0].strip().lower() or None
     if mime == "image/jpg":
@@ -102,8 +102,8 @@ def from_bytes(raw: bytes, mime: Optional[str], source: Optional[str],
     real = _sniff(raw)
     if real is None:
         raise ApiError(422, "image.invalid", "not a JPEG, PNG or WebP image")
-    # Si crede ai byte, non all'etichetta: un PNG dichiarato JPEG va al modello
-    # come PNG (altrimenti il data URL mente e il decoder del server puo' fallire).
+    # We trust the bytes, not the label: a PNG declared as JPEG goes to the model
+    # as PNG (otherwise the data URL lies and the server's decoder may fail).
     mime = real
     src = norm_source(source)
     w = h = None
@@ -132,7 +132,7 @@ def from_bytes(raw: bytes, mime: Optional[str], source: Optional[str],
 
 
 def label(img: TurnImage, foreground_app: Optional[str] = None) -> str:
-    """La riga che dice al modello che cosa sta guardando."""
+    """The line that tells the model what it is looking at."""
     if img.source == "camera":
         return "(Immagine: la fotocamera del telefono adesso)"
     if img.source == "gallery":

@@ -21,36 +21,36 @@ from .swr import invalidate as swr_invalidate
 router = APIRouter()
 
 def _caldav_shared_borrowed(user: str) -> bool:
-    """`user` e' lo scope condiviso che legge le collezioni in allowlist
-    dell'agenda di CALDAV_OWNER (non ne ha una propria)."""
+    """`user` is the shared scope that reads the allowlisted collections
+    of CALDAV_OWNER's calendar (it has none of its own)."""
     return (CALDAV_OWNER != SHARED_SCOPE and _labels.shared_calendar_borrowed(
         user, shared_scope=SHARED_SCOPE, allowlist=CALDAV_FAMILY_CALENDARS,
         shared_has_own=bool(service_config(SHARED_SCOPE, "caldav"))))
 
 def _cal_only(owner: str):
-    """Filtro sulle collezioni di un'agenda: l'allowlist se `owner` la prende in
-    prestito, altrimenti None (tutte)."""
+    """Filter on a calendar's collections: the allowlist if `owner` borrows it,
+    otherwise None (all)."""
     return CALDAV_FAMILY_CALENDARS if _caldav_shared_borrowed(owner) else None
 
 def _caldav_creds_for(user: str) -> tuple:
-    """(url, utente, password) del calendario DI `user`.
+    """(url, user, password) of `user`'s OWN calendar.
 
-    La regola vive in brain_core (`connectors/caldav.creds_for`) perché la usa
-    anche mem0-ingest: se i due servizi la scrivessero due volte e divergessero,
-    l'ingest indicizzerebbe il calendario di un utente e /v1/ask ne leggerebbe
-    un altro, senza che niente sollevi nulla.
+    The rule lives in brain_core (`connectors/caldav.creds_for`) because
+    mem0-ingest uses it too: if the two services wrote it twice and diverged,
+    the ingest would index one user's calendar and /v1/ask would read
+    another's, without anything raising an error.
     """
     u = (user or "").strip().lower()
     if _caldav_shared_borrowed(u):
-        # Le credenziali del proprietario; `_cal_only` restringe poi alle
-        # collezioni in allowlist. calendar_sources deduplica per credenziali,
-        # quindi il proprietario stesso continua a vederle come sue.
+        # The owner's credentials; `_cal_only` then restricts to the
+        # allowlisted collections. calendar_sources deduplicates by credentials,
+        # so the owner themselves still sees them as their own.
         return _caldav_creds_for(CALDAV_OWNER)
     cfg = service_config(u, "caldav")
-    # Chi non ha collegato un calendario non ne ha uno, anche se ha credenziali
-    # Nextcloud che funzionerebbero: `_caldav_has_calendar` tiene l'insieme
-    # identico a quello che l'ingest indicizza. Vedi la sua docstring — su
-    # questo brain la scorciatoia attribuirebbe a `alice` l'agenda di `family`.
+    # Whoever has not linked a calendar has none, even if they have Nextcloud
+    # credentials that would work: `_caldav_has_calendar` keeps the set
+    # identical to what the ingest indexes. See its docstring — on
+    # this brain the shortcut would attribute `family`'s calendar to `alice`.
     if not _caldav_has_calendar(u, cfg, CALDAV_OWNER):
         return ("", "", "")
     return _caldav_creds(u, cfg, service_config(u, "nextcloud"),
@@ -62,23 +62,23 @@ _CALDAV_PROPFIND = (
 
 
 def _caldav_calendars(creds: Optional[tuple] = None, only=None):
-    """I calendari di un'agenda (sync — chiamare solo da endpoint sync, FastAPI
-    li manda nel threadpool).
+    """The calendars of an agenda (sync — call only from sync endpoints, FastAPI
+    runs them in the threadpool).
 
-    `creds` assente = le credenziali del compose, cioè il comportamento che
-    avevano gli endpoint /v1/calendar/* prima che il calendario diventasse
-    per-utente. /v1/ask passa invece quelle di chi fa la domanda.
+    Missing `creds` = the compose credentials, i.e. the behavior
+    the /v1/calendar/* endpoints had before the calendar became
+    per-user. /v1/ask instead passes those of whoever asks the question.
 
-    Le collezioni si enumerano per HREF, con un PROPFIND, e non più con
-    `client.principal().calendars()`. Non è un dettaglio di stile: python-caldav
-    ricostruisce l'URL di ogni calendario dal suo display name, e su un nome che
-    contiene caratteri da codificare produce un URL che il server non risolve.
-    Gli import da Google Calendar, per esempio, rispondevano **404** a ogni
-    `search()`, gli altri calendari no: i loro eventi sparivano in silenzio,
-    perché `_calendar_events` mette l'errore in `calendar_errors` e risponde
-    comunque 200. Vedi `brain_core.connectors.caldav.parse_collections` per la
-    codifica esatta; è la stessa enumerazione che l'ingest fa da sempre, ed è il
-    motivo per cui l'ingest quei due calendari li ha sempre indicizzati.
+    Collections are enumerated by HREF, with a PROPFIND, and no longer with
+    `client.principal().calendars()`. This is not a stylistic detail: python-caldav
+    rebuilds each calendar's URL from its display name, and for a name that
+    contains characters to be encoded it produces a URL the server cannot resolve.
+    Google Calendar imports, for example, answered **404** on every
+    `search()`, other calendars did not: their events silently vanished,
+    because `_calendar_events` puts the error in `calendar_errors` and answers
+    200 anyway. See `brain_core.connectors.caldav.parse_collections` for the exact
+    encoding; it is the same enumeration the ingest has always done, and it is the
+    reason the ingest has always indexed those two calendars.
     """
     import caldav
     import httpx as _httpx
@@ -92,30 +92,30 @@ def _caldav_calendars(creds: Optional[tuple] = None, only=None):
                        headers={"Depth": "1", "Content-Type": "application/xml"}, timeout=30)
     if r.status_code >= 400:
         raise HTTPException(502, f"CalDAV PROPFIND {home}: HTTP {r.status_code}")
-    # Senza display name non sono calendari mostrabili né selezionabili per nome
-    # (inbox, outbox, trashbin): è lo stesso filtro di prima, spostato qui.
-    # `only`: allowlist delle collezioni condivise (vedi `_cal_only`). None =
-    # tutte; un insieme = solo quelle che vi compaiono per nome o per URI.
+    # Without a display name they are not calendars that can be shown or selected by name
+    # (inbox, outbox, trashbin): this is the same filter as before, moved here.
+    # `only`: allowlist of the shared collections (see `_cal_only`). None =
+    # all; a set = only those that appear in it by name or URI.
     return [caldav.Calendar(client=client, url=_caldav_collection_url(href, origin), name=name)
             for href, name, _ctag in _caldav_parse_collections(r.text, home)
             if name and (only is None or _labels.collection_is_shared(href, name, only))]
 
 
 def _caldav_sources(user_id: str) -> List[Tuple[str, tuple]]:
-    """[(proprietario, credenziali)] delle agende leggibili da `user_id`.
+    """[(owner, credentials)] of the agendas readable by `user_id`.
 
-    Stessa identica risoluzione del layer `calendar` di /v1/ask — `merge_scopes`
-    più `creds_for`, deduplicata — e per la stessa ragione: fino al 2026-09-03
-    gli endpoint /v1/calendar/* e /v1/today leggevano le NC_* del compose
-    QUALUNQUE fosse l'utente. La dashboard di Bob mostrava l'agenda di
-    `family` come se fosse la sua, e il suo calendario personale non compariva
-    da nessuna parte. Nessuna eccezione, nessun log, HTTP 200: il difetto è
-    interamente nella risposta.
+    The exact same resolution as the `calendar` layer of /v1/ask — `merge_scopes`
+    plus `creds_for`, deduplicated — and for the same reason: until 2026-09-03
+    the /v1/calendar/* and /v1/today endpoints read the compose's NC_*
+    WHOEVER the user was. Bob's dashboard showed `family`'s agenda
+    as if it were his own, and his personal calendar appeared
+    nowhere. No exception, no log, HTTP 200: the defect is
+    entirely in the response.
 
-    L'ordine conta e non è casuale: il richiedente è sempre in testa (è
-    l'invariante di `merge_scopes`), quindi le scritture — che devono finire su
-    UNA agenda sola — vanno sulla propria se ce l'ha, e sulla condivisa solo se
-    non ne ha una. Prima di questo cambio finivano sempre sulla condivisa.
+    The order matters and is not random: the requester is always first (it is
+    the invariant of `merge_scopes`), so writes — which must land on
+    ONE agenda only — go to their own if they have one, and to the shared one only if
+    they have none. Before this change they always landed on the shared one.
     """
     return calendar_sources(merge_scopes((user_id or "").strip().lower()),
                             _caldav_creds_for)
@@ -149,12 +149,12 @@ def _cal_norm_vevent(comp, cal_name: str) -> Dict[str, Any]:
             "transparent": _txt("TRANSP").upper() == "TRANSPARENT"}
 
 def _cal_find_event(uid: str, user_id: str):
-    """L'evento e il calendario che lo contiene, cercandolo in TUTTE le agende
-    leggibili da `user_id` e non solo nella prima.
+    """The event and the calendar that contains it, searching ALL the agendas
+    readable by `user_id` and not only the first.
 
-    Modificare o cancellare deve poter agire su un appuntamento del calendario
-    condiviso anche quando chi lo fa ha un'agenda propria: cercarlo nella sola
-    agenda di scrittura darebbe un 404 su un evento che l'utente sta vedendo.
+    Editing or deleting must be able to act on an appointment of the shared
+    calendar even when the person doing it has their own agenda: searching only
+    the write agenda would give a 404 on an event the user is looking at.
     """
     for _owner, creds in _caldav_sources(user_id):
         for cal in _caldav_calendars(creds, only=_cal_only(_owner)):
@@ -166,12 +166,12 @@ def _cal_find_event(uid: str, user_id: str):
                         headers={"X-Error-Code": "calendar.event_not_found"})
 
 def _cal_pick_calendar(user_id: str, name: Optional[str]):
-    """Il calendario su cui creare un evento per `user_id`.
+    """The calendar on which to create an event for `user_id`.
 
-    Con un nome, si cerca in tutte le agende leggibili: un evento può nascere
-    legittimamente sul calendario condiviso. Senza nome vince la prima agenda,
-    che per `_caldav_sources` è la PROPRIA di chi scrive — prima del 2026-09-03
-    era sempre e comunque quella del compose, anche per chi ne aveva una sua.
+    With a name, it searches all readable agendas: an event can legitimately
+    be born on the shared calendar. Without a name the first agenda wins,
+    which for `_caldav_sources` is the writer's OWN — before 2026-09-03
+    it was always the compose's, even for those who had their own.
     """
     src = _caldav_sources(user_id)
     if not src:
@@ -192,16 +192,16 @@ def _cal_pick_calendar(user_id: str, name: Optional[str]):
 def calendar_list_calendars(user_id: str = ""):
     u = norm_user(user_id)
     sources = _caldav_sources(u)
-    # 503 e non una lista vuota: «non hai nessun calendario» e «non hai nessun
-    # calendario CONFIGURATO» si leggono uguali nella UI, e il secondo è un
-    # problema da risolvere, non uno stato normale.
+    # 503 and not an empty list: «you have no calendar» and «you have no
+    # CONFIGURED calendar» read the same in the UI, and the second is a
+    # problem to fix, not a normal state.
     if not sources:
         raise HTTPException(503, "Nextcloud CalDAV is not configured")
     out = []
     for owner, creds in sources:
-        # `owner` sul calendario, non solo il nome: due agende possono avere due
-        # calendari con lo stesso display name, e senza il proprietario la UI
-        # non potrebbe distinguerli né dire quale è condiviso.
+        # `owner` on the calendar, not just the name: two agendas can have two
+        # calendars with the same display name, and without the owner the UI
+        # could not tell them apart nor say which one is shared.
         out.extend({"name": c.name, "url": str(c.url), "owner": owner}
                    for c in _caldav_calendars(creds, only=_cal_only(owner)))
     return {"calendars": out}
@@ -209,12 +209,12 @@ def calendar_list_calendars(user_id: str = ""):
 def _calendar_events(start: Optional[str] = None, end: Optional[str] = None,
                      calendar: Optional[str] = None,
                      creds: Optional[tuple] = None, only=None):
-    """Eventi normalizzati nel range (default oggi-7 → +30gg), ricorrenze espanse.
+    """Normalized events in the range (default today-7 → +30 days), recurrences expanded.
 
-    Separata dall'endpoint perché `creds` non può essere un parametro di query:
-    è la porta d'ingresso per /v1/ask, che deve leggere il calendario DI CHI FA
-    LA DOMANDA e non quello del compose. Con `creds=None` il comportamento è
-    identico a prima.
+    Separate from the endpoint because `creds` cannot be a query parameter:
+    it is the entry point for /v1/ask, which must read the calendar of WHOEVER ASKS
+    THE QUESTION and not the compose's. With `creds=None` the behavior is
+    identical to before.
     """
     tz = _cal_local_tz()
     d_start = (datetime.fromisoformat(start).replace(tzinfo=tz) if start
@@ -242,12 +242,12 @@ def _calendar_events(start: Optional[str] = None, end: Optional[str] = None,
 
 def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
                             end: Optional[str] = None, calendar: Optional[str] = None):
-    """Gli eventi di TUTTE le agende leggibili da `user_id`, in una lista sola.
+    """The events of ALL the agendas readable by `user_id`, in a single list.
 
-    È l'ingresso degli endpoint e di /v1/today. `_calendar_events` resta a una
-    agenda per volta perché /v1/ask le interroga in parallelo e marca ogni
-    evento col proprio proprietario; qui le agende sono poche (una o due) e
-    seriali, dentro un endpoint che gira già nel threadpool.
+    It is the entry point of the endpoints and of /v1/today. `_calendar_events` stays at one
+    agenda at a time because /v1/ask queries them in parallel and marks each
+    event with its own owner; here the agendas are few (one or two) and
+    serial, inside an endpoint that already runs in the threadpool.
     """
     sources = _caldav_sources(user_id)
     if not sources:
@@ -272,11 +272,11 @@ def _calendar_events_scoped(user_id: str, start: Optional[str] = None,
 def calendar_list_events(start: Optional[str] = None, end: Optional[str] = None,
                          calendar: Optional[str] = None,
                          user_id: str = ""):
-    """Eventi normalizzati nel range (default oggi-7 → +30gg), ricorrenze espanse.
+    """Normalized events in the range (default today-7 → +30 days), recurrences expanded.
 
-    `user_id` non ha un default innocuo: senza, questo endpoint leggeva le NC_*
-    del compose per chiunque, e la dashboard di un secondo utente mostrava
-    l'agenda condivisa come propria.
+    `user_id` has no harmless default: without it, this endpoint read the compose's NC_*
+    for everyone, and a second user's dashboard showed the shared
+    agenda as their own.
     """
     return _calendar_events_scoped(norm_user(user_id), start=start, end=end,
                                    calendar=calendar)
@@ -288,7 +288,7 @@ def calendar_create_event(req: CalendarEventCreate):
     if req.end:
         dtend = _cal_parse_when(req.end, req.all_day)
     elif req.all_day:
-        dtend = dtstart + timedelta(days=1)   # DTEND esclusivo per gli all-day
+        dtend = dtstart + timedelta(days=1)   # DTEND is exclusive for all-day events
     else:
         dtend = dtstart + timedelta(hours=1)
     kwargs: Dict[str, Any] = {"summary": req.summary, "dtstart": dtstart, "dtend": dtend}

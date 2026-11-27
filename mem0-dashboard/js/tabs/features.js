@@ -1,10 +1,10 @@
 /**
- * Impostazioni → Funzioni — «Dal core al completo» (SPEC §245).
+ * Settings → Features — «Dal core al completo» (SPEC §245).
  *
- * Una riga per voce della tabella «What you get» del README: c'è già, cosa
- * manca, e l'UNICA azione per accenderla (una pagina delle Impostazioni, un
- * profilo compose, una variabile). Sola lettura: niente si accende da qui.
- * Dati: GET /assist/v1/app/features (brain-assist), per la persona che guarda.
+ * One row per entry of the README's «What you get» table: what is already there, what
+ * is missing, and the ONLY action to turn it on (a Settings page, a compose
+ * profile, a variable). Read-only: nothing is turned on from here.
+ * Data: GET /assist/v1/app/features (brain-assist), for the person viewing.
  */
 import { assist } from '../chat/client.js';
 import { escHtml } from '../ui.js';

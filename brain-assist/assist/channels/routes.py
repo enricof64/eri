@@ -1,6 +1,6 @@
-"""Endpoint di servizio dei canali (P9): stato di WhatsApp e messaggi presi
-dal segretario. Solo per il proprietario (token il cui utente principale e'
-`owner_user_id`, o un token con scope `all`)."""
+"""Channel service endpoints (P9): WhatsApp status and messages taken
+by the secretary. For the owner only (token whose primary user is
+`owner_user_id`, or a token with scope `all`)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query

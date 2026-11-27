@@ -1,50 +1,50 @@
 /**
- * Scheda Finanza — patrimonio netto e conti, letti da Wealthfolio nel momento
- * in cui si apre la sezione.
+ * Finance tab — net worth and accounts, read from Wealthfolio at the moment
+ * the section is opened.
  *
  * Endpoint: GET /api/v1/finance/overview?user_id=
  *
- * Era un segnaposto dichiarato («connettore non collegato», venti righe): la
- * rotta non esisteva. Ora esiste ed è un PASSANTE dal vivo, non una lettura del
- * RAG — gli snapshot indicizzati sono settimanali, e una scheda che mostrasse il
- * patrimonio di domenica scorsa dicendo «oggi» sbaglierebbe in silenzio.
+ * It was a declared placeholder («connector not linked», twenty lines): the
+ * route did not exist. Now it exists and is a live PASS-THROUGH, not a read of the
+ * RAG — the indexed snapshots are weekly, and a tab that showed last
+ * Sunday's net worth saying «today» would be wrong in silence.
  *
- * LA FRESCHEZZA È IL VINCOLO PRINCIPALE DI QUESTA SCHEDA, e non un dettaglio di
- * rifinitura. Wealthfolio valuta a FINE GIORNATA: `as_of` non è l'istante della
- * chiamata, è la data dell'ultima valutazione, e le valutazioni NON sono
- * allineate fra loro. Un esempio (valori inventati) di come può presentarsi:
+ * FRESHNESS IS THE MAIN CONSTRAINT OF THIS TAB, and not a finishing
+ * detail. Wealthfolio values at END OF DAY: `as_of` is not the instant of the
+ * call, it is the date of the last valuation, and the valuations are NOT
+ * aligned with each other. An example (made-up values) of how it can look:
  *
- *     Conto corrente A   120.000,00 €   as_of 2026-01-05   ← dieci giorni indietro
- *     Conto corrente B    -1.500,00 €   as_of 2026-01-15
- *     Conto titoli        10.000,00 €   as_of 2026-01-02
+ *     Checking account A   120,000.00 €   as_of 2026-01-05   ← ten days behind
+ *     Checking account B    -1,500.00 €   as_of 2026-01-15
+ *     Securities account    10,000.00 €   as_of 2026-01-02
  *
- * cioè il conto che pesa quasi tutto il totale è il più vecchio, mentre il campo
- * `as_of` di primo livello — che è il MASSIMO delle date, non il minimo — dice
- * 2026-01-15. Mostrare il totale al centesimo accanto a quella data sola sarebbe
- * la bugia peggiore che questa scheda possa dire: un numero preciso, datato
- * oggi, composto in larga parte da una valutazione di dieci giorni fa.
+ * that is, the account that weighs almost all of the total is the oldest, while the
+ * top-level `as_of` field — which is the MAXIMUM of the dates, not the minimum — says
+ * 2026-01-15. Showing the total to the cent next to that date alone would be
+ * the worst lie this tab can tell: a precise number, dated
+ * today, made up largely of a valuation from ten days ago.
  *
- * Da qui le tre regole di questo file:
- *   1. il totale porta l'INTERVALLO delle valutazioni (dalla più vecchia alla
- *      più recente), non la sola più recente;
- *   2. ogni conto porta la SUA data e la sua età, sulla riga del conto — non in
- *      una nota a piè di pagina, dove nessuno la legge mentre guarda il numero;
- *   3. i conti indietro rispetto alla data più recente sono marcati, con quanti
- *      giorni di ritardo hanno.
+ * Hence the three rules of this file:
+ *   1. the total carries the RANGE of the valuations (from the oldest to the
+ *      most recent), not just the most recent;
+ *   2. each account carries ITS date and its age, on the account's row — not in
+ *      a footnote, where nobody reads it while looking at the number;
+ *   3. accounts behind the most recent date are marked, with how many
+ *      days late they are.
  *
- * I SALDI NEGATIVI NON SONO ERRORI. Sono scoperti di conto corrente (il
- * «Conto corrente B» dell'esempio) e vanno letti come tali: si mostrano col loro
- * segno, mai in valore assoluto, con un'etichetta testuale che dice «scoperto»
- * accanto al colore — perché un rosso da solo, per chi non distingue i colori,
- * è indistinguibile da un numero qualunque. Il totale li somma, e deve: è quel
- * che significa «patrimonio NETTO».
+ * NEGATIVE BALANCES ARE NOT ERRORS. They are checking-account overdrafts (the
+ * «Checking account B» of the example) and must be read as such: they are shown with their
+ * sign, never as an absolute value, with a text label saying «overdrawn»
+ * next to the color — because a red alone, for someone who cannot distinguish colors,
+ * is indistinguishable from any other number. The total sums them, and must: that is
+ * what «NET worth» means.
  *
- * COSA NON C'È, e non è stato inventato: il sottotitolo della sezione promette
- * «patrimonio, conti e MOVIMENTI». I movimenti non ci sono perché la rotta non
- * li restituisce — `/v1/finance/overview` legge `/api/v1/accounts` e
- * `/api/v1/valuations/latest` di Wealthfolio, cioè saldi, non transazioni. Una
- * lista di movimenti finta, in una sezione che parla di soldi, non è un
- * segnaposto: è un estratto conto sbagliato.
+ * WHAT IS NOT THERE, and was not invented: the section subtitle promises
+ * «net worth, accounts and TRANSACTIONS». The transactions are not there because the route does not
+ * return them — `/v1/finance/overview` reads Wealthfolio's `/api/v1/accounts` and
+ * `/api/v1/valuations/latest`, i.e. balances, not transactions. A fake
+ * list of transactions, in a section about money, is not a
+ * placeholder: it is a wrong bank statement.
  */
 import { api } from '../api.js';
 import { escHtml, spinner, agoText, icon } from '../ui.js';
@@ -52,9 +52,9 @@ import { showTab, state } from '../app.js';
 import { t, n, d } from '../i18n.js';
 
 let root;
-// Contatore di richiesta: cambiare utente mentre una fetch è in volo farebbe
-// arrivare la risposta del profilo precedente dentro la scheda del nuovo. È lo
-// stesso motivo per cui mappa.js tiene `mapLoadSeq`.
+// Request counter: switching user while a fetch is in flight would make the
+// previous profile's response land inside the new one's tab. It is the
+// same reason mappa.js keeps `mapLoadSeq`.
 let seq = 0;
 
 export async function init(el) {
@@ -62,9 +62,9 @@ export async function init(el) {
   el.innerHTML = `<section class="fin" aria-label="${escHtml(t('tab.finanza.region'))}">
       <div class="fin-body" id="fin-body">${spinner()}</div>
     </section>`;
-  // Delegato sul contenitore della scheda: i bottoni (riprova, vai alle
-  // impostazioni) nascono e muoiono a ogni ridisegno, quindi non possono
-  // portarsi dietro un listener proprio.
+  // Delegated on the tab's container: the buttons (retry, go to
+  // settings) are born and die on every redraw, so they cannot
+  // carry their own listener.
   el.addEventListener('click', e => {
     if (e.target.closest('[data-action="goto-settings"]')) showTab('sistema');
     if (e.target.closest('[data-action="fin-retry"]')) load();
@@ -77,21 +77,21 @@ export async function init(el) {
 export async function refresh() { if (root) await load(); }
 
 // ── caricamento e i quattro stati ────────────────────────────────────────────
-/* Gli stati sono quattro e non due, e la differenza fra il terzo e il quarto è
- * la ragione per cui `api()` ora porta con sé il codice di stato:
+/* The states are four and not two, and the difference between the third and the fourth is
+ * the reason `api()` now carries the status code with it:
  *
- *   attesa        · lo spinner
- *   dati          · la scheda vera
- *   non collegato · 404 — il profilo non ha Wealthfolio configurato. NON è un
- *                   errore: è esattamente lo stato che il segnaposto mostrava
- *                   prima, «connettore non collegato» con il collegamento a
- *                   Impostazioni, e va conservato tale e quale. Succede davvero:
- *                   il profilo `bob` risponde 404 oggi.
- *   errore        · 502 e tutto il resto — Wealthfolio non risponde. Qui il
- *                   motivo del server si mostra per intero, perché è l'unica
- *                   informazione che distingue «il container è fermo» da «le
- *                   credenziali non sono più valide», e chi guarda la dashboard
- *                   è la stessa persona che può rimediare.
+ *   waiting       · the spinner
+ *   data          · the real tab
+ *   not linked    · 404 — the profile has no Wealthfolio configured. It is NOT an
+ *                   error: it is exactly the state the placeholder showed
+ *                   before, «connector not linked» with the link to
+ *                   Settings, and it must be kept as is. It really happens:
+ *                   the `bob` profile answers 404 today.
+ *   error         · 502 and everything else — Wealthfolio does not respond. Here the
+ *                   server's reason is shown in full, because it is the only
+ *                   piece of information that distinguishes «the container is stopped» from
+ *                   «the credentials are no longer valid», and whoever looks at the dashboard
+ *                   is the same person who can fix it.
  */
 async function load() {
   const mio = ++seq;
@@ -127,20 +127,20 @@ function errorBox(msg) {
 
 // ── date e denaro ────────────────────────────────────────────────────────────
 /**
- * "2026-07-22" → Date a mezzanotte LOCALE.
+ * "2026-07-22" → Date at LOCAL midnight.
  *
- * Stessa trappola documentata in js/tabs/mappa.js: `new Date('2026-07-22')` è
- * mezzanotte UTC per specifica ECMAScript, quindi a ovest di Greenwich la
- * stessa stringa si formatta come il giorno PRIMA. Su una data di valutazione
- * l'errore è invisibile da qui (Europe/Paris è sempre in avanti) e visibile al
- * primo utente in America, che vedrebbe ogni conto vecchio di un giorno.
+ * Same trap documented in js/tabs/mappa.js: `new Date('2026-07-22')` is
+ * UTC midnight per the ECMAScript spec, so west of Greenwich the
+ * same string formats as the day BEFORE. On a valuation date the
+ * error is invisible from here (Europe/Paris is always ahead) and visible to the
+ * first user in America, who would see every account a day old.
  */
 function localDay(iso) {
   const [y, m, g] = String(iso || '').split('-').map(Number);
   return (y && m && g) ? new Date(y, m - 1, g) : null;
 }
 
-/** Giorni interi fra due date ISO 'YYYY-MM-DD'. Zero se una delle due manca. */
+/** Whole days between two ISO dates 'YYYY-MM-DD'. Zero if either is missing. */
 function daysBetween(daIso, aIso) {
   const a = localDay(daIso), b = localDay(aIso);
   if (!a || !b) return 0;
@@ -150,19 +150,19 @@ function daysBetween(daIso, aIso) {
 const fmtDay = iso => d(localDay(iso) || iso, { dateStyle: 'medium' });
 
 /**
- * Importo formattato nella valuta di base del portafoglio.
+ * Amount formatted in the portfolio's base currency.
  *
- * ATTENZIONE, e vale la pena scriverlo: il campo `valore` che la rotta
- * restituisce è `totalValueBase` di Wealthfolio, cioè un importo GIÀ CONVERTITO
- * nella valuta di base — mentre `valuta` è la valuta del CONTO. Sui dati di oggi
- * coincidono (tutti EUR), ma il giorno in cui compare un conto in USD scrivere
- * «1.333,82 USD» accanto a un numero che è in euro sarebbe un errore da migliaia
- * di unità, non un dettaglio tipografico.
+ * WARNING, and it is worth writing down: the `valore` field the route
+ * returns is Wealthfolio's `totalValueBase`, i.e. an amount ALREADY CONVERTED
+ * into the base currency — while `valuta` is the currency of the ACCOUNT. On today's data
+ * they coincide (all EUR), but the day a USD account appears, writing
+ * «1,333.82 USD» next to a number that is in euros would be an error of thousands
+ * of units, not a typographic detail.
  *
- * La rotta non dichiara la valuta di base, quindi la si deduce: è la valuta più
- * frequente fra i conti. Dove la deduzione non regge — un conto la cui `valuta`
- * è diversa da quella dedotta — la riga porta un'etichetta che dice la valuta
- * originale del conto, senza toccare il numero.
+ * The route does not declare the base currency, so it is deduced: it is the most
+ * frequent currency among the accounts. Where the deduction does not hold — an account whose `valuta`
+ * differs from the deduced one — the row carries a label saying the account's
+ * original currency, without touching the number.
  */
 function baseCurrency(conti) {
   const conteggi = new Map();

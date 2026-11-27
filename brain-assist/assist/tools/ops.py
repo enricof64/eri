@@ -1,33 +1,33 @@
-"""stato_server: operazioni sull'host in SOLA LETTURA (P9 «ops», 2026-10-07).
+"""stato_server: READ-ONLY operations on the host (P9 «ops», 2026-10-07).
 
-Richiesta del proprietario: «Fai comandi operativi in sola lettura». Progetto in
-P9-harness-unico.md §4.5. Niente shell, mai: brain-assist non esegue nulla
-sull'host, chiede al broker `hermes-ops` (lo stesso di Hermes, elenco chiuso
-di verbi, audit fail-closed) via SSH con una chiave DEDICATA.
+Owner's request: «Fai comandi operativi in sola lettura» (run operational commands, read-only). Design in
+P9-harness-unico.md §4.5. No shell, ever: brain-assist executes nothing
+on the host, it asks the `hermes-ops` broker (the same as Hermes, closed list
+of verbs, fail-closed audit) via SSH with a DEDICATED key.
 
-Strati di difesa, ognuno sufficiente da solo per i verbi che modificano:
+Layers of defense, each sufficient on its own for the verbs that modify:
 
-1. **Chi lo vede**: solo il proprietario (`OPS_OWNERS`, default: l'utente primario, vedi assist/owner.py),
-   mai partner, gruppo di coppia, segretario, token `all` o chiavi OpenAI di
-   altri. Con `OPS_TOKENS` impostata, solo quei nomi di token. Agli altri lo
-   strumento non viene nemmeno offerto (`ServerTool.allow`) e lo handler
-   ricontrolla comunque (anche il ruolo del canale).
-2. **Cosa chiede**: `verbo` e' un enum dei soli verbi di lettura; l'argomento
-   e' validato qui contro le STESSE liste bianche del broker (container,
-   chiavi di log/script/salute) o, per `compose-show`, contro
-   `^[A-Za-z0-9._-]{1,64}$`. Nessun testo libero arriva all'host.
-3. **Come lo chiede**: `create_subprocess_exec` (mai `shell=True`), chiave
-   dedicata, `BatchMode`, `StrictHostKeyChecking=yes` con known_hosts fissato,
-   `-F /dev/null` (nessuna config ssh ereditata), timeout.
-4. **Il broker**: la riga di authorized_keys forza
-   `hermes-ops --caller=brain-assist`; il broker concede a quel chiamante
-   SOLO la sola lettura (anche se qualcuno forzasse a mano un `restart`) e
-   scrive `caller=brain-assist` nell'audit. Se l'audit non e' scrivibile
-   rifiuta (exit 75, fail-closed).
+1. **Who sees it**: only the owner (`OPS_OWNERS`, default: the primary user, see assist/owner.py),
+   never partner, couple group, secretary, `all` token or other people's
+   OpenAI keys. With `OPS_TOKENS` set, only those token names. To others
+   the tool is not even offered (`ServerTool.allow`) and the handler
+   rechecks anyway (also the channel's role).
+2. **What it asks**: `verbo` is an enum of read verbs only; the argument
+   is validated here against the SAME whitelists as the broker (container,
+   log/script/health keys) or, for `compose-show`, against
+   `^[A-Za-z0-9._-]{1,64}$`. No free text reaches the host.
+3. **How it asks**: `create_subprocess_exec` (never `shell=True`), dedicated key,
+   `BatchMode`, `StrictHostKeyChecking=yes` with pinned known_hosts,
+   `-F /dev/null` (no inherited ssh config), timeout.
+4. **The broker**: the authorized_keys line forces
+   `hermes-ops --caller=brain-assist`; the broker grants that caller
+   ONLY read-only (even if someone forced a `restart` by hand) and
+   writes `caller=brain-assist` in the audit. If the audit is not writable
+   it refuses (exit 75, fail-closed).
 
-L'output e' troncato (4.000 caratteri; per i log si tengono le righe PIU'
-RECENTI) e ripulito dai byte di controllo. Si registra solo se la chiave c'e':
-senza, lo strumento non compare nel prompt.
+The output is truncated (4,000 characters; for logs the MOST RECENT lines
+are kept) and cleaned of control bytes. It is registered only if the key is present:
+without it, the tool does not appear in the prompt.
 """
 from __future__ import annotations
 
@@ -50,15 +50,15 @@ MAX_OUT = 4000
 TIMEOUT_S = 20.0
 DEFAULT_KEY = "/config/ssh/eri-ops"
 DEFAULT_KNOWN_HOSTS = "/config/ssh/known_hosts"
-# Nessun default: l'host e il suo indirizzo sono dell'installazione
-# (`OPS_SSH_TARGET`, es. root@192.0.2.10). Senza, lo strumento non si registra.
+# No default: the host and its address belong to the installation
+# (`OPS_SSH_TARGET`, e.g. root@192.0.2.10). Without it, the tool is not registered.
 DEFAULT_TARGET = ""
 
-# Liste bianche COPIATE dal broker (/usr/local/bin/hermes-ops, 2026-10-07).
-# Il broker resta l'autorita' (rivalida tutto); queste servono a rifiutare
-# PRIMA, senza un giro SSH e senza una riga RIFIUTATO nell'audit, e a dire al
-# modello quali valori esistono. Se il broker ne aggiunge, vanno aggiunte qui.
-# Il container del RAG ha il nome dell'impianto: OPS_RAG_CONTAINER (come approvals.py).
+# Whitelists COPIED from the broker (/usr/local/bin/hermes-ops, 2026-10-07).
+# The broker remains the authority (it revalidates everything); these serve to refuse
+# BEFORE, without an SSH round trip and without a RIFIUTATO (REFUSED) line in the
+# audit, and to tell the model which values exist. If the broker adds any, they must be added here.
+# The RAG container has the installation's name: OPS_RAG_CONTAINER (like approvals.py).
 RAG_CONTAINER = (os.getenv("OPS_RAG_CONTAINER") or "eri-rag-api").strip()
 CONTAINERS = ("llama-swap", "litellm", "mem0-api", RAG_CONTAINER, "mem0-ingest",
               "paperless-ngx", "immich_server", "hermes")
@@ -79,14 +79,14 @@ TOKEN_RX = re.compile(r"^[A-Za-z0-9._-]+$")
 
 @dataclass(frozen=True)
 class Verb:
-    arg: str = ""            # "" = nessun argomento; altrimenti il tipo
+    arg: str = ""            # "" = no argument; otherwise the type
     choices: Tuple[str, ...] = ()
     lines_default: int = 0   # > 0: accetta `righe` (log)
     lines_max: int = 0
     tail: bool = False       # troncando, tieni la FINE (righe recenti)
 
 
-# SOLO verbi di livello 0 del broker. pi-list escluso (non serve all'agente).
+# ONLY level-0 verbs of the broker. pi-list excluded (the agent does not need it).
 VERBS: Dict[str, Verb] = {
     "help": Verb(),
     "containers": Verb(),
@@ -108,8 +108,8 @@ VERBS: Dict[str, Verb] = {
     "read-script": Verb("script", SCRIPT_KEYS),
 }
 
-# Verbi che il broker conosce ma che qui NON esistono, per un rifiuto parlante
-# (il modello che chiede `restart` deve capire che non e' un errore di nome).
+# Verbs the broker knows but that do NOT exist here, for an explicit refusal
+# (a model asking for `restart` must understand it is not a naming error).
 WRITE_VERBS = ("restart", "llama-test", "llama-test-stop", "model-load", "model-unload",
                "compose-up", "compose-down", "prune-images", "confirm", "pi-session")
 
@@ -123,7 +123,7 @@ def _csv(name: str, default: str = "") -> Tuple[str, ...]:
 
 
 def allowed(p: Optional[Principal], channel: Optional[Dict[str, Any]] = None) -> bool:
-    """Solo il proprietario. Fail-closed su tutto cio' che non e' chiaramente lui."""
+    """Only the owner. Fail-closed on everything that is not clearly them."""
     if p is None:
         return False
     role = (channel or {}).get("role") or ""
@@ -131,13 +131,13 @@ def allowed(p: Optional[Principal], channel: Optional[Dict[str, Any]] = None) ->
         return False                       # partner, couple_group, secretary
     from .. import ops_devices
     if ops_devices.names("request"):
-        # Lista bianca esplicita dei nomi di token (OPS_TOKENS ∪ i telefoni
-        # scelti dalla dashboard, ops_devices.py): vince su tutto il resto
-        # (anche un token `all` passa solo se nominato in OPS_TOKENS).
+        # Explicit whitelist of token names (OPS_TOKENS ∪ the phones
+        # chosen from the dashboard, ops_devices.py): wins over everything else
+        # (even an `all` token passes only if named in OPS_TOKENS).
         if not ops_devices.has(p, "request"):
             return False
     elif p.unrestricted:
-        return False                       # token `all`: non e' "del proprietario"
+        return False                       # `all` token: it is not "the owner's"
     from .. import authz
     return authz.is_owner(p.user_id, "OPS_OWNERS")
 
@@ -153,9 +153,9 @@ class OpsArgError(ValueError):
 
 
 def build_command(args: Dict[str, Any]) -> Tuple[str, Verb]:
-    """Dalla chiamata del modello alla riga per il broker, o OpsArgError.
-    Ogni pezzo della riga finale passa TOKEN_RX: niente spazi, metacaratteri,
-    a capo, '/', opzioni."""
+    """From the model's call to the line for the broker, or OpsArgError.
+    Every piece of the final line passes TOKEN_RX: no spaces, metacharacters,
+    newlines, '/', options."""
     verb = str(args.get("verbo") or "").strip()
     if verb in WRITE_VERBS:
         from .. import owner
@@ -191,7 +191,7 @@ def build_command(args: Dict[str, Any]) -> Tuple[str, Verb]:
         parts.append(str(n))
     elif args.get("righe") not in (None, ""):
         raise OpsArgError(f"'{verb}' does not take righe.")
-    for p in parts:   # cintura e bretelle: nessun pezzo esce dalla forma ammessa
+    for p in parts:   # belt and braces: no piece leaves the allowed form
         if not TOKEN_RX.match(p) or p.startswith("-"):
             raise OpsArgError("invalid argument.")
     return " ".join(parts), spec
@@ -207,10 +207,10 @@ def key_path() -> str:
 
 
 def ssh_argv(command: str) -> list:
-    """argv di ssh. `-F /dev/null`: nessuna config ereditata (ProxyCommand,
-    LocalCommand...). La riga va come UN solo elemento dopo la destinazione;
-    sull'host diventa SSH_ORIGINAL_COMMAND e la forced command la ignora come
-    comando: la passa al broker come dato."""
+    """ssh argv. `-F /dev/null`: no inherited config (ProxyCommand,
+    LocalCommand...). The line goes as a SINGLE element after the destination;
+    on the host it becomes SSH_ORIGINAL_COMMAND and the forced command ignores it as a
+    command: it passes it to the broker as data."""
     kh = os.getenv("OPS_SSH_KNOWN_HOSTS", "").strip() or DEFAULT_KNOWN_HOSTS
     return [os.getenv("OPS_SSH_BIN", "").strip() or "ssh",
             "-F", "/dev/null", "-T",
@@ -236,7 +236,7 @@ async def _ssh_runner(argv: list, timeout: float) -> Tuple[int, bytes, bytes]:
     return proc.returncode, out[:256 * 1024], err[:16 * 1024]
 
 
-# Sostituibile nei test (SSH finto): nessun test apre una connessione vera.
+# Replaceable in tests (fake SSH): no test opens a real connection.
 RUNNER: Runner = _ssh_runner
 
 
@@ -249,7 +249,7 @@ def configured() -> bool:
     return bool(target()) and os.path.isfile(k) and bool(shutil.which(os.getenv("OPS_SSH_BIN", "").strip() or "ssh"))
 
 
-# ── output per il modello ───────────────────────────────────────────────────
+# ── output for the model ────────────────────────────────────────────────────
 
 _CTRL = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]")
 
@@ -277,7 +277,7 @@ def shorten(text: str, tail: bool, n: int = MAX_OUT) -> str:
             break
         keep.append(ln)
         size += len(ln) + 1
-    if not keep:   # una riga sola enorme
+    if not keep:   # a single huge line
         return text[: n - 120] + "\n[truncated]"
     return "\n".join(keep) + f"\n[truncated: first {len(keep)} lines of {len(lines)}]"
 
@@ -343,7 +343,7 @@ async def _stato_server(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(err="ops.ssh_missing")
         return f"{TOOL_NAME}: SSH client not available ({type(e).__name__})."
     ms = round((time.perf_counter() - t0) * 1000)
-    # Nel log solo il comando (gia' validato) ed esito: mai l'output.
+    # In the log only the command (already validated) and outcome: never the output.
     log.info("OPS %s rc=%s ms=%s", command, rc, ms)
     text, code = explain(rc, out, err, command, spec)
     if code:

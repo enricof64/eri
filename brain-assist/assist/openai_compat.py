@@ -1,20 +1,20 @@
-"""Canale OpenAI-compatibile (P9 §4.1): `POST /v1/chat/completions`, `GET /v1/models`.
+"""OpenAI-compatible channel (P9 §4.1): `POST /v1/chat/completions`, `GET /v1/models`.
 
-Per LiteLLM (alias `eri`), Open WebUI e la dashboard :8769. Dietro c'e'
-l'orchestratore con TUTTI gli strumenti server, come l'app.
+For LiteLLM (alias `eri`), Open WebUI and the :8769 dashboard. Behind it is
+the orchestrator with ALL the server tools, like the app.
 
-Regole che non si vedono dal codice:
-- Auth: Bearer `sbmcp_*` come il resto (un token per consumatore,
-  `litellm-eri`, `dashboard-eri`...). Lo scope e' quello del token.
-- I client OpenAI sono stateless: la cronologia e' quella che manda il
-  client (ultimi HISTORY_TURNS turni, solo testo). La sessione serve solo a
-  serializzare i turni e, in futuro, al riassunto di fine sessione.
-- Un messaggio `system` del client NON entra nel prompt di sistema (romperebbe
-  la cache del prefisso): diventa una riga `[Istruzioni del client: ...]` nel
-  messaggio utente, troncata a 1.000 caratteri.
-- `tools` del client: ignorati. `max_tokens`: tetto lato server.
-- Streaming: SSE `chat.completion.chunk`; durante gli strumenti si mandano
-  COMMENTI SSE (`: Cerco sul web…`) come keep-alive, che i client ignorano.
+Rules not visible from the code:
+- Auth: Bearer `sbmcp_*` like the rest (one token per consumer,
+  `litellm-eri`, `dashboard-eri`...). The scope is the token's.
+- OpenAI clients are stateless: the history is what the
+  client sends (last HISTORY_TURNS turns, text only). The session only serves to
+  serialize turns and, in the future, for the end-of-session summary.
+- A client `system` message does NOT enter the system prompt (it would break
+  the prefix cache): it becomes a `[Istruzioni del client: ...]` line in the user
+  message, truncated to 1,000 characters.
+- Client `tools`: ignored. `max_tokens`: server-side cap.
+- Streaming: SSE `chat.completion.chunk`; during tools SSE COMMENTS
+  (`: Cerco sul web…`) are sent as keep-alive, which clients ignore.
 - Conversation history (SPEC §16): every turn is stored (unless
   `CHAT_HISTORY_API_MODE=header`). `X-Conversation-Id: <id>` appends to an
   existing conversation of the caller (404 otherwise); the id is returned in
@@ -63,7 +63,7 @@ async def models(p: Principal = Depends(require_principal)):
 
 
 def _text_of(content: Any) -> Tuple[str, List[str]]:
-    """(testo, [url delle immagini]) da un `content` OpenAI (stringa o parti)."""
+    """(text, [image urls]) from an OpenAI `content` (string or parts)."""
     if isinstance(content, str):
         return content, []
     texts, imgs = [], []
@@ -81,8 +81,8 @@ def _text_of(content: Any) -> Tuple[str, List[str]]:
 
 
 def _image(urls: List[str]) -> Optional["vision.TurnImage"]:
-    """Solo data URL: un URL http farebbe scaricare al server un indirizzo
-    scelto dal client (SSRF)."""
+    """Data URLs only: an http URL would make the server download an address
+    chosen by the client (SSRF)."""
     for u in urls:
         m = re.match(r"data:(image/[a-z+.-]+);base64,(.*)$", u, re.S)
         if m:
@@ -109,7 +109,7 @@ def parse_messages(messages: List[dict]) -> Dict[str, Any]:
                 system_parts.append(text.strip())
         elif role in ("user", "assistant") and (text.strip() or imgs):
             convo.append((role, text.strip(), imgs))
-        # tool / function: ignorati (gli strumenti li esegue il server)
+        # tool / function: ignored (tools are executed by the server)
     if not convo or convo[-1][0] != "user":
         raise ApiError(422, "request.invalid", "the last message must be from the user")
     last = convo.pop()
@@ -117,7 +117,7 @@ def parse_messages(messages: List[dict]) -> Dict[str, Any]:
     for role, text, imgs in convo:
         if imgs and role == "user":
             text = (vision.placeholder("gallery") + " " + text).strip()
-        if hist and hist[-1]["role"] == role:       # due di fila: si uniscono
+        if hist and hist[-1]["role"] == role:       # two in a row: they are merged
             hist[-1]["content"] += "\n" + text
         else:
             hist.append({"role": role, "content": text})
