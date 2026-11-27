@@ -347,4 +347,8 @@
     <string name="sync_error_reassure">Le chat restano leggibili. L'app continua a riprovare da sola.</string>
     <string name="sync_error_title">Server non raggiungibile</string>
     <string name="typing_cd">Sta scrivendo…</string>
+    <string name="channel_explain_native_sms">Sempre un SMS semplice, inviato da questo telefono con la SIM scelta. Non passa dal tuo server.</string>
+    <string name="channel_explain_other">Inviato dal ponte del tuo server per questo canale.</string>
+    <string name="channel_explain_sms_bridge">Passa dal collegamento con Google Messages: RCS se il contatto lo supporta, altrimenti SMS, con la SIM che Google Messages usa per quella chat.</string>
+    <string name="channel_explain_whatsapp">Dal tuo numero WhatsApp collegato, tramite il tuo server privato.</string>
 </resources>

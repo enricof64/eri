@@ -347,4 +347,8 @@
     <string name="sync_error_reassure">Your chats stay readable. The app keeps trying on its own.</string>
     <string name="sync_error_title">Can't reach the server</string>
     <string name="typing_cd">Typing…</string>
+    <string name="channel_explain_native_sms">Always a plain SMS, sent by this phone on the SIM you pick. It does not go through your server.</string>
+    <string name="channel_explain_other">Sent through your server's bridge for this channel.</string>
+    <string name="channel_explain_sms_bridge">Goes through the Google Messages link: RCS if the contact supports it, otherwise SMS, on the SIM Google Messages uses for that chat.</string>
+    <string name="channel_explain_whatsapp">From your linked WhatsApp number, relayed by your private server.</string>
 </resources>

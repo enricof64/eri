@@ -44,6 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -244,11 +249,14 @@ private fun SendWithSection(
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Overline(stringResource(Res.string.composer_send_with_label), modifier = Modifier.padding(bottom = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // SPEC §685: an explicit choice, one row per channel with what it means (the old 62 dp tiles
+        // showed only a short code such as «WA FR»; same selection, same callback).
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             channels.forEach { channel ->
-                SendWithTile(
+                SendWithOption(
                     app = channelApp(channel, categories),
-                    label = channelShortLabel(channel, categories),
+                    title = channelSourceName(channel).let { src -> channelDetail(channel).let { d -> if (d.equals(src, ignoreCase = true)) src else "$src · $d" } },
+                    explanation = stringResource(channelExplanation(channel)),
                     selected = channel.id == selectedChannelId,
                     onClick = { onSelect(channel) },
                 )
@@ -264,25 +272,39 @@ private fun SendWithSection(
     }
 }
 
+/** One channel of the explicit «Scrivi con» choice: coloured badge, title, a line on what it means, radio. */
 @Composable
-private fun SendWithTile(app: MessagingApp, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SendWithOption(app: MessagingApp, title: String, explanation: String, selected: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.size(62.dp).clip(shape).background(c.s1).border(1.dp, if (selected) c.t1 else c.line, shape)
-            .clickable(onClick = onClick).padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(if (selected) c.aqua.copy(alpha = 0.10f) else Color.Transparent)
+            .border(1.dp, if (selected) c.aqua else c.line2, shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
-            Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+        Box(Modifier.size(28.dp).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
+            Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            label, style = BrainType.mono.copy(fontSize = 9.5.sp), color = c.t1,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(explanation, style = BrainType.meta, color = c.t3)
+        }
+        RadioButton(selected = selected, onClick = null)
     }
+}
+
+/** What a channel means for the person choosing it (SPEC §685). Only facts of this architecture: the bridges
+ * run with encryption off on the private server, and a native SMS never touches the server. */
+internal fun channelExplanation(channel: ComposerChannel): StringResource = when (channel) {
+    is ComposerChannel.Bridge -> when (channel.account.source) {
+        RoomSource.WHATSAPP -> Res.string.channel_explain_whatsapp
+        RoomSource.SMS_RCS -> Res.string.channel_explain_sms_bridge
+        RoomSource.OTHER -> Res.string.channel_explain_other
+    }
+    is ComposerChannel.NativeSms -> Res.string.channel_explain_native_sms
 }
 
 /** [ComposerChannel]'s badge (DESIGN.md §1/§2, reused): a [ComposerChannel.Bridge] maps onto a
