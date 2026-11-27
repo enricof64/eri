@@ -236,11 +236,17 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         # that agent only; AgentTurn.allows refuses it again at execution)
         if agent_notes.turn_has_notes(agent):
             r.server_tools = agent_notes_tool.offer(r.server_tools, agent)
+        if agent is not None and agent.scoped():
+            # SPEC §692 (AGENT_TOOLS_MODE=scoped): declare only what the agent may call (its list, ALWAYS, the
+            # general set). Same order as the role's block, so the bytes are stable per agent.
+            r.server_tools = [n for n in r.server_tools if agent.allows(n)]
     r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
     if device_allowed is not None:
         r.device_tools = [n for n in r.device_tools if n in device_allowed]
     # The person's computer (desktops.py): only an agent that lists the tool explicitly, on the owner's own typed chat.
     r.device_tools = [n for n in r.device_tools if not n.startswith("computer.")]
+    if allowed_tools is None and agent is not None and agent.scoped():
+        r.device_tools = [n for n in r.device_tools if agent.allows(n, device=True)]
     r.device_tools += desktops.offer(p, sess, agent, client=client, channel=channel, consult=consult,
                                      evaluating=eval_policy.active(channel), interactive_ws=on_event is not None
                                      and device_allowed is None and allowed_tools is None)
@@ -265,7 +271,8 @@ def _select_model(model: Optional[str], agent: Any, r: Any, speaker: Principal, 
                   channel: Optional[dict]) -> tuple:
     """Phase 7: the agent's prefetch limits and the model plus template kwargs of the turn."""
     if agent is not None:
-        # The offered block stays the role's (prefix cache, SPEC §17.3); what
+        # Legacy: the offered block stays the role's (prefix cache, SPEC §17.3); with
+        # AGENT_TOOLS_MODE=scoped only the agent's tools are declared (SPEC §692). Either way what
         # the agent may not use is neither prefetched nor executed.
         r.prefetch = [(n, a) for n, a in r.prefetch if agent.allows(n)]
         r.brain_intent = r.brain_intent and agent.allows("ask_brain")
@@ -299,7 +306,13 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
     mcp_allowed = allowed_tools
     if agent_servers and allowed_tools is not None and agent is not None and agent.tools:
         mcp_allowed = list(allowed_tools) + [n for n in agent.tools if is_mcp_selector(n)]
-    mcp = _orch.mcp_tools_for(p, mcp_allowed, agent.tools if agent is not None else None)
+    scoped = allowed_tools is None and agent is not None and agent.scoped()
+    if scoped:
+        # SPEC §692: only the connectors' tools the agent's list names (an agent-only server it names, or any
+        # server's tool by selector); the role's offered MCP tools it does not list stay out of the block
+        mcp = [t for t in _orch.mcp_tools_for(p, list(agent.tools)) if agent.allows(t.name)]
+    else:
+        mcp = _orch.mcp_tools_for(p, mcp_allowed, agent.tools if agent is not None else None)
     # SPEC §21.4: `project_files` only in a project with folders, AFTER every
     # other tool, so the cached prefix of the tool block is unchanged up to it.
     if proj is not None and not project_folders.tool_allowed(
@@ -328,6 +341,8 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
     # here, last: every other prefix is unchanged
     ticket_names += [n for n in code_task_tool.offer(p, allowed_tools, history.channel_of(sess, channel))
                      if n not in r.server_tools and (agent is None or agent.allows(n))]
+    if scoped:
+        ticket_names = [n for n in ticket_names if agent.allows(n)]      # SPEC §692
     # SPEC §180: tool packs, plain ERI in the chat only. The pack tools (built-in,
     # per-client offers such as timer/follow_up/code_task, and every MCP/OpenAPI
     # server) leave the declared block, load_tools/use_tool take their place.

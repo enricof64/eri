@@ -38,6 +38,8 @@ Errors: `404 agents.not_found`, `403 agents.forbidden` / `scope.denied`, `422 ag
 `agents.tool_unknown`, `agents.name_required`.
 
 ### 17.3 Turn assembly and prompt cache (decision, measured 2026-10-07)
+> **2026-11-27, §692:** with `AGENT_TOOLS_MODE=scoped` (default `legacy`) the block an agent turn declares is no longer the role's: only its list, `ALWAYS` and the general set. What follows is the `legacy` behaviour and the reason it was chosen at 3.4k tokens, not at today's ~30k.
+
 Qwen's template renders `# Tools` **before** the system prompt, so a different tool
 set is a different prefix. Two options were measured on `qwen38-27b` (llama-swap,
 17 tools + system prompt, `--parallel 2 --kv-unified --cache-reuse`):

@@ -323,6 +323,21 @@ def test_custom_agents_see_mcp_tools(client, fake, env):
     assert fake_mcp.STATE.calls[-1] == {"name": "search_notes", "args": {"query": "tax"}}
 
 
+def test_scoped_agent_turn_declares_only_the_mcp_tools_it_lists(client, fake, env, monkeypatch):
+    """SPEC §692: legacy declares every MCP tool ERI is offered plus the agent's; scoped only the listed ones."""
+    add_server(client, env["url"] + "/mcp")                              # offered to ERI too
+    a = client.post("/v1/agents", headers=H(), json={"name": "Notes", "tools": ["mcp__notes__search_*"]}).json()
+    seen = {}
+    for mode in ("legacy", "scoped"):
+        monkeypatch.setenv("AGENT_TOOLS_MODE", mode)
+        fake.llm_reply("ok")
+        client.post("/v1/assist", json={"text": "hi", "agent_id": a["id"]}, headers=H())
+        seen[mode] = [t["function"]["name"] for t in fake.llm_requests[-1]["tools"]
+                      if t["function"]["name"].startswith("mcp__")]
+    assert "mcp__notes__search_notes" in seen["legacy"] and len(seen["legacy"]) > 1
+    assert seen["scoped"] == ["mcp__notes__search_notes"]
+
+
 class FakeNotify:
     def __init__(self):
         self.sent = []

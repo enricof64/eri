@@ -86,7 +86,7 @@ server/tool/setting changes or a refresh discovers a different list — each cha
 cold prefill of the MCP part + system prompt + history (~1–3k tokens, ~1–3 s), then it is
 cached again. Users without MCP servers are unaffected (byte-identical block). Each MCP tool
 costs its schema in every prompt (≈ 60–300 tokens): keep servers' allowlists tight.
-Custom agents (§17.3 keeps the role's block and enforces the allowlist at execution): an
+Custom agents (§17.3 keeps the role's block and enforces the allowlist at execution; with `AGENT_TOOLS_MODE=scoped`, §692, only the tools the list names are declared): an
 agent's allowlist adds the tools of **agent-only** servers it names (`tools_for(p, allowed,
 agent=…)`), so only agents that use agent-only servers get a prefix of their own.
 

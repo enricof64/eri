@@ -4,6 +4,9 @@ An agent is a named preset of ERI: instructions, a model, a tool allowlist,
 reference documents and starter prompts. A conversation is bound to an agent
 through `meta.agent_id`; a single turn may override it (`agent_id` on the turn).
 
+SPEC §692 (2026-11-27) reverses the decision below behind `AGENT_TOOLS_MODE=scoped`
+(default `legacy` = what follows, unchanged).
+
 Prompt cache (measured 2026-10-07, SPEC §17.3): the TOOL BLOCK OFFERED TO THE
 MODEL DOES NOT CHANGE PER AGENT. Qwen's template renders `# Tools` before the
 system prompt, so a different tool set is a different prefix: it would be
@@ -90,6 +93,36 @@ ALWAYS = frozenset({"artifact", "convert_file", "create_office_file", "ask_user"
                     "piano_lavoro", "mostra_ui", "save_skill",
                     # SPEC §158: every agent computes instead of guessing
                     "python"})
+# SPEC §692 (reverses SPEC §17.3 for the DECLARED block): `AGENT_TOOLS_MODE`.
+# `legacy` (default): an agent turn declares the whole block of the role and the allowlist is enforced
+# at execution only (byte-for-byte as before). `scoped`: the turn declares only what the agent may
+# call (its list, ALWAYS and GENERAL), still enforced at execution.
+AGENT_TOOLS_MODES = ("legacy", "scoped")
+# Read-only tools that write nothing and read no private data: the offline wiki (Kiwix) and `web_search`
+# (both in `egress.PUBLIC_TOOLS`). In `scoped` mode every agent with a list may call them even when its list
+# lacks them; the block only ever shrinks (a name the role does not offer here stays out). Admin decision
+# 2026-11-27: `web_search` is general too, knowing that a query is a way out for what an agent read (SPEC §692.4).
+# NOT `read_url` (`egress.EGRESS_TOOLS`). `AGENT_GENERAL_TOOLS` overrides (comma list, empty = none).
+GENERAL_DEFAULT = ("web_search", "cerca_wiki", "leggi_wiki")
+
+
+def agent_tools_mode() -> str:
+    """`legacy` or `scoped` (SPEC §692). Read at each call; anything but `scoped` is `legacy` (fail safe)."""
+    v = os.environ.get("AGENT_TOOLS_MODE", "").strip().lower()
+    return "scoped" if v == "scoped" else "legacy"
+
+
+def general_tools() -> frozenset:
+    """The GENERAL set of `scoped` mode: `AGENT_GENERAL_TOOLS` (comma list, empty = none) or the default.
+    An override is cut to `egress.PUBLIC_TOOLS` (tools that read no private data and write nothing), so no
+    writing, sending or home tool can be made general by a typo, nor anything blocked for a consult."""
+    from ..egress import PUBLIC_TOOLS
+    raw = os.environ.get("AGENT_GENERAL_TOOLS")
+    names = GENERAL_DEFAULT if raw is None else tuple(x.strip() for x in raw.split(",") if x.strip())
+    return frozenset(n for n in names if n in PUBLIC_TOOLS and n not in CONSULT_BLOCKED and n != CONSULT_TOOL
+                     and TOOL_RE.match(n))
+
+
 # SPEC §117: ERI's tool to consult an agent, and what a consulted agent may
 # not use (it answers ERI, not the person); never selectable for an agent.
 CONSULT_TOOL = "consult_agent"
@@ -742,6 +775,11 @@ class AgentTurn:
     # SPEC §264: whether its chats may feed the person's memory (it is allowed `remember`)
     meta: Dict[str, Any] = field(default_factory=dict)
 
+    def scoped(self) -> bool:
+        """SPEC §692: this turn declares only the tools the agent may call (`AGENT_TOOLS_MODE=scoped`). An agent
+        without a list (null = every tool of the role) keeps the whole block."""
+        return self.tools is not None and agent_tools_mode() == "scoped"
+
     def allows(self, name: str, device: bool = False) -> bool:
         if name == "agent_notes_rewrite":
             # SPEC §422: only this agent's own real turn, with its notes on (never a consult sub-turn, a
@@ -757,6 +795,8 @@ class AgentTurn:
             # to ERI, not to the person or the phone (SPEC §117)
             return False
         if self.tools is None or name in ALWAYS:
+            return True
+        if not device and self.scoped() and name in general_tools():
             return True
         keys = [name] + ([DEVICE_PREFIX + name] if device else [])
         if name == "timer":
