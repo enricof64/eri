@@ -88,8 +88,11 @@ def test_lo_scope_condiviso_prende_in_prestito_solo_con_allowlist(sorgente, albe
 # ── finding 8/13: SiYuan ────────────────────────────────────────────────────
 
 def test_layer_knowledge_filtra_per_proprietario_del_taccuino(sorgente, albero):
-    ask = _funzioni(albero)["ask_brain"]
-    testo = _src(sorgente, ask)
+    # /v1/ask is split into phase functions (ask_brain orchestrates; the knowledge
+    # layer lives in _collect_knowledge and _collect_graph): read them all.
+    fn = _funzioni(albero)
+    testo = "\n".join(_src(sorgente, fn[n]) for n in (
+        "ask_brain", "_fan_out", "_collect_knowledge", "_collect_graph"))
     assert "visible_notebook" in testo
     assert "_siyuan_doc_owners" in testo, "i documenti collegati dal grafo non sono filtrati"
     # nessun risultato `knowledge` etichettato d'ufficio come scope condiviso

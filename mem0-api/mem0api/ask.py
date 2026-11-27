@@ -98,432 +98,404 @@ ASK_RERANK_MEM_TOPN = int(os.getenv("ASK_RERANK_MEM_TOPN", "12"))
 # tiene 60 per non stare sul filo.
 ASK_RERANK_K = float(os.getenv("ASK_RERANK_K", "60"))
 
-@router.post("/v1/ask")
-async def ask_brain(req: AskRequest):
-    """Unified retrieval: one query fanned out across memories, journal,
-    coding sessions (mem0), documents (RAG), SiYuan knowledge, open tasks
-    (the person's own store, via brain-assist), Monica CRM contacts, Wealthfolio finance and the live CalDAV
-    calendar, merged with rank fusion. Scores live on different scales per
-    layer, so fusion is rank-based with layer priors, plus a recency multiplier
-    on dated items.
+async def _timed(timings: Dict[str, float], name: str, coro) -> None:
+    """Ogni layer resta isolato: un connettore giù non deve far cadere la
+    query. Ma l'eccezione viene STAMPATA, non ingoiata — i `except: pass`
+    muti di prima sono il motivo per cui durante questa diagnosi il layer
+    grafo risultava rotto (lock Kuzu) senza che nulla lo segnalasse."""
+    t0 = time.perf_counter()
+    try:
+        await coro
+    except Exception:
+        print(f"ask_brain: layer '{name}' failed:\n" + traceback.format_exc())
+    timings[name] = round(time.perf_counter() - t0, 3)
 
-    Otto layer su nove rispondono per SOMIGLIANZA; `calendar` no, risponde per
-    intervallo di date, e questo è il punto — vedi `_collect_calendar` per
-    perché una domanda come «cosa ho questa settimana» non è risolvibile con
-    l'embedding, e cosa restituiva prima che quel layer esistesse.
+async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> None:
+    # Si chiede piu' del necessario perche' i due filtri qui sotto tolgono
+    # righe: con `limit=15` netto, quindici memorie ritirate producevano
+    # zero risultati utili.
+    res = await asyncio.to_thread(memory.search, query, filters={"user_id": uid}, limit=30)
+    for m in res.get("results", []):
+        meta = m.get("metadata") or {}
+        tags = meta.get("tags") or []
+        # Le memorie ritirate non sono risposte: sono la storia di una
+        # risposta. /v1/memories/search/ le filtra dal 27/07, questa rotta
+        # no — e questa e' quella che usa `ask_brain`, cioe' l'entry point
+        # principale degli assistenti. Alla domanda "quando sono nato"
+        # rispondeva con cinque fatti ritirati su sei.
+        if "superseded" in tags or "archived" in tags:
+            continue
+        if _agent_notes.memory_is_note(m):      # SPEC §422: an agent's scratchpad is never an answer
+            continue
+        layer = meta.get("type") if meta.get("type") in ("journal", "coding_session") else "memory"
+        # salta journal infra-daily (rumore di monitoraggio)
+        if layer == "journal" and "infra-daily" in (meta.get("tags") or []):
+            continue
+        # Le tracce di supersessione sono contabilita', non fatti: dicono
+        # "X e' stato sostituito da Y", e affiorando in cima alla ricerca
+        # occupano i posti di Y. Sono generate a ogni riscrittura, quindi
+        # crescono da sole.
+        if "supersession" in tags or "full-consolidation" in tags:
+            continue
+        item = {
+            "layer": layer, "id": m.get("id"), "user_id": uid,
+            "text": m.get("memory", ""), "score": m.get("score"),
+            "date": (meta.get("date") or m.get("updated_at") or m.get("created_at") or "")[:10],
+            "meta": {k: meta.get(k) for k in
+                     ("tags", "category", "project", "title", "source", "doc_id") if meta.get(k)},
+        }
+        if layer == "memory":
+            # SPEC §166: where the fact comes from, for the client's label
+            item["provenance"] = _prov.of(m)
+        layers[layer].append(item)
 
-    I layer vengono raccolti in PARALLELO. Non perché il grosso del tempo sia
-    attesa — misurato, non lo è: dei 3,3 s di partenza 3,18 s erano le due
-    chiamate a eri-rag-api, ed è lavoro CPU vero (il reranker), tanto che
-    lanciarle insieme non guadagnava nulla (3,11 s in parallelo contro 3,18 s
-    in sequenza: il cross-encoder si accoda comunque). Il parallelismo serve
-    per un'altra ragione, più solida: in sequenza la latenza dell'endpoint è
-    la SOMMA dei connettori, quindi un solo connettore lento o al timeout la
-    paga per intero ogni query; in parallelo è il massimo, non la somma.
+async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[str], user: str) -> None:
+    """UNA chiamata per tutti gli scope, non una per scope.
 
-    La risposta espone `timings` (secondi per layer). La diagnosi dei 5,7 s è
-    stata fatta a mano una volta; senza questo campo va rifatta a mano ogni
-    volta che qualcuno dice che /v1/ask è lento.
+    Il layer documenti è l'unico che paga un cross-encoder su CPU, e lo
+    pagava due volte (2,52 s per lo scope personale + 0,66 s per quello
+    condiviso = 3,18 s,
+    il 96% dell'intera latenza dell'endpoint). Non era nemmeno un problema
+    di serializzazione: lanciare le due in parallelo misurava 3,11 s contro
+    3,18 s, perché il reranker si accoda comunque. Il modo di pagarlo una
+    volta sola è chiederne uno solo.
+
+    E soprattutto: due liste separate non erano fondibili. Il `score` che
+    torna da /v1/search è la cosine per gli hit vettoriali ma `rrf*60`
+    (0,90-0,98) per quelli solo-lessicali, quindi riordinare per `score`
+    promuoveva gli hit FTS di un'altra scala e buttava via l'ordinamento
+    del reranker — 2,4 s di CPU spesi e poi scartati. Con un solo ranking
+    l'ordine di ARRIVO è quello del reranker, ed è quello che teniamo.
     """
-    user = norm_user(req.user_id)
-    users = _clamp_users(merge_scopes(user)) if req.include_shared else [user]
-    layers: Dict[str, List[Dict]] = {"memory": [], "journal": [], "coding_session": [], "document": [], "knowledge": [], "task": [], "crm": [], "finance": [], "graph": [], "calendar": []}
-    timings: Dict[str, float] = {}
+    async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
+        r = await c.post(f"{RAG_API}/v1/search",
+                         json={"query": query, "user_ids": users,
+                               "limit": ASK_RAG_LIMIT})
+        r.raise_for_status()
+        hits = r.json().get("results", [])
+    for pos, h in enumerate(hits):
+        layers["document"].append({
+            "layer": "document", "id": str(h.get("doc_id", "")),
+            "user_id": h.get("user_id") or user,
+            "text": h.get("text", ""), "score": h.get("score"), "date": "",
+            # l'ordine del reranker, reso esplicito perché la fusione
+            # ordina per `_norm` e `score` qui non è una scala sola
+            "_norm": 1.0 / (1 + pos),
+            "meta": {"title": h.get("title"), "source": h.get("source"),
+                     "doc_id": h.get("doc_id"),
+                     # SPEC §153.3: where the hit is, so a cited source opens there
+                     # (§156: the PDF pages of the chunk, `page` = page_start)
+                     **{k: h[k] for k in ("chunk_index", "page", "page_start", "page_end")
+                        if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}},
+        })
 
-    async def _timed(name: str, coro) -> None:
-        """Ogni layer resta isolato: un connettore giù non deve far cadere la
-        query. Ma l'eccezione viene STAMPATA, non ingoiata — i `except: pass`
-        muti di prima sono il motivo per cui durante questa diagnosi il layer
-        grafo risultava rotto (lock Kuzu) senza che nulla lo segnalasse."""
-        t0 = time.perf_counter()
-        try:
-            await coro
-        except Exception:
-            print(f"ask_brain: layer '{name}' failed:\n" + traceback.format_exc())
-        timings[name] = round(time.perf_counter() - t0, 3)
-
-    async def _collect_mem0(uid: str) -> None:
-        # Si chiede piu' del necessario perche' i due filtri qui sotto tolgono
-        # righe: con `limit=15` netto, quindici memorie ritirate producevano
-        # zero risultati utili.
-        res = await asyncio.to_thread(memory.search, req.query, filters={"user_id": uid}, limit=30)
-        for m in res.get("results", []):
-            meta = m.get("metadata") or {}
-            tags = meta.get("tags") or []
-            # Le memorie ritirate non sono risposte: sono la storia di una
-            # risposta. /v1/memories/search/ le filtra dal 27/07, questa rotta
-            # no — e questa e' quella che usa `ask_brain`, cioe' l'entry point
-            # principale degli assistenti. Alla domanda "quando sono nato"
-            # rispondeva con cinque fatti ritirati su sei.
-            if "superseded" in tags or "archived" in tags:
+async def _collect_knowledge(query: str, layers: Dict[str, List[Dict]], users: List[str]) -> None:
+    # SiYuan e' UN'istanza con i taccuini di tutti: il layer mostra solo i
+    # blocchi dei taccuini il cui proprietario e' fra gli scope leggibili
+    # da chi chiede (audit 2026-10-11, finding 8 — prima tutto era
+    # `family`, cioe' le note private di Alice arrivavano a Bob). Il
+    # filtro e' DOPO la ricerca, quindi si chiede di piu' e si taglia a 8.
+    nb_map = await asyncio.to_thread(_siyuan_notebook_owner_map)
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.post(f"{SIYUAN_URL}/api/search/fullTextSearchBlock",
+            json={"query": query, "method": 0, "pageSize": 24, "page": 1},
+            headers=_siyuan_headers())
+        r.raise_for_status()
+        for blk in r.json().get("data", {}).get("blocks", []) or []:
+            nb_owner = _labels.visible_notebook(blk.get("box") or "", users,
+                                                nb_map, SIYUAN_OWNER)
+            if not nb_owner:
                 continue
-            if _agent_notes.memory_is_note(m):      # SPEC §422: an agent's scratchpad is never an answer
-                continue
-            layer = meta.get("type") if meta.get("type") in ("journal", "coding_session") else "memory"
-            # salta journal infra-daily (rumore di monitoraggio)
-            if layer == "journal" and "infra-daily" in (meta.get("tags") or []):
-                continue
-            # Le tracce di supersessione sono contabilita', non fatti: dicono
-            # "X e' stato sostituito da Y", e affiorando in cima alla ricerca
-            # occupano i posti di Y. Sono generate a ogni riscrittura, quindi
-            # crescono da sole.
-            if "supersession" in tags or "full-consolidation" in tags:
-                continue
-            item = {
-                "layer": layer, "id": m.get("id"), "user_id": uid,
-                "text": m.get("memory", ""), "score": m.get("score"),
-                "date": (meta.get("date") or m.get("updated_at") or m.get("created_at") or "")[:10],
-                "meta": {k: meta.get(k) for k in
-                         ("tags", "category", "project", "title", "source", "doc_id") if meta.get(k)},
-            }
-            if layer == "memory":
-                # SPEC §166: where the fact comes from, for the client's label
-                item["provenance"] = _prov.of(m)
-            layers[layer].append(item)
-
-    async def _collect_rag() -> None:
-        """UNA chiamata per tutti gli scope, non una per scope.
-
-        Il layer documenti è l'unico che paga un cross-encoder su CPU, e lo
-        pagava due volte (2,52 s per lo scope personale + 0,66 s per quello
-        condiviso = 3,18 s,
-        il 96% dell'intera latenza dell'endpoint). Non era nemmeno un problema
-        di serializzazione: lanciare le due in parallelo misurava 3,11 s contro
-        3,18 s, perché il reranker si accoda comunque. Il modo di pagarlo una
-        volta sola è chiederne uno solo.
-
-        E soprattutto: due liste separate non erano fondibili. Il `score` che
-        torna da /v1/search è la cosine per gli hit vettoriali ma `rrf*60`
-        (0,90-0,98) per quelli solo-lessicali, quindi riordinare per `score`
-        promuoveva gli hit FTS di un'altra scala e buttava via l'ordinamento
-        del reranker — 2,4 s di CPU spesi e poi scartati. Con un solo ranking
-        l'ordine di ARRIVO è quello del reranker, ed è quello che teniamo.
-        """
-        async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
-            r = await c.post(f"{RAG_API}/v1/search",
-                             json={"query": req.query, "user_ids": users,
-                                   "limit": ASK_RAG_LIMIT})
-            r.raise_for_status()
-            hits = r.json().get("results", [])
-        for pos, h in enumerate(hits):
-            layers["document"].append({
-                "layer": "document", "id": str(h.get("doc_id", "")),
-                "user_id": h.get("user_id") or user,
-                "text": h.get("text", ""), "score": h.get("score"), "date": "",
-                # l'ordine del reranker, reso esplicito perché la fusione
-                # ordina per `_norm` e `score` qui non è una scala sola
-                "_norm": 1.0 / (1 + pos),
-                "meta": {"title": h.get("title"), "source": h.get("source"),
-                         "doc_id": h.get("doc_id"),
-                         # SPEC §153.3: where the hit is, so a cited source opens there
-                         # (§156: the PDF pages of the chunk, `page` = page_start)
-                         **{k: h[k] for k in ("chunk_index", "page", "page_start", "page_end")
-                            if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}},
+            if len(layers["knowledge"]) >= 8:
+                break
+            # fullTextSearchBlock lascia 'updated' vuoto: il timestamp vero
+            # sta in ial.updated; fallback sul prefisso timestamp dell'id
+            raw_upd = (blk.get("updated")
+                       or (blk.get("ial") or {}).get("updated")
+                       or (blk.get("id") or "")[:14])
+            blk_date = ""
+            try:
+                if len(raw_upd) >= 8 and raw_upd[:8].isdigit():
+                    blk_date = f"{raw_upd[0:4]}-{raw_upd[4:6]}-{raw_upd[6:8]}"
+            except Exception:
+                blk_date = ""
+            layers["knowledge"].append({
+                "layer": "knowledge",
+                "id": blk.get("rootID") or blk.get("id"),
+                "user_id": nb_owner,
+                # `content` di SiYuan arriva con l'evidenziazione della ricerca
+                # già dentro: <mark>backup</mark> <mark>restic</mark>. Otto layer
+                # su nove restituiscono testo semplice, e questo no — un
+                # consumatore non ha modo di sapere quale sta leggendo. Chi
+                # scappa correttamente l'HTML mostra i tag alla lettera; chi non
+                # lo scappa inietta il markup di SiYuan.
+                #
+                # Decide l'MCP: `ask_brain` dà questi testi in pasto a un
+                # modello, e dei tag di evidenziazione lì sono rumore che il
+                # modello può ripetere. Quindi il contratto diventa uniforme:
+                # `text` è testo. La dashboard evidenzia per conto suo, e la
+                # scheda Wiki continua ad avere i marcatori perché interroga
+                # SiYuan direttamente, non da qui.
+                "text": _strip_marks(blk.get("content") or "")[:500], "score": 1.0,
+                "date": blk_date,
+                "meta": {"title": blk.get("hPath") or blk.get("box")},
             })
 
-    async def _collect_knowledge() -> None:
-        # SiYuan e' UN'istanza con i taccuini di tutti: il layer mostra solo i
-        # blocchi dei taccuini il cui proprietario e' fra gli scope leggibili
-        # da chi chiede (audit 2026-10-11, finding 8 — prima tutto era
-        # `family`, cioe' le note private di Alice arrivavano a Bob). Il
-        # filtro e' DOPO la ricerca, quindi si chiede di piu' e si taglia a 8.
-        nb_map = await asyncio.to_thread(_siyuan_notebook_owner_map)
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(f"{SIYUAN_URL}/api/search/fullTextSearchBlock",
-                json={"query": req.query, "method": 0, "pageSize": 24, "page": 1},
-                headers=_siyuan_headers())
-            r.raise_for_status()
-            for blk in r.json().get("data", {}).get("blocks", []) or []:
-                nb_owner = _labels.visible_notebook(blk.get("box") or "", users,
-                                                    nb_map, SIYUAN_OWNER)
-                if not nb_owner:
-                    continue
-                if len(layers["knowledge"]) >= 8:
-                    break
-                # fullTextSearchBlock lascia 'updated' vuoto: il timestamp vero
-                # sta in ial.updated; fallback sul prefisso timestamp dell'id
-                raw_upd = (blk.get("updated")
-                           or (blk.get("ial") or {}).get("updated")
-                           or (blk.get("id") or "")[:14])
-                blk_date = ""
-                try:
-                    if len(raw_upd) >= 8 and raw_upd[:8].isdigit():
-                        blk_date = f"{raw_upd[0:4]}-{raw_upd[4:6]}-{raw_upd[6:8]}"
-                except Exception:
-                    blk_date = ""
-                layers["knowledge"].append({
-                    "layer": "knowledge",
-                    "id": blk.get("rootID") or blk.get("id"),
-                    "user_id": nb_owner,
-                    # `content` di SiYuan arriva con l'evidenziazione della ricerca
-                    # già dentro: <mark>backup</mark> <mark>restic</mark>. Otto layer
-                    # su nove restituiscono testo semplice, e questo no — un
-                    # consumatore non ha modo di sapere quale sta leggendo. Chi
-                    # scappa correttamente l'HTML mostra i tag alla lettera; chi non
-                    # lo scappa inietta il markup di SiYuan.
-                    #
-                    # Decide l'MCP: `ask_brain` dà questi testi in pasto a un
-                    # modello, e dei tag di evidenziazione lì sono rumore che il
-                    # modello può ripetere. Quindi il contratto diventa uniforme:
-                    # `text` è testo. La dashboard evidenzia per conto suo, e la
-                    # scheda Wiki continua ad avere i marcatori perché interroga
-                    # SiYuan direttamente, non da qui.
-                    "text": _strip_marks(blk.get("content") or "")[:500], "score": 1.0,
-                    "date": blk_date,
-                    "meta": {"title": blk.get("hPath") or blk.get("box")},
-                })
 
-    # tasks: open tasks of the person's OWN store (brain-assist, SPEC §36.11)
-    # with lexical overlap to the query, so a natural question like «cosa devo
-    # fare per la casa» surfaces to-dos alongside notes.
-    async def _collect_tasks() -> None:
-        if not _may_see_tasks(user):
-            return
-        qwords = {w for w in re.findall(r"\w+", req.query.lower()) if len(w) > 2}
-        tasks = await _own_tasks(user, "false", timeout=10)
-        for t in tasks or []:
-            title = (t.get("title") or "").strip()
-            notes = (t.get("notes") or "").strip()
-            text = (title + (" — " + notes if notes else "")).strip()
+# tasks: open tasks of the person's OWN store (brain-assist, SPEC §36.11)
+# with lexical overlap to the query, so a natural question like «cosa devo
+# fare per la casa» surfaces to-dos alongside notes.
+async def _collect_tasks(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+    if not _may_see_tasks(user):
+        return
+    qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
+    tasks = await _own_tasks(user, "false", timeout=10)
+    for t in tasks or []:
+        title = (t.get("title") or "").strip()
+        notes = (t.get("notes") or "").strip()
+        text = (title + (" — " + notes if notes else "")).strip()
+        if not text:
+            continue
+        overlap = len({w for w in re.findall(r"\w+", text.lower())} & qwords)
+        if overlap == 0:
+            continue
+        layers["task"].append({
+            "layer": "task", "id": f"task-{t.get('id')}", "user_id": user,
+            "text": text, "score": float(overlap), "date": _task_due_day(t),
+            "meta": {"title": title, "source": "tasks", "list": t.get("list") or "",
+                     "priority": t.get("priority"), "list_id": t.get("list_id")},
+        })
+
+# crm (Monica): people/relationships. Server-side query narrows contacts,
+# lexical overlap on name+description ranks them within the layer.
+# Monica accounts are personal: only query the CRM belonging to the
+# requesting user's profile (shared and agent scopes have none).
+async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+    qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.get(f"{MONICA_URL}/api/contacts",
+                        params={"query": query, "limit": 8},
+                        headers=_monica_headers(user))
+        r.raise_for_status()
+        for x in (r.json().get("data", []) or []):
+            name = (x.get("complete_name") or "").strip()
+            desc = (x.get("description") or "").strip()
+            text = (name + (" — " + desc if desc else "")).strip()
             if not text:
                 continue
             overlap = len({w for w in re.findall(r"\w+", text.lower())} & qwords)
+            # Lo stesso cancello che il layer task applica venti righe sopra,
+            # e che qui mancava. La ricerca di Monica va in OR sui token: su
+            # una domanda in lingua naturale restituisce comunque 8 contatti
+            # con overlap ZERO — misurato su «quando ho firmato il mutuo e a
+            # che tasso?»: Anna Bianchi, Sofia Marchi, Elena Fabbri,
+            # Rossi Quadri Snc, Maria Neri Con…, Luca Verdi, tutti a
+            # overlap 0. Senza filtro entravano tutti con score 0.5, e siccome
+            # il layer è piccolo si prendevano i ranghi 0-7, cioè TRE posti
+            # del top-12 di OGNI query, sopra la memoria sul mutuo. Con il
+            # cancello il contatto entra solo se la query lo nomina davvero
+            # (su «Anna» l'overlap è 1 e le quattro Anna passano).
             if overlap == 0:
                 continue
-            layers["task"].append({
-                "layer": "task", "id": f"task-{t.get('id')}", "user_id": user,
-                "text": text, "score": float(overlap), "date": _task_due_day(t),
-                "meta": {"title": title, "source": "tasks", "list": t.get("list") or "",
-                         "priority": t.get("priority"), "list_id": t.get("list_id")},
+            layers["crm"].append({
+                "layer": "crm", "id": f"contact-{x.get('id')}", "user_id": user,
+                "text": text, "score": float(overlap) + 0.5,
+                "date": (x.get("updated_at") or "")[:10],
+                "meta": {"title": name, "source": "monica",
+                         "contact_id": x.get("id")},
             })
 
-    # crm (Monica): people/relationships. Server-side query narrows contacts,
-    # lexical overlap on name+description ranks them within the layer.
-    # Monica accounts are personal: only query the CRM belonging to the
-    # requesting user's profile (shared and agent scopes have none).
-    async def _collect_crm() -> None:
-        qwords = {w for w in re.findall(r"\w+", req.query.lower()) if len(w) > 2}
+# finance (Wealthfolio): patrimonio, conti e movimenti recenti. Come il
+# CRM Monica, i dati finanziari sono personali: il layer si attiva solo
+# per il profilo alice (_wealthfolio_password_for è vuoto per gli altri).
+# Leggero: login (in cache) + 2 GET; movimenti solo se la query li evoca.
+async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+    qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
+    _FIN_TERMS = {"patrimonio", "portafoglio", "soldi", "conto", "conti",
+                  "investimenti", "investimento", "finanze", "finanza",
+                  "risparmi", "risparmio", "borsa", "etf", "azioni",
+                  "netto", "valore", "banca", "liquidità", "wealthfolio",
+                  "worth", "portfolio", "spese", "spesa", "speso",
+                  "movimenti", "transazioni", "uscite", "entrate", "dividendi"}
+    if qwords & _FIN_TERMS:
         async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.get(f"{MONICA_URL}/api/contacts",
-                            params={"query": req.query, "limit": 8},
-                            headers=_monica_headers(user))
-            r.raise_for_status()
-            for x in (r.json().get("data", []) or []):
-                name = (x.get("complete_name") or "").strip()
-                desc = (x.get("description") or "").strip()
-                text = (name + (" — " + desc if desc else "")).strip()
-                if not text:
-                    continue
-                overlap = len({w for w in re.findall(r"\w+", text.lower())} & qwords)
-                # Lo stesso cancello che il layer task applica venti righe sopra,
-                # e che qui mancava. La ricerca di Monica va in OR sui token: su
-                # una domanda in lingua naturale restituisce comunque 8 contatti
-                # con overlap ZERO — misurato su «quando ho firmato il mutuo e a
-                # che tasso?»: Anna Bianchi, Sofia Marchi, Elena Fabbri,
-                # Rossi Quadri Snc, Maria Neri Con…, Luca Verdi, tutti a
-                # overlap 0. Senza filtro entravano tutti con score 0.5, e siccome
-                # il layer è piccolo si prendevano i ranghi 0-7, cioè TRE posti
-                # del top-12 di OGNI query, sopra la memoria sul mutuo. Con il
-                # cancello il contatto entra solo se la query lo nomina davvero
-                # (su «Anna» l'overlap è 1 e le quattro Anna passano).
+            hdr = {"Cookie": await _wealthfolio_cookie(c, user)}
+            wf_url = _wealthfolio_url_for(user)
+            ra = await c.get(f"{wf_url}/api/v1/accounts", headers=hdr)
+            rv = await c.get(f"{wf_url}/api/v1/valuations/latest", headers=hdr)
+            ra.raise_for_status(); rv.raise_for_status()
+            accounts = {a["id"]: a for a in ra.json()}
+            vals = rv.json() or []
+            total = sum(float(v.get("totalValueBase") or 0) for v in vals)
+            as_of = max((v.get("valuationDate") or "" for v in vals), default="")
+            per_acct = sorted(
+                (((accounts.get(v["accountId"]) or {}).get("name") or v["accountId"],
+                  float(v.get("totalValueBase") or 0)) for v in vals),
+                key=lambda x: -abs(x[1]))
+            top = "; ".join(f"{n}: €{_eur(val)}" for n, val in per_acct[:6])
+            layers["finance"].append({
+                "layer": "finance", "id": "wealth-networth-latest", "user_id": user,
+                "text": (f"Patrimonio netto totale (Wealthfolio, al {as_of}): "
+                         f"€{_eur(total)}. Conti principali — {top}"),
+                "score": 10.0, "date": as_of,
+                "meta": {"title": "Patrimonio netto", "source": "wealthfolio"}})
+            # conti che matchano lessicalmente la query
+            for v in vals:
+                a = accounts.get(v["accountId"]) or {}
+                name = (a.get("name") or "").strip()
+                overlap = len({w for w in re.findall(r"\w+", name.lower())} & qwords)
                 if overlap == 0:
                     continue
-                layers["crm"].append({
-                    "layer": "crm", "id": f"contact-{x.get('id')}", "user_id": user,
-                    "text": text, "score": float(overlap) + 0.5,
-                    "date": (x.get("updated_at") or "")[:10],
-                    "meta": {"title": name, "source": "monica",
-                             "contact_id": x.get("id")},
-                })
-
-    # finance (Wealthfolio): patrimonio, conti e movimenti recenti. Come il
-    # CRM Monica, i dati finanziari sono personali: il layer si attiva solo
-    # per il profilo alice (_wealthfolio_password_for è vuoto per gli altri).
-    # Leggero: login (in cache) + 2 GET; movimenti solo se la query li evoca.
-    async def _collect_finance() -> None:
-        qwords = {w for w in re.findall(r"\w+", req.query.lower()) if len(w) > 2}
-        _FIN_TERMS = {"patrimonio", "portafoglio", "soldi", "conto", "conti",
-                      "investimenti", "investimento", "finanze", "finanza",
-                      "risparmi", "risparmio", "borsa", "etf", "azioni",
-                      "netto", "valore", "banca", "liquidità", "wealthfolio",
-                      "worth", "portfolio", "spese", "spesa", "speso",
-                      "movimenti", "transazioni", "uscite", "entrate", "dividendi"}
-        if qwords & _FIN_TERMS:
-            async with httpx.AsyncClient(timeout=15) as c:
-                hdr = {"Cookie": await _wealthfolio_cookie(c, user)}
-                wf_url = _wealthfolio_url_for(user)
-                ra = await c.get(f"{wf_url}/api/v1/accounts", headers=hdr)
-                rv = await c.get(f"{wf_url}/api/v1/valuations/latest", headers=hdr)
-                ra.raise_for_status(); rv.raise_for_status()
-                accounts = {a["id"]: a for a in ra.json()}
-                vals = rv.json() or []
-                total = sum(float(v.get("totalValueBase") or 0) for v in vals)
-                as_of = max((v.get("valuationDate") or "" for v in vals), default="")
-                per_acct = sorted(
-                    (((accounts.get(v["accountId"]) or {}).get("name") or v["accountId"],
-                      float(v.get("totalValueBase") or 0)) for v in vals),
-                    key=lambda x: -abs(x[1]))
-                top = "; ".join(f"{n}: €{_eur(val)}" for n, val in per_acct[:6])
                 layers["finance"].append({
-                    "layer": "finance", "id": "wealth-networth-latest", "user_id": user,
-                    "text": (f"Patrimonio netto totale (Wealthfolio, al {as_of}): "
-                             f"€{_eur(total)}. Conti principali — {top}"),
-                    "score": 10.0, "date": as_of,
-                    "meta": {"title": "Patrimonio netto", "source": "wealthfolio"}})
-                # conti che matchano lessicalmente la query
-                for v in vals:
-                    a = accounts.get(v["accountId"]) or {}
-                    name = (a.get("name") or "").strip()
-                    overlap = len({w for w in re.findall(r"\w+", name.lower())} & qwords)
-                    if overlap == 0:
-                        continue
+                    "layer": "finance", "id": f"wealth-acct-{v['accountId']}",
+                    "user_id": user,
+                    "text": (f"Conto {name}"
+                             + (f" ({a.get('group')})" if a.get("group") else "")
+                             + f": valore €{_eur(float(v.get('totalValueBase') or 0))}"
+                             + f" al {v.get('valuationDate')}"),
+                    "score": 5.0 + overlap, "date": v.get("valuationDate") or "",
+                    "meta": {"title": name, "source": "wealthfolio"}})
+            # movimenti recenti (ultimi 45 giorni) con overlap lessicale
+            if qwords & {"spese", "spesa", "speso", "movimenti", "transazioni",
+                         "uscite", "entrate", "dividendi", "pagato", "comprato"}:
+                d_from = (datetime.now(timezone.utc) - timedelta(days=45)).date().isoformat()
+                rx = await c.post(f"{wf_url}/api/v1/activities/search",
+                                  json={"page": 1, "pageSize": 50, "dateFrom": d_from},
+                                  headers=hdr)
+                rx.raise_for_status()
+                acts = (rx.json() or {}).get("data", []) or []
+                scored = []
+                for t in acts:
+                    blob = " ".join(str(t.get(k) or "") for k in
+                                    ("comment", "assetName", "assetSymbol", "accountName"))
+                    ov = len({w for w in re.findall(r"\w+", blob.lower())} & qwords)
+                    if ov > 0:
+                        scored.append((ov, t))
+                scored.sort(key=lambda x: -x[0])
+                for ov, t in scored[:5]:
+                    desc = (t.get("comment") or t.get("assetName")
+                            or t.get("assetSymbol") or t.get("activityType") or "")
                     layers["finance"].append({
-                        "layer": "finance", "id": f"wealth-acct-{v['accountId']}",
+                        "layer": "finance", "id": f"wealth-act-{t.get('id')}",
                         "user_id": user,
-                        "text": (f"Conto {name}"
-                                 + (f" ({a.get('group')})" if a.get("group") else "")
-                                 + f": valore €{_eur(float(v.get('totalValueBase') or 0))}"
-                                 + f" al {v.get('valuationDate')}"),
-                        "score": 5.0 + overlap, "date": v.get("valuationDate") or "",
-                        "meta": {"title": name, "source": "wealthfolio"}})
-                # movimenti recenti (ultimi 45 giorni) con overlap lessicale
-                if qwords & {"spese", "spesa", "speso", "movimenti", "transazioni",
-                             "uscite", "entrate", "dividendi", "pagato", "comprato"}:
-                    d_from = (datetime.now(timezone.utc) - timedelta(days=45)).date().isoformat()
-                    rx = await c.post(f"{wf_url}/api/v1/activities/search",
-                                      json={"page": 1, "pageSize": 50, "dateFrom": d_from},
-                                      headers=hdr)
-                    rx.raise_for_status()
-                    acts = (rx.json() or {}).get("data", []) or []
-                    scored = []
-                    for t in acts:
-                        blob = " ".join(str(t.get(k) or "") for k in
-                                        ("comment", "assetName", "assetSymbol", "accountName"))
-                        ov = len({w for w in re.findall(r"\w+", blob.lower())} & qwords)
-                        if ov > 0:
-                            scored.append((ov, t))
-                    scored.sort(key=lambda x: -x[0])
-                    for ov, t in scored[:5]:
-                        desc = (t.get("comment") or t.get("assetName")
-                                or t.get("assetSymbol") or t.get("activityType") or "")
-                        layers["finance"].append({
-                            "layer": "finance", "id": f"wealth-act-{t.get('id')}",
-                            "user_id": user,
-                            "text": (f"Movimento {t.get('activityType')} del "
-                                     f"{(t.get('date') or '')[:10]} su {t.get('accountName')}: "
-                                     f"€{_eur(float(t.get('amount') or 0))} — {desc[:120]}"),
-                            "score": float(ov), "date": (t.get("date") or "")[:10],
-                            "meta": {"title": f"Movimento {t.get('activityType')}",
-                                     "source": "wealthfolio"}})
+                        "text": (f"Movimento {t.get('activityType')} del "
+                                 f"{(t.get('date') or '')[:10]} su {t.get('accountName')}: "
+                                 f"€{_eur(float(t.get('amount') or 0))} — {desc[:120]}"),
+                        "score": float(ov), "date": (t.get("date") or "")[:10],
+                        "meta": {"title": f"Movimento {t.get('activityType')}",
+                                 "source": "wealthfolio"}})
 
-    # calendar (Nextcloud CalDAV): eventi nell'INTERVALLO nominato dalla
-    # domanda. È l'unico layer che non fa una ricerca per similarità, ed è
-    # deliberato.
-    #
-    # Il difetto che lo motiva: alla domanda «appuntamenti in calendario
-    # questa settimana» /v1/ask restituiva vecchi PDF con «calendar» nel
-    # titolo e ZERO eventi, pur avendone centinaia indicizzati con
-    # `source='calendar'`. Non è un problema di taratura: una
-    # domanda per intervallo di date non è una domanda di similarità. «questa
-    # settimana» non assomiglia al testo di nessun evento, mentre assomiglia
-    # moltissimo a un documento che si chiama "calendario" — il retrieval
-    # semantico stava facendo esattamente il suo mestiere, sulla domanda
-    # sbagliata.
-    #
-    # Perché CalDAV in diretta e non i chunk già nel RAG, che sarebbe la
-    # correzione apparentemente più economica. Tre fatti, tutti verificati in
-    # Postgres o sull'endpoint:
-    #  1. il payload di `jarvis_rag` non ha nessun campo data (chiavi presenti:
-    #     text, title, doc_id, source, tags, category, file_type, chunk_index,
-    #     content_hash, status, user_id, pipeline_version, part_*): la data
-    #     esiste solo DENTRO il testo. Filtrare per intervallo richiederebbe
-    #     aggiungere il campo, reindicizzare, e aggiungere un parametro di range
-    #     a /v1/search di eri-rag-api — tre servizi toccati;
-    #  2. e anche a quel punto non basterebbe finché il corpus non è stato
-    #     reindicizzato: le ricorrenze annuali erano salvate col DTSTART della
-    #     PRIMA occorrenza (un compleanno archiviato con l'anno di nascita come
-    #     data), e un filtro sulla settimana corrente su quel dato non le
-    #     troverebbe mai. Da quando l'ingest espande le ricorrenze lato server (PR #7), quindi il difetto
-    #     si esaurirà da sé — ma solo per gli eventi già ripassati. CalDAV
-    #     interrogato con `expand=True` è corretto subito, per tutti;
-    #  3. l'ingest gira una volta a notte all'01:00: alla domanda «cosa ho
-    #     oggi» il RAG risponde con una fotografia vecchia fino a 24 ore, e un
-    #     appuntamento preso stamattina non c'è.
-    #
-    # Costo: una chiamata CalDAV misurata fra 0,76 e 1,14 s su cinque giri,
-    # dentro un fan-out che per il layer documenti dura già 1,47 s (il
-    # cross-encoder su CPU). Essendo in parallelo agli altri, la latenza
-    # dell'endpoint non cambia.
-    #
-    # Risultato end-to-end sulla domanda di partenza, riproducendo la fusione
-    # con i dati veri: i primi quattro dei dodici risultati diventano gli
-    # appuntamenti dei giorni intorno a oggi, e i due PDF del 2018 escono dalla
-    # lista. Prima gli eventi in risposta erano zero.
-    #
-    # Di CHI è il calendario. Dal 2026-09-03 (PR #8) le connessioni CalDAV sono
-    # per-utente, quindi la domanda «quale agenda» ha la stessa risposta di
-    # «quali memorie»: `users`, cioè il richiedente più gli scope condivisi che
-    # può leggere (o solo sé stesso con include_shared=false). Non una variabile
-    # d'ambiente: ancorare il layer a CALDAV_OWNER dava il caso muto descritto
-    # nella PR #8 — Bob vedeva l'agenda di `family` e mai la propria, con il
-    # gate verde mentre rispondeva coi dati di qualcun altro. Nessun errore,
-    # nessun log: solo la risposta sbagliata.
+# calendar (Nextcloud CalDAV): eventi nell'INTERVALLO nominato dalla
+# domanda. È l'unico layer che non fa una ricerca per similarità, ed è
+# deliberato.
+#
+# Il difetto che lo motiva: alla domanda «appuntamenti in calendario
+# questa settimana» /v1/ask restituiva vecchi PDF con «calendar» nel
+# titolo e ZERO eventi, pur avendone centinaia indicizzati con
+# `source='calendar'`. Non è un problema di taratura: una
+# domanda per intervallo di date non è una domanda di similarità. «questa
+# settimana» non assomiglia al testo di nessun evento, mentre assomiglia
+# moltissimo a un documento che si chiama "calendario" — il retrieval
+# semantico stava facendo esattamente il suo mestiere, sulla domanda
+# sbagliata.
+#
+# Perché CalDAV in diretta e non i chunk già nel RAG, che sarebbe la
+# correzione apparentemente più economica. Tre fatti, tutti verificati in
+# Postgres o sull'endpoint:
+#  1. il payload di `jarvis_rag` non ha nessun campo data (chiavi presenti:
+#     text, title, doc_id, source, tags, category, file_type, chunk_index,
+#     content_hash, status, user_id, pipeline_version, part_*): la data
+#     esiste solo DENTRO il testo. Filtrare per intervallo richiederebbe
+#     aggiungere il campo, reindicizzare, e aggiungere un parametro di range
+#     a /v1/search di eri-rag-api — tre servizi toccati;
+#  2. e anche a quel punto non basterebbe finché il corpus non è stato
+#     reindicizzato: le ricorrenze annuali erano salvate col DTSTART della
+#     PRIMA occorrenza (un compleanno archiviato con l'anno di nascita come
+#     data), e un filtro sulla settimana corrente su quel dato non le
+#     troverebbe mai. Da quando l'ingest espande le ricorrenze lato server (PR #7), quindi il difetto
+#     si esaurirà da sé — ma solo per gli eventi già ripassati. CalDAV
+#     interrogato con `expand=True` è corretto subito, per tutti;
+#  3. l'ingest gira una volta a notte all'01:00: alla domanda «cosa ho
+#     oggi» il RAG risponde con una fotografia vecchia fino a 24 ore, e un
+#     appuntamento preso stamattina non c'è.
+#
+# Costo: una chiamata CalDAV misurata fra 0,76 e 1,14 s su cinque giri,
+# dentro un fan-out che per il layer documenti dura già 1,47 s (il
+# cross-encoder su CPU). Essendo in parallelo agli altri, la latenza
+# dell'endpoint non cambia.
+#
+# Risultato end-to-end sulla domanda di partenza, riproducendo la fusione
+# con i dati veri: i primi quattro dei dodici risultati diventano gli
+# appuntamenti dei giorni intorno a oggi, e i due PDF del 2018 escono dalla
+# lista. Prima gli eventi in risposta erano zero.
+#
+# Di CHI è il calendario. Dal 2026-09-03 (PR #8) le connessioni CalDAV sono
+# per-utente, quindi la domanda «quale agenda» ha la stessa risposta di
+# «quali memorie»: `users`, cioè il richiedente più gli scope condivisi che
+# può leggere (o solo sé stesso con include_shared=false). Non una variabile
+# d'ambiente: ancorare il layer a CALDAV_OWNER dava il caso muto descritto
+# nella PR #8 — Bob vedeva l'agenda di `family` e mai la propria, con il
+# gate verde mentre rispondeva coi dati di qualcun altro. Nessun errore,
+# nessun log: solo la risposta sbagliata.
+async def _collect_calendar(cal_win: Dict[str, Any], cal_raw: List[Dict[str, Any]], owner: str, creds: tuple, win) -> None:
+    d0, d1 = window_iso(win.start, win.end, _cal_local_tz())
+    # `_calendar_events` è sync (python-caldav lo è): fuori dal loop.
+    r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
+                                only=_cal_only(owner))
+    # Un calendario irraggiungibile non deve passare per «non hai niente
+    # questa settimana»: è una risposta sbagliata data con sicurezza, e
+    # `_calendar_events` raccoglie gli errori per calendario invece di
+    # sollevarli, quindi senza queste due righe sparirebbero.
+    if r.get("calendar_errors"):
+        errs = [f"{owner}: {e}" for e in r["calendar_errors"]]
+        print(f"ask_brain calendar: {errs}")
+        cal_win.setdefault("errors", []).extend(errs)
+    # `owner` sull'evento, non sull'item: gli eventi di tutti gli scope
+    # confluiscono in una lista sola e `events_to_items` gira UNA volta, per
+    # due ragioni misurabili. Il tetto di otto eventi è del layer, non
+    # dell'utente — costruendo gli item per utente, due agende ne
+    # produrrebbero sedici e il calendario si prenderebbe tutti e dodici i
+    # posti della risposta. E lo stesso appuntamento presente sia
+    # sull'agenda personale sia su quella di famiglia va deduplicato fra
+    # utenti, non dentro ciascuno: lo stesso appuntamento copiato in due
+    # calendari compare due volte con UID diversi.
+    for ev in r.get("events", []):
+        cal_raw.append({**ev, "owner": owner})
+
+async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, List[Dict]],
+                 timings: Dict[str, float]) -> Dict[str, Any]:
+    """Phase 1: launch every connector in parallel into `layers`; returns the calendar window."""
     cal_win: Dict[str, Any] = {}
     cal_raw: List[Dict[str, Any]] = []
-
-    async def _collect_calendar(owner: str, creds: tuple, win) -> None:
-        d0, d1 = window_iso(win.start, win.end, _cal_local_tz())
-        # `_calendar_events` è sync (python-caldav lo è): fuori dal loop.
-        r = await asyncio.to_thread(_calendar_events, start=d0, end=d1, creds=creds,
-                                    only=_cal_only(owner))
-        # Un calendario irraggiungibile non deve passare per «non hai niente
-        # questa settimana»: è una risposta sbagliata data con sicurezza, e
-        # `_calendar_events` raccoglie gli errori per calendario invece di
-        # sollevarli, quindi senza queste due righe sparirebbero.
-        if r.get("calendar_errors"):
-            errs = [f"{owner}: {e}" for e in r["calendar_errors"]]
-            print(f"ask_brain calendar: {errs}")
-            cal_win.setdefault("errors", []).extend(errs)
-        # `owner` sull'evento, non sull'item: gli eventi di tutti gli scope
-        # confluiscono in una lista sola e `events_to_items` gira UNA volta, per
-        # due ragioni misurabili. Il tetto di otto eventi è del layer, non
-        # dell'utente — costruendo gli item per utente, due agende ne
-        # produrrebbero sedici e il calendario si prenderebbe tutti e dodici i
-        # posti della risposta. E lo stesso appuntamento presente sia
-        # sull'agenda personale sia su quella di famiglia va deduplicato fra
-        # utenti, non dentro ciascuno: lo stesso appuntamento copiato in due
-        # calendari compare due volte con UID diversi.
-        for ev in r.get("events", []):
-            cal_raw.append({**ev, "owner": owner})
 
     # I connettori sono indipendenti fra loro: si lanciano tutti insieme e la
     # latenza diventa il massimo invece della somma. I gate (`if TOKEN`) restano
     # dove erano — un connettore non configurato non deve nemmeno partire.
-    jobs = [_timed(f"mem0:{uid}", _collect_mem0(uid)) for uid in users]
-    jobs.append(_timed("document", _collect_rag()))
-    jobs.append(_timed("knowledge", _collect_knowledge()))
+    jobs = [_timed(timings, f"mem0:{uid}", _collect_mem0(query, layers, uid)) for uid in users]
+    jobs.append(_timed(timings, "document", _collect_rag(query, layers, users, user)))
+    jobs.append(_timed(timings, "knowledge", _collect_knowledge(query, layers, users)))
     if _assist_internal_token() and _may_see_tasks(user):
-        jobs.append(_timed("task", _collect_tasks()))
+        jobs.append(_timed(timings, "task", _collect_tasks(query, layers, user)))
     if _monica_token_for(user):
-        jobs.append(_timed("crm", _collect_crm()))
+        jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
     if _wealthfolio_password_for(user):
-        jobs.append(_timed("finance", _collect_finance()))
+        jobs.append(_timed(timings, "finance", _collect_finance(query, layers, user)))
     # Un giro di calendario per ogni scope leggibile che ne ha uno configurato.
     # Le credenziali si deduplicano: se due scope risolvono alla stessa agenda
     # (l'utente storico e `family` sulle stesse NC_*), interrogarla due volte
     # costerebbe una seconda chiamata CalDAV da ~1 s per gli stessi eventi.
     # Vince il primo in `users`, che è sempre il richiedente.
-    _win = calendar_window(req.query)
+    _win = calendar_window(query)
     # Su una finestra retrospettiva la finestra da sola non è la domanda: «quando
     # ho visto Bob l'ultima volta» cerca un soggetto, non un elenco. Senza
     # questi termini il layer immetterebbe nella fusione gli otto eventi più
     # recenti a prescindere da Bob — la stessa risposta sicura di sé che il
     # 02/09 rispondeva con tre RDV futuri, solo voltata all'indietro.
-    _cal_terms = content_terms(req.query) if (_win is not None and _win.retrospective) else []
+    _cal_terms = content_terms(query) if (_win is not None and _win.retrospective) else []
     if _win is not None:
         _cal_sources = calendar_sources(users, _caldav_creds_for)
         for _owner, _creds in _cal_sources:
-            jobs.append(_timed(f"calendar:{_owner}", _collect_calendar(_owner, _creds, _win)))
+            jobs.append(_timed(timings, f"calendar:{_owner}", _collect_calendar(cal_win, cal_raw, _owner, _creds, _win)))
         # La finestra si dichiara solo se qualcuno la sta davvero interrogando:
         # senza nemmeno un calendario configurato, esporla farebbe dire all'MCP
         # «controllato il calendario, nessun evento» a un brain che il
@@ -546,7 +518,11 @@ async def ask_brain(req: AskRequest):
     if cal_raw:
         layers["calendar"] = events_to_items(cal_raw, user, match_terms=_cal_terms)
     timings["_fanout_wall"] = round(time.perf_counter() - _t_wall, 3)
+    return cal_win
 
+async def _collect_graph(query: str, layers: Dict[str, List[Dict]], users: List[str], user: str,
+                         timings: Dict[str, float]) -> None:
+    """Phase 2: graph layer, outside the fan-out on purpose (Kuzu holds an exclusive lock)."""
     # graph layer: entities named in the query → their typed relations (Kuzu, ~free)
     # Resta FUORI dal fan-out di proposito: Kuzu prende un lock esclusivo sul
     # file del grafo, e comunque costa 0,06 s misurati — parallelizzarlo non
@@ -555,7 +531,7 @@ async def ask_brain(req: AskRequest):
     try:
         c_kuzu = _kuzu(user)
         if c_kuzu:
-            q_low = " " + req.query.lower() + " "
+            q_low = " " + query.lower() + " "
             # match canonical names AND their aliases ("maria" → node "Maria Rossi")
             name_map = {}   # searchable name (lower) → canonical node name
             for nm, in _rows(c_kuzu.execute(
@@ -618,15 +594,8 @@ async def ask_brain(req: AskRequest):
         layers.setdefault("graph", [])
     timings["graph"] = round(time.perf_counter() - _t_graph, 3)
 
-    # I layer mem0 sono gli unici in cui una stessa lista mescola i punteggi di
-    # ricerche diverse (una per scope): vanno normalizzati prima di ordinarli, o
-    # vince chi ha il corpus più grosso (vedi _normalise_by_scope). I documenti
-    # ora arrivano da una query sola e portano già il loro `_norm` dall'ordine
-    # del reranker; gli altri layer hanno una sorgente sola e il punteggio
-    # grezzo è confrontabile con sé stesso.
-    for _lay in ("memory", "journal", "coding_session"):
-        normalise_by_scope(layers[_lay])
-
+async def _rerank_memories(query: str, layers: Dict[str, List[Dict]], timings: Dict[str, float]) -> None:
+    """Phase 3: cross-encoder rank fused into the memory layer (in place)."""
     # ── cross-encoder sul layer memorie ─────────────────────────────────────
     #
     # Perché serve: normalise_by_scope garantisce a ogni scope un `_norm` di
@@ -669,7 +638,7 @@ async def ask_brain(req: AskRequest):
             _head = _cand[:ASK_RERANK_MEM_TOPN]
             async with httpx.AsyncClient(timeout=30) as c:
                 _r = await c.post(f"{ASK_RERANK_URL}{ASK_RERANK_PATH}", json={
-                    "model": ASK_RERANK_MODEL, "query": req.query,
+                    "model": ASK_RERANK_MODEL, "query": query,
                     "documents": [i["text"][:800] for i in _head], "top_n": len(_head)})
                 _r.raise_for_status()
                 _res = _r.json().get("results", [])
@@ -700,6 +669,8 @@ async def ask_brain(req: AskRequest):
             print("ask_brain memory rerank failed:\n" + traceback.format_exc())
         timings["rerank:memory"] = round(time.perf_counter() - _t_rr, 3)
 
+def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
+    """Phase 4: per-layer deterministic sort, dedup, prior x recency, global sort. Pure."""
     # graph fires only when the query literally names an entity — a high prior
     # is safe: at most ~10 compact relation facts about explicitly asked things
     # `calendar` ha il prior più alto di tutti, e può permetterselo per lo stesso
@@ -711,14 +682,6 @@ async def ask_brain(req: AskRequest):
     # questa settimana» l'appuntamento vero passa davanti al PDF del 2018, che è
     # esattamente il comportamento che mancava. Il tetto di otto eventi
     # (MAX_EVENTS) impedisce che si prenda tutta la risposta.
-    # SPEC §166: memories and documents retrieved together — numbers that
-    # disagree are flagged now (deterministic; ambiguous pairs go to the
-    # low-priority LLM lane). On access only, never a sweep.
-    if layers["memory"] and layers["document"]:
-        _t_cf = time.perf_counter()
-        _conflict_check(layers["memory"][:8], layers["document"])
-        timings["conflicts"] = round(time.perf_counter() - _t_cf, 3)
-
     PRIORS = {"memory": 1.0, "document": 1.0, "journal": 0.85, "coding_session": 0.7, "knowledge": 1.0, "task": 1.0, "crm": 0.9, "finance": 0.85, "graph": 1.05, "calendar": 1.1}
     K = 20
     now = datetime.now(timezone.utc)
@@ -773,6 +736,63 @@ async def ask_brain(req: AskRequest):
     # `_norm` è un dettaglio della fusione, non un campo del contratto
     for it in merged:
         it.pop("_norm", None)
+    return merged
+
+@router.post("/v1/ask")
+async def ask_brain(req: AskRequest):
+    """Unified retrieval: one query fanned out across memories, journal,
+    coding sessions (mem0), documents (RAG), SiYuan knowledge, open tasks
+    (the person's own store, via brain-assist), Monica CRM contacts, Wealthfolio finance and the live CalDAV
+    calendar, merged with rank fusion. Scores live on different scales per
+    layer, so fusion is rank-based with layer priors, plus a recency multiplier
+    on dated items.
+
+    Otto layer su nove rispondono per SOMIGLIANZA; `calendar` no, risponde per
+    intervallo di date, e questo è il punto — vedi `_collect_calendar` per
+    perché una domanda come «cosa ho questa settimana» non è risolvibile con
+    l'embedding, e cosa restituiva prima che quel layer esistesse.
+
+    I layer vengono raccolti in PARALLELO. Non perché il grosso del tempo sia
+    attesa — misurato, non lo è: dei 3,3 s di partenza 3,18 s erano le due
+    chiamate a eri-rag-api, ed è lavoro CPU vero (il reranker), tanto che
+    lanciarle insieme non guadagnava nulla (3,11 s in parallelo contro 3,18 s
+    in sequenza: il cross-encoder si accoda comunque). Il parallelismo serve
+    per un'altra ragione, più solida: in sequenza la latenza dell'endpoint è
+    la SOMMA dei connettori, quindi un solo connettore lento o al timeout la
+    paga per intero ogni query; in parallelo è il massimo, non la somma.
+
+    La risposta espone `timings` (secondi per layer). La diagnosi dei 5,7 s è
+    stata fatta a mano una volta; senza questo campo va rifatta a mano ogni
+    volta che qualcuno dice che /v1/ask è lento.
+    """
+    user = norm_user(req.user_id)
+    users = _clamp_users(merge_scopes(user)) if req.include_shared else [user]
+    layers: Dict[str, List[Dict]] = {"memory": [], "journal": [], "coding_session": [], "document": [], "knowledge": [], "task": [], "crm": [], "finance": [], "graph": [], "calendar": []}
+    timings: Dict[str, float] = {}
+
+    cal_win = await _fan_out(req.query, user, users, layers, timings)
+    await _collect_graph(req.query, layers, users, user, timings)
+
+    # I layer mem0 sono gli unici in cui una stessa lista mescola i punteggi di
+    # ricerche diverse (una per scope): vanno normalizzati prima di ordinarli, o
+    # vince chi ha il corpus più grosso (vedi _normalise_by_scope). I documenti
+    # ora arrivano da una query sola e portano già il loro `_norm` dall'ordine
+    # del reranker; gli altri layer hanno una sorgente sola e il punteggio
+    # grezzo è confrontabile con sé stesso.
+    for _lay in ("memory", "journal", "coding_session"):
+        normalise_by_scope(layers[_lay])
+
+    await _rerank_memories(req.query, layers, timings)
+
+    # SPEC §166: memories and documents retrieved together — numbers that
+    # disagree are flagged now (deterministic; ambiguous pairs go to the
+    # low-priority LLM lane). On access only, never a sweep.
+    if layers["memory"] and layers["document"]:
+        _t_cf = time.perf_counter()
+        _conflict_check(layers["memory"][:8], layers["document"])
+        timings["conflicts"] = round(time.perf_counter() - _t_cf, 3)
+
+    merged = _fuse_layers(layers)
     out = {"query": req.query, "user_id": user, "results": merged[:req.limit],
            "timings": timings}
     # La finestra riconosciuta è la sola cosa che distingue «non hai niente
