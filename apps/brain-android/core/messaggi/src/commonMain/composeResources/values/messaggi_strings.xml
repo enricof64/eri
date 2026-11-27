@@ -339,4 +339,5 @@
         <item quantity="one">%1$d unread message</item>
         <item quantity="other">%1$d unread messages</item>
     </plurals>
+    <string name="read_label">Read</string>
 </resources>

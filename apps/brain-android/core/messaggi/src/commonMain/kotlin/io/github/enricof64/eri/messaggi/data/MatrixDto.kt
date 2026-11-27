@@ -69,6 +69,8 @@ data class JoinedRoom(
      * [MatrixEvent] even though these events carry no `sender`/`event_id`/`state_key`: every one
      * of those fields is already optional on it. */
     @SerialName("account_data") val accountData: EventChunk? = null,
+    /** `m.receipt` (who read up to which event) and `m.typing`, SPEC §683. */
+    val ephemeral: EventChunk? = null,
 )
 
 @Serializable

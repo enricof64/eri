@@ -105,6 +105,8 @@ class RoomAccumulator(
     private var mutedRoomIds: Set<String> = emptySet()
 
     private class RoomState {
+        /** `m.read` receipts of the other members, user id -> event id (SPEC §683). Not persisted. */
+        val readReceipts: MutableMap<String, String> = HashMap()
         var name: String? = null
         var isPortal: Boolean = false
         var isSpace: Boolean = false
@@ -266,6 +268,9 @@ class RoomAccumulator(
             jr.state?.events?.forEach { applyEvent(roomId, st, it) }
             jr.timeline?.events?.forEach { applyEvent(roomId, st, it) }
             jr.accountData?.events?.forEach { applyEvent(roomId, st, it) }
+            jr.ephemeral?.events?.forEach { ev ->
+                if (ev.type == "m.receipt") st.readReceipts.putAll(parseReadReceipts(ev.content))
+            }
             // Only set once per room (unless the reset above already forced it): the first page
             // back from here is the oldest point this client has ever seen for the room, whether
             // that came from the initial full sync or from a later limited one.
@@ -763,6 +768,7 @@ class RoomAccumulator(
             .map { (id, st) ->
                 val preview = (st.messages.lastOrNull { it.msgtype != "m.notice" } ?: st.messages.lastOrNull())
                     ?.let { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
+                    ?.let { if (it.mine && st.readReceipts.isNotEmpty() && isReadByOther(st, it.eventId)) it.copy(readByOther = true) else it }
                 ChatRoom(
                     roomId = id, displayName = displayNameFor(id, st), source = st.source, avatarMxc = st.avatarMxc,
                     lastMessage = preview, unreadCount = st.unreadCount, categories = accountCategoriesFor(id),
@@ -858,14 +864,29 @@ class RoomAccumulator(
         return result
     }
 
+    /** True when, in a 1:1, the other party's receipt points at [eventId] or at something newer (SPEC §683). */
+    private fun isReadByOther(st: RoomState, eventId: String): Boolean {
+        val other = otherPartyId(st) ?: return false
+        if (st.members.count { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) } != 1) return false
+        val receipt = st.readReceipts[other] ?: return false
+        val at = st.messages.indexOfFirst { it.eventId == eventId }
+        val read = st.messages.indexOfFirst { it.eventId == receipt }
+        return at >= 0 && read >= at
+    }
+
     fun messagesFor(roomId: String): List<ChatMessage> {
         val st = rooms[roomId] ?: return emptyList()
-        return st.messages.map {
+        val resolved = st.messages.map {
             it.copy(
                 senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st),
                 reactions = reactionsFor(it.eventId, st),
             )
         }
+        // «Letto» only in a 1:1 (in a group a receipt says nothing about everyone), only from a real receipt.
+        val other = otherPartyId(st)
+        if (other == null || st.members.count { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) } != 1) return resolved
+        val readId = lastReadOwnEventId(resolved, st.readReceipts.filterKeys { it == other }.values) ?: return resolved
+        return resolved.map { if (it.eventId == readId) it.copy(readByOther = true) else it }
     }
 
     /** Every joined member of [roomId] eligible to be "@"-mentioned from the composer (feature

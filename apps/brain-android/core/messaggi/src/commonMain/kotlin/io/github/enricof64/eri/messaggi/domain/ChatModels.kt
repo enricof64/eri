@@ -160,7 +160,10 @@ data class ChatMessage(
     /** A message that exists ONLY on this phone (read from the Telephony provider, no matching
      * Matrix event — see [io.github.enricof64.eri.messaggi.domain.sms.SmsMerge]): never a Matrix
      * event, never sent to a server. The bubble shows a small «from this phone» marker. */
-    val fromPhone: Boolean = false,
+    /** SPEC §683: the other party's `m.read` receipt covers this message and it is the newest own message
+     * that does (a 1:1 only, set by [RoomAccumulator.messagesFor], never persisted). */
+    val readByOther: Boolean = false,
+        val fromPhone: Boolean = false,
 )
 
 /** Every [body] span that one of [mentions] literally refers to (feature request: visually

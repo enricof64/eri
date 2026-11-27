@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Create
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkChatRead
@@ -1338,6 +1339,7 @@ private fun ListaRow(
     val lineColor = c.line
     val dividerStart = with(LocalDensity.current) { (ROW_PADDING_H + ROW_AVATAR + ROW_GAP).toPx() }
     val mutedCd = stringResource(Res.string.muted_cd)
+    val readCd = stringResource(Res.string.read_label)
     val unreadCd = if (room.unreadCount > 0) pluralStringResource(Res.plurals.unread_messages_cd, room.unreadCount, room.unreadCount) else null
     val channelCd = stringResource(
         when (room.source) {
@@ -1376,6 +1378,9 @@ private fun ListaRow(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (room.lastMessage?.mine == true && room.lastMessage?.readByOther == true) {
+                    Icon(Icons.Rounded.DoneAll, contentDescription = readCd, tint = c.aqua, modifier = Modifier.size(14.dp))
+                }
                 previewKindIcon(room.lastMessage)?.let { icon ->
                     Icon(icon, contentDescription = null, tint = c.t3, modifier = Modifier.size(14.dp))
                 }

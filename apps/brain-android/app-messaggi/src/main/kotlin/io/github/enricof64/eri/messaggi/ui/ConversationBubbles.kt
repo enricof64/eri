@@ -289,7 +289,7 @@ internal fun MessageBubble(
                     }
                 }
                 // The time sits on the last bubble of a run only; the per-message markers stay on every one.
-                if (groupPosition.last || msg.edited || msg.fromPhone) Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (groupPosition.last || msg.edited || msg.fromPhone || msg.readByOther) Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
                         // DESIGN.md §3: "time inside the bubble, mono 10sp, 60% opacity" — the
                         // same 60% applies to this suffix, now that both sit directly on the
@@ -300,6 +300,10 @@ internal fun MessageBubble(
                     if (msg.fromPhone) {
                         // «from this phone»: this message exists only in the phone's own SMS provider.
                         Text(stringResource(Res.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                    }
+                    if (msg.mine && msg.readByOther) {
+                        // SPEC §683: only from a real receipt of the other party, on the newest message it covers.
+                        Text(stringResource(Res.string.read_label), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
                     if (groupPosition.last) Text(
                         bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),

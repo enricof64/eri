@@ -339,4 +339,5 @@
         <item quantity="one">%1$d messaggio non letto</item>
         <item quantity="other">%1$d messaggi non letti</item>
     </plurals>
+    <string name="read_label">Letto</string>
 </resources>
