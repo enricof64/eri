@@ -55,7 +55,9 @@ fun MainViewController(): UIViewController {
     // sees every authenticated answer: a 401 to the active token shows «change token»
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     val http = brainHttpClient(observer = session::observe)
-    val repository = BrainRepository(profiles, http)
+    // SPEC 681: the spaces of each profile (the Lavoro lens reads them); the repository only reads them, it adds no header by itself (§131)
+    val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(UserDefaultsKeyValueStorage(), profiles)
+    val repository = BrainRepository(profiles, http, spaces)
     // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
     val apnsSync = ApnsSync(
         profiles, UserDefaultsKeyValueStorage(), RepositoryApnsRemote(repository), app = "brain",
@@ -75,8 +77,14 @@ fun MainViewController(): UIViewController {
     val approvalGate = IosApprovalGate()
     // the phone's timer (a local notification) and location for the server's `device_action` (SPEC §400), as in ERI Chat
     val deviceTools = io.github.enricof64.eri.chatui.ios.phone.IosPhoneTools()
+    val workServices = io.github.enricof64.eri.brainshell.work.SharedBrainServices(
+        profiles, spaces, io.github.enricof64.eri.shared.spaces.WorkLensStore(UserDefaultsKeyValueStorage()), http, repository,
+        io.github.enricof64.eri.shared.sections.SectionsRepository(profiles, http), CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
     val env = BrainShellEnv(
         repository = repository,
+        // a fixture run has no server to list work spaces: the personal shell only
+        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost()),
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),

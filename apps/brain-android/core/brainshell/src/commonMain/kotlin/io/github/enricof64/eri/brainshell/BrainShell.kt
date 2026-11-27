@@ -105,6 +105,7 @@ import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.brainshell.nav.ShellFrame
+import io.github.enricof64.eri.brainshell.nav.ShellOrb
 import io.github.enricof64.eri.brainshell.nav.ShellSlots
 import io.github.enricof64.eri.brainshell.nav.SectionContent
 import io.github.enricof64.eri.brainshell.nav.SectionNav
@@ -198,6 +199,8 @@ class BrainShellEnv(
     val journalRecorder: io.github.enricof64.eri.brainshell.sections.JournalRecorder? = null,
     /** The phone's notification centre for the Agenda reminders (SPEC §472); null = no such card in Settings. */
     val agendaReminderPlatform: io.github.enricof64.eri.brainshell.sections.AgendaReminderPlatform? = null,
+    /** SPEC 681: the Lavoro lens («Modalità Lavoro»: tickets, projects of the work spaces). Null = no lens, the personal shell only. */
+    val work: io.github.enricof64.eri.brainshell.work.WorkEnv? = null,
 )
 
 /**
@@ -362,6 +365,21 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                 }
             }
         }
+        // SPEC 681: «Modalità Lavoro» on and a work space → the Lavoro shell instead of the personal one (the state above is kept)
+        val workEnv = env.work
+        if (workEnv != null && io.github.enricof64.eri.brainshell.work.rememberWorkShellOn(workEnv.services)) {
+            val profile = env.repository.profiles.state.collectAsState().value.active
+            Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+                io.github.enricof64.eri.brainshell.work.WorkLensScreen(
+                    workEnv, profile,
+                    // the avatar leaves the lens for the personal Settings (the lens has no profile sheet of its own yet)
+                    onProfileClick = { profile?.id?.let { workEnv.services.workLens.set(it, false) }; router.open(MoreSection.SETTINGS) },
+                    section = sectionContent,
+                    orb = { onTap -> ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap) },
+                )
+            }
+            return@WithTokenBanner
+        }
         Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
             // SPEC 622: the frame of Android's shell (bar, rail on an iPad, back row, transitions) with iOS' slots
             ShellFrame(
@@ -376,6 +394,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                 onTalk = { if (voiceHost != null) voiceHost.start(null) else router.select(ShellTab.CHAT) },
                 barVisible = !imeVisible,
                 platformInsets = true,
+                lensToggle = { workEnv?.let { io.github.enricof64.eri.brainshell.spaces.WorkLensToggle(it.services) } },
                 topBarStart = 4.dp,
                 topBarEnd = 0.dp,
                 contentOverride = if (state.sub == MoreSection.SETTINGS) {
