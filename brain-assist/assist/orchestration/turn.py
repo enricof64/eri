@@ -482,7 +482,9 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
                 # SPEC §163: remembered, not read — a document wins
                 blocks.append("[From the Brain, most relevant memories (may be incomplete "
                               "or outdated; a document wins on numbers, dates and clauses):\n"
-                              + fmt_memories(mems, 6) + "]")
+                              # SPEC §693: a memory written under a hostile content is data
+                              + (untrusted.wrap_untrusted("ERI Brain (memories)", fmt_memories(mems, 6))
+                                 or fmt_memories(mems, 6)) + "]")
         except (asyncio.TimeoutError, ApiError):
             pass
     for _cid, name, out, ok, ms, entry in await asyncio.gather(*pre_tasks):
