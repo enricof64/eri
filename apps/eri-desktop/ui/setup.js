@@ -76,3 +76,47 @@ $('form').addEventListener('submit', async e => {
     btn.disabled = false; btn.textContent = L.save;
   }
 });
+
+// ── Computer use (SPEC §680). Off by default; the switch is HERE, a local page: no server message can turn it on. ──
+const CT = {
+  en: { legend: 'Computer use (experimental, off by default)', lead: 'Lets ERI ask this app to do things on this computer. Every action is checked here; at level 1 you approve each one in a window on this computer.',
+        on: 'Let ERI use this computer', level: 'How much to ask', l1: '1 - ask every time (start here)', l2: '2 - ask the first time, remember for 24 hours', l3: '3 - allowed kinds run on their own, logged',
+        stopHint: s => 'Stop at any time: ' + s.replace('Ctrl', 'Control').replace('Alt', 'Option').replace('Super', 'Command').replace('Period', '.') + ' or the «STOP ERI NOW» item in the menu bar.',
+        stopped: 'ERI was stopped. Press Re-arm, then switch it on again if you want it.', rearm: 'Re-arm', nogrant: 'Not available yet: sign in again after the server has computer use switched on.',
+        locked: 'The screen is locked: every action is refused.', recent: 'Recent actions (what, never contents)', none: 'Nothing yet.' },
+  it: { legend: 'Controllo del computer (sperimentale, spento di default)', lead: 'Permette a ERI di chiedere a questa app di fare cose su questo computer. Ogni azione è controllata qui; al livello 1 approvi ognuna in una finestra su questo computer.',
+        on: 'Lascia che ERI usi questo computer', level: 'Quanto chiedere', l1: '1 - chiedi sempre (parti da qui)', l2: '2 - chiedi la prima volta, ricorda 24 ore', l3: '3 - i tipi consentiti vanno da soli, con registro',
+        stopHint: s => 'Ferma in qualsiasi momento: ' + s.replace('Ctrl', 'Control').replace('Alt', 'Option').replace('Super', 'Command').replace('Period', '.') + ' oppure «STOP ERI NOW» nella barra dei menu.',
+        stopped: 'ERI è stato fermato. Premi Riattiva, poi riaccendi se vuoi.', rearm: 'Riattiva', nogrant: 'Non ancora disponibile: accedi di nuovo quando il server ha il controllo del computer attivo.',
+        locked: 'Lo schermo è bloccato: ogni azione è rifiutata.', recent: 'Azioni recenti (cosa, mai i contenuti)', none: 'Ancora nulla.' },
+};
+const C = CT[(navigator.language || 'en').slice(0, 2)] || CT.en;
+async function computerPanel() {
+  let v;
+  try { v = await invoke('get_computer'); } catch (e) { return; }
+  $('computer').hidden = false;
+  $('c-legend').textContent = C.legend; $('c-lead').textContent = C.lead; $('c-on-t').textContent = C.on; $('c-level-t').textContent = C.level;
+  $('c-recent-t').textContent = C.recent; $('c-rearm').textContent = C.rearm;
+  [...$('c-level').options].forEach((o, i) => { o.textContent = C['l' + (i + 1)]; });
+  $('c-on').checked = v.enabled; $('c-level').value = String(v.level);
+  $('c-on').disabled = $('c-level').disabled = v.stopped;
+  $('c-rearm').hidden = !v.stopped;
+  $('c-state').textContent = v.stopped ? C.stopped : (v.locked ? C.locked : (!v.has_grant ? C.nogrant : C.stopHint(v.stop_shortcut)));
+  const ul = $('c-recent'); ul.textContent = '';
+  for (const e of v.recent.slice().reverse()) {
+    const li = document.createElement('li');
+    li.textContent = new Date(e.ts * 1000).toLocaleString() + ' · ' + e.tool + ' · ' + e.decision + (e.status === 'ok' ? '' : ' (' + e.status + ')');
+    ul.appendChild(li);
+  }
+  if (!v.recent.length) { const li = document.createElement('li'); li.textContent = C.none; ul.appendChild(li); }
+}
+async function computerApply() {
+  $('c-error').hidden = true;
+  try { await invoke('set_computer', { enabled: $('c-on').checked, level: Number($('c-level').value) }); }
+  catch (x) { $('c-error').textContent = String(x); $('c-error').hidden = false; }
+  computerPanel();
+}
+$('c-on').addEventListener('change', computerApply);
+$('c-level').addEventListener('change', computerApply);
+$('c-rearm').addEventListener('click', async () => { try { await invoke('rearm_computer'); } catch (x) { /* shown by the refresh */ } computerPanel(); });
+computerPanel();

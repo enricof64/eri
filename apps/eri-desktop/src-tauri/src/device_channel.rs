@@ -121,30 +121,63 @@ pub fn hello(enabled: bool, locked: bool) -> String {
     .to_string()
 }
 
-/// What the app does with one frame from the server. Pure: returns the frames to send back.
-pub fn handle(frame: &str, locked: bool) -> Vec<String> {
-    let Ok(v) = serde_json::from_str::<Value>(frame) else { return vec![] };
+pub fn state_frame(enabled: bool, locked: bool) -> String {
+    json!({"type": "state", "enabled": enabled, "locked": locked}).to_string()
+}
+
+/// What the app decides and does for one action. Implemented by `computer.rs` (policy, approval window, log); a fake in tests.
+pub trait Host: Send + Sync {
+    /// the person's switch (and not stopped)
+    fn enabled(&self) -> bool;
+    fn locked(&self) -> bool;
+    /// Runs the action to the end and returns the body of the answer: `{"ok":true,"result":..}` or `{"ok":false,"error":".."}`.
+    /// May block for the person's answer (up to two minutes); the caller runs it on its own thread.
+    fn run(&self, id: &str, name: &str, args: &Value, turn_id: &str) -> Value;
+    /// The server gave up on this action (stop pressed, new turn, timeout): drop its approval.
+    fn cancel(&self, id: &str);
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Incoming {
+    Action { id: String, name: String, args: Value, turn_id: String },
+    Cancel(String),
+    Other,
+}
+
+/// One frame from the server. Pure. An action without a usable id is `Other` (nothing to answer to).
+pub fn parse_frame(frame: &str) -> Incoming {
+    let Ok(v) = serde_json::from_str::<Value>(frame) else { return Incoming::Other };
+    let id = v.get("id").and_then(Value::as_str).unwrap_or_default();
+    let ok_id = !id.is_empty() && id.len() <= 128;
     match v.get("type").and_then(Value::as_str) {
-        Some("device_action") => {
-            let id = v.get("id").and_then(Value::as_str).unwrap_or_default();
-            if id.is_empty() || id.len() > 128 {
-                return vec![];
-            }
-            let name = v.get("name").and_then(Value::as_str).unwrap_or_default();
-            let reply = if locked {
-                json!({"type": "action_result", "id": id, "ok": false, "error": "device_locked"})
-            } else if name == TOOL_DEVICE_INFO {
-                json!({"type": "action_result", "id": id, "ok": true, "result": {
-                    "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
-                    "app_version": env!("CARGO_PKG_VERSION"), "locked": locked}})
-            } else {
-                json!({"type": "action_result", "id": id, "ok": false, "error": "not_supported"})
-            };
-            vec![reply.to_string()]
-        }
-        // `cancel`, `welcome`, `pong`: nothing in flight in this phase
-        _ => vec![],
+        Some("device_action") if ok_id => Incoming::Action {
+            id: id.to_string(),
+            name: v.get("name").and_then(Value::as_str).unwrap_or_default().chars().take(64).collect(),
+            args: v.get("args").cloned().unwrap_or(Value::Null),
+            turn_id: v.get("turn_id").and_then(Value::as_str).unwrap_or_default().chars().take(128).collect(),
+        },
+        Some("cancel") if ok_id => Incoming::Cancel(id.to_string()),
+        _ => Incoming::Other,
     }
+}
+
+/// The `action_result` frame for `body` (`ok`, `result`/`error`).
+pub fn result_frame(id: &str, body: &Value) -> String {
+    let mut m = serde_json::Map::new();
+    m.insert("type".into(), "action_result".into());
+    m.insert("id".into(), id.into());
+    m.insert("ok".into(), Value::Bool(body.get("ok").and_then(Value::as_bool) == Some(true)));
+    for k in ["result", "error", "decided_by"] {
+        if let Some(x) = body.get(k) {
+            m.insert(k.into(), x.clone());
+        }
+    }
+    Value::Object(m).to_string()
+}
+
+/// `computer.device_info`: OS, architecture, version. No machine or user name.
+pub fn device_info(locked: bool) -> Value {
+    json!({"os": std::env::consts::OS, "arch": std::env::consts::ARCH, "app_version": env!("CARGO_PKG_VERSION"), "locked": locked})
 }
 
 // ── the connection ──────────────────────────────────────────────────────────
@@ -230,7 +263,7 @@ fn timed_out(e: &tungstenite::Error) -> bool {
 }
 
 /// One connection, from the handshake to its end. `wanted()` is asked once per tick: false = hang up.
-pub fn serve_once(url: &Url, token: &str, wanted: &dyn Fn() -> bool) -> End {
+pub fn serve_once(url: &Url, token: &str, wanted: &dyn Fn() -> bool, host: &Arc<dyn Host>) -> End {
     let io = match open(url) {
         Ok(io) => io,
         Err(e) => return End::Failed(e),
@@ -255,23 +288,44 @@ pub fn serve_once(url: &Url, token: &str, wanted: &dyn Fn() -> bool) -> End {
         Err(e) => return End::Failed(e.to_string()),
     };
     ws.get_mut().set_tick(READ_TICK);
-    if ws.send(Message::text(hello(true, false))).is_err() {
+    let (mut en, mut lk) = (host.enabled(), host.locked());
+    if ws.send(Message::text(hello(en, lk))).is_err() {
         return End::Failed("send hello".into());
     }
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
     loop {
         if !wanted() {
             let _ = ws.close(None);
             return End::Stopped;
+        }
+        // answers computed on their own threads (an approval can take minutes), and changes of the switch or the lock
+        while let Ok(frame) = rx.try_recv() {
+            if ws.send(Message::text(frame)).is_err() {
+                return End::Failed("send".into());
+            }
+        }
+        let (now_en, now_lk) = (host.enabled(), host.locked());
+        if (now_en, now_lk) != (en, lk) {
+            (en, lk) = (now_en, now_lk);
+            if ws.send(Message::text(state_frame(en, lk))).is_err() {
+                return End::Failed("send".into());
+            }
         }
         match ws.read() {
             Ok(Message::Text(t)) => {
                 if t.len() > MAX_FRAME {
                     return End::Closed;
                 }
-                for reply in handle(t.as_str(), false) {
-                    if ws.send(Message::text(reply)).is_err() {
-                        return End::Failed("send".into());
+                match parse_frame(t.as_str()) {
+                    Incoming::Action { id, name, args, turn_id } => {
+                        let (h, tx) = (host.clone(), tx.clone());
+                        std::thread::spawn(move || {
+                            let body = h.run(&id, &name, &args, &turn_id);
+                            let _ = tx.send(result_frame(&id, &body));
+                        });
                     }
+                    Incoming::Cancel(id) => host.cancel(&id),
+                    Incoming::Other => {}
                 }
             }
             Ok(Message::Close(_)) => return End::Closed,
@@ -291,7 +345,7 @@ static RUN: AtomicU64 = AtomicU64::new(0);
 
 /// Starts the reconnect loop on its own thread. `ctx()` gives (config path, server origin, computer_use) afresh each round;
 /// calling `start` again supersedes the previous loop. Returns at once.
-pub fn start<F>(ctx: F)
+pub fn start<F>(ctx: F, host: Arc<dyn Host>)
 where
     F: Fn() -> (PathBuf, Option<Url>, bool) + Send + Sync + 'static,
 {
@@ -304,7 +358,7 @@ where
             let grant = target.as_ref().and_then(|(_, origin)| load_grant(&cfg_path, origin));
             if let (true, Some((url, _)), Some(g)) = (on, target, grant) {
                 let wanted = || RUN.load(Ordering::SeqCst) == me && ctx().2;
-                match serve_once(&url, &g.token, &wanted) {
+                match serve_once(&url, &g.token, &wanted, &host) {
                     End::Stopped => {}
                     End::Closed => failures = failures.max(4),
                     End::Failed(e) => {
@@ -385,21 +439,41 @@ mod tests {
     }
 
     #[test]
-    fn handles_actions() {
-        let r: Value = serde_json::from_str(&handle(r#"{"type":"device_action","id":"c1","name":"computer.device_info","args":{}}"#, false)[0]).unwrap();
-        assert_eq!((r["id"].as_str(), r["ok"].as_bool()), (Some("c1"), Some(true)));
-        assert!(r["result"].get("hostname").is_none(), "no machine name, no user name");
-        // anything else is refused, whoever asks
-        for name in ["computer.run_command", "computer.read_file", "rm", ""] {
-            let f = format!(r#"{{"type":"device_action","id":"c2","name":"{name}","args":{{"cmd":"sudo"}}}}"#);
-            let r: Value = serde_json::from_str(&handle(&f, false)[0]).unwrap();
-            assert_eq!((r["ok"].as_bool(), r["error"].as_str()), (Some(false), Some("not_supported")));
+    fn frames_are_parsed_strictly() {
+        assert_eq!(parse_frame(r#"{"type":"device_action","id":"c1","name":"computer.device_info","args":{"a":1},"turn_id":"t"}"#),
+                   Incoming::Action { id: "c1".into(), name: TOOL_DEVICE_INFO.into(), args: json!({"a":1}), turn_id: "t".into() });
+        assert_eq!(parse_frame(r#"{"type":"cancel","id":"c1"}"#), Incoming::Cancel("c1".into()));
+        for bad in [r#"{"type":"device_action","name":"x"}"#, r#"{"type":"device_action","id":""}"#, "not json", r#"{"type":"welcome"}"#, r#"{"type":"cancel"}"#] {
+            assert_eq!(parse_frame(bad), Incoming::Other, "{bad}");
         }
-        let r: Value = serde_json::from_str(&handle(r#"{"type":"device_action","id":"c3","name":"computer.device_info"}"#, true)[0]).unwrap();
-        assert_eq!(r["error"], "device_locked");
-        assert!(handle(r#"{"type":"device_action","name":"computer.device_info"}"#, false).is_empty(), "no id: no answer");
-        assert!(handle("not json", false).is_empty());
-        assert!(handle(r#"{"type":"cancel","id":"c1"}"#, false).is_empty());
+        let long = "a".repeat(129);
+        assert_eq!(parse_frame(&format!(r#"{{"type":"device_action","id":"{long}"}}"#)), Incoming::Other);
+    }
+
+    #[test]
+    fn result_frames_carry_only_known_keys() {
+        let v: Value = serde_json::from_str(&result_frame("c1", &json!({"ok": true, "result": {"a": 1}, "evil": "x"}))).unwrap();
+        assert_eq!(v, json!({"type":"action_result","id":"c1","ok":true,"result":{"a":1}}));
+        let v: Value = serde_json::from_str(&result_frame("c2", &json!({"ok": "yes", "error": "no"}))).unwrap();
+        assert_eq!((v["ok"].as_bool(), v["error"].as_str()), (Some(false), Some("no")), "only a real true is ok");
+        assert!(device_info(false).get("hostname").is_none());
+    }
+
+    struct Fake;
+    impl Host for Fake {
+        fn enabled(&self) -> bool {
+            true
+        }
+        fn locked(&self) -> bool {
+            false
+        }
+        fn run(&self, _id: &str, name: &str, _a: &Value, _t: &str) -> Value {
+            if name == TOOL_DEVICE_INFO { json!({"ok": true, "result": device_info(false)}) } else { json!({"ok": false, "error": "not_supported"}) }
+        }
+        fn cancel(&self, _id: &str) {}
+    }
+    fn fake() -> Arc<dyn Host> {
+        Arc::new(Fake)
     }
 
     #[test]
@@ -433,7 +507,7 @@ mod tests {
             let _ = ws.flush();
         });
         let url = Url::parse(&format!("ws://127.0.0.1:{port}/assist/v1/desktop/ws")).unwrap();
-        assert_eq!(serve_once(&url, &t, &|| true), End::Closed);
+        assert_eq!(serve_once(&url, &t, &|| true, &fake()), End::Closed);
         server.join().unwrap();
     }
 
@@ -450,7 +524,7 @@ mod tests {
         let url = Url::parse(&format!("ws://127.0.0.1:{port}/x")).unwrap();
         let n = std::sync::atomic::AtomicU32::new(0);
         let wanted = || n.fetch_add(1, Ordering::SeqCst) < 1;
-        assert_eq!(serve_once(&url, &tok(), &wanted), End::Stopped);
+        assert_eq!(serve_once(&url, &tok(), &wanted, &fake()), End::Stopped);
         let _ = server.join();
     }
 
@@ -465,6 +539,6 @@ mod tests {
             let _ = s.write_all(b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
         });
         let url = Url::parse(&format!("ws://127.0.0.1:{port}/x")).unwrap();
-        assert_eq!(serve_once(&url, &tok(), &|| true), End::Closed);
+        assert_eq!(serve_once(&url, &tok(), &|| true, &fake()), End::Closed);
     }
 }

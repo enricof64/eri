@@ -32,6 +32,17 @@
     <button type="submit" id="t-save">Connect</button>
   </form>
   <p class="hint" id="t-hint">Sign-in happens in this window, with the same account you use on the web.</p>
+<fieldset id="computer" hidden>
+  <legend id="c-legend">Computer use (experimental, off)</legend>
+  <p id="c-lead"></p>
+  <label><input type="checkbox" id="c-on"> <span id="c-on-t"></span></label>
+  <label><span id="c-level-t"></span>
+    <select id="c-level"><option value="1"></option><option value="2"></option><option value="3"></option></select></label>
+  <p id="c-state"></p>
+  <button type="button" id="c-rearm" hidden></button>
+  <p id="c-error" hidden></p>
+  <details><summary id="c-recent-t"></summary><ul id="c-recent"></ul></details>
+</fieldset>
 </main>
 <script src="setup.js"></script>
 </body>

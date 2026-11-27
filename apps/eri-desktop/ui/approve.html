@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERI wants to act on this computer</title>
+<link rel="stylesheet" href="setup.css">
+<style>
+  .warn { background: #fff4e5; border: 1px solid #f0b060; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .what { font-family: ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; background: #f3f3f3; border-radius: 8px; padding: 10px 12px; margin: 10px 0; max-height: 120px; overflow: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .row button { flex: 1 1 45%; padding: 10px; }
+  .stop { background: #b3261e; color: #fff; }
+  @media (prefers-color-scheme: dark) { .warn { background: #3b2d14; border-color: #7a5a1f; } .what { background: #222; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">ERI wants to act on this computer</h1>
+  <p id="count" hidden></p>
+  <div class="what" id="what"></div>
+  <p class="warn" id="why"></p>
+  <div class="row">
+    <button id="once">Allow once</button>
+    <button id="day" hidden>Allow for 24 hours</button>
+    <button id="deny">Deny</button>
+    <button id="stop" class="stop">Deny and stop ERI</button>
+  </div>
+  <p id="hint"></p>
+</main>
+<script src="approve.js"></script>
+</body>
+</html>

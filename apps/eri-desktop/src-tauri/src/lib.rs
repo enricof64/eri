@@ -17,7 +17,9 @@
 
 mod action_log;
 mod auth;
+mod computer;
 mod computer_policy;
+mod computer_ui;
 mod config;
 mod device_channel;
 #[cfg(target_os = "macos")]
@@ -220,6 +222,7 @@ async fn save_config(
         },
         pill_bar_pos: old.pill_bar_pos,
         computer_use: old.computer_use,
+        computer_level: old.computer_level,
     };
     config::save(&state.path, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
@@ -255,12 +258,7 @@ async fn save_config(
 
 /// Computer use, phase 2: the native channel to the server. It stays idle unless `computer_use` is true in `config.json`.
 pub(crate) fn start_device_channel(app: &AppHandle) {
-    let h = app.clone();
-    device_channel::start(move || {
-        let st = h.state::<State>();
-        let cfg = st.cfg.lock().unwrap();
-        (st.path.clone(), cfg.server(), cfg.computer_use)
-    });
+    computer_ui::start(app);
 }
 
 // ── windows ─────────────────────────────────────────────────────────────────
@@ -683,6 +681,12 @@ fn send_context(app: &AppHandle, json: String) {
 /// the text is not a shortcut) is reported and the app carries on: the tray
 /// item does the same job.
 fn register_shortcut(app: &AppHandle) -> Result<(), String> {
+    let r = register_pill_shortcut(app);
+    computer_ui::register_stop(app); // after the pill's, which starts with `unregister_all`
+    r
+}
+
+fn register_pill_shortcut(app: &AppHandle) -> Result<(), String> {
     if !product(app).quick {
         return Ok(()); // ERI Brain registers nothing: the keys belong to ERI Chat
     }
@@ -722,6 +726,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "quick" => toggle_quick(&h),
         "dashboard" => show(&h, Kind::Dashboard),
         "setup" => show_setup(&h),
+        "computer_stop" => computer_ui::stop_now(&h),
         "signin" => auth::sign_in(&h),
         "signout" => auth::sign_out(&h),
         "reload" => auth::reload(&h),
@@ -813,6 +818,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         Main::Dashboard => menu.append(&item("dashboard", "Dashboard")?)?,
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item("computer_stop", "STOP ERI NOW (computer use)")?)?;
     menu.append(&item("signin", "Sign in…")?)?;
     menu.append(&item("signout", "Sign out")?)?;
     menu.append(&item("setup", setup_label(p))?)?;
@@ -854,7 +860,7 @@ pub fn run() {
         // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
         // an app started that way gets `--autostart` and stays in the tray
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);

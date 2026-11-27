@@ -145,3 +145,47 @@ pub fn selected_text() -> Option<String> {
         out
     }
 }
+
+// ── lock and idle (computer use, phase 3b) ──────────────────────────────────
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGSessionCopyCurrentDictionary() -> *const c_void;
+    fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFDictionaryGetValue(dict: *const c_void, key: *const c_void) -> *const c_void;
+    fn CFStringCreateWithCString(alloc: *const c_void, s: *const std::os::raw::c_char, encoding: u32) -> *const c_void;
+    fn CFBooleanGetValue(b: *const c_void) -> u8;
+}
+
+/// Is the screen locked, or is this user's session not the one on the console (fast user switching)? NOT run on a locked Mac by the authors.
+pub fn screen_locked() -> bool {
+    // SAFETY: CoreGraphics/CoreFoundation calls with valid arguments; every object we create or copy is released.
+    unsafe {
+        let dict = CGSessionCopyCurrentDictionary();
+        if dict.is_null() {
+            return true; // no console session for this user
+        }
+        let key = CFStringCreateWithCString(std::ptr::null(), b"CGSSessionScreenIsLocked\0".as_ptr().cast(), 0x0800_0100);
+        let locked = if key.is_null() {
+            false
+        } else {
+            let v = CFDictionaryGetValue(dict, key);
+            let l = !v.is_null() && CFBooleanGetValue(v) != 0;
+            CFRelease(key);
+            l
+        };
+        CFRelease(dict);
+        locked
+    }
+}
+
+/// Seconds since the last keyboard or mouse event of this session.
+pub fn idle_seconds() -> Option<u64> {
+    // SAFETY: plain call; state 0 = combined session, 0xFFFFFFFF = any input event type.
+    let s = unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
+    (s.is_finite() && s >= 0.0).then_some(s as u64)
+}

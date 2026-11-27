@@ -44,6 +44,13 @@ pub struct Config {
     /// the server or in a page can turn it on, only a person editing this file (a native switch comes with phase 3).
     #[serde(default)]
     pub computer_use: bool,
+    /// Phase 3b: autonomy level while `computer_use` is on: 1 ask always (default), 2 ask for new things, 3 auto with log. Anything else is off.
+    #[serde(default = "level_one")]
+    pub computer_level: u8,
+}
+
+fn level_one() -> u8 {
+    1
 }
 
 fn bar_style() -> String {
@@ -67,6 +74,7 @@ impl Default for Config {
             pill_style: bar_style(),
             pill_bar_pos: None,
             computer_use: false,
+            computer_level: 1,
         }
     }
 }

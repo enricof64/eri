@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "approve",
+  "description": "The bundled approval window of computer use: it may read the open questions and answer them, nothing else. Never add `remote.urls`.",
+  "windows": ["approve"],
+  "permissions": ["allow-get-pending", "allow-answer-approval"]
+}

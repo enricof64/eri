@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rearm-computer"
+description = "Enables the rearm_computer command without any pre-configured scope."
+commands.allow = ["rearm_computer"]
+
+[[permission]]
+identifier = "deny-rearm-computer"
+description = "Denies the rearm_computer command without any pre-configured scope."
+commands.deny = ["rearm_computer"]
