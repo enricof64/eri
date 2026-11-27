@@ -167,6 +167,12 @@ In a git folder `eri` snapshots your files before each message (a private ref un
 are not touched; ignored and >5 MB untracked files are left out). `/checkpoints` lists them, `/undo [N]` shows the diff and puts the
 files back as before the N-th last turn, asking first; `/undo` again undoes the undo. `ERI_NO_CHECKPOINTS=1` turns it off.
 
+## Commands in the background (SPEC §668)
+
+The model can start a dev server, a watcher or a long build with `bash_bg` and go on; `bash_output` reads what it printed since the last
+read (`wait_s` or `until "ready|error"` waits for it), `bash_stop` ends it. It needs exactly the permissions `bash` needs. `/jobs` lists the
+running ones (`/jobs kill ID`, `/jobs out ID`); they all end when the session does.
+
 ## Hooks
 
 Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`. They live **only** in `~/.eri/agent/hooks.json` (never in the project folder: a cloned repo or the model must not be able to plant shell commands there, and eri's policy refuses any model write into that directory):

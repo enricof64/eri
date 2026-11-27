@@ -345,6 +345,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           access: a.access,
           agentDir: dir,
           workTools: true,
+          background: true,
           subagents: true,
           startupNotice: noticeOff(io.env, headless, a.piArgs)
             ? undefined

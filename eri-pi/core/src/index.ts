@@ -50,6 +50,8 @@ import { installLoopGuard } from "./loopguard.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 import { installSubagents, subagentsAvailable } from "./subagents.ts";
+import { installBackground } from "./background.ts";
+export { BG_OUTPUT_TOOL, BG_STOP_TOOL, BG_TOOL, BackgroundJobs, installBackground, policyTool } from "./background.ts";
 
 export { type AgentDef, childAccess, loadAgents, taskBlock, installSubagents, subagentsAvailable } from "./subagents.ts";
 import { installHooks } from "./hooks.ts";
@@ -190,6 +192,8 @@ export interface EriExtensionOptions {
   profile?: string;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];
+  /** Commands in the background (`bash_bg`, `bash_output`, `bash_stop`, `/jobs`): the CLI turns it on; never in the runner or a child. */
+  background?: boolean;
   /** Sub-agents (the `task` tool): the CLI turns it on; never in the runner, and never inside a child (ERI_SUBAGENT_DEPTH). */
   subagents?: boolean;
 }
@@ -262,6 +266,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active });
+    if (o.background && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBackground(pi, { lang });
     if (o.startupNotice) {
       const notice = o.startupNotice;
       pi.on("session_start", (e, ctx) => {

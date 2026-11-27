@@ -26,6 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
+import { policyTool } from "./background.ts";
 
 export const HOOK_EVENTS = ["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "SessionEnd"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
@@ -249,7 +250,7 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
 
   pi.on("tool_call", async (e, ctx) => {
     const input = (e.input ?? {}) as Record<string, unknown>;
-    const entries = select("PreToolUse", e.toolName, input);
+    const entries = select("PreToolUse", policyTool(e.toolName), input);
     for (const entry of entries) {
       for (const h of entry.hooks) {
         const r = await runHook(h, { event: "PreToolUse", cwd, session: sessionOf(ctx), tool: e.toolName, input }, cwd, env);
@@ -262,7 +263,7 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
 
   pi.on("tool_result", async (e, ctx) => {
     const input = (e.input ?? {}) as Record<string, unknown>;
-    const toolName = (e as { toolName?: string }).toolName ?? "";
+    const toolName = policyTool((e as { toolName?: string }).toolName ?? "");
     const entries = select("PostToolUse", toolName, input);
     if (!entries.length) return undefined;
     const text = (e.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("").slice(0, 8000);

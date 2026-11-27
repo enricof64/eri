@@ -22,6 +22,7 @@ import type { Lang } from "./i18n.ts";
 import { LocalPolicy } from "./winpath.ts";
 import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
+import { BG_OUTPUT_TOOL, BG_STOP_TOOL, policyTool } from "./background.ts";
 
 /** The web's labels and confirmations (`tab.chat.code.perm.*`; a test compares). */
 export const PERM_STRINGS: Record<Lang, Record<string, string>> = {
@@ -206,15 +207,19 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       const why = o.taskGate(input, ctx.cwd);
       return why ? { block: true, reason: fill(s.blocked, { reason: why }) } : undefined;
     }
+    // a background command is a `bash` command for every permission layer (rules, policy, Plan mode, approval text)
+    const tool = policyTool(event.toolName);
     const rules = permsFor(ctx.cwd);
-    const deniedBy = rules?.denied(event.toolName, input);
+    const deniedBy = rules?.denied(tool, input);
     if (deniedBy) return { block: true, reason: fill(s.ruleDenied, { rule: deniedBy }) };
-    let base = policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.());
+    // reading or ending a background command the session itself started: nothing to ask (a web turn never gets here)
+    if (tool === BG_OUTPUT_TOOL || tool === BG_STOP_TOOL) return undefined;
+    let base = policy.decide(tool, input, privateRead || !!o.startsPrivate?.());
     // a saved «always» turns an ordinary ask into a yes; never the dangerous list or the exfiltration guard (noAuto), never a web turn
-    if (!remote && rules && base.action === "ask" && !base.noAuto && rules.allowed(event.toolName, input)) base = { action: "allow", reason: "", scope: base.scope };
-    const d: Decision = applyMode(base, remote ? "plan" : mode, event.toolName, input);
+    if (!remote && rules && base.action === "ask" && !base.noAuto && rules.allowed(tool, input)) base = { action: "allow", reason: "", scope: base.scope };
+    const d: Decision = applyMode(base, remote ? "plan" : mode, tool, input);
     const mark = () => {
-      if (policy!.readsPrivate(event.toolName, input)) privateRead = true;
+      if (policy!.readsPrivate(tool, input)) privateRead = true;
     };
     if (d.action === "allow") {
       mark();
@@ -223,7 +228,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     if (d.action === "deny") return { block: true, reason: fill(s.blocked, { reason: d.reason }) };
     // a remote turn never asks and never reuses a «yes»: ask becomes deny (approvals from the web are a later phase)
     if (remote) return { block: true, reason: fill(s.blocked, { reason: `${d.reason} (remote turn: read-only)` }) };
-    const key = approvalKey(d.reason, event.toolName, input);
+    const key = approvalKey(d.reason, tool, input);
     if (remembered.has(key)) {
       mark();
       return undefined;
@@ -236,11 +241,11 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     }
     o.bus?.emit({ type: "approval", waiting: true });
     let choice: string | undefined;
-    const suggestion = rules ? suggestRule(event.toolName, input, d, { workspace: o.policy.workspace || ctx.cwd, home: o.home ?? defaultHome(process.env) }) : null;
+    const suggestion = rules ? suggestRule(tool, input, d, { workspace: o.policy.workspace || ctx.cwd, home: o.home ?? defaultHome(process.env) }) : null;
     const alwaysLabel = suggestion ? fill(s.always, { rule: suggestion }) : null;
     try {
       choice = await ctx.ui.select(
-        `⚠ ${s.asks}: ${callSummary(event.toolName, input, true)}\n  ${s.rule}: ${d.reason} · ${s.scope[d.scope]}`,
+        `⚠ ${s.asks}: ${callSummary(tool, input, true)}\n  ${s.rule}: ${d.reason} · ${s.scope[d.scope]}`,
         [s.yes, s.session, ...(alwaysLabel ? [alwaysLabel] : []), s.no],
         { signal: ctx.signal },
       );
