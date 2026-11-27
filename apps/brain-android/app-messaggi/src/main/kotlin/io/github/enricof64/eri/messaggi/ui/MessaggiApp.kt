@@ -333,7 +333,7 @@ fun MessaggiApp(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalSmsListNote provides smsNote, LocalChatColorPreset provides app.chatColorPrefs.preset) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSmsListNote provides smsNote, LocalChatColorPreset provides app.chatColorPrefs.preset, LocalRetrySync provides { app.engine.retryNow() }) {
     when (signIn) {
         SignInState.SignedOut, SignInState.Expired -> {
             LoginScreen(
@@ -843,6 +843,7 @@ private fun ConversationHost(
     // Roadmap item 5 (on-demand transcription + summary) — see ConversationViewModel.messageAi's
     // own doc.
     val messageAi by vm.messageAi.collectAsStateWithLifecycle()
+    val otherTyping by vm.otherTyping.collectAsStateWithLifecycle()
     // DESIGN.md §3 header orb menu (Riassunto/Chiedi a ERI/Bozza di risposta) — see
     // ConversationViewModel.chatAssist's own doc.
     val chatAssist by vm.chatAssist.collectAsStateWithLifecycle()
@@ -1024,6 +1025,7 @@ private fun ConversationHost(
             isFocusMode = isFocusMode,
             onToggleFocus = onToggleFocus,
             messageAi = messageAi,
+            otherTyping = otherTyping,
             onTranscribe = vm::transcribe,
             onSummarizeVoice = vm::summarizeVoiceNote,
             onSummarizeText = vm::summarizeText,

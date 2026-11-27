@@ -120,6 +120,10 @@ class MatrixSyncEngine(
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
 
+    private val _typingRooms = MutableStateFlow<Set<String>>(emptySet())
+    /** Rooms where the other party is typing (`m.typing`, only when the bridge forwards it), SPEC §684. */
+    val typingRooms: StateFlow<Set<String>> = _typingRooms.asStateFlow()
+
     /** False until the first `/sync` reply of this sign-in has landed — lets the chat list tell
      * "still syncing" apart from "genuinely no chats" instead of flashing the empty state first. */
     private val _hasSyncedOnce = MutableStateFlow(false)
@@ -237,6 +241,7 @@ class MatrixSyncEngine(
                         _categories.value = acc.categories()
                         _accounts.value = acc.accounts()
                         _messages.value = rooms.associate { it.roomId to acc.messagesFor(it.roomId) }
+                        _typingRooms.value = acc.typingRoomIds()
                     }
                     currentSince = sync.nextBatch
                     // Written before the next `/sync` call, never just fired-and-forgotten: a
@@ -278,6 +283,12 @@ class MatrixSyncEngine(
     fun stop() {
         loop?.cancel()
         loop = null
+    }
+
+    /** «Riprova» on the sync-error banner (SPEC §684): drops the 5 s wait and polls again now. */
+    fun retryNow() {
+        stop()
+        start()
     }
 
     /** [mentions] empty keeps today's EXACT plain-text behaviour ([MatrixApi.sendText], the

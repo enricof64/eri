@@ -411,6 +411,8 @@ fun ConversationScreen(
      * summary. Defaulted to no-ops/empty so [PendingComposeHost] (no AI feature on that screen)
      * and every `@Preview` below keep compiling. */
     messageAi: Map<String, MessageAiState> = emptyMap(),
+    /** The other party is typing (SPEC §684): a three-dot bubble under the last message. */
+    otherTyping: Boolean = false,
     onTranscribe: (ChatMessage) -> Unit = {},
     onSummarizeVoice: (ChatMessage) -> Unit = {},
     onSummarizeText: (eventId: String, text: String) -> Unit = { _, _ -> },
@@ -859,6 +861,7 @@ fun ConversationScreen(
                 Modifier.fillMaxSize(), state = listState, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
             ) {
+                if (otherTyping) item(key = "typing") { TypingBubble() }
                 items(reversedTimelineItems, key = { it.key }) { item ->
                     when (item) {
                         is TimelineItem.DaySeparator -> DaySeparatorLine(item.label)

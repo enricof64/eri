@@ -107,6 +107,8 @@ class RoomAccumulator(
     private class RoomState {
         /** `m.read` receipts of the other members, user id -> event id (SPEC §683). Not persisted. */
         val readReceipts: MutableMap<String, String> = HashMap()
+        /** Members currently typing (`m.typing`, SPEC §684). Not persisted. */
+        var typingUsers: Set<String> = emptySet()
         var name: String? = null
         var isPortal: Boolean = false
         var isSpace: Boolean = false
@@ -270,6 +272,7 @@ class RoomAccumulator(
             jr.accountData?.events?.forEach { applyEvent(roomId, st, it) }
             jr.ephemeral?.events?.forEach { ev ->
                 if (ev.type == "m.receipt") st.readReceipts.putAll(parseReadReceipts(ev.content))
+                if (ev.type == "m.typing") st.typingUsers = parseTypingUsers(ev.content)
             }
             // Only set once per room (unless the reset above already forced it): the first page
             // back from here is the oldest point this client has ever seen for the room, whether
@@ -863,6 +866,10 @@ class RoomAccumulator(
         walk(roomId)
         return result
     }
+
+    /** Rooms where somebody other than Enrico (his ghosts and the bridge bot excluded) is typing right now. */
+    fun typingRoomIds(): Set<String> =
+        rooms.filter { (_, st) -> st.typingUsers.any { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) } }.keys
 
     /** True when, in a 1:1, the other party's receipt points at [eventId] or at something newer (SPEC §683). */
     private fun isReadByOther(st: RoomState, eventId: String): Boolean {

@@ -340,4 +340,11 @@
         <item quantity="other">%1$d unread messages</item>
     </plurals>
     <string name="read_label">Read</string>
+    <string name="empty_chats_hint">New messages from WhatsApp and SMS will appear here.</string>
+    <string name="empty_unread_hint">Everything is read. Turn the filter off to see all chats.</string>
+    <string name="loading_chats_cd">Loading chats</string>
+    <string name="retry_action">Retry</string>
+    <string name="sync_error_reassure">Your chats stay readable. The app keeps trying on its own.</string>
+    <string name="sync_error_title">Can't reach the server</string>
+    <string name="typing_cd">Typing…</string>
 </resources>

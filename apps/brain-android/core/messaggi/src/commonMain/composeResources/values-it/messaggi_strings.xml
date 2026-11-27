@@ -340,4 +340,11 @@
         <item quantity="other">%1$d messaggi non letti</item>
     </plurals>
     <string name="read_label">Letto</string>
+    <string name="empty_chats_hint">I nuovi messaggi di WhatsApp e SMS compariranno qui.</string>
+    <string name="empty_unread_hint">Hai letto tutto. Disattiva il filtro per vedere tutte le chat.</string>
+    <string name="loading_chats_cd">Caricamento delle chat</string>
+    <string name="retry_action">Riprova</string>
+    <string name="sync_error_reassure">Le chat restano leggibili. L'app continua a riprovare da sola.</string>
+    <string name="sync_error_title">Server non raggiungibile</string>
+    <string name="typing_cd">Sta scrivendo…</string>
 </resources>

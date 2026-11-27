@@ -245,6 +245,10 @@ class ConversationViewModel(
         // drafts folder and is staged again, from there, when this chat is opened next.
     }
 
+    /** The other party is typing in this room (`m.typing`; only when the bridge forwards it), SPEC §684. */
+    val otherTyping: StateFlow<Boolean> = app.engine.typingRooms.map { roomId in it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val messages: StateFlow<List<ChatMessage>> =
         combine(
             app.engine.messages.map { it[roomId] ?: emptyList() },

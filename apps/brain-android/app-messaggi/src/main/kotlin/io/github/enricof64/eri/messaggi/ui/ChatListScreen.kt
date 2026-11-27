@@ -270,6 +270,10 @@ fun ChatListScreen(
     /** Google Messages bridge unpaired: a non-dismissable [BridgeBanner] between the pinned and the normal chats. */
     bridgeDisconnected: Boolean = false,
     onRelinkBridge: () -> Unit = {},
+    /** «Riprova» on the sync-error banner: polls again now instead of waiting for the next automatic
+     * attempt. Taken from [LocalRetrySync] (provided once by [MessaggiApp]) so it does not travel through
+     * every layout in between. */
+    onRetrySync: () -> Unit = LocalRetrySync.current,
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
@@ -365,21 +369,11 @@ fun ChatListScreen(
             }
             LocalSmsListNote.current?.let { SmsListNote(it) }
             if (syncError != null) {
-                Text(
-                    stringResource(Res.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                )
+                SyncErrorBanner(syncError, onRetrySync, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
             when {
-                !hasSyncedOnce -> SyncingState()
-                filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    // The most common way to land here with the toggle on: every chat (in the
-                    // selected account, if any) is already read — [R.string.no_chats] alone would
-                    // read as "the sync is broken / there is nothing here at all", which is wrong
-                    // and worrying when the real reason is just "nothing unread right now".
-                    val message = if (unreadOnly) stringResource(Res.string.no_unread_chats) else stringResource(Res.string.no_chats)
-                    Text(message, color = c.t3, style = MaterialTheme.typography.bodyMedium)
-                }
+                !hasSyncedOnce -> ChatListSkeleton()
+                filtered.isEmpty() -> EmptyChatsState(unreadOnly)
                 // Every group is laid out through [chatGroup]'s own `item`/`itemsIndexed` calls,
                 // not composed eagerly inside one big item: a live homeserver can carry several
                 // hundred portals (see RoomAccumulator's own doc), and each row's [ChatAvatar]
@@ -850,20 +844,6 @@ private fun AccountChip(label: String, selected: Boolean, unread: Int, app: Mess
             }
         },
     )
-}
-
-@Composable
-private fun SyncingState() {
-    val c = BrainTheme.colors
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = c.aqua)
-            Text(
-                stringResource(Res.string.syncing), color = c.t3, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-        }
-    }
 }
 
 private fun ChatRoom.matchesSearch(query: String): Boolean {
