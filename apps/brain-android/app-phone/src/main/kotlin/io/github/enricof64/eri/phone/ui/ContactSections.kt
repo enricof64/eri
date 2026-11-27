@@ -63,7 +63,7 @@ fun ContactInfoCard(
     onVideo: (String) -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
     onCloneChat: () -> Unit,
-    /** Obj 4: the "ERI Messaggi" row — [number] is the contact's first phone number. */
+    /** Obj 4: the "ERI Message" row — [number] is the contact's first phone number. */
     onEriMessaggi: ((String) -> Unit)?,
 ) {
     val ctx = LocalContext.current
@@ -104,7 +104,7 @@ fun ContactInfoCard(
         }
         if (onEriMessaggi != null && v.phones.isNotEmpty()) {
             val number = v.phones.first().value
-            add(InfoRow(InfoType.APPS, "ERI Messaggi", null, false, listOf(Act(Icons.AutoMirrored.Rounded.Chat, message) { onEriMessaggi(number) })))
+            add(InfoRow(InfoType.APPS, "ERI Message", null, false, listOf(Act(Icons.AutoMirrored.Rounded.Chat, message) { onEriMessaggi(number) })))
         }
         v.emails.forEach { e -> add(InfoRow(InfoType.EMAIL, e.value, label(e), false,
             listOf(Act(Icons.Rounded.Email, email) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + e.value))) }))) }

@@ -20,7 +20,7 @@ fun setting(property: String, env: String): String? =
 val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"
 /** Second Brain's id: its profile can be shared with this app (same suffix rule). */
 val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
-/** ERI Messaggi's id (Obj 4: the "ERI Messaggi" row on the contact card) — same default/suffix
+/** ERI Message's id (Obj 4: the "ERI Message" row on the contact card) — same default/suffix
  * rule as [phoneApplicationId]/[secondBrainApplicationId], read from `app-messaggi`'s own
  * `build.gradle.kts` default rather than guessed. */
 val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSAGGI_APPLICATION_ID") ?: "io.github.enricof64.eri.messaggi"
