@@ -24,6 +24,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
                orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
+from . import desktops
 from . import share as share_mod
 from . import pill_profiles
 from .history import service as history
@@ -516,6 +517,18 @@ class Conn:
             log.info("%d file di un altro turno scartati", len(pend) - len(keep))
         return keep
 
+    async def submit_desktop_result(self, run: "turns.TurnRun", msg: dict) -> None:
+        """The answer to a `computer.*` action (from the desktop's socket, a timeout or a lost device) resumes the turn
+        exactly like an `action_result` of the phone, with the same duplicate guards."""
+        aid = str(msg.get("id", ""))
+        if run.finished or run.pending is None or aid in run.acting or aid in run.acted:
+            return
+        st = getattr(run.sess or self.sess, "pending", None)
+        if st is not None and (aid not in st.awaiting or aid in st.results):
+            return
+        run.acting.add(aid)
+        self.turn_task = run.task = asyncio.create_task(self.guard(run, lambda r: self.resume_with(r, msg)))
+
     async def run_text_turn(self, run: "turns.TurnRun", turn_id: str, text: str, t0: float,
                             stt_ms: Optional[int] = None,
                             image: Optional["vision.TurnImage"] = None,
@@ -566,6 +579,10 @@ class Conn:
             # sending: a reply may arrive while the next one is being sent)
             run.pending = (sp, on_delta, on_status)
             for a in res.device_actions:
+                if desktops.is_computer(a.get("name", "")):
+                    # the person's computer answers on its own socket (desktops.py), never on this one
+                    await desktops.dispatch(self, run, a)
+                    continue
                 await run.emit({"type": "device_action", **a, "turn_id": turn_id})
             return
         await run.emit({"type": "text_done", "turn_id": turn_id, "text": res.text})
@@ -1093,6 +1110,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                     suspended.discard(suspended.scope_of(sess.pending.ctx.principal), sess.pending.turn_id)
                 sess.pending = None
             if run.pending is not None:         # suspended on a device action: nothing to cancel
+                await desktops.cancel_run(run)  # ... except what the person's computer still holds
                 run.pending = None
                 await turns.finish(run, "error", "cancelled")
         elif conn.sess:

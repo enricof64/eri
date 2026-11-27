@@ -63,7 +63,8 @@ def compute_agent(
                 entry["server"] = None
                 entry["present"] = None
                 entry["matches"] = []
-                entry["needs_approval"] = False
+                # the person's computer (desktops.py) is approved on the computer itself, per action
+                entry["needs_approval"] = t.startswith("device:computer.")
                 entry["trusted"] = False
             elif SERVER_RX.match(t):
                 # Server tool: mcp__slug__ or oapi__slug__

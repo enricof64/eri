@@ -303,15 +303,22 @@ def set_device_tools(sess: Session, tools: Optional[List[dict]]) -> None:
         name = (t or {}).get("name", "")
         if not name or name in REGISTRY:   # mai ombreggiare uno strumento server
             continue
+        if name.startswith("computer."):   # only the desktop channel registers these (desktops.py)
+            continue
         out[name] = {"name": name, "description": t.get("description") or name,
                      "parameters": t.get("parameters") or {"type": "object", "properties": {}},
                      "risk": (t.get("risk") or "low").lower()}
     sess.device_tools = out
 
 
+def _where(name: str) -> str:
+    from .. import desktops
+    return desktops.model_suffix(name)
+
+
 def _device_schema(d: dict) -> dict:
     return {"type": "function", "function": {
-        "name": d["name"], "description": d["description"] + " (eseguito sul telefono)",
+        "name": d["name"], "description": d["description"] + _where(d["name"]),
         "parameters": d["parameters"]}}
 
 

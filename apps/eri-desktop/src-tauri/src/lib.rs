@@ -17,6 +17,7 @@
 
 mod auth;
 mod config;
+mod device_channel;
 #[cfg(target_os = "macos")]
 mod mac;
 mod pill;
@@ -216,6 +217,7 @@ async fn save_config(
             _ => old.pill_style.clone(),
         },
         pill_bar_pos: old.pill_bar_pos,
+        computer_use: old.computer_use,
     };
     config::save(&state.path, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
@@ -247,6 +249,16 @@ async fn save_config(
     show(&app, main_kind(&app));
     auth::auto_sign_in(&app);
     Ok(origin.origin().ascii_serialization())
+}
+
+/// Computer use, phase 2: the native channel to the server. It stays idle unless `computer_use` is true in `config.json`.
+pub(crate) fn start_device_channel(app: &AppHandle) {
+    let h = app.clone();
+    device_channel::start(move || {
+        let st = h.state::<State>();
+        let cfg = st.cfg.lock().unwrap();
+        (st.path.clone(), cfg.server(), cfg.computer_use)
+    });
 }
 
 // ── windows ─────────────────────────────────────────────────────────────────
@@ -876,6 +888,7 @@ pub fn run() {
                 show(&handle, main_kind(&handle));
             }
             auth::auto_sign_in(&handle);
+            start_device_channel(&handle);
             Ok(())
         })
         // Closing the chat/dashboard window keeps the app in the tray, ready

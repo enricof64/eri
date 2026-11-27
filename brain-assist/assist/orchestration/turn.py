@@ -29,6 +29,7 @@ from .. import context as budget
 from ..tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
 from ..mcp_client import is_mcp_selector
 from ..agents import consult as consult_mod
+from .. import desktops
 from .. import share as share_mod
 from ..eval import policy as eval_policy
 
@@ -156,6 +157,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     if sess.pending is not None:
         # A new turn abandons the previous turn's unresolved device_actions.
         suspended.discard(suspended.scope_of(sess.pending.ctx.principal), sess.pending.turn_id)
+        await desktops.cancel_session(sess)     # what the person's computer still holds for the abandoned turn
         sess.pending = None
     # Before anything reads sess.history: binding may reload it from the store.
     # Shared accounts the caller belongs to (registry, cached): a member may
@@ -319,6 +321,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
         if device_allowed is not None:
             r.device_tools = [n for n in r.device_tools if n in device_allowed]
+        # The person's computer (desktops.py): only an agent that lists the tool explicitly, on the owner's own typed chat.
+        r.device_tools = [n for n in r.device_tools if not n.startswith("computer.")]
+        r.device_tools += desktops.offer(p, sess, agent, client=client, channel=channel, consult=consult,
+                                         evaluating=eval_policy.active(channel), interactive_ws=on_event is not None
+                                         and device_allowed is None and allowed_tools is None)
         r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools
                       and spaces_mod.tool_allowed(p, n)]
         # SPEC §54.4: no space-wide memory for a project-scoped member (the fast

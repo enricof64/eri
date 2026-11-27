@@ -40,6 +40,10 @@ pub struct Config {
     /// SPEC §560. Where the person dragged the bar (physical pixels, top-left). Never set unless they moved it.
     #[serde(default)]
     pub pill_bar_pos: Option<(i32, i32)>,
+    /// Computer use, phase 2: let this app open the device channel to the server (`device_channel.rs`). Off by default; nothing on
+    /// the server or in a page can turn it on, only a person editing this file (a native switch comes with phase 3).
+    #[serde(default)]
+    pub computer_use: bool,
 }
 
 fn bar_style() -> String {
@@ -62,6 +66,7 @@ impl Default for Config {
             menu_bar_only: false,
             pill_style: bar_style(),
             pill_bar_pos: None,
+            computer_use: false,
         }
     }
 }

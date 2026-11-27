@@ -213,4 +213,9 @@ async def claim(request: Request):
         return _refused()
     age = max_age_s()
     log.info("desktop.claim ok user=%s cookies=%d", t.person, len(t.cookies))
-    return _no_store({"cookies": [{"name": n, "value": v, "max_age": age} for n, v in t.cookies]})
+    out: dict = {"cookies": [{"name": n, "value": v, "max_age": age} for n, v in t.cookies]}
+    from . import desktops
+    dev = desktops.mint(t.person)          # None while DESKTOP_COMPUTER_ENABLED is off (the default)
+    if dev is not None:
+        out["device"] = dev                # the token is shown once; only its hash is stored
+    return _no_store(out)

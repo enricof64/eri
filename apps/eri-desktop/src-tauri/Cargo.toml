@@ -31,6 +31,11 @@ sha2 = "=0.10.9"
 base64 = "=0.23.1"
 getrandom = "=0.3.4"
 ureq = { version = "=3.4.3", default-features = false, features = ["rustls", "platform-verifier"] }
+# Computer use, phase 2 (SPEC §673): the app's own WebSocket. tungstenite does only the framing (no TLS feature):
+# the TLS is rustls with the operating system's trust store, the same stack as ureq above (`ring`, already in Cargo.lock).
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "=0.7.1"
 
 # SPEC §518, quick chat above full-screen apps and the selection/front-app context: AppKit and the Accessibility API.
 # Versions already in Cargo.lock through tao/tauri; no new crate for them.

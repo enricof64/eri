@@ -35,7 +35,7 @@ from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
 from .gifs import router as gifs_router
-from . import approval_policy, approvals, auth_exchange, desktop_login, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
+from . import approval_policy, approvals, auth_exchange, desktop_login, desktops, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
@@ -298,6 +298,7 @@ app.include_router(browser_router)      # SPEC §157: live view of ERI's browser
 app.include_router(ops_devices.router)  # phones that may ask for / approve server actions
 app.include_router(pairing.router)      # «Collega l'app»: one-time QR code -> token (audit #21)
 app.include_router(desktop_login.router)  # ERI Desktop: sign in through the system browser (SPEC §208)
+app.include_router(desktops.router)       # ERI Desktop as a device: list/revoke (computer use, off by default)
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
@@ -610,6 +611,7 @@ async def debug(session_id: str, p: Principal = Depends(require_principal)):
 from . import ws as _ws  # noqa: E402
 
 app.add_api_websocket_route("/v1/assist/ws", _ws.assist_ws)
+app.add_api_websocket_route("/v1/desktop/ws", desktops.desktop_ws)
 # SPEC §91: live dictation (partials while speaking, then the final text)
 from . import dictation_ws as _dictation_ws  # noqa: E402
 

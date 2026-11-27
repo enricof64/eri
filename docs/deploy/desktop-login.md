@@ -133,3 +133,36 @@ first attempt, so the limit is a second line, not the only one. A `rate_limit` p
    that does not revoke the session on the server (it is the cookie): to revoke it everywhere, sign out of the web
    login, or use a server-side session store (Redis) and delete it there.
 8. The claim answer is `Cache-Control: no-store`; no ticket, verifier or cookie value is ever written to a log.
+
+## Device channel (computer use): OFF by default
+
+Phase 2 of the desktop computer-use design adds a second route that bypasses the login proxy, for the same reason as `claim`:
+the app's native WebSocket has no web session. It authenticates with its own **device token** (`Authorization: Bearer sbdesk_…`,
+minted at sign-in, stored hashed, revocable) and nothing else; brain-assist's `/v1/desktop/ws` refuses cookies, the LAN identity
+and every other token kind. It does nothing unless **both** `DESKTOP_COMPUTER_ENABLED=1` is set on brain-assist **and** the person
+set `"computer_use": true` in the app's `config.json`.
+
+```caddyfile
+(desktop_ws) {
+	@desktop_ws {
+		path /assist/v1/desktop/ws
+	}
+	handle @desktop_ws {
+		rewrite * /v1/desktop/ws
+		reverse_proxy 192.0.2.20:8790 {
+			header_up -Cookie
+			header_up -X-Brain-Proxy-Secret
+			header_up -X-Brain-Identity-Source
+			header_up -X-Forwarded-Email
+			header_up -X-Forwarded-User
+			header_up -X-Auth-Request-Email
+			header_up -X-Auth-Request-User
+		}
+	}
+}
+```
+
+Same placement rule as `desktop_claim` (LAN/Tailscale site blocks only, never the Cloudflare-tunnel ingress; `import desktop_ws` next to
+`import desktop_claim`). `Authorization` is deliberately NOT stripped here. The list and revoke calls
+(`GET /v1/desktop/devices`, `DELETE /v1/desktop/devices/{id}`) need the dashboard login (`identity_source == oidc`); the dashboard
+page for them does not exist yet, so revoking today is `DELETE` from a logged-in browser session or removing the row.

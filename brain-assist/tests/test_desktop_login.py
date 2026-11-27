@@ -228,3 +228,16 @@ def test_nothing_secret_in_the_logs(client, web, caplog):
     text = caplog.text
     for secret in (t, t2, RFC_VERIFIER, V2, "AbC123xyz", RFC_CHALLENGE):
         assert secret not in text
+
+
+def test_claim_mints_a_device_only_when_computer_use_is_on(client, web, tmp_path, monkeypatch):
+    """SPEC (desktop computer use, phase 2): off by default; on, the claim answer carries a device token, once."""
+    from assist import desktops
+    monkeypatch.setenv("DESKTOP_DEVICES_STORE", str(tmp_path / "d.sqlite"))
+    monkeypatch.delenv("DESKTOP_COMPUTER_ENABLED", raising=False)
+    t = handoff(client).json()["ticket"]
+    assert "device" not in claim(client, t).json()
+    monkeypatch.setenv("DESKTOP_COMPUTER_ENABLED", "1")
+    t = handoff(client).json()["ticket"]
+    dev = claim(client, t).json()["device"]
+    assert desktops.lookup(dev["token"])["user_id"] == "alice" and dev["id"].startswith("dsk_")

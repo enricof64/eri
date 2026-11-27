@@ -352,7 +352,13 @@ fn wait_for_ticket(listener: &TcpListener, port: u16, state: &str, counter: &Ato
     }
 }
 
+#[cfg(test)]
 fn claim(server: &Url, ticket: &str, verifier: &str) -> Result<Vec<Claimed>, Stop> {
+    claim_full(server, ticket, verifier).map(|(cookies, _)| cookies)
+}
+
+/// The claim, plus the device grant of the computer-use channel when the server sent one (SPEC §673).
+fn claim_full(server: &Url, ticket: &str, verifier: &str) -> Result<(Vec<Claimed>, Option<crate::device_channel::Grant>), Stop> {
     let url = server.join(CLAIM_PATH).expect("a fixed path joins an origin");
     let body = serde_json::json!({ "ticket": ticket, "verifier": verifier }).to_string();
     let mut resp = match agent().post(url.as_str()).header("Content-Type", "application/json").send(body) {
@@ -362,7 +368,7 @@ fn claim(server: &Url, ticket: &str, verifier: &str) -> Result<Vec<Claimed>, Sto
     let status = resp.status().as_u16();
     let text = resp.body_mut().read_to_string().unwrap_or_default();
     match status {
-        200 => parse_claim(&text).or_else(fail),
+        200 => parse_claim(&text).or_else(fail).map(|c| (c, crate::device_channel::parse_grant(&text))),
         300..=399 => fail("the server redirected the claim: the reverse proxy does not route /assist/v1/desktop/claim yet (docs/deploy/desktop-login.md)"),
         404 | 405 => fail("the server does not know the sign-in claim (is it updated, and the reverse proxy configured? docs/deploy/desktop-login.md)"),
         429 => fail("too many attempts: wait a minute"),
@@ -425,7 +431,7 @@ fn run(app: &AppHandle, server: &Url, gen: u64) -> Result<(), Stop> {
     notice(app, "finish signing in in your browser…");
     let (ticket, mut stream) = wait_for_ticket(&listener, port, &state, &GENERATION, gen)?;
     drop(listener); // exactly one callback is served
-    let installed = claim(server, &ticket, &verifier).and_then(|cookies| {
+    let installed = claim_full(server, &ticket, &verifier).and_then(|(cookies, grant)| {
         if GENERATION.load(Ordering::SeqCst) != gen {
             return Err(Stop::Cancelled);
         }
@@ -433,6 +439,13 @@ fn run(app: &AppHandle, server: &Url, gen: u64) -> Result<(), Stop> {
         delete_session_cookies(&w, server); // an old `_N` part must not outlive a shorter new session
         for c in &cookies {
             w.set_cookie(build_cookie(server, c)).or_else(|_| fail("the web view refused the session cookie"))?;
+        }
+        // Computer use (off unless the server and `config.json` both say so): keep the device grant; the sign-in itself never fails for it.
+        if let Some(g) = grant {
+            let path = app.state::<crate::State>().path.clone();
+            if crate::device_channel::save_grant(&path, &server.origin().ascii_serialization(), &g).is_err() {
+                eprintln!("sign-in: the device grant could not be stored");
+            }
         }
         Ok(())
     });
