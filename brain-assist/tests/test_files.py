@@ -253,7 +253,8 @@ def test_pdf_without_pypdf_is_metadata_only(monkeypatch):
     monkeypatch.setattr(attachments, "_pypdf", None)
     a = attachments.from_bytes(_pdf("segreto"), "x.pdf", None)
     assert a.kind == "pdf" and a.text is None and a.pages is None
-    assert "not extractable" in attachments.turn_block([a])
+    blk = attachments.turn_block([a])
+    assert "I could NOT read" in blk and "pypdf" in blk
 
 
 def test_caps(monkeypatch):

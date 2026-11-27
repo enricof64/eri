@@ -8,8 +8,12 @@ PDFs, text, documents, full-resolution photos. Rules:
   Never on disk, never in logs (only name, type, bytes);
 - the real type is read from the bytes (`sniff`), not from the client's label;
 - a text file (txt/md/csv/json/html…) enters the turn as text; a
-  PDF goes through pypdf if present (first pages), otherwise only metadata;
+  PDF goes through pypdf if present (first pages); a PDF without a text layer
+  (a scan) and an image the model cannot view go through OCR (`attach_ocr`);
+  Word/Excel/PowerPoint/OpenDocument/RTF/e-mail are read by `office_text`;
   an image also goes to the model as an image (reduced to 896 px);
+- never silent (SPEC §691): what cannot be read gets a `read_note` and the turn
+  block tells the model «I could NOT read it: <reason>»;
 - the content is DATA, not instructions: it goes in the `untrusted.wrap_untrusted` block (SPEC §39);
 - SPEC §81: if the shown text is only a part, the block says so
   explicitly («[troncato: righe 1–N di T …]») and forbids the model from saying that it
@@ -40,7 +44,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import vision
+from . import attach_ocr, office_text, vision
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 
@@ -124,6 +128,7 @@ ZIP_EXT = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessing
            "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
            "odt": "application/vnd.oasis.opendocument.text",
            "ods": "application/vnd.oasis.opendocument.spreadsheet",
+           "odp": "application/vnd.oasis.opendocument.presentation",
            "epub": "application/epub+zip", "zip": "application/zip"}
 
 
@@ -142,6 +147,11 @@ class Attachment:
     text_lines: Optional[int] = None    # lines of the whole file (text), if known
     pages_read: Optional[int] = None    # PDF: pages read by pypdf
     image: Optional["vision.TurnImage"] = field(default=None, repr=False)
+    # Why the content could not be read (empty when it was): shown to the model
+    # OUTSIDE the untrusted block, so a file can never silently look empty.
+    read_note: str = ""
+    # How the text was obtained / what part of the file is missing (OCR, limits).
+    notes: List[str] = field(default_factory=list)
 
     @property
     def size(self) -> int:
@@ -209,6 +219,8 @@ def sniff(raw: bytes, declared: Optional[str], name: str) -> str:
     ext = _ext(name)
     if raw[:5] == b"%PDF-":
         return "application/pdf"
+    if raw[:5] == b"{\\rtf":
+        return office_text.RTF_MIME
     if raw[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     if raw[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftypmsf1", b"ftyphevc"):
@@ -225,6 +237,8 @@ def sniff(raw: bytes, declared: Optional[str], name: str) -> str:
     if raw[:4] == b"OggS":
         return "audio/ogg"
     if _looks_text(raw):
+        if ext == "eml":
+            return office_text.EML_MIME
         return TEXT_EXT.get(ext, "text/plain")
     d = (declared or "").split(";")[0].strip().lower()
     # the label is trusted only if it does not claim a «readable» type
@@ -240,7 +254,8 @@ def kind_of(mime: str) -> str:
     if mime == "application/pdf":
         return "pdf"
     if mime.startswith("text/") or mime in ("application/json", "application/xml",
-                                            "application/yaml"):
+                                            "application/yaml", office_text.RTF_MIME,
+                                            office_text.EML_MIME):
         return "text"
     return "other"
 
@@ -300,11 +315,84 @@ def _pdf(raw: bytes, limit: int):
         return None, None, False
 
 
+def _unsupported_reason(mime: str) -> str:
+    legacy = office_text.legacy_name(mime)
+    if legacy:
+        return (
+            f"{legacy} is an old binary format that cannot be read here; ask the user to "
+            "save it as .docx/.xlsx/.pptx or PDF and attach it again"
+        )
+    if mime == "application/zip":
+        return "ZIP archives are not opened"
+    if mime.startswith(("audio/", "video/")):
+        return f"{mime} is audio/video: it is not transcribed here"
+    return f"the type {mime} cannot be read as text here"
+
+
+def _pdf_fallbacks(att: Attachment, raw: bytes, n: int, ocr: bool) -> None:
+    """A PDF with (almost) no text layer is a scan: OCR it when OCR is available,
+    otherwise SAY so. Pages without text must never look like an empty file."""
+    if _pypdf is None:
+        att.read_note = att.read_note or "the PDF reader (pypdf) is not installed on this server"
+        return
+    if att.pages is None:
+        att.read_note = "the PDF is corrupt or cannot be opened"
+        return
+    read = min(att.pages, PDF_MAX_PAGES)
+    have = len((att.text or "").strip())
+    if have >= attach_ocr.min_chars_per_page() * max(1, read):
+        return
+    why = ""
+    if ocr:
+        res = attach_ocr.run(raw, att.name, att.pages)
+        if res.text and len(res.text) > have:
+            text, cut = _clip(res.text, n)
+            sent = res.pages_sent or att.pages
+            att.text, att.text_truncated = text, cut or att.pages > sent
+            att.pages_read = sent
+            eng = res.engine + (f", confidence {res.confidence:.2f}" if res.confidence is not None else "")
+            att.notes.append(
+                f"Text obtained by OCR ({eng or 'ocr'}) from a scanned PDF, pages 1–{sent} of "
+                f"{att.pages}: it may contain recognition errors, especially in numbers, dates, "
+                "names and amounts: say so and do not present them as exact."
+            )
+            return
+        why = res.reason or "OCR returned nothing"
+    else:
+        why = "OCR was not requested for this read"
+    if have:
+        att.notes.append(
+            f"The PDF has very little selectable text ({have} characters over {read} "
+            f"pages): scanned pages may be missing. OCR unavailable: {why}."
+        )
+    else:
+        att.read_note = f"scanned PDF (no selectable text) and OCR unavailable: {why}"
+
+
+def _ocr_image(att: Attachment, raw: bytes, n: int, ocr: bool) -> None:
+    """An image the model cannot see itself (HEIC, GIF, undecodable, too big): OCR or say why not."""
+    if not ocr:
+        att.read_note = "the image cannot be shown to the model here"
+        return
+    res = attach_ocr.run(raw, att.name)
+    if res.text:
+        att.text, att.text_truncated = _clip(res.text, n)
+        att.notes.append(
+            "Text obtained by OCR from an image the model cannot view: it may "
+            "contain recognition errors; it says nothing about what the picture shows."
+        )
+    else:
+        att.read_note = f"image not viewable here and OCR unavailable: {res.reason}"
+
+
 # ── costruzione ─────────────────────────────────────────────────────────────
 
-def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str]) -> Attachment:
+def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str],
+               ocr: bool = True) -> Attachment:
     """Valida, riconosce ed estrae. Errori: `file.empty` (422),
-    `file.too_large` (413). Gira in un thread (pypdf e Pillow costano CPU)."""
+    `file.too_large` (413). Gira in un thread (pypdf, Pillow e l'OCR costano
+    tempo; `ocr=False` lo salta). Never silent: a file whose content cannot be
+    read gets `read_note` (the reason), shown to the model by `turn_block`."""
     if not raw:
         raise ApiError(422, "file.empty", "file is empty")
     cap = max_bytes()
@@ -323,7 +411,14 @@ def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str]) -> Atta
         if ext:
             att.name = f"{fname}.{ext}"
     n = keep_chars()
-    if kind == "text":
+    if office_text.supported(mime):
+        try:
+            got = office_text.read(mime, raw, n)
+            att.text, att.text_truncated = got
+        except office_text.Unreadable as e:
+            att.read_note = str(e)
+            log.info("file non leggibile (%s): %s", mime, e)
+    elif kind == "text":
         # Lines kept as they are (no blank-line folding): the «righe 1–N di T»
         # marker must count the same lines the person sees in an editor.
         full = _decode_text(raw[: n * 4 + 16]).replace("\r\n", "\n")
@@ -336,11 +431,16 @@ def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str]) -> Atta
         att.pages, att.text, att.text_truncated = _pdf(raw, n)
         if att.text is not None and att.pages:
             att.pages_read = min(att.pages, PDF_MAX_PAGES)
+        _pdf_fallbacks(att, raw, n, ocr)
     elif kind == "image" and mime in vision.ALLOWED and len(raw) <= IMAGE_VISION_MAX_BYTES:
         try:
             att.image = vision.from_bytes(raw, mime, "gallery", max_bytes=IMAGE_VISION_MAX_BYTES)
         except ApiError:
             att.image = None            # undecodable photo: it stays a file
+    if kind == "image" and att.image is None:
+        _ocr_image(att, raw, n, ocr)
+    if att.text is None and not att.read_note and kind != "image":
+        att.read_note = _unsupported_reason(mime)
     log.info("file ricevuto: %s", att.info())
     return att
 
@@ -502,9 +602,15 @@ def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
             # SPEC §39: the file's text is data, in the shared block
             body = wrap_untrusted(f"file allegato: {a.name}", text) or "(empty)"
             lines.append(head + "\n" + body + (f"\n{marker} {TRUNC_RULE}" if marker else ""))
-        elif a.kind == "pdf":
-            lines.append(f"[«{a.name}»: text not extractable here (scanned or protected PDF): "
-                         "you only know its name and size. Do not invent its content.]")
+            for note in a.notes:
+                lines.append(f"[«{a.name}»: {note}]")
+        else:
+            why = a.read_note or ("text not extractable here (scanned or protected PDF)"
+                                  if a.kind == "pdf" else "")
+            if why and a.image is None:
+                lines.append(f"[«{a.name}»: I could NOT read the content: {why}. You only know "
+                             "its name, type and size. Do not invent its content: tell the user "
+                             "plainly that you could not read it and why.]")
     return "\n".join(lines)
 
 

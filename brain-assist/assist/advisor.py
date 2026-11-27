@@ -127,6 +127,8 @@ async def build_context(chat: _Chat):
             elif got is not None and got.image is not None:
                 images.append((f"#{i + 1} {a['name']}", got.image))
                 lines.append(f"{head}: image, shown below")
+            elif got is not None and got.read_note:
+                lines.append(f"{head}: content NOT read: {got.read_note}")
             elif got is not None and got.kind == "pdf":
                 lines.append(f"{head}: text not extractable (scanned or protected)")
             else:

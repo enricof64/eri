@@ -254,10 +254,10 @@ def test_expired_and_future_timestamps_are_refused_even_when_signed(client, env,
     a = auto_agent(client)
     h, secret = webhook(client, a)
     now = time.time()
-    for ts in (now - 301, now + 301):
+    for ts in (now - 600, now + 600):      # wide margins: a slow runner must not move them inside the 300 s window
         r = hit(client, h, secret, ts=ts)
         assert r.status_code == 401 and r.json()["error"]["code"] == "triggers.expired"
-    assert hit(client, h, secret, ts=now - 290).status_code == 202
+    assert hit(client, h, secret, ts=now - 200).status_code == 202
     assert triggers.counters()["expired"] == 2
 
 

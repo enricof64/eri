@@ -17,6 +17,7 @@ is one `<dati_esterni>` block (§39), our own header outside it.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -628,7 +629,7 @@ async def browser_download(ctx: ToolContext, args: Dict[str, Any]) -> str:
         raw, name, mime = await client.download(tab.bsid, tab.owner, body)
     except BrowserError as e:
         return _err(e, "browser_download")
-    att = attachments.from_bytes(raw, name, mime)
+    att = await asyncio.to_thread(attachments.from_bytes, raw, name, mime)   # OCR may take a while
     if ctx.session is not None:
         attachments.store(ctx.session, [att])
     report(source=SOURCE, results=1)
