@@ -261,7 +261,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       },
     });
     if (o.subagents && subagentsAvailable(env)) {
-      taskGate = installSubagents(pi, { lang, agentDir, mode: approvals.mode, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1", profile: o.profile, env }).gate;
+      taskGate = installSubagents(pi, { lang, agentDir, mode: approvals.mode, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1", profile: o.profile, env, commitTrailers: o.commitTrailers }).gate;
     }
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });

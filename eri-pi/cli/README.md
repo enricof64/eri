@@ -155,6 +155,10 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
+With `worktree: true` (SPEC §669) each agent that changes files works in its own git worktree and branch (`eri/<agent>-<id>` under
+`~/.eri/worktrees`, from HEAD, without your uncommitted changes), so parallel agents don't collide. What they left is committed on the
+branch with your own git identity and trailers (never an invented identity); you review and `git merge` it, and `git worktree remove` the folder.
+
 ## Update notice
 
 At the start of a terminal session eri tells you, in one line, when a newer version is published (same `latest.json` as `eri update`; checked at most once a day, 2 s timeout, never blocks, never prints in `-p`/pipes/CI/child agents or with `--offline`). Switch it off with `ERI_NO_UPDATE_CHECK=1`.

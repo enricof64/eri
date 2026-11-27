@@ -26,6 +26,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 import type { PermissionMode } from "./policy.ts";
+import { createWorktree, finishWorktree } from "./worktree.ts";
 
 export const MAX_PARALLEL = 8;
 export const CONCURRENCY = 4;
@@ -92,6 +93,8 @@ export function childAccess(parent: PermissionMode, agent: AgentDef): Permission
 interface TaskItem {
   agent?: string;
   task: string;
+  /** Run in its own git worktree and branch (SPEC §669). */
+  worktree?: boolean;
 }
 
 /** The parent's own gate for the `task` call: null = allowed, else the reason it is blocked. */
@@ -109,7 +112,7 @@ export function taskBlock(input: Record<string, unknown>, mode: PermissionMode, 
 export function taskItems(input: Record<string, unknown>): TaskItem[] {
   const one = (x: unknown): TaskItem | null => {
     const o = (x ?? {}) as Record<string, unknown>;
-    return typeof o.task === "string" && o.task.trim() ? { agent: typeof o.agent === "string" && o.agent ? o.agent : undefined, task: o.task } : null;
+    return typeof o.task === "string" && o.task.trim() ? { agent: typeof o.agent === "string" && o.agent ? o.agent : undefined, task: o.task, worktree: o.worktree === true || (o.worktree === undefined && input.worktree === true) } : null;
   };
   if (Array.isArray(input.tasks) && input.tasks.length) return input.tasks.slice(0, MAX_PARALLEL).map(one).filter((x): x is TaskItem => !!x);
   const s = one(input);
@@ -262,6 +265,8 @@ export interface SubagentOptions {
   isPrivate: () => boolean;
   profile?: string;
   env?: NodeJS.ProcessEnv;
+  /** The person's own commit trailers (profile): put on the commit of a worktree's leftovers. */
+  commitTrailers?: readonly string[];
   /** Replaced in tests. */
   run?: typeof runChild;
 }
@@ -280,7 +285,8 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
       properties: {
         agent: { type: "string", description: "Agent name (default worker)" },
         task: { type: "string", description: "A complete, self-contained brief" },
-        tasks: { type: "array", description: "Several independent briefs, run in parallel", items: { type: "object", properties: { agent: { type: "string" }, task: { type: "string" } }, required: ["task"] } },
+        tasks: { type: "array", description: "Several independent briefs, run in parallel", items: { type: "object", properties: { agent: { type: "string" }, task: { type: "string" }, worktree: { type: "boolean" } }, required: ["task"] } },
+        worktree: { type: "boolean", description: "Give each agent that changes files its own git worktree and branch (from HEAD, without your uncommitted changes); you merge the branch afterwards. Use it when several agents edit the same repository at once." },
       },
     } as never,
     async execute(_id: string, params: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: any, ctx: any) {
@@ -296,8 +302,13 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
         const tag = `${agent.name}${items.length > 1 ? ` #${i + 1}` : ""}`;
         running.set(i, `${tag}: starting`);
         show();
+        let wt: ReturnType<typeof createWorktree> | null = null;
+        if (it.worktree && !agent.readonly) {
+          wt = createWorktree(ctx.cwd, agent.name, { agentDir: o.agentDir, env });
+          if (typeof wt === "string") return { tag, r: { ok: false, text: `worktree: ${wt}`, turns: 0, tools: 0 } as ChildResult, wtText: "" };
+        }
         const r = await run({
-          cwd: ctx.cwd,
+          cwd: wt ? wt.dir : ctx.cwd,
           agent,
           task: it.task,
           access: childAccess(o.mode(), agent),
@@ -311,9 +322,10 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
             show();
           },
         });
-        return { tag, r };
+        const wtText = wt ? finishWorktree(wt, { task: it.task, trailers: o.commitTrailers, env }).text : "";
+        return { tag, r, wtText };
       });
-      const text = results.map(({ tag, r }) => `${items.length > 1 || !r.ok ? `## ${tag}${r.ok ? "" : " (failed)"}\n` : ""}${capOutput(r.text)}`).join("\n\n");
+      const text = results.map(({ tag, r, wtText }) => `${items.length > 1 || !r.ok ? `## ${tag}${r.ok ? "" : " (failed)"}\n` : ""}${capOutput(r.text)}${wtText ? `\n${wtText}` : ""}`).join("\n\n");
       const done = results.map(({ tag, r }) => `${tag}: ${r.turns} turns, ${r.tools} tools`).join(" · ");
       return { content: [{ type: "text", text }], details: { summary: done }, isError: results.every(({ r }) => !r.ok) } as never;
     },
