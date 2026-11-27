@@ -543,7 +543,7 @@ def default_document() -> Dict[str, Any]:
                        "uses": ["chat", "code"], "code_roles": ["planner", "executor"], "max_tokens": 32768})
     ids = {m["id"] for m in models}
     return {"providers": [{"id": "litellm", "kind": "litellm"}],
-            "models": models + [x for x in env_chat_models() if x["id"] not in ids],
+            "models": models + [x for x in env_chat_models() + env_code_models() if x["id"] not in ids],
             "defaults": {"code_executor": executor, "code_planner": planner}}
 
 
@@ -567,6 +567,31 @@ def env_chat_models() -> List[Dict[str, Any]]:
             out.append({k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
                         if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
                                       "provider": "litellm", "uses": ["chat"]})
+    return out
+
+
+def env_code_models() -> List[Dict[str, Any]]:
+    """ASSIST_CODE_MODELS (SPEC §709): a JSON list of extra local models for ERI Code and QuERI only,
+    `[{"id", "label", "code_roles"?, "context_window"?, "max_tokens"?}]`, all LiteLLM models. They have no
+    `thinking` on purpose (a model trained or served with thinking off): the clients then show no reasoning
+    selector for them. Not offered to chat. Invalid JSON: none (logged)."""
+    raw = os.getenv("ASSIST_CODE_MODELS", "").strip()
+    if not raw:
+        return []
+    try:
+        rows = json.loads(raw)
+        if not isinstance(rows, list):
+            raise ValueError("not a list")
+    except ValueError as e:
+        log.warning("ASSIST_CODE_MODELS ignored (%s)", e)
+        return []
+    out = []
+    for r in rows:
+        if isinstance(r, dict) and r.get("id"):
+            roles = [x for x in (r.get("code_roles") or ["executor"]) if x in CODE_ROLES] or ["executor"]
+            out.append({k: r[k] for k in ("id", "context_window", "max_tokens") if k in r}
+                       | {"label": display_name(str(r.get("label") or r["id"]), False),
+                          "provider": "litellm", "uses": ["code"], "code_roles": roles})
     return out
 
 
@@ -687,7 +712,7 @@ def load() -> Registry:
         mtime = None
     from . import paid_models
     key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version(),
-           os.getenv("ASSIST_CHAT_MODELS", ""))
+           os.getenv("ASSIST_CHAT_MODELS", ""), os.getenv("ASSIST_CODE_MODELS", ""))
     if _CACHE.get("key") == key:
         return _CACHE["reg"]
     if path and mtime is not None:
@@ -697,7 +722,8 @@ def load() -> Registry:
         doc.setdefault("defaults", base["defaults"])
         known = {str(x.get("id")) for x in doc.get("models") or []}
         if any(p.get("id") == "litellm" for p in doc.get("providers") or []):
-            doc["models"] = list(doc.get("models") or []) + [x for x in env_chat_models() if x["id"] not in known]
+            doc["models"] = list(doc.get("models") or []) + [x for x in env_chat_models() + env_code_models()
+                                                             if x["id"] not in known]
     else:
         doc = default_document()
     reg, _ = parse(doc)

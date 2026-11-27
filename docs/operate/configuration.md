@@ -227,6 +227,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `ASSIST_MODEL` | no | `eri-tastiera` | Chat model alias (LiteLLM) |
 | `ASSIST_MODEL_DEEP` | no | `eri-high` | Reasoning model alias |
 | `ASSIST_MODELS_ALLOWED` | no | (empty) | Models a client may request; empty = the two above plus the defaults |
+| `ASSIST_CODE_MODELS` | no | (empty) | JSON list `[{id, label, code_roles?, context_window?, max_tokens?}]` of extra local LiteLLM models offered to ERI Code and QuERI only; they have no reasoning selector (SPEC §709) |
 | `STT_MODEL` | no | `whisper-1` | Speech-to-text model alias |
 | `STT_VOCABULARY` | no | (empty) | Words to favour in speech recognition |
 | `STT_PROMPT` | no | (empty) | Custom Whisper prompt; set but empty = no prompt at all |
