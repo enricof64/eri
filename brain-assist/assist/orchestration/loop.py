@@ -258,6 +258,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                      # prefix fingerprints: if they change between turns, the prompt
                      # cache cannot work (cached_tokens diagnosis)
                      "prefix_fp": _fingerprint(st),
+                     "reasoning": _reasoning_label(st),
                      "prompt_tokens": u.get("prompt_tokens"),
                      "completion_tokens": u.get("completion_tokens")}
             if info.get("first_token_ms") is not None:
@@ -540,6 +541,16 @@ def _fingerprint(st: TurnState) -> str:
     import hashlib
     h = lambda o: hashlib.sha1(json.dumps(o, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:6]
     return f"tools:{h(st.tools)} sys:{h(st.messages[0])} hist:{h(st.messages[1:st.user_index])}"
+
+
+def _reasoning_label(st: TurnState) -> str:
+    """SPEC §690: the reasoning level of this step, for the trace: the effort sent
+    (`low`, `high`, `xhigh`...), `on` (thinking by alias or toggle), or `off`. A word, never content."""
+    kw = st.template_kwargs or {}
+    effort = kw.get("reasoning_effort")
+    if effort and kw.get("enable_thinking") is not False:
+        return str(effort)[:20]
+    return "on" if llm._local_thinking(st.model, st.template_kwargs) else "off"
 
 
 def _finish_timings(st: TurnState) -> None:

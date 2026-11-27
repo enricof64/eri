@@ -100,7 +100,8 @@ def test_capture_caps_steps_and_keeps_cache_and_finish():
     tr = trace.capture({"llm": llm, "surface": "chat/voice", "tools_tokens": 1234, "total": 9000}, [])
     assert len(tr["llm_steps"]) == trace.MAX_LLM_STEPS
     assert tr["llm_steps"][0] == {"ms": 100, "first_token_ms": 50, "prompt_tokens": 1000, "cached_tokens": 900,
-                                  "completion_tokens": 5, "finish_reason": "tool_calls", "tools": ["a", "b"]}
+                                  "completion_tokens": 5, "finish_reason": "tool_calls", "tools": ["a", "b"],
+                                  "prefix_fp": "x"}                # SPEC §690: optional
     assert tr["surface"] == "chat/voice" and tr["tools_tokens"] == 1234
     assert tr["llm"]["steps"] == 20            # the totals still count every step
 
@@ -258,3 +259,31 @@ def test_runner_multi_turn_case_and_figures(fake, tmp_path, monkeypatch):
 
 def test_orchestrator_imports_flag_helper():
     assert orchestrator.tool_packs_mode is config.tool_packs_mode
+
+
+def test_trace_keeps_prefix_fp_and_reasoning_and_old_rows_still_read():
+    """SPEC §690: `prefix_fp` and `reasoning` are optional per-step fields."""
+    fp = "tools:a1b2c3 sys:d4e5f6 hist:0a1b2c"
+    tr = trace.capture({"llm": [{"ms": 5, "prefix_fp": fp, "reasoning": "xhigh"},
+                                {"ms": 6, "prefix_fp": fp * 5, "reasoning": "off"},
+                                {"ms": 7}]}, [])
+    a, b, c = tr["llm_steps"]
+    assert a["prefix_fp"] == fp and a["reasoning"] == "xhigh"
+    assert len(b["prefix_fp"]) == 60 and b["reasoning"] == "off"
+    assert "prefix_fp" not in c and "reasoning" not in c          # an old row reads as before
+
+
+def test_recorded_turn_has_fingerprint_hashes_and_a_level_word(people, client):
+    steps = _turn(client, people)["meta"]["trace"]["llm_steps"]
+    assert re.fullmatch(r"tools:\w{6} sys:\w{6} hist:\w{6}", steps[0]["prefix_fp"])
+    assert steps[0]["reasoning"] == "off"
+
+
+def test_reasoning_label_from_the_request_kwargs():
+    from types import SimpleNamespace
+    from assist.orchestration import loop
+    mk = lambda kw: SimpleNamespace(model="m", template_kwargs=kw)
+    assert loop._reasoning_label(mk({"reasoning_effort": "high"})) == "high"
+    assert loop._reasoning_label(mk({"enable_thinking": False})) == "off"
+    assert loop._reasoning_label(mk({"enable_thinking": True})) == "on"
+    assert loop._reasoning_label(mk(None)) == "off"

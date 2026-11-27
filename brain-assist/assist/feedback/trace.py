@@ -101,6 +101,11 @@ def llm_steps(llm: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 d[k] = n
         if e.get("finish_reason"):
             d["finish_reason"] = str(e["finish_reason"])[:20]
+        # SPEC §690: optional, absent in traces recorded before. Hashes and a level word only.
+        if e.get("prefix_fp"):
+            d["prefix_fp"] = str(e["prefix_fp"])[:60]
+        if e.get("reasoning"):
+            d["reasoning"] = str(e["reasoning"])[:20]
         if e.get("tools"):
             d["tools"] = [str(t)[:80] for t in e["tools"]][:8]
         rows.append(d)
