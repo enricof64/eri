@@ -774,4 +774,6 @@
     <string name="space_opened_first">Opened in its space: do it from here.</string>
     <string name="attachment_open_cd">Open attachment: %1$s</string>
     <string name="attachment_gone">This attachment is no longer available</string>
+    <string name="attachment_image_cd">Image: %1$s</string>
+    <string name="attachment_viewer_close">Close the image viewer</string>
 </resources>

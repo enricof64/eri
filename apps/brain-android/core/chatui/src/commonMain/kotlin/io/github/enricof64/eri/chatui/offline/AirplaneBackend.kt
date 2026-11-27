@@ -44,6 +44,7 @@ class AirplaneBackend(private val inner: ChatBackend, private val off: MutableSt
     override suspend fun exportMarkdown(id: String) = net { inner.exportMarkdown(id) }
     override suspend fun feedback(id: String, messageId: String) = net { inner.feedback(id, messageId) }
     override suspend fun sendFeedback(id: String, messageId: String, note: String) = net { inner.sendFeedback(id, messageId, note) }
+    override suspend fun attachmentBytes(id: String, thumb: Boolean) = net { inner.attachmentBytes(id, thumb) }
     override suspend fun attachmentUrl(id: String) = net { inner.attachmentUrl(id) }
     override suspend fun secondOpinion(id: String, model: String) = net { inner.secondOpinion(id, model) }
     override suspend fun archivedConversations() = net { inner.archivedConversations() }

@@ -774,4 +774,6 @@
     <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>
     <string name="attachment_open_cd">Apri allegato: %1$s</string>
     <string name="attachment_gone">Questo allegato non è più disponibile</string>
+    <string name="attachment_image_cd">Immagine: %1$s</string>
+    <string name="attachment_viewer_close">Chiudi il visualizzatore</string>
 </resources>

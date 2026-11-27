@@ -344,9 +344,11 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
     val lastId = s.messages.lastOrNull()?.id
     val busy = ConversationReducer.running(s)
     // what a row may do; the shared `MessageItem` draws only the actions that are not null
+    val attachmentImages = remember(controller) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader { id, thumb -> controller.attachmentBytes(id, thumb) } }
     fun actionsFor(m: UiMessage): MessageActions = MessageActions(
         onCopy = { x: UiMessage -> clipboard.setText(AnnotatedString(x.text)); flash = copiedText },
         // SPEC §313: a signed link, opened by the system; «no longer available» when it fails
+        imageLoader = if (!s.offlineCopy) attachmentImages else null,
         onOpenAttachment = if (!s.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
             scope.launch {
                 io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { controller.attachmentUrl(it) },

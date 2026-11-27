@@ -318,6 +318,13 @@ class HistoryApi(
     suspend fun attachmentLink(id: String): io.github.enricof64.eri.shared.history.AttachmentLink =
         send("/v1/history/attachments/${seg(id)}/link", Verb.POST, "{}", io.github.enricof64.eri.shared.history.AttachmentLink.serializer())
 
+    /**
+     * SPEC §313.1: the bytes of stored attachment [id] with the session's Bearer token (no signed link, so nothing to leak):
+     * the 480 px WebP when [thumb], else the original. 404 = no stored copy.
+     */
+    suspend fun attachmentBytes(id: String, thumb: Boolean): ByteArray =
+        call { http.get("$baseUrl/v1/history/attachments/${seg(id)}") { auth(); parameter("variant", if (thumb) "thumb" else "original") } }.bodyAsBytes()
+
     // ── in-chat timers (SPEC §33) ───────────────────────────────────────────
     /** `cancel` (and, for timers without a phone behind them, `pause` / `resume` / `add`). */
     suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =

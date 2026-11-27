@@ -52,3 +52,16 @@ class AttachmentLinkApiTest {
         assertFalse(b.available); assertFalse(b.thumb)
     }
 }
+
+class AttachmentBytesApiTest {
+    @Test fun bytesAreAGetWithBearerAndTheVariant() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val api = HistoryApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req -> seen += req; respond(byteArrayOf(1, 2, 3)) }))
+        assertEquals(listOf<Byte>(1, 2, 3), api.attachmentBytes("ab12", thumb = true).toList())
+        api.attachmentBytes("ab12", thumb = false)
+        assertEquals("/v1/history/attachments/ab12", seen[0].url.encodedPath)
+        assertEquals("thumb", seen[0].url.parameters["variant"]); assertEquals("original", seen[1].url.parameters["variant"])
+        assertEquals("Bearer sbmcp_t", seen[0].headers[HttpHeaders.Authorization])
+        assertEquals(HttpMethod.Get, seen[0].method)
+    }
+}

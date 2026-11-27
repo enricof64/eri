@@ -130,6 +130,8 @@ class MessageActions(
     val readingId: String? = null,
     /** SPEC §313: tap on a sent attachment with a stored copy; null = chips are plain (nothing opens). */
     val onOpenAttachment: ((io.github.enricof64.eri.shared.history.HistoryAttachment) -> Unit)? = null,
+    /** SPEC §666: loads the pictures of sent images (thumbnail in the bubble, original in the viewer); null = images stay chips. */
+    val imageLoader: AttachmentImageLoader? = null,
 )
 
 @Composable
@@ -188,10 +190,17 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
                 }
             }
             if (m.attachments.isNotEmpty()) {
+                val loader = actions.imageLoader
+                val pics = if (loader != null) m.attachments.filter { it.showsThumb() } else emptyList()
+                var viewerAt by remember(m.id) { mutableStateOf<Int?>(null) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.widthIn(max = maxBubble)) {
-                    m.attachments.forEach { a -> AttachmentChip(a, actions.onOpenAttachment?.takeIf { a.available }?.let { open -> { open(a) } }) }
+                    m.attachments.forEach { a ->
+                        val chip: @Composable () -> Unit = { AttachmentChip(a, actions.onOpenAttachment?.takeIf { a.available }?.let { open -> { open(a) } }) }
+                        if (loader != null && a in pics) AttachmentThumb(a, loader, onOpen = { viewerAt = pics.indexOf(a) }, onFailed = chip) else chip()
+                    }
                 }
+                viewerAt?.let { i -> if (loader != null) AttachmentImageViewer(pics, i, loader) { viewerAt = null } }
             }
             if (m.text.isNotEmpty() || m.replyTo != null) {
                 Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2)) {

@@ -455,10 +455,12 @@ fun ChatHome(
     val prefsRev by platform.prefsRevision.collectLifecycle()
     var galleryResume by remember(prefsRev) { mutableStateOf(platform.galleryResume()) }
 
+    val attachmentImages = remember(conversation) { AttachmentImageLoader { id, thumb -> conversation.attachmentBytes(id, thumb) } }
     val messageActions = MessageActions(
         animations = animations,
         onCopy = { m -> host.copyText(assistantName, m.text); toast(copiedText) },
         // SPEC §313: a signed link, opened by the system; «no longer available» when it fails
+        imageLoader = if (!cs.offlineCopy) attachmentImages else null,
         onOpenAttachment = if (!cs.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
             scope.launch {
                 io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { conversation.attachmentUrl(it) },
