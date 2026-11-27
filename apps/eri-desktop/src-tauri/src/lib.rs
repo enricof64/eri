@@ -15,7 +15,9 @@
 //! but new windows are routed: the dashboard link focuses the dashboard window,
 //! anything else opens in the system browser.
 
+mod action_log;
 mod auth;
+mod computer_policy;
 mod config;
 mod device_channel;
 #[cfg(target_os = "macos")]
