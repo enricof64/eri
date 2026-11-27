@@ -1002,6 +1002,8 @@ private fun looksLikeOtp(body: String): Boolean {
 @Composable
 private fun previewTextFor(room: ChatRoom): String {
     val last = room.lastMessage ?: return ""
+    // SPEC §697: a captioned photo previews its caption (the kind icon beside it still says it is a photo).
+    last.caption?.takeIf { it.isNotBlank() }?.let { return it.replace('\n', ' ') }
     return if (last.msgtype == "m.text" || last.msgtype == "m.notice") last.body else mediaPreviewText(last)
 }
 

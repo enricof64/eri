@@ -288,6 +288,11 @@ internal fun MessageBubble(
                         }
                     }
                 }
+                // SPEC §697: the caption of a photo/video/voice/file sits under the media, in the bubble.
+                msg.caption?.let { caption ->
+                    val captionText = if (searchQuery.isNotBlank()) searchHighlighted(AnnotatedString(caption), searchQuery, fg) else AnnotatedString(caption)
+                    Text(captionText, color = fg, style = BrainType.body, modifier = Modifier.padding(top = 4.dp, start = if (msg.msgtype == "m.image" || msg.msgtype == "m.video") 4.dp else 0.dp, end = 4.dp))
+                }
                 // The time sits on the last bubble of a run only; the per-message markers stay on every one.
                 if (groupPosition.last || msg.edited || msg.fromPhone || msg.readByOther) Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {

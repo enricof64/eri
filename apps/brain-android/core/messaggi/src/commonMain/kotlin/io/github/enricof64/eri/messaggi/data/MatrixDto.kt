@@ -226,9 +226,11 @@ fun mediaMessageContent(
     heightPx: Int? = null,
     durationMillis: Long? = null,
     isVoice: Boolean = false,
+    /** SPEC §697: a caption (forwarding a captioned media message): `body` becomes the caption, `filename` stays the name. */
+    caption: String? = null,
 ): JsonObject = buildJsonObject {
     put("msgtype", msgtype)
-    put("body", filename)
+    put("body", caption?.takeIf { it.isNotBlank() && it != filename } ?: filename)
     put("filename", filename)
     put("url", mxcUrl)
     putJsonObject("info") {

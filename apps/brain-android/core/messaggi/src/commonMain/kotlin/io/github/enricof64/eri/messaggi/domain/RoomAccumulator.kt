@@ -444,6 +444,13 @@ class RoomAccumulator(
                     mediaIsVoice = newContent.isVoiceMessage() || st.messages[idx].mediaIsVoice,
                     geoUri = newContent.geoUri() ?: st.messages[idx].geoUri,
                     mediaFilename = newContent.str("filename") ?: st.messages[idx].mediaFilename,
+                    caption = mediaCaption(
+                        msgtype,
+                        // An edit usually omits `filename`: the original's still names the file (so a caption edit stays a caption).
+                        (newContent.str("filename") ?: st.messages[idx].mediaFilename)
+                            ?.let { fn -> JsonObject(newContent + ("filename" to kotlinx.serialization.json.JsonPrimitive(fn))) } ?: newContent,
+                        newBody,
+                    ),
                     // Same `?:`-onto-the-old-value reasoning as every other field above: an edit
                     // that is purely textual (a caption fix with no mention at all in the new
                     // text) should not retroactively ERASE a mention the ORIGINAL send carried —
@@ -479,6 +486,7 @@ class RoomAccumulator(
             mediaIsVoice = ev.content.isVoiceMessage(),
             geoUri = ev.content.geoUri(),
             mediaFilename = ev.content.str("filename"),
+            caption = mediaCaption(msgtype, ev.content, body),
             mentions = ev.content.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) },
             replyToEventId = replyTo,
         )

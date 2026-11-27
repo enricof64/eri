@@ -11,6 +11,8 @@ private val NON_TEXT_MSGTYPES = setOf("m.image", "m.video", "m.audio", "m.file",
  * [ReplyQuote], so neither the quote nor any HTML formatting ever leaks into the copied text.
  */
 fun messageActionText(msg: ChatMessage): String? {
+    // SPEC §697: copying/forwarding/sharing a captioned media message acts on its caption.
+    msg.caption?.takeIf { it.isNotBlank() }?.let { return it }
     if (msg.msgtype in NON_TEXT_MSGTYPES) return null
     return msg.body.takeIf { it.isNotBlank() }
 }

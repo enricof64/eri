@@ -69,10 +69,11 @@ private fun previewAvatarLoader(): AvatarLoader {
 private fun previewMessage(
     eventId: String, sender: String, senderName: String, body: String, mine: Boolean,
     minutesAgo: Long, msgtype: String = "m.text", mediaSizeBytes: Long? = null, mediaMimeType: String? = null,
+    caption: String? = null,
 ) = ChatMessage(
     eventId = eventId, roomId = "!preview:example.org", sender = sender, senderName = senderName, body = body,
     timestampMillis = System.currentTimeMillis() - minutesAgo * 60_000, mine = mine, msgtype = msgtype,
-    mediaSizeBytes = mediaSizeBytes, mediaMimeType = mediaMimeType,
+    mediaSizeBytes = mediaSizeBytes, mediaMimeType = mediaMimeType, caption = caption,
 )
 
 /** A 1:1 chat (DESIGN.md §3's own bug report): text + image + voice note + file bubbles, both
@@ -84,6 +85,7 @@ private val previewOneOnOneMessages = listOf(
     previewMessage("\$2", "@enrico:example.org", "Enrico", "Sì, verso le 20!", mine = true, minutesAgo = 38),
     previewMessage("\$3", "@enrico-ghost-1:example.org", "Enrico", "Porto anche il dolce", mine = true, minutesAgo = 37),
     previewMessage("\$4", "@alice:example.org", "Alice", "Perfetto 🎉", mine = false, minutesAgo = 20, msgtype = "m.image"),
+    previewMessage("\$4b", "@alice:example.org", "Alice", "Ordine confermato\nIl tuo ordine è stato registrato.", mine = false, minutesAgo = 18, msgtype = "m.image", caption = "Ordine confermato\nIl tuo ordine è stato registrato."),
     previewMessage("\$5", "@enrico:example.org", "Enrico", "Voice message.ogg", mine = true, minutesAgo = 15, msgtype = "m.audio"),
     previewMessage("\$6", "@alice:example.org", "Alice", "contratto.pdf", mine = false, minutesAgo = 5, msgtype = "m.file", mediaSizeBytes = 204_800L, mediaMimeType = "application/pdf"),
 )

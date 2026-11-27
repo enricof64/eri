@@ -21,6 +21,10 @@ fun foldForSearch(s: String): String {
 
 /** The text a conversation search looks into for [msg], or `null` when it has none. */
 fun searchableText(msg: ChatMessage): String? {
+    // SPEC §697: a caption is text somebody wrote; a file's name is searchable next to it.
+    msg.caption?.takeIf { it.isNotBlank() }?.let { cap ->
+        return if (msg.msgtype == "m.file") listOfNotNull(msg.mediaFilename?.takeIf { it.isNotBlank() }, cap).joinToString("\n") else cap
+    }
     if (msg.msgtype in NO_SEARCH_TEXT) return null
     val text = if (msg.msgtype == "m.file") msg.mediaFilename?.takeIf { it.isNotBlank() } ?: msg.body else msg.body
     return text.takeIf { it.isNotBlank() }
