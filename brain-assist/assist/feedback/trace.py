@@ -120,6 +120,26 @@ def capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str = "
         return {}
 
 
+def _verify_row(v: Dict[str, Any]) -> Dict[str, Any]:
+    """The answer check of a turn (SPEC §162.4, §698): mode, outcome, cost in numbers, the NUMBER of
+    issues and their kinds from a closed set. Never the text of an issue: it quotes the person's documents."""
+    from .. import verify
+    d: Dict[str, Any] = {"mode": str(v.get("mode") or "")[:10]}
+    if "ok" in v:
+        d["ok"] = bool(v["ok"])
+    if v.get("error"):
+        d["error"] = str(v["error"])[:40]
+    for k in ("ms", "input_chars", "prompt_tokens", "completion_tokens", "cached_tokens"):
+        n = _int(v.get(k))
+        if n is not None:
+            d[k] = n
+    issues = [str(i) for i in (v.get("issues") or [])[:3]]
+    if issues:
+        d["n_issues"] = len(issues)
+        d["kinds"] = sorted({verify.kind_of(i) for i in issues})
+    return d
+
+
 def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     if turn_id:
@@ -162,6 +182,9 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
         limits["text_tool_calls"] = len(timings["text_tool_calls"])
     if limits:
         out["limits"] = limits
+    v = timings.get("verify")
+    if isinstance(v, dict):         # SPEC §698: what the answer check (shadow or on) found
+        out["verify"] = _verify_row(v)
     if timings.get("total") is not None:
         out["total_ms"] = timings["total"]
     # SPEC §224: the phases a voice turn already measured (numbers only)

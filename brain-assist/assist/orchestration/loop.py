@@ -534,6 +534,9 @@ async def _verify(st: TurnState, text: str, on_delta: DeltaCb) -> str:
     res = await verify.check(text, srcs, st.ctx.user_text)
     res["mode"] = m
     st.timings["verify"] = res
+    # SPEC §698: one line per check, counts only (no issue text is kept anywhere)
+    log.info("verify: mode=%s ok=%s issues=%d ms=%s error=%s", m, res.get("ok"),
+             len(res.get("issues") or []), res.get("ms"), res.get("error") or "-")
     if m == "on" and res.get("issues"):
         extra = verify.note(res["issues"])
         if on_delta is not None:

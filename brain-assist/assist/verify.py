@@ -175,6 +175,23 @@ def parse(raw: str) -> Optional[Dict[str, Any]]:
     return {"ok": ok, "issues": [] if ok else issues}
 
 
+# Closed set of flag kinds (SPEC §698): the only thing of an issue that is ever stored. The text
+# of an issue quotes values of the person's documents and is never kept.
+KINDS = ("arithmetic", "label", "quote", "missing", "other")
+_KIND_RX = (("arithmetic", re.compile(r"somm|total|conto|non torna|aritmet|differenz|prodott|calcol", re.I)),
+            ("label", re.compile(r"taeg|\btae\b|\bapr\b|nominal|lord|nett|mensil|annu|etichett|riferit", re.I)),
+            ("quote", re.compile(r"citaz|virgolett|[«»“”\"]", re.I)),
+            ("missing", re.compile(r"non (?:è |e' )?(?:present|trovat|compar|indicat|riport)|assent|manc", re.I)))
+
+
+def kind_of(issue: str) -> str:
+    """The kind of one issue, from KINDS (a guess from keywords; `other` when none fits)."""
+    for k, rx in _KIND_RX:
+        if rx.search(issue or ""):
+            return k
+    return "other"
+
+
 def note(issues: List[str]) -> str:
     return "\n\n---\n" + NOTE_HEAD + "\n" + "\n".join(f"- {i}" for i in issues)
 

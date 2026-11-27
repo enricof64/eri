@@ -81,7 +81,19 @@ def _figures(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             if i == 0:
                 prompt1 += int(s["prompt_tokens"])
                 cached1 += int(s["cached_tokens"])
+    ver = [tr["verify"] for tr in rows if isinstance(tr.get("verify"), dict)]
     return {"turns": len(rows),
+            # SPEC §698: the answer check (shadow or on): how many turns it ran on, flagged, failed
+            "verify": ({"checked": len(ver), "flagged": sum(1 for v in ver if v.get("n_issues")),
+                        "errors": sum(1 for v in ver if v.get("error")),
+                        "kinds": {k: sum(1 for v in ver if k in (v.get("kinds") or ()))
+                                  for k in sorted({k for v in ver for k in v.get("kinds") or ()})},
+                        # the turns to look at by hand in the history (no issue text is stored)
+                        "flagged_turn_ids": [tr.get("turn_id") for tr in rows
+                                             if isinstance(tr.get("verify"), dict)
+                                             and tr["verify"].get("n_issues") and tr.get("turn_id")][:50],
+                        "ms_p50": _pct([v.get("ms") for v in ver], 0.5),
+                        "ms_p90": _pct([v.get("ms") for v in ver], 0.9)} if ver else None),
             "ttft_ms_p50": _pct(ttft, 0.5), "ttft_ms_p90": _pct(ttft, 0.9),
             "steps_p50": _pct(n_steps, 0.5), "steps_p90": _pct(n_steps, 0.9),
             "steps_mean": round(sum(n_steps) / len(n_steps), 2) if n_steps else None,
