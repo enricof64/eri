@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -14,18 +15,24 @@ import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.ui.ConversationPane
 import io.github.enricof64.eri.chat.ui.ConversationPaneActions
 import io.github.enricof64.eri.chat.ui.ConversationPaneModel
+import io.github.enricof64.eri.chat.ui.ConversationSlots
 import io.github.enricof64.eri.chat.ui.GroupApprovalActions
 import io.github.enricof64.eri.chat.ui.MessageActions
+import io.github.enricof64.eri.chatui.offline.pendingTailItems
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_delete
 import io.github.enricof64.eri.chatui.resources.chat_delete_body
 import io.github.enricof64.eri.chatui.resources.chat_delete_title
 import io.github.enricof64.eri.chatui.resources.chat_reply_assistant
+import io.github.enricof64.eri.chatui.resources.offline_banner_chat
 import io.github.enricof64.eri.shared.history.ChatSource
 import org.jetbrains.compose.resources.stringResource
 
 /** DEBUG SEAM (`-eriDevPane YES`): the open chat is drawn by Android's shared conversation pane (SPEC 700). */
 object ChatPaneSeam { var shared: Boolean = false }
+
+/** Picks the agent with this id (null = the plain assistant) in the chat on screen or the new chat. */
+fun ChatHost.pickAgentById(id: String?) { pickAgent(agents.value?.firstOrNull { it.id == id }) }
 
 /**
  * The open chat of ERI Chat on iOS drawn by Android's shared [ConversationPane] (SPEC 700): the pane is fed by the host's
@@ -56,10 +63,22 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val sourceOpener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
     val speaker = stringResource(Res.string.chat_reply_assistant)
+    val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
+    val attachmentImages = remember(host) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader { id, thumb -> host.attachmentBytes(id, thumb) } }
+    val focusOn = host.focus?.on?.collectAsState()?.value == true
+    val roster by host.agents.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(host) { host.loadAgents() }
     var deleting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     val online = cs.canSend && !cs.loading
+    val errs = rememberChatErrorTexts()
+    val waiting = host.pendingHere(host.offlinePending.collectAsState().value, cs)
+    val pendingNow = remember(waiting) { waiting }
+    val offlineText = stringResource(Res.string.offline_banner_chat)
+    val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(host.language) }
+    val tools = host.tools
+    val linkedFolders = (cs.conversation?.knowledgeFolders ?: host.newChatFolders.collectAsState().value).map { io.github.enricof64.eri.shared.history.ChatFolder(it, fromProject = false) }
     val message = MessageActions(
         animations = animations,
         onCopy = { m -> clipboard.setText(AnnotatedString(m.text)) },
@@ -79,6 +98,16 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         },
         showThinking = showThinking,
         onFeedback = null,
+        onOpenArtifact = artifacts?.let { a -> { ref: io.github.enricof64.eri.shared.history.ArtifactRef -> a.open(ref) } },
+        openArtifactId = artifacts?.viewer?.state?.collectAsState()?.value?.ref?.id,
+        inlineCards = artifacts?.inlineCards,
+        imageLoader = if (!cs.offlineCopy) attachmentImages else null,
+        onOpenAttachment = if (!cs.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
+            scope.launch {
+                io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { host.attachmentUrl(it) },
+                    open = { uri.openUri(it) }, unavailable = {})
+            }
+        } else null,
     )
     ConversationPane(
         model = ConversationPaneModel(
@@ -86,6 +115,23 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
             deepSearch = deep, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
+            agents = roster.orEmpty(),
+            agent = roster?.firstOrNull { it.id == cs.agentId },
+            voiceChatOffered = host.voice != null && online && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
+            folders = if (tools != null) linkedFolders else emptyList(),
+            slots = ConversationSlots(
+                focusMode = focusOn,
+                banner = {
+                    if (focusOn) io.github.enricof64.eri.chatui.focus.FocusBar(host, onBack = host::back)
+                    if (cs.offlineCopy && host.offline != null) io.github.enricof64.eri.chatui.offline.OfflineBanner(offlineText)
+                },
+                tailVisible = pendingNow.isNotEmpty(),
+                listTail = if (pendingNow.isNotEmpty()) ({ pendingTailItems(pendingNow, errs, host) }) else null,
+                aboveComposer = {
+                    cs.error?.takeIf { it.isNotBlank() && cs.messages.isNotEmpty() }?.let { NoticeLine(it, onDismiss = host::dismissError) }
+                    io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(host, approvalStrings)
+                },
+            ),
         ),
         actions = ConversationPaneActions(
             onMenu = null,
@@ -116,10 +162,12 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onPromoteAll = { host.promote() },
             onNotice = {},
             message = message,
-            onPickAgent = conv::selectAgent,
+            voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = { host.voice?.start(cs.conversation?.id) }),
+            onPickAgent = host::pickAgentById,
             onAnswerAsk = { ask, d -> host.answerAsk(ask, d) },
             onDraftConsumed = host::handBackConsumed,
             onLinkFolder = if (host.tools != null && online) host::openFolderPicker else null,
+            onUnlinkFolder = { f -> host.setFolders(linkedFoldersNow(cs, host).filterNot { it == f }) },
             onDecideApproval = { id, approve, remember -> conv.decideApproval(id, approve, remember) },
             loadApprovalImage = { id -> host.approvalImage(id) },
             groupApprovals = GroupApprovalActions(
@@ -138,3 +186,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         stringResource(Res.string.chat_delete_title), stringResource(Res.string.chat_delete_body), stringResource(Res.string.chat_delete),
         onDismiss = { deleting = false }, onConfirm = { deleting = false; conv.delete() })
 }
+
+/** The folders linked to the chat on screen: its own, or the ones picked for a new chat. */
+private fun linkedFoldersNow(cs: io.github.enricof64.eri.chat.conversation.ConversationState, host: ChatHost) =
+    cs.conversation?.knowledgeFolders ?: host.newChatFolders.value

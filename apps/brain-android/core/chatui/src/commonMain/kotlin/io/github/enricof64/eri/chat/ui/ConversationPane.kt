@@ -107,6 +107,24 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
+/**
+ * What a host adds to the chat view that the pane has no field for (ERI Chat on iOS: its offline banner, the queue of messages
+ * waiting to send, the error line above the composer). Every slot is optional; null = the pane as on Android. Unlike
+ * [ConversationExtras] (ERI Code's, which changes how the pane behaves) these only add things.
+ */
+class ConversationSlots(
+    /** Under the top bar and the chat's folders: a banner (offline, a notice). */
+    val banner: (@Composable () -> Unit)? = null,
+    /** Items after the messages and the approval cards (the messages waiting to send). */
+    val listTail: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** [listTail] draws something: the list is shown (and not the empty chat) even with no message yet. */
+    val tailVisible: Boolean = false,
+    /** Between the messages and the composer (the one line a failure leaves). */
+    val aboveComposer: (@Composable () -> Unit)? = null,
+    /** Focus mode (SPEC §404.4): the top bar and the chat's folders are left out; the host's banner carries the way back. */
+    val focusMode: Boolean = false,
+)
+
 /** Everything the conversation pane shows, and what it can ask for. */
 class ConversationPaneModel(
     val state: ConversationState,
@@ -150,6 +168,8 @@ class ConversationPaneModel(
     val reply: io.github.enricof64.eri.shared.history.ReplyRef? = null,
     /** SPEC §350.3: the message flashing after a tap on its quote. */
     val highlightId: String? = null,
+    /** What the host adds to the view (ERI Chat on iOS); null = nothing. */
+    val slots: ConversationSlots? = null,
 ) {
     /** Who answers: the agent's name, else the assistant's. */
     val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
@@ -388,12 +408,13 @@ fun ConversationPane(
 
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(model, actions, onPopup = if (canPopup) { { popup = true } } else null)
-        if (!s.offlineCopy && extras == null) ChatFolderBar(model.folders, actions.onUnlinkFolder.takeIf { s.canSend }, actions.onLinkFolder.takeIf { s.canSend },
+        if (model.slots?.focusMode != true) TopBar(model, actions, onPopup = if (canPopup) { { popup = true } } else null)
+        if (!s.offlineCopy && extras == null && model.slots?.focusMode != true) ChatFolderBar(model.folders, actions.onUnlinkFolder.takeIf { s.canSend }, actions.onLinkFolder.takeIf { s.canSend },
             actions.onChatFiles.takeIf { s.conversation != null })
         // the server cannot be reached: one tap moves this chat to the phone's model (when it is there)
         val usePhone = { actions.onSelectModel(io.github.enricof64.eri.chat.conversation.ChatModels.PHONE) }
             .takeIf { model.modelChoice.localModel != null && !s.local }
+        model.slots?.banner?.invoke()
         if (!model.online || s.offlineCopy) {
             OfflineBanner(if (s.phonePick) io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL else s.offlineRoute, model.assistantName,
                 onRetry = actions.onRetry, onUsePhone = usePhone)
@@ -413,7 +434,7 @@ fun ConversationPane(
             when {
                 s.loading && s.messages.isEmpty() && extras == null -> OpeningSkeleton(Modifier.fillMaxSize())
                 s.error != null && s.messages.isEmpty() && extras == null -> ErrorBox(s.error.orEmpty(), actions.onRetry, Modifier.align(Alignment.Center))
-                s.messages.isEmpty() && extras == null -> EmptyChat(model, actions, Modifier.align(Alignment.Center))
+                s.messages.isEmpty() && extras == null && model.slots?.tailVisible != true -> EmptyChat(model, actions, Modifier.align(Alignment.Center))
             }
             // Only with messages: an empty list on top would swallow the taps of the
             // agent picker and the starters below it. Code always has its banner.
@@ -421,7 +442,7 @@ fun ConversationPane(
             val hasRows = s.messages.isNotEmpty()
             val fade = remember(convId, hasRows) { androidx.compose.animation.core.Animatable(0.35f) }
             LaunchedEffect(convId, hasRows) { fade.animateTo(1f, androidx.compose.animation.core.tween(150)) }
-            if (s.messages.isNotEmpty() || s.loadingOlder || extras != null) LazyColumn(
+            if (s.messages.isNotEmpty() || s.loadingOlder || extras != null || model.slots?.tailVisible == true) LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
@@ -491,6 +512,7 @@ fun ConversationPane(
                     }
                 }
                 extras?.listTail?.invoke(this)
+                model.slots?.listTail?.invoke(this)
                 item(key = "bottom") { Spacer(Modifier.height(1.dp)) }
             }
             androidx.compose.animation.AnimatedVisibility(visible = !atBottom && s.messages.isNotEmpty(), enter = fadeIn(), exit = fadeOut(),
@@ -511,6 +533,7 @@ fun ConversationPane(
         }
         }
         extras?.aboveComposer?.invoke()
+        model.slots?.aboveComposer?.invoke()
         }
 
         Box(Modifier.fillMaxWidth().onSizeChanged { composerHeight = it.height }, contentAlignment = Alignment.Center) {

@@ -95,6 +95,11 @@ fun LazyListScope.pendingItems(pending: List<PendingMessage>, errs: ChatErrorTex
     items(pending.asReversed(), key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }
 }
 
+/** The waiting messages of the open chat after its messages, in a list that is not reversed (the shared conversation pane): oldest first. */
+fun LazyListScope.pendingTailItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
+    items(pending, key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }
+}
+
 /** The waiting messages of every chat, over the list of chats: a chat started offline has no row to show them yet. */
 @Composable
 fun PendingListSection(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {

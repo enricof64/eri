@@ -136,7 +136,7 @@ class ChatAppEnv(
     /** DEBUG SEAM: start in focus mode (`YES`) or out of it (`NO`). */
     val devFocus: Boolean? = null,
     /** DEBUG SEAM: draw the open chat with the shared conversation pane (SPEC 700). */
-    val devPane: Boolean = false,
+    val devPane: Boolean = true,
     /** SPEC §470: the shares the share extension left for ERI Chat (the files already copied to the app's own temp folder); each call hands them over once. Null = no extension. */
     val shareDrain: (() -> List<SharedChat>)? = null,
 )
