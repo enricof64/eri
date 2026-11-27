@@ -150,6 +150,8 @@ export interface ApprovalOptions {
   remoteTurn?: () => boolean;
   /** The `task` tool (sub-agents): null = allowed (a child never gets more than this session has), else why it is blocked. */
   taskGate?: (input: Record<string, unknown>, cwd: string) => string | null;
+  /** Called after the mode changed (Plan <-> the others picks the model of the role, roles.ts). */
+  onMode?: (next: PermissionMode, ctx: ExtensionContext) => void;
   /** Where `permissions.json` lives (the agent directory): persistent allow/deny rules and «Yes, always». Unset = none. */
   permissionsDir?: string;
   home?: string;
@@ -180,8 +182,10 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       const ok = await ctx.ui.confirm(labels[next], next === "auto" ? labels.confirm_auto : s.confirm_bypass);
       if (!ok) return false;
     }
+    const was = mode;
     mode = next;
     showMode(ctx);
+    if ((was === "plan") !== (next === "plan")) o.onMode?.(next, ctx);
     ctx.ui.notify(fill(labels.switched, { mode: labels[mode] }), "info");
     return true;
   };

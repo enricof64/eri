@@ -27,7 +27,7 @@
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI, ProviderConfig } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -50,6 +50,8 @@ import { installLoopGuard } from "./loopguard.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 import { installSubagents, subagentsAvailable } from "./subagents.ts";
+import { installRoles, type Roles } from "./roles.ts";
+export { ROLE_NAMES, installRoles, isRole, parseRoles, type RoleName, type Roles } from "./roles.ts";
 import { installBackground } from "./background.ts";
 export { BG_OUTPUT_TOOL, BG_STOP_TOOL, BG_TOOL, BackgroundJobs, installBackground, policyTool } from "./background.ts";
 
@@ -192,6 +194,8 @@ export interface EriExtensionOptions {
   profile?: string;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];
+  /** Models by role from the profile (SPEC §670): plan (Plan mode), execute, review (the reviewer agent, /review). */
+  roles?: Roles;
   /** Commands in the background (`bash_bg`, `bash_output`, `bash_stop`, `/jobs`): the CLI turns it on; never in the runner or a child. */
   background?: boolean;
   /** Sub-agents (the `task` tool): the CLI turns it on; never in the runner, and never inside a child (ERI_SUBAGENT_DEPTH). */
@@ -241,8 +245,10 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
     // before the approvals: a hook that blocks spares the question; it can never answer it
     if (o.hooks) installHooks(pi, { lang, agentDir, env });
+    let onMode: ((next: PermissionMode, ctx: ExtensionContext) => void) | undefined;
     const approvals = installApprovals(pi, {
       lang,
+      onMode: (n, c) => onMode?.(n, c),
       remoteTurn: () => remoteGate.active,
       startsPrivate: () => brainState.recalled || env.ERI_STARTS_PRIVATE === "1",
       taskGate: (i, cwd) => (taskGate ? taskGate(i, cwd) : "task: not available"),
@@ -260,8 +266,9 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         denyAsAsk: true,
       },
     });
+    if (o.roles && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) onMode = installRoles(pi, { lang, roles: o.roles, mode: approvals.mode }).onMode;
     if (o.subagents && subagentsAvailable(env)) {
-      taskGate = installSubagents(pi, { lang, agentDir, mode: approvals.mode, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1", profile: o.profile, env, commitTrailers: o.commitTrailers }).gate;
+      taskGate = installSubagents(pi, { lang, agentDir, mode: approvals.mode, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1", profile: o.profile, env, commitTrailers: o.commitTrailers, roles: o.roles }).gate;
     }
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });

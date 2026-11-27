@@ -23,7 +23,7 @@ const IT: Texts = {
   agenda: `uso: eri agenda [today|week]
   Gli impegni di oggi (predefinito) o della settimana.
   --json  --space ID  --personal  come in \`eri ask --help\``,
-  profile: `uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers
+  profile: `uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers | roles | set-role plan|execute|review MODELLO|-
   Più server, persone o spazi: un profilo attivo alla volta. \`--profile NOME\` lo sceglie per un solo comando.`,
   completion: `uso: eri completion bash|zsh|fish
   Stampa lo script di completamento dei comandi e delle opzioni di eri (es. \`source <(eri completion bash)\`).`,
@@ -63,7 +63,7 @@ const EN: Texts = {
   agenda: `usage: eri agenda [today|week]
   Today's commitments (default) or this week's.
   --json  --space ID  --personal  as in \`eri ask --help\``,
-  profile: `usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers
+  profile: `usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers | roles | set-role plan|execute|review MODEL|-
   Several servers, people or spaces: one active profile at a time. \`--profile NAME\` picks one for a single command.`,
   completion: `usage: eri completion bash|zsh|fish
   Prints the completion script for eri's own commands and options (e.g. \`source <(eri completion bash)\`).`,

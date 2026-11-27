@@ -13,6 +13,8 @@ import {
   activeProfile,
   deleteToken,
   listProfiles,
+  ROLE_NAMES,
+  parseRoles,
   readConfig,
   readToken,
   setActive,
@@ -181,5 +183,33 @@ describe("a run uses one profile", () => {
     const a = await go(dir, ["--offline", "-p", "hi"]);
     assert.ok(a.seen.args.includes("--session-dir"));
     assert.ok(existsSync(dir));
+  });
+});
+
+describe("roles of the profile", () => {
+  it("set-role / roles / clearing, per profile, with bad input refused", () => {
+    const dir = fresh();
+    const a = io();
+    assert.equal(profileCommand(P({ sub: "roles" }), dir, "en", a.x), 0);
+    assert.match(a.out(), /No models by role/);
+    assert.equal(profileCommand(P({ sub: "set-role", words: ["plan", "deep-1"] }), dir, "en", a.x), 0);
+    assert.equal(profileCommand(P({ sub: "set-role", words: ["review", "claude-x"] }), dir, "en", a.x), 0);
+    assert.deepEqual(readConfig(dir).roles, { plan: "deep-1", review: "claude-x" });
+    const b = io();
+    profileCommand(P({ sub: "roles" }), dir, "en", b.x);
+    assert.match(b.out(), /plan +deep-1\n {2}review +claude-x/);
+    assert.equal(profileCommand(P({ sub: "set-role", words: ["plan", "-"] }), dir, "en", io().x), 0);
+    assert.deepEqual(readConfig(dir).roles, { review: "claude-x" });
+    for (const words of [["nope", "m"], ["plan"], ["plan", "has space"], ["plan", "a", "b"], []]) {
+      const c = io();
+      assert.equal(profileCommand(P({ sub: "set-role", words }), dir, "en", c.x), 1, words.join(" "));
+    }
+    assert.deepEqual(readConfig(dir).roles, { review: "claude-x" });
+  });
+
+  it("the store's copy of the role rules agrees with the core's", async () => {
+    const core = await import("@enricof64/eri-pi");
+    for (const v of [{ plan: "a", execute: "b c", review: "r" }, null, ["x"], { plan: 3 }, { other: "m", execute: "ok" }]) assert.deepEqual(parseRoles(v), core.parseRoles(v));
+    assert.deepEqual([...core.ROLE_NAMES], [...ROLE_NAMES]);
   });
 });

@@ -8,6 +8,9 @@ import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import {
   DEFAULT_PROFILE,
   PROFILE_RE,
+  ROLE_NAMES,
+  isRole,
+  parseRoles,
   activeProfile,
   listProfiles,
   profileExists,
@@ -21,10 +24,15 @@ import {
 
 const T = {
   it: {
-    usage: "uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers [\"Chiave: valore\" ...]",
+    usage: "uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers [\"Chiave: valore\" ...] | roles | set-role plan|execute|review MODELLO|-",
     badTrailer: "Trailer non valido: «{t}» (serve «Chiave: valore» su una riga, max 200 caratteri, al massimo 10).",
     trailersSet: "Trailer dei commit del profilo «{name}»: {n}.",
     trailersNone: "Nessun trailer dei commit nel profilo «{name}» (nulla viene aggiunto ai commit).",
+    rolesNone: "Nessun modello per ruolo nel profilo «{name}»: il modello scelto fa tutto. Imposta: eri profile set-role plan|execute|review MODELLO",
+    rolesHead: "Modelli per ruolo del profilo «{name}»:",
+    roleBad: "Ruolo o modello non valido: «{t}» (ruoli: plan, execute, review; un id come lo elenca /model, oppure - per toglierlo).",
+    roleSet: "Profilo «{name}»: {role} = {model}",
+    roleCleared: "Profilo «{name}»: {role} tolto.",
     badName: "Nome non valido: minuscole, cifre, - e _ (max 32); «default» è riservato.",
     exists: "Il profilo «{name}» esiste già.",
     unknown: "Profilo sconosciuto: «{name}» (eri profile list).",
@@ -39,10 +47,15 @@ const T = {
     none: "(nessun server)",
   },
   en: {
-    usage: "usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers [\"Key: value\" ...]",
+    usage: "usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers [\"Key: value\" ...] | roles | set-role plan|execute|review MODEL|-",
     badTrailer: "Invalid trailer: «{t}» (a single «Key: value» line, 200 characters at most, 10 at most).",
     trailersSet: "Commit trailers of profile «{name}»: {n}.",
     trailersNone: "No commit trailers in profile «{name}» (nothing is added to commits).",
+    rolesNone: "No models by role in profile «{name}»: the chosen model does everything. Set one: eri profile set-role plan|execute|review MODEL",
+    rolesHead: "Models by role of profile «{name}»:",
+    roleBad: "Invalid role or model: «{t}» (roles: plan, execute, review; an id as /model lists it, or - to remove it).",
+    roleSet: "Profile «{name}»: {role} = {model}",
+    roleCleared: "Profile «{name}»: {role} removed.",
     badName: "Invalid name: lowercase letters, digits, - and _ (max 32); «default» is reserved.",
     exists: "Profile «{name}» already exists.",
     unknown: "Unknown profile: «{name}» (eri profile list).",
@@ -118,6 +131,28 @@ export function profileCommand(a: ProfileArgs, dir: string, lang: Lang, io: Io):
       else {
         out(fill(s.trailersSet, { name: prof, n: String(t.length) }));
         for (const x of t) out(`  ${x}`);
+      }
+      return EXIT_OK;
+    }
+    case "roles":
+    case "set-role": {
+      const prof = activeProfile(dir);
+      let roles = readConfig(dir, prof).roles ?? {};
+      if (a.sub === "set-role") {
+        const [role, model] = a.words ?? [];
+        const next = model === "-" ? { ...roles } : parseRoles({ ...roles, [role]: model });
+        if (!role || !isRole(role) || !model || (model !== "-" && next[role] !== model) || (a.words ?? []).length !== 2) return fail(fill(s.roleBad, { t: (a.words ?? []).join(" ") }));
+        if (model === "-") delete next[role];
+        writeConfig(dir, { roles: Object.keys(next).length ? next : undefined }, prof);
+        out(fill(model === "-" ? s.roleCleared : s.roleSet, { name: prof, role, model }));
+        return EXIT_OK;
+      }
+      roles = readConfig(dir, prof).roles ?? {};
+      const names = ROLE_NAMES.filter((r) => roles[r]);
+      if (!names.length) out(fill(s.rolesNone, { name: prof }));
+      else {
+        out(fill(s.rolesHead, { name: prof }));
+        for (const r of names) out(`  ${r.padEnd(8)} ${roles[r]}`);
       }
       return EXIT_OK;
     }

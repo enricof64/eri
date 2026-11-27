@@ -12,6 +12,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Roles } from "@enricof64/eri-pi";
 
 export interface EriConfig {
   /** The ERI server (brain-assist), when logged in to one: `https://assist.example.com`. */
@@ -30,8 +31,26 @@ export interface EriConfig {
   personalConfirmed?: boolean;
   /** The person's own commit trailers, added to the system prompt (`eri profile set-trailers`); empty by default. */
   commitTrailers?: string[];
+  /** The model for each job: plan (Plan mode), execute, review (`eri profile set-role`); a role not set changes nothing. */
+  roles?: Roles;
   /** A model on this machine or network, no ERI server (`eri login --local`): Pi's provider `local` in models.json. */
   local?: { baseUrl: string; model: string };
+}
+
+/**
+ * The roles of core/src/roles.ts, kept here because this file loads before Pi may be imported (importing the package's
+ * index here changes what Pi calls itself); cli/test/profile.test.ts checks that the two agree.
+ */
+export const ROLE_NAMES = ["plan", "execute", "review"] as const;
+export const isRole = (x: string): x is (typeof ROLE_NAMES)[number] => (ROLE_NAMES as readonly string[]).includes(x);
+export function parseRoles(v: unknown): Roles {
+  const out: Roles = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const r of ROLE_NAMES) {
+    const id = (v as Record<string, unknown>)[r];
+    if (typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/.test(id)) out[r] = id;
+  }
+  return out;
 }
 
 /** One trailer line: `Token: value`, a single line. */
@@ -73,7 +92,7 @@ function ensureDir(dir: string): void {
 
 export const DEFAULT_PROFILE = "default";
 export const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const FIELDS = ["server", "baseUrl", "model", "space", "local", "updateUrl", "commitTrailers"] as const;
+const FIELDS = ["server", "baseUrl", "model", "space", "local", "updateUrl", "commitTrailers", "roles"] as const;
 
 let current: string | null = null;
 
@@ -119,6 +138,8 @@ function clean(e: Raw): EriConfig {
     const t = e.commitTrailers.filter((x): x is string => typeof x === "string" && TRAILER_RE.test(x)).slice(0, 10);
     if (t.length) out.commitTrailers = t;
   }
+  const roles = parseRoles(e.roles);
+  if (Object.keys(roles).length) out.roles = roles;
   const lo = obj(e.local);
   if (typeof lo.baseUrl === "string" && lo.baseUrl && typeof lo.model === "string" && lo.model) out.local = { baseUrl: lo.baseUrl, model: lo.model };
   if (e.brainPersonal === true) out.brainPersonal = true;

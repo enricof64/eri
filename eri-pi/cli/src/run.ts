@@ -99,7 +99,7 @@ eri commands:
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
 
 eri tools: «task» delegates to a child agent in a separate session (scout, planner, reviewer, worker; yours in ~/.eri/agent/agents)
-eri slash commands: /todos, /access, /permissions, /undo, /checkpoints, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
+eri slash commands: /todos, /access, /permissions, /roles, /review, /undo, /checkpoints, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
   !<command>              Run a shell command directly on this machine, no approval, not sent
                           to the model (same as Claude Code's; SPEC §27.10)
 
@@ -317,7 +317,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   // one session, one profile: a named profile keeps its sessions apart, so `-c`/`--resume` never cross spaces
   if (!sub && profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
   if (!sub && local && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", LOCAL_PROVIDER, "--model", local.model);
-  const start = endpoint ? pickModel(models, config.model) : null;
+  const start = endpoint ? pickModel(models, config.roles?.execute ?? config.model) : null;
   if (!sub && start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
   // the themes must be known when Pi starts its terminal, before extensions
   // offer resources: pass their directory as Pi's own --theme
@@ -362,6 +362,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           // on, never in a headless run and never with a token from the environment (CI)
           profile: profile === DEFAULT_PROFILE ? undefined : profile,
           commitTrailers: config.commitTrailers,
+          roles: config.roles ?? {},
           brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
           doctor: () => doctorLines(dir, io.envToken !== null, lang),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),

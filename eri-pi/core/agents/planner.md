@@ -2,6 +2,7 @@
 name: planner
 description: Turns a goal and some context into a concrete, ordered implementation plan (read-only)
 tools: read, grep, find, ls
+role: plan
 readonly: true
 ---
 

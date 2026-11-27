@@ -26,6 +26,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 import type { PermissionMode } from "./policy.ts";
+import { isRole, type RoleName, type Roles } from "./roles.ts";
 import { createWorktree, finishWorktree } from "./worktree.ts";
 
 export const MAX_PARALLEL = 8;
@@ -38,6 +39,8 @@ export interface AgentDef {
   description: string;
   tools: string[] | null;
   model?: string;
+  /** The profile's model for this job (SPEC §670) when the agent names no `model` itself: plan, execute or review. */
+  role?: RoleName;
   /** Only reads: runs in Plan mode whatever the parent's mode is. */
   readonly: boolean;
   prompt: string;
@@ -49,7 +52,7 @@ function parseAgent(file: string, source: AgentDef["source"]): AgentDef | null {
     const { frontmatter: f, body } = parseFrontmatter<Record<string, unknown>>(readFileSync(file, "utf8"));
     if (typeof f.name !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(f.name) || typeof f.description !== "string") return null;
     const tools = typeof f.tools === "string" ? f.tools.split(",").map((s) => s.trim()).filter(Boolean) : Array.isArray(f.tools) ? f.tools.map(String) : null;
-    return { name: f.name, description: f.description, tools: tools?.length ? tools : null, model: typeof f.model === "string" ? f.model : undefined, readonly: f.readonly === true || f.readonly === "true", prompt: body.trim(), source };
+    return { name: f.name, description: f.description, tools: tools?.length ? tools : null, model: typeof f.model === "string" ? f.model : undefined, role: typeof f.role === "string" && isRole(f.role) ? f.role : undefined, readonly: f.readonly === true || f.readonly === "true", prompt: body.trim(), source };
   } catch {
     return null;
   }
@@ -117,6 +120,13 @@ export function taskItems(input: Record<string, unknown>): TaskItem[] {
   if (Array.isArray(input.tasks) && input.tasks.length) return input.tasks.slice(0, MAX_PARALLEL).map(one).filter((x): x is TaskItem => !!x);
   const s = one(input);
   return s ? [s] : [];
+}
+
+/** The model a child starts with: the agent's own, else its role's in the profile, else the parent's current one. */
+export function childModel(agent: AgentDef, parent: { provider: string; id: string } | undefined, roles?: Roles): { provider: string; id: string } | undefined {
+  if (!parent) return undefined;
+  const id = agent.model ? undefined : roles?.[agent.role ?? "execute"];
+  return { provider: parent.provider, id: id ?? parent.id };
 }
 
 export interface ChildOptions {
@@ -265,6 +275,8 @@ export interface SubagentOptions {
   isPrivate: () => boolean;
   profile?: string;
   env?: NodeJS.ProcessEnv;
+  /** Models by role from the profile. */
+  roles?: Roles;
   /** The person's own commit trailers (profile): put on the commit of a worktree's leftovers. */
   commitTrailers?: readonly string[];
   /** Replaced in tests. */
@@ -312,7 +324,7 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
           agent,
           task: it.task,
           access: childAccess(o.mode(), agent),
-          model: ctx.model ? { provider: ctx.model.provider, id: ctx.model.id } : undefined,
+          model: childModel(agent, ctx.model, o.roles),
           env,
           profile: o.profile,
           private: o.isPrivate(),

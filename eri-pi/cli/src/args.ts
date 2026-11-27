@@ -204,7 +204,7 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
       }
       if (a === "--yes" || a === "-y") out.yes = true;
       else if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else if (!a.startsWith("-") && out.sub === "set-trailers") (out.words ??= []).push(a);
+      else if (!a.startsWith("-") && (out.sub === "set-trailers" || out.sub === "set-role")) (out.words ??= []).push(a);
       else if (!a.startsWith("-") && !out.profileName) out.profileName = a;
       else out.error ??= a;
       i++;

@@ -155,6 +155,12 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
+## Models by role (SPEC §670)
+
+`eri profile set-role plan|execute|review MODEL` (and `eri profile roles`) lets the profile use one model to plan (while in Plan mode: it
+switches on entering and gives the other back on leaving), one to work (the starting model) and one to review (the `reviewer` agent and
+`/review`). Nothing is set by default; a role you leave out changes nothing; a model you pick by hand with `/model` is never taken back.
+
 With `worktree: true` (SPEC §669) each agent that changes files works in its own git worktree and branch (`eri/<agent>-<id>` under
 `~/.eri/worktrees`, from HEAD, without your uncommitted changes), so parallel agents don't collide. What they left is committed on the
 branch with your own git identity and trailers (never an invented identity); you review and `git merge` it, and `git worktree remove` the folder.

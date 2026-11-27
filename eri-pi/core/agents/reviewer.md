@@ -2,6 +2,7 @@
 name: reviewer
 description: Read-only code review of the current changes (bugs, security, missing tests)
 tools: read, grep, find, ls
+role: review
 readonly: true
 ---
 
