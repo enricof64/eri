@@ -1192,6 +1192,8 @@
   "tab.sistema.proactive.act.remind": "Create the reminder for {date}",
   "tab.sistema.proactive.act.dismiss": "Dismiss",
   "tab.sistema.proactive.act.fix": "Proposed fix «{verb} {arg}»: approve it from the notification on the phone.",
+  "tab.sistema.proactive.act.chat": "Resume in chat",
+  "tab.sistema.proactive.act.chat_failed": "Could not open the chat.",
   "tab.sistema.proactive.state.accepted": "Done.",
   "tab.sistema.proactive.state.dismissed": "Dismissed.",
   "tab.sistema.proactive.state.running": "Running…",

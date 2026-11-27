@@ -41,6 +41,9 @@ class NotificationsControllerTest {
         val read = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         var deleteFail: Exception? = null
+        val resumed = mutableListOf<String>()
+        var resumeLink: String? = "brain://chat/c1"
+        var resumeFail: Exception? = null
         var allRead = 0
         var more = listOf<InboxNotification>()
         override suspend fun page(unreadOnly: Boolean, category: String?, before: Double?): InboxPage {
@@ -53,6 +56,7 @@ class NotificationsControllerTest {
         override suspend fun markRead(id: String): Int? { read += id; return unread - 1 }
         override suspend fun markAllRead() { allRead++ }
         override suspend fun delete(id: String): Int? { deleteFail?.let { throw it }; deleted += id; return null }
+        override suspend fun resumeInChat(eventId: String): String? { resumeFail?.let { throw it }; resumed += eventId; return resumeLink }
     }
 
     private class Mem : KeyValueStorage {
@@ -171,5 +175,45 @@ class NotificationsControllerTest {
         assertNull(c.state.value.filter); assertNull(f.pages.last().second)
         c.preview(listOf(n("p")), offline = true, nextBefore = 1.0, expanded = setOf("p"))
         assertEquals(listOf("p"), rows(c).map { it.id }); assertTrue(c.state.value.offline); assertEquals(setOf("p"), c.state.value.expanded)
+    }
+
+    // SPEC 705: «Riprendi in chat» on an infra alert
+    private fun alert(id: String) = InboxNotification(id, category = "job", title = id, resumeEvent = "ev-$id")
+
+    @Test fun resumeAsksTheServerForTheEventAndHandsTheLinkOver() = runTest {
+        val f = Fake().apply { rows = listOf(alert("a"), n("b")) ; unread = 2 }
+        val c = NotificationsController(f, scope(), InboxState())
+        c.start(); testScheduler.advanceUntilIdle()
+        val opened = mutableListOf<String>()
+        c.resume(rows(c).first { it.id == "b" }) { opened += it; true }          // no resume_event: nothing happens
+        testScheduler.advanceUntilIdle()
+        assertTrue(f.resumed.isEmpty() && opened.isEmpty())
+        c.resume(rows(c).first { it.id == "a" }) { opened += it; true }
+        assertEquals("a", c.state.value.resuming)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("ev-a"), f.resumed); assertEquals(listOf("brain://chat/c1"), opened)
+        assertNull(c.state.value.resuming); assertNull(c.state.value.notice)
+        assertTrue(rows(c).first { it.id == "a" }.read)                          // the alert is read once it is carried on
+    }
+
+    @Test fun resumeSaysSoWhenNothingCanOpenTheChatOrTheServerFails() = runTest {
+        val f = Fake().apply { rows = listOf(alert("a")) }
+        val c = NotificationsController(f, scope(), InboxState())
+        c.start(); testScheduler.advanceUntilIdle()
+        c.resume(rows(c).single()) { false }; testScheduler.advanceUntilIdle()
+        assertEquals(InboxNotice.NoChatApp, c.state.value.notice); assertNull(c.state.value.resuming)
+        c.noticeShown()
+        f.resumeFail = BrainApiException(404, "proactive.not_found", "event not found")      // the flag was turned off meanwhile
+        c.resume(rows(c).single()) { true }; testScheduler.advanceUntilIdle()
+        assertIs<InboxNotice.Failed>(c.state.value.notice); assertNull(c.state.value.resuming)
+    }
+
+    @Test fun aSecondTapWhileOneIsInFlightIsIgnored() = runTest {
+        val f = Fake().apply { rows = listOf(alert("a")) }
+        val c = NotificationsController(f, scope(), InboxState())
+        c.start(); testScheduler.advanceUntilIdle()
+        val a = rows(c).single()
+        c.resume(a) { true }; c.resume(a) { true }; testScheduler.advanceUntilIdle()
+        assertEquals(1, f.resumed.size)
     }
 }

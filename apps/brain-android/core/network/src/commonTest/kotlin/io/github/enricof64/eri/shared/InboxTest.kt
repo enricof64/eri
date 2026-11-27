@@ -114,4 +114,16 @@ class InboxTest {
         assertEquals(BrainRoute.Notifications(null), BrainRoute.parse("brain://notifiche"))
         assertEquals(BrainRoute.Notifications("q"), BrainRoute.parse("brain://inbox?id=q"))
     }
+
+    @Test fun resumeEventIsOptionalAndTheAlertChatIsPostedToItsEvent() = runTest {
+        val p = api("""{"results":[{"id":"a1","title":"Problema: litellm","resume_event":"ev1"},{"id":"a2","title":"old"}],"unread":2}""").notifications()
+        assertEquals(listOf("ev1", null), p.results.map { it.resumeEvent })           // an old cached page (no field) still decodes
+        val a = api("""{"conversation_id":"c9","deep_link":"brain://chat/c9","created":true}""")
+        val chat = a.resumeAlertInChat("ev/1")
+        assertEquals("c9", chat.conversationId); assertEquals("brain://chat/c9", chat.deepLink); assertTrue(chat.created)
+        val req = seen.last()
+        assertEquals(HttpMethod.Post, req.method)
+        assertEquals("/v1/proactive/events/ev%2F1/chat", req.url.encodedPath)
+        assertEquals(BrainRoute.Chat("c9"), BrainRoute.parse(chat.deepLink))
+    }
 }

@@ -1207,6 +1207,8 @@
   "tab.sistema.proactive.act.remind": "Crea il promemoria del {date}",
   "tab.sistema.proactive.act.dismiss": "Lascia perdere",
   "tab.sistema.proactive.act.fix": "Correzione proposta «{verb} {arg}»: si approva dalla notifica sul telefono.",
+  "tab.sistema.proactive.act.chat": "Riprendi in chat",
+  "tab.sistema.proactive.act.chat_failed": "Non sono riuscito ad aprire la chat.",
   "tab.sistema.proactive.state.accepted": "Fatto.",
   "tab.sistema.proactive.state.dismissed": "Lasciato perdere.",
   "tab.sistema.proactive.state.running": "In corso…",

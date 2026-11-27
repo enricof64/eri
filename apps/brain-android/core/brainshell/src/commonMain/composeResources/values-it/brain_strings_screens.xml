@@ -56,6 +56,8 @@
     <string name="notif_empty_filter">Niente qui con questo filtro</string>
     <string name="notif_expires_in">%1$s · scade fra %2$s</string>
     <string name="notif_load_older">Carica le precedenti</string>
+    <string name="notif_resume_chat">Riprendi in chat</string>
+    <string name="notif_resume_no_app">ERI Chat non è installata su questo dispositivo.</string>
     <string name="notif_mark_read">Segna lette</string>
     <string name="notif_offline">Server non raggiungibile: le ultime notifiche salvate sul telefono.</string>
     <string name="notif_permission_title">ERI chiede il permesso</string>

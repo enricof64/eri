@@ -50,6 +50,8 @@ interface InboxBackend {
     suspend fun markAllRead()
     /** Deletes one; the server's counter after it, or null when the source does not say. */
     suspend fun delete(id: String): Int?
+    /** SPEC 705: the deep link (`brain://chat/<id>`) of the conversation of an infra alert; null when this source cannot open one. */
+    suspend fun resumeInChat(eventId: String): String? = null
 }
 
 /**
@@ -63,6 +65,7 @@ class ApiInboxBackend(private val withApprovals: Boolean = true, private val api
     override suspend fun markRead(id: String): Int? = api().markNotificationRead(id).unread
     override suspend fun markAllRead() { api().markAllNotificationsRead() }
     override suspend fun delete(id: String): Int? = api().deleteNotification(id).unread
+    override suspend fun resumeInChat(eventId: String): String? = api().resumeAlertInChat(eventId).deepLink
 }
 
 /** The same over a plain [SectionsBackend] (the dev fixture, the fakes of the tests): the filters are applied here, nothing is deleted on a server. */
@@ -84,6 +87,8 @@ const val INBOX_UNREAD = "unread"
 /** What a change ended in; the screen turns it into one short sentence (a toast). */
 sealed interface InboxNotice {
     data object AllMarked : InboxNotice
+    /** «Riprendi in chat»: the server answered but nothing here can open the conversation. */
+    data object NoChatApp : InboxNotice
     data class Failed(val kind: ErrorKind) : InboxNotice
 }
 
@@ -101,6 +106,8 @@ data class InboxUi(
     val notice: InboxNotice? = null,
     /** P9 ops: the requests of ERI waiting for Approve / Deny (empty when the profile does not approve). */
     val approvals: List<ApprovalRequest> = emptyList(),
+    /** Id of the notification whose «Riprendi in chat» is in flight (one at a time; the button waits). */
+    val resuming: String? = null,
 )
 
 /**
@@ -287,6 +294,22 @@ class NotificationsController(
         guard({ kind -> _state.update { it.copy(list = Load.Loaded(before), notice = InboxNotice.Failed(kind)) }; refreshUnread() }) {
             backend.delete(id)?.let(inbox::setUnread)
             persist()
+        }
+    }
+
+    /**
+     * «Riprendi in chat» (SPEC 705) on an infra alert: asks the server for the alert's conversation (created once, reused after) and hands
+     * its deep link to [open]; true = it opened. A failure is the usual sentence; nothing else changes on screen.
+     */
+    fun resume(n: InboxNotification, open: (String) -> Boolean) {
+        val event = n.resumeEvent ?: return
+        if (_state.value.resuming != null) return
+        _state.update { it.copy(resuming = n.id) }
+        markRead(n.id)
+        guard({ kind -> _state.update { it.copy(resuming = null, notice = InboxNotice.Failed(kind)) } }) {
+            val link = backend.resumeInChat(event)
+            val opened = link != null && open(link)
+            _state.update { it.copy(resuming = null, notice = if (opened) it.notice else InboxNotice.NoChatApp) }
         }
     }
 

@@ -1482,7 +1482,9 @@
           "send": "Send the reply to {to}",
           "remind": "Create the reminder for {date}",
           "dismiss": "Dismiss",
-          "fix": "Proposed fix «{verb} {arg}»: approve it from the notification on the phone."
+          "fix": "Proposed fix «{verb} {arg}»: approve it from the notification on the phone.",
+          "chat": "Resume in chat",
+          "chat_failed": "Could not open the chat."
         },
         "state": {
           "accepted": "Done.",

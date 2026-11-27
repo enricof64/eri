@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import context, engine, funnel, prefs, rules, schedule, store, suggest
+from . import context, engine, funnel, handoff, prefs, rules, schedule, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
 
@@ -114,8 +114,11 @@ async def list_events(day: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d
     rows: List[Dict[str, Any]] = store.day_events(uid, start, end, limit)
     if shadow:               # the trial rows, capped apart so they never push real events off the page
         rows += [r for r in reversed(store.shadow_rows(uid, start)) if r["created"] < end][:100]
+    chat = handoff.allowed(p) and uid == engine.infra_user()
+    events = [{**public(e), "can_chat": True} if chat and e["source"] == "infra" and e["status"] in
+              ("queued", "done", "digest", "failed") else public(e) for e in rows]
     return {"day": datetime.fromtimestamp(start, engine._tz()).date().isoformat(),
-            "events": [public(e) for e in rows], "stats": engine.stats(uid, min(now, end - 1))}
+            "events": events, "stats": engine.stats(uid, min(now, end - 1))}
 
 
 # ── «Luoghi e tempi» (SPEC §176) ─────────────────────────────────────────────
@@ -419,6 +422,22 @@ async def schedule_stats(p: Principal = Depends(require_principal)):
     if _person(p) != engine.infra_user():
         raise ApiError(403, "proactive.owner_only", "diagnostic counters are the install owner's")
     return {"killed": schedule.killed(), "counts": dict(schedule.STATS)}
+
+
+@router.post("/events/{eid}/chat")
+async def resume_chat(eid: str, p: Principal = Depends(require_principal)):
+    """«Riprendi in chat» (SPEC §705): the conversation of an infra alert, seeded with what ERI knew;
+    created once per event and reused. The owner's only (the same test as the `stato_server` tool);
+    off (404) unless `INFRA_CHAT_HANDOFF` is on."""
+    if not handoff.enabled():
+        raise ApiError(404, "proactive.not_found", "event not found")
+    uid = _person(p)
+    if uid != engine.infra_user() or not handoff.allowed(p):
+        raise ApiError(403, "proactive.owner_only", "resuming an infra alert in a chat is the server owner's")
+    e = _owned(eid, uid)
+    if e["source"] != "infra" or e.get("shadow") or e["status"] not in ("queued", "done", "digest", "failed"):
+        raise ApiError(409, "proactive.no_handoff", "this event cannot be resumed in a chat")
+    return handoff.open_chat(uid, e)
 
 
 @router.post("/events/{eid}/undo")

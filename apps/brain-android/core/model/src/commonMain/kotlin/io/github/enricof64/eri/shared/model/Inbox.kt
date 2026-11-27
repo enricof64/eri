@@ -25,6 +25,8 @@ data class InboxNotification(
     val status: String = "delivered",
     val error: String? = null,
     val read: Boolean = false,
+    /** SPEC 705: the proactive event this alert is about, only when the server allows resuming it in a chat (owner, flag on). */
+    @SerialName("resume_event") val resumeEvent: String? = null,
 ) {
     val undelivered: Boolean get() = status == "undelivered"
     val kind: InboxCategory get() = InboxCategory.of(category)
@@ -37,6 +39,14 @@ data class InboxPage(
     /** Cursore per la pagina successiva (`before=`); null = finite. */
     @SerialName("next_before") val nextBefore: Double? = null,
     val unread: Int = 0,
+)
+
+/** `POST /v1/proactive/events/{id}/chat` (SPEC 705): the conversation of an infra alert; [deepLink] is `brain://chat/<id>`. */
+@Serializable
+data class AlertChat(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("deep_link") val deepLink: String,
+    val created: Boolean = false,
 )
 
 @Serializable

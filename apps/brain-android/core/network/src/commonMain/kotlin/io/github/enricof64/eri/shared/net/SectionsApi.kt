@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.shared.net
 
+import io.github.enricof64.eri.shared.model.AlertChat
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.model.BatchRequest
@@ -392,6 +393,10 @@ class SectionsApi(
 
     suspend fun markAllNotificationsRead(): InboxCountResult =
         send("/v1/app/notifications/read-all", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), InboxCountResult.serializer())
+
+    /** «Riprendi in chat» (SPEC 705): opens (or reopens) the conversation of an infra alert, seeded server side. */
+    suspend fun resumeAlertInChat(eventId: String): AlertChat =
+        send("/v1/proactive/events/${seg(eventId)}/chat", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), AlertChat.serializer())
 
     suspend fun deleteNotification(id: String): InboxCountResult =
         decode(call { http.delete("$baseUrl/v1/app/notifications/${seg(id)}") { auth() } }, InboxCountResult.serializer())

@@ -131,3 +131,16 @@ test('the log has a group for trial rows and a summary of the counters', () => {
     documents: { total: 2, days_running: 1, done: false } } });
   assert.deepEqual(s, { total: 42, days: 3.5, target: 14, done: false });
 });
+
+import { canResumeChat, chatHref } from '../js/tabs/proattivo-model.js';
+
+test('«Riprendi in chat» only on an infra event the server marked, and only a same-origin chat path is opened', () => {
+  assert.equal(canResumeChat({ source: 'infra', can_chat: true }), true);
+  assert.equal(canResumeChat({ source: 'infra' }), false);              // flag off / not the owner: the server sends no can_chat
+  assert.equal(canResumeChat({ source: 'mail', can_chat: true }), false);
+  assert.equal(canResumeChat(null), false);
+  assert.equal(chatHref({ web_path: '/chat.html?c=abc123_-' }), '/chat.html?c=abc123_-');
+  for (const bad of ['https://evil.example/chat.html?c=a', '//evil.example/x', '/chat.html?c=a&x=1', '/other', '', null, 5])
+    assert.equal(chatHref({ web_path: bad }), null);
+  assert.equal(chatHref(null), null);
+});

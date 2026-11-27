@@ -1497,7 +1497,9 @@
           "send": "Invia la risposta a {to}",
           "remind": "Crea il promemoria del {date}",
           "dismiss": "Lascia perdere",
-          "fix": "Correzione proposta «{verb} {arg}»: si approva dalla notifica sul telefono."
+          "fix": "Correzione proposta «{verb} {arg}»: si approva dalla notifica sul telefono.",
+          "chat": "Riprendi in chat",
+          "chat_failed": "Non sono riuscito ad aprire la chat."
         },
         "state": {
           "accepted": "Fatto.",

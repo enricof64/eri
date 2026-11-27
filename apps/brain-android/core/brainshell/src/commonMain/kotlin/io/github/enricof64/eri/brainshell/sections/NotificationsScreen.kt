@@ -190,9 +190,10 @@ fun NotificationsScreen(
     val unread by controller.unread.collectAsStateWithLifecycle()
     LaunchedEffect(controller) { if (!controller.start() && refreshOnOpen) controller.reload() }
     val sAllMarked = stringResource(Res.string.notif_all_marked)
+    val sNoChat = stringResource(Res.string.notif_resume_no_app)
     val failed = (ui.notice as? InboxNotice.Failed)?.let { errorMessage(it.kind) }
     SnackMessage(
-        when (ui.notice) { null -> null; InboxNotice.AllMarked -> sAllMarked; is InboxNotice.Failed -> failed.orEmpty() },
+        when (ui.notice) { null -> null; InboxNotice.AllMarked -> sAllMarked; InboxNotice.NoChatApp -> sNoChat; is InboxNotice.Failed -> failed.orEmpty() },
         controller::noticeShown,
     )
 
@@ -260,6 +261,8 @@ fun NotificationsScreen(
                                         expanded = n.id in ui.expanded,
                                         onOpen = { open(n) },
                                         onToggle = { controller.markRead(n.id); controller.toggleExpand(n.id) },
+                                        onResume = if (n.resumeEvent != null) ({ controller.resume(n) { link -> onOpenLink(n, link) } }) else null,
+                                        resuming = ui.resuming == n.id,
                                     )
                                 }
                             }
@@ -334,7 +337,10 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
 }
 
 @Composable
-private fun InboxCard(n: InboxNotification, expanded: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+private fun InboxCard(
+    n: InboxNotification, expanded: Boolean, onOpen: () -> Unit, onToggle: () -> Unit,
+    onResume: (() -> Unit)? = null, resuming: Boolean = false,
+) {
     val cat = n.kind
     val accent = cat.color()
     var overflows by remember(n.id) { mutableStateOf(false) }
@@ -386,6 +392,8 @@ private fun InboxCard(n: InboxNotification, expanded: Boolean, onOpen: () -> Uni
                     Tag(stringResource(cat.labelRes()), accent)
                     if (n.undelivered) Tag(stringResource(Res.string.notif_undelivered), MaterialTheme.colorScheme.error)
                     Spacer(Modifier.weight(1f))
+                    // SPEC 705: an infra alert the owner can carry on in a chat (the server decides who and whether, by sending `resume_event`)
+                    if (onResume != null) TextButton(onClick = onResume, enabled = !resuming) { Text(stringResource(Res.string.notif_resume_chat)) }
                     if (overflows || expanded) {
                         TextButton(onClick = onToggle) { Text(stringResource(if (expanded) Res.string.action_collapse else Res.string.action_show_all)) }
                     }

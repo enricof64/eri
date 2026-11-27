@@ -13,7 +13,7 @@ import { errMessage } from '../api.js';
 import { escHtml, toast, spinner } from '../ui.js';
 import { t } from '../i18n.js';
 import { renderCard as renderWebPush } from '../webpush.js';
-import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm, canFeedback, shadowSummary,
+import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm, canFeedback, canResumeChat, chatHref, shadowSummary,
   FLAGS, SHADOW,
   SOURCES, NUMBERS, LISTS, OWNER_LISTS, contextForm, contextFromForm, PLACE_KINDS,
   LEAVE_MODES } from './proattivo-model.js';
@@ -199,6 +199,10 @@ function eventHtml(ev) {
   } else if (a.state && a.kind !== 'fix') {
     extra += '<div class="settings-note">' + escHtml(t(`tab.sistema.proactive.state.${a.state}`)) + '</div>';
   }
+  if (canResumeChat(ev)) {
+    extra += '<button class="sb-btn primary" type="button" data-pro-chat="' + escHtml(ev.id) + '">'
+      + escHtml(t('tab.sistema.proactive.act.chat')) + '</button> ';
+  }
   if (ev.why_text) extra += '<div class="settings-note" data-pro-why>' + escHtml(t('tab.sistema.proactive.why') + ' ' + ev.why_text) + '</div>';
   if (canFeedback(ev)) {
     extra += ['not_urgent', 'was_urgent'].map(v => '<button class="sb-btn' + (ev.feedback === v ? ' primary' : '')
@@ -268,6 +272,21 @@ async function renderLog(el) {
       toast(r.detail || t('tab.sistema.proactive.done'));
     } catch (e) { toast(errMessage(e)); }
     renderLog(el);
+  }));
+  el.querySelectorAll('[data-pro-chat]').forEach(btn => btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    // The tab is opened inside the click (after an await the browser would block it) and pointed at the chat once the server answers.
+    const win = window.open('about:blank', '_blank');
+    try {
+      const r = await assist('/v1/proactive/events/' + encodeURIComponent(btn.dataset.proChat) + '/chat', { space: false, body: {} });
+      const href = chatHref(r);
+      if (!href) throw new Error(t('tab.sistema.proactive.act.chat_failed'));
+      if (win) win.location.href = href; else window.location.assign(href);
+    } catch (e) {
+      if (win) win.close();
+      toast(errMessage(e));
+    }
+    btn.disabled = false;
   }));
   el.querySelectorAll('[data-pro-fb]').forEach(btn => btn.addEventListener('click', async () => {
     const [id, value] = btn.dataset.proFb.split(':');

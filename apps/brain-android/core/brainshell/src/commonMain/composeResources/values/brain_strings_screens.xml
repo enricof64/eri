@@ -56,6 +56,8 @@
     <string name="notif_empty_filter">Nothing here with this filter</string>
     <string name="notif_expires_in">%1$s · expires in %2$s</string>
     <string name="notif_load_older">Load older</string>
+    <string name="notif_resume_chat">Resume in chat</string>
+    <string name="notif_resume_no_app">ERI Chat is not installed on this device.</string>
     <string name="notif_mark_read">Mark read</string>
     <string name="notif_offline">Server unreachable: showing the latest notifications saved on the phone.</string>
     <string name="notif_permission_title">ERI asks for permission</string>

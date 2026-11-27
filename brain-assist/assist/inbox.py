@@ -52,7 +52,7 @@ CREATE INDEX IF NOT EXISTS ix_notifications_user ON notifications(user_id, creat
 """
 # Columns added after the first release, in place on open. `space_id` (SPEC
 # §54.6): the WORK space a notification belongs to; NULL = the personal space.
-_ADDED = (("space_id", "TEXT"),)
+_ADDED = (("space_id", "TEXT"), ("ref", "TEXT"))
 _MIGRATED: set = set()
 
 # Delivery states: `pending` (written, channels not yet tried),
@@ -168,6 +168,16 @@ def reopen(nid: Optional[str], user_id: str) -> Optional[str]:
     return nid if n else None
 
 
+def set_ref(nid: Optional[str], user_id: str, ref: str) -> None:
+    """What the notification is about (`proactive:<event id>`): never the text, only the pointer."""
+    if not nid:
+        return
+    try:
+        _exec("UPDATE notifications SET ref=? WHERE id=? AND user_id=?", (ref[:80], nid, user_id))
+    except Exception:  # noqa: BLE001 - the pointer is a nicety, never a failure of the alert
+        log.exception("archivio notifiche: ref non salvato per %s", nid)
+
+
 def set_delivery(nid: Optional[str], delivered: bool, channels: Dict[str, Dict[str, Any]],
                  error: Optional[str]) -> None:
     if not nid:
@@ -197,6 +207,11 @@ def public(r: Dict[str, Any]) -> Dict[str, Any]:
            "read": r.get("read_at") is not None, "read_at": r.get("read_at")}
     if r.get("space_id"):              # SPEC §54.6 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
+    if r.get("ref"):                   # SPEC §705: an infra alert the owner can resume in a chat
+        from .proactive import handoff
+        eid = handoff.event_of_ref(r["ref"])
+        if eid and handoff.enabled():
+            out["resume_event"] = eid
     return out
 
 

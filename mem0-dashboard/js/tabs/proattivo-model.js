@@ -106,6 +106,15 @@ export function actionKind(ev) {
   return a.kind === 'reply' ? 'send' : a.kind === 'reminder' ? 'remind' : null;
 }
 
+/** SPEC §705: «Riprendi in chat» is offered on an infra event only when the server said so (owner, flag on). */
+export const canResumeChat = ev => !!ev && ev.source === 'infra' && ev.can_chat === true;
+
+/** Same-origin chat page path of the conversation the server returned (`web_path`), else null. */
+export function chatHref(res) {
+  const p = res && res.web_path;
+  return typeof p === 'string' && /^\/chat\.html\?c=[A-Za-z0-9_-]{1,64}$/.test(p) ? p : null;
+}
+
 /** "HH:MM" of an epoch-seconds timestamp in the browser's zone. */
 export function hhmm(ts) {
   const d = new Date((ts || 0) * 1000);

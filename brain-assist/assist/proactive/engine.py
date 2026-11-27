@@ -36,7 +36,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import prefs as prefs_mod
-from . import funnel, rules, store
+from . import funnel, handoff, rules, store
 
 log = logging.getLogger("brain-assist.proactive")
 
@@ -335,6 +335,8 @@ async def diagnose(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float) 
         if out is not None:
             return out
     checks = await facts(ev)
+    if checks and handoff.enabled():       # kept for «Riprendi in chat» (SPEC §705), redacted, never in the log API
+        store.merge_data(ev["id"], {"checks": handoff.keep_checks(checks)})
     user = wrap_untrusted("alert", f"{ev['title']}\n{ev['body']}\n(occurrences: {ev.get('count', 1)})")
     if checks:
         user += "\n\n" + wrap_untrusted("read-only checks", checks)
@@ -376,6 +378,7 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
                                         "body": f"Stesso guasto da {st['day']} giorni, nessuna nuova analisi.\n{st['diag']}",
                                         "priority_hint": prio}, category="job", source="proactive:infra")
         store.finish(ev["id"], "done", st["diag"], notified=res.delivered, now=now)
+        handoff.tag(uid, ev, res.notification_id)
         return
     d = await diagnose(uid, ev, p, now) if with_llm else None
     if d is None:
@@ -384,6 +387,7 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
             category="job", source="proactive:infra")
         why = "inviato senza diagnosi (budget esaurito)" if not with_llm else "inviato senza diagnosi (modello non disponibile)"
         store.finish(ev["id"], "done", why, notified=res.delivered, now=now)
+        handoff.tag(uid, ev, res.notification_id)
         return
     body = diag_text(d, int(ev.get("count") or 1))
     fix = _valid_fix(d.get("action_verb") or "", d.get("action_arg") or "")
@@ -394,11 +398,13 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
             store.finish(ev["id"], "done", body, notified=True, now=now,
                          action={"kind": "fix", "state": "pending", "verb": fix[0], "arg": fix[1],
                                  "approval_id": (r.get("row") or {}).get("id")})
+            handoff.tag(uid, ev, (r.get("row") or {}).get("notification_id"))
             return
     res = await notify.notify(uid, {"title": ev["title"], "body": body, "priority_hint": prio},
                               category="job", source="proactive:infra")
     store.finish(ev["id"], "done", body, notified=res.delivered, now=now,
                  action={"kind": "fix", "state": "manual", "verb": fix[0], "arg": fix[1]} if fix else None)
+    handoff.tag(uid, ev, res.notification_id)
 
 
 # ── mail (SPEC §164.4b) ─────────────────────────────────────────────────────
