@@ -367,7 +367,9 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
     """ONE notification: the diagnosis (with the approve button when a fix is
     possible), or the plain alert when no diagnosis could be made."""
     from .. import approvals
-    prio = "critical" if ev["severity"] == "critical" else "warning"
+    # A non-critical infra problem is information, not an alarm: "warning" raises the
+    # heads-up "alarms" channel on the phone, so only a critical event does that.
+    prio = "critical" if ev["severity"] == "critical" else "info"
     st = (ev.get("data") or {}).get("standing")
     if st and p.get("infra_daily_dedup"):          # the same failure again: no model call, no budget
         res = await notify.notify(uid, {"title": f"{ev['title']} (giorno {st['day']})",

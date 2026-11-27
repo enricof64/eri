@@ -645,3 +645,14 @@ def test_a_crashing_action_is_not_retried_every_tick(env, monkeypatch):
     asyncio.run(engine.stage2(U, prefs.get(U), at(9, 5)))
     asyncio.run(engine.stage2(U, prefs.get(U), at(9, 6)))
     assert len(sent.items) == 1 and store.queued(U) == []
+
+
+def test_infra_push_priority_is_info_unless_critical(env):
+    """A normal failed job must not raise the phone's heads-up "alarms" channel."""
+    fake_llm, sent = env
+    put(budget_hour=0, budget_day=0, infra_critical=["raid"])
+    engine.ingest_infra({"event_type": "down", "job": "backup", "last_output": "exit 2"}, now=at(11))
+    engine.ingest_infra({"event_type": "down", "job": "disk", "last_output": "RAID degradato"}, now=at(11))
+    asyncio.run(engine.stage2(U, prefs.get(U), at(11, 5)))
+    by = {("RAID" in it["body"]): it["priority_hint"] for it in sent.items}
+    assert by.get(False) == "info" and by.get(True) == "critical", sent.items
