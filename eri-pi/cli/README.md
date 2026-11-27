@@ -155,6 +155,12 @@ Add your own as `~/.eri/agent/agents/NAME.md` (frontmatter `name`, `description`
 A child never has more permissions than your session has right now, and cannot ask you for a yes. A repository's
 `.eri/agents` is ignored unless you list the folder in `~/.eri/agent/subagents.json` as `{"trustedProjects": ["/path"]}`.
 
+## In your editor (SPEC §675)
+
+`eri acp` is eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains IDEs, Neovim, VS Code through an ACP client).
+Log in once with `eri login`, then add `eri acp` as a custom agent (command `eri`, argument `acp`; optionally `--access plan`). The editor shows
+the answer, the tool calls and its own approval dialog for every command eri needs a yes for. Not tried yet in a real editor.
+
 ## Models by role (SPEC §670)
 
 `eri profile set-role plan|execute|review MODEL` (and `eri profile roles`) lets the profile use one model to plan (while in Plan mode: it

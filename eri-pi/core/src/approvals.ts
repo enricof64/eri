@@ -237,7 +237,8 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       mark();
       return undefined;
     }
-    if (!ctx.hasUI || ctx.mode !== "tui") {
+    // an editor driving eri over ACP (`--mode rpc`) can answer the question in its own dialog
+    if (!ctx.hasUI || (ctx.mode !== "tui" && ctx.mode !== "rpc")) {
       // say which mode would let it run: Auto covers the project only; a call no mode approves gets no hint
       const hint = d.noAuto ? "" : d.scope === "workspace" ? "auto" : "bypass";
       const text = fill(s.headless, { reason: d.reason, mode: hint });

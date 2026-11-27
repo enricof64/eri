@@ -27,7 +27,7 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion";
+  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp";
   /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
   profileName?: string;
   profileServer?: string;
@@ -88,8 +88,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {

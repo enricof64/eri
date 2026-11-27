@@ -41,6 +41,7 @@ import { doctorCommand, syncCommand } from "./sync-cmd.ts";
 import { brainCommand } from "./brain-cmd.ts";
 import { shellCommand } from "./shell-cmd.ts";
 import { profileCommand } from "./profile-cmd.ts";
+import { acpMain } from "./acp.ts";
 import { completionScript } from "./completion.ts";
 import { aboutText, licenseTexts } from "./about.ts";
 import { withEngineHelp } from "./help.ts";
@@ -81,6 +82,9 @@ eri commands:
                           Shell-friendly Brain (SPEC §483): --space ID picks the work space, --personal the
                           personal one (asks once); --json for scripts; exit 0 ok, 1 usage, 2 nothing,
                           3 server, 4 login, 5 needs the app
+  eri acp [--access ask|auto|plan] [--profile NAME]
+                          eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains, …):
+                          the editor starts it and talks JSON lines on stdin/stdout; approvals appear as the editor's own dialog (SPEC §675)
   eri profile list|add NAME [--server URL] [--space ID]|use NAME|rm NAME
   --profile NAME          Several servers, people and spaces (SPEC §484): one profile per run and per session folder;
                           eri login --profile NAME signs in to it; the active one is shown in the status line
@@ -249,6 +253,16 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
         lang,
         io,
       );
+    case "acp":
+      // stdout belongs to the editor's protocol from here on
+      return acpMain({
+        stdin: io.stdin,
+        stdout: io.stdout,
+        stderr: io.stderr,
+        env: io.envToken ? { ...io.env, ERI_TOKEN: io.envToken } : io.env,
+        version: ERI_VERSION,
+        childArgs: [...(a.access ? ["--access", a.access] : []), ...(asked ? ["--profile", asked] : []), ...(a.lang ? ["--lang", a.lang] : []), ...a.piArgs],
+      });
     case "brain":
       return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":

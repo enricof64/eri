@@ -33,6 +33,9 @@ const IT: Texts = {
   Lo specchio in sola lettura delle sessioni di questo terminale verso il tuo server ERI.`,
   remote: `uso: eri remote enable|disable|status
   Controllo remoto di questa macchina dal web (SPEC §580): spento di default, conferma digitata, turni in SOLA LETTURA.`,
+  acp: `uso: eri acp [--access ask|auto|plan] [--profile NOME]
+  eri come agente per gli editor che parlano l'Agent Client Protocol (Zed, JetBrains…): lo avvia l'editor, non si lancia a mano.
+  Le richieste di permesso compaiono come finestra dell'editor. Serve prima \`eri login\`.`,
   doctor: `uso: eri doctor
   Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
   login: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
@@ -73,6 +76,9 @@ const EN: Texts = {
   The read-only mirror of this terminal's sessions to your ERI server.`,
   remote: `usage: eri remote enable|disable|status
   Remote control of this machine from the web (SPEC §580): off by default, typed confirmation, READ-ONLY turns.`,
+  acp: `usage: eri acp [--access ask|auto|plan] [--profile NAME]
+  eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains…): the editor starts it, you do not run it by hand.
+  Permission questions appear as the editor's own dialog. Needs \`eri login\` first.`,
   doctor: `usage: eri doctor
   Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).`,
   login: `usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
