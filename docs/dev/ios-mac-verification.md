@@ -301,3 +301,11 @@ goes back and the line under it says what failed). Not covered by Linux checks: 
 What changed: «Edit» under a sent question (text into the field, banner, send creates a branch), the «‹ 2/3 ›» switcher under regenerated or edited messages, quoted reply (Reply action, swipe right, chip above the field, quote at the top of a bubble, tap goes to the original), and a one-line notice above the composer when a branch switch or a regenerate fails. New debug chat: `-eriDevFixture YES -eriDevOpenChat fx-branches`.
 Look at on the simulator and the phone: the swipe against the list scroll and against the table of `fx-long` (a wide table must still scroll sideways), the haptic tick at the threshold, Edit then Cancel (field emptied), Edit then Send (the old question and what followed disappear, the new answer streams), the switcher in the fixture chat, a reply chip in en and it, Dynamic Type at the largest sizes (the action row), VoiceOver reading the quote and the arrows. NOT verified on Linux: all of the above (only compile and the controller tests).
 
+## 12. ERI Chat: the states to look at (SPEC 679, 700, 710)
+
+`scripts/ios-chat-shots.sh <udid> <out-dir> [app-path]` runs on the Mac and takes one simulator screenshot per state of ERI Chat
+(the fixture, no server): the list with its filters and search, an open chat with tables and sources, the mail card, the grouped
+and the single approval, a branch chat, a question card, a new chat, a chat sent from the launch arguments (streaming), a photo
+pick and a dictation (canned), focus mode, the offline copy and the queue of a message written without a connection, the source
+sheet, the work-chat dialog, trash and settings. It never captures the Mac's screen. Run it after any change to the chat host or
+the shared pane and compare with the screenshots of the previous run.
