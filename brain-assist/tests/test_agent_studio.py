@@ -16,7 +16,7 @@ from conftest import bearer
 
 from assist.agents import service as agents
 from assist.agents import studio
-from assist.mcp_client import protocol, registry, templates
+from assist.mcp_client import netguard, protocol, registry, templates
 
 A, B, C = bearer("sbmcp_alice"), bearer("sbmcp_bob"), bearer("sbmcp_carol")
 REPO = Path(__file__).resolve().parents[2]
@@ -407,7 +407,9 @@ def test_eri_template_keeps_its_slug_and_drafts_the_packaged_preset(client, fam,
     assert r.status_code == 409
 
 
-def test_secret_from_template_is_encrypted_and_never_returned(client, fam, mcp_url):
+def test_secret_from_template_is_encrypted_and_never_returned(client, fam, mcp_url, monkeypatch):
+    # the github template points at a real host: resolve it by double, not through the network (order- and DNS-independent)
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["93.184.216.34"])
     r = client.post("/v1/mcp/templates/github", json={"values": {"token": "ghp_TOPSECRET"},
                                                       "enabled": False}, headers=A)
     assert r.status_code == 201, r.text

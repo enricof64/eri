@@ -4,6 +4,7 @@ Fictional people: erin (owner of the install, see conftest) and cleo (a second m
 security test is the scoping matrix: cleo never sees an owner/admin item or anything of erin's."""
 import asyncio
 import json
+import threading
 import time
 
 import pytest
@@ -303,9 +304,12 @@ def test_a_failing_source_is_reported_not_swallowed(env, monkeypatch):
 
 def test_a_slow_source_is_cut_at_its_budget(env, monkeypatch):
     schedule("erin", "Report")
+    # The slow source blocks on an event nobody sets until collect() has answered: if the budget did not cut
+    # it, collect() would sit here for the whole timeout and report no degraded source. No wall-clock bound.
+    release = threading.Event()
 
     def slow(sc):
-        time.sleep(0.4)
+        release.wait(10)
         return []
     monkeypatch.setattr(needs_you, "SOURCE_BUDGET_S", 0.05)
     # only the slow source is cut: the others are fakes, so a slow CI disk cannot time them out too
@@ -313,11 +317,13 @@ def test_a_slow_source_is_cut_at_its_budget(env, monkeypatch):
         needs_you._item("failed_run", "s1", "Scheduled task failed: Report", NOW, "schedule", severity="warning")]})
 
     async def go():
-        t0 = time.time()
-        facts = await needs_you.collect(ERIN, now=NOW)
-        return needs_you.build(facts, NOW), time.time() - t0
-    v, took = asyncio.run(go())
-    assert v["degraded"] == ["ask"] and v["count"] == 1 and took < 0.3     # answered at the budget, not at 0.4 s
+        try:
+            facts = await needs_you.collect(ERIN, now=NOW)
+            return needs_you.build(facts, NOW), release.is_set()
+        finally:
+            release.set()                    # let the worker thread go
+    v, released = asyncio.run(go())
+    assert v["degraded"] == ["ask"] and v["count"] == 1 and not released   # answered at the budget, source still blocked
 
 
 def test_cap_stable_ids_dedup_and_true_count(monkeypatch):

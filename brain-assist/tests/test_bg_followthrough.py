@@ -226,7 +226,7 @@ def test_long_estimate_does_not_wait(fake, monkeypatch):
     _count_route(fake, 1)                      # estimate ~8 s > 5 s
     t0 = time.monotonic()
     out = asyncio.run(REGISTRY["estrai_da_documenti"].handler(_chat_ctx(), {"fields": [{"name": "rate"}]}))
-    assert time.monotonic() - t0 < 1 and "resumed automatically" in out
+    assert time.monotonic() - t0 < 4 and "resumed automatically" in out    # waiting would take the 5 s above
 
 
 def test_voice_turn_does_not_wait(fake, monkeypatch):
@@ -234,7 +234,8 @@ def test_voice_turn_does_not_wait(fake, monkeypatch):
     t0 = time.monotonic()
     out = asyncio.run(REGISTRY["estrai_da_documenti"].handler(_chat_ctx(client="app"),
                                                               {"fields": [{"name": "rate"}]}))
-    assert time.monotonic() - t0 < 1 and "Still running" not in out and "queued" in out
+    # no wait: waiting would sit on the default 180 s, so a wide margin still tells them apart on a slow runner
+    assert time.monotonic() - t0 < 30 and "Still running" not in out and "queued" in out
 
 
 def test_no_wait_behind_other_jobs(fake, monkeypatch):
@@ -242,7 +243,7 @@ def test_no_wait_behind_other_jobs(fake, monkeypatch):
     bgtasks.enqueue(P, "something else first", origin="assist")
     t0 = time.monotonic()
     out = asyncio.run(REGISTRY["estrai_da_documenti"].handler(_chat_ctx(), {"fields": [{"name": "rate"}]}))
-    assert time.monotonic() - t0 < 1 and "queued" in out
+    assert time.monotonic() - t0 < 30 and "queued" in out    # same: a wait would be the default 180 s
 
 
 # ── C. long poll, no busy polling ────────────────────────────────────────────
@@ -257,9 +258,10 @@ def test_status_long_polls_then_says_stop(monkeypatch):
     assert time.monotonic() - t0 >= 0.05
     assert "still queued" in first and "Do not call background_task_status again" in first
     assert "resumed automatically" in first
+    monkeypatch.setenv("BG_STATUS_WAIT_S", "30")      # a second long poll would now take 30 s, not 0.05 s
     t0 = time.monotonic()
     second = asyncio.run(status(ctx, {"task_id": t["id"]}))
-    assert time.monotonic() - t0 < 0.05 and "already checked" in second
+    assert time.monotonic() - t0 < 15 and "already checked" in second
 
 
 def test_status_returns_the_result_when_it_finishes_meanwhile(monkeypatch):

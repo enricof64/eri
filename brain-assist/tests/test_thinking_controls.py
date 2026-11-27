@@ -131,8 +131,9 @@ class TestAutoThinking:
         assert th["levels"] == {"low": "base-low", "medium": "base-medium", "high": "base-high"}
         assert th["default_level"] == "high"
 
-    def test_auto_thinking_no_levels(self, monkeypatch):
+    def test_auto_thinking_no_levels(self, think_env):
         """No env levels -> config with empty levels (not {})."""
+        monkeypatch = think_env           # fixture resets the cached settings: the result no longer depends on test order
         monkeypatch.setenv("ASSIST_REASONING_LEVELS", "")
         monkeypatch.setenv("ASSIST_MODEL", "base-nothink")
         monkeypatch.setenv("ASSIST_MODEL_DEEP", "base-high")
@@ -143,8 +144,9 @@ class TestAutoThinking:
         assert th["on"] == "base-high"
         assert th["levels"] == {}
 
-    def test_auto_thinking_bad_default_level_ignored(self, monkeypatch):
+    def test_auto_thinking_bad_default_level_ignored(self, think_env):
         """Bad ASSIST_REASONING_DEFAULT_LEVEL is ignored, uses fallback."""
+        monkeypatch = think_env           # the fixture sets ASSIST_MODEL(_DEEP) and resets the cached settings
         monkeypatch.setenv("ASSIST_REASONING_LEVELS", "low=base-low,high=base-high")
         monkeypatch.setenv("ASSIST_REASONING_DEFAULT_LEVEL", "nonexistent")
         model_registry.reset()

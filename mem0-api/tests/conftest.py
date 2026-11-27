@@ -34,6 +34,46 @@ for p in (API, ROOT / "shared", ROOT / "packages"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+# ── no real name resolution ──────────────────────────────────────────────────
+# Some routes (/v1/ask fan-out, SiYuan, the RAG layers) call hosts nobody doubles (`siyuan`,
+# `eri-rag-api`, ...). On a runner each of those used to reach the real resolver: a flaky network
+# turned into 5 s stalls (the resolver timeout), spread at random over the whole suite. Same outcome as
+# a host that does not exist (the layer fails and the route degrades), without leaving the process.
+# Literal IPs and localhost still resolve (fake servers on loopback).
+import ipaddress  # noqa: E402
+import socket  # noqa: E402
+
+_real_getaddrinfo = socket.getaddrinfo
+_real_gethostbyname = socket.gethostbyname
+
+
+def _is_local(host) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "ignore")
+    if host in (None, "", "localhost"):
+        return True
+    try:
+        ipaddress.ip_address(str(host).strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def _no_dns_getaddrinfo(host, *args, **kwargs):
+    if not _is_local(host):
+        raise socket.gaierror(socket.EAI_NONAME, "name resolution is disabled in tests")
+    return _real_getaddrinfo(host, *args, **kwargs)
+
+
+def _no_dns_gethostbyname(host):
+    if not _is_local(host):
+        raise socket.gaierror(socket.EAI_NONAME, "name resolution is disabled in tests")
+    return _real_gethostbyname(host)
+
+
+socket.getaddrinfo = _no_dns_getaddrinfo
+socket.gethostbyname = _no_dns_gethostbyname
+
 # ── credentials ───────────────────────────────────────────────────────────────
 T_SERVICE = "sbmcp_test_internal_services"      # == BRAIN_REST_TOKEN, scope all
 T_ALL_PERSONAL = "sbmcp_test_claude_code_all"   # a personal client with scope all
