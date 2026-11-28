@@ -375,6 +375,8 @@ def calendar_create_event(req: CalendarEventCreate):
     # Free/busy on the event itself: «Libero» is TRANSPARENT, the default (opaque) is busy.
     if req.transparent:
         kwargs["transp"] = "TRANSPARENT"
+    if req.rrule:
+        kwargs["rrule"] = dict(part.split("=", 1) for part in req.rrule.split(";"))
     try:
         ev = cal.save_event(**kwargs)
     except HTTPException:

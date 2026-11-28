@@ -47,7 +47,7 @@ fun ScheduleSettingsCard(app: MessaggiContainer) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(22.dp)
     fun save(patch: JsonObject) = scope.launch {
-        try { prefs = app.repository.api().putProactivePrefs(patch); ScheduleSwitch.forget() } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
+        try { prefs = app.repository.api().putProactivePrefs(patch); ScheduleSwitch.forget(); SuggestionSwitch.forget() } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
     Column(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
@@ -69,6 +69,13 @@ fun ScheduleSettingsCard(app: MessaggiContainer) {
             Switch(
                 checked = p?.messagesGroups == true, enabled = p?.messagesOn == true,
                 onCheckedChange = { on -> save(JsonObject(mapOf("messages_groups" to JsonPrimitive(on)))) },
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.sched_setting_cards), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+            Switch(
+                checked = p?.messagesCards == true, enabled = p?.messagesOn == true,
+                onCheckedChange = { on -> save(JsonObject(mapOf("messages_cards" to JsonPrimitive(on)))) },
             )
         }
     }

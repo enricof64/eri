@@ -99,6 +99,8 @@ data class MessagesProactivePrefs(
     val enabled: Boolean = true,
     val sources: Map<String, Boolean> = emptyMap(),
     @SerialName("messages_groups") val messagesGroups: Boolean = false,
+    /** The other cards too (task, important date...; SPEC §362.7). */
+    @SerialName("messages_cards") val messagesCards: Boolean = false,
 ) {
     /** The card feature is on for this person (their switch AND the master one). */
     val messagesOn: Boolean get() = enabled && sources["messages"] == true

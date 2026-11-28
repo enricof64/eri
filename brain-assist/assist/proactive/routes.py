@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import context, engine, enrich, funnel, handoff, prefs, rules, schedule, store, suggest
+from . import cards, context, engine, enrich, funnel, handoff, prefs, rules, schedule, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
 log = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ class PrefsIn(BaseModel):
     digest_senders: Optional[Any] = None
     why_in_push: Optional[bool] = None
     messages_groups: Optional[bool] = None
+    messages_cards: Optional[bool] = None
     messages_excluded_rooms: Optional[List[str]] = None
     shadow: Optional[Dict[str, bool]] = None
 
@@ -299,6 +300,7 @@ class AcceptIn(BaseModel):
     event: Optional[EventIn] = None
     confirm: bool = False
     draft: Optional[str] = Field(None, max_length=8000)
+    card: Optional[Dict[str, str]] = Field(None, max_length=24)     # the edited fields of a message card (SPEC §362.7)
 
 
 def _mine(eid: str, uid: str) -> Dict[str, Any]:
@@ -327,7 +329,9 @@ async def accept(eid: str, req: AcceptIn, p: Principal = Depends(require_princip
     if not store.set_action(eid, working, "pending"):
         raise ApiError(409, "proactive.already", "this proposal was already handled")
     try:
-        if a.get("kind") == "event":
+        if str(a.get("kind") or "").startswith("msg_"):
+            detail, a = await cards.accept(uid, a, {k: str(v)[:800] for k, v in (req.card or {}).items()})
+        elif a.get("kind") == "event":
             detail, a = await _create_event(uid, a, req.event)
         else:
             detail = await (_send_reply(uid, a) if a.get("kind") == "reply" else _create_reminder(uid, a))
@@ -401,17 +405,7 @@ async def _send_reply(uid: str, a: Dict[str, Any]) -> str:
     return f"inviata a {a['to']}"
 
 
-def _calendar_error(err: ApiError, cal: str) -> ApiError:
-    """SPEC §362.4: say WHY the calendar refused, with a code the app turns into words and an action (pick another
-    calendar / try again). The upstream message is never forwarded as is."""
-    up = getattr(err, "upstream_code", "")
-    if up == "calendar.read_only":
-        return ApiError(409, "proactive.calendar_read_only", f"calendar «{cal}» is read-only")
-    if up == "calendar.not_found" or err.status_code == 404:
-        return ApiError(409, "proactive.calendar_gone", f"calendar «{cal}» no longer exists")
-    if err.status_code == 504 or err.code == "upstream.timeout":
-        return ApiError(504, "proactive.calendar_timeout", "the calendar did not answer in time")
-    return ApiError(502, "proactive.calendar_failed", f"calendar «{cal}» did not accept the event")
+_calendar_error = cards.calendar_error
 
 
 async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
@@ -474,6 +468,15 @@ async def schedule_card(req: ScheduleIn, p: Principal = Depends(require_principa
                                    work_calendar=req.work_calendar)
 
 
+@router.post("/message-card")
+async def message_card(req: ScheduleIn, p: Principal = Depends(require_principal)):
+    """The other cards of the chat (SPEC §362.7): same request as `schedule-card`, asked only when that gave none."""
+    uid = _person(p)
+    msgs = [{"sender": "me" if m.get("sender") == "me" else "them", "text": str(m.get("text") or "")[:500]}
+            for m in req.messages]
+    return await cards.evaluate(uid, req.room_id, msgs, is_group=req.is_group)
+
+
 @router.get("/schedule-stats")
 async def schedule_stats(p: Principal = Depends(require_principal)):
     if _person(p) != engine.infra_user():
@@ -504,12 +507,16 @@ async def undo(eid: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
     e = _mine(eid, uid)
     a = dict(e["action"])
-    if a.get("kind") != "event" or a.get("state") != "accepted" or not a.get("event_uid"):
+    msg = str(a.get("kind") or "").startswith("msg_")
+    if a.get("state") != "accepted" or not (msg or (a.get("kind") == "event" and a.get("event_uid"))):
         raise ApiError(409, "proactive.not_undoable", "nothing to undo")
     if not store.set_action(eid, {**a, "state": "undoing"}, "accepted"):
         raise ApiError(409, "proactive.already", "already handled")
     try:
-        await brain.calendar_delete(uid, a["event_uid"])
+        if msg:
+            await cards.undo(uid, a)
+        else:
+            await brain.calendar_delete(uid, a["event_uid"])
     except ApiError:
         store.set_action(eid, a, "undoing")
         raise

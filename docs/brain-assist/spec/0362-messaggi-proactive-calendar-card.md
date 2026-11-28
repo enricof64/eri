@@ -126,3 +126,36 @@ messages) and **Note** (its `DESCRIPTION`, above the «Aggiunto da ERI Messaggi�
   ambiguous time must always fall back to the confirmation.
 - Not verified: the real Nominatim answer for a real venue; coverage of phone and website in OpenStreetMap varies, so «Note» is
   often empty and that is the honest result.
+
+### 362.7 More cards in the chat: a registry of kinds, one card at a time (2026-11-28, branch `feat/msg-cards-a`)
+
+The calendar card has siblings for what else a chat asks of the person. All follow the same rules as §362: ONE model call per check, only
+after a cheap gate, inside the same hourly/daily budget and `SCHEDULE_TIMEOUT`-style hard cut (`CARD_TIMEOUT_S`, 6 s); the model only says what was
+said, dates are resolved BY CODE, every extracted value must be WRITTEN in the recent messages; card text is built by code; any failure is
+`card: null`; **nothing is written before the person's tap**, and the confirmation is editable.
+
+- **Contract**: `POST /v1/proactive/message-card` takes the same body as `schedule-card` and answers `{card: {id, kind, state, line, fields{string: string},
+  excerpt, calendar, calendars, calendar_options, event_uid, before, after} | null, reason}`. `kind` is `task | date` here (more kinds are added by the
+  next PRs of this series through the `KINDS` registry in `assist/proactive/cards.py`). `fields` are the editable values. The app asks it only when the
+  calendar card gave none (it waits 3 s after the chat changed and skips the call while the calendar card is on screen).
+- **Accept**: `POST /v1/proactive/events/{id}/accept {confirm: true, card: {field: value}}` (the existing route; an action whose kind starts with `msg_`
+  goes to `cards.accept`); **undo**: `POST /v1/proactive/events/{id}/undo`. Errors reuse §362.4: a refused calendar write is `proactive.calendar_read_only |
+  _gone | _timeout | _failed`; a missing task store is `409 proactive.tasks_not_linked`; any failure puts the proposal back to `pending`.
+- **Switch**: `messages_cards` (default OFF) next to the calendar card's, in the same settings card («Anche task, date e altri suggerimenti»); it needs the
+  `messages` source on, honours `messages_groups` and the excluded rooms. Kill switch `MESSAGE_CARDS=0`.
+- **Cost**: per-kind gates (`GATES`, accent-free, it/en/fr) decide which kinds the one model call may return (`schema(kinds)`: the enum lists only
+  those); no gate = no call; same messages as last time = the stored answer (cursor `cardx:<room>`), no call.
+- **Priority** (one card at a time): the calendar card first; among these, `move > date > task > contact > place`; the model picks one `kind` per call. The
+  reply suggestion (later PR) is local to the phone and shows only when nothing else does.
+- **Where tasks and reminders really live**: ERI Task on CalDAV behind the `TaskBackend` (SPEC §36: `assist/tasks`, `tasks.service`), per person, the
+  store of the person's `tasks`/CalDAV/Nextcloud connector. Vikunja is only a legacy adapter of that backend and is not touched. A task card writes with
+  `tasks.service.create_for(user, title, due=, notes=)` into the person's default list; its undo deletes that task through the backend.
+- **Task** (`msg_task`): «ricordami di…», «mi mandi X entro venerdì?». Title ≥ 3 characters; an optional deadline (`day_ref` resolved by code, a claimed
+  deadline that does not resolve = no card; a time only if it is written). Editable: title, due date (clearable), notes. Undo for 10 s.
+- **Important date** (`msg_date`): birthdays, anniversaries, deadlines. The day must resolve and, when explicit, its number must be written in the
+  chat; a birthday rolls to its next occurrence. Created as an ALL-DAY event, «Libero», on a writable calendar chosen as in §362.5 (read-only greyed,
+  refused before any write, last choice remembered), `FREQ=YEARLY` when «Ogni anno» (the default for birthdays and anniversaries). mem0-api
+  `POST /v1/calendar/events` takes a restricted `rrule` (`FREQ=YEARLY|MONTHLY|WEEKLY|DAILY` + `INTERVAL`/`COUNT`).
+- Tests: `brain-assist/tests/test_proactive_cards.py` (gates, budget, switches, unresolvable or unwritten values, accept/undo, read-only calendar, no store,
+  cached answer, injection, kill switch), `mem0-api/tests/test_calendar_transparent.py` (rrule), `core/model` `SuggestionCardTest`.
+- Not verified: the real model's precision on these kinds (no corpus run yet), a real device, the real CalDAV write of an `RRULE`.

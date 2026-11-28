@@ -43,11 +43,12 @@ DEFAULTS: Dict[str, Any] = {
     "why_in_push": False,         # add the «perché» line to the mail pushes (§226.12)
     "t_promote": 0.75,            # score for urgent; written only by `python -m assist.proactive.golden --apply` (§226.14)
     "messages_groups": False,     # the calendar card also reads group chats (SPEC §362)
+    "messages_cards": False,      # the other cards too: task, important date... (SPEC §362.7); needs the `messages` source
     "messages_excluded_rooms": [],  # opaque room ids the person excluded (case kept, never lower-cased)
     "t_batch": 0.5,               # score for digest -> batch
 }
 BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts", "promotion", "urgent_mail_wakes",
-         "why_in_push", "messages_groups")
+         "why_in_push", "messages_groups", "messages_cards")
 THRESHOLDS = ("t_promote", "t_batch")
 # Sources that can be run in SHADOW MODE (§226.6): polled and classified, an audit
 # row written, nothing else (no model call, no notification, no proposal).

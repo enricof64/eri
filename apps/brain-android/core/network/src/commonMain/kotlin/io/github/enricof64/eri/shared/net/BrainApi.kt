@@ -28,6 +28,8 @@ import io.github.enricof64.eri.shared.model.MessagesProactivePrefs
 import io.github.enricof64.eri.shared.model.ScheduleAcceptRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardResponse
+import io.github.enricof64.eri.shared.model.SuggestionAcceptRequest
+import io.github.enricof64.eri.shared.model.SuggestionResponse
 import io.github.enricof64.eri.shared.model.ScheduleEnrichRequest
 import io.github.enricof64.eri.shared.model.ScheduleEnrichResponse
 import io.github.enricof64.eri.shared.model.ScheduleEventEdit
@@ -436,6 +438,15 @@ class BrainApi(
     /** The person's tap: creates the event (in the calendar of the edit, else the card's). Returns its uid. */
     suspend fun acceptScheduleCard(id: String, edit: ScheduleEventEdit): String =
         postJson("/v1/proactive/events/$id/accept", ScheduleAcceptRequest(true, edit), ScheduleAcceptRequest.serializer(), JsonObject.serializer())
+            .let { ((it["event"] as? JsonObject)?.get("action") as? JsonObject)?.get("event_uid")?.let { u -> (u as? JsonPrimitive)?.content } ?: "" }
+
+    /** `POST /v1/proactive/message-card` (SPEC §362.7): the other cards of ONE chat; asked only when [scheduleCard] gave none. */
+    suspend fun messageCard(req: ScheduleCardRequest): SuggestionResponse =
+        postJson("/v1/proactive/message-card", req, ScheduleCardRequest.serializer(), SuggestionResponse.serializer())
+
+    /** The person's tap on a suggestion: runs it with the (edited) [fields]. Returns the uid of what it created, if any. */
+    suspend fun acceptSuggestion(id: String, fields: Map<String, String>): String =
+        postJson("/v1/proactive/events/$id/accept", SuggestionAcceptRequest(true, fields), SuggestionAcceptRequest.serializer(), JsonObject.serializer())
             .let { ((it["event"] as? JsonObject)?.get("action") as? JsonObject)?.get("event_uid")?.let { u -> (u as? JsonPrimitive)?.content } ?: "" }
 
     /** «Completa con ERI» (SPEC §362.6): address and public contact details for a place name. Creates nothing. */

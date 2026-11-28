@@ -84,3 +84,30 @@ def test_refused_write_is_a_named_conflict_not_a_bare_500(monkeypatch):
         assert "Subscribed" in e.detail
     e = _create_with(monkeypatch, RuntimeError("connection reset"))
     assert e.status_code == 502 and e.headers["X-Error-Code"] == "calendar.write_failed"
+
+
+def test_create_passes_a_restricted_rrule_and_rejects_others(monkeypatch):
+    saved = []
+
+    class Ev:
+        icalendar_component = comp()
+
+    class Cal:
+        name = "Personal"
+
+        def save_event(self, **kw):
+            saved.append(kw)
+            return Ev()
+
+    monkeypatch.setattr(srv, "_cal_pick_calendar", lambda u, n: Cal())
+    monkeypatch.setattr(srv, "swr_invalidate", lambda *a, **k: None)
+    monkeypatch.setattr(srv, "norm_user", lambda u: u)
+    from mem0api.models import CalendarEventCreate
+    srv.calendar_create_event(CalendarEventCreate(summary="a", start="2027-03-12", all_day=True, user_id="erin", rrule="FREQ=YEARLY"))
+    srv.calendar_create_event(CalendarEventCreate(summary="b", start="2027-03-12", all_day=True, user_id="erin", rrule="FREQ=WEEKLY;INTERVAL=2"))
+    srv.calendar_create_event(CalendarEventCreate(summary="c", start="2027-03-12", all_day=True, user_id="erin"))
+    assert saved[0]["rrule"] == {"FREQ": "YEARLY"} and saved[1]["rrule"] == {"FREQ": "WEEKLY", "INTERVAL": "2"} and "rrule" not in saved[2]
+    import pytest
+    for bad in ("FREQ=SECONDLY", "FREQ=YEARLY;BYDAY=MO", "DROP", "FREQ=YEARLY\nX:1"):
+        with pytest.raises(Exception):
+            CalendarEventCreate(summary="d", start="2027-03-12", user_id="erin", rrule=bad)

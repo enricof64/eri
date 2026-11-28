@@ -99,7 +99,7 @@ internal fun refusesCalendar(code: String?): Boolean = code == "proactive.calend
  * nothing is shown, never an error). The server is asked only when the last messages pass the on-device filter.
  */
 @Composable
-fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean) {
+fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, onVisible: (Boolean) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var state by remember(roomId) { mutableStateOf(ScheduleCardState(dismissed = ScheduleDismissed.ids.toSet())) }
     // The calendars a try was refused on, for this card: greyed out in the confirmation so the same mistake is not repeated.
@@ -121,7 +121,10 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
         }
     }
     val card = state.card
-    if (!state.visible || card == null) return
+    // the other suggestion cards of the chat give way while this one is on screen (SPEC §362.7: one card at a time)
+    val shown = state.visible && card != null
+    LaunchedEffect(shown) { onVisible(shown) }
+    if (!shown || card == null) return
     val c = BrainTheme.colors
     // SPEC §706: this is a suggestion from ERI, so it wears the ERI card frame (tint, orb, «ERI» label).
     EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {

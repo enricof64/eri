@@ -173,6 +173,8 @@ class CalendarEventCreate(BaseModel):
     alarm_minutes: Optional[int] = Field(None, ge=0, le=10080)
     # «Show as: Free» (TRANSP:TRANSPARENT). False = busy, as before.
     transparent: bool = False
+    # Recurrence, a restricted RRULE: `FREQ=YEARLY` (+ `;INTERVAL=n`, `;COUNT=n`). None = a single event.
+    rrule: Optional[str] = Field(None, pattern=r"^FREQ=(YEARLY|MONTHLY|WEEKLY|DAILY)(;(INTERVAL|COUNT)=\d{1,3})*$")
 
 class CalendarEventUpdate(BaseModel):
     summary: Optional[str] = None
