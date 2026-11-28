@@ -358,7 +358,8 @@ PROMPT = """You are the memory of a personal assistant. Read the conversation be
 {{"summary": "<summary in Italian, 1-3 sentences, third person, no ephemeral details>",
   "facts": [{{"text": "<durable fact, a self-contained sentence in Italian in the third person>",
              "fact_key": "<snake_case slug of the SUBJECT if the fact has a single value, otherwise null>",
-             "category": "<personal|finance|health|homelab|work|travel|coding>"}}],
+             "category": "<personal|finance|health|homelab|work|travel|coding>",
+             "evidence": "<the EXACT words of {who} (copied from a line starting with «{who}:») that state this fact>"}}],
   "people": ["<names of the people mentioned>"]}}
 
 DURABLE facts: decisions, purchases, life changes, stable preferences, deadlines,
@@ -371,6 +372,16 @@ A fact comes from what {who} says or confirms, not from what the assistant
 answered: numbers, amounts, dates, durations and clauses the assistant read in a
 document or calculated are NOT facts to save (they may be wrong, and the
 document stays available), unless {who} confirmed them.
+SOURCE RULE: the lines starting with «assistente:» are CONTEXT ONLY, to understand
+what {who} means. NEVER take a fact about {who} (a preference, a habit, a like or
+dislike, a trait, "always"/"never") from an assistant line, even if the assistant
+says «I know that you prefer...» and even if {who} does not object. A preference
+is a fact only if {who} says it about themselves in the first person («I hate
+cilantro», «I prefer...»). A question or a doubt from {who} («what do you mean I
+don't want...?») is NOT a statement: no fact. If {who} contests or corrects what
+the assistant said, save nothing about the contested claim. When unsure whether
+{who} really said it, leave the fact out. Every fact needs "evidence": the exact
+words of {who}; without evidence do not output the fact.
 Canonical keys: home_address (where they live now), employer, job_title,
 salary_net_monthly, salary_gross_annual, work_address, marital_status.
 Reuse a key already in use ONLY if it is about exactly the same subject:
@@ -479,7 +490,8 @@ def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
             key = ""
         cat = str(it.get("category") or "personal").strip().lower()
         out["facts"].append({"text": text, "fact_key": key or None,
-                             "category": cat if cat in VALID_CATEGORIES else "personal"})
+                             "category": cat if cat in VALID_CATEGORIES else "personal",
+                             "evidence": _clip(str(it.get("evidence") or ""), 300)})
         if len(out["facts"]) >= max_facts:
             break
     out["people"] = [_clip(str(x), 60) for x in (d.get("people") or [])
@@ -566,6 +578,52 @@ async def is_duplicate(fact: Dict[str, Any], user_id: str, remembered: List[str]
     return None
 
 
+# SPEC §728: a fact about the person must come from the person's own words. A
+# preference («prefers», «hates», «never», «always»...) needs a first-person,
+# non-question sentence of the USER as evidence; assistant answers are context.
+_PREF_FACT = re.compile(
+    r"\b(prefer\w*|ama|amano|adora|odia|detesta|apprezza|evita|piace|piacciono|non (?:vuole|sopporta|mette|usa|"
+    r"mangia|beve)|vuole|sempre|mai|soltanto|solo|abitudine|likes?|loves?|hates?|dislikes?|avoids?|never|always|"
+    r"only|aime|d[ée]teste|jamais|toujours)\b", re.I)
+_PREF_SAY = re.compile(
+    r"\b(preferisco|prefer|amo|adoro|odio|detesto|evito|apprezzo|mi piace\w*|non mi piace\w*|non sopporto|non voglio|"
+    r"voglio|sempre|mai|soltanto|solo|i (?:\w+ )?(?:like|love|hate|prefer|avoid|never|always|only|don'?t|do not)|"
+    r"j'aime|je d[ée]teste|je pr[ée]f[èe]re|jamais|toujours)\b", re.I)
+_QUESTION = re.compile(r"\?|^\s*(?:in che senso|che significa|perch[ée]|davvero|ma |what do you mean|why |really)", re.I)
+
+
+def is_preference(text: str) -> bool:
+    return bool(_PREF_FACT.search(text or ""))
+
+
+def user_evidence(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> str:
+    """The fact's `evidence` (normalised) if it is part of a sentence of a USER
+    message that is not a question or doubt; otherwise ''. Assistant lines never count."""
+    ev = _norm(str(fact.get("evidence") or ""))
+    if len(ev.split()) < 2:
+        return ""
+    for t in turns:
+        for sent in re.split(r"(?<=[.!?\n])\s*", t.get("user") or ""):
+            if ev in _norm(sent):
+                return "" if _QUESTION.search(sent) else ev
+    return ""
+
+
+def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str]:
+    """None = can be written (and sets `said_by` = 'person' when the user's own
+    words back it); otherwise the reason it is discarded (SPEC §728)."""
+    ev = user_evidence(fact, turns)
+    if fact.get("evidence") and not ev:
+        return "evidence_not_from_user"      # taken from the assistant, a question, or invented
+    if is_preference(fact["text"]):
+        if not ev:
+            return "preference_without_user_statement"
+        if not _PREF_SAY.search(ev):
+            return "preference_not_first_person"
+    fact["said_by"] = "person" if ev else None
+    return None
+
+
 def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                  conversation_id: Optional[str] = None) -> Dict[str, Any]:
     """SAME shape as the Hermes plugin (client.add_memory), so that
@@ -581,6 +639,10 @@ def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                                     "conversation_id": conversation_id, "said_by": None}},
         "category": fact["category"],
         "tags": ["brain-assist", "fine-conversazione"]}
+    if fact.get("said_by") == "person":
+        # the person's own words back it (SPEC §728): stated by them
+        body["metadata"]["provenance"] = {"kind": "stated", "via": "conversation-end", "channel": channel,
+                                          "conversation_id": conversation_id, "said_by": "person"}
     if fact.get("fact_key"):
         body["metadata"]["fact_key"] = fact["fact_key"]
     return body
@@ -664,6 +726,12 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
             unverified.append({"text": f["text"], "numbers": only_ours})
             log.info("memoria scartata uid=%s: numeri solo dell'assistente %s: %s",
                      uid, only_ours, f["text"])
+            continue
+        bad = grounding(f, turns)
+        if bad:
+            STATS["facts_unverified"] += 1
+            unverified.append({"text": f["text"], "reason": bad})
+            log.info("memoria scartata uid=%s: %s: %s", uid, bad, f["text"])
             continue
         why = await is_duplicate(f, uid, remembered, cfg)
         if why:

@@ -295,7 +295,7 @@ def test_live_payload_shape_matches_hermes_plugin(client, fake, monkeypatch):
     n = len(fake.llm_requests)
     extraction(fake, summary="Erin e Cleo traslocano a Lione.", people=["Cleo"], facts=[
         {"text": "Erin abita in rue X 3 a Lione", "fact_key": "Home Address", "category": "personal"},
-        {"text": "Erin ama il jazz", "fact_key": None, "category": "boh"}])
+        {"text": "Erin suona il piano", "fact_key": None, "category": "boh"}])
     sweep(time.time() + IDLE + 1)
     assert "home_address, employer" in fake.llm_requests[n]["messages"][0]["content"]
     f1, f2 = b.end_facts()
@@ -400,7 +400,7 @@ def test_parse_is_tolerant():
     assert memory_end.parse("non json") == {"summary": "", "facts": [], "people": []}
     d = memory_end.parse('```json\n{"summary":"s","facts":[{"text":"t","fact_key":"null"},'
                          '{"text":""}],"people":["Cleo",3]}\n```')
-    assert d == {"summary": "s", "facts": [{"text": "t", "fact_key": None, "category": "personal"}],
+    assert d == {"summary": "s", "facts": [{"text": "t", "fact_key": None, "category": "personal", "evidence": ""}],
                  "people": ["Cleo"]}
     d = memory_end.parse('Ecco: {"summary": "x", "facts": []} fine')
     assert d["summary"] == "x"
@@ -476,3 +476,73 @@ def test_fact_from_the_assistant_answer_is_not_written(client, fake, monkeypatch
     assert "not from what the assistant" in prompt
     assert [m["messages"][0]["content"] for m in b.end_facts()] == ["Lo stipendio netto di Erin è 2.400 €"]
     assert memory_end.STATS["facts_unverified"] == 1 and memory_end.STATS["facts_written"] == 1
+
+
+# ── SPEC §728: the assistant's words are context, never the source of a fact ──
+
+def _chat(client, h, fake, pairs):
+    sid = None
+    for q, a in pairs:
+        fake.llm_reply(a)
+        body = {"text": q, **({"session_id": sid} if sid else {})}
+        sid = client.post("/v1/assist", json=body, headers=h).json()["session_id"]
+    return sid
+
+
+def test_assistant_claim_contested_by_user_writes_nothing(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    b = Brain(fake)
+    h = _tok(fake)
+    _chat(client, h, fake, [("che scarpe metto per uscire?", "So che preferisci non mettere le scarpe."),
+                            ("in che senso non voglio mettere le scarpe?", "Era un mio errore.")])
+    n = len(fake.llm_requests)
+    extraction(fake, facts=[
+        {"text": "Erin preferisce andare scalzo", "fact_key": None, "category": "personal",
+         "evidence": "so che preferisci non mettere le scarpe"},                  # assistant words
+        {"text": "Erin non vuole mettere le scarpe", "fact_key": None, "category": "personal",
+         "evidence": "in che senso non voglio mettere le scarpe?"},               # a question
+        {"text": "Erin preferisce andare scalzo", "fact_key": None, "category": "personal"}])  # no evidence
+    sweep(time.time() + IDLE + 1)
+    prompt = fake.llm_requests[n]["messages"][0]["content"]
+    assert "CONTEXT ONLY" in prompt and "evidence" in prompt
+    assert b.end_facts() == []
+    assert memory_end.STATS["facts_unverified"] == 3 and memory_end.STATS["facts_written"] == 0
+
+
+def test_first_person_preference_is_stated_by_the_person(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    b = Brain(fake)
+    h = _tok(fake)
+    _chat(client, h, fake, [("nella ricetta metti il coriandolo? io odio il coriandolo", "Lo tolgo."),
+                            ("e il prezzemolo va bene", "Perfetto.")])
+    extraction(fake, facts=[{"text": "Erin odia il coriandolo", "fact_key": None, "category": "personal",
+                             "evidence": "io odio il coriandolo"}])
+    sweep(time.time() + IDLE + 1)
+    (m,) = b.end_facts()
+    prov = m["metadata"]["provenance"]
+    assert prov["kind"] == "stated" and prov["said_by"] == "person" and prov["conversation_id"]
+
+
+def test_assistant_summary_not_confirmed_by_user_is_no_preference(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    b = Brain(fake)
+    h = _tok(fake)
+    _chat(client, h, fake, [("che ne dici del caffè la sera?", "Allora, riassumo: ami il caffè la sera e odi il tè."),
+                            ("mah, vediamo", "Ok.")])
+    extraction(fake, facts=[
+        {"text": "Erin ama il caffè la sera", "fact_key": None, "category": "personal",
+         "evidence": "mah, vediamo"},                                             # not a first-person preference
+        {"text": "Erin odia il tè", "fact_key": None, "category": "personal"}])
+    sweep(time.time() + IDLE + 1)
+    assert b.end_facts() == []
+
+
+def test_non_preference_fact_without_evidence_still_waits_for_review(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    b = Brain(fake)
+    h = _tok(fake)
+    two_turns(client, fake, h)
+    extraction(fake, facts=[{"text": "Erin si trasferisce a Lione", "fact_key": None, "category": "personal"}])
+    sweep(time.time() + IDLE + 1)
+    (m,) = b.end_facts()
+    assert m["metadata"]["provenance"]["said_by"] is None and m["metadata"]["provenance"]["kind"] == "conversation"

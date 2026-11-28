@@ -307,7 +307,9 @@ def test_flag_off_the_sql_is_untouched_and_rows_pass_through(client, monkeypatch
     FAKE_DB.handler = lambda sql, params: (seen.append(" ".join(sql.split())) or None)
     client.get("/v1/graph/?user_id=alice", headers=H)
     q = [s for s in seen if "FROM mem0_memories WHERE payload->>'user_id'" in s]
-    assert q == ["SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s"]
+    # only the retired-memory filter of SPEC 728, nothing about agent notes
+    assert q == ["SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s"
+                 " AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)"]
 
 
 def test_flag_off_a_general_write_with_agent_tags_is_unchanged(client, monkeypatch):

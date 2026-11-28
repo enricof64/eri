@@ -23,6 +23,11 @@ from .models import extract_entities
 
 router = APIRouter()
 
+# SPEC §728: a memory that was superseded or archived is no longer a fact about the
+# person: it must not feed the graph (it kept nodes alive after the memory was retired).
+_NOT_RETIRED = " AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)"
+
+
 @router.get("/v1/graph/")
 def get_graph(user_id: str = ""):
     user_id = norm_user(user_id)
@@ -30,7 +35,7 @@ def get_graph(user_id: str = ""):
         conn = get_pg_conn()
         cur = conn.cursor()
         cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s"
-                    + _agent_notes.sql_not_note(), (norm_user(user_id),))
+                    + _NOT_RETIRED + _agent_notes.sql_not_note(), (norm_user(user_id),))
         rows = cur.fetchall()
         cur.close(); conn.close()
 
@@ -466,8 +471,15 @@ def _build_graph(user_id: str) -> dict:
     conn = get_pg_conn(); cur = conn.cursor()
     # include the user's own + shared-scope memories in one graph
     cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = ANY(%s)"
-                + _agent_notes.sql_not_note(), (merge_scopes(user),))
+                + _NOT_RETIRED + _agent_notes.sql_not_note(), (merge_scopes(user),))
     rows = cur.fetchall()
+    # drop the extraction cache of the retired ones: no orphan entities, and the
+    # Brain View resolver stops naming them (a restored memory is simply re-extracted)
+    cur.execute("DELETE FROM mem_graph_cache WHERE memory_id IN (SELECT id::text FROM mem0_memories "
+                "WHERE payload->>'user_id' = ANY(%s) AND COALESCE(payload->'tags' ?| "
+                "array['superseded','archived'], false)" + _agent_notes.sql_not_note() + ")",
+                (merge_scopes(user),))
+    conn.commit()
     cur.execute("SELECT memory_id, content_hash, entities, relations FROM mem_graph_cache")
     cache = {str(r[0]): (r[1], r[2], r[3]) for r in cur.fetchall()}
     cur.close(); conn.close()
