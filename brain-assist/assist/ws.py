@@ -850,6 +850,8 @@ async def assist_ws(websocket: WebSocket):
             # `get_session` refuses (404/409) one that is gone or is not temporary, the client then ends the chat
             conn.sess = (orchestrator.get_session(conn.p, str(hello["session_id"]), create=False, ephemeral=True)
                          if hello.get("session_id") else orchestrator.new_ephemeral_session(conn.p))
+            # SPEC §713.9: the phone tools the client declares (the client asks the person before it runs one); a resume re-declares them
+            orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])
         else:
             conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))
             orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])

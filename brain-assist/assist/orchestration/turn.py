@@ -806,7 +806,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                              regenerate_of=regenerate_of, conversation_id=conversation_id,
                              ask_answer=ask_answer, reply_to=reply_to)
         channel = {**(channel or {}), ephemeral.KEY: True}
-        deep, device_allowed = False, []
+        deep = False
         quiet = ephemeral.QUIET.set(True)
     try:
         return await _start_turn(
@@ -877,7 +877,6 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             r.server_tools = [n for n in r.server_tools if ephemeral.allowed(n) and n != ephemeral.CONFIRM]
             if any(n in ephemeral.DRAFTED for n in r.server_tools):
                 r.server_tools.append(ephemeral.CONFIRM)       # the one way a draft runs (SPEC §713.7)
-            r.device_tools = []
             r.prefetch = [(n, a) for n, a in r.prefetch if ephemeral.allowed(n)]
         model, tkw = _select_model(model, agent, r, speaker, asked_think, thinking, reasoning_level,
                                    busy_model, channel)

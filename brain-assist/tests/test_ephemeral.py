@@ -668,3 +668,66 @@ def test_stt_log_text_is_scrubbed_only_in_a_temporary_chat():
     finally:
         ephemeral.QUIET.reset(tok)
     assert llm._said("a secret") == "'a secret'"
+
+
+TIMER_LABEL = {"name": "set_timer", "description": "timer",
+               "parameters": {"type": "object", "properties": {"seconds": {"type": "integer"}, "label": {"type": "string"}}},
+               "risk": "low"}
+
+
+def _phone_flow(client, fake, spy, ephemeral_flag):
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag, device_tools=[TIMER_LABEL])
+    with ws:
+        ws.send_text(json.dumps(hello))
+        sid = json.loads(ws.receive_text())["session_id"]
+        fake.llm_reply("", tool_calls=[("set_timer", {"seconds": 60, "label": spy})])
+        fake.llm_reply("Timer set.")
+        ws.send_text(json.dumps({"type": "text", "turn_id": "t1", "text": f"timer one minute {spy}"}))
+        seen = []
+        while True:
+            d = json.loads(ws.receive_text())
+            seen.append(d)
+            if d["type"] == "device_action":
+                assert d["name"] == "set_timer"
+                ws.send_text(json.dumps({"type": "action_result", "id": d["id"], "ok": True, "result": {"started": True}}))
+            if d["type"] in ("done", "error"):
+                break
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return seen, sid
+
+
+def test_phone_tools_work_and_leave_nothing_on_the_server(client, fake, caplog):
+    """SPEC §713.9. The action goes to the phone and its answer comes back over the same socket; no suspended turn, no conversation, no
+    text in a file or a log. The phone's own effect (the Clock timer) is the person's action. Control: a normal chat."""
+    caplog.set_level(logging.DEBUG)
+    spy, spy_n = _spy(), _spy()
+    seen, _ = _phone_flow(client, fake, spy, True)
+    assert [m for m in seen if m["type"] == "device_action"] and seen[-1]["type"] == "done" and "conversation_id" not in seen[-1]
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    seen_n, _ = _phone_flow(client, fake, spy_n, False)
+    assert seen_n[-1]["type"] == "done"
+    assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
+
+
+def test_a_turn_waiting_for_the_phone_is_never_persisted(client, fake):
+    os.environ["ASSIST_SUSPENDED_TURNS"] = "1"
+    try:
+        ws, hello = _open(client, fake, device_tools=[TIMER_LABEL])
+        with ws:
+            ws.send_text(json.dumps(hello))
+            json.loads(ws.receive_text())
+            fake.llm_reply("", tool_calls=[("set_timer", {"seconds": 60, "label": "x"})])
+            ws.send_text(json.dumps({"type": "text", "turn_id": "t1", "text": "timer"}))
+            while json.loads(ws.receive_text())["type"] != "device_action":
+                pass
+            c = sqlite3.connect(os.environ["SUSPENDED_TURNS_STORE"]) if os.path.exists(os.environ["SUSPENDED_TURNS_STORE"]) else None
+            rows = 0
+            if c is not None:
+                for (t,) in c.execute("select name from sqlite_master where type='table'").fetchall():
+                    rows += c.execute(f'select count(*) from "{t}"').fetchone()[0]
+            assert rows == 0, "a turn waiting for the phone was persisted"
+    finally:
+        os.environ.pop("ASSIST_SUSPENDED_TURNS", None)

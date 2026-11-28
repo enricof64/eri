@@ -22,8 +22,7 @@ a way to «keep» the chat.
   apps' socket factory adds the active work space itself, and it only narrows who is asking (nothing of the chat is written in
   the space either). The session
   id is the server's own, random, never reusable: `get_session` refuses (409 `ephemeral.session_mismatch`) to continue a
-  temporary session as a normal one and the reverse; `GET /v1/assist/debug/{id}` therefore cannot read it. `device_tools`
-  and `cards` are ignored: no phone action, no email card.
+  temporary session as a normal one and the reverse; `GET /v1/assist/debug/{id}` therefore cannot read it. `cards` is ignored (no email card); `device_tools` is honoured (713.9).
 - **What a turn may not carry** (WebSocket `text`, REST body): `conversation_id`, `parent_id`, `regenerate_of`,
   `agent_id`, `agent_draft`, `ask_answer`, `reply_to`, `mode` (Deep Search), and `attach`. 400
   `ephemeral.unsupported`, before any model call.
@@ -93,6 +92,15 @@ logs are quiet from its first line (`ephemeral.QUIET` is set in `Conn.guard`), s
 goes to the STT service and the answer to the TTS service: outside ERI, said in `docs/operate/temporary-chat.md`. Test: a voice turn with
 sweep + control. Not tested: the real STT/TTS services.
 
+### 713.9 Phone tools (S2, 2026-11-28)
+
+A temporary hello's `device_tools` are honoured (the client declares only what it will confirm with the person first; a resume declares them
+again). A call becomes a `device_action` on the same socket and the phone's `action_result` comes back on it. Nothing is persisted: a turn
+waiting for the phone is not stored (`suspended.eligible`: no conversation), the idempotency store keeps an HMAC key and a status, `toollog`
+is quiet, and there is no conversation. The phone's own effect (a Clock timer, a message sent) is the person's action. The server cannot ask the
+person: the confirmation is the client's (plan B8). Tests: a phone action round trip with sweep + control + mutation check, and a waiting turn
+is not in the suspended store even with `ASSIST_SUSPENDED_TURNS=1`.
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |
@@ -103,7 +111,6 @@ sweep + control. Not tested: the real STT/TTS services.
 | Question cards (`ask_user`) | the card is part of the stored message | as above |
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |
-| Phone tools (`device_tools`) | the action and its result pass through the suspended-turn and idempotency paths | audit |
 
 ### 713.2 Tests and what is verified
 
@@ -147,7 +154,7 @@ Shared code, `core/chatui`, package `chat/temporary`: `TemporaryChatController` 
   connection factory and a hello and from NOTHING else: no `HistorySource`, no cache, no outbox, no offline queue, no preference
   store, no saved state, so none of them can be written. The screen has a «Temporary chat» title, a banner that never goes away,
   an «End» button, and a text-only composer: no attachments, models, reasoning, Deep Search, images, voice or artifacts.
-- **The hello** carries `ephemeral: true`, `client: "chat"`, and none of `conversation_id`, `session_id`, `device_tools`, `cards`,
+- **The hello** carries `ephemeral: true`, `client: "chat"`, and none of `conversation_id`, `session_id`, `cards`,
   `partials`; `tts` false. The socket factory may add the active `space_id`. **Nothing is sent before `ready.ephemeral == true`**;
   a server that answers without it (or with an error) is reported («this server does not support temporary chats yet») and
   the socket is closed with nothing sent.
