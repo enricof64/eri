@@ -4,7 +4,8 @@ English: [eri-cli.md](eri-cli.md)
 
 `eri` porta ERI Code nel terminale. È [Pi](https://github.com/earendil-works/pi) (MIT) con sopra
 il livello di ERI: QuERI, i modelli di ERI, la politica di approvazione di ERI Code e la riga di attività.
-Stesso motore e stesse regole di ERI Code nell'app. README completo: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md) (in inglese).
+QuERI è la paperella nell'intestazione. Stesso motore e stesse regole di ERI Code nell'app. Pi resta una dipendenza
+non modificata ed è citato da `eri about` (`eri --help` parla solo di `eri`, di proposito: SPEC §481). README completo: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md) (in inglese).
 
 ## Cosa ti serve
 

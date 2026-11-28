@@ -3,6 +3,9 @@
 ERI Code in your terminal: QuERI, ERI's models, the approval policy of ERI
 Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
+It runs on [Pi](https://github.com/earendil-works/pi) (MIT) as a dependency, not a fork: see
+[Built on Pi](#built-on-pi) and `eri about`. Pi's name is deliberately not shown in `eri`'s own
+screens (SPEC §481).
 
 ```bash
 npm install -g https://<your-server>/app/eri/enricof64-eri-0.5.0.tgz   # Node ≥ 22.19 (also Termux)

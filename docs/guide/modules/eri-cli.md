@@ -4,7 +4,8 @@ Italiano: [eri-cli.it.md](eri-cli.it.md)
 
 `eri` brings ERI Code to your terminal. It is [Pi](https://github.com/earendil-works/pi) (MIT) with
 the ERI layer on top: QuERI, ERI's models, the approval policy of ERI Code, and the activity line.
-The same engine and rules as ERI Code in the app. Full README: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md).
+QuERI is the duck in its header. The same engine and rules as ERI Code in the app. Pi stays an unmodified dependency and
+is credited by `eri about` (`eri --help` itself speaks only of `eri`, by design: SPEC §481). Full README: [`eri-pi/cli/README.md`](../../../eri-pi/cli/README.md).
 
 ## What you need
 
