@@ -23,7 +23,7 @@ administrator names them. The server functions row «Generazione immagini» in t
 read-only: like the other server functions it is set in the server's environment.
 
 The picture appears in the conversation as an HTML artifact (an `<img>` with a data URI) with a
-caption that says it is AI-generated and shows the prompt. No app or web change was needed.
+caption that says it is AI-generated and shows the prompt. In the apps' composer, «+» → «Generate image» turns the next message into a picture request with a model picker (SPEC §712); it appears only for the people who may use the function.
 Saving goes through the artifact's normal download (an `.html` file); asking ERI "again, with a
 different composition" is the regenerate button.
 
@@ -31,7 +31,9 @@ different composition" is the regenerate button.
 
 | Variable | Default | What |
 |---|---|---|
-| `IMAGE_GEN_MAX_PER_HOUR` | 10 | images per person per hour |
+| `IMAGE_GEN_MAX_PER_HOUR` | 0 (no limit) | images per person per hour; 0 = unlimited. Also editable in the dashboard, System → Instance → «Images per person per hour» (the environment wins over the saved value) |
+| `IMAGE_MODELS` | empty | extra image aliases a person may choose in the composer's «Generate image» mode, CSV; `IMAGE_MODEL` is always the default. Nothing outside this list is ever accepted |
+| `IMAGE_MODELS_PAID` | empty | which of those aliases are billed: the composer labels them «paid» and asks for a yes first (aliases of ERI's paid models are paid anyway) |
 | `IMAGE_GEN_TIMEOUT_S` | 300 | wait for the backend; the first picture may include loading the model and unloading the everyday one (2-3 minutes) |
 | `IMAGE_GEN_MAX_BYTES` | 8 MiB | largest accepted image |
 | `IMAGE_GEN_FORMATS` | png,jpeg,webp | checked on the bytes, not on what the backend claims |

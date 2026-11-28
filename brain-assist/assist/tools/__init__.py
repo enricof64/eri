@@ -109,6 +109,12 @@ class ToolContext:
     # SPEC §76.2: Deep Search options set by the orchestrator for `deep_research`
     # (`memory_ok`, `pending`) and the tool's outcome (`started`, web.Started).
     research: Dict[str, Any] = field(default_factory=dict)
+    # SPEC §712: the composer's «Generate image» mode of THIS turn, set by the server from the
+    # request (never by the language model): `image_mode` = the turn draws; `image_model` = the
+    # alias the person chose ("" = the default), validated again by `generate_image`.
+    image_mode: bool = False
+    image_model: str = ""
+    image_called: bool = False       # the server's own call was made: the model gets no second one
     # #354: could THIS turn call a tool (offered, allowed by the agent and the
     # space)? Set by the orchestrator; an OpenUI card may only carry actions
     # for such tools. None outside a turn = no.

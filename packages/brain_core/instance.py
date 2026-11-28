@@ -54,8 +54,11 @@ class Field:
     #: Environment variables, first set one wins (legacy names after the main).
     env: Tuple[str, ...]
     default: Any
-    kind: str = "str"            # str | bool | tz
+    kind: str = "str"            # str | bool | tz | int
     max_len: int = 200
+    #: kind "int": inclusive bounds of the accepted value
+    lo: int = 0
+    hi: int = 1_000_000
     #: Readable by any signed-in user (GET /v1/instance); otherwise admin only.
     public: bool = False
     #: An env var set to "" counts as set (explicitly empty), not as absent.
@@ -80,6 +83,8 @@ FIELDS: Tuple[Field, ...] = (
     Field("stt_vocabulary", ("STT_VOCABULARY",), "", max_len=500),
     Field("tts_model", ("TTS_MODEL",), "tts-1", max_len=120, public=True),
     Field("tts_voice", ("TTS_VOICE",), "alloy", max_len=120, public=True),
+    # Image generation (SPEC §711): images each person may draw per hour. 0 = no limit.
+    Field("image_gen_max_per_hour", ("IMAGE_GEN_MAX_PER_HOUR",), 0, kind="int", lo=0, hi=10_000),
 )
 
 BY_KEY: Dict[str, Field] = {f.key: f for f in FIELDS}
@@ -112,6 +117,16 @@ def coerce(key: str, value: Any) -> Any:
         if s in _FALSE:
             return False
         raise InvalidSetting(key, "expected true/false")
+    if f.kind == "int":
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise InvalidSetting(key, "expected a whole number")
+        try:
+            n = int(str(value).strip())
+        except ValueError:
+            raise InvalidSetting(key, "expected a whole number")
+        if not f.lo <= n <= f.hi:
+            raise InvalidSetting(key, f"must be between {f.lo} and {f.hi}")
+        return n
     if not isinstance(value, (str, int, float)) or isinstance(value, bool):
         raise InvalidSetting(key, "expected text")
     s = " ".join(str(value).split()) if f.key != "stt_prompt" else str(value).strip()

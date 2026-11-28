@@ -23,15 +23,16 @@ del server della dashboard mostra se è attiva, l'alias e se l'ultimo uso è riu
 lettura, come le altre: si imposta nell'ambiente del server.
 
 L'immagine compare nella conversazione come artifact HTML (un `<img>` con data URI) con una
-didascalia che dice che è generata dall'IA e riporta il prompt. Nessuna modifica alle app o al
-web. Il salvataggio usa il download normale dell'artifact (un file `.html`); «rifalla con
+didascalia che dice che è generata dall'IA e riporta il prompt. Nel compositore delle app, «+» → «Genera immagine» trasforma il messaggio successivo in una richiesta di immagine, con scelta del modello (SPEC §712); compare solo per chi può usare la funzione. Il salvataggio usa il download normale dell'artifact (un file `.html`); «rifalla con
 un'altra composizione» è il tasto rigenera.
 
 ## Limiti e sicurezza
 
 | Variabile | Default | Cosa |
 |---|---|---|
-| `IMAGE_GEN_MAX_PER_HOUR` | 10 | immagini per persona all'ora |
+| `IMAGE_GEN_MAX_PER_HOUR` | 0 (nessun limite) | immagini per persona all'ora; 0 = illimitato. Modificabile anche dalla dashboard, Sistema → Istanza → «Immagini per persona all'ora» (l'ambiente prevale sul valore salvato) |
+| `IMAGE_MODELS` | vuoto | alias immagine aggiuntivi che la persona può scegliere nella modalità «Genera immagine» del compositore, CSV; `IMAGE_MODEL` resta sempre il predefinito. Fuori da questo elenco non si accetta nulla |
+| `IMAGE_MODELS_PAID` | vuoto | quali di quegli alias sono a pagamento: il compositore li etichetta «a pagamento» e chiede prima un sì (gli alias dei modelli a pagamento di ERI lo sono comunque) |
 | `IMAGE_GEN_TIMEOUT_S` | 300 | attesa del backend; la prima immagine può includere il caricamento del modello e lo scarico di quello di tutti i giorni (2-3 minuti) |
 | `IMAGE_GEN_MAX_BYTES` | 8 MiB | immagine più grande accettata |
 | `IMAGE_GEN_FORMATS` | png,jpeg,webp | controllati sui byte, non su ciò che dichiara il backend |

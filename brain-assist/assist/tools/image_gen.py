@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import html
 import json
 import logging
@@ -39,8 +40,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import APIRouter, Depends
 
 from .. import authz, http, mail_rules
+from ..auth import Principal, require_principal
 from . import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.image_gen")
@@ -73,13 +76,36 @@ def enabled() -> bool:
     return _env("IMAGE_GEN", "off").lower() in _TRUE
 
 
-def model() -> str:
+# The alias of the call in progress: set by `using()` only after it was checked against
+# `allowed_models()`, so `model()` is the configured default everywhere else.
+_ACTIVE: contextvars.ContextVar = contextvars.ContextVar("image_gen_model", default="")
+
+
+def default_model() -> str:
     return _env("IMAGE_MODEL")
+
+
+def model() -> str:
+    return _ACTIVE.get() or default_model()
+
+
+class using:
+    """`with using(alias):` makes `model()` answer `alias` (already validated) inside the block."""
+
+    def __init__(self, alias: str):
+        self.alias, self._tok = alias, None
+
+    def __enter__(self):
+        self._tok = _ACTIVE.set(self.alias)
+        return self
+
+    def __exit__(self, *exc):
+        _ACTIVE.reset(self._tok)
 
 
 def available() -> bool:
     """Configured: the flag is on and a model alias is named."""
-    return enabled() and bool(model())
+    return enabled() and bool(default_model())
 
 
 def base_url() -> str:
@@ -109,7 +135,13 @@ def max_bytes() -> int:
 
 
 def max_per_hour() -> int:
-    return _int("IMAGE_GEN_MAX_PER_HOUR", 10, 1, 1000)
+    """Images per person per hour; 0 = no limit (the default). Environment > the value saved in
+    the dashboard (System > Instance) > 0: the same rule as the other installation settings."""
+    from .. import instance
+    try:
+        return max(0, int(instance.resolved()["image_gen_max_per_hour"]))
+    except (KeyError, TypeError, ValueError):
+        return 0
 
 
 def formats() -> Tuple[str, ...]:
@@ -122,14 +154,41 @@ def url_hosts() -> List[str]:
     return [h.strip().lower().lstrip(".") for h in _env("IMAGE_GEN_URL_HOSTS").split(",") if h.strip()]
 
 
-def is_paid() -> bool:
-    if _env("IMAGE_GEN_PAID").lower() in _TRUE:
+def _csv(name: str) -> List[str]:
+    return list(dict.fromkeys(x.strip() for x in _env(name).split(",") if x.strip()))
+
+
+def is_paid(alias: str = "") -> bool:
+    """Is `alias` (default: the model of the call) billed? A model of `paid_models`, an alias
+    named in `IMAGE_MODELS_PAID`, or the configured `IMAGE_MODEL` with `IMAGE_GEN_PAID=1`."""
+    m = alias or model()
+    if m in _csv("IMAGE_MODELS_PAID"):
+        return True
+    if m == default_model() and _env("IMAGE_GEN_PAID").lower() in _TRUE:
         return True
     try:
         from .. import paid_models
-        return paid_models.is_paid(model())
+        return paid_models.is_paid(m)
     except Exception:  # noqa: BLE001 - an unreadable registry means "not registered as paid"
         return False
+
+
+def allowed_models() -> List[Dict[str, Any]]:
+    """The image models a person may choose: `IMAGE_MODEL` (the default) then the aliases of
+    `IMAGE_MODELS` (CSV). Nothing else is ever accepted. `paid` drives the «a pagamento» label and
+    the confirmation step; no key, URL or price is in a row."""
+    ids = list(dict.fromkeys([m for m in [default_model(), *_csv("IMAGE_MODELS")] if m]))
+    return [{"id": m, "label": m, "paid": is_paid(m), "default": m == default_model()} for m in ids]
+
+
+def resolve_model(requested: str = "") -> Tuple[str, str]:
+    """(alias, error): empty request = the default; anything not in `allowed_models()` is refused."""
+    want = (requested or "").strip()
+    if not want:
+        return default_model(), ""
+    if want not in {m["id"] for m in allowed_models()}:
+        return "", "That image model is not available: choose one of the models the app offers."
+    return want, ""
 
 
 def users() -> Tuple[str, ...]:
@@ -166,9 +225,12 @@ def _semaphore() -> asyncio.Semaphore:
 
 def _spend(user: str, n: int) -> Optional[int]:
     """Count `n` images against the person's hour; None = ok, else the minutes to wait."""
+    cap = max_per_hour()
+    if cap <= 0:
+        return None                     # no limit
     now = time.time()
     rows = [t for t in _calls.get(user, []) if t > now - 3600]
-    if len(rows) + n > max_per_hour():
+    if len(rows) + n > cap:
         _calls[user] = rows
         return max(1, int((rows[0] + 3600 - now) / 60) + 1) if rows else 1
     rows.extend([now] * n)
@@ -523,29 +585,66 @@ async def _generate(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not conv.get("id") or not conv.get("owner"):
         return ("Not generated: pictures are shown in a saved chat conversation (the app or the web chat); "
                 "this one cannot show them.")
+    if getattr(ctx, "image_mode", False):
+        # the composer's image mode: ONE call per turn, the server's own; the model never makes a second
+        if ctx.image_called:
+            return ("Not generated: this turn already asked for its picture (image mode). "
+                    "Do not call generate_image again.")
+        ctx.image_called = True
     cid = str(args.get("confirm_id") or "").strip()
     if cid:
         d, why = _take_draft(ctx, cid)
         if d is None:
             return why
-        return await _run(ctx, d.params)
+        alias, err = resolve_model(str(d.params.get("model") or ""))    # the list may have changed meanwhile
+        if not alias:
+            return "Not generated: " + err
+        with using(alias):
+            return await _run(ctx, d.params)
+    # The model of the picture comes from the composer's image mode (ctx.image_model, set by the
+    # server from the request), never from the arguments the language model wrote.
+    alias, err = resolve_model(str(getattr(ctx, "image_model", "") or ""))
+    if not alias:
+        _audit(uid, "-", 0, 0, "model_not_allowed")
+        return "Not generated: " + err
     params, err = _clean(args)
     if params is None:
         return err
-    if is_paid():
-        d = Draft(id=uuid.uuid4().hex[:8], user_id=uid, token_name=ctx.principal.token_name,
-                  session_id=getattr(ctx.session, "id", None), turn_id=ctx.turn_id, params=params)
-        DRAFTS[d.id] = d
-        n = params["n"]
-        text = (f"Genero {n} immagin{'i' if n > 1 else 'e'} ({params['size']}) con il modello a pagamento "
-                f"«{model()}»: costa credito. Procedo?")
-        ctx.confirm = {"id": d.id, "tool": NAME, "text": text}
-        report(results=0, source="image_gen:draft")
-        return (f"NOT DONE YET — this model is paid and needs the user's confirmation.\n{text}\n"
-                "Ask the user whether to proceed. Only if their NEXT message is a yes, call generate_image with "
-                f"confirm_id=\"{d.id}\" (valid 10 minutes). If they want to change something, call the tool "
-                "again with the new parameters.")
-    return await _run(ctx, params)
+    params["model"] = alias
+    with using(alias):
+        if is_paid():
+            d = Draft(id=uuid.uuid4().hex[:8], user_id=uid, token_name=ctx.principal.token_name,
+                      session_id=getattr(ctx.session, "id", None), turn_id=ctx.turn_id, params=params)
+            DRAFTS[d.id] = d
+            n = params["n"]
+            text = (f"Genero {n} immagin{'i' if n > 1 else 'e'} ({params['size']}) con il modello a pagamento "
+                    f"«{model()}»: costa credito. Procedo?")
+            ctx.confirm = {"id": d.id, "tool": NAME, "text": text}
+            report(results=0, source="image_gen:draft")
+            return (f"NOT DONE YET — this model is paid and needs the user's confirmation.\n{text}\n"
+                    "Ask the user whether to proceed. Only if their NEXT message is a yes, call generate_image with "
+                    f"confirm_id=\"{d.id}\" (valid 10 minutes). If they want to change something, call the tool "
+                    "again with the new parameters.")
+        return await _run(ctx, params)
+
+
+# ── what the apps ask: is the composer's image mode offered, and with which models ──
+
+router = APIRouter(prefix="/v1/app")
+
+
+def offer(p: Any) -> Dict[str, Any]:
+    """The composer's «Generate image» entry for `p`: shown only when the function is on, the person
+    is enabled and the space allows it. No key, URL or price."""
+    from .. import spaces
+    on = available() and allowed_for(p) and spaces.tool_allowed(p, NAME)
+    return {"enabled": bool(on), "default": default_model() if on else "",
+            "models": allowed_models() if on else []}
+
+
+@router.get("/image-models")
+async def image_models(p: Principal = Depends(require_principal)):
+    return offer(p)
 
 
 register(ServerTool(
@@ -572,4 +671,4 @@ register(ServerTool(
     idem_when=lambda a: (not is_paid()) or bool((a or {}).get("confirm_id")),
     idem_ok=lambda out: str(out).startswith("Generated")))
 
-__all__ = ["NAME", "SIZES", "available", "last_use", "reset"]
+__all__ = ["NAME", "SIZES", "available", "last_use", "reset", "router", "offer"]

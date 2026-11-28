@@ -18,8 +18,8 @@ Nemotron-Labs-Image-30B (autoregressive, vLLM only, no quantisations).
   in code), `IMAGE_MODEL` (LiteLLM alias; both are needed), `IMAGE_BASE_URL` and
   `IMAGE_API_KEY` (default: LiteLLM's base and key; LiteLLM's key is never sent to
   another base), `IMAGE_GEN_TIMEOUT_S` (300, 10-900: the first picture may include
-  loading the model and unloading the everyday one), `IMAGE_GEN_MAX_PER_HOUR` (10 per
-  person, counted in images), `IMAGE_GEN_MAX_BYTES` (8 MiB), `IMAGE_GEN_FORMATS`
+  loading the model and unloading the everyday one), `IMAGE_GEN_MAX_PER_HOUR` (per
+  person, counted in images; since §712 the default is 0 = no limit), `IMAGE_GEN_MAX_BYTES` (8 MiB), `IMAGE_GEN_FORMATS`
   (`png,jpeg,webp`), `IMAGE_GEN_URL_HOSTS`, `IMAGE_GEN_RESPONSE_FORMAT`
   (`b64_json`|`url`|`none`), `IMAGE_GEN_USERS`, `IMAGE_GEN_PAID`.
 - **Tool** `generate_image(prompt, size?, n?, seed?, confirm_id?)`. `size` is the closed

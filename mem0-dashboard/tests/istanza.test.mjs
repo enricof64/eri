@@ -25,3 +25,12 @@ test('emptying a saved field forgets it; booleans compare to the effective value
     { key: 'unknown', value: 'x' },
   ]), { timezone: null, stt_hints: false });
 });
+
+test('a whole-number field: 0 is a value, emptying it forgets it', () => {
+  const f = { image_gen_max_per_hour: { value: 0, stored: null, source: 'default' } };
+  assert.deepEqual(collectChanges(f, [{ key: 'image_gen_max_per_hour', value: '0' }]), { image_gen_max_per_hour: '0' });
+  assert.deepEqual(collectChanges(f, [{ key: 'image_gen_max_per_hour', value: '' }]), {});
+  const g = { image_gen_max_per_hour: { value: 5, stored: 5, source: 'stored' } };
+  assert.deepEqual(collectChanges(g, [{ key: 'image_gen_max_per_hour', value: '' }]), { image_gen_max_per_hour: null });
+  assert.deepEqual(collectChanges(g, [{ key: 'image_gen_max_per_hour', value: '5' }]), {});
+});

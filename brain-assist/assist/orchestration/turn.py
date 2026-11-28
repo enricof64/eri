@@ -37,7 +37,8 @@ from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
 from .continuation import _run_guarded, note_interrupted
 from .state import DeltaCb, Session, StatusCb, TurnResult, TurnState, _device_schema, _drain_inbox, _ironic
-from .tooling import DEEP_RESEARCH_MODE, _agent_ok, _deep_research_block, _idem_scope
+from .tooling import (DEEP_RESEARCH_MODE, IMAGE_MODE, _agent_ok, _deep_research_block, _idem_scope,
+                      _image_block)
 
 
 class _ToolPlan(NamedTuple):
@@ -177,6 +178,11 @@ async def _bind_scope(p: Principal, acc: Any, binding: Any) -> tuple:
     return proj, speaker, p, reach
 
 
+def _image_turn(mode: Optional[str], deep: bool, consult: bool, text: str) -> bool:
+    """Is this turn the composer's image mode (SPEC §712)?"""
+    return mode == IMAGE_MODE and not deep and not consult and bool((text or "").strip())
+
+
 async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: List["attachments.Attachment"], channel: Optional[dict],
                  allowed_tools: Optional[Sequence[str]], device_allowed: Optional[Sequence[str]], agent: Any,
                  agent_servers: bool, mode: Optional[str], answer: Optional[Dict[str, Any]], deep: bool,
@@ -259,6 +265,9 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
     resumed = (mode != DEEP_RESEARCH_MODE and answer is None
                and research_brief.pending_fresh(sess))
     deep = mode == DEEP_RESEARCH_MODE or resumed
+    # SPEC §712: the tool stays OFFERED in an image-mode turn on purpose: with tool packs on, taking it out
+    # would keep the `images` pack out of the session, and the person's «sì» to a paid draft (a later turn
+    # with no trigger word) could never reach it. A second call by the model is refused in the handler.
     if deep:
         # SPEC §29.1: the research is started below, never a second time by the model.
         r.server_tools = [n for n in r.server_tools if n != "deep_research"]
@@ -530,6 +539,8 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
                             "documents": docs}
     if deep:
         blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
+    elif ctx.image_mode:
+        blocks.append(await _image_block(ctx, step_log, timings, text, agent))
     brain_block = "\n".join(blocks)
     system = await sys_task
     timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
@@ -645,7 +656,7 @@ async def _build_state(tools: List[Any], model: Optional[str], r: Any, ctx: Tool
                    attachments_meta=(await asyncio.to_thread(_attachments_meta, files, image)
                                      if (files or image is not None) else []), input_kind=input_kind,
                    client=client,
-                   agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
+                   agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else (IMAGE_MODE if ctx.image_mode else None),
                    template_kwargs=tkw, steps=step_log, ctx_window=window,
                    ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
                    user_pinned=pinned, user_pinned_at=pin_at, reply_quote=quote, reply_ext=quote_ext)
@@ -706,6 +717,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      on_event: Optional[Callable[[dict], Awaitable[None]]] = None,
                      ask_answer: Optional[Dict[str, Any]] = None,
                      mode: Optional[str] = None,
+                     image_model: Optional[str] = None,
                      agent_draft: Optional[Dict[str, Any]] = None,
                      agent_servers: bool = False,
                      deep: bool = False,
@@ -834,6 +846,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                                  extra_timings, image, files, agent, deep)
         ctx, step_log = _tool_context(p, sess, text, turn_id, channel, plan.mcp, consult, image,
                                       binding, on_event, proj, agent)
+        if _image_turn(mode, deep, consult, text):
+            # SPEC §712: the composer's image mode — the server draws, the model only acknowledges
+            ctx.image_mode, ctx.image_model = True, (image_model or "")[:120]
+            timings["mode"] = IMAGE_MODE
         brain_block, system = await _prefetch_blocks(
             s, p, speaker, sess, text, channel, prompt_variant, input_kind, r, plan.ticket_names,
             plan.proj_tools, plan.declared_mcp, ctx, pk, agent, proj, reach, long_cmd, deep, resumed,

@@ -82,3 +82,16 @@ def test_stt_prompt_auto_custom_off():
     assert spec.stt_prompt({"stt_prompt": "Testo mio."}, REG) == "Testo mio."
     assert spec.stt_prompt({"stt_hints": False, "stt_prompt": "x"}, REG) == ""
     assert spec.stt_prompt({"stt_vocabulary": "Alice"}, REG, household=["Bob"]).endswith("Si parla di Alice.")
+
+
+def test_image_gen_limit_is_an_int_setting_and_zero_means_no_limit():
+    assert spec.values({}, {})["image_gen_max_per_hour"] == 0
+    assert spec.values({"image_gen_max_per_hour": 5}, {})["image_gen_max_per_hour"] == 5
+    r = spec.resolve({"image_gen_max_per_hour": 5}, {"IMAGE_GEN_MAX_PER_HOUR": "0"})["image_gen_max_per_hour"]
+    assert (r["value"], r["source"], r["env_var"]) == (0, "env", "IMAGE_GEN_MAX_PER_HOUR")
+    assert spec.validate_patch({"image_gen_max_per_hour": " 12 "}) == {"image_gen_max_per_hour": 12}
+    assert spec.validate_patch({"image_gen_max_per_hour": None}) == {"image_gen_max_per_hour": None}
+    for bad in ("many", -1, 10_001, True, [3], 2.5):
+        with pytest.raises(spec.InvalidSetting):
+            spec.validate_patch({"image_gen_max_per_hour": bad})
+    assert "image_gen_max_per_hour" not in spec.PUBLIC_KEYS

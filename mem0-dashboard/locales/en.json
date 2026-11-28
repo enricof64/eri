@@ -1162,7 +1162,8 @@
         "group": {
           "identity": "Assistant",
           "models": "Chat models",
-          "voice": "Voice and transcription"
+          "voice": "Voice and transcription",
+          "images": "Image generation"
         },
         "field": {
           "assistant_name": "Assistant name",
@@ -1174,7 +1175,8 @@
           "stt_vocabulary": "House vocabulary",
           "stt_prompt": "Custom sentence",
           "tts_model": "Voice model",
-          "tts_voice": "Voice"
+          "tts_voice": "Voice",
+          "image_gen_max_per_hour": "Images per person per hour"
         },
         "help": {
           "assistant_name": "How the assistant introduces itself and how the apps show it. Default: {default}.",
@@ -1186,7 +1188,8 @@
           "stt_vocabulary": "Comma-separated words transcription should expect (services, places…). Add a person's name only if transcription keeps getting it wrong: names here pull short phrases towards them.",
           "stt_prompt": "When filled in, it replaces the automatic sentence entirely.",
           "tts_model": "Text-to-speech model alias. Default: {default}.",
-          "tts_voice": "Voice name on the TTS service. Default: {default}."
+          "tts_voice": "Voice name on the TTS service. Default: {default}.",
+          "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default)."
         }
       },
       "spazi": {

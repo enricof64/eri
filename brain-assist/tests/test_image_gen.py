@@ -294,6 +294,28 @@ def test_unreachable_backend(on):
 
 # ── rate limit ──────────────────────────────────────────────────────────────
 
+def test_no_limit_by_default(on):
+    """SPEC §712: 0 = no limit, and it is the default."""
+    assert image_gen.max_per_hour() == 0
+    for i in range(12):
+        assert (gen(ctx(turn=f"u{i}"))).startswith("Generated")
+    assert len(on.seen) == 12
+
+
+def test_limit_from_the_dashboard_value_and_env_wins(on, monkeypatch):
+    from assist import instance
+    instance._apply({"stored": {"image_gen_max_per_hour": 1}})
+    try:
+        assert image_gen.max_per_hour() == 1
+        assert (gen(ctx(turn="a"))).startswith("Generated")
+        assert "hourly limit of 1" in gen(ctx(turn="b"))
+        monkeypatch.setenv("IMAGE_GEN_MAX_PER_HOUR", "0")         # the environment pins it: no limit
+        assert image_gen.max_per_hour() == 0
+        assert (gen(ctx(turn="c"))).startswith("Generated")
+    finally:
+        instance.reset()
+
+
 def test_hourly_limit_per_person(on, monkeypatch):
     monkeypatch.setenv("IMAGE_GEN_MAX_PER_HOUR", "2")
     assert (gen(ctx(turn="a"))).startswith("Generated")
@@ -416,3 +438,192 @@ def test_pack_words():
     rx = packs.PACKS["images"].words
     assert rx.search("Genera un'immagine di un faro") and rx.search("please generate an image of a cat")
     assert not rx.search("Come sto con le immagini del telefono?")
+
+
+# ── SPEC §712: the composer's image mode ────────────────────────────────────
+
+def test_allowed_models_lists_default_and_extras_only(on, monkeypatch):
+    monkeypatch.setenv("IMAGE_MODELS", "cloud-img, local-image ,other")
+    monkeypatch.setenv("IMAGE_MODELS_PAID", "cloud-img")
+    rows = image_gen.allowed_models()
+    assert [r["id"] for r in rows] == ["local-image", "cloud-img", "other"]
+    assert [r["paid"] for r in rows] == [False, True, False]
+    assert rows[0]["default"] and not rows[1]["default"]
+    assert set(rows[0]) == {"id", "label", "paid", "default"}          # no key, URL or price
+
+
+def test_resolve_model_refuses_arbitrary_alias(on):
+    assert image_gen.resolve_model("") == ("local-image", "")
+    alias, err = image_gen.resolve_model("gpt-whatever")
+    assert alias == "" and "not available" in err
+
+
+def test_the_chosen_model_is_sent_and_default_otherwise(on, monkeypatch):
+    monkeypatch.setenv("IMAGE_MODELS", "alt-img")
+    c = ctx()
+    c.image_model = "alt-img"
+    assert gen(c).startswith("Generated")
+    assert on.seen[-1]["body"]["model"] == "alt-img"
+    assert gen(ctx(turn="t2")).startswith("Generated")
+    assert on.seen[-1]["body"]["model"] == "local-image"
+    assert image_gen.model() == "local-image"                          # the override never leaks out of the call
+
+
+def test_a_model_not_in_the_list_is_refused_before_any_request(on):
+    c = ctx()
+    c.image_model = "evil-alias"
+    out = gen(c)
+    assert out.startswith("Not generated") and on.seen == []
+
+
+def test_the_language_model_cannot_pick_the_model_through_arguments(on, monkeypatch):
+    monkeypatch.setenv("IMAGE_MODELS", "alt-img")
+    assert gen(ctx(), model="alt-img").startswith("Generated")
+    assert on.seen[-1]["body"]["model"] == "local-image"
+
+
+def test_paid_alias_chosen_in_the_composer_needs_confirmation_and_keeps_its_model(on, monkeypatch):
+    from assist import paid_models
+    monkeypatch.setenv("IMAGE_MODELS", "cloud-img")
+    monkeypatch.setenv("IMAGE_MODELS_PAID", "cloud-img")
+    monkeypatch.setattr(paid_models, "ensure_budget", lambda *a, **k: None)
+    monkeypatch.setattr(paid_models, "record", lambda *a, **k: None)
+    c = ctx(turn="t1")
+    c.image_model = "cloud-img"
+    out = gen(c)
+    assert out.startswith("NOT DONE YET") and on.seen == [] and c.confirm["tool"] == "generate_image"
+    c2 = ctx(text="sì", turn="t2")
+    assert gen(c2, confirm_id=c.confirm["id"]).startswith("Generated")
+    assert on.seen[-1]["body"]["model"] == "cloud-img"
+
+
+def test_offer_follows_flag_user_and_space(on, monkeypatch):
+    got = image_gen.offer(ERIN)
+    assert got["enabled"] and got["default"] == "local-image" and [m["id"] for m in got["models"]] == ["local-image"]
+    assert image_gen.offer(CLEO) == {"enabled": False, "default": "", "models": []}
+    monkeypatch.setenv("IMAGE_GEN", "off")
+    assert image_gen.offer(ERIN)["enabled"] is False
+
+
+def _app_user(fake, monkeypatch, tmp_path, user="erin"):
+    monkeypatch.setenv("IMAGE_GEN", "on")
+    monkeypatch.setenv("IMAGE_MODEL", "local-image")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("IMAGE_GEN_USERS", raising=False)
+    image_gen.reset()
+    fake.add_token("sbmcp_img", user, [user], name="app-" + user)
+    return {"Authorization": "Bearer sbmcp_img"}
+
+
+def test_image_models_endpoint(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path)
+    d = client.get("/v1/app/image-models", headers=h).json()
+    assert d["enabled"] and d["models"][0]["id"] == "local-image"
+    monkeypatch.setenv("IMAGE_GEN", "off")
+    assert client.get("/v1/app/image-models", headers=h).json() == {"enabled": False, "default": "", "models": []}
+    assert client.get("/v1/app/image-models").status_code in (401, 403)
+
+
+def test_image_mode_draws_without_the_model_deciding(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path)
+    monkeypatch.setenv("IMAGE_MODELS", "alt-img")
+    seen = []
+
+    def route(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"data": [{"b64_json": b64(PNG)}]})
+    fake.routes["POST llm/v1/images/generations"] = route
+    store()._conn().execute("DELETE FROM artifacts").connection.commit()
+    fake.llm_reply("Fatto, eccola.")
+    r = client.post("/v1/assist", json={"text": "un faro viola al tramonto", "mode": "image",
+                                        "image_model": "alt-img"}, headers=h)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert seen and seen[0]["model"] == "alt-img" and seen[0]["prompt"] == "un faro viola al tramonto"
+    assert d["timings"]["mode"] == "image" and d.get("artifacts")
+    last = fake.llm_requests[-1]
+    assert "ALREADY generated" in last["messages"][-1]["content"]
+    msgs = client.get(f"/v1/history/conversations/{d['conversation_id']}", headers=h).json()["messages"]
+    assert msgs[0]["mode"] == "image"
+
+
+def test_image_mode_with_an_arbitrary_model_draws_nothing(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path)
+    seen = []
+    fake.routes["POST llm/v1/images/generations"] = lambda req: seen.append(1) or httpx.Response(200, json={})
+    fake.llm_reply("Non posso.")
+    r = client.post("/v1/assist", json={"text": "un faro", "mode": "image", "image_model": "gpt-x"}, headers=h)
+    assert r.status_code == 200 and seen == []
+    assert "no picture was made" in fake.llm_requests[-1]["messages"][-1]["content"]
+
+
+def test_image_mode_when_off_says_so_and_draws_nothing(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path)
+    monkeypatch.setenv("IMAGE_GEN", "off")
+    seen = []
+    fake.routes["POST llm/v1/images/generations"] = lambda req: seen.append(1) or httpx.Response(200, json={})
+    fake.llm_reply("Non disponibile.")
+    client.post("/v1/assist", json={"text": "un faro", "mode": "image"}, headers=h)
+    assert seen == []
+    assert "no picture was made" in fake.llm_requests[-1]["messages"][-1]["content"]
+
+
+def test_image_mode_for_a_person_not_enabled_draws_nothing(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path, user="alice")
+    seen = []
+    fake.routes["POST llm/v1/images/generations"] = lambda req: seen.append(1) or httpx.Response(200, json={})
+    fake.llm_reply("No.")
+    client.post("/v1/assist", json={"text": "un faro", "mode": "image"}, headers=h)
+    assert seen == []
+
+
+def test_ws_image_mode_and_model_are_whitelisted():
+    from assist.ws import _turn_image_model, _turn_mode
+    assert _turn_mode({"mode": "image"}) == "image" and _turn_mode({"mode": "IMAGE"}) is None
+    assert _turn_image_model({"image_model": " alt-img "}) == "alt-img"
+    assert _turn_image_model({"image_model": ["x"]}) is None and _turn_image_model({}) is None
+
+
+def test_image_mode_a_second_call_by_the_model_draws_nothing(client, fake, monkeypatch, tmp_path):
+    h = _app_user(fake, monkeypatch, tmp_path)
+    seen = []
+
+    def route(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"data": [{"b64_json": b64(PNG)}]})
+    fake.routes["POST llm/v1/images/generations"] = route
+    fake.llm_reply("", tool_calls=[("generate_image", {"prompt": "another one"})])   # the model insists
+    fake.llm_reply("Fatto.")
+    r = client.post("/v1/assist", json={"text": "un faro", "mode": "image"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and seen[0]["prompt"] == "un faro"
+    assert "already asked for its picture" in json.dumps(fake.llm_requests[-1], ensure_ascii=False)
+
+
+def test_paid_image_mode_round_trip_through_real_turns(client, fake, monkeypatch, tmp_path):
+    """First message in image mode with a paid alias: the Yes card. The person's «sì» (a normal message)
+    reaches generate_image with the confirm_id and draws with that alias."""
+    from assist import paid_models
+    h = _app_user(fake, monkeypatch, tmp_path)
+    monkeypatch.setenv("IMAGE_MODELS", "cloud-img")
+    monkeypatch.setenv("IMAGE_MODELS_PAID", "cloud-img")
+    monkeypatch.setattr(paid_models, "ensure_budget", lambda *a, **k: None)
+    monkeypatch.setattr(paid_models, "record", lambda *a, **k: None)
+    seen = []
+
+    def route(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"data": [{"b64_json": b64(PNG)}]})
+    fake.routes["POST llm/v1/images/generations"] = route
+    fake.llm_reply("Genero con il modello a pagamento. Procedo?")
+    d = client.post("/v1/assist", json={"text": "un faro", "mode": "image", "image_model": "cloud-img"},
+                    headers=h).json()
+    assert seen == [] and d["confirm"]["tool"] == "generate_image"
+    fake.llm_reply("", tool_calls=[("generate_image", {"confirm_id": d["confirm"]["id"]})])
+    fake.llm_reply("Fatto.")
+    r = client.post("/v1/assist", json={"text": "sì", "session_id": d["session_id"],
+                                        "conversation_id": d["conversation_id"]}, headers=h)
+    assert r.status_code == 200, r.text
+    offered = [t["function"]["name"] for t in (fake.llm_requests[-2].get("tools") or [])]
+    assert "generate_image" in offered, offered
+    assert len(seen) == 1 and seen[0]["model"] == "cloud-img" and seen[0]["prompt"] == "un faro"

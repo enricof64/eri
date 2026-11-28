@@ -538,6 +538,7 @@ class Conn:
                             agent_id: Optional[str] = None,
                             ask_answer: Optional[dict] = None,
                             mode: Optional[str] = None,
+                            image_model: Optional[str] = None,
                             agent_draft: Optional[dict] = None,
                             thinking: Optional[bool] = None,
                             reasoning_level: Optional[str] = None,
@@ -568,7 +569,8 @@ class Conn:
                 files=files, conversation_id=self.conversation_id, parent_id=parent_id,
                 input_kind="voice" if stt_ms is not None else "text", agent_id=agent_id,
                 client=run.client,
-                on_event=run.emit, ask_answer=ask_answer, mode=mode, agent_draft=agent_draft,
+                on_event=run.emit, ask_answer=ask_answer, mode=mode, image_model=image_model,
+                agent_draft=agent_draft,
                 thinking=thinking, reasoning_level=reasoning_level, reply_to=reply_to)
         await self._after(run, res, sp, on_delta, on_status)
 
@@ -945,6 +947,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         # SPEC §22: answer to a question card (the server rewrites the text from it)
         answer = msg.get("ask_answer") if isinstance(msg.get("ask_answer"), dict) else None
         mode = _turn_mode(msg)
+        image_model = _turn_image_model(msg)
         # SPEC §17.7: the Agent Studio's test chat sends the unsaved agent
         draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
         thinking, reasoning_level = _turn_thinking(msg)
@@ -956,7 +959,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                                                            files=files, parent_id=parent,
                                                            model=model, agent_id=agent,
                                                            ask_answer=answer, mode=mode,
-                                                           agent_draft=draft, thinking=thinking,
+                                                           image_model=image_model, agent_draft=draft, thinking=thinking,
                                                            reasoning_level=reasoning_level,
                                                            share=shared, reply_to=reply),
                    user_text=text)
@@ -1189,7 +1192,14 @@ def _turn_mode(msg: dict) -> Optional[str]:
     """Optional `mode` of a `text` (SPEC §29.1): `"deep_research"` = the chat
     composer's «Deep Search» toggle. Unknown values are ignored."""
     m = msg.get("mode")
-    return m if m == "deep_research" else None
+    return m if m in ("deep_research", "image") else None
+
+
+def _turn_image_model(msg: dict) -> Optional[str]:
+    """Optional `image_model` of a `text` in `mode: "image"` (SPEC §712): the alias the person chose
+    in the composer. Only a hint: `generate_image` accepts it only if it is in the installation's list."""
+    m = msg.get("image_model")
+    return m.strip()[:120] if isinstance(m, str) and m.strip() else None
 
 
 def _turn_agent(msg: dict) -> Optional[str]:

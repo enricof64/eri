@@ -469,7 +469,8 @@ Spenta di default; vedi [image-generation.it.md](image-generation.it.md).
 | `IMAGE_BASE_URL` / `IMAGE_API_KEY` | no | LiteLLM | altra base compatibile OpenAI; la chiave di LiteLLM non le viene mai inviata |
 | `IMAGE_GEN_PAID` | no | `0` | tratta l'alias come a pagamento (conferma + budget) anche se non è nel registro |
 | `IMAGE_GEN_TIMEOUT_S` | no | `300` | attesa del backend (10-900) |
-| `IMAGE_GEN_MAX_PER_HOUR` | no | `10` | immagini per persona all'ora |
+| `IMAGE_GEN_MAX_PER_HOUR` | no | `0` | immagini per persona all'ora; 0 = nessun limite (modificabile anche in Sistema → Istanza) |
+| `IMAGE_MODELS` / `IMAGE_MODELS_PAID` | no | vuoto | alias immagine aggiuntivi per la modalità immagine del compositore / quali sono a pagamento |
 | `IMAGE_GEN_MAX_BYTES` | no | `8388608` | immagine più grande accettata |
 | `IMAGE_GEN_FORMATS` | no | `png,jpeg,webp` | formati ammessi, controllati sui byte |
 | `IMAGE_GEN_URL_HOSTS` | no | (vuoto) | host in più da cui scaricare una risposta `url` (quello del backend è sempre ammesso) |

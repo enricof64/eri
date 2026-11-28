@@ -1177,7 +1177,8 @@
         "group": {
           "identity": "Assistente",
           "models": "Modelli di chat",
-          "voice": "Voce e trascrizione"
+          "voice": "Voce e trascrizione",
+          "images": "Generazione immagini"
         },
         "field": {
           "assistant_name": "Nome dell'assistente",
@@ -1189,7 +1190,8 @@
           "stt_vocabulary": "Vocabolario della casa",
           "stt_prompt": "Frase personalizzata",
           "tts_model": "Modello della voce",
-          "tts_voice": "Voce"
+          "tts_voice": "Voce",
+          "image_gen_max_per_hour": "Immagini per persona all'ora"
         },
         "help": {
           "assistant_name": "Come si presenta l'assistente e come lo mostrano le app. Default: {default}.",
@@ -1201,7 +1203,8 @@
           "stt_vocabulary": "Parole separate da virgola che la trascrizione deve aspettarsi (servizi, luoghi…). Un nome di persona mettilo solo se la trascrizione lo sbaglia spesso: i nomi qui attirano le frasi brevi.",
           "stt_prompt": "Se compilata sostituisce per intero la frase automatica.",
           "tts_model": "Alias del modello text-to-speech. Default: {default}.",
-          "tts_voice": "Nome della voce sul servizio TTS. Default: {default}."
+          "tts_voice": "Nome della voce sul servizio TTS. Default: {default}.",
+          "image_gen_max_per_hour": "Massimo di immagini che ogni persona può generare all'ora. 0 = nessun limite (predefinito)."
         }
       },
       "spazi": {

@@ -469,7 +469,8 @@ Off by default; see [image-generation.md](image-generation.md).
 | `IMAGE_BASE_URL` / `IMAGE_API_KEY` | no | LiteLLM | another OpenAI-compatible base; LiteLLM's key is never sent to it |
 | `IMAGE_GEN_PAID` | no | `0` | treat the alias as paid (confirmation + budget) even if it is not in the registry |
 | `IMAGE_GEN_TIMEOUT_S` | no | `300` | wait for the backend (10-900) |
-| `IMAGE_GEN_MAX_PER_HOUR` | no | `10` | images per person per hour |
+| `IMAGE_GEN_MAX_PER_HOUR` | no | `0` | images per person per hour; 0 = no limit (also editable in System → Instance) |
+| `IMAGE_MODELS` / `IMAGE_MODELS_PAID` | no | empty | extra image aliases for the composer's image mode / which of them are paid |
 | `IMAGE_GEN_MAX_BYTES` | no | `8388608` | largest accepted image |
 | `IMAGE_GEN_FORMATS` | no | `png,jpeg,webp` | allowed formats, checked on the bytes |
 | `IMAGE_GEN_URL_HOSTS` | no | (empty) | extra hosts a `url` answer may be fetched from (the backend's own is always allowed) |

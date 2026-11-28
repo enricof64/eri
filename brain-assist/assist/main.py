@@ -28,6 +28,7 @@ from .tickets.sync.routes import router as ticket_sync_router
 from .project_move import router as project_move_router
 from .work_merge import router as work_merge_router
 from .push import router as push_router
+from .tools.image_gen import router as image_gen_router
 from .webpush import router as webpush_router
 from .apns import router as apns_router
 from .app_routes_brain import router as app_brain_router
@@ -272,6 +273,7 @@ app.include_router(onboarding_router)   # import from another assistant, first r
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
 app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
+app.include_router(image_gen_router)    # SPEC §712: the composer's image mode: offered? which models?
 app.include_router(features.router)      # «From core to full»: what is available now (SPEC §245)
 app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
 from . import undo_log_routes  # noqa: E402
@@ -455,6 +457,8 @@ class AssistIn(BaseModel):
     # «Deep Search» toggle (SPEC §29.1): "deep_research" queues the research
     # for this message; other values are ignored.
     mode: Optional[str] = Field(None, max_length=32)
+    # «Generate image» mode (SPEC §712): with `mode: "image"`, the image model the person chose
+    image_model: Optional[str] = Field(None, max_length=120)
     # Agent Studio test chat (SPEC §17.7): an unsaved agent for this turn
     agent_draft: Optional[Dict[str, Any]] = None
     # Thinking controls (SPEC §37.3.1): explicit thinking on/off and reasoning level.
@@ -559,7 +563,7 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
             conversation_id=req.conversation_id, parent_id=req.parent_id, agent_id=req.agent_id,
             reply_to=req.reply_to,
             input_kind="voice" if "stt" in extra else "text", ask_answer=req.ask_answer,
-            mode=req.mode, agent_draft=req.agent_draft, client="api", thinking=req.thinking,
+            mode=req.mode, image_model=req.image_model, agent_draft=req.agent_draft, client="api", thinking=req.thinking,
             reasoning_level=req.reasoning_level)
     out = res.as_dict()
     if extra.get("transcript"):
