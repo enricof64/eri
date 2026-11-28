@@ -838,10 +838,11 @@ async def assist_ws(websocket: WebSocket):
             conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
         eph = hello.get("ephemeral") is True
         if eph:
-            # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no space, no phone tools
-            if hello.get("conversation_id") or hello.get("space_id") or hello.get("session_id"):
-                raise ApiError(400, "ephemeral.unsupported",
-                               "a temporary chat takes no conversation, space or session id")
+            # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no phone tools. A `space_id`
+            # is fine (the apps' sockets add the active one themselves): it only narrows who is asking, as above, and
+            # nothing of the chat is written in the space either
+            if hello.get("conversation_id") or hello.get("session_id"):
+                raise ApiError(400, "ephemeral.unsupported", "a temporary chat takes no conversation or session id")
             conn.sess = orchestrator.new_ephemeral_session(conn.p)
         else:
             conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))

@@ -18,7 +18,9 @@ Each of these is refused with `ephemeral.unsupported` (400) or silently not offe
   `ready.ephemeral == true`**: a server that does not know the flag ignores it and would record the chat, so the answer
   is the only proof. REST: the first call has no `session_id`; the answer carries `session_id` and `ephemeral: true`; the
   next calls name it with `ephemeral: true` again. `POST /v1/assist/end` throws it away.
-- **What the hello may not carry.** `conversation_id`, `space_id`, `session_id` (400 `ephemeral.unsupported`). The session
+- **What the hello may not carry.** `conversation_id`, `session_id` (400 `ephemeral.unsupported`). A `space_id` is accepted: the
+  apps' socket factory adds the active work space itself, and it only narrows who is asking (nothing of the chat is written in
+  the space either). The session
   id is the server's own, random, never reusable: `get_session` refuses (409 `ephemeral.session_mismatch`) to continue a
   temporary session as a normal one and the reverse; `GET /v1/assist/debug/{id}` therefore cannot read it. `device_tools`
   and `cards` are ignored: no phone action, no email card.

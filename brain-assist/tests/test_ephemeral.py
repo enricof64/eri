@@ -190,7 +190,6 @@ def test_closing_the_socket_cancels_a_running_turn_it_never_runs_detached(client
 
 @pytest.mark.parametrize("extra,code", [
     ({"conversation_id": "c1"}, "ephemeral.unsupported"),
-    ({"space_id": "ws_x"}, None),
     ({"session_id": "abc"}, "ephemeral.unsupported"),
 ])
 def test_hello_refuses_what_names_a_stored_thing(client, fake, extra, code):
@@ -202,6 +201,26 @@ def test_hello_refuses_what_names_a_stored_thing(client, fake, extra, code):
         if code:
             assert d["code"] == code
     assert not [s for s in orchestrator.SESSIONS.values() if s.ephemeral]
+
+
+def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monkeypatch):
+    # the apps' socket factory adds `space_id` when a work space is active: refusing it would make the feature unusable there
+    from assist import spaces
+
+    seen = []
+
+    async def apply(p, sid):
+        seen.append(sid)
+        return p
+    monkeypatch.setattr(spaces, "apply", apply)
+    ws, hello = _open(client, fake, space_id="ws_01JABCDEFGHJKMNPQRSTVWXYZ0")
+    with ws:
+        ws.send_text(json.dumps(hello))
+        ready = json.loads(ws.receive_text())
+        assert ready["type"] == "ready" and ready["ephemeral"] is True
+        fake.llm_reply("fine")
+        assert _turn(ws, "hi")[-1]["type"] == "done"
+    assert "ws_01JABCDEFGHJKMNPQRSTVWXYZ0" in seen
 
 
 @pytest.mark.parametrize("msg", [
