@@ -527,7 +527,7 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
     if raw and stt_filter.is_short(raw):
         sp = await speech_ms(audio, filename, mime)
         if stt_filter.no_speech(sp, s.stt_min_speech_ms):
-            _log.info("STT: scartato, turno senza voce (%s ms): %r", sp, raw[:60])
+            _log.info("STT: scartato, turno senza voce (%s ms): %s", sp, _said(raw[:60]))
             return ""
     if segs is not None:
         out = stt_filter.clean_segments(segs, prompt=prompt or "", speech_ms=sp)
@@ -536,10 +536,16 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
     if raw and not out:
         # only the text DISCARDED entirely (nobody said it): it is used to
         # keep the hallucination corpus up to date (scripts/stt-eval)
-        _log.info("STT: scartato (voce %s): %r", _voice_ms(sp), raw[:60])
+        _log.info("STT: scartato (voce %s): %s", _voice_ms(sp), _said(raw[:60]))
     elif out != raw:
         _log.info("STT: tolta una coda inventata (voce %s, %d -> %d caratteri)", _voice_ms(sp), len(raw), len(out))
     return out
+
+
+def _said(text: str) -> str:
+    """What a person said, for a log line: never in a temporary chat (SPEC §713.8), where the log carries no text."""
+    from . import ephemeral
+    return "-" if ephemeral.QUIET.get() else repr(text)
 
 
 def _voice_ms(sp: Optional[int]) -> str:
@@ -565,7 +571,7 @@ async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Opti
     text = await transcribe(audio, filename, lang, mime, timeout, prompt=prompt)
     cleaned = stt_filter.clean_text(text, prompt=prompt or "")
     if cleaned != text:
-        _log.info("STT: tolta allucinazione %r -> %r", text[:80], cleaned[:80])
+        _log.info("STT: tolta allucinazione %s -> %s", _said(text[:80]), _said(cleaned[:80]))
     return cleaned
 
 

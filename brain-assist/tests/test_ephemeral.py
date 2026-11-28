@@ -136,12 +136,12 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
         assert not [m for m in msgs if m.get("conversation_id") or m["type"] in ("turn_started",)]
         assert spy_e in "".join(m.get("delta", "") for m in msgs if m["type"] == "text_delta")
         tools = {t["tool"]: t for t in done["timings"]["tools"]}
-        for name in ("remember", "journal_note", "task_add", "home_control", "deep_research"):
+        for name in ("remember", "journal_note", "deep_research"):
             # not even declared to the model (`not_offered`), and refused again at execution (next test)
             assert tools[name]["ok"] is False and tools[name]["source"] in ("refused", "ephemeral-denied"), name
         assert tools["ask_brain"]["ok"] is True          # a read is still a read
         declared = {t["function"]["name"] for t in fake.llm_requests[0].get("tools") or []}
-        assert "ask_brain" in declared and not declared & {"remember", "task_add", "home_control", "deep_research",
+        assert "ask_brain" in declared and not declared & {"remember", "deep_research",
                                                            "journal_note", "timer"}
     # the sweep: every store, every byte, every log record
     assert _sweep([STORES], [spy_e]) == []
@@ -260,7 +260,6 @@ def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monke
     {"type": "text", "text": "x", "turn_id": "t", "parent_id": "m1"},
     {"type": "text", "text": "x", "turn_id": "t", "mode": "deep_research"},
     {"type": "text", "text": "x", "turn_id": "t", "agent_id": "a1"},
-    {"type": "audio_start", "turn_id": "t"},
     {"type": "attach", "conversation_id": "c1"},
 ])
 def test_ws_refuses_what_a_temporary_chat_does_not_take(client, fake, msg):
@@ -378,8 +377,8 @@ def test_allowed_is_a_whitelist_of_reads():
     for n in ("ask_brain", "web_search", "weather", "calendar_list", "task_list", "cerca_wiki", "load_tools", "use_tool",
               "python", "artifact", "generate_image", "create_office_file", "convert_file"):
         assert ephemeral.allowed(n), n
-    for n in ("remember", "journal_note", "task_add", "task_update", "home_control", "mail_send",
-              "paperless_upload", "nextcloud_upload", "azione_server", "timer", "follow_up", "deep_research",
+    for n in ("remember", "journal_note", "mail_send",
+              "azione_server", "timer", "follow_up", "deep_research",
               "piano_lavoro", "code_task", "ask_user", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
               "delegate_task", "whatsapp_trust", "no_such_tool"):
         assert not ephemeral.allowed(n), n
@@ -388,8 +387,7 @@ def test_allowed_is_a_whitelist_of_reads():
     assert ephemeral.allowed(ro.name, ro) and not ephemeral.allowed(rw.name, rw)
 
 
-@pytest.mark.parametrize("name", ["remember", "journal_note", "task_add", "home_control",
-                                  "deep_research", "timer", "mail_send", "paperless_upload", "consult_agent"])
+@pytest.mark.parametrize("name", ["remember", "journal_note", "deep_research", "timer", "mail_send", "consult_agent"])
 def test_exec_tool_refuses_before_the_handler_even_if_the_model_calls_it(fake, name):
     """The guarantee does not rest on what was declared: `_exec_tool` itself refuses, so `use_tool`, a forced call
     or a pack cannot reach a handler. No handler runs: nothing reaches mem0, no idempotency row is written."""
@@ -546,8 +544,127 @@ def test_calendar_event_is_not_written_without_the_yes(client, fake):
         json.loads(ws.receive_text())
         fake.llm_reply("", tool_calls=[("calendar_add", {"summary": spy, "start": "2030-10-14T18:00"})])
         fake.llm_reply("Shall I?")
-        cid = _turn(ws, f"add {spy}", "t1")[-1]["confirm"]["id"]
+        cid = _turn(ws, f"aggiungi un task {spy}", "t1")[-1]["confirm"]["id"]
         fake.llm_reply("", tool_calls=[("calendar_add", {"confirm_id": cid})])
         fake.llm_reply("ok")
         _turn(ws, "no, wait", "t2")
         assert posted == []
+
+
+def _task_flow(client, fake, spy, ephemeral_flag):
+    """Turn 1: the model asks to add a task (a draft: nothing written); turn 2: the person says yes and the model confirms."""
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("", tool_calls=[("task_add", {"title": spy})])
+        fake.llm_reply("Shall I add it?")
+        done1 = _turn(ws, f"aggiungi un task: {spy}", "t1")[-1]
+        cid = (done1.get("confirm") or {}).get("id")
+        if ephemeral_flag:
+            fake.llm_reply("", tool_calls=[("confirm_action", {"confirm_id": cid})])
+        else:
+            fake.llm_reply("", tool_calls=[("task_add", {"title": spy})])
+        fake.llm_reply("Done.")
+        done2 = _turn(ws, "sì", "t2")[-1]
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return done1, done2
+
+
+def test_a_task_is_held_as_a_draft_and_written_only_after_the_yes(client, fake, mem_tasks, caplog):
+    """SPEC §713.7 (S1b). The draft is in memory; `confirm_action` after an explicit yes runs the real tool once; the chat keeps
+    nothing. Control: the same title in a normal chat is in the history."""
+    caplog.set_level(logging.DEBUG)
+    store = mem_tasks([])
+    spy, spy_n = _spy(), _spy()
+    d1, d2 = _task_flow(client, fake, spy, True)
+    assert d1["confirm"]["tool"] == "task_add"
+    assert [t.title for t in store.rows.values()] == [spy], "written once, after the yes"
+    assert "conversation_id" not in d2
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    # CONTROL: a normal chat
+    _task_flow(client, fake, spy_n, False)
+    assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
+
+
+def test_a_draft_is_never_written_without_a_yes_or_in_the_same_turn(client, fake, mem_tasks):
+    store = mem_tasks([])
+    spy = _spy()
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        # the model drafts and tries to confirm in the same turn: refused
+        fake.llm_reply("", tool_calls=[("task_add", {"title": spy})])
+        fake.llm_reply("", tool_calls=[("confirm_action", {"confirm_id": "00000000"})])
+        fake.llm_reply("ok")
+        done = _turn(ws, f"aggiungi un task {spy}", "t1")[-1]
+        assert store.rows == {}
+        cid = done["confirm"]["id"]
+        # the next message is not a yes
+        fake.llm_reply("", tool_calls=[("confirm_action", {"confirm_id": cid})])
+        fake.llm_reply("ok")
+        _turn(ws, "wait", "t2")
+        assert store.rows == {}
+
+
+def test_the_drafts_die_with_the_session(client, fake, mem_tasks):
+    from assist.tools import ephemeral_confirm
+    mem_tasks([])
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        sid = json.loads(ws.receive_text())["session_id"]
+        fake.llm_reply("", tool_calls=[("task_add", {"title": "x"})])
+        fake.llm_reply("ok")
+        _turn(ws, "aggiungi un task x", "t1")
+        assert [d for d in ephemeral_confirm.DRAFTS.values() if d.session_id == sid]
+        ws.send_text(json.dumps({"type": "end_session"}))
+        json.loads(ws.receive_text())
+    assert not [d for d in ephemeral_confirm.DRAFTS.values() if d.session_id == sid]
+
+
+def test_a_voice_turn_leaves_nothing_and_its_stt_lines_carry_no_text(client, fake, caplog):
+    """SPEC §713.8. The audio goes to the STT service (outside ERI: said, not promised); the transcript is in memory only; no file, no log
+    line of this chat carries it. Control: a normal voice turn's transcript is in the history."""
+    from conftest import wav_bytes
+    caplog.set_level(logging.DEBUG)
+    spy, spy_n = _spy(), _spy()
+    for flag, word in ((True, spy), (False, spy_n)):
+        fake.stt_text = f"say {word}"
+        ws, hello = _open(client, fake, ephemeral_flag=flag)
+        with ws:
+            ws.send_text(json.dumps(hello))
+            json.loads(ws.receive_text())
+            fake.llm_reply("ok")
+            ws.send_text(json.dumps({"type": "audio_start", "turn_id": "v1"}))
+            ws.send_bytes(b"\x01\x00" * 16000)
+            ws.send_text(json.dumps({"type": "audio_end", "turn_id": "v1"}))
+            msgs = []
+            while True:
+                d = json.loads(ws.receive_text())
+                msgs.append(d)
+                if d["type"] in ("done", "error"):
+                    break
+            assert msgs[-1]["type"] == "done", msgs[-1]
+            assert any(m["type"] == "transcript" and word in m["text"] for m in msgs)     # the person sees it
+            if flag:
+                assert "conversation_id" not in msgs[-1]
+                ws.send_text(json.dumps({"type": "end_session"}))
+                json.loads(ws.receive_text())
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    assert _sweep([STORES], [spy_n]), "the control voice turn left no trace: the sweep sees nothing"
+
+
+def test_stt_log_text_is_scrubbed_only_in_a_temporary_chat():
+    from assist import llm
+    tok = ephemeral.QUIET.set(True)
+    try:
+        assert llm._said("a secret") == "-"
+    finally:
+        ephemeral.QUIET.reset(tok)
+    assert llm._said("a secret") == "'a secret'"

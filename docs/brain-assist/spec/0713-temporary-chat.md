@@ -25,8 +25,7 @@ a way to «keep» the chat.
   temporary session as a normal one and the reverse; `GET /v1/assist/debug/{id}` therefore cannot read it. `device_tools`
   and `cards` are ignored: no phone action, no email card.
 - **What a turn may not carry** (WebSocket `text`, REST body): `conversation_id`, `parent_id`, `regenerate_of`,
-  `agent_id`, `agent_draft`, `ask_answer`, `reply_to`, `mode` (Deep Search, image), and every audio message
-  (`audio_start`, `audio_pause`, `audio_resume`, `audio_end`, `played`, `first_audio`), and `attach`. 400
+  `agent_id`, `agent_draft`, `ask_answer`, `reply_to`, `mode` (Deep Search), and `attach`. 400
   `ephemeral.unsupported`, before any model call.
 - **No binding.** The turn has no conversation, like an eval turn (§162.3) and a consult sub-turn (§117): `history.record_turn`
   is never called, so there is no message row, no `meta.trace`/`meta.voice`, no attachment file, no artifact or timer link,
@@ -70,16 +69,29 @@ a way to «keep» the chat.
   artifacts are there; a turn that was running was cancelled with the socket). After that: gone.
 - **No FLAG_SECURE** (screenshots are not blocked); autocorrect stays off in the temporary chat's field (it only affects that field).
 
-### 713.7 Writes with an explicit confirmation (S1, 2026-11-28)
+### 713.7 Writes with an explicit confirmation (S1 and S1b, 2026-11-28)
 
-`ephemeral.CONFIRMED_WRITES` = `calendar_add`, `calendar_move`: tools that already have their own two-step (a draft held in the process's
-memory for 10 minutes; executed only when the person's NEXT message is an explicit yes). They run in a temporary chat; the event is the
-person's own action towards their calendar and stays there. The chat keeps nothing: no approval row (these tools never make one), no
-conversation, no log text. Test: draft (nothing written) → «sì» → written once; sweep with control; without the yes nothing is written.
-The idempotency store records an HMAC key, the tool name and a status for the write (no text), as for any write.
-Still off: task_add/task_update, mail_send (its card is stored with a conversation id), home_control, uploads, timers, `remember`
-(explicit memory is the opposite of «no trace»: owner's decision), phone tools. They need either their own confirmation step
-or an approval that carries no conversation (plan S1b).
+Two groups, one rule: nothing runs until the person's NEXT message is an explicit yes, and nothing of the chat is kept.
+- `ephemeral.CONFIRMED_WRITES` = `calendar_add`, `calendar_move`, `paperless_upload`, `nextcloud_upload`: tools with their own two-step
+  (a draft in the process's memory for 10 minutes).
+- `ephemeral.DRAFTED` = `task_add`, `task_update`, `home_control`: no confirmation of their own, so `_exec_tool` holds the FIRST call as a
+  draft in memory (`tools/ephemeral_confirm.py`, 10 minutes, per session) and answers the model «DRAFT, NOT DONE YET», setting `ctx.confirm`
+  (the app's Yes/No). The write runs only through the `confirm_action(confirm_id)` tool (offered only in a temporary turn that offers a drafted
+  tool), in a LATER turn, when the user's message is an explicit yes (`mail_rules.is_confirmation`); a draft is single use, never confirmed in
+  the turn that made it, and dies with the session.
+Neither group creates an approval row, a conversation or a log of the arguments; the effect (an event, a task, a light) is the person's own
+action towards another system and stays there. The idempotency store records an HMAC key, the tool name and a status for the write (no text).
+Tests: draft writes nothing, yes writes once, no yes or same turn writes nothing, drafts die with the session, sweep with control, mutation check.
+Still off: `mail_send` (its card is stored with a conversation id), server `timer` and `follow_up` (rows with the conversation id),
+`remember` (owner's decision), phone tools (S2).
+
+### 713.8 Voice (S3, 2026-11-28)
+
+Audio turns over the WebSocket work in a temporary chat (`audio_start`/`audio_end`...; REST audio is refused because its STT runs before
+the session is known). The transcript is in memory only; `voice_metrics` persist only against a stored message id (none here); the task's
+logs are quiet from its first line (`ephemeral.QUIET` is set in `Conn.guard`), so the STT lines (`llm._said`) carry no text. The audio itself
+goes to the STT service and the answer to the TTS service: outside ERI, said in `docs/operate/temporary-chat.md`. Test: a voice turn with
+sweep + control. Not tested: the real STT/TTS services.
 
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
@@ -92,7 +104,6 @@ or an approval that carries no conversation (plan S1b).
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |
 | Phone tools (`device_tools`) | the action and its result pass through the suspended-turn and idempotency paths | audit |
-| Voice (audio turns) | the STT service and its log lines carry the text | scrub STT logs, `voice_metrics` |
 
 ### 713.2 Tests and what is verified
 
@@ -119,7 +130,7 @@ NOT tested: a real LLM following the «temporary» block (the fake LLM replays a
   requested; `--slot-save-path` is set and its folder does not exist). The text can stay in RAM until the model is unloaded.
 - **Web search, URL reads, GIF search**: the query goes to a third party. **The Second Brain's own services** log the reads
   of the prefetch and `ask_brain`.
-- **Reverse proxies and MCP servers the person connected** keep their own logs. **Voice** (not offered here) would cross STT/TTS.
+- **Reverse proxies and MCP servers the person connected** keep their own logs. **Voice** crosses the STT and TTS services (713.8).
 - The phone: what the person copies, shares or dictates with the system keyboard is the system's.
 
 ### 713.4 Client (Android and iOS)

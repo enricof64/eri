@@ -55,7 +55,12 @@ QUIET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_ephemeral_qu
 # SPEC §713.7: writes that have their own two-step confirmation (a draft in the process's memory, executed only when the person's NEXT
 # message is an explicit yes). The explicit action towards the outside system (an event in the person's calendar) is the person's own and
 # stays; nothing of the chat is saved with it (no approval row: these tools never create one).
-CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move"})
+CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move", "paperless_upload", "nextcloud_upload"})
+
+# SPEC §713.7 (S1b): writes WITHOUT a confirmation of their own. The first call is held as a draft in memory (`tools/ephemeral_confirm.py`),
+# and runs only after the person's explicit yes, through `confirm_action`.
+DRAFTED = frozenset({"task_add", "task_update", "home_control"})
+CONFIRM = "confirm_action"
 
 
 def ttl_s() -> float:
@@ -72,7 +77,7 @@ def active(channel: Optional[Dict[str, Any]]) -> bool:
 
 def allowed(name: str, tool: Any = None) -> bool:
     """`name` may run in an ephemeral turn: the list above, or an MCP/OpenAPI tool its server declares read-only."""
-    if name in READ_ONLY or name in CONFIRMED_WRITES:
+    if name in READ_ONLY or name in CONFIRMED_WRITES or name in DRAFTED or name == CONFIRM:
         return True
     return tool is not None and getattr(tool, "read_only", False) is True and "__" in name
 

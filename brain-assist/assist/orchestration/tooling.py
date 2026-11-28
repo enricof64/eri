@@ -256,6 +256,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "ephemeral-denied", None,
                              None, 0, False, "ephemeral.denied")
         return call.get("id") or "", name, ephemeral.DENIED.format(name=name), False, 0, entry
+    if ephemeral.active(ctx.channel) and name in ephemeral.DRAFTED:
+        from ..tools import ephemeral_confirm
+        if not ephemeral_confirm.CONFIRMING.get():
+            # SPEC §713.7: held as a draft in memory; it runs only through `confirm_action` after the person's explicit yes
+            entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "ephemeral-draft", None, None, 0, True)
+            return (call.get("id") or "", name, ephemeral_confirm.make_draft(ctx, name, args), True, 0, entry)
     # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
     # any await, so parallel calls of a step are ordered deterministically). A repeat of a
     # call that already happened is answered, never executed.

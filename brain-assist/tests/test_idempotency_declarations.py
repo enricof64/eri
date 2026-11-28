@@ -53,6 +53,7 @@ NATURAL = {
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {
     "use_tool": "wrapper: the inner tool is dispatched (and guarded) under its own name",
+    "confirm_action": "wrapper (temporary chat): the held draft is dispatched through _exec_tool and guarded under its own name",
     "browser_click": "a page is a state machine ERI drives; consequential steps are phone approvals (SPEC §157)",
     "browser_type": "same",
     "browser_select": "same",

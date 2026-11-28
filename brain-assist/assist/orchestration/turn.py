@@ -874,7 +874,9 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             mode, answer, deep, client, on_event, consult)
         if eph:
             # SPEC §713: only the read-only tools are even declared (the refusal in `_exec_tool` is the guarantee)
-            r.server_tools = [n for n in r.server_tools if ephemeral.allowed(n)]
+            r.server_tools = [n for n in r.server_tools if ephemeral.allowed(n) and n != ephemeral.CONFIRM]
+            if any(n in ephemeral.DRAFTED for n in r.server_tools):
+                r.server_tools.append(ephemeral.CONFIRM)       # the one way a draft runs (SPEC §713.7)
             r.device_tools = []
             r.prefetch = [(n, a) for n, a in r.prefetch if ephemeral.allowed(n)]
         model, tkw = _select_model(model, agent, r, speaker, asked_think, thinking, reasoning_level,

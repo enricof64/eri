@@ -25,6 +25,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
                orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
 from . import desktops
+from . import ephemeral
 from . import share as share_mod
 from . import pill_profiles
 from .history import service as history
@@ -477,6 +478,8 @@ class Conn:
 
     async def guard(self, run: "turns.TurnRun", factory) -> None:
         status, err = "done", None
+        if self.sess is not None and self.sess.ephemeral:
+            ephemeral.QUIET.set(True)       # SPEC §713.8: this task's logs (the STT lines run before `start_turn`) carry no text
         try:
             await factory(run)
         except asyncio.CancelledError:
@@ -1192,15 +1195,14 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                          "message": f"unknown message type {t!r}"})
 
 
-_EPHEMERAL_NO = ("audio_start", "audio_pause", "audio_resume", "audio_end", "played", "first_audio", "attach")
+_EPHEMERAL_NO = ("attach",)
 _EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_id", "agent_draft", "ask_answer", "reply_to", "share")
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:
     if t == "text" and msg.get("mode") not in (None, "", "image"):
         return True
-    """SPEC §713: what a temporary chat does not take: voice turns (their text and audio would cross the
-    STT/TTS services and the voice metrics), attaching to a stored conversation, and every key that names one."""
+    """SPEC §713: what a temporary chat does not take: attaching to a stored conversation, and every key that names one."""
     if t in _EPHEMERAL_NO:
         return True
     return t == "text" and any(msg.get(k) for k in _EPHEMERAL_NO_KEYS)

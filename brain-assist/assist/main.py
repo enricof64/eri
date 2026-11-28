@@ -551,8 +551,9 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
         conv = history_svc.store().get_conversation(req.conversation_id) or {}
         p = await spaces.narrow_to(p, conv.get("space_id"))
     if req.ephemeral and "stt" in extra:
+        # REST audio is transcribed before the session is known (its log lines could carry text): voice is the WebSocket's
         from . import ephemeral as _eph
-        raise _eph.unsupported("voice turns")
+        raise _eph.unsupported("voice over REST")
     if req.ephemeral:
         sess = (orchestrator.get_session(p, req.session_id, create=False, ephemeral=True) if req.session_id
                 else orchestrator.new_ephemeral_session(p))

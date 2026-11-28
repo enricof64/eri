@@ -255,6 +255,8 @@ def drop_session(sid: str) -> None:
         s.history, s.attachments, s.summary = [], [], ""
         from ..artifacts import store as art_store
         art_store.drop_ephemeral(sid)
+        from ..tools import ephemeral_confirm
+        ephemeral_confirm.drop_session(sid)
 
 
 def _purge() -> None:
