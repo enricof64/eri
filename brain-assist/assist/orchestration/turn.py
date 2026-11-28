@@ -32,6 +32,7 @@ from ..agents import consult as consult_mod
 from .. import desktops
 from .. import share as share_mod
 from ..eval import policy as eval_policy
+from .. import ephemeral
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
@@ -541,6 +542,8 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
         blocks.append(await _deep_research_block(ctx, step_log, timings, text, agent, resumed))
     elif ctx.image_mode:
         blocks.append(await _image_block(ctx, step_log, timings, text, agent))
+    if ephemeral.active(channel):
+        blocks.append(ephemeral.BLOCK)          # SPEC §713
     brain_block = "\n".join(blocks)
     system = await sys_task
     timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
@@ -791,6 +794,35 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     """
     s = settings()
     t0 = t0 or time.perf_counter()
+    # SPEC §713: a temporary chat. What it does not take is refused BEFORE anything runs; the flag then travels in the
+    # channel (a sub-turn inherits it), the phone tools and Deep Search are off, and the log never carries an argument.
+    eph = bool(getattr(sess, "ephemeral", False)) or ephemeral.active(channel)
+    quiet = None
+    if eph:
+        ephemeral.check_turn(mode=mode, agent_id=agent_id, agent_draft=agent_draft, parent_id=parent_id,
+                             regenerate_of=regenerate_of, conversation_id=conversation_id,
+                             ask_answer=ask_answer, reply_to=reply_to)
+        channel = {**(channel or {}), ephemeral.KEY: True}
+        deep, device_allowed = False, []
+        quiet = ephemeral.QUIET.set(True)
+    try:
+        return await _start_turn(
+            p, sess, text, context, model, on_delta, on_status, turn_id, t0, extra_timings, image, allowed_tools,
+            device_allowed, prompt_variant, channel, files, conversation_id, parent_id, regenerate_of, input_kind,
+            client, agent_id, on_event, ask_answer, mode, image_model, agent_draft, agent_servers, deep, thinking,
+            reasoning_level, consult, reply_to, eph)
+    finally:
+        if quiet is not None:
+            ephemeral.QUIET.reset(quiet)
+
+
+async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_id, t0, extra_timings, image,
+                      allowed_tools, device_allowed, prompt_variant, channel, files, conversation_id, parent_id,
+                      regenerate_of, input_kind, client, agent_id, on_event, ask_answer, mode, image_model,
+                      agent_draft, agent_servers, deep, thinking, reasoning_level, consult, reply_to,
+                      eph) -> TurnResult:
+    """The body of `start_turn` (the wrapper above only applies the temporary-chat rules, SPEC §713)."""
+    s = settings()
     text, answer, long_cmd, deep, asked_think, files, image, shared = _prepare_input(
         text, ask_answer, deep, files, image, context)
     if sess.pending is not None:
@@ -805,7 +837,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     before = sess.history
     # SPEC §162: an eval turn is never recorded (no conversation, so no memory
     # episode either) and runs read-only tools only (`eval_policy`).
-    binding = None if consult or eval_policy.active(channel) else history.prepare_turn(
+    binding = None if consult or eph or eval_policy.active(channel) else history.prepare_turn(
         p, sess, channel, conversation_id, parent_id, regenerate_of, acc=acc)
     # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
     # first prefetch to the last LLM step: the request is recorded no
@@ -837,8 +869,15 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         tr, r, held, resumed, deep = await _route_turn(
             s, p, sess, text, files, channel, allowed_tools, device_allowed, agent, agent_servers,
             mode, answer, deep, client, on_event, consult)
+        if eph:
+            # SPEC §713: only the read-only tools are even declared (the refusal in `_exec_tool` is the guarantee)
+            r.server_tools = [n for n in r.server_tools if ephemeral.allowed(n)]
+            r.device_tools = []
+            r.prefetch = [(n, a) for n, a in r.prefetch if ephemeral.allowed(n)]
         model, tkw = _select_model(model, agent, r, speaker, asked_think, thinking, reasoning_level,
                                    busy_model, channel)
+        if eph:
+            ephemeral.refuse_paid(model)       # the model the turn RESOLVED to, whoever chose it
         plan = _plan_tools(p, speaker, sess, channel, context, input_kind, allowed_tools,
                            agent_servers, agent, proj, r, consult, deep, text, files, held, binding, long_cmd)
         proj, pk, pinned, pin_at = plan.proj, plan.pk, plan.pinned, plan.pin_at

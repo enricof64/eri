@@ -178,6 +178,9 @@ class Session:
     # conversation they belong to (another conversation starts with none).
     packs: Dict[str, str] = field(default_factory=dict)
     packs_cid: Optional[str] = None
+    # SPEC §713: a temporary chat. The session is born with the connection, never found again by an id, and dies with
+    # the socket; its turns have no binding and the tools are read-only (`assist/ephemeral.py`).
+    ephemeral: bool = False
 
 
 @dataclass
@@ -252,11 +255,30 @@ def _purge() -> None:
         SESSIONS.pop(sid, None)
 
 
+def new_ephemeral_session(p: Principal, ttl: Optional[float] = None) -> Session:
+    """SPEC §713: a session for a temporary chat. A fresh random id: a client cannot pick one, so it can never be
+    joined to a normal session (nor the other way round, `get_session`)."""
+    from .. import ephemeral
+    _purge()
+    sid = uuid.uuid4().hex
+    s = Session(id=sid, user_id=p.user_id, token_name=p.token_name, ttl=ttl or ephemeral.ttl_s(), ephemeral=True)
+    SESSIONS[sid] = s
+    return s
+
+
+def drop_session(sid: str) -> None:
+    SESSIONS.pop(sid, None)
+
+
 def get_session(p: Principal, session_id: Optional[str], create: bool = True,
-                ttl: Optional[float] = None) -> Session:
+                ttl: Optional[float] = None, ephemeral: bool = False) -> Session:
     _purge()
     if session_id and session_id in SESSIONS:
         s = SESSIONS[session_id]
+        if s.ephemeral != ephemeral:
+            # SPEC §713: a temporary session is never continued as a normal one, nor the reverse
+            raise ApiError(409, "ephemeral.session_mismatch",
+                           "this session is temporary" if s.ephemeral else "this session is not temporary")
         # A session belongs to the token that opened it: another profile
         # that guessed its id must not be able to read its history.
         if s.user_id != p.user_id or s.token_name != p.token_name:

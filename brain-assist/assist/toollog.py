@@ -88,11 +88,18 @@ def _short_err(err: Any) -> str:
     return s[:60]
 
 
+def _quiet() -> bool:
+    from . import ephemeral
+    return ephemeral.QUIET.get()
+
+
 def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, Any]],
          results: Optional[int], ms: Any, ok: bool, err: Any = None) -> Dict[str, Any]:
     """Writes the log line and returns the entry for `timings.tools`."""
+    # SPEC §713: a temporary chat never leaves the arguments of a call (a search query is the person's text) in the log
+    shown = "-" if _quiet() else summarize_args(tool, args)
     line = (f'TOOL turn={turn or "-"} user={user or "-"} tool={tool} source={source or "?"} '
-            f'args="{summarize_args(tool, args)}" '
+            f'args="{shown}" '
             f'results={"null" if results is None else results} ms={ms} '
             f'ok={"true" if ok else "false"}')
     if not ok:

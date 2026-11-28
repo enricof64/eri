@@ -18,6 +18,7 @@ from ..tools import REGISTRY, ToolContext, close_report, open_report
 from .. import timers, untrusted
 from .. import here as here_mod
 from ..eval import policy as eval_policy
+from .. import ephemeral
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .state import Session, TurnState, _confirm_text, log
@@ -249,6 +250,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
                              None, 0, False, "eval.denied")
         return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
+    if ephemeral.active(ctx.channel) and not ephemeral.allowed(name, tool):
+        # SPEC §713: a temporary chat changes nothing and keeps nothing: refused before the handler, so no write,
+        # send, approval, job, artifact or idempotency row can start
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "ephemeral-denied", None,
+                             None, 0, False, "ephemeral.denied")
+        return call.get("id") or "", name, ephemeral.DENIED.format(name=name), False, 0, entry
     # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
     # any await, so parallel calls of a step are ordered deterministically). A repeat of a
     # call that already happened is answered, never executed.

@@ -464,6 +464,9 @@ class AssistIn(BaseModel):
     # Thinking controls (SPEC §37.3.1): explicit thinking on/off and reasoning level.
     thinking: Optional[bool] = None
     reasoning_level: Optional[str] = Field(None, max_length=16)
+    # SPEC §713: a temporary chat. The first call (no `session_id`) opens a session that lives in memory only; the
+    # next ones name it. Nothing is recorded; `POST /v1/assist/end` or the TTL throws it away.
+    ephemeral: bool = False
 
 
 async def _parse_assist(request: Request) -> tuple:
@@ -547,14 +550,21 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
         from .history import service as history_svc
         conv = history_svc.store().get_conversation(req.conversation_id) or {}
         p = await spaces.narrow_to(p, conv.get("space_id"))
-    sess = orchestrator.get_session(p, req.session_id)
+    if req.ephemeral and "stt" in extra:
+        from . import ephemeral as _eph
+        raise _eph.unsupported("voice turns")
+    if req.ephemeral:
+        sess = (orchestrator.get_session(p, req.session_id, create=False, ephemeral=True) if req.session_id
+                else orchestrator.new_ephemeral_session(p))
+    else:
+        sess = orchestrator.get_session(p, req.session_id)
     if req.client:
         from .history import service as history
         client = req.client.strip().lower()
         if history.CHANNEL_RE.match(client):
             sess.client = client
     async with sess.lock:
-        if req.device_tools is not None:
+        if req.device_tools is not None and not sess.ephemeral:
             orchestrator.set_device_tools(sess, [d.model_dump() for d in req.device_tools])
         res = await orchestrator.start_turn(
             p, sess, req.text, req.context, req.model, t0=t0,
@@ -568,6 +578,8 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
     out = res.as_dict()
     if extra.get("transcript"):
         out["transcript"] = extra["transcript"]
+    if sess.ephemeral:
+        out["ephemeral"] = True
     return out
 
 
@@ -598,6 +610,8 @@ async def assist_end(req: EndIn, p: Principal = Depends(require_principal)):
     queued = memory_end.end_session(req.session_id, p.user_id, p.token_name, "app")
     s = orchestrator.SESSIONS.get(req.session_id)
     if s is not None and s.user_id == p.user_id and s.token_name == p.token_name:
+        if s.ephemeral:
+            s.history, s.attachments, s.summary = [], [], ""      # SPEC §713
         orchestrator.SESSIONS.pop(req.session_id, None)
     return {"session_id": req.session_id, "ended": True, "memory_queued": queued}
 

@@ -243,8 +243,8 @@ def note_turn(p, sess, rec: Optional["history.Recorded"],
     """Open (or extend) the episode of the conversation the turn was recorded
     in. Never raises: the memory must not be able to fail a turn."""
     try:
-        if rec is None or not _cfg()["enabled"]:
-            return
+        if rec is None or not _cfg()["enabled"] or getattr(sess, "ephemeral", False):
+            return          # SPEC §713: a temporary chat never feeds the memory
         role = ((channel or {}).get("role") or "").strip().lower()
         if role == "secretary" or p.user_id == "secretary" or not p.user_id:
             return          # the secretary never feeds the memory

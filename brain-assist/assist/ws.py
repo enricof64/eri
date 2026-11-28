@@ -45,7 +45,7 @@ MIN_SOFT = 25
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
 # SPEC §161: announced in `ready.features`; a phone sends these only when listed
 # SPEC §224: `first_audio` is the phone telling when the answer's first sample played
-FEATURES = ("audio_pause", "played", "first_audio")
+FEATURES = ("audio_pause", "played", "first_audio", "ephemeral")
 
 
 def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
@@ -325,6 +325,8 @@ class Conn:
                             person=spaces.person(self.p) if self.p else "",
                             space=spaces.notify_space(self.p) if self.p else None)
         run.conn, run.sess = self, self.sess
+        if self.sess is not None and self.sess.ephemeral:
+            run.background = False         # SPEC §713: the socket closing cancels the turn, nothing is notified
         self.run = run
         self.turn_task = run.task = asyncio.create_task(self.guard(run, factory))
 
@@ -834,8 +836,16 @@ async def assist_ws(websocket: WebSocket):
             # SPEC §53: the apps choose the space in `hello` (the web chat in
             # the header); a work space narrows the connection's principal.
             conn.p = await spaces.apply(conn.p, str(hello.get("space_id")))
-        conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))
-        orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])
+        eph = hello.get("ephemeral") is True
+        if eph:
+            # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no space, no phone tools
+            if hello.get("conversation_id") or hello.get("space_id") or hello.get("session_id"):
+                raise ApiError(400, "ephemeral.unsupported",
+                               "a temporary chat takes no conversation, space or session id")
+            conn.sess = orchestrator.new_ephemeral_session(conn.p)
+        else:
+            conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))
+            orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])
         # Declared client (`assist`, `chat`, `car`...): the channel of the
         # conversations this connection creates. Default: the side-key Assist.
         client = str(hello.get("client") or "assist").strip().lower()
@@ -843,7 +853,7 @@ async def assist_ws(websocket: WebSocket):
         conn.client = conn.sess.client
         # SPEC §263: the cards this client can draw (an unknown name is dropped)
         conn.sess.cards = tuple(c for c in (hello.get("cards") or []) if c in orchestrator.CARD_KINDS)[:4] \
-            if isinstance(hello.get("cards"), list) else ()
+            if isinstance(hello.get("cards"), list) and not eph else ()
         if hello.get("conversation_id"):
             cid = str(hello["conversation_id"])
             if not turns.owned_by(cid, conn.p.user_id, spaces.person(conn.p)):   # first turn of a new chat
@@ -855,12 +865,16 @@ async def assist_ws(websocket: WebSocket):
             conn.context["mode"] = hello["mode"]
         if (hello.get("audio_format") or "pcm16_16k") != "pcm16_16k":
             raise ApiError(400, "ws.audio_format", "only pcm16_16k is supported")
-        # Prefisso in cache mentre l'utente parla (in background, best effort).
-        conn.prewarm = asyncio.create_task(orchestrator.prewarm(
-            conn.p, conn.sess, car=conn.context.get("mode") == "car"))
-        if conn.tts or conn.partials:       # a voice surface (SPEC §224): warm the calendar reads
-            warmcache.warm(conn.p, conn.sess, lambda: orchestrator._exec_tool)
+        if not eph:
+            # Prefisso in cache mentre l'utente parla (in background, best effort).
+            conn.prewarm = asyncio.create_task(orchestrator.prewarm(
+                conn.p, conn.sess, car=conn.context.get("mode") == "car"))
+            if conn.tts or conn.partials:       # a voice surface (SPEC §224): warm the calendar reads
+                warmcache.warm(conn.p, conn.sess, lambda: orchestrator._exec_tool)
         await conn.send({"type": "ready", "session_id": conn.sess.id,
+                         # SPEC §713: the client sends nothing before it reads `ephemeral: true` here. A server that
+                         # does not know the flag ignores it and would SAVE the chat: it never says this
+                         **({"ephemeral": True} if eph else {}),
                          "conversation_id": conn.conversation_id or conn.sess.conversation_id,
                          "profile": {"user_id": conn.p.user_id,
                                      "display_name": conn.p.display_name},
@@ -868,8 +882,11 @@ async def assist_ws(websocket: WebSocket):
                          "server_version": __version__,
                          # SPEC §161: client messages this server understands beyond §1.3
                          "features": list(FEATURES)})
-        turns.add_conn(conn)
-        await _replay_approvals(conn)
+        if not eph:
+            # SPEC §713: a temporary chat is not «showing» any conversation: no pushes suppressed for the
+            # person's other chats, no `turn_state`/`conversation_updated`, no approval cards of another chat
+            turns.add_conn(conn)
+            await _replay_approvals(conn)
     except (ApiError, asyncio.TimeoutError, ValueError, WebSocketDisconnect) as e:
         if isinstance(e, ApiError):
             try:
@@ -877,6 +894,8 @@ async def assist_ws(websocket: WebSocket):
             except Exception:  # noqa: BLE001
                 pass
         auth_fail = isinstance(e, ApiError) and e.status_code in (401, 403, 503)
+        if conn.sess is not None and conn.sess.ephemeral:
+            orchestrator.drop_session(conn.sess.id)
         await _close(websocket, 4401 if auth_fail else 4400)
         return
 
@@ -906,6 +925,10 @@ async def assist_ws(websocket: WebSocket):
     finally:
         turns.drop_conn(conn)
         conn.leave()
+        if conn.sess is not None and conn.sess.ephemeral:
+            # SPEC §713: the chat ends with its socket: history, attachments, summary go with the session
+            conn.sess.history, conn.sess.attachments, conn.sess.summary = [], [], ""
+            orchestrator.drop_session(conn.sess.id)
         await _approvals_viewer_changed(conn)
 
 
@@ -919,6 +942,10 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         await conn.send({"type": "error", "turn_id": turn_id, "code": "server.restarting",
                          "message": "the server is restarting: reconnect and retry"})
         await _close(conn.ws, 1012)
+        return
+    if conn.sess is not None and conn.sess.ephemeral and _ephemeral_refuses(t, msg):
+        await conn.send({"type": "error", "turn_id": turn_id, "code": "ephemeral.unsupported",
+                         "message": "a temporary chat does not support this"})
         return
     if t == "ping":
         await conn.send({"type": "pong"})
@@ -1154,6 +1181,19 @@ async def dispatch(conn: Conn, msg: dict) -> None:
     else:
         await conn.send({"type": "error", "turn_id": turn_id, "code": "ws.unknown_type",
                          "message": f"unknown message type {t!r}"})
+
+
+_EPHEMERAL_NO = ("audio_start", "audio_pause", "audio_resume", "audio_end", "played", "first_audio", "attach")
+_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_id", "agent_draft", "ask_answer", "reply_to", "share",
+                      "mode")
+
+
+def _ephemeral_refuses(t: Any, msg: dict) -> bool:
+    """SPEC §713: what a temporary chat does not take: voice turns (their text and audio would cross the
+    STT/TTS services and the voice metrics), attaching to a stored conversation, and every key that names one."""
+    if t in _EPHEMERAL_NO:
+        return True
+    return t == "text" and any(msg.get(k) for k in _EPHEMERAL_NO_KEYS)
 
 
 async def _attach(conn: Conn, cid: str) -> None:

@@ -1,0 +1,92 @@
+"""Temporary chat: a turn that leaves nothing behind (SPEC §713).
+
+A client opens a connection with `hello.ephemeral = true` (or sends `ephemeral: true` to `POST /v1/assist`).
+Everything the connection says lives in the server's memory, in ONE session that dies with the socket:
+
+- no conversation: the turn has no binding (the mechanism of an eval turn, SPEC §162.3), so nothing is written to
+  the history, the attachments folder, the memory episodes, the artifacts, the traces, the push inbox;
+- read-only tools only (`READ_ONLY`, `allowed`), refused BEFORE their handler like in an eval turn;
+- no phone tools, no agent, no mode (Deep Search, image), no branch, no question card, no paid (cloud) model;
+- the turn stops when the socket closes and never notifies.
+
+The flag travels in the turn's `channel` (`channel["ephemeral"]`), so a sub-turn inherits it, and in the session
+(`Session.ephemeral`), which is where the connection knows it.
+
+No imports from the rest of the package except `errors` and the eval policy: the orchestrator imports this.
+"""
+from __future__ import annotations
+
+import contextvars
+import os
+from typing import Any, Dict, Optional
+
+from .errors import ApiError
+from .eval import policy as eval_policy
+
+KEY = "ephemeral"
+
+# What a temporary chat may call: the eval's read-only set, minus what talks to other parts of ERI that keep
+# state or run jobs. `python` makes chart artifacts; `ask_user` leaves a question card the client does not draw
+# here; `consult_agent` hands the turn to an agent with tools and notes of its own; `estrai_da_documenti` queues
+# a background job (a row, an artifact, a notification) unless it runs under the eval flag; the two status tools
+# read the person's jobs, which have nothing to do with this chat.
+READ_ONLY = frozenset(eval_policy.READ_ONLY - {
+    "python", "ask_user", "consult_agent", "estrai_da_documenti", "research_status", "background_task_status",
+})
+
+DENIED = ("{name}: not executed - this is a TEMPORARY chat: nothing in it is saved and it cannot change anything "
+          "(no notes, tasks, memories, messages, files, images or background work). Do not call it again; answer "
+          "the user and say plainly that it needs a normal chat if they want it done.")
+
+# In the user message of every ephemeral turn (the system prompt stays constant).
+BLOCK = ("[This is a TEMPORARY chat. Nothing of it is saved: not the conversation, not what you answer, not "
+         "memories. You have read-only tools; you cannot create notes, tasks, reminders, files, images or "
+         "artifacts, send anything, or remember anything for later. Never promise to remember or to do it later: "
+         "if the user asks for something that must be saved or done, say it needs a normal chat.]")
+
+# `toollog` reads this: a log line of an ephemeral turn never carries the arguments of a call (a search query is text)
+QUIET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_ephemeral_quiet", default=False)
+
+
+def ttl_s() -> float:
+    """How long an idle ephemeral session may stay in memory if its socket was never closed cleanly (a safety net)."""
+    try:
+        return max(60.0, float(os.getenv("EPHEMERAL_TTL_S", "1800")))
+    except ValueError:
+        return 1800.0
+
+
+def active(channel: Optional[Dict[str, Any]]) -> bool:
+    return bool((channel or {}).get(KEY))
+
+
+def allowed(name: str, tool: Any = None) -> bool:
+    """`name` may run in an ephemeral turn: the list above, or an MCP/OpenAPI tool its server declares read-only."""
+    if name in READ_ONLY:
+        return True
+    return tool is not None and getattr(tool, "read_only", False) is True and "__" in name
+
+
+def unsupported(what: str) -> ApiError:
+    return ApiError(400, "ephemeral.unsupported", f"a temporary chat does not support {what}")
+
+
+def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = None, parent_id: Any = None,
+               regenerate_of: Any = None, conversation_id: Any = None, ask_answer: Any = None,
+               reply_to: Any = None, share: Any = None) -> None:
+    """The arguments a temporary chat does not take, refused with a plain 400 before anything runs."""
+    for what, v in (("a mode (Deep Search, images)", mode), ("an agent", agent_id), ("an agent draft", agent_draft),
+                    ("branches or edits", parent_id), ("regenerating", regenerate_of),
+                    ("a stored conversation", conversation_id), ("question cards", ask_answer),
+                    ("replies to a message", reply_to), ("shares", share)):
+        if v:
+            raise unsupported(what)
+
+
+def refuse_paid(model: Optional[str]) -> None:
+    """Called on the model the turn RESOLVED to (router, agent, default, busy offer), not the one the client asked
+    for: a paid model sends the chat to a third party and has a ledger (`paid_models`)."""
+    from . import model_registry
+    if model and model_registry.is_paid(model):
+        raise ApiError(409, "ephemeral.cloud_model",
+                       "a temporary chat does not use cloud models: its text would leave the server")
