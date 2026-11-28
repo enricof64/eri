@@ -82,6 +82,17 @@ def _turn(ws, text, turn_id="t1", **extra):
             return msgs
 
 
+def _artifact_rows(needle: str) -> int:
+    p = os.path.join(STORES, "artifacts.sqlite")
+    if not os.path.exists(p):
+        return 0
+    c = sqlite3.connect(p)
+    try:
+        return c.execute("SELECT count(*) FROM artifact_versions WHERE content LIKE ?", (f"%{needle}%",)).fetchone()[0]
+    finally:
+        c.close()
+
+
 def _tool_script(fake, spy):
     """A model that tries every way to keep something: memory, note, artifact, image, task, a home action,
     a background job; and one allowed read with the spy in its query."""
@@ -122,16 +133,16 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
         msgs = _turn(ws, f"please remember {spy_e} and save an image of it")
         done = msgs[-1]
         assert done["type"] == "done" and "conversation_id" not in done and "message_id" not in done
-        assert not [m for m in msgs if m.get("conversation_id") or m["type"] in ("artifact", "turn_started")]
+        assert not [m for m in msgs if m.get("conversation_id") or m["type"] in ("turn_started",)]
         assert spy_e in "".join(m.get("delta", "") for m in msgs if m["type"] == "text_delta")
         tools = {t["tool"]: t for t in done["timings"]["tools"]}
-        for name in ("remember", "journal_note", "artifact", "generate_image", "task_add", "home_control", "deep_research"):
+        for name in ("remember", "journal_note", "task_add", "home_control", "deep_research"):
             # not even declared to the model (`not_offered`), and refused again at execution (next test)
             assert tools[name]["ok"] is False and tools[name]["source"] in ("refused", "ephemeral-denied"), name
         assert tools["ask_brain"]["ok"] is True          # a read is still a read
         declared = {t["function"]["name"] for t in fake.llm_requests[0].get("tools") or []}
-        assert "ask_brain" in declared and not declared & {"remember", "artifact", "generate_image", "task_add",
-                                                           "home_control", "deep_research", "journal_note", "timer"}
+        assert "ask_brain" in declared and not declared & {"remember", "task_add", "home_control", "deep_research",
+                                                           "journal_note", "timer"}
     # the sweep: every store, every byte, every log record
     assert _sweep([STORES], [spy_e]) == []
     assert _files(STORES).keys() == before_files.keys(), set(_files(STORES)) ^ set(before_files)
@@ -143,8 +154,12 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
     assert not [c for c in fake.calls if c.method in ("POST", "PUT", "PATCH", "DELETE")
                 and c.url.host in ("mem0", "rag", "ha") and "search" not in c.url.path and c.url.path != "/v1/ask"
                 and b"zq" in (c.content or b"") and spy_e.encode() in c.content]
-    # the session is gone with the socket
-    assert not [s for s in orchestrator.SESSIONS.values() if s.ephemeral]
+    # the artifact the model made lives in memory only: not in any file, and gone with the session
+    arts = done.get("artifacts") or []
+    assert len(arts) == 1 and arts[0]["title"] == spy_e
+    assert _artifact_rows(spy_e) == 0
+    for s_ in [s for s in orchestrator.SESSIONS.values() if s.ephemeral]:
+        orchestrator.drop_session(s_.id)
 
     # NEGATIVE CONTROL: the same question, a normal chat. It MUST be found, or the sweep above proves nothing.
     fake.llm_queue.clear()
@@ -171,7 +186,24 @@ def test_ephemeral_context_lives_in_memory_between_turns_and_dies_with_the_socke
         _turn(ws, "who am I?", "t2")
         sent = json.dumps(fake.llm_requests[-1]["messages"])
         assert "my name is Bob" in sent and "Hello Bob." in sent
+    # the socket closing does NOT end it (a network drop can be resumed within EPHEMERAL_TTL_S) ...
+    assert sid in orchestrator.SESSIONS
+    # ... resuming takes the same memory up again
+    ws2, hello2 = _open(client, fake, session_id=sid)
+    with ws2:
+        ws2.send_text(json.dumps(hello2))
+        assert json.loads(ws2.receive_text())["session_id"] == sid
+        fake.llm_reply("Still Bob.")
+        _turn(ws2, "again?", "t3")
+        assert "who am I?" in json.dumps(fake.llm_requests[-1]["messages"])
+        ws2.send_text(json.dumps({"type": "end_session"}))
+        assert json.loads(ws2.receive_text())["type"] == "session_ended"
     assert sid not in orchestrator.SESSIONS
+    # a session that is gone cannot be resumed
+    ws3, hello3 = _open(client, fake, session_id=sid)
+    with ws3:
+        ws3.send_text(json.dumps(hello3))
+        assert json.loads(ws3.receive_text())["type"] == "error"
 
 
 def test_closing_the_socket_cancels_a_running_turn_it_never_runs_detached(client, fake):
@@ -190,7 +222,7 @@ def test_closing_the_socket_cancels_a_running_turn_it_never_runs_detached(client
 
 @pytest.mark.parametrize("extra,code", [
     ({"conversation_id": "c1"}, "ephemeral.unsupported"),
-    ({"session_id": "abc"}, "ephemeral.unsupported"),
+    ({"session_id": "abc"}, "session.not_found"),
 ])
 def test_hello_refuses_what_names_a_stored_thing(client, fake, extra, code):
     ws, hello = _open(client, fake, **extra)
@@ -227,7 +259,6 @@ def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monke
     {"type": "text", "text": "x", "turn_id": "t", "conversation_id": "c1"},
     {"type": "text", "text": "x", "turn_id": "t", "parent_id": "m1"},
     {"type": "text", "text": "x", "turn_id": "t", "mode": "deep_research"},
-    {"type": "text", "text": "x", "turn_id": "t", "mode": "image"},
     {"type": "text", "text": "x", "turn_id": "t", "agent_id": "a1"},
     {"type": "audio_start", "turn_id": "t"},
     {"type": "attach", "conversation_id": "c1"},
@@ -243,16 +274,20 @@ def test_ws_refuses_what_a_temporary_chat_does_not_take(client, fake, msg):
         assert not fake.llm_requests          # not even a model call
 
 
-def test_a_paid_model_is_refused_whoever_chose_it(client, fake, monkeypatch):
+def test_a_paid_model_is_allowed_and_leaves_no_conversation(client, fake, monkeypatch):
+    # SPEC §713.2: cloud/BYOK is the person's choice (data go to a third party; said in the docs, not in the app)
     from assist import model_registry
     monkeypatch.setattr(model_registry, "is_paid", lambda m: True)
     ws, hello = _open(client, fake)
+    spy = _spy()
     with ws:
         ws.send_text(json.dumps(hello))
         json.loads(ws.receive_text())
-        msgs = _turn(ws, "hi")          # no model asked: the default/router one is what is checked
-        assert msgs[-1]["type"] == "error" and msgs[-1]["code"] == "ephemeral.cloud_model"
-        assert not fake.llm_requests
+        fake.llm_reply(f"ok {spy}")
+        msgs = _turn(ws, f"hi {spy}")
+        assert msgs[-1]["type"] == "done" and "conversation_id" not in msgs[-1]
+    assert fake.llm_requests
+    assert _sweep([STORES], [spy]) == []
 
 
 def test_nothing_is_notified_and_no_conversation_is_announced(client, fake, monkeypatch):
@@ -340,12 +375,12 @@ def test_rest_refuses_what_a_temporary_chat_does_not_take(client, fake, extra):
 # ── the pieces ─────────────────────────────────────────────────────────────
 
 def test_allowed_is_a_whitelist_of_reads():
-    for n in ("ask_brain", "web_search", "weather", "calendar_list", "task_list", "cerca_wiki", "load_tools", "use_tool"):
+    for n in ("ask_brain", "web_search", "weather", "calendar_list", "task_list", "cerca_wiki", "load_tools", "use_tool",
+              "python", "artifact", "generate_image", "create_office_file", "convert_file"):
         assert ephemeral.allowed(n), n
     for n in ("remember", "journal_note", "task_add", "task_update", "calendar_add", "home_control", "mail_send",
               "paperless_upload", "nextcloud_upload", "azione_server", "timer", "follow_up", "deep_research",
-              "piano_lavoro", "code_task", "artifact", "create_office_file", "convert_file", "generate_image",
-              "python", "ask_user", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
+              "piano_lavoro", "code_task", "ask_user", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
               "delegate_task", "whatsapp_trust", "no_such_tool"):
         assert not ephemeral.allowed(n), n
     ro = ServerTool("mcp__ops__status", "d", {}, None, read_only=True)
@@ -353,8 +388,8 @@ def test_allowed_is_a_whitelist_of_reads():
     assert ephemeral.allowed(ro.name, ro) and not ephemeral.allowed(rw.name, rw)
 
 
-@pytest.mark.parametrize("name", ["remember", "journal_note", "artifact", "generate_image", "task_add", "home_control",
-                                  "deep_research", "timer", "mail_send", "paperless_upload", "python", "consult_agent"])
+@pytest.mark.parametrize("name", ["remember", "journal_note", "task_add", "home_control",
+                                  "deep_research", "timer", "mail_send", "paperless_upload", "consult_agent"])
 def test_exec_tool_refuses_before_the_handler_even_if_the_model_calls_it(fake, name):
     """The guarantee does not rest on what was declared: `_exec_tool` itself refuses, so `use_tool`, a forced call
     or a pack cannot reach a handler. No handler runs: nothing reaches mem0, no idempotency row is written."""
@@ -379,6 +414,44 @@ def test_exec_tool_refuses_before_the_handler_even_if_the_model_calls_it(fake, n
     assert ok is False and entry["source"] == "ephemeral-denied" and "TEMPORARY chat" in out and ran == []
     assert _count("SELECT count(*) FROM memory_episodes") == 0
     assert not [c for c in fake.calls if c.method == "POST" and c.url.path.startswith("/v1/")]
+
+
+def test_artifacts_of_a_temporary_chat_live_in_memory_only_and_die_with_the_session(client, fake):
+    """SPEC §713.5. The model makes an artifact: it is readable by its person through the normal route while the session
+    lives, nothing is written to any file (sweep), the HTTP cache is off, and it is gone with the session. Control: the
+    same tool in a normal chat writes the on-disk store."""
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    h = bearer("sbmcp_e")
+    spy, spy_n = _spy(), _spy()
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        sid = json.loads(ws.receive_text())["session_id"]
+        fake.llm_reply("", tool_calls=[("artifact", {"action": "create", "type": "markdown", "title": "Notes",
+                                                     "content": f"# {spy}"})])
+        fake.llm_reply("Made it.")
+        done = _turn(ws, "make a note")[-1]
+        art = done["artifacts"][0]
+        r = client.get(f"/v1/artifacts/{art['id']}", headers=h)
+        assert r.status_code == 200 and spy in r.json()["content"]
+        assert client.get(f"/v1/artifacts/{art['id']}/download", headers=h).headers["cache-control"] == "no-store"
+        # another person cannot read it
+        fake.add_token("sbmcp_c", "cleo", ["cleo"], name="c")
+        assert client.get(f"/v1/artifacts/{art['id']}", headers=bearer("sbmcp_c")).status_code == 404
+        ws.send_text(json.dumps({"type": "end_session"}))
+        json.loads(ws.receive_text())
+    assert client.get(f"/v1/artifacts/{art['id']}", headers=h).status_code == 404
+    assert _sweep([STORES], [spy]) == [] and _artifact_rows(spy) == 0
+    # CONTROL: a normal chat's artifact IS in the on-disk store
+    ws2, hello2 = _open(client, fake, ephemeral_flag=False)
+    with ws2:
+        ws2.send_text(json.dumps(hello2))
+        json.loads(ws2.receive_text())
+        fake.llm_reply("", tool_calls=[("artifact", {"action": "create", "type": "markdown", "title": "Notes",
+                                                     "content": f"# {spy_n}"})])
+        fake.llm_reply("Made it.")
+        _turn(ws2, "make a note")
+    assert _artifact_rows(spy_n) == 1
 
 
 def test_a_sub_turn_inherits_the_flag_and_has_no_agent_of_its_own_here():

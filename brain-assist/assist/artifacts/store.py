@@ -94,8 +94,10 @@ class ArtifactStore:
             if "updated_at" not in vhave:
                 c.execute("ALTER TABLE artifact_versions ADD COLUMN updated_at REAL")
 
+    _uri = False
+
     def _conn(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.path, timeout=10)
+        c = sqlite3.connect(self.path, timeout=10, uri=self._uri)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         return c
@@ -300,10 +302,52 @@ class ArtifactStore:
             c.execute("DELETE FROM artifacts WHERE id=?", (aid,))
 
 
+class _MemoryStore(ArtifactStore):
+    """SPEC §713: the artifacts of temporary chats. A shared-cache in-memory SQLite database: no file, ever. One connection is
+    held open so the database lives as long as the process; each artifact belongs to a conversation id `eph-<session id>` and
+    is deleted when that session ends."""
+    PATH = "file:eri_ephemeral_artifacts?mode=memory&cache=shared"
+
+    def __init__(self):
+        self._uri = True
+        self._hold = sqlite3.connect(self.PATH, uri=True, check_same_thread=False)
+        super().__init__(self.PATH)
+
+
+EPH_PREFIX = "eph-"
+_MEM: Optional[_MemoryStore] = None
+
+
+def ephemeral_store() -> ArtifactStore:
+    global _MEM
+    if _MEM is None:
+        _MEM = _MemoryStore()
+    return _MEM
+
+
+def is_ephemeral(conversation_id: str) -> bool:
+    return str(conversation_id or "").startswith(EPH_PREFIX)
+
+
+def store_for(aid: str) -> ArtifactStore:
+    """The store that holds artifact `aid`: the in-memory one for a temporary chat's, else the normal one."""
+    if _MEM is not None and _MEM.get(aid) is not None:
+        return _MEM
+    return store()
+
+
+def drop_ephemeral(session_id: str) -> int:
+    """The temporary chat's artifacts go with its session."""
+    return _MEM.delete_conversation(EPH_PREFIX + session_id) if _MEM is not None else 0
+
+
 _STORE: Dict[str, ArtifactStore] = {}
 
 
 def store() -> ArtifactStore:
+    from .. import ephemeral
+    if ephemeral.QUIET.get():
+        return ephemeral_store()          # SPEC §713: a temporary chat's turn never reaches the on-disk store
     path = default_path()
     st = _STORE.get(path)
     if st is None:

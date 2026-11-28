@@ -22,7 +22,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
 from . import render, spec
-from .store import store
+from .store import store, store_for, is_ephemeral
 
 router = APIRouter()
 
@@ -48,9 +48,16 @@ def public(art: Dict[str, Any], versions: Optional[List[Dict[str, Any]]] = None)
 
 
 async def visible(aid: str, p: Principal) -> Dict[str, Any]:
-    art = store().get(aid)
+    art = store_for(aid).get(aid)
     if art is None:
         raise ApiError(404, "artifact.not_found", "artifact not found")
+    if is_ephemeral(art["conversation_id"]):
+        # SPEC §713: a temporary chat's artifact is its person's, while that chat's session lives
+        from ..orchestration.state import SESSIONS
+        s = SESSIONS.get(art["conversation_id"][len("eph-"):])
+        if s is None or not s.ephemeral or s.user_id != p.user_id:
+            raise ApiError(404, "artifact.not_found", "artifact not found")
+        return art
     conv = history.store().get_conversation(art["conversation_id"])
     if conv is None and history.store().conversation_any(art["conversation_id"]) is not None:
         raise ApiError(404, "artifact.not_found", "artifact not found")     # in the trash (SPEC §74)
@@ -68,7 +75,7 @@ async def visible(aid: str, p: Principal) -> Dict[str, Any]:
 
 
 def _version(art: Dict[str, Any], version: Optional[int]) -> Dict[str, Any]:
-    v = store().version(art["id"], version)
+    v = store_for(art["id"]).version(art["id"], version)
     if v is None:
         raise ApiError(404, "artifact.version_not_found", "version not found")
     return v
@@ -77,6 +84,8 @@ def _version(art: Dict[str, Any], version: Optional[int]) -> Dict[str, Any]:
 def _cache(art: Dict[str, Any], version: Optional[int]) -> str:
     # an older numbered version never changes; "latest" does, and so does the
     # latest NUMBER while its turn amends it in place (SPEC §116)
+    if is_ephemeral(art["conversation_id"]):
+        return "no-store"                      # SPEC §713: nothing of a temporary chat in an HTTP cache
     if version is not None and int(version) < int(art["latest_version"]):
         return "private, max-age=86400, immutable"
     return "no-store"
@@ -130,7 +139,7 @@ async def get_artifact(aid: str, version: Optional[int] = Query(None, ge=1),
                        p: Principal = Depends(require_principal)):
     art = await visible(aid, p)
     v = _version(art, version)
-    out = public(art, store().versions(aid))
+    out = public(art, store_for(aid).versions(aid))
     out.update({"version": v["version"], "content": v["content"], "size": v["size"],
                 "version_title": v["title"], "version_type": v["type"],
                 "filename": spec.filename(v["title"], v["type"], v.get("language")),
@@ -172,6 +181,8 @@ async def card_action(aid: str, req: CardActionIn, p: Principal = Depends(requir
     approval request (card_actions.request), with the caller as the person."""
     from .. import card_actions
     art = await visible(aid, p)
+    if is_ephemeral(art["conversation_id"]):
+        raise ApiError(409, "ephemeral.unsupported", "a card action becomes an approval, which a temporary chat does not keep")
     v = _version(art, req.version)
     try:
         return await card_actions.request(p, art, v, req.action, req.form,

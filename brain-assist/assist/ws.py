@@ -841,9 +841,12 @@ async def assist_ws(websocket: WebSocket):
             # SPEC §713: a temporary chat. A fresh session nobody can name; no conversation, no phone tools. A `space_id`
             # is fine (the apps' sockets add the active one themselves): it only narrows who is asking, as above, and
             # nothing of the chat is written in the space either
-            if hello.get("conversation_id") or hello.get("session_id"):
-                raise ApiError(400, "ephemeral.unsupported", "a temporary chat takes no conversation or session id")
-            conn.sess = orchestrator.new_ephemeral_session(conn.p)
+            if hello.get("conversation_id"):
+                raise ApiError(400, "ephemeral.unsupported", "a temporary chat takes no conversation id")
+            # a network drop: the same temporary session may be taken up again while it lives (EPHEMERAL_TTL_S, 5 minutes);
+            # `get_session` refuses (404/409) one that is gone or is not temporary, the client then ends the chat
+            conn.sess = (orchestrator.get_session(conn.p, str(hello["session_id"]), create=False, ephemeral=True)
+                         if hello.get("session_id") else orchestrator.new_ephemeral_session(conn.p))
         else:
             conn.sess = orchestrator.get_session(conn.p, hello.get("session_id"))
             orchestrator.set_device_tools(conn.sess, hello.get("device_tools") or [])
@@ -905,6 +908,8 @@ async def assist_ws(websocket: WebSocket):
             m = await websocket.receive()
             if m.get("type") == "websocket.disconnect":
                 break
+            if conn.sess is not None and conn.sess.ephemeral:
+                conn.sess.last = time.time()          # an open temporary chat does not expire while it is used or idle
             if m.get("bytes") is not None:
                 if conn.audio is not None:
                     if len(conn.audio) + len(m["bytes"]) > MAX_AUDIO_BYTES:
@@ -927,9 +932,8 @@ async def assist_ws(websocket: WebSocket):
         turns.drop_conn(conn)
         conn.leave()
         if conn.sess is not None and conn.sess.ephemeral:
-            # SPEC §713: the chat ends with its socket: history, attachments, summary go with the session
-            conn.sess.history, conn.sess.attachments, conn.sess.summary = [], [], ""
-            orchestrator.drop_session(conn.sess.id)
+            # SPEC §713: the session outlives the socket by EPHEMERAL_TTL_S (a network drop can be resumed); `last` counts from now
+            conn.sess.last = time.time()
         await _approvals_viewer_changed(conn)
 
 
@@ -1166,6 +1170,10 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         conn.image = (turn_id, img)
     elif t in ("file", "file_start", "file_chunk", "file_end"):
         await _file_message(conn, t, turn_id, msg)
+    elif t == "end_session" and conn.sess is not None and conn.sess.ephemeral:
+        # SPEC §713: «End» on a temporary chat: nothing is kept, not even for a resume
+        orchestrator.drop_session(conn.sess.id)
+        await conn.send({"type": "session_ended", "memory_queued": False})
     elif t == "end_session":
         # P9: «Nuova conversazione» -> the end-of-conversation memory starts
         # immediately instead of waiting for inactivity.
@@ -1185,11 +1193,12 @@ async def dispatch(conn: Conn, msg: dict) -> None:
 
 
 _EPHEMERAL_NO = ("audio_start", "audio_pause", "audio_resume", "audio_end", "played", "first_audio", "attach")
-_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_id", "agent_draft", "ask_answer", "reply_to", "share",
-                      "mode")
+_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_id", "agent_draft", "ask_answer", "reply_to", "share")
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:
+    if t == "text" and msg.get("mode") not in (None, "", "image"):
+        return True
     """SPEC §713: what a temporary chat does not take: voice turns (their text and audio would cross the
     STT/TTS services and the voice metrics), attaching to a stored conversation, and every key that names one."""
     if t in _EPHEMERAL_NO:

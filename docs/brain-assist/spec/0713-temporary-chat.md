@@ -6,10 +6,9 @@ ONE in-memory session that dies with the WebSocket, and refuses everything that 
 The client part (Android and iOS, `core/chatui`, package `chat/temporary`) is described in 713.4; the full inventory of
 what could persist a chat, with the verdict for each place, is `docs/operate/temporary-chat.md`.
 
-Not done, on purpose (v1): images and artifacts (they live in the artifact store, keyed by a conversation; an «inline,
-in memory» channel would be a second way to read artifacts), attachments, voice turns, Deep Search, agents, branches,
-question cards, the phone's tools, models that are paid (cloud/BYOK), and any WRITING tool, even with a confirmation.
-Each of these is refused with `ephemeral.unsupported` (400) or silently not offered; none is a way to «keep» the chat.
+Decided 2026-11-28 (the owner): a temporary chat is meant to be a COMPLETE chat that is not saved. Images, artifacts, cloud models
+and a 5-minute grace are in (713.5). What is still off, and why, is listed in 713.6 with the way to turn each on; none of it is
+a way to «keep» the chat.
 
 ### 713.1 Contract
 
@@ -18,7 +17,8 @@ Each of these is refused with `ephemeral.unsupported` (400) or silently not offe
   `ready.ephemeral == true`**: a server that does not know the flag ignores it and would record the chat, so the answer
   is the only proof. REST: the first call has no `session_id`; the answer carries `session_id` and `ephemeral: true`; the
   next calls name it with `ephemeral: true` again. `POST /v1/assist/end` throws it away.
-- **What the hello may not carry.** `conversation_id`, `session_id` (400 `ephemeral.unsupported`). A `space_id` is accepted: the
+- **What the hello may not carry.** `conversation_id` (400 `ephemeral.unsupported`). A `session_id` is accepted ONLY to take up a
+  temporary session again (713.5); an unknown one is 404 `session.not_found`, a normal one 409. A `space_id` is accepted: the
   apps' socket factory adds the active work space itself, and it only narrows who is asking (nothing of the chat is written in
   the space either). The session
   id is the server's own, random, never reusable: `get_session` refuses (409 `ephemeral.session_mismatch`) to continue a
@@ -33,27 +33,55 @@ Each of these is refused with `ephemeral.unsupported` (400) or silently not offe
   no context-usage row, no title, no end-of-conversation episode (`memory_end.note_turn` also checks `Session.ephemeral`),
   no interruption note and no suspended turn (`suspended.eligible` already says «no conversation»). `done` has no
   `conversation_id` and no `message_id`; no `turn_started`, no `conversation_updated`.
-- **The context** between two turns is `Session.history`, in memory. The session is dropped when the socket closes (and its
-  history, attachments and summary emptied), by `POST /v1/assist/end`, or after `EPHEMERAL_TTL_S` (1800) idle, whichever
-  first. A reconnection is a NEW chat: the client says so (713.4).
+- **The context** between two turns is `Session.history`, in memory. The session is dropped by `end_session` (the client's «End»),
+  by `POST /v1/assist/end`, or `EPHEMERAL_TTL_S` (default **300**) after its socket was last used or closed, whichever first. Dropping
+  empties its history, attachments, summary and artifacts.
 - **The turn dies with the socket.** `TurnRun.background` is false: closing the socket cancels the running turn, like the
   Assist pill; nothing is notified, nothing is attached to later. The connection is not registered in `turns._CONNS`: it
   is not «showing» any conversation (no push of the person's other chats is suppressed, none of their `turn_state` or
   `conversation_updated` events reaches it) and `_replay_approvals` is not called (no approval card of another chat).
-- **Tools.** Only `assist/ephemeral.py::READ_ONLY`: the eval's read-only set (§162.3) minus `python` (chart artifacts),
-  `ask_user`, `consult_agent`, `estrai_da_documenti` (a background job), `research_status` and `background_task_status`;
+- **Tools.** Only `assist/ephemeral.py::READ_ONLY`: the eval's read-only set (§162.3) minus `ask_user`, `consult_agent`,
+  `estrai_da_documenti` (a background job), `research_status` and `background_task_status`, PLUS the artifact makers `python`,
+  `artifact`, `generate_image`, `create_office_file`, `convert_file` (713.5);
   plus an MCP/OpenAPI tool its server declares `readOnlyHint`. Two lines of defence: the tools declared to the model are
   filtered (so it cannot even name a writing one), and `_exec_tool` refuses everything else BEFORE its handler
   (`source: ephemeral-denied`), so a forced call, `use_tool`, a pack or a sub-turn (the flag travels in `channel`) cannot
   reach a handler, an idempotency row, an undo-log row, an approval card or a job. The user message of every turn carries a
   short block telling the model the chat is temporary and that it must never promise to remember (system prompt unchanged).
-- **Models.** A paid model (`model_registry.is_paid`: cloud, BYOK) is refused with 409 `ephemeral.cloud_model`, checked on the
-  model the turn RESOLVED to (client choice, router, agent, default), because the chat would leave the server and the paid
-  ledger would record the call. The local model is the only one.
+- **Models.** Any model, cloud/BYOK included (see 713.5: the owner accepts the risk). The paid ledger records tokens and cost with no
+  conversation id and no text.
 - **Logs.** `toollog` writes `args="-"` for an ephemeral turn (a search query is the person's text; `toollog.QUIET`, a context
   variable set by `start_turn` and read by `emit`). No other log line of the turn carries question, answer or arguments
   (`verify` logs counts only, §698). A traceback of an unexpected exception can carry text: it is not scrubbed.
 - **Web search and URL reads stay.** They are reads, and the query leaves the server (713.3).
+
+### 713.5 Decisions of 2026-11-28 (the owner), and how they hold
+
+- **Artifacts and images.** `artifacts.store.store()` returns an IN-MEMORY store (a shared-cache `:memory:` SQLite, no file) while a
+  temporary turn runs (`ephemeral.QUIET`), so every tool that makes an artifact (`artifact`, `python` charts, `generate_image` and the
+  composer's image mode §712, Office files, `convert_file`) writes there, under a conversation id `eph-<session id>` that the turn's
+  `ctx.conversation` carries. The ordinary routes (`/v1/artifacts/{id}`, `/download`, `/render`) read it while that session lives and
+  the caller is its person (else 404); `Cache-Control: no-store` (nothing in an HTTP cache); a card action (it would become an
+  approval) is 409. The artifact is deleted when the session is dropped. It is in no list, library or archive.
+- **Cloud/BYOK models are allowed**, with no warning in the app: the text goes to the provider (**risk accepted by the owner;
+  documented in `docs/operate/temporary-chat.md`**).
+- **5 minutes.** A network drop or the app in the background does not end the chat: the session lives `EPHEMERAL_TTL_S` = 300 s after
+  the socket's last use; a `hello` with `ephemeral: true` and that `session_id` takes it up again (same user and token; the context and
+  artifacts are there; a turn that was running was cancelled with the socket). After that: gone.
+- **No FLAG_SECURE** (screenshots are not blocked); autocorrect stays off in the temporary chat's field (it only affects that field).
+
+### 713.6 Still off, and why (nothing here keeps the chat)
+
+| Function | Why it is off | What it takes |
+|---|---|---|
+| Deep Search | it queues a job in the background store with the query, and its report lands in a conversation | an in-memory job path |
+| Agents, `consult_agent` | agents have notes/memory tools and server-side state of their own | audit per agent |
+| Branches, regenerate, edit | they address stored message ids | in-memory message ids |
+| Question cards (`ask_user`) | the card is part of the stored message | as above |
+| Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
+| Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |
+| Phone tools (`device_tools`) | the action and its result pass through the suspended-turn and idempotency paths | audit |
+| Voice (audio turns) | the STT service and its log lines carry the text | scrub STT logs, `voice_metrics` |
 
 ### 713.2 Tests and what is verified
 

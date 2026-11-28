@@ -432,6 +432,9 @@ def _tool_context(p: Principal, sess: Session, text: str, turn_id: str, channel:
     ctx.user_image = image
     if binding is not None and not binding.read_only:
         ctx.conversation = {"id": binding.conversation_id, "owner": binding.owner}
+    elif ephemeral.active(channel) and not channel.get("consult"):
+        # SPEC §713.5: artifacts need a conversation to belong to: a made-up id the in-memory artifact store alone knows
+        ctx.conversation = {"id": "eph-" + sess.id, "owner": p.user_id}
     ctx.emit = on_event
     ctx.project = proj
     if sources.enabled_for(history.channel_of(sess, channel)):
@@ -876,8 +879,6 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             r.prefetch = [(n, a) for n, a in r.prefetch if ephemeral.allowed(n)]
         model, tkw = _select_model(model, agent, r, speaker, asked_think, thinking, reasoning_level,
                                    busy_model, channel)
-        if eph:
-            ephemeral.refuse_paid(model)       # the model the turn RESOLVED to, whoever chose it
         plan = _plan_tools(p, speaker, sess, channel, context, input_kind, allowed_tools,
                            agent_servers, agent, proj, r, consult, deep, text, files, held, binding, long_cmd)
         proj, pk, pinned, pin_at = plan.proj, plan.pk, plan.pinned, plan.pin_at

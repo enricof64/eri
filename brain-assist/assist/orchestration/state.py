@@ -248,11 +248,20 @@ class TurnResult:
 SESSIONS: Dict[str, Session] = {}
 
 
+def drop_session(sid: str) -> None:
+    """Forget a session. A temporary chat's text and artifacts go with it (SPEC §713)."""
+    s = SESSIONS.pop(sid, None)
+    if s is not None and s.ephemeral:
+        s.history, s.attachments, s.summary = [], [], ""
+        from ..artifacts import store as art_store
+        art_store.drop_ephemeral(sid)
+
+
 def _purge() -> None:
     ttl = settings().session_ttl_s
     now = time.time()
     for sid in [k for k, s in SESSIONS.items() if now - s.last > (s.ttl or ttl)]:
-        SESSIONS.pop(sid, None)
+        drop_session(sid)
 
 
 def new_ephemeral_session(p: Principal, ttl: Optional[float] = None) -> Session:
@@ -266,8 +275,6 @@ def new_ephemeral_session(p: Principal, ttl: Optional[float] = None) -> Session:
     return s
 
 
-def drop_session(sid: str) -> None:
-    SESSIONS.pop(sid, None)
 
 
 def get_session(p: Principal, session_id: Optional[str], create: bool = True,

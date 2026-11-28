@@ -15,15 +15,17 @@ di ERI, detto nell'app e qui; **spento** = la funzione non c'è in una chat temp
 | File caricati, tracce (`meta.trace`), metriche vocali, righe di uso del contesto | **non resta da nessuna parte** |
 | Memoria di fine conversazione (diario, fatti distillati, `memory_episodes`) | **non resta da nessuna parte** |
 | Note, task, promemoria, calendario, posta, file, scritture nel Second Brain, timer, follow-up, lavori in background, azioni sul server | **spento** (solo strumenti di lettura; rifiutati prima dell'handler) |
-| Artifact, immagini (`generate_image`, «Genera immagine»), grafici, file Office | **spento** |
+| Artifact, immagini (`generate_image`, «Genera immagine»), grafici, file Office | **solo in memoria**: uno store in memoria (nessun file), leggibile dalla sua persona finché vive la sessione della chat, `no-store`, cancellato con la sessione |
 | Registro di annullamento, chiavi di idempotenza, turni sospesi, approvazioni | **non resta da nessuna parte** (non gira nulla con effetto) |
 | Notifica push a fine turno, `conversation_updated`, rimandi («Riprendi in chat») | **non resta da nessuna parte** (nessun id di conversazione; chiudere la connessione annulla il turno) |
 | Log dell'applicazione | **non resta il testo**: una riga di strumento mostra `args="-"`. Il traceback di un errore imprevisto può contenere testo |
-| Modelli a pagamento (cloud, BYOK) e il loro registro di spesa | **spento** (la chat uscirebbe dal server) |
+| Modelli a pagamento (cloud, BYOK) | **ammessi, nessun avviso nell'app**. Il testo va al provider (vedi sotto). Il registro di spesa tiene token e costo, senza id di conversazione né testo |
 | Backup, dashboard, lavori programmati | **non resta da nessuna parte** (negli archivi non c'è nulla da copiare o leggere) |
-| Memoria di sessione | la chat vive in UNA sessione in memoria, tolta alla chiusura del socket, con `POST /v1/assist/end`, o dopo `EPHEMERAL_TTL_S` (default 1800 s) di inattività |
+| Memoria di sessione | la chat vive in UNA sessione in memoria, tolta da «Termina» (`end_session`), da `POST /v1/assist/end`, o `EPHEMERAL_TTL_S` (default **300 s**) dopo l'ultimo uso del socket. Un calo di rete o l'app in background possono riprenderla entro quella finestra |
 
 ## Fuori da ERI (dichiarato, non promesso)
+
+- **Modelli cloud / BYOK (rischio accettato dal proprietario)**: con un modello così il testo della chat va al provider, che lo tratta secondo i suoi termini. L'app non lo segnala.
 
 - **LiteLLM** può registrare richieste e risposte (le sue `callbacks`, il suo database): è configurazione di chi gestisce il
   server, non di ERI. Controllala se la promessa ti serve.
@@ -34,10 +36,8 @@ di ERI, detto nell'app e qui; **spento** = la funzione non c'è in una chat temp
   perché sono letture; l'app lo dice.
 - **I servizi del Second Brain** (`mem0-api`, `eri-rag-api`) registrano le letture che la chat provoca (`ask_brain`, prefetch).
 - **Reverse proxy** (Caddy, tunnel Cloudflare) e **server MCP collegati dalla persona** hanno i loro log.
-- **Il telefono**: copia, condivisione, dettatura e apprendimento della tastiera di sistema, screenshot (bloccati su Android
-  mentre la chat è aperta, non su iOS), il backup di sistema (la chat non scrive file).
+- **Il telefono**: copia, condivisione, dettatura e apprendimento della tastiera di sistema, screenshot (non bloccati), il backup di sistema (la chat non scrive file).
 
 ## Impostazioni
 
-`EPHEMERAL_TTL_S` (default 1800, minimo 60): quanto una sessione temporanea inattiva può restare in memoria se il suo socket non
-è stato chiuso bene. Non c'è un interruttore per spegnere la funzione sul server: una chat temporanea può solo *togliere*.
+`EPHEMERAL_TTL_S` (default 300, minimo 30): quanto una sessione temporanea resta in memoria dopo l'ultimo uso del suo socket (la finestra per riprendere dopo un calo di rete). Non c'è un interruttore per spegnere la funzione sul server: una chat temporanea può solo *togliere*.
