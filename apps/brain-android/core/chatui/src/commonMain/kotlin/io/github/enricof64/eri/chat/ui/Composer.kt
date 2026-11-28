@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -299,7 +301,8 @@ fun Composer(
                 }
             }
             if (compact) Spacer(Modifier.weight(1f)) else {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                val chipScroll = rememberScrollState()
+                Row(Modifier.weight(1f).scrollEdgeFade(chipScroll).horizontalScroll(chipScroll), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     leadingChips?.invoke()
                     if (imageOn) {
@@ -560,3 +563,19 @@ private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, 
         }
     }
 }
+
+/** A soft fade on each edge that has more to scroll to: a chip cut by the row's edge reads as «there is more», not as clipped. */
+private fun Modifier.scrollEdgeFade(scroll: androidx.compose.foundation.ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = 20.dp.toPx().coerceAtMost(size.width / 2)
+        if (scroll.canScrollBackward) drawRect(
+            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),
+            topLeft = androidx.compose.ui.geometry.Offset.Zero, size = androidx.compose.ui.geometry.Size(w, size.height),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (scroll.canScrollForward) drawRect(
+            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
