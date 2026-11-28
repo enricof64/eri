@@ -63,7 +63,7 @@ fun MainViewController(): UIViewController {
         seenStore = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
         agentFilterStore = io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(UserDefaultsKeyValueStorage()),
         // the microphone: the fixture has no audio (its button only shows the permission notice)
-        voice = if (dev?.fixture == true) FixtureVoiceHost() else IosChatVoice(
+        voice = if (dev?.fixture == true) FixtureVoiceHost(scripted = dev.voice) else IosChatVoice(
             connect = { h -> repository.assistSocket().connect(h) },
             hello = ::iosHello,
         ),
@@ -107,6 +107,7 @@ fun MainViewController(): UIViewController {
         devWorkDialog = dev?.workDialog,
         devFocus = dev?.focus,
         devImageMode = dev?.imageMode,
+        devVoice = dev?.voice == true,
         shareDrain = ::drainChatShares,
     )
     return ComposeUIViewController { ChatApp(env) }

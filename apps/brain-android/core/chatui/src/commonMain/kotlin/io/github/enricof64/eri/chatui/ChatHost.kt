@@ -1233,7 +1233,53 @@ class ChatHost(
 
     fun closeTemporaryChat() = conv.closeTemporaryChat()
 
+    // ── the voice chat as messages of the open chat (SPEC 725) ──
+    private var voiceJob: Job? = null
+
+    /**
+     * The microphone button: the chat is created now if it is new (the first spoken turn lands in it), and what is said and answered
+     * becomes messages of it. A temporary chat has no voice; in a work space the voice stays as it was (its socket is the person's own).
+     */
+    fun startVoice() {
+        val hook = voice ?: return
+        if (temporary.value != null) return
+        if (inWork()) { hook.start(_state.value.conversation.conversation?.id); return }
+        scope.launch {
+            val cid = try {
+                conv.voiceChatConversation()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                conv._state.update { it.copy(error = describe(e)) }
+                return@launch
+            }
+            hook.start(cid, conv::voiceTurnOptions, ::attachVoice)
+        }
+    }
+
+    /** One coroutine feeds the bridge (it needs that): the session's state and its events, in the order they come. */
+    fun attachVoice(state: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>, events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?) {
+        voiceJob?.cancel()
+        val bridge = io.github.enricof64.eri.chat.voice.VoiceChatBridge(conv.voiceSink)
+        val all = kotlinx.coroutines.flow.merge(
+            state.map<io.github.enricof64.eri.shared.assist.voice.VoiceState, Any> { it },
+            events?.map<io.github.enricof64.eri.shared.assist.voice.VoiceEvent, Any> { it } ?: kotlinx.coroutines.flow.emptyFlow(),
+        )
+        voiceJob = scope.launch {
+            all.collect { x ->
+                when (x) {
+                    is io.github.enricof64.eri.shared.assist.voice.VoiceState -> bridge.onState(x)
+                    is io.github.enricof64.eri.shared.assist.voice.VoiceEvent -> {
+                        bridge.onEvent(x)
+                        if (x is io.github.enricof64.eri.shared.assist.voice.VoiceEvent.ApprovalRequested) conv.voiceApproval(x.approval)
+                    }
+                }
+            }
+        }
+    }
+
     fun close() {
+        voiceJob?.cancel()
         closeTemporaryChat()
         offline?.close()
         openJob?.cancel()

@@ -137,6 +137,8 @@ class ChatAppEnv(
     val devFocus: Boolean? = null,
     /** DEBUG SEAM: with the fixture, start the chat in image mode (`on`) with the paid model picked (`pick`), SPEC §712. */
     val devImageMode: String? = null,
+    /** DEBUG SEAM: press the microphone button at start (the fixture plays a scripted spoken turn), SPEC 725. */
+    val devVoice: Boolean = false,
     /** SPEC §470: the shares the share extension left for ERI Chat (the files already copied to the app's own temp folder); each call hands them over once. Null = no extension. */
     val shareDrain: (() -> List<SharedChat>)? = null,
 )
@@ -230,6 +232,11 @@ fun ChatApp(env: ChatAppEnv) {
                 env.devNewChat -> controller.newChat()
                 env.devSearch != null -> controller.search(env.devSearch)
             }
+        }
+        LaunchedEffect(controller, env.devVoice) {
+            if (!env.devVoice) return@LaunchedEffect
+            kotlinx.coroutines.delay(2500)
+            controller.startVoice()
         }
         LaunchedEffect(controller, env.devImageMode) {
             val mode = env.devImageMode ?: return@LaunchedEffect

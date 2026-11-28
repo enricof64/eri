@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** What the platform gives the voice: a fresh audio kit per conversation (a released one is dead) and the microphone permission. */
@@ -34,16 +35,26 @@ class VoiceHost(
     private val _problem = MutableStateFlow<VoiceProblem?>(null)
     val problem: StateFlow<VoiceProblem?> = _problem.asStateFlow()
 
-    override fun start(conversationId: String?) {
+    override fun start(conversationId: String?) = start(conversationId, null) { _, _ -> }
+
+    override fun start(
+        conversationId: String?,
+        turnOptions: (() -> io.github.enricof64.eri.shared.assist.voice.TurnOptions)?,
+        onVoice: (
+            kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>,
+            kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
+        ) -> Unit,
+    ) {
         if (_session.value != null) return
         _problem.value = null
         scope.launch {
             // the system dialog on first use; denied = say so instead of opening a mute orb
             if (!platform.permission.request()) { _problem.value = VoiceProblem.MIC_DENIED; return@launch }
             val h = hello().copy(tts = true, conversationId = conversationId)
-            val s = VoiceChatSession(connect = connect, hello = h, kit = platform.newKit())
+            val s = VoiceChatSession(connect = connect, hello = h, kit = platform.newKit(), turnOptions = turnOptions)
             _session.value = s
             s.start()
+            onVoice(s.state.map { it.voice }, s.events)
         }
     }
 

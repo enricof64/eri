@@ -151,7 +151,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },
-            voiceChatOffered = host.voice != null && online && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
+            voiceChatOffered = host.voice != null && online && host.temporary.value == null && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
             folders = if (tools != null) linkedFolders else emptyList(),
             slots = ConversationSlots(
                 focusMode = focusOn,
@@ -200,7 +200,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onPromoteAll = { host.promote() },
             onNotice = { notice = it },
             message = message,
-            voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = { host.voice?.start(cs.conversation?.id) }),
+            voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = host::startVoice),
             onPickAgent = host::pickAgentById,
             onAnswerAsk = { ask, d -> host.answerAsk(ask, d) },
             onDraftConsumed = host::handBackConsumed,

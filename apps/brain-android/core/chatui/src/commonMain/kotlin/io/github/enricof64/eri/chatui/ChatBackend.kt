@@ -356,4 +356,17 @@ class RepositoryChatBackend(
  */
 interface ChatVoiceHook {
     fun start(conversationId: String?)
+
+    /**
+     * [start] for the chat that is open (SPEC 725): [turnOptions] is read at every spoken turn (the chat's model and «Reason» choice), and
+     * [onVoice] gets the running session's state and events, so the host can put its turns in the chat. A hook that does not know it ignores both.
+     */
+    fun start(
+        conversationId: String?,
+        turnOptions: (() -> io.github.enricof64.eri.shared.assist.voice.TurnOptions)?,
+        onVoice: (
+            state: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>,
+            events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
+        ) -> Unit,
+    ) = start(conversationId)
 }
