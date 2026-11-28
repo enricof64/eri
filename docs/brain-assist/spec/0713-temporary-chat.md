@@ -132,15 +132,20 @@ Shared code, `core/chatui`, package `chat/temporary`: `TemporaryChatController` 
 - **Never queued, never resumed.** A message that cannot be sent is not kept; the offline copy and the phone's model are not
   used. A dropped socket or a server restart ends the chat, and so does «End»: the messages are wiped and the socket closed.
   A controller is single use: after any end `open()` does nothing, and a new chat is a new controller.
-- **Leaving the app.** The chat is ended after the app has been out of the foreground for 2 seconds (a rotation or a fold
-  recreates the activity, which is not in front for a moment, and the chat survives it). It is still over when the person
-  comes back: the screen says so.
+- **Connection lost, app in the background: five minutes.** The messages stay. The controller takes the SAME in-memory session up
+  again (`hello.session_id`, exponential back-off up to 15 s, at once when the app is back in front) for `RECONNECT_WINDOW_MS` =
+  300 s, the server's `EPHEMERAL_TTL_S`; an unknown session, a server restart or the window running out ends the chat and wipes it.
+  Out of the foreground for 5 minutes ends it as well. While reconnecting nothing can be sent and nothing is queued. «End» sends
+  `end_session` so the server drops the session at once.
 - **Where it lives.** In the conversation view model (`ConversationViewModel.temporary`), not in the screen, so a rotation keeps
   it, and never in a saved state: a ViewModel is not written to disk, `rememberSaveable` is not used (the text of the field is
   a plain `remember`), so a killed process loses it. Releasing the view model ends it; so does opening another chat or a new one.
+- **Not yet in the client (the server allows them, 713.5):** attachments, the model and reasoning pickers, the composer's image mode,
+  opening artifacts/images in the viewer, voice. The temporary chat's composer is text-only for now; this is a gap in the screen, not
+  a persistence matter (what the client would send is held in the session's memory and nothing is cached).
 - **Words.** The server's English sentence of `ephemeral.cloud_model` / `ephemeral.*` is shown in the person's language.
-- **Android.** `FLAG_SECURE` while the screen is shown (no screenshot, a blank card in the recents) and autocorrect off. Whether
-  the system keyboard learns from what is typed is not something an app can switch off from Compose: said, not promised.
+- **Android.** Screenshots are NOT blocked (owner's decision). Autocorrect is off in the temporary chat's field only. Whether the system
+  keyboard learns from what is typed is not something an app can switch off from Compose: said, not promised.
 - **iOS is not verified on a screen** (the Mac is unreachable): the klibs compile on Linux (`:core:chatui`, `:app-ios-chat`,
   `:app-ios-brain`, simulator and device), the link and the behaviour on a device or simulator are not checked. There is no
-  equivalent of `FLAG_SECURE` here, so the app-switcher snapshot is not blanked.
+  equivalent of `FLAG_SECURE` and the app does not use one on Android either.

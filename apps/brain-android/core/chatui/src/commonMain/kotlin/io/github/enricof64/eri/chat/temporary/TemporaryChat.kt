@@ -28,6 +28,9 @@ enum class TemporaryPhase {
     /** The server confirmed it keeps nothing: messages may be sent. */
     READY,
 
+    /** The socket dropped: the same session is taken up again for [RECONNECT_WINDOW_MS] (the server keeps it that long). */
+    RECONNECTING,
+
     /** Over: closed by the person, by leaving the app, or because the connection dropped. Nothing is left on screen. */
     ENDED,
 
@@ -60,12 +63,17 @@ enum class TemporaryEnd {
  * The whole state of a temporary chat. [chat] is the same [ConversationState] the normal chat draws (so the same
  * reducer follows the stream), with no conversation in it: nothing here has an id on the server.
  */
+/** How long a lost connection (or the app in the background) may last before the chat is over: the server's `EPHEMERAL_TTL_S`. */
+const val RECONNECT_WINDOW_MS = 300_000L
+
 data class TemporaryChatState(
     val phase: TemporaryPhase = TemporaryPhase.CONNECTING,
     val chat: ConversationState = ConversationState(),
     val end: TemporaryEnd? = null,
     /** The server's code of the last error that was not a lost connection (`ephemeral.cloud_model`...), for the screen to say in words. */
     val errorCode: String? = null,
+    /** The server's id of the in-memory session: what a reconnection names. Never shown, never stored. */
+    val sessionId: String? = null,
 ) {
     val hasMessages: Boolean get() = chat.messages.isNotEmpty()
     val running: Boolean get() = ConversationReducer.running(chat)
@@ -101,7 +109,7 @@ class TemporaryChatController(
     /** Opens the socket. Safe to call again after a failure ([retry]); a no-op while connecting or running. */
     fun open() {
         val s = _state.value
-        if (s.phase == TemporaryPhase.READY || (s.phase == TemporaryPhase.CONNECTING && worker?.isActive == true)) return
+        if (s.phase == TemporaryPhase.READY || s.phase == TemporaryPhase.RECONNECTING || (s.phase == TemporaryPhase.CONNECTING && worker?.isActive == true)) return
         // single use: whatever ended it (the person, the app leaving, a dropped socket) ended it for good; a new chat is a new controller
         if (s.phase == TemporaryPhase.ENDED || (s.phase == TemporaryPhase.FAILED && s.end != TemporaryEnd.UNREACHABLE)) return
         val mine = ++generation
@@ -124,18 +132,65 @@ class TemporaryChatController(
             } catch (_: Throwable) {
                 // falls through: a socket that fails is a socket that closed
             }
-            if (mine == generation && transport === t) lose(TemporaryEnd.CONNECTION_LOST)
+            if (mine == generation && transport === t) dropped()
         }
     }
 
+    private var lostAt = 0L
+
+    /** The socket closed under a running chat: keep the messages, take the same session up again for [RECONNECT_WINDOW_MS]. */
+    private fun dropped() {
+        val s = _state.value
+        val sid = s.sessionId
+        if (s.phase != TemporaryPhase.READY || sid == null) { lose(TemporaryEnd.CONNECTION_LOST); return }
+        transport = null
+        lostAt = nowMs()
+        _state.update { it.copy(phase = TemporaryPhase.RECONNECTING, chat = ConversationReducer.fail(it.chat, null, "—")) }
+        reconnect(sid)
+    }
+
+    private fun reconnect(sid: String) {
+        val mine = ++generation
+        worker?.cancel()
+        worker = scope.launch {
+            var wait = 1_000L
+            while (mine == generation && nowMs() - lostAt < RECONNECT_WINDOW_MS) {
+                val t = try { connect(hello(resume = sid)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+                if (t != null) {
+                    if (mine != generation) { runCatching { t.close() }; return@launch }
+                    transport = t
+                    try { t.incoming.collect { frame -> if (mine == generation) onFrame(t, frame) } }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { }
+                    if (mine != generation) return@launch
+                    if (_state.value.phase == TemporaryPhase.READY) { dropped(); return@launch }   // came back, dropped again
+                    transport = null
+                }
+                kotlinx.coroutines.delay(wait)
+                wait = (wait * 2).coerceAtMost(15_000L)
+            }
+            if (mine == generation) lose(TemporaryEnd.CONNECTION_LOST)
+        }
+    }
+
+    /** The app is in front again: try now instead of waiting for the next backoff. */
+    fun onForeground() {
+        val s = _state.value
+        if (s.phase == TemporaryPhase.RECONNECTING) s.sessionId?.let { reconnect(it) }
+    }
+
     /** What the server is told: a temporary chat, as ERI Chat, with none of the things that name something stored. */
-    private fun hello(): ClientMessage.Hello = baseHello().copy(
-        ephemeral = true, client = "chat", sessionId = null, conversationId = null, spaceId = null,
+    private fun hello(resume: String? = null): ClientMessage.Hello = baseHello().copy(
+        ephemeral = true, client = "chat", sessionId = resume, conversationId = null, spaceId = null,
         deviceTools = emptyList(), cards = null, partials = null, tts = false,
     )
 
     private fun onFrame(t: AssistTransport, frame: AssistFrame) {
         val m = (frame as? AssistFrame.Message)?.message ?: return
+        if (m is ServerMessage.Error && _state.value.phase == TemporaryPhase.RECONNECTING) {
+            // the session is gone (older than the server's window, or the server restarted): the chat is over
+            lose(TemporaryEnd.CONNECTION_LOST)
+            return
+        }
         if (m is ServerMessage.Error && _state.value.phase == TemporaryPhase.CONNECTING) {
             // the server refused the hello (an older one, a space it does not know...): nothing was sent, say why
             val closing = t
@@ -147,7 +202,7 @@ class TemporaryChatController(
         }
         if (m is ServerMessage.Ready) {
             if (m.ephemeral) {
-                _state.update { it.copy(phase = TemporaryPhase.READY, end = null) }
+                _state.update { it.copy(phase = TemporaryPhase.READY, end = null, sessionId = m.sessionId) }
             } else {
                 // An older server ignores the flag and would record this chat: say so and send nothing
                 val closing = t
@@ -160,6 +215,7 @@ class TemporaryChatController(
         }
         if (_state.value.phase != TemporaryPhase.READY) return
         if (m is ServerMessage.Error && WsProtocol.isRestart(m.code)) {
+            // the server is restarting: its memory (and with it the session) is going away: nothing to resume
             lose(TemporaryEnd.CONNECTION_LOST)
             return
         }
@@ -184,7 +240,7 @@ class TemporaryChatController(
                 throw e
             } catch (_: Throwable) {
                 // never queued, never retried: the chat is over
-                if (mine == generation) lose(TemporaryEnd.CONNECTION_LOST)
+                if (mine == generation) dropped()
             }
         }
         return true
@@ -212,7 +268,11 @@ class TemporaryChatController(
         worker?.cancel()
         worker = null
         _state.value = TemporaryChatState(TemporaryPhase.ENDED, end = why)
-        if (t != null) scope.launch { runCatching { t.close() } }
+        if (t != null) scope.launch {
+            // «End»: the server drops the session now (no resume); a lost one expires by itself
+            if (why == TemporaryEnd.USER) runCatching { t.send(ClientMessage.EndSession) }
+            runCatching { t.close() }
+        }
     }
 
     /** After a failed open: a fresh try. */

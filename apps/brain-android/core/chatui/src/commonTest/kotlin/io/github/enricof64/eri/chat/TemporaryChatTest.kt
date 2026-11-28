@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS
 import io.github.enricof64.eri.chat.temporary.TemporaryChatController
 import io.github.enricof64.eri.chat.temporary.TemporaryEnd
 import io.github.enricof64.eri.chat.temporary.TemporaryPhase
@@ -138,6 +139,7 @@ class TemporaryChatTest {
         assertTrue(c.state.value.hasMessages)
         c.end()
         assertTrue(s.closed)
+        assertTrue(s.sent.any { it is ClientMessage.EndSession }, "the server is told to drop the session now")
         assertEquals(TemporaryPhase.ENDED, c.state.value.phase)
         assertEquals(TemporaryEnd.USER, c.state.value.end)
         assertTrue(c.state.value.chat.messages.isEmpty())
@@ -145,20 +147,73 @@ class TemporaryChatTest {
         assertFalse(c.send("again"))
     }
 
-    @Test fun a_dropped_socket_ends_the_chat_and_nothing_comes_back() {
-        val s = Socket()
-        val c = controller(s)
+    private fun multi(vararg socks: Socket, clock: () -> Long = { 1L }, hellos: MutableList<ClientMessage.Hello> = mutableListOf()): TemporaryChatController {
+        val q = ArrayDeque(socks.toList())
+        return TemporaryChatController(
+            connect = { h -> hellos += h; val s = q.removeFirstOrNull() ?: throw io.github.enricof64.eri.shared.net.BrainApiException(0, "network", "down"); s.send(h); s },
+            baseHello = { base }, dispatcher = UnconfinedTestDispatcher(), newTurnId = run { var n = 0; { "t${++n}" } }, nowMs = clock)
+    }
+
+    @Test fun a_dropped_socket_keeps_the_chat_and_takes_the_same_session_up_again() {
+        val first = Socket(); val second = Socket(); val hellos = mutableListOf<ClientMessage.Hello>()
+        val c = multi(first, second, hellos = hellos)
         c.open()
         c.send("one")
-        s.drop()
-        val st = c.state.value
-        assertEquals(TemporaryPhase.ENDED, st.phase)
-        assertEquals(TemporaryEnd.CONNECTION_LOST, st.end)
-        assertTrue(st.chat.messages.isEmpty())
-        c.open()                                   // no reconnect: the server threw the session away
-        assertEquals(TemporaryPhase.ENDED, c.state.value.phase)
-        assertEquals(1, s.sent.count { it is ClientMessage.Hello })
+        assertEquals(2, c.state.value.chat.messages.size)
+        first.drop()                                // the network went away
+        // the second socket answered: same session, the messages are still there
+        assertEquals(TemporaryPhase.READY, c.state.value.phase)
+        assertEquals("s1", hellos.last().sessionId)
+        assertEquals(true, hellos.last().ephemeral)
+        assertEquals(2, c.state.value.chat.messages.size)
+        assertTrue(c.send("two"))
+        assertEquals(1, second.sent.count { it is ClientMessage.Text })
+    }
+
+    @Test fun while_reconnecting_nothing_can_be_sent_and_nothing_is_queued() {
+        val first = Socket()
+        val c = multi(first)                         // no second socket: every retry fails
+        c.open()
+        c.send("one")
+        first.drop()
+        assertEquals(TemporaryPhase.RECONNECTING, c.state.value.phase)
         assertFalse(c.send("two"))
+        assertEquals(1, first.sent.count { it is ClientMessage.Text })
+    }
+
+    @Test fun a_session_the_server_no_longer_has_ends_the_chat() {
+        val first = Socket()
+        val gone = object : AssistTransport {
+            val box = Channel<AssistFrame>(Channel.UNLIMITED)
+            override val incoming: Flow<AssistFrame> = box.receiveAsFlow()
+            override suspend fun send(message: ClientMessage) { if (message is ClientMessage.Hello) box.trySend(AssistFrame.Message(ServerMessage.Error(code = "session.not_found", message = "x"))) }
+            override suspend fun sendAudio(pcm: ByteArray) = Unit
+            override suspend fun close() { box.close() }
+        }
+        val q = ArrayDeque<AssistTransport>(listOf(first, gone))
+        val c = TemporaryChatController(connect = { h -> val t = q.removeFirst(); t.send(h); t }, baseHello = { base }, dispatcher = UnconfinedTestDispatcher())
+        c.open()
+        c.send("one")
+        first.drop()
+        assertEquals(TemporaryPhase.ENDED, c.state.value.phase)
+        assertEquals(TemporaryEnd.CONNECTION_LOST, c.state.value.end)
+        assertTrue(c.state.value.chat.messages.isEmpty())
+    }
+
+    @Test fun after_five_minutes_without_a_connection_the_chat_is_over() {
+        var now = 0L
+        val first = Socket()
+        val c = multi(first, clock = { now })
+        c.open()
+        c.send("one")
+        first.drop()
+        assertEquals(TemporaryPhase.RECONNECTING, c.state.value.phase)
+        now = RECONNECT_WINDOW_MS + 1
+        c.onForeground()                             // the app is back: one more try, past the window
+        assertEquals(TemporaryEnd.CONNECTION_LOST, c.state.value.end)
+        assertTrue(c.state.value.chat.messages.isEmpty())
+        c.open()
+        assertEquals(TemporaryPhase.ENDED, c.state.value.phase)
     }
 
     @Test fun a_server_restart_ends_it_too() {

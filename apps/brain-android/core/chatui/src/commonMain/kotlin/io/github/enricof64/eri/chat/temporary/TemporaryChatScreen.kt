@@ -72,6 +72,7 @@ import io.github.enricof64.eri.chatui.resources.temp_chat_hint
 import io.github.enricof64.eri.chatui.resources.temp_chat_new
 import io.github.enricof64.eri.chatui.resources.temp_chat_err_cloud
 import io.github.enricof64.eri.chatui.resources.temp_chat_err_unsupported
+import io.github.enricof64.eri.chatui.resources.temp_chat_reconnecting
 import io.github.enricof64.eri.chatui.resources.temp_chat_refused
 import io.github.enricof64.eri.chatui.resources.temp_chat_retry
 import io.github.enricof64.eri.chatui.resources.temp_chat_send
@@ -96,7 +97,7 @@ import org.jetbrains.compose.resources.stringResource
  * [onClose] leaves the screen (the host drops the controller). [newChat] opens another temporary chat from an ended one.
  */
 /** How long the app may be out of the foreground before the chat is over (see the effect in [TemporaryChatScreen]). */
-internal const val BACKGROUND_GRACE_MS = 2000L
+internal const val BACKGROUND_GRACE_MS = RECONNECT_WINDOW_MS
 
 @Composable
 fun TemporaryChatScreen(
@@ -108,22 +109,21 @@ fun TemporaryChatScreen(
 ) {
     val state by controller.state.collectAsState()
     var confirm by remember { mutableStateOf(false) }
-    TemporaryChatWindowGuard()
     val front = rememberAppInFront()
     LaunchedEffect(controller) { controller.open() }
     // leaving the app ends the chat, and it is still over when the person comes back
-    // A short grace: a rotation or a fold recreates the activity, which is «not in front» for a moment (a new activity starts
-    // below STARTED); the chat survives that, and not a person who really left.
+    // Five minutes, like the server's session: a rotation, a call or a quick look at another app does not end the chat; being
+    // out of the foreground that long does. Coming back sooner tries the connection at once.
     val frontNow by rememberUpdatedState(front)
-    LaunchedEffect(front) { if (!front) { delay(BACKGROUND_GRACE_MS); if (!frontNow) controller.onBackground() } }
+    LaunchedEffect(front) { if (!front) { delay(BACKGROUND_GRACE_MS); if (!frontNow) controller.onBackground() } else controller.onForeground() }
     // NOT ended when this screen leaves the composition: a fold, a rotation or a layout change recomposes it in another place.
     // Whoever owns the controller ends it (ChatHome and ChatHost do).
 
-    val leave = { if (state.hasMessages && state.phase == TemporaryPhase.READY) confirm = true else { controller.end(); onClose() } }
+    val leave = { if (state.hasMessages && (state.phase == TemporaryPhase.READY || state.phase == TemporaryPhase.RECONNECTING)) confirm = true else { controller.end(); onClose() } }
     PlatformBackHandler(onBack = leave)
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        TopBar(onBack = leave, onEnd = leave, endShown = state.phase == TemporaryPhase.READY || state.phase == TemporaryPhase.CONNECTING)
+        TopBar(onBack = leave, onEnd = leave, endShown = state.phase == TemporaryPhase.READY || state.phase == TemporaryPhase.CONNECTING || state.phase == TemporaryPhase.RECONNECTING)
         Banner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.phase) {
@@ -142,11 +142,12 @@ fun TemporaryChatScreen(
                     if (state.end == TemporaryEnd.UNREACHABLE) BrainButton(stringResource(Res.string.temp_chat_retry), onClick = controller::retry)
                     BrainButton(stringResource(Res.string.temp_chat_close), onClick = onClose, filled = false)
                 }
-                TemporaryPhase.READY -> if (state.hasMessages) Messages(state, assistantName)
+                TemporaryPhase.READY, TemporaryPhase.RECONNECTING -> if (state.hasMessages) Messages(state, assistantName)
                 else Centered { Note(stringResource(Res.string.temp_chat_empty_body, assistantName)) }
             }
         }
-        if (state.phase == TemporaryPhase.READY) InputBar(state, onSend = controller::send, onStop = controller::stop)
+        if (state.phase == TemporaryPhase.RECONNECTING) Note(stringResource(Res.string.temp_chat_reconnecting))
+        if (state.phase == TemporaryPhase.READY || state.phase == TemporaryPhase.RECONNECTING) InputBar(state, onSend = controller::send, onStop = controller::stop)
     }
     if (confirm) ConfirmDialog(
         stringResource(Res.string.temp_chat_confirm_title), stringResource(Res.string.temp_chat_confirm_body),
