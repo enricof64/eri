@@ -6,6 +6,7 @@ import { t, lang } from '../../i18n.js';
 import { escHtml, toast, modal } from '../../ui.js';
 import { hasWorkSpaces } from '../../space-state.js';
 import * as SC from '../space-chat.js';
+import * as IM from '../image-mode.js';
 import * as AF from '../agent-filter.js';
 import { TurnState, isServerTurn, liveCheck, shownSeq, uniqueById, mergeOlder } from '../stream.js';
 import * as studioUi from '../studio-ui.js';
@@ -51,6 +52,13 @@ export async function toggleThinking() {
     S.showThinking = (await assist('/v1/app/chat/prefs', { method: 'PUT', body: { show_thinking: want } })).show_thinking !== false;
   } catch (e) { S.showThinking = !want; toast(errorText(e)); }
   renderSideChrome(); renderMain(false);
+}
+
+/** SPEC §718: the image models this person may use; any failure = the entry is not offered. */
+export async function loadImageOffer() {
+  try { S.imageOffer = IM.normalizeOffer(await assist('/v1/app/image-models')); } catch { S.imageOffer = null; }
+  if (!S.imageOffer) S.imageMode = false;
+  if (alive()) renderComposer();
 }
 
 export async function loadModels() {
@@ -226,7 +234,7 @@ export function openFromList(convId, spaceId) {
 }
 
 export async function openConversation(id, { quiet = false } = {}) {
-  S.editing = null;
+  S.editing = null; S.imageMode = false;
   if (S.reply && S.reply.convId !== id) S.reply = null;     // SPEC §350: the chip belongs to its conversation
   S.view = 'chat';
   S.modelMenu = false;
@@ -469,7 +477,7 @@ export function newChat(projectId = null, { noProject = false, visibility = '' }
   // SPEC §56: in a work space every chat lives in a project — ask which one
   if (viewSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
   S.pendingVisibility = viewSpace() && projectId ? (visibility || 'project') : '';
-  S.current = null; S.editing = null; S.reply = null; S.reason = false; S.pendingFolders = [];
+  S.current = null; S.editing = null; S.reply = null; S.reason = false; S.pendingFolders = []; S.imageMode = false;
   S.view = 'chat'; S.modelMenu = false; S.ctxMenu = false;
   S.projectId = projectId;
   const p = projectId ? projectById(projectId) : null;

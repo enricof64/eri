@@ -205,6 +205,13 @@ button.chat-title:hover { color: var(--accent); }
 .chat-icon:hover:not(:disabled) { background: var(--surface-2); color: var(--text-strong); }
 .chat-icon:disabled { opacity: .35; cursor: default; }
 .chat-icon[aria-pressed="true"] { color: var(--amber); }
+/* «Generate image» (SPEC §718): the removable chip and the single-model label */
+.chat-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 3px 8px 3px 10px; border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 16%, transparent);
+  color: var(--amber); font: inherit; font-size: var(--f-sm); cursor: pointer; }
+.chat-chip:hover { background: color-mix(in srgb, var(--amber) 26%, transparent); }
+.chat-image-model { font-size: var(--f-sm); color: var(--text-muted); padding: 0 6px; white-space: nowrap; }
+.chat-mode-badge { display: inline-flex; align-items: center; gap: 4px; font-size: var(--f-xs); color: var(--text-muted); margin-bottom: 2px; }
 
 .chat-log {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;

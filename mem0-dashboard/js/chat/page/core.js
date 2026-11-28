@@ -72,6 +72,11 @@ export const S = {
   // itself off as soon as the message it was meant for is sent, same as the
   // Android app's chip.
   deepResearch: false,
+  // «Generate image» (SPEC §712/§718): one-shot like Deep Search. `imageOffer` is what
+  // GET /v1/app/image-models allows this person (null = not offered, the entry is not drawn).
+  imageMode: false,
+  imageOffer: null,
+  imageModel: '',
   reply: null,                     // SPEC §350: {convId, quote} the composer is answering
   // dictation (composer mic button): 'idle' | 'recording' | 'transcribing'
   dictation: 'idle',

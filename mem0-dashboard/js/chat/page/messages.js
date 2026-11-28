@@ -193,6 +193,8 @@ export function messageHtml(m, { isLastAssistant, busy, readOnly, category, foot
   const html = `
     <article class="chat-msg chat-msg--${escHtml(m.role)}" data-id="${escHtml(m.id)}">
       <div class="chat-msg-who">${m.role === 'assistant' ? `<span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62 })}</span>` : ''}${escHtml(who)}${m.created_at ? `<time>${escHtml(fmtDate(new Date(m.created_at * 1000), { timeStyle: 'short' }))}</time>` : ''}</div>`
+    + (m.role === 'user' && m.mode === 'image'
+      ? `<div class="chat-mode-badge">${icon('image', { size: 14 })}<span>${escHtml(t('tab.chat.image.badge'))}</span></div>` : '')
     + attachmentsHtml(m.attachments)
     + RP.quoteBlockHtml(m.reply_to, { escHtml, t, ...replyNames() })
     + timeline

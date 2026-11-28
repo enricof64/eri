@@ -12,6 +12,7 @@ import { findAgent } from '../agents.js';
 import * as appr from '../approvals.js';
 import { localAtt } from '../attachment-model.js';
 import * as RP from '../reply.js';
+import * as IM from '../image-mode.js';
 import { jumpTo } from '../reply-ui.js';
 import { newChatAgent } from '../layout.js';
 import { refreshLists } from './boot.js';
@@ -365,6 +366,10 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null 
   // answer to a question card.
   const deepResearch = kind === 'send' && !askAnswer && S.deepResearch;
   if (deepResearch) S.deepResearch = false;
+  // «Generate image» (SPEC §712): one message only, plain typed text; a paid alias answers with a Yes card
+  const imageFields = IM.turnFields({ offer: S.imageOffer, on: S.imageMode && !deepResearch, picked: S.imageModel,
+    text, askAnswer: !!askAnswer, kind, files: files.length });
+  if (S.imageMode && kind === 'send' && !askAnswer) S.imageMode = false;
 
   const turnId = newTurnId();
   S.turn = new TurnState(turnId);
@@ -375,6 +380,7 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null 
     id: 'local-' + turnId, role: 'user', content: text, local: true,
     ask_answer: askAnswer || undefined,
     attachments: files.map(f => localAtt(f)),
+    ...(imageFields.mode ? { mode: 'image' } : {}),
   };
   // SPEC §350: the quote of this message (not for an edit or a card's answer)
   const replyId = kind === 'send' && !askAnswer ? RP.replyTarget(S.reply, conv.id) : undefined;
@@ -400,8 +406,10 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null 
     // SPEC §22: the answer to a question card; the server rewrites the text from it
     if (askAnswer) turn.ask_answer = askAnswer;
     if (deepResearch) turn.mode = 'deep_research';
+    Object.assign(turn, imageFields);
     if (replyId) turn.reply_to = replyId;
-    const { model, thinking, reasoning_level: level } = turnReasoning();
+    // the chat's own model/reasoning choices do not apply to a picture request (the app hides them too)
+    const { model, thinking, reasoning_level: level } = imageFields.mode ? {} : turnReasoning();
     if (model) turn.model = model;
     if (typeof thinking === 'boolean') turn.thinking = thinking;
     if (level) turn.reasoning_level = level;

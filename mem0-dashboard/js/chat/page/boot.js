@@ -27,7 +27,7 @@ import {
   viewSpaceId, wantedSpace,
 } from './core.js';
 import {
-  hookVisibility, loadAgents, loadChatPrefs, loadConversations, loadCounts, loadModels, loadProjects,
+  hookVisibility, loadAgents, loadChatPrefs, loadConversations, loadCounts, loadImageOffer, loadModels, loadProjects,
   newChat, openConversation, openInSpace,
 } from './data.js';
 import { bind } from './events.js';
@@ -162,7 +162,7 @@ export async function boot() {
 }
 
 export async function refreshLists() {
-  await Promise.all([loadCounts(), loadProjects(), loadConversations(), loadAgents(), loadModels(),
+  await Promise.all([loadCounts(), loadProjects(), loadConversations(), loadAgents(), loadModels(), loadImageOffer(),
     loadChatPrefs(), loadSpaceProjects()]);
 }
 
@@ -171,7 +171,7 @@ export async function refreshLists() {
 export function spaceChanged() {
   socket?.close(); setSocket(null);
   S.me = null; S.current = null; S.convs = []; S.projects = []; S.projectId = null;
-  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.browser = {}; S.counts = {}; S.models = null;
+  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.browser = {}; S.counts = {}; S.models = null; S.imageOffer = null; S.imageMode = false;
   S.view = 'chat'; S.viewProject = null; S.projectConvs = null; S.agents = [];
   store.set('sb-chat-conv', '');
   codeUi.reset();

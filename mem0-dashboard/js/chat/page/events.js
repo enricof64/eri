@@ -19,6 +19,7 @@ import { localAtt } from '../attachment-model.js';
 import * as RS from '../reasoning.js';
 import { pickOption } from '../models.js';
 import * as RP from '../reply.js';
+import * as IM from '../image-mode.js';
 import { attachSwipe } from '../reply-ui.js';
 import {
   chatFilesModal, closeSide, deleteConversation, dismissSide, exportConversation, linkChatFolder,
@@ -318,7 +319,14 @@ export function bind() {
       case 'pin': patchConversation({ pinned: !S.current?.conv?.pinned }); break;
       case 'archive': patchConversation({ archived: !S.current?.conv?.archived }); break;
       case 'attach': root.querySelector('.chat-file')?.click(); break;
-      case 'deep-research': S.deepResearch = !S.deepResearch; renderComposer(); break;
+      case 'deep-research': S.deepResearch = !S.deepResearch; if (S.deepResearch) S.imageMode = false; renderComposer(); break;
+      case 'image-mode':
+        if (!S.imageOffer) break;
+        S.imageMode = !S.imageMode;
+        if (S.imageMode) S.deepResearch = false;
+        renderComposer();
+        root.querySelector('.chat-input')?.focus();
+        break;
       case 'dictate': toggleDictation(); break;
       case 'stop': if (codeView()) codeUi.embedAbort(); else stop(); break;
       case 'code-page': showView('code'); break;
@@ -371,6 +379,7 @@ export function bind() {
       root.querySelector('[data-mmenu="reason"] [data-mmenu-toggle]')?.focus();   // the re-render dropped the focus
       return;
     }
+    if (e.detail.attr === 'image') { S.imageModel = IM.chosenModel(S.imageOffer, e.detail.key); return; }
     if (e.detail.attr !== 'chat') return;
     const o = pickOption(S.models || [], e.detail.key);
     S.modelChoice = o ? o.key : '';

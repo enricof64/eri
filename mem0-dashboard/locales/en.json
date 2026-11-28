@@ -3315,6 +3315,16 @@
         "hint": "The next message starts a deep web research in the background: several searches, sources read and a cited report in this chat, with a notification. Turns itself off after sending.",
         "placeholder": "What should I research in depth?"
       },
+      "image": {
+        "toggle": "Generate image",
+        "hint": "The next message is drawn as a picture by the image model you choose. Turns itself off after sending.",
+        "remove": "Remove image mode",
+        "chip": "Image",
+        "placeholder": "Describe the image to generate",
+        "model": "Image model",
+        "paid": "paid",
+        "badge": "Image"
+      },
       "reason": "Reason",
       "reason_hint": "Thinks before answering (slower). Applies to whoever answers this chat, ERI or an agent, and is remembered for the conversation",
       "reason_on": "on",

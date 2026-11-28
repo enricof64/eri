@@ -17,6 +17,7 @@ import * as cctx from '../chat-context.js';
 import { usageTotal, fmtMoney } from '../models.js';
 import { hasDraft, insertDictation } from '../composer.js';
 import * as RP from '../reply.js';
+import * as IM from '../image-mode.js';
 import { DictationRecorder } from '../dictation.js';
 import { ICONS as UI } from '../layout.js';
 import { spaceLabels } from './boot.js';
@@ -30,6 +31,7 @@ import {
   emptyConversationHtml, messageHtml, modelPickHtml, reasonPickHtml, secondOpinionHtml, streamHtml,
   syncNowTicker,
 } from './messages.js';
+import { menuHtml } from '../model-menu.js';
 import { renderHead, renderPage } from './render.js';
 import { approvalsHtml, replyNames } from './turns.js';
 
@@ -209,7 +211,8 @@ export function renderComposer() {
   const showSpace = ws ? spaceLabels() : false;
   const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '', showSpace) : '';
   // SPEC §29.1: the Deep Search hint replaces the normal placeholder while it's on
-  const ph = S.deepResearch ? t('tab.chat.deep_research.placeholder')
+  const imgOn = !!S.imageOffer && S.imageMode;
+  const ph = imgOn ? t('tab.chat.image.placeholder') : S.deepResearch ? t('tab.chat.deep_research.placeholder')
     : where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
     : t('tab.chat.placeholder', { name: speakerName() });
   const ready = hasDraft(draft, !!S.files.length);
@@ -233,9 +236,8 @@ export function renderComposer() {
       <button type="button" class="chat-icon" data-act="deep-research" aria-pressed="${S.deepResearch ? 'true' : 'false'}"
         aria-label="${escHtml(t('tab.chat.deep_research.toggle'))}" title="${escHtml(t('tab.chat.deep_research.hint'))}"
         ${ro || busy ? ' disabled' : ''}>${icon('travel_explore', { size: 19, fill: S.deepResearch })}</button>
-      ${modelPickHtml(ro)}
-      ${reasonPickHtml(ro)}
-      ${secondOpinionHtml(ro)}
+      ${imageEntryHtml(ro, busy)}
+      ${imgOn ? imageModelHtml(ro) : modelPickHtml(ro) + reasonPickHtml(ro) + secondOpinionHtml(ro)}
       <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
@@ -247,6 +249,31 @@ export function renderComposer() {
           </button>`}
     </div>`;
   autosize(form.querySelector('.chat-input'));
+}
+
+// ── «Generate image» (SPEC §718) ────────────────────────────────────────────
+/** The entry (hidden when the server does not offer it) and, while on, the removable «Image» chip. */
+function imageEntryHtml(ro, busy) {
+  if (!S.imageOffer) return '';
+  if (S.imageMode) {
+    return `<button type="button" class="chat-chip chat-chip--image" data-act="image-mode" aria-pressed="true"
+      aria-label="${escHtml(t('tab.chat.image.remove'))}" title="${escHtml(t('tab.chat.image.remove'))}">`
+      + `${icon('image', { size: 16, fill: true })}<span>${escHtml(t('tab.chat.image.chip'))}</span>${icon('close', { size: 15 })}</button>`;
+  }
+  const off = !IM.canUse({ offer: S.imageOffer, files: S.files.length, readOnly: ro, busy, editing: !!S.editing });
+  return `<button type="button" class="chat-icon" data-act="image-mode" aria-pressed="false"
+    aria-label="${escHtml(t('tab.chat.image.toggle'))}" title="${escHtml(t('tab.chat.image.hint'))}"${off ? ' disabled' : ''}>${icon('image', { size: 19 })}</button>`;
+}
+
+/** The model selector of the image mode: exactly the server's models, «paid» on the billed ones. A single one is a label. */
+function imageModelHtml(ro) {
+  const offer = S.imageOffer;
+  if (!offer) return '';
+  const rows = IM.optionRows(offer, t('tab.chat.image.paid'));
+  const cur = IM.chosenModel(offer, S.imageModel);
+  if (rows.length === 1) return `<span class="chat-image-model">${escHtml(rows[0].label)}</span>`;
+  return menuHtml({ attr: 'image', current: cur, disabled: !!ro, label: t('tab.chat.image.model'), t, escHtml,
+    options: rows.map(r => ({ key: r.key, label: r.label, available: true })) });
 }
 
 // ── context ring (SPEC §34) ─────────────────────────────────────────────────
@@ -347,5 +374,6 @@ export function addFiles(list) {
   const why = checkFiles(next);
   if (why) { toast(t(`tab.chat.files.${why}`)); return; }
   S.files = next;
+  S.imageMode = false;                      // a picture request has no attachments
   renderComposer();
 }
