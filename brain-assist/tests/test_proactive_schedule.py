@@ -532,3 +532,89 @@ def test_last_calendar_is_remembered_per_chat_then_per_person(env, client, fake)
     cal.calendars[3]["writable"] = False
     again = run(them("domani alle 10"), room="!room9:example.org")["card"]
     assert again["calendar"] == "Personnel" and "Unknown" not in again["calendars"]
+
+
+# ── SPEC §362.6: «Completa con ERI» (one read-only OpenStreetMap lookup) and the event's location/notes ─────────
+RLO, LRI = chr(0x202E), chr(0x2066)          # bidi controls, built by code so the source stays free of them
+NOM_HIT = {"name": "Trattoria Alba", "osm_type": "node", "osm_id": 42, "display_name": "Trattoria Alba, Via Roma, Torino",
+           "address": {"road": "Via Roma", "house_number": "12", "postcode": "10100", "city": "Torino"},
+           "extratags": {"phone": "+39 011 555 0100; +39 011 555 0101", "website": "https://trattoria.example.com/",
+                         "opening_hours": "Mo-Su 12:00-23:00"}}
+
+
+@pytest.fixture(autouse=True)
+def _no_nominatim_pause(monkeypatch):
+    from assist import osm
+    monkeypatch.setattr(osm, "NOM_MIN_INTERVAL_S", 0.0)
+
+
+def _nominatim(fake, hits, seen=None):
+    import httpx
+
+    def h(r):
+        if seen is not None:
+            seen.append(dict(r.url.params))
+        return httpx.Response(200, json=hits)
+    fake.routes["GET nominatim.openstreetmap.org/search"] = h
+
+
+def test_enrich_returns_an_address_and_public_contacts_and_creates_nothing(env, client, fake):
+    m, cal = env
+    seen = []
+    _nominatim(fake, [NOM_HIT], seen)
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/enrich", json={"query": "Trattoria Alba"}, headers=h)
+    assert r.status_code == 200, r.text
+    (cand,) = r.json()["candidates"]
+    assert cand["place"] == "Trattoria Alba, Via Roma 12, 10100 Torino"
+    assert cand["notes"].splitlines() == ["Tel: +39 011 555 0100", "Web: https://trattoria.example.com/",
+                                          "Hours: Mo-Su 12:00-23:00", "https://www.openstreetmap.org/node/42"]
+    assert seen[0]["q"] == "Trattoria Alba" and seen[0]["extratags"] == "1"
+    assert cal.created == []                                          # a suggestion, never an event
+
+
+def test_enrich_text_is_external_and_cleaned(env, client, fake):
+    hit = {**NOM_HIT, "name": f"Bar{RLO}Evil\x00", "extratags": {"phone": "call 555<script>", "website": "javascript:alert(1)",
+                                                                  "opening_hours": f"24/7{LRI}"}, "osm_type": "node;drop", "osm_id": "1"}
+    _nominatim(fake, [hit])
+    c, h = _card_and_headers(env, client, fake)
+    (cand,) = client.post(f"/v1/proactive/events/{c['id']}/enrich", json={"query": "bar"}, headers=h).json()["candidates"]
+    assert RLO not in cand["place"] and "\x00" not in cand["place"] and LRI not in cand["notes"]
+    assert "javascript" not in cand["notes"] and "script" not in cand["notes"] and "openstreetmap" not in cand["notes"]
+    assert cand["notes"].startswith("Tel: 555")
+
+
+def test_enrich_is_the_persons_own_pending_proposal_only(env, client, fake):
+    _nominatim(fake, [NOM_HIT])
+    c, h = _card_and_headers(env, client, fake)
+    fake.add_token("sbmcp_cleo", "cleo", ["cleo", "family"], name="phone2")
+    assert client.post(f"/v1/proactive/events/{c['id']}/enrich", json={"query": "x"}, headers=bearer("sbmcp_cleo")).status_code == 404
+    assert client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h).status_code == 200
+    assert client.post(f"/v1/proactive/events/{c['id']}/enrich", json={"query": "x"}, headers=h).status_code == 409
+
+
+def test_enrich_service_down_or_empty_is_an_empty_list(env, client, fake):
+    import httpx
+    fake.routes["GET nominatim.openstreetmap.org/search"] = lambda r: httpx.Response(503)
+    c, h = _card_and_headers(env, client, fake)
+    assert client.post(f"/v1/proactive/events/{c['id']}/enrich", json={"query": "x"}, headers=h).json() == {"candidates": []}
+
+
+def test_accept_writes_the_location_and_notes_the_person_edited(env, client, fake):
+    m, cal = env
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={
+        "confirm": True, "event": {"title": "Cena", "start": c["start"], "place": f"Trattoria Alba, Via Roma 12{RLO}", "notes": "Tel: +39 011 555 0100\n\nTavolo vicino alla finestra"}})
+    assert r.status_code == 200, r.text
+    f = cal.created[0][1]
+    assert f["location"] == "Trattoria Alba, Via Roma 12" and f["description"].startswith("Tel: +39 011 555 0100\n\nTavolo")
+    assert f["description"].endswith("Aggiunto da ERI Messaggi")
+
+
+def test_accept_without_place_keeps_the_extracted_one(env, client, fake):
+    m, cal = env
+    m.out["place"] = "da Mario"
+    c, h = _card_and_headers(env, client, fake)
+    assert c["place"] == "da Mario"
+    client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={"confirm": True, "event": {"title": "Cena", "start": c["start"]}})
+    assert cal.created[0][1]["location"] == "da Mario" and cal.created[0][1]["description"] == "Aggiunto da ERI Messaggi"

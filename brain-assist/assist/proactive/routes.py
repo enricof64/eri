@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import context, engine, funnel, handoff, prefs, rules, schedule, store, suggest
+from . import context, engine, enrich, funnel, handoff, prefs, rules, schedule, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
 log = logging.getLogger(__name__)
@@ -291,6 +291,8 @@ class EventIn(BaseModel):
     end: Optional[str] = Field(None, max_length=40)
     calendar: Optional[str] = Field(None, max_length=120)
     transparent: bool = False          # «Libero» (TRANSP:TRANSPARENT) instead of «Occupato»
+    place: Optional[str] = Field(None, max_length=200)     # the event's location (SPEC §362.6)
+    notes: Optional[str] = Field(None, max_length=800)     # its description, above the «added by» line
 
 
 class AcceptIn(BaseModel):
@@ -338,6 +340,32 @@ async def accept(eid: str, req: AcceptIn, p: Principal = Depends(require_princip
         raise ApiError(500, "proactive.failed", "could not create the event")
     store.set_action(eid, {**a, "state": "accepted", "done": detail[:200]}, "running")
     return {"event": public(store.get(eid) or e), "detail": detail}
+
+
+class EnrichIn(BaseModel):
+    query: str = Field(..., min_length=1, max_length=120)      # what the person sees in the «Luogo» field
+
+
+_ENRICH_AT: Dict[str, List[float]] = {}
+
+
+@router.post("/events/{eid}/enrich")
+async def enrich_event(eid: str, req: EnrichIn, p: Principal = Depends(require_principal)):
+    """«Completa con ERI» (SPEC §362.6): suggestions for the event's location and notes, from the place NAME the person
+    sees in the confirmation. One read-only OpenStreetMap lookup, on the person's tap; creates and stores nothing."""
+    uid = _person(p)
+    e = _mine(eid, uid)
+    a = e["action"] or {}
+    if a.get("kind") != "event" or a.get("state") != "pending":
+        raise ApiError(409, "proactive.already", f"this proposal is already {a.get('state')}")
+    now = time.time()
+    hits = [t for t in _ENRICH_AT.get(uid, []) if now - t < 60]
+    if len(hits) >= 10:
+        raise ApiError(429, "proactive.rate", "too many lookups, wait a minute")
+    _ENRICH_AT[uid] = hits + [now]
+    if len(_ENRICH_AT) > 500:
+        _ENRICH_AT.clear()
+    return {"candidates": await enrich.lookup(req.query)}
 
 
 @router.post("/events/{eid}/dismiss")
@@ -409,11 +437,14 @@ async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
     e_dt = rules._dt(end, tz) if end else None
     if e_dt is None or e_dt <= s_dt:
         e_dt = s_dt + timedelta(hours=1)
+    place = enrich.clean_line(ev.place if ev and ev.place is not None else a.get("place"), 200)
+    notes = enrich.clean_text(ev.notes, 800) if ev and ev.notes else ""
+    description = (notes + "\n\n" if notes else "") + "Aggiunto da ERI Messaggi"
     try:
         created = await brain.calendar_create(uid, {
             "summary": title, "start": s_dt.isoformat(timespec="minutes"),
             "end": e_dt.isoformat(timespec="minutes"), "calendar": cal,
-            "location": a.get("place") or "", "description": "Aggiunto da ERI Messaggi",
+            "location": place, "description": description,
             "transparent": bool(ev.transparent) if ev else False})
     except ApiError as err:
         raise _calendar_error(err, cal)

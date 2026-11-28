@@ -97,6 +97,19 @@ class ScheduleCardTest {
         assertTrue(old.calendarOptions.isEmpty() && old.calendars == listOf("Personal"))
     }
 
+    @Test fun enrichmentAnswerDecodesAndEditsEncodeThePlace() {
+        val r = BrainJson.decodeFromString(
+            io.github.enricof64.eri.shared.model.ScheduleEnrichResponse.serializer(),
+            """{"candidates":[{"place":"Acme Cafe, Main Street 1","notes":"Tel: +1 555 0100","label":"Acme Cafe","x":1}]}""",
+        )
+        assertEquals("Acme Cafe, Main Street 1", r.candidates.single().place)
+        val edit = BrainJson.encodeToString(
+            io.github.enricof64.eri.shared.model.ScheduleEventEdit.serializer(),
+            io.github.enricof64.eri.shared.model.ScheduleEventEdit("Dinner", "2026-11-19T20:00:00+01:00", place = "Acme Cafe", notes = "n"),
+        )
+        assertTrue("\"place\":\"Acme Cafe\"" in edit && "\"notes\":\"n\"" in edit)
+    }
+
     @Test fun decodesTheServerCard() {
         val r = BrainJson.decodeFromString(
             ScheduleCardResponse.serializer(),

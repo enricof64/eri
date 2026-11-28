@@ -218,6 +218,12 @@
     <string name="sched_cancel">Cancel</string>
     <string name="sched_confirm_add">Add</string>
     <string name="sched_confirm_title">Add to calendar</string>
+    <string name="sched_enrich">Complete with ERI</string>
+    <string name="sched_enrich_failed">Couldn't look it up. Try again.</string>
+    <string name="sched_enrich_hint">ERI looks the place up on OpenStreetMap. You can edit the result.</string>
+    <string name="sched_enrich_none">Nothing found. Check the place name.</string>
+    <string name="sched_enrich_other">Other result: %1$s</string>
+    <string name="sched_enriching">ERI is looking…</string>
     <string name="sched_err_calendar">Choose one of your own calendars.</string>
     <string name="sched_err_failed">The calendar «%1$s» did not accept the event. Try again or choose another calendar.</string>
     <string name="sched_err_gone">The calendar «%1$s» no longer exists. Choose another one.</string>
@@ -226,6 +232,8 @@
     <string name="sched_err_timeout">The calendar did not answer in time. Try again.</string>
     <string name="sched_failed">Couldn't add it. Try again.</string>
     <string name="sched_field_calendar">Calendar</string>
+    <string name="sched_field_notes">Notes</string>
+    <string name="sched_field_place">Place</string>
     <string name="sched_field_show_as">Show as</string>
     <string name="sched_field_title">Title</string>
     <string name="sched_free">You're free %1$s</string>

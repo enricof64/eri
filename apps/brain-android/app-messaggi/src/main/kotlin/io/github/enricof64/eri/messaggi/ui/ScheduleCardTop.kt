@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +38,7 @@ import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.shared.model.CalendarOption
+import io.github.enricof64.eri.shared.model.EnrichCandidate
 import io.github.enricof64.eri.shared.model.ScheduleCardDto
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
@@ -50,6 +53,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
@@ -151,6 +155,7 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
     if (state.phase == SchedulePhase.Confirming || state.phase == SchedulePhase.Creating) {
         ScheduleConfirmDialog(
             card = card, busy = state.phase == SchedulePhase.Creating,
+            onEnrich = { q -> app.repository.api().enrichScheduleCard(card.id, q).candidates },
             error = state.error?.let { scheduleErrorText(state.errorCode, lastCalendar) }, refused = refused,
             onCancel = { state = state.onCancelConfirm() },
             onConfirm = { edit ->
@@ -215,7 +220,10 @@ private fun whenLabel(start: OffsetDateTime): String {
 
 /** The final, editable confirmation: title, day, time, calendar and Busy/Free. Nothing is created before its button. */
 @Composable
-private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, error: String?, refused: Set<String>, onCancel: () -> Unit, onConfirm: (ScheduleEventEdit) -> Unit) {
+private fun ScheduleConfirmDialog(
+    card: ScheduleCardDto, busy: Boolean, error: String?, refused: Set<String>,
+    onEnrich: suspend (String) -> List<EnrichCandidate>, onCancel: () -> Unit, onConfirm: (ScheduleEventEdit) -> Unit) {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val start0 = remember(card.id) { OffsetDateTime.parse(card.start) }
@@ -228,12 +236,25 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, error: S
         mutableStateOf(card.calendar.ifBlank { options.firstOrNull { it.writable }?.name.orEmpty() })
     }
     var free by remember(card.id) { mutableStateOf(false) }
+    var place by remember(card.id) { mutableStateOf(card.place) }
+    var notes by remember(card.id) { mutableStateOf("") }
+    // «Completa con ERI»: a suggestion for Place and Notes, shown here to be edited; nothing is created by it.
+    var lastNotes by remember(card.id) { mutableStateOf("") }
+    var looking by remember(card.id) { mutableStateOf(false) }
+    var others by remember(card.id) { mutableStateOf(emptyList<EnrichCandidate>()) }
+    var enrichMsg by remember(card.id) { mutableStateOf<StringResource?>(null) }
+    fun apply(c: EnrichCandidate) {
+        place = c.place
+        // the person's own notes are never overwritten: only an empty field, or the previous suggestion, is replaced
+        notes = if (notes.isBlank() || notes == lastNotes) c.notes else notes + "\n\n" + c.notes
+        lastNotes = c.notes
+    }
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
         title = { Text(stringResource(Res.string.sched_confirm_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(Res.string.sched_field_title)) }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
@@ -281,13 +302,37 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, error: S
                     FilterChip(selected = !free, onClick = { free = false }, label = { Text(stringResource(Res.string.sched_opt_busy)) })
                     FilterChip(selected = free, onClick = { free = true }, label = { Text(stringResource(Res.string.sched_opt_free)) })
                 }
+                OutlinedTextField(value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) }, singleLine = true)
+                OutlinedButton(
+                    enabled = !busy && !looking && (place.isNotBlank() || title.isNotBlank()),
+                    onClick = {
+                        looking = true; enrichMsg = null
+                        scope.launch {
+                            try {
+                                val found = onEnrich(place.ifBlank { title })
+                                if (found.isEmpty()) enrichMsg = Res.string.sched_enrich_none else { apply(found.first()); others = found.drop(1) }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                enrichMsg = Res.string.sched_enrich_failed
+                            } finally {
+                                looking = false
+                            }
+                        }
+                    },
+                ) { Text(stringResource(if (looking) Res.string.sched_enriching else Res.string.sched_enrich)) }
+                Text(enrichMsg?.let { stringResource(it) } ?: stringResource(Res.string.sched_enrich_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                others.forEach { o ->
+                    TextButton(onClick = { apply(o); others = emptyList() }) { Text(stringResource(Res.string.sched_enrich_other, o.label.ifBlank { o.place }), maxLines = 1) }
+                }
+                OutlinedTextField(value = notes, onValueChange = { notes = it.take(800) }, label = { Text(stringResource(Res.string.sched_field_notes)) }, minLines = 2, maxLines = 5)
             }
         },
         confirmButton = {
             TextButton(
                 enabled = !busy && title.isNotBlank() && calendar.isNotBlank() && calendar !in refused,
                 onClick = {
-                    onConfirm(ScheduleEventEdit(title.trim(), slot.first.toString(), slot.second.toString(), calendar.ifBlank { null }, free))
+                    onConfirm(ScheduleEventEdit(title.trim(), slot.first.toString(), slot.second.toString(), calendar.ifBlank { null }, free, place.trim(), notes.trim().ifBlank { null }))
                 },
             ) { Text(stringResource(Res.string.sched_confirm_add)) }
         },

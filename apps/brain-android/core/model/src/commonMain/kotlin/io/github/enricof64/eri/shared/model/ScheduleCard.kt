@@ -75,7 +75,20 @@ data class ScheduleEventEdit(
     val calendar: String? = null,
     /** «Libero» (TRANSP:TRANSPARENT) instead of «Occupato». */
     val transparent: Boolean = false,
+    /** The event's location and notes (SPEC §362.6); null = leave what the card extracted. */
+    val place: String? = null,
+    val notes: String? = null,
 )
+
+/** «Completa con ERI»: what the person sees in the Place field. One read-only lookup, nothing is created. */
+@Serializable
+data class ScheduleEnrichRequest(val query: String)
+
+@Serializable
+data class EnrichCandidate(val place: String = "", val notes: String = "", val label: String = "")
+
+@Serializable
+data class ScheduleEnrichResponse(val candidates: List<EnrichCandidate> = emptyList())
 
 @Serializable
 data class ScheduleAcceptRequest(val confirm: Boolean = true, val event: ScheduleEventEdit? = null)

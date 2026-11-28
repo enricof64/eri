@@ -98,3 +98,31 @@ calendar was read-only is a hypothesis built from the code; it has not been conf
   disabled, with «(sola lettura)» / «(sottoscrizione, sola lettura)». «Mostra come» is two chips, **Occupato** (default) and **Libero**
   (before: a bare switch under a label that named its current state, which read as disabled).
 - Not verified: the real Nextcloud answer for a subscription or a read-only share (parsed from the RFC 3744 shapes in a test, not from the server).
+
+### 362.6 «Completa con ERI» and the event's place (2026-11-28)
+
+The confirmation gets two fields, **Luogo** (the event's `LOCATION`, prefilled from the place the extractor read in the
+messages) and **Note** (its `DESCRIPTION`, above the «Aggiunto da ERI Messaggi» line), both editable, and a button
+**Completa con ERI** that fills them from a place NAME.
+
+- `POST /v1/proactive/events/{id}/enrich {query}` (the person's own, still-pending proposal; `409 proactive.already`
+  otherwise; ≤ 10 lookups per person per minute, `429 proactive.rate`) -> `{candidates: [{place, notes, label}]}`, up to 3.
+  One read-only OpenStreetMap lookup (Nominatim `/search` with address details and extra tags, the client already used by
+  `nearby_places`: fixed base URL, own User-Agent, 1.1 s pacing). `place` = «Name, Street no, Postcode City»; `notes` = public
+  `phone`, `website` (http/https only), `opening_hours` and the OpenStreetMap link, when the map has them. **No model, no agent
+  loop, nothing written, nothing created**: the text is external, cleaned (control and bidi characters out, clipped, a phone reduced
+  to phone characters) and only ever lands in the person's editable fields, never in a prompt. Service off or slow = `[]`.
+- Privacy: the text in the Luogo field (or the title when it is empty) goes to the OpenStreetMap service **only when the person
+  taps the button**; the confirmation says so under the button. `NOMINATIM_URL` can point to a self-hosted instance (empty = off).
+- `accept` takes `event.place` / `event.notes` (absent = what the card extracted, as before) and writes them as the event's
+  location and description; mem0-api and CalDAV already carried `location` / `description`.
+- App: the suggestion fills Luogo (replacing it) and Note (replacing an empty field or the previous suggestion; the person's own
+  notes are kept and the suggestion is appended); the other candidates are offered as «Altro risultato: …». The only way an event is
+  created is still the «Aggiungi» tap.
+- **Not built, by design: «aggiungi in automatico».** A future per-person switch (default OFF, per chat or per sender, never in
+  groups) would let a card whose slot is free and whose source says `agreed` create the event by itself, with the existing 10 s
+  «Annulla». It would reuse `accept` with the card's own values, so it needs no new write path, but it changes the rule «the person
+  always confirms», so it is the owner's decision, not a default. A calendar that is read-only or unknown, an overlap or an
+  ambiguous time must always fall back to the confirmation.
+- Not verified: the real Nominatim answer for a real venue; coverage of phone and website in OpenStreetMap varies, so «Note» is
+  often empty and that is the honest result.

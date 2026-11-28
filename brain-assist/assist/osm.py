@@ -351,6 +351,17 @@ async def search(query: str) -> Optional[Dict[str, Any]]:
     return out
 
 
+async def search_places(query: str, limit: int = 3) -> List[Dict[str, Any]]:
+    """A place NAME -> up to `limit` raw Nominatim hits with address details and the OSM extra tags (phone, website,
+    opening hours). Read-only; the text is external content, so callers must clean it before showing it. [] when the
+    service is off, slow or answers nothing. Not cached: the person asked for it with a tap."""
+    q = " ".join((query or "").split())[:120]
+    if not q:
+        return []
+    d = await _nominatim("/search", {"q": q, "limit": max(1, min(int(limit), 5)), "addressdetails": 1, "extratags": 1})
+    return [x for x in d if isinstance(x, dict)] if isinstance(d, list) else []
+
+
 # ── travel time ────────────────────────────────────────────────────────────
 
 WALK_KMH, DRIVE_KMH = 4.8, 30.0

@@ -28,6 +28,8 @@ import io.github.enricof64.eri.shared.model.MessagesProactivePrefs
 import io.github.enricof64.eri.shared.model.ScheduleAcceptRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardResponse
+import io.github.enricof64.eri.shared.model.ScheduleEnrichRequest
+import io.github.enricof64.eri.shared.model.ScheduleEnrichResponse
 import io.github.enricof64.eri.shared.model.ScheduleEventEdit
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.Me
@@ -435,6 +437,10 @@ class BrainApi(
     suspend fun acceptScheduleCard(id: String, edit: ScheduleEventEdit): String =
         postJson("/v1/proactive/events/$id/accept", ScheduleAcceptRequest(true, edit), ScheduleAcceptRequest.serializer(), JsonObject.serializer())
             .let { ((it["event"] as? JsonObject)?.get("action") as? JsonObject)?.get("event_uid")?.let { u -> (u as? JsonPrimitive)?.content } ?: "" }
+
+    /** «Completa con ERI» (SPEC §362.6): address and public contact details for a place name. Creates nothing. */
+    suspend fun enrichScheduleCard(id: String, query: String): ScheduleEnrichResponse =
+        postJson("/v1/proactive/events/$id/enrich", ScheduleEnrichRequest(query), ScheduleEnrichRequest.serializer(), ScheduleEnrichResponse.serializer())
 
     suspend fun dismissScheduleCard(id: String) {
         postJson("/v1/proactive/events/$id/dismiss", JsonObject(emptyMap()), JsonObject.serializer(), JsonObject.serializer())
