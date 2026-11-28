@@ -53,7 +53,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import thinking_presets
+from . import model_blurbs, thinking_presets
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -154,6 +154,8 @@ class Model:
     # the Qwen-VL family), `px` (pixels of the picture) or `none` (it cannot be trusted to point). Off by
     # default; on only for a LOCAL vision model whose eval passed.
     grounding: str = "none"
+    # SPEC §723: an explicit one-line description for the picker, `{it?, en?}`; empty = derived from the name or none
+    description: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -690,7 +692,8 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
                             int(raw.get("context_window") or default_context_window()),
                             int(raw.get("max_tokens") or 16384),
                             paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300],
-                            vision=vision, thinking=thinking, grounding=grounding)
+                            vision=vision, thinking=thinking, grounding=grounding,
+                            description=model_blurbs.clean(raw.get("description")) or {})
     defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
     for k, v in defaults.items():
         if v not in models:
@@ -808,6 +811,9 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
         else:
             # For chat, add thinking capabilities
             row.update(caps(m.thinking))
+            blurb = model_blurbs.lookup(m.label, m.id, m.description or None)
+            if blurb:
+                row["description"] = blurb
         if m.paid:
             row["cost"] = m.cost
             row["cost_note"] = m.note or "Paid API model: usage is billed by the provider."
