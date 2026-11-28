@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.input.ImeAction
@@ -193,6 +194,7 @@ fun ChatRoot(
     sharedPane: Boolean = ChatPaneSeam.shared,
 ) {
     val state by controller.state.collectAsState()
+    val temporary by controller.temporary.collectAsState()
     var page by remember { mutableStateOf(startPage.takeIf { controller.more != null }) }
     LaunchedEffect(controller) { controller.refreshList() }
     // SPEC §392: back in front = send what waits, look again at an offline copy (only where the host has the offline queue)
@@ -202,7 +204,12 @@ fun ChatRoot(
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
+                // SPEC §713: a temporary chat takes the whole screen; nothing under it is touched
+                val temp = temporary
+                if (temp != null) io.github.enricof64.eri.chat.temporary.TemporaryChatScreen(
+                    temp, assistantName = stringResource(Res.string.chat_reply_assistant),
+                    onClose = controller::closeTemporaryChat, newChat = controller::startTemporaryChat)
+                else AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
                     when {
                         open && sharedPane -> ChatPane(controller)
                         open -> ConversationScreen(controller, state)
@@ -234,6 +241,8 @@ fun ConversationScreen(controller: ChatHost, screen: ChatScreenState) {
         else ConversationHeader(s, onBack = controller::back, subtitle = { ConversationSubtitle(controller, s) }, trailing = {
             io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s)
             io.github.enricof64.eri.chatui.focus.FocusToggleButton(controller)
+            // SPEC §713: the legacy iOS header has no ⋮; this one holds the single entry (the shared pane has the entry in its own ⋮)
+            TemporaryChatMenu(onTemporaryChat = controller::startTemporaryChat)
         })
         if (s.offlineCopy && controller.offline != null) io.github.enricof64.eri.chatui.offline.OfflineBanner(stringResource(Res.string.offline_banner_chat))
         if (!focusOn && s.conversation == null && screen.newIn != null) Text(
@@ -446,6 +455,22 @@ fun NoProfileScreen(modifier: Modifier = Modifier) {
             Text(stringResource(Res.string.chat_no_profile_title), style = BrainType.cardTitle, color = c.t1)
             Spacer(Modifier.height(Space.xs))
             Text(stringResource(Res.string.chat_no_profile_body), style = BrainType.bodySmall, color = c.t3)
+        }
+    }
+}
+
+/** A ⋮ with one entry, «Nuova chat temporanea» (SPEC §713), for the iOS conversation header that has no menu of its own. */
+@Composable
+private fun TemporaryChatMenu(onTemporaryChat: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        io.github.enricof64.eri.chat.ui.ChatIconButton(
+            androidx.compose.material.icons.Icons.Rounded.MoreVert, stringResource(io.github.enricof64.eri.chatui.resources.Res.string.temp_chat_menu), { open = true })
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { androidx.compose.material3.Text(stringResource(io.github.enricof64.eri.chatui.resources.Res.string.temp_chat_menu)) },
+                leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.VisibilityOff, null) },
+                onClick = { open = false; onTemporaryChat() })
         }
     }
 }

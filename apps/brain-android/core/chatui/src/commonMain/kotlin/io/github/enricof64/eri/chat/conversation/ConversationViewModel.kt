@@ -446,6 +446,33 @@ class ConversationViewModel(
      * for a previous chat is never carried over. A chat with a given agent is
      * started on purpose from the agent gallery ([selectAgent] right after).
      */
+    /**
+     * SPEC §713: a temporary chat on this profile's connection factory. It shares NOTHING else with this view model: not the
+     * source, the cache, the bus, the outbox, the stores or the offline queue, so nothing it does can reach them.
+     */
+    fun newTemporaryChat(dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default): io.github.enricof64.eri.chat.temporary.TemporaryChatController =
+        io.github.enricof64.eri.chat.temporary.TemporaryChatController(connect = connect, baseHello = { hello(null) }, dispatcher = dispatcher)
+
+    private val _temporary = MutableStateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?>(null)
+
+    /**
+     * The temporary chat on screen, or null (SPEC §713). It is held HERE, not in the screen: a rotation or a fold recreates the
+     * activity and the chat goes on; a ViewModel is never written to disk, so a killed process loses it, which is the point.
+     * Ended when this view model is released or cleared.
+     */
+    val temporary: StateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?> = _temporary.asStateFlow()
+
+    /** «Nuova chat temporanea»: ends the one on screen, if any, and opens a new one. */
+    fun startTemporaryChat() {
+        _temporary.value?.end()
+        _temporary.value = newTemporaryChat()
+    }
+
+    fun closeTemporaryChat() {
+        _temporary.value?.end()
+        _temporary.value = null
+    }
+
     fun newChat(projectId: String? = null, projectAgentId: String? = null) {
         pendingShare = null
         loadJob?.cancel()
@@ -1372,6 +1399,7 @@ class ConversationViewModel(
 
     /** A host that owns the scope lets go of the chat socket itself (the scope is not cancelled with a screen). */
     fun release() {
+        closeTemporaryChat()
         reattachJob?.cancel()
         val c = connection
         connection = null
@@ -1380,6 +1408,7 @@ class ConversationViewModel(
     }
 
     override fun onCleared() {
+        closeTemporaryChat()
         reattachJob?.cancel()
         val c = connection
         connection = null

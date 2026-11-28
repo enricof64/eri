@@ -1159,7 +1159,16 @@ class ChatHost(
         if (history.state.value.offline && history.state.value.filter.query.isBlank()) refreshList()
     }
 
+    // ── temporary chat (SPEC §713): held by the conversation view model, never saved ──
+    val temporary: StateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?> get() = conv.temporary
+
+    /** «Nuova chat temporanea»: ends the one on screen, if any, and opens a new one over the chat. */
+    fun startTemporaryChat() = conv.startTemporaryChat()
+
+    fun closeTemporaryChat() = conv.closeTemporaryChat()
+
     fun close() {
+        closeTemporaryChat()
         offline?.close()
         openJob?.cancel()
         dictation?.cancel()

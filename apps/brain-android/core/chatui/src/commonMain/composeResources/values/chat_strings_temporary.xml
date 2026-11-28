@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="temp_chat_menu">New temporary chat</string>
+    <string name="temp_chat_title">Temporary chat</string>
+    <string name="temp_chat_banner">Nothing here is saved. It is gone when you close it.</string>
+    <string name="temp_chat_empty_body">%1$s answers, but does not remember this chat and saves nothing: no notes, tasks, files or images, and no cloud models. It can read your memories and search the web; a web search query leaves your server.</string>
+    <string name="temp_chat_hint">Ask in a temporary chat</string>
+    <string name="temp_chat_end">End</string>
+    <string name="temp_chat_back">Leave the temporary chat</string>
+    <string name="temp_chat_confirm_title">End the temporary chat?</string>
+    <string name="temp_chat_confirm_body">It disappears now and you cannot get it back.</string>
+    <string name="temp_chat_confirm_end">End and delete</string>
+    <string name="temp_chat_connecting">Opening…</string>
+    <string name="temp_chat_ended_background">The temporary chat ended when you left the app. Nothing was saved.</string>
+    <string name="temp_chat_ended_lost">The connection dropped, so the temporary chat ended. Nothing was saved.</string>
+    <string name="temp_chat_unreachable">Cannot reach the server. Nothing was sent.</string>
+    <string name="temp_chat_server_cannot">This server does not support temporary chats yet, so nothing was sent.</string>
+    <string name="temp_chat_new">New temporary chat</string>
+    <string name="temp_chat_close">Close</string>
+    <string name="temp_chat_retry">Try again</string>
+    <string name="temp_chat_send">Send</string>
+    <string name="temp_chat_stop">Stop</string>
+    <string name="temp_chat_refused">This chat could not be opened: the server refused it.</string>
+    <string name="temp_chat_err_cloud">A temporary chat does not use cloud models, because its text would leave your server. Nothing was sent to one.</string>
+    <string name="temp_chat_err_unsupported">A temporary chat does not support this. Nothing was saved.</string>
+</resources>

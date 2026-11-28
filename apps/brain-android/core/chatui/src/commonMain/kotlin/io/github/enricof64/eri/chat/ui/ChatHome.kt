@@ -171,6 +171,11 @@ fun ChatHome(
     var focusOffered by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
+    // SPEC §713: the temporary chat on screen, if any. The view model holds it (a rotation keeps it, a killed process loses it).
+    val temporary by conversation.temporary.collectLifecycle()
+    fun endTemporary() { conversation.closeTemporaryChat() }
+    // opening another chat (or a new one, in another project or with another agent) leaves the temporary one
+    LaunchedEffect(cs.conversation?.id, cs.newChatProjectId, cs.newChatAgentId) { if (temporary != null) endTemporary() }
     var settings by remember { mutableStateOf<SettingsPage?>(null) }
     // SPEC §425: the roster page, and the agent whose home page is open inside it
     var rosterAgent by remember { mutableStateOf<String?>(null) }
@@ -515,6 +520,7 @@ fun ChatHome(
     fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
     val spaceLabels = acrossSpaces && ChatSpaces.labelsShown(hs.projects.map { spaceOf(it) })
     fun newChatIn(pid: String?) {
+        endTemporary()
         val folder = pid?.let { id -> hs.projects.firstOrNull { it.id == id } }
         val sp = spaces
         if (sp != null && acrossSpaces) {
@@ -741,6 +747,12 @@ fun ChatHome(
     fun Pane(compact: Boolean, modifier: Modifier = Modifier) {
         val vm = code
         if (showCode && vm != null) { CodePane(vm, compact, modifier); return }
+        temporary?.let { t ->
+            io.github.enricof64.eri.chat.temporary.TemporaryChatScreen(
+                t, assistantName, onClose = { conversation.closeTemporaryChat() },
+                newChat = { conversation.startTemporaryChat() }, modifier = modifier)
+            return
+        }
         androidx.compose.foundation.layout.Column(modifier) {
             if (!pushEnabled && active != null) {
                 platform.PushOffBanner(onEnable = { platform.pushRefresh() }, modifier = Modifier.fillMaxWidth())
@@ -763,6 +775,7 @@ fun ChatHome(
                 highlightId = replyHighlight,
             ),
             actions = ConversationPaneActions(
+                onTemporaryChat = { conversation.startTemporaryChat() },
                 onCancelReply = conversation::cancelReply,
                 onRevealQuoted = { id, found, missing -> conversation.revealQuoted(id, found, missing) },
                 onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,

@@ -84,6 +84,13 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
 
     @Test fun progressList() = shoot("progress-list") { ApprovalFx.progress(lang, all = false) }
 
+    // SPEC §713: the temporary chat (a NEW state; the states above must not move)
+    @Test fun temporaryChat() = shoot("temporary-chat") { TemporaryFx.screen() }
+    @Test fun temporaryChatMenu() = shoot("temporary-chat-menu") {
+        // the ⋮ popup of a normal chat with the new entry (the same pane as `conversation`, with the action offered)
+        ConversationPane(Fx.model(), Fx.actions(temporary = true), Modifier, popupOpen = true)
+    }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
@@ -130,7 +137,8 @@ private object Fx {
         )
     }
 
-    fun actions(): ConversationPaneActions = ConversationPaneActions(
+    fun actions(temporary: Boolean = false): ConversationPaneActions = ConversationPaneActions(
+        onTemporaryChat = if (temporary) ({}) else null,
         onMenu = {}, onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onAttach = {}, onRemoveAttachment = {},
         onCancelEdit = {}, onRename = {}, onPin = {}, onArchive = {}, onMove = {}, onExport = {}, onDelete = {}, onPromoteAll = {}, onNotice = {},
         message = MessageActions(onCopy = {}, onShare = {}, onEdit = {}, onRegenerate = {}, onReadAloud = {}, onSwitchBranch = null, onPromote = null),
@@ -142,4 +150,36 @@ private object Fx {
         onEditProject = {}, onDeleteProject = {}, onRename = {}, onPin = { _, _ -> }, onArchive = { _, _ -> }, onMove = {}, onDelete = {},
         onOpenStudio = {}, onOpenCode = {},
     )
+}
+
+
+/** SPEC §713: a temporary chat in its ready state with one exchange, on a socket that answers like the server (invented text). */
+private object TemporaryFx {
+    private class Socket : io.github.enricof64.eri.shared.net.AssistTransport {
+        private val inbox = kotlinx.coroutines.channels.Channel<io.github.enricof64.eri.shared.net.AssistFrame>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        override val incoming = kotlinx.coroutines.flow.flow { for (f in inbox) emit(f) }
+        private fun emit(m: io.github.enricof64.eri.shared.model.ServerMessage) { inbox.trySend(io.github.enricof64.eri.shared.net.AssistFrame.Message(m)) }
+        override suspend fun send(message: io.github.enricof64.eri.shared.model.ClientMessage) {
+            if (message is io.github.enricof64.eri.shared.model.ClientMessage.Hello) emit(io.github.enricof64.eri.shared.model.ServerMessage.Ready("s", ephemeral = true))
+            if (message is io.github.enricof64.eri.shared.model.ClientMessage.Text) {
+                val answer = "No. This chat lives in memory only and disappears when you close it."
+                emit(io.github.enricof64.eri.shared.model.ServerMessage.TextDone(message.turnId, answer))
+                emit(io.github.enricof64.eri.shared.model.ServerMessage.Done(message.turnId))
+            }
+        }
+        override suspend fun sendAudio(pcm: ByteArray) = Unit
+        override suspend fun close() = inbox.close().let { Unit }
+    }
+
+    @Composable fun screen() {
+        val controller = remember {
+            val socket = Socket()
+            io.github.enricof64.eri.chat.temporary.TemporaryChatController(
+                connect = { h -> socket.send(h); socket },
+                baseHello = { io.github.enricof64.eri.shared.model.ClientMessage.Hello(deviceId = "d", appVersion = "1") },
+                dispatcher = kotlinx.coroutines.Dispatchers.Unconfined, newTurnId = { "t1" }, nowMs = { 0L },
+            ).also { it.open(); it.send("Is this chat saved anywhere?") }
+        }
+        io.github.enricof64.eri.chat.temporary.TemporaryChatScreen(controller, "ERI", onClose = {})
+    }
 }

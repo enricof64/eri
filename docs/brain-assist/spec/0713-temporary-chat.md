@@ -85,10 +85,34 @@ NOT tested: a real LLM following the «temporary» block (the fake LLM replays a
 
 ### 713.4 Client (Android and iOS)
 
-See the section's tests in `core/chatui` (`TemporaryChatTest`). The entry is «Temporary chat» in the chat's ⋮ menu; a distinct
-banner says «Temporary chat — nothing is saved» for as long as it is open; leaving asks for confirmation when there are
-messages; the chat is never written to the archive cache, the outbox, the offline queue, the preferences or a saved
-state; going to the background closes the socket and the chat is over when the app comes back; the field turns autocorrect off
-(whether the system keyboard learns from what is typed is not something an app can switch off from Compose: said, not
-promised) and the window is `FLAG_SECURE` while it is open (Android: no screenshots and a blank recents card). **iOS is not verified on a screen**: the klibs compile on Linux, the link and the behaviour on a device or
-simulator are not checked, and iOS has no equivalent of `FLAG_SECURE` here.
+Shared code, `core/chatui`, package `chat/temporary`: `TemporaryChatController` (state and socket), `TemporaryChatScreen`. Tests:
+`TemporaryChatTest` (the controller), `TemporaryChatIsolationTest` (it reaches nothing of the chat), and two Android parity states,
+`temporary-chat` and `temporary-chat-menu`; every existing state is byte-identical to `main`.
+
+- **Entry.** «Nuova chat temporanea» / «New temporary chat» in the chat's ⋮ menu (`ConversationPaneActions.onTemporaryChat`,
+  default null: where a host does not pass it nothing changes). Android ERI Chat: the ⋮ popup of `ConversationPane`. iOS: the same pane's
+  ⋮ and, for the legacy header (ERI Brain's Chat tab), a one-entry ⋮ next to the export button. Not in ERI Code's chat, and only
+  while online. Android ERI Brain has no Chat tab.
+- **It is not the chat.** A temporary chat is a separate screen over the chat, with its own controller. The controller is built from a
+  connection factory and a hello and from NOTHING else: no `HistorySource`, no cache, no outbox, no offline queue, no preference
+  store, no saved state, so none of them can be written. The screen has a «Temporary chat» title, a banner that never goes away,
+  an «End» button, and a text-only composer: no attachments, models, reasoning, Deep Search, images, voice or artifacts.
+- **The hello** carries `ephemeral: true`, `client: "chat"`, and none of `conversation_id`, `session_id`, `device_tools`, `cards`,
+  `partials`; `tts` false. The socket factory may add the active `space_id`. **Nothing is sent before `ready.ephemeral == true`**;
+  a server that answers without it (or with an error) is reported («this server does not support temporary chats yet») and
+  the socket is closed with nothing sent.
+- **Never queued, never resumed.** A message that cannot be sent is not kept; the offline copy and the phone's model are not
+  used. A dropped socket or a server restart ends the chat, and so does «End»: the messages are wiped and the socket closed.
+  A controller is single use: after any end `open()` does nothing, and a new chat is a new controller.
+- **Leaving the app.** The chat is ended after the app has been out of the foreground for 2 seconds (a rotation or a fold
+  recreates the activity, which is not in front for a moment, and the chat survives it). It is still over when the person
+  comes back: the screen says so.
+- **Where it lives.** In the conversation view model (`ConversationViewModel.temporary`), not in the screen, so a rotation keeps
+  it, and never in a saved state: a ViewModel is not written to disk, `rememberSaveable` is not used (the text of the field is
+  a plain `remember`), so a killed process loses it. Releasing the view model ends it; so does opening another chat or a new one.
+- **Words.** The server's English sentence of `ephemeral.cloud_model` / `ephemeral.*` is shown in the person's language.
+- **Android.** `FLAG_SECURE` while the screen is shown (no screenshot, a blank card in the recents) and autocorrect off. Whether
+  the system keyboard learns from what is typed is not something an app can switch off from Compose: said, not promised.
+- **iOS is not verified on a screen** (the Mac is unreachable): the klibs compile on Linux (`:core:chatui`, `:app-ios-chat`,
+  `:app-ios-brain`, simulator and device), the link and the behaviour on a device or simulator are not checked. There is no
+  equivalent of `FLAG_SECURE` here, so the app-switcher snapshot is not blanked.

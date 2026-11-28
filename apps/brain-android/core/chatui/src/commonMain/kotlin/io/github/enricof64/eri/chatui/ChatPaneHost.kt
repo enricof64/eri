@@ -137,6 +137,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         actions = ConversationPaneActions(
             onMenu = null,
             onBack = host::back,
+            onTemporaryChat = host::startTemporaryChat,
             onSend = host::send,
             onStop = host::stop,
             onLoadOlder = host::loadOlder,

@@ -88,6 +88,12 @@ sealed class ClientMessage {
          * screen that really draws the card declares it; null = not sent.
          */
         val cards: List<String>? = null,
+        /**
+         * SPEC §713: a TEMPORARY chat. The server keeps nothing of it (no conversation, no memory, no files). Null = not
+         * sent (every normal chat). A client sends nothing before the server's `ready` says `ephemeral: true`: an older
+         * server ignores the flag and would save the chat.
+         */
+        val ephemeral: Boolean? = null,
     ) : ClientMessage()
 
     @Serializable @SerialName("context")
@@ -290,6 +296,8 @@ sealed class ServerMessage {
         @SerialName("conversation_id") val conversationId: String? = null,
         /** SPEC §161: client messages this server understands beyond §1.3 (`audio_pause`, `played`). */
         val features: List<String> = emptyList(),
+        /** SPEC §713: this connection IS a temporary chat (the answer to `hello.ephemeral`). False from a server that does not know it. */
+        val ephemeral: Boolean = false,
     ) : ServerMessage()
 
     /**

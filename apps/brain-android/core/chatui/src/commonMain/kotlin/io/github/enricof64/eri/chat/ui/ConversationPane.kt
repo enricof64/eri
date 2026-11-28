@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Unarchive
@@ -285,6 +286,8 @@ class ConversationPaneActions(
      * the messages, [onMissing] is called when it is not on this branch; null = quotes not tappable.
      */
     val onRevealQuoted: ((id: String, onFound: (Int) -> Unit, onMissing: () -> Unit) -> Unit)? = null,
+    /** SPEC §713: «Nuova chat temporanea» in the ⋮ popup; null = not offered (and the popup is as before). */
+    val onTemporaryChat: (() -> Unit)? = null,
 )
 
 class VoiceChatActions(
@@ -394,7 +397,8 @@ fun ConversationPane(
     val lastAssistant = rows.indexOfLast { it.role == Role.ASSISTANT }
     val extras = model.extras
     val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
-    val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null)
+    val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null ||
+        (actions.onTemporaryChat != null && extras == null && model.online))
     val canSend = if (extras != null) extras.canSend else s.canSend
     val orbLink = chatOrbLink(s, model.online)
     // SPEC §350.3: tap on a quote → scroll to the original (the list's first row may be the «loading older» spinner)
@@ -715,6 +719,10 @@ private fun ChatPopup(
             }
             val showThinking = actions.onShowThinking
             val rows = mutableListOf<@Composable () -> Unit>()
+            // SPEC §713: not in ERI Code's chat (its sessions are the server's), and not while offline
+            actions.onTemporaryChat?.takeIf { model.extras == null && model.online }?.let { temp ->
+                rows += { PopupRow(Icons.Rounded.VisibilityOff, stringResource(Res.string.temp_chat_menu), onClick = { onDismiss(); temp() }) }
+            }
             if (showThinking != null) rows += {
                 PopupRow(Icons.Rounded.Psychology, stringResource(Res.string.show_thinking), onClick = { showThinking(!model.showThinking) },
                     trailing = { BrainSwitch(model.showThinking, { showThinking(it) }) })
