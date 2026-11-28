@@ -269,6 +269,13 @@
     <string name="deep_search_hint_input">What should I research in depth?</string>
     <string name="deep_search_sent">Deep Search</string>
     <string name="deep_search_toggle">Deep Search</string>
+    <string name="image_mode_entry">Generate image</string>
+    <string name="image_mode_chip">Image</string>
+    <string name="image_mode_hint_input">Describe the image to generate</string>
+    <string name="image_mode_remove">Leave image mode</string>
+    <string name="image_mode_hint">The next message is the prompt of a picture. Turns itself off after sending.</string>
+    <string name="image_mode_sent">Image</string>
+    <string name="image_model_selector">Image model</string>
     <string name="delete_conversation_title">Delete conversation</string>
     <string name="delete_project">Delete project</string>
     <string name="delete_project_text">Delete the project «%1$s»? Its conversations are kept, without a project.</string>

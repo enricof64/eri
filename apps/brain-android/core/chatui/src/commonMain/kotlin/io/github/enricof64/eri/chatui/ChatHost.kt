@@ -467,6 +467,7 @@ class ChatHost(
     private val modelSource = object : io.github.enricof64.eri.chat.conversation.ChatModelSource {
         override suspend fun chatModelList(): io.github.enricof64.eri.shared.history.CodeModelList =
             backend.chatModels().let { it.copy(results = io.github.enricof64.eri.chatui.composer.ComposerRules.usable(it.results)) }
+        override suspend fun imageModels() = backend.imageModels()
         override suspend fun paidUsage(conversationId: String) = backend.paidUsage(conversationId)
     }
 

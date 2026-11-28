@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chat.conversation
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeModelList
+import io.github.enricof64.eri.shared.history.ImageModelOffer
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.PaidAmount
@@ -15,6 +16,8 @@ interface ChatModelSource {
     suspend fun chatModels(): List<CodeModelInfo> = chatModelList().results
     /** `GET /v1/models/registry?use=chat` with full response. */
     suspend fun chatModelList(): CodeModelList = CodeModelList(chatModels())
+    /** `GET /v1/app/image-models` (SPEC §712): «Generate image» offered or not; the default = not offered. */
+    suspend fun imageModels(): ImageModelOffer = ImageModelOffer()
     /** `GET /v1/models/paid/usage?ref=<conversation id>`. */
     suspend fun paidUsage(conversationId: String): PaidUsage
 }
@@ -22,6 +25,7 @@ interface ChatModelSource {
 class ApiChatModelSource(private val repository: BrainRepository) : ChatModelSource {
     override suspend fun chatModelList() = repository.code().registry("chat")
     override suspend fun chatModels() = chatModelList().results
+    override suspend fun imageModels() = repository.code().imageModels()
     override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
 }
 

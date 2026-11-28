@@ -66,6 +66,9 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun conversation() = shoot("conversation") { ConversationPane(Fx.model(), Fx.actions(), Modifier) }
     @Test fun newChat() = shoot("new-chat") { ConversationPane(Fx.model(empty = true), Fx.actions(), Modifier) }
 
+    // SPEC §712: the composer's image mode (a NEW state: the states above must not move when the server offers nothing)
+    @Test fun imageMode() = shoot("image-mode") { ConversationPane(Fx.model(empty = true, imageMode = true), Fx.actions(), Modifier) }
+
     // SPEC §281: the email card in an answer, in its three states (FixtureMailApi: invented people, nothing is sent)
     @Test fun mailDraft() = shoot("mail-draft") { MailFx.card("draft", lang) }
     @Test fun mailSending() = shoot("mail-sending") { MailFx.card("sending", lang) }
@@ -108,7 +111,7 @@ private object MailFx {
 private object Fx {
     private val chat = FixtureChatBackend.FIXTURE_CHATS.first()
 
-    fun model(empty: Boolean = false): ConversationPaneModel {
+    fun model(empty: Boolean = false, imageMode: Boolean = false): ConversationPaneModel {
         val msgs = if (empty) emptyList() else listOf(
             UiMessage("u1", Role.USER, "Show me a small Kotlin example, a checklist and a comparison table."),
             UiMessage("a1", Role.ASSISTANT, FixtureChatBackend.FIXTURE_ANSWER),
@@ -119,6 +122,11 @@ private object Fx {
             agents = emptyList(), agent = null,
             modelChoice = ModelChoiceState(models = listOf(CodeModelInfo("eri", "ERI"), CodeModelInfo("eri-high", "ERI reasons"))),
             voiceChatOffered = true,
+            imageMode = if (!imageMode) io.github.enricof64.eri.chat.conversation.ImageModeUi() else io.github.enricof64.eri.chat.conversation.ImageModeUi(
+                offer = io.github.enricof64.eri.shared.history.ImageModelOffer(true, "local-image", listOf(
+                    io.github.enricof64.eri.shared.history.ImageModelInfo("local-image", "local-image", isDefault = true),
+                    io.github.enricof64.eri.shared.history.ImageModelInfo("cloud-image", "cloud-image", paid = true))),
+                active = true, picked = "cloud-image"),
         )
     }
 

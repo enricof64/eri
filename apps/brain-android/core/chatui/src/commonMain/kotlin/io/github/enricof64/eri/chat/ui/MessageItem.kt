@@ -189,6 +189,14 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
                     Text(stringResource(Res.string.deep_search_sent).uppercase(), style = BrainType.overline, color = c.t3)
                 }
             }
+            if (m.imageMode) {
+                // sent in the composer's image mode (SPEC §712): the picture is the answer
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), tint = c.t3)
+                    Spacer(Modifier.width(Space.xs))
+                    Text(stringResource(Res.string.image_mode_sent).uppercase(), style = BrainType.overline, color = c.t3)
+                }
+            }
             if (m.attachments.isNotEmpty()) {
                 val loader = actions.imageLoader
                 val pics = if (loader != null) m.attachments.filter { it.showsThumb() } else emptyList()

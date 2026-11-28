@@ -52,11 +52,16 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     val turnId = newTurnId()
     // a question-card answer is never a research; the toggle waits for the next typed message
     val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
+    // SPEC §712: the composer's image mode. The message IS the prompt: no files, no edit, no card answer; online turns only
+    val imageUi = _imageMode.value
+    val image = !deep && imageUi.on && askAnswer == null && clean.isNotEmpty() && files.isEmpty() && edit == null && !s.offlineCopy
+    val imageModel = if (image) imageUi.model?.id else null
     val tm = turnModel()
     val before = s
     // SPEC §392: a message that can wait (no files, not an edit, not a card answer) is kept on the device from now on
     val queue = offlineQueue
-    val record = if (queue != null && queue.accepts() && files.isEmpty() && edit == null && askAnswer == null) PendingMessage(
+    // (a picture request is never queued: it needs the server now and may cost)
+    val record = if (queue != null && queue.accepts() && files.isEmpty() && edit == null && askAnswer == null && !image) PendingMessage(
         turnId = turnId, conversationId = s.conversation?.id, draftKey = if (s.conversation == null) draftKey else null,
         create = if (s.conversation == null) newChatRequest(s) else null,
         text = clean, model = tm.model, mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null, thinking = tm.thinking,
@@ -70,13 +75,14 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         return true
     }
     if (record != null) queue?.live(record)
-    _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep,
+    _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep, imageMode = image,
         reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
     if (withFiles) _attachments.value = emptyList()
     _editing.value = null
     if (deep) _deepSearch.value = false
+    if (image) _imageMode.update { it.copy(active = false) }
     val parentId = edit?.let { ConversationReducer.editParent(it) }
-    val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null
+    val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else if (image) ClientMessage.Text.MODE_IMAGE else null
     val share = pendingShare.also { pendingShare = null }
     viewModelScope.launch {
         var textSent = false
@@ -87,7 +93,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
             queue?.adopt(turnId, cid)
             // kept until the conversation shows it (SPEC §16.8.1); with an offline queue the queue keeps it
             if (queue == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
-                hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId))
+                hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId, imageModel = imageModel))
             val conn = connected()
             for (f in files) {
                 val bytes = readAttachment(f)
@@ -107,6 +113,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
                     reasoningLevel = tm.reasoningLevel,
                     share = share,
                     replyTo = replyId,
+                    imageModel = imageModel,
                 ),
             )
             if (files.isNotEmpty()) releaseAttachments?.invoke(files)
@@ -210,6 +217,7 @@ internal fun ConversationViewModel.resend(entry: OutboxEntry) {
                     thinking = entry.thinking,
                     reasoningLevel = entry.reasoningLevel,
                     replyTo = entry.replyTo,
+                    imageModel = entry.imageModel,
                 ),
             )
         } catch (e: CancellationException) {

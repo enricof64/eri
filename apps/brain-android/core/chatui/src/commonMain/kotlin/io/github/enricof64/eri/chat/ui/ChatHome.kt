@@ -149,6 +149,7 @@ fun ChatHome(
     val draftRequest = draftRequests?.collectLifecycle()?.value
     val reasoning by conversation.reasoning.collectLifecycle()
     val deepSearch by conversation.deepSearch.collectLifecycle()
+    val imageMode by conversation.imageMode.collectLifecycle()
     val modelChoice by conversation.modelChoice.collectLifecycle()
     val inlineApprovals by conversation.approvals.collectLifecycle()
     val showThinking by conversation.showThinking.collectLifecycle()
@@ -749,6 +750,7 @@ fun ChatHome(
                 agents = ags.agents, agent = agent, folders = folders, draft = draft, modelChoice = modelChoice,
                 approvals = inlineApprovals,
                 deepSearch = deepSearch,
+                imageMode = imageMode,
                 showThinking = showThinking,
                 userDisplayName = userDisplayName,
                 space = if (spaceLabels) spaces?.activeOption else null,
@@ -773,6 +775,8 @@ fun ChatHome(
                 onRetry = { conversation.reload(); history.refresh() },
                 onReasoningOption = conversation::setReasoningOption,
                 onDeepSearch = conversation::setDeepSearch,
+                onImageMode = conversation::setImageMode,
+                onImageModel = conversation::selectImageModel,
                 onCondense = conversation::condenseNow,
                 onShowThinking = conversation::setShowThinking,
                 onSelectModel = conversation::selectModel,

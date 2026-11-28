@@ -50,6 +50,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val choice by conv.modelChoice.collectAsState()
     val thinking by conv.thinkingUi.collectAsState()
     val deep by conv.deepSearch.collectAsState()
+    val imageMode by conv.imageMode.collectAsState()
     val approvals by host.approvals.collectAsState()
     val showThinking by conv.showThinking.collectAsState()
     val reply by conv.replyTo.collectAsState()
@@ -113,7 +114,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         model = ConversationPaneModel(
             state = cs, attachments = attachments, editing = editing, reasoning = reasoning, reasoningModel = null,
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
-            deepSearch = deep, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
+            deepSearch = deep, imageMode = imageMode, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },
@@ -142,6 +143,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onRetry = host::reload,
             onReasoningOption = conv::setReasoningOption,
             onDeepSearch = conv::setDeepSearch,
+            onImageMode = conv::setImageMode,
+            onImageModel = conv::selectImageModel,
             onSelectModel = conv::selectModel,
             onSecondOpinion = { host.askSecondOpinion(it) },
             onConfirmPaid = host::confirmPaid,

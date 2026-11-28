@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.shared.net
 
+import io.github.enricof64.eri.shared.history.ImageModelOffer
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
@@ -158,6 +159,16 @@ class CodeApi(
      */
     suspend fun registry(use: String = "chat"): CodeModelList =
         get("/v1/models/registry", CodeModelList.serializer()) { parameter("use", use) }
+
+    /**
+     * The composer's «Generate image» (SPEC §712): is it offered to this person, and with which models.
+     * A server without the endpoint (404) or any failure offers nothing: the entry stays hidden.
+     */
+    suspend fun imageModels(): ImageModelOffer = try {
+        get("/v1/app/image-models", ImageModelOffer.serializer())
+    } catch (e: BrainApiException) {
+        ImageModelOffer()
+    }
 
     /** What a conversation or a Code session ([ref]) cost on paid models (P3). */
     suspend fun paidUsage(ref: String, days: Int = 30): PaidUsage =

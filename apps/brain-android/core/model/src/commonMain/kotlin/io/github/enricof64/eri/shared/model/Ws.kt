@@ -189,10 +189,14 @@ sealed class ClientMessage {
         val share: TurnShare? = null,
         /** SPEC §350.2: the id of the earlier message of this conversation this turn answers; null = not a reply. Never on offline or voice turns. */
         @SerialName("reply_to") val replyTo: String? = null,
+        /** SPEC §712: with [mode] = [MODE_IMAGE], the image model the person picked (an alias the server validates); null = the server's default. */
+        @SerialName("image_model") val imageModel: String? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */
             const val MODE_DEEP_RESEARCH = "deep_research"
+            /** The server draws the message as an image prompt instead of answering it (SPEC §712). */
+            const val MODE_IMAGE = "image"
         }
     }
 

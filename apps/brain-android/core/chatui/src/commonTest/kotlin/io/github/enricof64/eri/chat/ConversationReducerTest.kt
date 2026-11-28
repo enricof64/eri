@@ -54,6 +54,15 @@ class ConversationReducerTest {
         assertEquals(listOf(true, false), live.messages.map { it.deepResearch }, "the live user bubble is badged")
     }
 
+    @Test fun aMessageSentInImageModeKeepsItsBadgeFromTheArchive() {
+        val img = msg("u1", "user", "a lighthouse").copy(mode = ClientMessage.Text.MODE_IMAGE)
+        assertTrue(ConversationReducer.fromArchive(img).imageMode)
+        assertFalse(ConversationReducer.fromArchive(msg("u2", "user", "ciao")).imageMode)
+        assertFalse(ConversationReducer.fromArchive(msg("a1", "assistant", "ok").copy(mode = "image")).imageMode)
+        val live = ConversationReducer.userTurn(ConversationState(), "t1", "a lighthouse", imageMode = true)
+        assertEquals(listOf(true, false), live.messages.map { it.imageMode }, "the live user bubble is badged")
+    }
+
     @Test fun messagesOfAnotherTurnAreIgnored() {
         val s = ConversationReducer.userTurn(ConversationState(), "t1", "q")
             .apply(ServerMessage.TextDelta("other", "x"), ServerMessage.Error("other", "x", "boom"))

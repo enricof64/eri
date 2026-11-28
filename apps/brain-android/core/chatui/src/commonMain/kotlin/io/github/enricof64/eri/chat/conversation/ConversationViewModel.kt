@@ -216,6 +216,14 @@ class ConversationViewModel(
     internal val _deepSearch = MutableStateFlow(false)
     val deepSearch: StateFlow<Boolean> = _deepSearch.asStateFlow()
 
+    /**
+     * The composer's «Generate image» mode (SPEC §712): what the server offers, whether it is on and the model picked.
+     * One-shot like [deepSearch]: the next message is the picture's prompt, then it turns itself off (the «yes» to a
+     * paid model's confirmation is an ordinary message).
+     */
+    internal val _imageMode = MutableStateFlow(ImageModeUi())
+    val imageMode: StateFlow<ImageModeUi> = _imageMode.asStateFlow()
+
     /** Approval cards of the open conversation (SPEC §26.3). */
     internal val _approvals = MutableStateFlow(InlineApprovalsUi())
     val approvals: StateFlow<InlineApprovalsUi> = _approvals.asStateFlow()
@@ -371,6 +379,7 @@ class ConversationViewModel(
             _reasoning.value = false
             _reasoningLevel.value = null
             _deepSearch.value = false
+            _imageMode.update { it.copy(active = false) }
             resetModelChoice()
             choiceStore?.get(id)?.let { m -> _modelChoice.update { it.copy(selected = ChatModels.validSelection(it.models, m, it.localModel)) } }
             refreshPaidTotal(id)
@@ -449,6 +458,8 @@ class ConversationViewModel(
         _reasoning.value = false
         _reasoningLevel.value = null
         _deepSearch.value = false
+        _imageMode.update { it.copy(active = false) }
+        loadImageModels()      // a space switch starts a new chat: the work space answers «not offered»
         resetModelChoice()
         paidConfirmed = paidConfirmed - ChatModels.NEW_CHAT
         _approvals.value = InlineApprovalsUi.cleared()
@@ -579,9 +590,44 @@ class ConversationViewModel(
     }
 
     /** The «Deep Search» toggle: for the next message only (see [deepSearch]). */
-    fun setDeepSearch(on: Boolean) { _deepSearch.value = on }
+    fun setDeepSearch(on: Boolean) {
+        _deepSearch.value = on
+        if (on) _imageMode.update { it.copy(active = false) }
+    }
+
+    /** «Genera immagine» in the «+» menu (SPEC §712): for the next message only; not with attachments, not instead of a research. */
+    fun setImageMode(on: Boolean) {
+        if (on && (!_imageMode.value.offered || _attachments.value.isNotEmpty())) return
+        _imageMode.update { it.copy(active = on) }
+        if (on) _deepSearch.value = false
+    }
+
+    /** The image model picked in the mode's selector; ignored if the server does not list it. */
+    fun selectImageModel(id: String) {
+        _imageMode.update { m -> if (m.offer.models.any { it.id == id }) m.copy(picked = id) else m }
+    }
+
+    /** Asks the server whether «Generate image» is offered to this person and with which models; any failure = not offered. */
+    fun loadImageModels() {
+        val src = models ?: return
+        viewModelScope.launch {
+            val offer = try {
+                src.imageModels()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                io.github.enricof64.eri.shared.history.ImageModelOffer()
+            }
+            _imageMode.update { m ->
+                val keep = m.picked?.takeIf { p -> offer.models.any { it.id == p } }
+                m.copy(offer = offer, picked = keep, active = m.active && offer.offered)
+            }
+        }
+    }
 
     fun addAttachments(items: List<PendingAttachment>) {
+        // a picture prompt carries no attachments: adding one leaves the image mode
+        if (items.isNotEmpty()) _imageMode.update { it.copy(active = false) }
         _attachments.update { cur -> (cur + items.filter { n -> cur.none { it.uri == n.uri } }).take(AttachmentRules.MAX_FILES) }
     }
 
@@ -801,6 +847,7 @@ class ConversationViewModel(
     /** The chat models of the registry, for the selector; a failure leaves it hidden (the phone's model may still be offered). */
     fun loadModels() {
         refreshLocalModel()
+        loadImageModels()
         val src = models ?: return
         viewModelScope.launch {
             val modelList = try {

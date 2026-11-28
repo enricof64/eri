@@ -148,6 +148,8 @@ class ConversationPaneModel(
     val approvals: io.github.enricof64.eri.chat.conversation.InlineApprovalsUi = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi(),
     /** The composer's «Deep Search» toggle (SPEC §29.1): the next message is a deep research. */
     val deepSearch: Boolean = false,
+    /** The composer's «Generate image» mode (SPEC §712): what the server offers and whether it is on. */
+    val imageMode: io.github.enricof64.eri.chat.conversation.ImageModeUi = io.github.enricof64.eri.chat.conversation.ImageModeUi(),
     /** The in-chat voice mode, while it runs (its bar replaces the composer); null = none. */
     val voiceChat: io.github.enricof64.eri.chat.voice.VoiceChatUiState? = null,
     /** The empty composer's button can start a voice chat now. */
@@ -251,6 +253,9 @@ class ConversationPaneActions(
     val onSecondOpinion: (String) -> Unit = {},
     /** The «Deep Search» toggle (SPEC §29.1). */
     val onDeepSearch: (Boolean) -> Unit = {},
+    /** «Genera immagine» on/off and its model (SPEC §712). */
+    val onImageMode: (Boolean) -> Unit = {},
+    val onImageModel: (String) -> Unit = {},
     val onConfirmPaid: () -> Unit = {},
     val onDismissPaid: () -> Unit = {},
     /** The chat's files (its project's folders and its own); null = not offered (a new chat). */
@@ -562,6 +567,11 @@ fun ConversationPane(
                     onReasoningOption = actions.onReasoningOption,
                     deepSearch = model.deepSearch,
                     onDeepSearch = actions.onDeepSearch,
+                    // not with the phone's model nor offline: the server draws
+                    imageMode = model.imageMode.takeIf { !s.local && !s.phonePick && !s.offlineCopy && extras == null }
+                        ?: io.github.enricof64.eri.chat.conversation.ImageModeUi(),
+                    onImageMode = actions.onImageMode,
+                    onImageModel = actions.onImageModel,
                     onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
                     onCancelEdit = actions.onCancelEdit,

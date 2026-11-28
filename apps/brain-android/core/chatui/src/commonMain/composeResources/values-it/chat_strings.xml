@@ -269,6 +269,13 @@
     <string name="deep_search_hint_input">Cosa vuoi che ricerchi a fondo?</string>
     <string name="deep_search_sent">Deep Search</string>
     <string name="deep_search_toggle">Deep Search</string>
+    <string name="image_mode_entry">Genera immagine</string>
+    <string name="image_mode_chip">Immagine</string>
+    <string name="image_mode_hint_input">Descrivi l'immagine da generare</string>
+    <string name="image_mode_remove">Esci dalla modalità immagine</string>
+    <string name="image_mode_hint">Il prossimo messaggio è il prompt di un'immagine. Si disattiva dopo l'invio.</string>
+    <string name="image_mode_sent">Immagine</string>
+    <string name="image_model_selector">Modello immagine</string>
     <string name="delete_conversation_title">Elimina la conversazione</string>
     <string name="delete_project">Elimina il progetto</string>
     <string name="delete_project_text">Eliminare il progetto «%1$s»? Le sue conversazioni restano, senza progetto.</string>

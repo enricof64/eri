@@ -32,6 +32,8 @@ data class OutboxEntry(
     val attempts: Int = 1,
     /** SPEC §350: the message this turn answers; sent again with it. */
     val replyTo: String? = null,
+    /** SPEC §712: the image model of an image-mode message; sent again with it. */
+    val imageModel: String? = null,
 )
 
 /** Where the entries live: SharedPreferences in the app ([io.github.enricof64.eri.chat.data.PrefsOutboxStore]). */

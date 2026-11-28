@@ -47,6 +47,9 @@ interface ChatBackend {
     /** The chat models the person may use (`GET /v1/models/registry?use=chat`); empty = no picker. */
     suspend fun chatModels(): io.github.enricof64.eri.shared.history.CodeModelList = io.github.enricof64.eri.shared.history.CodeModelList()
 
+    /** SPEC §712: is «Generate image» offered to the person, and with which models (`GET /v1/app/image-models`); nothing = not offered. */
+    suspend fun imageModels(): io.github.enricof64.eri.shared.history.ImageModelOffer = io.github.enricof64.eri.shared.history.ImageModelOffer()
+
     /** The person's chat defaults (default model, thinking, level) for a NEW chat; the defaults of an older server. */
     suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs = io.github.enricof64.eri.shared.history.ChatPrefs()
 
@@ -329,6 +332,8 @@ class RepositoryChatBackend(
     override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs) = repository.history().setChatPrefs(prefs)
 
     override suspend fun chatModels() = repository.code().registry("chat")
+
+    override suspend fun imageModels() = repository.code().imageModels()
 
     override suspend fun chatPrefs() = repository.history().chatPrefs()
 

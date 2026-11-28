@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.outlined.Lightbulb as LightbulbOutlined
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
@@ -151,6 +152,10 @@ fun Composer(
     /** «Deep Search» (SPEC §29.1): ON = the next message is sent as a deep research, then it turns off. */
     deepSearch: Boolean = false,
     onDeepSearch: (Boolean) -> Unit = {},
+    /** «Genera immagine» (SPEC §712): what the server offers and the mode's state; the default offers nothing, so nothing is drawn. */
+    imageMode: io.github.enricof64.eri.chat.conversation.ImageModeUi = io.github.enricof64.eri.chat.conversation.ImageModeUi(),
+    onImageMode: (Boolean) -> Unit = {},
+    onImageModel: (String) -> Unit = {},
     /** The context ring (SPEC §34.4), next to the selectors; null = hidden (nothing known yet). */
     contextRing: (@Composable () -> Unit)? = null,
     /** The state of the 44 dp voice orb (ERI thinking / speaking in this chat). */
@@ -205,6 +210,9 @@ fun Composer(
     val withMic = platform::withMic
 
     // ERI Code steers a running agent: with text in the field, «busy» does not block sending
+    // SPEC §712: the entry of the «+» menu and the mode itself need a server that can draw, an online chat, and no files or edit in the field
+    val imageEntry = imageMode.offered && offlineLabel == null && !compact && editing == null && (attachments.isEmpty() || imageMode.on)
+    val imageOn = imageMode.on && imageEntry
     val blocked = busy && !(sendWhileBusy && (input.isNotBlank() || attachments.isNotEmpty()))
 
     fun submit() {
@@ -244,7 +252,8 @@ fun Composer(
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-            val hint = if (deepSearch && offlineLabel == null) stringResource(Res.string.deep_search_hint_input)
+            val hint = if (imageOn) stringResource(Res.string.image_mode_hint_input)
+                else if (deepSearch && offlineLabel == null) stringResource(Res.string.deep_search_hint_input)
                 else hint ?: stringResource(Res.string.input_hint, assistantName)
             if (input.isEmpty() && dictating.partial.isEmpty()) Text(hint, style = inputStyle, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
@@ -267,39 +276,49 @@ fun Composer(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (attachPhotos || attachCamera || attachFiles || onLinkFolder != null) Box {
+            if (attachPhotos || attachCamera || attachFiles || onLinkFolder != null || imageEntry) Box {
                 ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.attach), onClick = { menu = true }, size = 36.dp, iconSize = 20.dp,
                     outline = true, enabled = (!busy || sendWhileBusy) && attachments.size < 5 && offlineLabel == null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (attachPhotos) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                    // in image mode the message is a prompt: nothing to attach
+                    if (attachPhotos && !imageOn) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
                         onClick = { menu = false; platform.pickPhotos() })
-                    if (attachCamera) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
+                    if (attachCamera && !imageOn) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
                         onClick = { menu = false; platform.takePhoto() })
-                    if (attachFiles) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                    if (attachFiles && !imageOn) DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
                         onClick = { menu = false; platform.pickFiles() })
-                    onLinkFolder?.let { link ->
+                    onLinkFolder?.takeIf { !imageOn }?.let { link ->
                         DropdownMenuItem(text = { Text(stringResource(Res.string.pf_link_folder)) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                             onClick = { menu = false; link() })
                     }
+                    if (imageEntry) DropdownMenuItem(
+                        text = { Text(stringResource(if (imageOn) Res.string.image_mode_remove else Res.string.image_mode_entry)) },
+                        leadingIcon = { Icon(if (imageOn) Icons.Rounded.Close else Icons.Rounded.Image, null) },
+                        onClick = { menu = false; onImageMode(!imageOn) })
                 }
             }
             if (compact) Spacer(Modifier.weight(1f)) else {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     leadingChips?.invoke()
+                    if (imageOn) {
+                        // SPEC §712: the picture is drawn by an image model: the chat's own selectors do not apply
+                        ImageModeChip(onRemove = { onImageMode(false) })
+                        ImageModelSelector(imageMode, enabled = !busy, onSelect = onImageModel)
+                    }
                     // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
-                    if (showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
-                    if (reasoningOptions.isNotEmpty() && offlineLabel == null) {
+                    if (!imageOn && showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
+                    if (!imageOn && reasoningOptions.isNotEmpty() && offlineLabel == null) {
                         ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
                             onSelect = onReasoningOption)
                     }
                     // SPEC 441: a visible pill next to the model chip (the web's «Secondo parere» select); the menu section stays
                     val apis = models.filter { it.paid && it.available }
-                    if (onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
+                    if (!imageOn && onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
                         SecondOpinionChip(apis, enabled = !busy, onPick = onSecondOpinion)
                     }
-                    if (models.isNotEmpty() || localModel != null || defaultModel != null) {
+                    if (!imageOn && (models.isNotEmpty() || localModel != null || defaultModel != null)) {
                         // offline the phone answers anyway (locked); picked on purpose it can be switched back
                         ModelSelector(models, selectedModel, localModel, defaultModel,
                             enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel,
@@ -361,6 +380,54 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
     val label = stringResource(Res.string.deep_search_toggle)
     ChatChip(label, selected = on, onClick = { onToggle(!on) }, enabled = enabled, icon = Icons.Rounded.TravelExplore,
         height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
+}
+
+/**
+ * «Genera immagine» (SPEC §712): the visible, removable chip of the image mode (filled, with an X). The next message is the
+ * prompt of a picture; the mode turns itself off once it is sent.
+ */
+@Composable
+private fun ImageModeChip(onRemove: () -> Unit) {
+    val label = stringResource(Res.string.image_mode_chip)
+    val remove = stringResource(Res.string.image_mode_remove)
+    val hint = stringResource(Res.string.image_mode_hint)
+    ChatChip(label, selected = true, onClick = onRemove, icon = Icons.Rounded.Image, height = 34.dp, fontSize = 12.5.sp,
+        description = "$label. $hint $remove",
+        trailing = { Icon(Icons.Rounded.Close, null, Modifier.size(15.dp), tint = BrainTheme.colors.bg) })
+}
+
+/**
+ * The image mode's model selector: small like the chat's, the models the SERVER lists (never a fixed list), a paid one
+ * says «a pagamento». With a single model it is a label (nothing to pick), still saying whether it costs.
+ */
+@Composable
+private fun ImageModelSelector(mode: io.github.enricof64.eri.chat.conversation.ImageModeUi, enabled: Boolean, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = mode.model ?: return
+    val selector = stringResource(Res.string.image_model_selector)
+    val paid = stringResource(Res.string.code_model_paid)
+    Box {
+        ChatChip(
+            label = current.title, selected = false, onClick = { open = true }, enabled = enabled && mode.canPick,
+            icon = Icons.Rounded.Memory, height = 34.dp, fontSize = 12.5.sp, modifier = Modifier.widthIn(max = 200.dp),
+            description = "$selector: ${current.title}" + if (current.paid) ", $paid" else "",
+            trailing = if (current.paid) ({ PaidBadge() }) else null,
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            mode.offer.models.forEach { m ->
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            if (m.paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
+                        }
+                    },
+                    leadingIcon = { RadioButton(selected = m.id == current.id, onClick = null) },
+                    onClick = { open = false; onSelect(m.id) },
+                )
+            }
+        }
+    }
 }
 
 /**

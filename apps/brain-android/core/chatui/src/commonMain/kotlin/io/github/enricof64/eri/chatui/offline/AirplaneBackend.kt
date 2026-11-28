@@ -55,6 +55,7 @@ class AirplaneBackend(private val inner: ChatBackend, private val off: MutableSt
     override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs) = net { inner.setChatPrefs(prefs) }
     override suspend fun projects() = net { inner.projects() }
     override suspend fun chatModels() = net { inner.chatModels() }
+    override suspend fun imageModels() = net { inner.imageModels() }
     override suspend fun paidUsage(conversationId: String) = net { inner.paidUsage(conversationId) }
     override suspend fun condense(id: String) = net { inner.condense(id) }
     override suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?) = net { inner.regenerate(id, model, thinking, reasoningLevel) }

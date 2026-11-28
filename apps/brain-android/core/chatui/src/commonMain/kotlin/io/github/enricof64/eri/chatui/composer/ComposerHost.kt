@@ -67,6 +67,7 @@ fun ComposerHost(controller: ChatHost, s: ConversationState, handBack: String?) 
     val mc by controller.modelChoice.collectAsState()
     val thinking by controller.thinkingUi.collectAsState()
     val deep by controller.deepSearch.collectAsState()
+    val imageMode by controller.conv.imageMode.collectAsState()
     val condenseFailure by controller.condenseFailure.collectAsState()
     val attachments by controller.attachments.collectAsState()
     val editing by controller.drafts.editing.collectAsState()
@@ -97,6 +98,8 @@ fun ComposerHost(controller: ChatHost, s: ConversationState, handBack: String?) 
     LaunchedEffect(notice) { if (notice != null) { delay(5000); notice = null } }
 
     val platform = remember(controller) { IosComposerPlatform(controller) }
+    // SPEC §712: focus mode shows no chips, so the image mode cannot stay on out of sight
+    LaunchedEffect(focusOn) { if (focusOn) controller.conv.setImageMode(false) }
     Column {
         notice?.let { NoticeLine(it, onDismiss = { notice = null }) }
         condenseFailure?.let { f ->
@@ -141,6 +144,9 @@ fun ComposerHost(controller: ChatHost, s: ConversationState, handBack: String?) 
                 onVoiceChat = controller.voice?.takeIf { online && !running }?.let { v -> { v.start(s.conversation?.id) } },
                 deepSearch = deep,
                 onDeepSearch = { controller.conv.setDeepSearch(it) },
+                imageMode = if (online && !focusOn) imageMode else io.github.enricof64.eri.chat.conversation.ImageModeUi(),
+                onImageMode = { controller.conv.setImageMode(it) },
+                onImageModel = { controller.conv.selectImageModel(it) },
                 contextRing = s.context?.let { ctx ->
                     @Composable { ContextRing(ctx, s.condensing, spend, canCondense = !running && s.canSend && s.conversation != null, onCondense = controller::condense) }
                 },

@@ -77,6 +77,8 @@ data class UiMessage(
     val connectionLost: Boolean = false,
     /** A user message sent with the «Deep Search» toggle on (SPEC §29.1). */
     val deepResearch: Boolean = false,
+    /** A user message sent in the composer's image mode (SPEC §712). */
+    val imageMode: Boolean = false,
     /** In-chat timers of this answer (SPEC §33): from the archive, `done`, or live `timer` events. */
     val timers: List<ChatTimer> = emptyList(),
     /** Numbered sources of the answer (SPEC §37.1): `[n]` chips and the «Fonti» row. From the archive or `done`. */
@@ -226,6 +228,7 @@ object ConversationReducer {
         steps = m.steps,
         offline = m.offline,
         deepResearch = m.isUser && m.mode == ClientMessage.Text.MODE_DEEP_RESEARCH,
+        imageMode = m.isUser && m.mode == ClientMessage.Text.MODE_IMAGE,
         timers = m.timers,
         sources = m.sources,
         seq = m.seq,
@@ -310,6 +313,7 @@ object ConversationReducer {
         attachments: List<HistoryAttachment> = emptyList(),
         editOf: String? = null,
         deepResearch: Boolean = false,
+        imageMode: Boolean = false,
         reasoning: Boolean = false,
         nowMs: Long = nowMs(),
         /** SPEC §350: the quote the bubble shows until the reload brings the stored one. */
@@ -323,7 +327,7 @@ object ConversationReducer {
         return state.copy(
             messages = base +
                 UiMessage("${UiMessage.LOCAL_PREFIX}u-$turnId", Role.USER, text, parentId = parent, attachments = attachments, turnId = turnId,
-                    deepResearch = deepResearch, replyTo = replyTo) +
+                    deepResearch = deepResearch, imageMode = imageMode, replyTo = replyTo) +
                 UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId, reasoning = reasoning),
             busy = true,
             turnId = turnId,
