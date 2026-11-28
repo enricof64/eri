@@ -38,6 +38,10 @@ data class FreeBusy(
     val info: List<FreeBusyInfo> = emptyList(),
 )
 
+/** One of the person's own calendars: [writable] false = the confirmation shows it greyed with the [reason] (`subscribed` | `read_only`). */
+@Serializable
+data class CalendarOption(val name: String, val writable: Boolean = true, val reason: String = "")
+
 @Serializable
 data class ScheduleCardDto(
     val id: String,
@@ -53,6 +57,8 @@ data class ScheduleCardDto(
     val excerpt: String = "",
     val calendar: String = "",
     val calendars: List<String> = emptyList(),
+    /** Every own calendar with whether it can be written to (SPEC §362.5); empty from an older server: use [calendars]. */
+    @SerialName("calendar_options") val calendarOptions: List<CalendarOption> = emptyList(),
     @SerialName("event_uid") val eventUid: String = "",
     val ambiguous: Boolean = false,
     @SerialName("work_unchecked") val workUnchecked: Boolean = false,

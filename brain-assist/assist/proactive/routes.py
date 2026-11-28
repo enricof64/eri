@@ -390,11 +390,14 @@ async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
     """SPEC §362: the person's (possibly edited) confirmation creates the event in one of THEIR OWN
     calendars (never a «Google – …» mirror, never a shared one): an explicit name always."""
     from .. import brain
-    allowed = await schedule.own_calendars(uid)
+    opts = await schedule.calendar_options(uid)
+    allowed = [o["name"] for o in opts if o["writable"]]
     if not allowed:
         raise ApiError(409, "proactive.no_calendar", "no writable calendar of yours")
     cal = (ev.calendar if ev and ev.calendar else a.get("calendar")) or allowed[0]
     if cal not in allowed:
+        if any(o["name"] == cal for o in opts):      # known in advance: no attempt, no half-done write
+            raise ApiError(409, "proactive.calendar_read_only", f"calendar «{cal}» is read-only")
         raise ApiError(422, "proactive.calendar", "choose one of your own calendars")
     title = schedule.clean(ev.title if ev else a.get("title"), 120) or "Appuntamento"
     start = schedule.clean(ev.start if ev else a.get("start"), 40)
@@ -415,6 +418,7 @@ async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
     except ApiError as err:
         raise _calendar_error(err, cal)
     uid_ev = str(created.get("uid") or "")
+    schedule.remember_calendar(uid, str(a.get("room") or ""), cal)
     a = {**a, "title": title, "start": s_dt.isoformat(), "end": e_dt.isoformat(), "calendar": cal, "event_uid": uid_ev}
     return f"evento creato in «{cal}»", a
 

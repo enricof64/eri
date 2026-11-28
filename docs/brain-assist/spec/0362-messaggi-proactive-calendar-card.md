@@ -81,3 +81,20 @@ calendar was read-only is a hypothesis built from the code; it has not been conf
   failed server dismiss does not bring the card back on reopening. After a success the card shows «Aggiunto» + «Annulla» for 10 s and
   closes; the server never proposes a decided card again (tests pin both).
 - Not done here: telling read-only calendars apart in advance (PR 2), the remembered calendar, the place field.
+
+### 362.5 Writable calendars in advance, a calendar that reads as a control, the last choice remembered (2026-11-28)
+
+- mem0-api `GET /v1/calendar/calendars` adds `writable` (`true` | `false` | `null` = the server did not say) and `read_only_reason`
+  (`subscribed` for an ICS feed, `read_only` for a share without write rights). One extra best-effort PROPFIND per agenda asks
+  `resourcetype` + `current-user-privilege-set` (RFC 3744); any failure of that probe is «unknown», never an error of the listing.
+  The enumeration shared with the ingest is untouched. `null` is treated as writable everywhere (fail open, as before).
+- brain-assist: `schedule.calendar_options(uid)` = the person's own calendars with `{name, writable, reason}`; the card carries
+  `calendars` (writable names only: an older app keeps working) and `calendar_options` (all, so the new app can show the others greyed with
+  the reason). `accept` into a calendar known to be read-only is `409 proactive.calendar_read_only` BEFORE any write. The stored card's
+  calendars are recomputed on every reopening (`_refresh`).
+- Default calendar: this chat's last choice, else the person's last choice, else the first writable (never the first of the list):
+  server-side cursors `schedcal:<room hash>` / `schedcal:any`, set when an event is created, so every device sees the same default.
+- App: the calendar is a labelled outlined button with a caret; date and time are outlined buttons too; read-only calendars are listed,
+  disabled, with «(sola lettura)» / «(sottoscrizione, sola lettura)». «Mostra come» is two chips, **Occupato** (default) and **Libero**
+  (before: a bare switch under a label that named its current state, which read as disabled).
+- Not verified: the real Nextcloud answer for a subscription or a read-only share (parsed from the RFC 3744 shapes in a test, not from the server).

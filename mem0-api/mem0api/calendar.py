@@ -10,6 +10,7 @@ from brain_core.connectors.caldav import (
 )
 from brain_core.retrieval import calendar_sources
 from brain_core.scopes import labels as _labels
+import re
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException
 from typing import Any, Dict, List, Optional, Tuple
@@ -59,6 +60,58 @@ def _caldav_creds_for(user: str) -> tuple:
 _CALDAV_PROPFIND = (
     '<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/">'
     '<d:prop><d:resourcetype/><d:displayname/><cs:getctag/></d:prop></d:propfind>')
+
+
+# What the person may do with each collection: the standard `current-user-privilege-set` (RFC 3744) and, for an ICS
+# subscription, the `subscribed` resource type. Asked in a SEPARATE PROPFIND so the enumeration above, shared with the
+# ingest, does not change.
+_CALDAV_PROPFIND_ACL = (
+    '<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/">'
+    '<d:prop><d:resourcetype/><d:current-user-privilege-set/></d:prop></d:propfind>')
+_ACL_RESP_RE = re.compile(r"<(?:\w+:)?response[^>]*>(.*?)</(?:\w+:)?response>", re.S | re.I)
+_ACL_HREF_RE = re.compile(r"<(?:\w+:)?href[^>]*>([^<]*)</(?:\w+:)?href>", re.I)
+_ACL_PRIV_RE = re.compile(r"<(?:\w+:)?(write|write-content|bind|all)\b", re.I)
+_ACL_PRIVSET_RE = re.compile(r"<(?:\w+:)?current-user-privilege-set\b", re.I)
+
+
+def _href_key(href: str) -> str:
+    from urllib.parse import unquote, urlsplit
+    return unquote(urlsplit((href or "").strip()).path).rstrip("/")
+
+
+def parse_calendar_access(xml: str) -> Dict[str, Tuple[Optional[bool], str]]:
+    """{collection path: (writable, reason)} from a PROPFIND of `_CALDAV_PROPFIND_ACL`.
+
+    `writable` is None when the server did not say (no privilege set): callers fail OPEN, as before. `reason` is
+    `subscribed` (an ICS feed: read-only by nature) or `read_only` (a share without write rights) or empty.
+    """
+    out: Dict[str, Tuple[Optional[bool], str]] = {}
+    for resp in _ACL_RESP_RE.findall(xml or ""):
+        href = next(iter(_ACL_HREF_RE.findall(resp)), "")
+        if not href:
+            continue
+        if re.search(r"<(?:\w+:)?subscribed\b", resp, re.I):
+            out[_href_key(href)] = (False, "subscribed")
+        elif _ACL_PRIVSET_RE.search(resp):
+            can = bool(_ACL_PRIV_RE.search(resp))
+            out[_href_key(href)] = (can, "" if can else "read_only")
+        else:
+            out[_href_key(href)] = (None, "")
+    return out
+
+
+def _caldav_access(creds: tuple, only=None) -> Dict[str, Tuple[Optional[bool], str]]:
+    """Best effort: any failure is «unknown» (empty), never an error of the listing."""
+    import httpx as _httpx
+    url, user, password = creds
+    try:
+        home, _origin = _caldav_collections_home(url, user)
+        r = _httpx.request("PROPFIND", home, content=_CALDAV_PROPFIND_ACL, auth=(user, password),
+                           headers={"Depth": "1", "Content-Type": "application/xml"}, timeout=15)
+        return parse_calendar_access(r.text) if r.status_code < 400 else {}
+    except Exception as e:  # noqa: BLE001
+        print(f"calendar: access probe failed ({type(e).__name__})")
+        return {}
 
 
 def _caldav_calendars(creds: Optional[tuple] = None, only=None):
@@ -202,8 +255,11 @@ def calendar_list_calendars(user_id: str = ""):
         # `owner` on the calendar, not just the name: two agendas can have two
         # calendars with the same display name, and without the owner the UI
         # could not tell them apart nor say which one is shared.
-        out.extend({"name": c.name, "url": str(c.url), "owner": owner}
-                   for c in _caldav_calendars(creds, only=_cal_only(owner)))
+        access = _caldav_access(creds) if creds else {}
+        for c in _caldav_calendars(creds, only=_cal_only(owner)):
+            writable, why = access.get(_href_key(str(c.url)), (None, ""))
+            # `writable: null` = unknown (the server gave no privileges): callers treat it as writable, as before.
+            out.append({"name": c.name, "url": str(c.url), "owner": owner, "writable": writable, "read_only_reason": why})
     return {"calendars": out}
 
 def _calendar_events(start: Optional[str] = None, end: Optional[str] = None,

@@ -483,3 +483,52 @@ def test_brain_req_carries_the_upstream_error_code_without_changing_the_message(
     with pytest.raises(ApiError) as e:
         asyncio.run(brain.calendar_create("erin", {"summary": "a", "start": "2026-11-19T10:30"}))
     assert e.value.message == "upstream HTTP 409" and e.value.upstream_code == "calendar.read_only"
+
+
+# ── SPEC §362.5: read-only calendars are known in advance; the chosen calendar is remembered ─────────────────────
+def _with_readonly(cal):
+    cal.calendars = [{"name": "Feed", "url": "https://x/dav/calendars/erin/feed/", "owner": "erin", "writable": False, "read_only_reason": "subscribed"},
+                     {"name": "Shared RO", "url": "https://x/dav/calendars/erin/ro/", "owner": "erin", "writable": False, "read_only_reason": "read_only"},
+                     {"name": "Personnel", "url": "https://x/dav/calendars/erin/personal/", "owner": "erin", "writable": True},
+                     {"name": "Unknown", "url": "https://x/dav/calendars/erin/unk/", "owner": "erin", "writable": None},
+                     {"name": "Famille", "url": "https://x/dav/calendars/erin/famille/", "owner": "family", "writable": True}]
+
+
+def test_card_lists_only_writable_calendars_and_explains_the_others(env):
+    m, cal = env
+    _with_readonly(cal)
+    c = run(them("domani alle 10"))["card"]
+    assert c["calendars"] == ["Personnel", "Unknown"]                 # None = unknown = writable (fail open); never the borrowed one
+    assert c["calendar"] == "Personnel"                              # not «Feed», which sorts first
+    opts = {o["name"]: o for o in c["calendar_options"]}
+    assert opts["Feed"] == {"name": "Feed", "writable": False, "reason": "subscribed"}
+    assert opts["Shared RO"]["reason"] == "read_only" and opts["Personnel"]["writable"] and "Famille" not in opts
+
+
+def test_accepting_into_a_known_read_only_calendar_is_refused_before_any_write(env, client, fake):
+    m, cal = env
+    _with_readonly(cal)
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h,
+                    json={"confirm": True, "event": {"title": "x", "start": c["start"], "calendar": "Feed"}})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "proactive.calendar_read_only" and cal.created == []
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h,
+                     json={"confirm": True, "event": {"title": "x", "start": c["start"], "calendar": "Unknown"}})
+    assert ok.status_code == 200 and cal.created[0][1]["calendar"] == "Unknown"
+
+
+def test_last_calendar_is_remembered_per_chat_then_per_person(env, client, fake):
+    m, cal = env
+    _with_readonly(cal)
+    c, h = _card_and_headers(env, client, fake)
+    assert c["calendar"] == "Personnel"
+    assert client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h,
+                       json={"confirm": True, "event": {"title": "x", "start": c["start"], "calendar": "Unknown"}}).status_code == 200
+    same = run(them("domani alle 10"), room="!room1:example.org", ts=now_dt().timestamp() + 1)
+    assert same["card"] is None                                       # decided: no duplicate
+    other_chat = run(them("domani alle 10"), room="!room9:example.org")["card"]
+    assert other_chat["calendar"] == "Unknown"                        # the person's last choice
+    # a calendar that turned read-only since is never the default
+    cal.calendars[3]["writable"] = False
+    again = run(them("domani alle 10"), room="!room9:example.org")["card"]
+    assert again["calendar"] == "Personnel" and "Unknown" not in again["calendars"]

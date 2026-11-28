@@ -85,6 +85,18 @@ class ScheduleCardTest {
         assertEquals(SchedulePhase.Hidden, s.onIgnore().phase)
     }
 
+    @Test fun decodesCalendarOptionsAndStaysCompatibleWithAnOlderServer() {
+        val n = BrainJson.decodeFromString(
+            ScheduleCardResponse.serializer(),
+            """{"card":{"id":"e1","calendar":"Personal","calendars":["Personal"],
+            "calendar_options":[{"name":"Feed","writable":false,"reason":"subscribed"},{"name":"Personal"}]}}""",
+        ).card!!
+        assertEquals(listOf(false, true), n.calendarOptions.map { it.writable })
+        assertEquals("subscribed", n.calendarOptions.first().reason)
+        val old = BrainJson.decodeFromString(ScheduleCardResponse.serializer(), """{"card":{"id":"e1","calendars":["Personal"]}}""").card!!
+        assertTrue(old.calendarOptions.isEmpty() && old.calendars == listOf("Personal"))
+    }
+
     @Test fun decodesTheServerCard() {
         val r = BrainJson.decodeFromString(
             ScheduleCardResponse.serializer(),

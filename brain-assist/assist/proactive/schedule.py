@@ -285,17 +285,49 @@ def key_for(room_id: str, start: datetime) -> str:
     return f"{room_id[:120]}|{start.strftime('%Y-%m-%dT%H')}:{minute:02d}"
 
 
-async def own_calendars(uid: str) -> List[str]:
-    """Where an event may be created: the person's OWN calendars, never a read-only «Google – …» mirror
-    (the mirror reconcile would delete it) and never a borrowed shared one."""
+async def calendar_options(uid: str) -> List[Dict[str, Any]]:
+    """Every calendar the person OWNS (never a «Google – …» mirror, never a borrowed shared one) with whether an event can
+    be written to it: `{name, writable, reason}`, `reason` = `subscribed` (an ICS feed) | `read_only` | empty. mem0-api
+    reports `writable: null` when the server did not say: that is treated as writable (fail open, as before)."""
     try:
         d = await brain.calendar_calendars(uid)
     except ApiError:
         return []
     me = (uid or "").strip().lower()
-    return [str(c.get("name")) for c in d.get("calendars") or []
-            if str(c.get("owner") or "").strip().lower() == me and not MIRROR_RX.search(str(c.get("url") or ""))
-            and str(c.get("name") or "").strip() and not str(c.get("name")).startswith("Google – ")]
+    out: List[Dict[str, Any]] = []
+    for c in d.get("calendars") or []:
+        name = str(c.get("name") or "").strip()
+        if (str(c.get("owner") or "").strip().lower() != me or MIRROR_RX.search(str(c.get("url") or ""))
+                or not name or name.startswith("Google – ")):
+            continue
+        ro = c.get("writable") is False
+        out.append({"name": name, "writable": not ro, "reason": str(c.get("read_only_reason") or "read_only")[:20] if ro else ""})
+    return out
+
+
+async def own_calendars(uid: str) -> List[str]:
+    """Where an event may be created: the writable ones among the person's OWN calendars."""
+    return [o["name"] for o in await calendar_options(uid) if o["writable"]]
+
+
+def _cal_cursor(room_id: str) -> str:
+    return f"schedcal:{hashlib.sha256((room_id or '')[:120].encode('utf-8')).hexdigest()[:24]}"
+
+
+def remember_calendar(uid: str, room_id: str, name: str) -> None:
+    """The calendar the person just chose: the default of the next card of this chat, and (below) of any chat."""
+    if name:
+        store.set_cursor(uid, _cal_cursor(room_id), name[:120])
+        store.set_cursor(uid, "schedcal:any", name[:120])
+
+
+def default_calendar(uid: str, room_id: str, writable: List[str]) -> str:
+    """This chat's last calendar, else the person's last, else the first writable one; always a writable one."""
+    for cur in (_cal_cursor(room_id), "schedcal:any"):
+        v = store.cursor(uid, cur)
+        if v and v in writable:
+            return v
+    return writable[0] if writable else ""
 
 
 def _card(ev: Dict[str, Any]) -> Dict[str, Any]:
@@ -303,7 +335,7 @@ def _card(ev: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": ev["id"], "state": a.get("state"), "status": a.get("status"), "line": ev["title"],
             "title": a.get("title"), "start": a.get("start"), "end": a.get("end"), "place": a.get("place") or "",
             "free_busy": a.get("free_busy"), "excerpt": a.get("excerpt") or "", "calendar": a.get("calendar") or "",
-            "calendars": a.get("calendars") or [], "event_uid": a.get("event_uid") or "",
+            "calendars": a.get("calendars") or [], "calendar_options": a.get("calendar_options") or [], "event_uid": a.get("event_uid") or "",
             "ambiguous": bool(a.get("ambiguous")), "work_unchecked": bool(a.get("work_unchecked"))}
 
 
@@ -390,11 +422,13 @@ async def _evaluate(uid: str, room_id: str, messages: List[Dict[str, Any]], *, i
     ambiguous = bool(out.get("ampm_unclear"))
     work = _work_unchecked(uid) if not work_calendar else False
     text = line(fb, start, now, ambiguous, work)
-    cals = await own_calendars(uid)
+    opts = await calendar_options(uid)
+    cals = [o["name"] for o in opts if o["writable"]]
     action = {"kind": "event", "state": "pending", "status": status, "title": clean(out.get("title"), 80) or "Appuntamento",
               "start": start.isoformat(), "end": end.isoformat(), "place": clean(out.get("place"), 80),
               "excerpt": clean(last.get("text"), EXCERPT), "free_busy": fb, "ambiguous": ambiguous, "work_unchecked": work,
-              "calendar": cals[0] if cals else "", "calendars": cals[:10], "room": room_id[:120]}
+              "calendar": default_calendar(uid, room_id, cals), "calendars": cals[:10], "calendar_options": opts[:12],
+              "room": room_id[:120]}
     if existing:
         a = existing["action"] or {}
         if a.get("state") == "pending":
@@ -420,7 +454,11 @@ async def _refresh(uid: str, ev: Dict[str, Any], now: datetime, work_calendar: b
         return ev
     fb = await free_busy(uid, start, end, parse_local_busy(local_busy, tz, start.date()))
     work = _work_unchecked(uid) if not work_calendar else False
-    a.update(free_busy=fb, work_unchecked=work)
+    # the calendars too: a card stored before a calendar turned read-only (or before this chat remembered one) must not offer it
+    opts = await calendar_options(uid)
+    cals = [o["name"] for o in opts if o["writable"]]
+    a.update(free_busy=fb, work_unchecked=work, calendars=cals[:10], calendar_options=opts[:12],
+             calendar=default_calendar(uid, str(a.get("room") or ""), cals))
     store.update_event(ev["id"], line(fb, start, now, bool(a.get("ambiguous")), work), a)
     return store.get(ev["id"]) or ev
 
