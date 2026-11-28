@@ -613,7 +613,12 @@ data class CodeModelInfo(
     @SerialName("variant_of") val variantOf: String? = null,
     /** SPEC §125 (Code): the reasoning option the variant [variantOf] stands for. */
     @SerialName("variant_reasoning") val variantReasoning: String? = null,
+    /** SPEC §723: one line for the picker, by language (`it`, `en`); empty = none (the row shows tag and price only). */
+    val description: Map<String, String> = emptyMap(),
 ) {
+    /** The description in [language], else English, else none. */
+    fun descriptionIn(language: String): String = description[language] ?: description["en"] ?: ""
+
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
         get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle,

@@ -100,6 +100,8 @@ data class ThinkingUi(
     val options: List<String> = emptyList(),
     /** SPEC §123: the option in force for the next message (what the chip says). */
     val option: String? = null,
+    /** SPEC §722: the option the model recommends (its default level, else the starting option); null = unknown. */
+    val recommended: String? = null,
 ) {
     /** The next message reasons. */
     val on: Boolean get() = option != null && option != ModelThinking.OFF
@@ -205,11 +207,14 @@ object ChatModels {
         // When the model always thinks, hide the toggle but show the level chip if available
         if (!c.thinkingToggle) {
             return ThinkingUi(shown = false, alwaysOn = true, levels = c.reasoningLevels, level = lv,
-                options = c.options, option = option(c, true, chosenLevel))
+                options = c.options, option = option(c, true, chosenLevel), recommended = recommended(c))
         }
         return ThinkingUi(shown = true, levels = c.reasoningLevels, level = lv,
-            options = c.options, option = option(c, reasoning, chosenLevel))
+            options = c.options, option = option(c, reasoning, chosenLevel), recommended = recommended(c))
     }
+
+    /** SPEC §722: the level the picker calls «Recommended». */
+    fun recommended(c: ModelThinking): String? = (c.defaultReasoningLevel ?: c.startOption)?.takeIf { it in c.options }
 
     /**
      * SPEC §123: the selector's option in force — `off` while reasoning is off (and

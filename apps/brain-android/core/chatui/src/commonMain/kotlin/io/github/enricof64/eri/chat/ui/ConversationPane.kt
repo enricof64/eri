@@ -575,6 +575,7 @@ fun ConversationPane(
                     reasoningOptions = model.thinking.options,
                     reasoningOption = model.thinking.option,
                     reasoningLocked = model.thinking.locked,
+                    reasoningRecommended = model.thinking.recommended,
                     onReasoningOption = actions.onReasoningOption,
                     deepSearch = model.deepSearch,
                     onDeepSearch = actions.onDeepSearch,

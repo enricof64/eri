@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §722: the composer's model picker, the «Effort» row and the active pills -->
+    <string name="picker_title">Select model</string>
+    <string name="picker_close">Close</string>
+    <string name="picker_back">Back</string>
+    <string name="picker_effort">Effort</string>
+    <string name="picker_recommended">Recommended</string>
+    <string name="picker_group_local">Local and phone</string>
+    <string name="picker_group_api">Cloud API</string>
+    <string name="picker_more">More models</string>
+    <string name="picker_more_count">%1$d API models</string>
+    <string name="picker_api_note">Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.</string>
+    <string name="picker_effort_note">How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.</string>
+    <string name="picker_phone_desc">Runs on the phone, even without a network. No server tools</string>
+    <string name="picker_free">free</string>
+    <string name="second_opinion_pill">Second opinion: %1$s</string>
+    <string name="second_opinion_pick_title">Second opinion from</string>
+    <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat\'s model. ERI asks you to confirm first.</string>
+    <string name="second_opinion_remove">Remove the second opinion</string>
+    <string name="second_opinion_hint_input">Press send to ask for a second opinion on this conversation</string>
+    <string name="deep_search_remove">Remove Deep Search</string>
+</resources>

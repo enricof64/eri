@@ -19,6 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -80,6 +82,7 @@ import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.EriOrb
@@ -122,6 +125,8 @@ fun Composer(
     reasoningOption: String? = null,
     /** … shown but disabled (older server, a model picked: the legacy toggle does not apply) … */
     reasoningLocked: Boolean = false,
+    /** SPEC §722: the level the model recommends; the model chip shows a mark only when the option in force differs. */
+    reasoningRecommended: String? = null,
     /** … and a pick. */
     onReasoningOption: (String) -> Unit = {},
     onAttach: (List<PendingAttachment>) -> Unit,
@@ -193,6 +198,9 @@ fun Composer(
     var input by (if (saveInput) rememberSaveable(editing?.id) { mutableStateOf(editing?.text ?: "") }
         else remember(editing?.id) { mutableStateOf(editing?.text ?: "") })
     var menu by remember { mutableStateOf(false) }
+    // SPEC §722: the model picker (which screen is open), and the second opinion armed from the «+» menu (the model's id)
+    var picker by remember { mutableStateOf<PickerScreen?>(null) }
+    var secondModel by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(editing?.id) { if (editing != null) input = editing.text }
     // a draft (another app, the share sheet, the widget) also brings the keyboard up
@@ -219,9 +227,15 @@ fun Composer(
     val imageEntry = imageMode.offered && offlineLabel == null && !compact && editing == null && (attachments.isEmpty() || imageMode.on)
     val imageOn = imageMode.on && imageEntry
     val blocked = busy && !(sendWhileBusy && (input.isNotBlank() || attachments.isNotEmpty()))
+    val secondApis = models.filter { it.paid && it.available }
+    val secondOffered = !imageOn && !compact && onSecondOpinion != null && secondApis.isNotEmpty() && offlineLabel == null
+    val secondArmed = secondOffered && secondModel != null && secondApis.any { it.id == secondModel }
+    val deepOffered = !imageOn && !compact && showDeepSearch && offlineLabel == null
 
     fun submit() {
         if (blocked) return
+        // an armed second opinion runs on send (the field's text is not part of it); the paid confirmation follows
+        if (secondArmed) { onSecondOpinion?.invoke(secondModel!!); secondModel = null; return }
         if (onSend(input)) input = ""
     }
 
@@ -258,6 +272,7 @@ fun Composer(
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
             val hint = if (imageOn) stringResource(Res.string.image_mode_hint_input)
+                else if (secondArmed) stringResource(Res.string.second_opinion_hint_input)
                 else if (deepSearch && offlineLabel == null) stringResource(Res.string.deep_search_hint_input)
                 else hint ?: stringResource(Res.string.input_hint, assistantName)
             if (input.isEmpty() && dictating.partial.isEmpty()) Text(hint, style = inputStyle, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -281,7 +296,7 @@ fun Composer(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (attachPhotos || attachCamera || attachFiles || onLinkFolder != null || imageEntry) Box {
+            if (attachPhotos || attachCamera || attachFiles || onLinkFolder != null || imageEntry || deepOffered || secondOffered) Box {
                 ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.attach), onClick = { menu = true }, size = 36.dp, iconSize = 20.dp,
                     outline = true, enabled = (!busy || sendWhileBusy) && attachments.size < 5 && offlineLabel == null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -300,7 +315,20 @@ fun Composer(
                     if (imageEntry) DropdownMenuItem(
                         text = { Text(stringResource(if (imageOn) Res.string.image_mode_remove else Res.string.image_mode_entry)) },
                         leadingIcon = { Icon(if (imageOn) Icons.Rounded.Close else Icons.Rounded.Image, null) },
-                        onClick = { menu = false; onImageMode(!imageOn) })
+                        onClick = { menu = false; secondModel = null; onImageMode(!imageOn) })
+                    // SPEC §722: Deep Search and Second opinion live here; a pill shows only while one is on
+                    if (deepOffered) DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.deep_search_toggle)) },
+                        leadingIcon = { Icon(Icons.Rounded.TravelExplore, null) },
+                        trailingIcon = { if (deepSearch) Icon(Icons.Rounded.Check, null) },
+                        enabled = !busy,
+                        onClick = { menu = false; if (!deepSearch) secondModel = null; onDeepSearch(!deepSearch) })
+                    if (secondOffered) DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.second_opinion_chip)) },
+                        leadingIcon = { Icon(Icons.Rounded.Lightbulb, null) },
+                        trailingIcon = { if (secondArmed) Icon(Icons.Rounded.Check, null) else Icon(Icons.Rounded.ChevronRight, null) },
+                        enabled = !busy,
+                        onClick = { menu = false; picker = PickerScreen.SECOND })
                 }
             }
             if (compact) Spacer(Modifier.weight(1f)) else {
@@ -313,28 +341,37 @@ fun Composer(
                         ImageModeChip(onRemove = { onImageMode(false) })
                         ImageModelSelector(imageMode, enabled = !busy, onSelect = onImageModel)
                     }
-                    // on the phone (offline or picked) there is no research nor «Reason»: room for the model chip
-                    if (!imageOn && showDeepSearch && offlineLabel == null) DeepSearchChip(on = deepSearch && offlineLabel == null, enabled = offlineLabel == null && !busy, onToggle = onDeepSearch)
-                    if (!imageOn && reasoningOptions.isNotEmpty() && offlineLabel == null) {
-                        ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
-                            onSelect = onReasoningOption)
+                    if (!imageOn && deepOffered && deepSearch) {
+                        val remove = stringResource(Res.string.deep_search_remove)
+                        ChatChip(stringResource(Res.string.deep_search_toggle), selected = true, onClick = { onDeepSearch(false) }, icon = Icons.Rounded.TravelExplore,
+                            height = 34.dp, fontSize = 12.5.sp, description = "${stringResource(Res.string.deep_search_hint)} $remove",
+                            trailing = { Icon(Icons.Rounded.Close, null, Modifier.size(15.dp), tint = BrainTheme.colors.bg) })
                     }
-                    // SPEC 441: a visible pill next to the model chip (the web's «Secondo parere» select); the menu section stays
-                    val apis = models.filter { it.paid && it.available }
-                    if (!imageOn && onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
-                        SecondOpinionChip(apis, enabled = !busy, onPick = onSecondOpinion)
+                    if (secondArmed) {
+                        val m = secondApis.first { it.id == secondModel }
+                        val remove = stringResource(Res.string.second_opinion_remove)
+                        ChatChip(stringResource(Res.string.second_opinion_pill, m.label.ifBlank { m.id }), selected = true, onClick = { picker = PickerScreen.SECOND },
+                            icon = Icons.Rounded.Lightbulb, height = 34.dp, fontSize = 12.5.sp, modifier = Modifier.widthIn(max = 260.dp),
+                            description = stringResource(Res.string.second_opinion_header),
+                            trailing = {
+                                Box(Modifier.size(24.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = remove) { secondModel = null }
+                                    .semantics { contentDescription = remove }, contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Close, null, Modifier.size(15.dp), tint = BrainTheme.colors.bg)
+                                }
+                            })
                     }
                     if (!imageOn && (models.isNotEmpty() || localModel != null || defaultModel != null)) {
                         // offline the phone answers anyway (locked); picked on purpose it can be switched back
                         ModelSelector(models, selectedModel, localModel, defaultModel,
-                            enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel,
-                            onSecondOpinion = onSecondOpinion)
+                            enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy,
+                            effortMark = if (reasoningOptions.isNotEmpty() && !reasoningLocked && isCustomEffort(reasoningRecommended, reasoningOption, reasoningOptions)) reasoningOption else null,
+                            onOpen = { picker = PickerScreen.MODEL })
                     }
                     chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
                 }
                 contextRing?.invoke()
             }
-            val primary = ComposerVoice.primary(input, attachments.isNotEmpty(), blocked,
+            val primary = ComposerVoice.primary(if (secondArmed) "·" else input, attachments.isNotEmpty(), blocked,
                 voiceChatOffered = onVoiceChat != null && dictating.phase == DictationPhase.IDLE)
             // with something to send the send button replaces mic + orb (handoff «Composer»)
             if (showDictation && (primary.action != PrimaryAction.SEND || !primary.enabled || dictating.phase != DictationPhase.IDLE)) {
@@ -358,6 +395,16 @@ fun Composer(
             }
         }
     }
+    picker?.let { start ->
+        ModelPickerSheet(
+            start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel,
+            reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
+            reasoningLocked = reasoningLocked, secondSelected = secondModel,
+            onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,
+            onSecondPick = { id -> secondModel = id; if (deepSearch) onDeepSearch(false); if (imageOn) onImageMode(false) },
+            onDismiss = { picker = null },
+        )
+    }
 }
 
 /** The filled t1 round button of the composer (send, stop): 40 dp, bg icon. */
@@ -373,20 +420,6 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 }
 
 private val inputStyle = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp)
-
-/**
- * «Deep Search» (SPEC §29.1): a visible on/off chip. ON (filled, «Deep Search
- * attiva») = the next message starts a cited deep research in the background;
- * it switches itself off once that message is sent.
- */
-@Composable
-private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    val state = stringResource(if (on) Res.string.reasoning_on else Res.string.reasoning_off)
-    val hint = stringResource(Res.string.deep_search_hint)
-    val label = stringResource(Res.string.deep_search_toggle)
-    ChatChip(label, selected = on, onClick = { onToggle(!on) }, enabled = enabled, icon = Icons.Rounded.TravelExplore,
-        height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
-}
 
 /**
  * «Genera immagine» (SPEC §712): the visible, removable chip of the image mode (filled, with an X). The next message is the
@@ -437,13 +470,12 @@ private fun ImageModelSelector(mode: io.github.enricof64.eri.chat.conversation.I
 }
 
 /**
- * «Modello: Main 27B ▾»: the default model (by name), the registry's chat models, and the phone's model.
- * If defaultModel is null (older server), shows «Automatico» instead.
+ * The model chip (SPEC §722): the default model by name (or «Automatico»), its location tag and, only when the reasoning
+ * level is NOT the recommended one, a small mark with the level's name. Opens the model picker.
  */
 @Composable
-private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean, onSelect: (String?) -> Unit,
-                          onSecondOpinion: ((String) -> Unit)? = null) {
-    var open by remember { mutableStateOf(false) }
+private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean,
+                          effortMark: String?, onOpen: () -> Unit) {
     val current = models.firstOrNull { it.id == selected }
     val phone = localModel != null && selected == ChatModels.PHONE
     val phoneLabel = localModel?.let { stringResource(Res.string.model_phone, it) }
@@ -451,97 +483,32 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
     val autoLabel = stringResource(Res.string.model_auto)
     val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
     val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(Res.string.model_auto_short)
-    Box {
-        // the REAL models of the server's registry (never a fixed list); nothing picked = the default model
-        ChatChip(
-            label = chipLabel,
-            selected = false,
-            onClick = { open = true },
-            enabled = enabled,
-            icon = if (phone) Icons.Rounded.PhoneAndroid else Icons.Rounded.Memory,
-            height = 34.dp, fontSize = 12.5.sp,
-            modifier = Modifier.widthIn(max = 200.dp),
-            description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: autoLabel}",
-            trailing = {
-                ModelTag(when {
-                    phone -> ModelLocation.LOCAL
-                    current != null -> ChatModels.location(current)
-                    defaultModel != null && selected == null -> ChatModels.location(defaultModel)
-                    else -> ModelLocation.SERVER
-                })
-            },
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            // Default model or «Automatico» if older server: one compact line, name + location tag
-            if (defaultModel != null) {
-                DropdownMenuItem(
-                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, ChatModels.location(defaultModel), modelPriceLabels(defaultModel, decimalComma())) },
-                    leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
-                    onClick = { open = false; onSelect(null) },
-                )
-            } else {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.model_auto)) },
-                    leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
-                    onClick = { open = false; onSelect(null) },
-                )
+    val mark = effortMark?.let { effortName(it) }
+    val c = BrainTheme.colors
+    ChatChip(
+        label = chipLabel,
+        selected = false,
+        onClick = onOpen,
+        enabled = enabled,
+        icon = if (phone) Icons.Rounded.PhoneAndroid else Icons.Rounded.Memory,
+        height = 34.dp, fontSize = 12.5.sp,
+        modifier = Modifier.widthIn(max = 260.dp),
+        description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: autoLabel}" + (mark?.let { ", $it" } ?: ""),
+        trailing = {
+            ModelTag(when {
+                phone -> ModelLocation.LOCAL
+                current != null -> ChatModels.location(current)
+                defaultModel != null && selected == null -> ChatModels.location(defaultModel)
+                else -> ModelLocation.SERVER
+            })
+            if (mark != null) {
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(BrainColors.Amber))
+                Spacer(Modifier.width(4.dp))
+                Text(mark, style = BrainType.label.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
             }
-            // the phone's own model (ERI Brain's, the pill's): offline too, no server tools
-            if (localModel != null) {
-                DropdownMenuItem(
-                    text = { ModelRow(localModel, ModelLocation.LOCAL) },
-                    leadingIcon = { RadioButton(selected = phone, onClick = null) },
-                    trailingIcon = { Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp)) },
-                    onClick = { open = false; onSelect(ChatModels.PHONE) },
-                )
-            }
-            models.forEach { m ->
-                DropdownMenuItem(
-                    enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
-                    leadingIcon = { RadioButton(selected = selected == m.id, onClick = null, enabled = m.available) },
-                    onClick = { open = false; onSelect(m.id) },
-                )
-            }
-            // SPEC §193.2: a second opinion from another API model, without changing this chat's model
-            val apis = models.filter { it.paid && it.available }
-            if (onSecondOpinion != null && apis.isNotEmpty()) {
-                androidx.compose.material3.HorizontalDivider()
-                Text(stringResource(Res.string.second_opinion_header), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                apis.forEach { m ->
-                    DropdownMenuItem(
-                        text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
-                        leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
-                        onClick = { open = false; onSecondOpinion(m.id) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** SPEC 441: «Secondo parere ▾», a pill listing the API models another opinion can come from (a paid confirmation follows). */
-@Composable
-private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(Res.string.second_opinion_chip)
-    val header = stringResource(Res.string.second_opinion_header)
-    Box {
-        ChatChip(label = label, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Lightbulb,
-            height = 34.dp, fontSize = 12.5.sp, modifier = Modifier.widthIn(max = 200.dp), description = header)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            models.forEach { m ->
-                DropdownMenuItem(
-                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
-                    leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
-                    onClick = { open = false; onPick(m.id) },
-                )
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable

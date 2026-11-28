@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §722: il selettore del modello del compositore, la riga «Impegno» e le pillole attive -->
+    <string name="picker_title">Seleziona modello</string>
+    <string name="picker_close">Chiudi</string>
+    <string name="picker_back">Indietro</string>
+    <string name="picker_effort">Impegno</string>
+    <string name="picker_recommended">Consigliato</string>
+    <string name="picker_group_local">Locale e telefono</string>
+    <string name="picker_group_api">Cloud API</string>
+    <string name="picker_more">Altri modelli</string>
+    <string name="picker_more_count">%1$d modelli API</string>
+    <string name="picker_api_note">I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.</string>
+    <string name="picker_effort_note">Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.</string>
+    <string name="picker_phone_desc">Gira sul telefono, anche senza rete. Senza gli strumenti del server</string>
+    <string name="picker_free">gratis</string>
+    <string name="second_opinion_pill">Secondo parere: %1$s</string>
+    <string name="second_opinion_pick_title">Secondo parere da</string>
+    <string name="second_opinion_pick_note">Un altro modello, a pagamento, risponde a questa conversazione senza cambiare il modello della chat. ERI chiede conferma prima.</string>
+    <string name="second_opinion_remove">Togli il secondo parere</string>
+    <string name="second_opinion_hint_input">Premi invio per chiedere un secondo parere su questa conversazione</string>
+    <string name="deep_search_remove">Togli Deep Search</string>
+</resources>
