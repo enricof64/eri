@@ -81,8 +81,17 @@ def enabled() -> bool:
 _ACTIVE: contextvars.ContextVar = contextvars.ContextVar("image_gen_model", default="")
 
 
+def _setting(key: str) -> str:
+    """An image-model setting: environment > the value saved in the dashboard (System > Instance) > empty."""
+    from .. import instance
+    try:
+        return str(instance.resolved().get(key) or "").strip()
+    except Exception:  # noqa: BLE001 - an unreadable store means "not set", never a broken turn
+        return ""
+
+
 def default_model() -> str:
-    return _env("IMAGE_MODEL")
+    return _setting("image_model")
 
 
 def model() -> str:
@@ -154,15 +163,15 @@ def url_hosts() -> List[str]:
     return [h.strip().lower().lstrip(".") for h in _env("IMAGE_GEN_URL_HOSTS").split(",") if h.strip()]
 
 
-def _csv(name: str) -> List[str]:
-    return list(dict.fromkeys(x.strip() for x in _env(name).split(",") if x.strip()))
+def _csv(key: str) -> List[str]:
+    return list(dict.fromkeys(x.strip() for x in _setting(key).split(",") if x.strip()))
 
 
 def is_paid(alias: str = "") -> bool:
     """Is `alias` (default: the model of the call) billed? A model of `paid_models`, an alias
     named in `IMAGE_MODELS_PAID`, or the configured `IMAGE_MODEL` with `IMAGE_GEN_PAID=1`."""
     m = alias or model()
-    if m in _csv("IMAGE_MODELS_PAID"):
+    if m in _csv("image_models_paid"):
         return True
     if m == default_model() and _env("IMAGE_GEN_PAID").lower() in _TRUE:
         return True
@@ -177,7 +186,7 @@ def allowed_models() -> List[Dict[str, Any]]:
     """The image models a person may choose: `IMAGE_MODEL` (the default) then the aliases of
     `IMAGE_MODELS` (CSV). Nothing else is ever accepted. `paid` drives the «a pagamento» label and
     the confirmation step; no key, URL or price is in a row."""
-    ids = list(dict.fromkeys([m for m in [default_model(), *_csv("IMAGE_MODELS")] if m]))
+    ids = list(dict.fromkeys([m for m in [default_model(), *_csv("image_models")] if m]))
     return [{"id": m, "label": m, "paid": is_paid(m), "default": m == default_model()} for m in ids]
 
 

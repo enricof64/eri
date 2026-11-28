@@ -1176,7 +1176,10 @@
           "stt_prompt": "Custom sentence",
           "tts_model": "Voice model",
           "tts_voice": "Voice",
-          "image_gen_max_per_hour": "Images per person per hour"
+          "image_gen_max_per_hour": "Images per person per hour",
+          "image_model": "Default image model",
+          "image_models": "Extra image models",
+          "image_models_paid": "Billed image models"
         },
         "help": {
           "assistant_name": "How the assistant introduces itself and how the apps show it. Default: {default}.",
@@ -1189,7 +1192,10 @@
           "stt_prompt": "When filled in, it replaces the automatic sentence entirely.",
           "tts_model": "Text-to-speech model alias. Default: {default}.",
           "tts_voice": "Voice name on the TTS service. Default: {default}.",
-          "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default)."
+          "image_gen_max_per_hour": "Maximum pictures each person can generate per hour. 0 = no limit (the default).",
+          "image_model": "LiteLLM alias used when nobody picks one (for example local-image). Empty: no picture can be drawn.",
+          "image_models": "Other aliases people can pick in «Generate image», comma-separated. Only these are accepted.",
+          "image_models_paid": "Which of the aliases above are billed: the app labels them «paid» and ERI asks for a yes before spending."
         }
       },
       "spazi": {

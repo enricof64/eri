@@ -116,13 +116,49 @@ Its documented fields are `prompt`, `n`, `size` (`WxH`), `output_format`; the an
 without it and tells the model the seed was ignored; if it silently ignores it, results simply
 are not reproducible.
 
-## A cloud API instead
+## A paid cloud model in the picker
 
-Create an alias in LiteLLM for the provider's image model with your own key, then
-`IMAGE_MODEL=<alias>`, `IMAGE_GEN_PAID=1` (so ERI asks before spending) and, if the provider
-answers with a `url`, `IMAGE_GEN_URL_HOSTS=<its download host>`. If the provider rejects
-`response_format`, set `IMAGE_GEN_RESPONSE_FORMAT=none`. To bypass LiteLLM set `IMAGE_BASE_URL`
-(and `IMAGE_API_KEY`): LiteLLM's own key is never sent to another base.
+The composer's «Generate image» picker lists exactly the models you enable, and marks the billed
+ones «paid». To add a cloud model, three steps (no key ever goes in ERI):
+
+1. **LiteLLM alias** (your gateway config, with your own provider key as a LiteLLM secret or
+   `os.environ/...` reference). The alias must be an image model:
+
+   ```yaml
+   model_list:
+     - model_name: cloud-image               # any name that is not `eri*`
+       litellm_params:
+         model: <provider>/<image-model>     # the provider's image model, as LiteLLM names it
+         api_key: os.environ/<YOUR_PROVIDER_KEY_VAR>
+         max_budget: 5                       # hard stop, see below
+         budget_duration: 30d
+       model_info:
+         mode: image_generation
+   ```
+
+2. **Tell ERI**: in the dashboard, System → Instance → «Image generation», or in
+   `brain-assist.env` (the environment wins over the dashboard):
+
+   | Setting (dashboard / env) | Value |
+   |---|---|
+   | Default image model / `IMAGE_MODEL` | `local-image` (leave your local model as the default) |
+   | Extra image models / `IMAGE_MODELS` | `cloud-image` |
+   | Billed image models / `IMAGE_MODELS_PAID` | `cloud-image` |
+
+   `IMAGE_GEN=on` must be on (environment only). Only aliases named here are accepted: anything
+   else the app or the model sends is refused.
+3. If the provider answers with a download `url` instead of the bytes, add its host to
+   `IMAGE_GEN_URL_HOSTS`; if it rejects `response_format`, `IMAGE_GEN_RESPONSE_FORMAT=none`.
+
+How a paid picture goes: the person picks the model (labelled «paid») and sends the prompt; ERI
+does **not** draw it, it shows a Yes/No card naming the alias. Only the person's «yes» in the
+next message draws it. If the alias is also registered as a paid model of ERI (Models → paid
+providers) its monthly budget applies and usage is recorded; an alias known only to LiteLLM has
+no per-image price in ERI, so set `max_budget` on the LiteLLM alias as the hard stop. The same
+person's confirmation applies to the web, the desktop and the phones.
+
+To bypass LiteLLM set `IMAGE_BASE_URL` (and `IMAGE_API_KEY`); LiteLLM's own key is never sent to
+another base. `IMAGE_GEN_PAID=1` still marks the default `IMAGE_MODEL` as billed.
 
 ## Not verified on this hardware (2x RTX 5060 Ti 16 GB)
 

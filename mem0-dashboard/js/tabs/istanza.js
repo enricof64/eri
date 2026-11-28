@@ -28,7 +28,7 @@ const GROUPS = [
   { id: 'identity', keys: ['assistant_name', 'timezone'] },
   { id: 'models', keys: ['model_default', 'model_deep'] },
   { id: 'voice', keys: ['stt_model', 'stt_hints', 'stt_vocabulary', 'stt_prompt', 'tts_model', 'tts_voice'] },
-  { id: 'images', keys: ['image_gen_max_per_hour'] },
+  { id: 'images', keys: ['image_model', 'image_models', 'image_models_paid', 'image_gen_max_per_hour'] },
 ];
 const LONG = new Set(['stt_prompt', 'stt_vocabulary']);
 const BOOL = new Set(['stt_hints']);

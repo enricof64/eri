@@ -1191,7 +1191,10 @@
           "stt_prompt": "Frase personalizzata",
           "tts_model": "Modello della voce",
           "tts_voice": "Voce",
-          "image_gen_max_per_hour": "Immagini per persona all'ora"
+          "image_gen_max_per_hour": "Immagini per persona all'ora",
+          "image_model": "Modello immagini predefinito",
+          "image_models": "Altri modelli immagine",
+          "image_models_paid": "Modelli immagine a pagamento"
         },
         "help": {
           "assistant_name": "Come si presenta l'assistente e come lo mostrano le app. Default: {default}.",
@@ -1204,7 +1207,10 @@
           "stt_prompt": "Se compilata sostituisce per intero la frase automatica.",
           "tts_model": "Alias del modello text-to-speech. Default: {default}.",
           "tts_voice": "Nome della voce sul servizio TTS. Default: {default}.",
-          "image_gen_max_per_hour": "Massimo di immagini che ogni persona può generare all'ora. 0 = nessun limite (predefinito)."
+          "image_gen_max_per_hour": "Massimo di immagini che ogni persona può generare all'ora. 0 = nessun limite (predefinito).",
+          "image_model": "Alias LiteLLM usato quando nessuno ne sceglie un altro (per esempio local-image). Vuoto: nessuna immagine può essere generata.",
+          "image_models": "Altri alias che le persone possono scegliere in «Genera immagine», separati da virgola. Solo questi sono accettati.",
+          "image_models_paid": "Quali degli alias sopra sono a pagamento: l'app li segna «a pagamento» e ERI chiede un sì prima di spendere."
         }
       },
       "spazi": {

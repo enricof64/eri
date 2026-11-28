@@ -95,3 +95,18 @@ def test_image_gen_limit_is_an_int_setting_and_zero_means_no_limit():
         with pytest.raises(spec.InvalidSetting):
             spec.validate_patch({"image_gen_max_per_hour": bad})
     assert "image_gen_max_per_hour" not in spec.PUBLIC_KEYS
+
+
+def test_image_model_aliases_are_validated_and_normalised():
+    assert spec.values({}, {})["image_model"] == "" and spec.values({}, {})["image_models"] == ""
+    assert spec.validate_patch({"image_model": " local-image "}) == {"image_model": "local-image"}
+    assert spec.validate_patch({"image_models": "a, b ,a,,c/x:1"}) == {"image_models": "a,b,c/x:1"}
+    assert spec.validate_patch({"image_models_paid": ""}) == {"image_models_paid": ""}
+    assert spec.validate_patch({"image_models": None}) == {"image_models": None}
+    for key, bad in (("image_model", "a,b"), ("image_models", "ok,has space"), ("image_models", "k=sk-123"),
+                     ("image_model", 5), ("image_models", ["a"]), ("image_models", "x" * 700)):
+        with pytest.raises(spec.InvalidSetting):
+            spec.validate_patch({key: bad})
+    r = spec.resolve({"image_models": "a"}, {"IMAGE_MODELS": "b"})["image_models"]
+    assert (r["value"], r["source"]) == ("b", "env")
+    assert "image_model" not in spec.PUBLIC_KEYS

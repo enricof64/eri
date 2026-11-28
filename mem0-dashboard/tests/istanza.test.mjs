@@ -34,3 +34,10 @@ test('a whole-number field: 0 is a value, emptying it forgets it', () => {
   assert.deepEqual(collectChanges(g, [{ key: 'image_gen_max_per_hour', value: '' }]), { image_gen_max_per_hour: null });
   assert.deepEqual(collectChanges(g, [{ key: 'image_gen_max_per_hour', value: '5' }]), {});
 });
+
+test('image model aliases are plain text fields: a CSV is sent as typed, emptying forgets it', () => {
+  const f = { image_models: { value: '', stored: 'a,b', source: 'stored' }, image_model: { value: '', stored: null, source: 'default' } };
+  assert.deepEqual(collectChanges(f, [{ key: 'image_models', value: 'a,b,c' }, { key: 'image_model', value: 'local-image' }]),
+    { image_models: 'a,b,c', image_model: 'local-image' });
+  assert.deepEqual(collectChanges(f, [{ key: 'image_models', value: '' }]), { image_models: null });
+});

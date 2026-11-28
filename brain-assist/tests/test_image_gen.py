@@ -627,3 +627,24 @@ def test_paid_image_mode_round_trip_through_real_turns(client, fake, monkeypatch
     offered = [t["function"]["name"] for t in (fake.llm_requests[-2].get("tools") or [])]
     assert "generate_image" in offered, offered
     assert len(seen) == 1 and seen[0]["model"] == "cloud-img" and seen[0]["prompt"] == "un faro"
+
+
+def test_models_saved_in_the_dashboard_feed_the_picker_and_the_environment_wins(on, monkeypatch):
+    """SPEC §713: default, extra and paid aliases come from System > Instance when the environment
+    does not pin them; an unset value falls back to the environment-free default (nothing)."""
+    from assist import instance
+    for k in ("IMAGE_MODEL", "IMAGE_MODELS", "IMAGE_MODELS_PAID"):
+        monkeypatch.delenv(k, raising=False)
+    assert image_gen.allowed_models() == []
+    instance._apply({"stored": {"image_model": "local-image", "image_models": "cloud-img,alt",
+                                "image_models_paid": "cloud-img"}})
+    try:
+        rows = {m["id"]: m for m in image_gen.allowed_models()}
+        assert list(rows) == ["local-image", "cloud-img", "alt"]
+        assert rows["cloud-img"]["paid"] and not rows["alt"]["paid"] and rows["local-image"]["default"]
+        assert image_gen.resolve_model("cloud-img")[0] == "cloud-img"
+        assert image_gen.resolve_model("not-listed")[0] == ""
+        monkeypatch.setenv("IMAGE_MODEL", "pinned")          # the environment wins over the saved value
+        assert image_gen.default_model() == "pinned"
+    finally:
+        instance._apply({"stored": {}})

@@ -28,6 +28,7 @@ vocabulary picks up a new household member without anyone editing a prompt.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -54,7 +55,7 @@ class Field:
     #: Environment variables, first set one wins (legacy names after the main).
     env: Tuple[str, ...]
     default: Any
-    kind: str = "str"            # str | bool | tz | int
+    kind: str = "str"            # str | bool | tz | int | alias | aliases (CSV)
     max_len: int = 200
     #: kind "int": inclusive bounds of the accepted value
     lo: int = 0
@@ -85,6 +86,11 @@ FIELDS: Tuple[Field, ...] = (
     Field("tts_voice", ("TTS_VOICE",), "alloy", max_len=120, public=True),
     # Image generation (SPEC §711): images each person may draw per hour. 0 = no limit.
     Field("image_gen_max_per_hour", ("IMAGE_GEN_MAX_PER_HOUR",), 0, kind="int", lo=0, hi=10_000),
+    # Image models (SPEC §711/§713): the default LiteLLM alias, the extra aliases a person may pick in
+    # the composer and which of them are billed. Aliases only: no key, URL or price is ever stored here.
+    Field("image_model", ("IMAGE_MODEL",), "", kind="alias", max_len=120),
+    Field("image_models", ("IMAGE_MODELS",), "", kind="aliases", max_len=600),
+    Field("image_models_paid", ("IMAGE_MODELS_PAID",), "", kind="aliases", max_len=600),
 )
 
 BY_KEY: Dict[str, Field] = {f.key: f for f in FIELDS}
@@ -103,6 +109,15 @@ def _valid_tz(name: str) -> bool:
         return False
 
 
+_ALIAS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$")
+
+
+def _coerce_alias(key: str, token: str) -> str:
+    if not _ALIAS_RE.match(token):
+        raise InvalidSetting(key, "a model alias is letters, digits and . _ : / @ + - only")
+    return token
+
+
 def coerce(key: str, value: Any) -> Any:
     """Validate and normalise one value for `key`; raises InvalidSetting."""
     f = BY_KEY.get(key)
@@ -117,6 +132,16 @@ def coerce(key: str, value: Any) -> Any:
         if s in _FALSE:
             return False
         raise InvalidSetting(key, "expected true/false")
+    if f.kind in ("alias", "aliases"):
+        if not isinstance(value, str):
+            raise InvalidSetting(key, "expected text")
+        parts = [x.strip() for x in value.split(",") if x.strip()]
+        if f.kind == "alias" and len(parts) > 1:
+            raise InvalidSetting(key, "a single alias")
+        out = ",".join(dict.fromkeys(_coerce_alias(key, x) for x in parts))
+        if len(out) > f.max_len:
+            raise InvalidSetting(key, f"longer than {f.max_len} characters")
+        return out
     if f.kind == "int":
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             raise InvalidSetting(key, "expected a whole number")
