@@ -67,6 +67,35 @@ class TemporaryChatIsolationTest {
         outboxStore = outbox,
     )
 
+    /** SPEC §714: a view model over the device's persistent stores (iOS); the temporary chat must leave their storage as it was. */
+    private fun persistentVm(storage: io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage) = ConversationViewModel(
+        source = history, cache = cache, bus = bus,
+        connect = { h -> hellos += h; Sock(sent).also { it.send(h) } },
+        hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", tts = false, sessionId = sid, conversationId = "c-open") },
+        readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray(0)) },
+        reasoningModel = null,
+        texts = ConversationViewModel.Texts("closed", "no actions", "offline"),
+        describe = { it.message ?: "error" },
+        outboxStore = io.github.enricof64.eri.chat.data.KvOutboxStore(storage, "p1"),
+        chatPrefsStore = io.github.enricof64.eri.chat.data.KvChatPrefsStore(storage, "p1"),
+    )
+
+    @Test fun a_temporary_chat_never_reaches_the_persistent_outbox_or_prefs() = runTest {
+        val storage = io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage()
+        val v = persistentVm(storage)
+        // what the view model itself keeps (e.g. the preference it reads at start) is the baseline; the temporary chat adds nothing to it
+        val keys = listOf("chat-outbox-p1", "chat-prefs-show-thinking-p1")
+        val before = keys.map { storage.getString(it) }
+        val t = v.newTemporaryChat(UnconfinedTestDispatcher(testScheduler))
+        t.open()
+        assertTrue(t.send("a private question"))
+        assertEquals("ok", t.state.value.chat.messages.last().text)
+        t.end()
+        v.startTemporaryChat(); v.closeTemporaryChat()
+        assertEquals(before, keys.map { storage.getString(it) })
+        assertNull(storage.getString("chat-outbox-p1"))
+    }
+
     @Test fun a_temporary_chat_touches_no_store_of_the_chat() = runTest {
         val v = vm()
         val before = v.state.value

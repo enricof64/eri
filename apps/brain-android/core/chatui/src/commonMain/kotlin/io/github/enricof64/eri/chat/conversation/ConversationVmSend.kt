@@ -91,8 +91,9 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
             val cid = ensureConversation()
             chatId = cid
             queue?.adopt(turnId, cid)
-            // kept until the conversation shows it (SPEC §16.8.1); with an offline queue the queue keeps it
-            if (queue == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
+            // kept until the conversation shows it (SPEC §16.8.1); what the offline queue keeps (record != null) is not kept twice,
+            // but what it cannot (a file, an edit, a card answer, a picture request) goes in the outbox even with a queue (SPEC §714)
+            if (record == null || queue == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
                 hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId, imageModel = imageModel))
             val conn = connected()
             for (f in files) {

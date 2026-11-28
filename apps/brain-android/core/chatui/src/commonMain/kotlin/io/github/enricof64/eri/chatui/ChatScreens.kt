@@ -154,6 +154,12 @@ fun rememberChatHost(
             tools = tools,
             approvalGate = approvalGate,
             deviceTools = deviceTools,
+            // SPEC §714: with the device's storage the outbox and the «show thinking» choice survive the app being killed; own keys,
+            // shared with nothing else (the temporary chat never gets them)
+            outboxStore = offlineStores?.let { o -> io.github.enricof64.eri.chat.data.KvOutboxStore(o.kv, o.profileId) }
+                ?: io.github.enricof64.eri.chat.conversation.MemoryOutboxStore(),
+            chatPrefsStore = offlineStores?.let { o -> io.github.enricof64.eri.chat.data.KvChatPrefsStore(o.kv, o.profileId) }
+                ?: io.github.enricof64.eri.chat.conversation.MemoryChatPrefsStore(),
             offline = offlineStores?.let { o ->
                 io.github.enricof64.eri.chatui.offline.OfflineModel(backend, io.github.enricof64.eri.chatui.offline.PendingStore(o.kv, o.profileId), o.cache, scope, hello)
             },

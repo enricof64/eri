@@ -135,6 +135,10 @@ class ChatHost(
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
     /** Where the agent filter of the list is remembered (the device's storage on iOS, SPEC §432); memory-only by default. */
     private val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
+    /** Messages sent and not yet stored by the server (SPEC §16.8.1, §714): the device's storage on iOS; memory-only by default. */
+    private val outboxStore: io.github.enricof64.eri.chat.conversation.OutboxStore = io.github.enricof64.eri.chat.conversation.MemoryOutboxStore(),
+    /** The device copy of the user's chat preferences (SPEC §37.3, §714); memory-only by default. */
+    private val chatPrefsStore: io.github.enricof64.eri.chat.conversation.ChatPrefsStore = io.github.enricof64.eri.chat.conversation.MemoryChatPrefsStore(),
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
@@ -496,6 +500,8 @@ class ChatHost(
         approvalImageSource = if (backend.supportsApprovals) ({ id -> backend.approvalImage(id) ?: throw IllegalStateException("no picture") }) else null,
         decideBatch = if (backend.supportsApprovals) ({ req -> backend.decideBatch(req) }) else null,
         offlineQueue = offline,
+        outboxStore = outboxStore,
+        chatPrefsStore = chatPrefsStore,
         scope = scope,
         models = if (composerPrefs != null) modelSource else null,
         reasoningStore = composerPrefs?.let { PrefsReasoning(it) } ?: io.github.enricof64.eri.chat.conversation.MemoryReasoningStore(),
