@@ -150,7 +150,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from . import brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles, sms_reply
+from . import bridge_provisioning, brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles, sms_reply
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -1192,3 +1192,104 @@ async def messaging_bridge_relink_cancel(request: Request, p: Principal = Depend
     body = await _relink_json(request)
     await gmessages_bridge.cancel(str(body.get("flow") or ""))
     return {"ok": True}
+
+
+# ── generic bridges: status, guided login, logout (SPEC §719, bridge_provisioning.py) ──
+# Owner-only like everything above. Credentials typed in the app (password, 2FA code, cookies)
+# are forwarded once; bodies are parsed by hand so no validation error can echo them.
+
+async def _bridge_call(coro) -> Any:
+    try:
+        return await coro
+    except bridge_provisioning.BridgeError as e:
+        raise ApiError(e.status, e.code, e.code) from None
+
+
+async def _bridge_owner(p: Principal) -> None:
+    primary_uid = await caller.primary_user()
+    if not tasks_allowed(p, primary_uid):
+        raise ApiError(403, "scope.primary_only", "bridges are primary-user only")
+
+
+async def _bridge_json(request: Request) -> Dict[str, Any]:
+    raw = await request.body()
+    if len(raw) > bridge_provisioning.MAX_BODY:
+        raise ApiError(413, "login.body_too_large", "request too large")
+    try:
+        obj = json.loads(raw or b"{}")
+    except ValueError:
+        raise ApiError(400, "login.bad_request", "body is not JSON") from None
+    if not isinstance(obj, dict):
+        raise ApiError(400, "login.bad_request", "body must be an object")
+    return obj
+
+
+@router.get("/bridges")
+async def messaging_bridges(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`GET /v1/messaging/bridges`: the bridges this install offers (only configured ones),
+    each `{id, name, status: connected|expired|not_linked|unknown, reason, account, login_methods,
+    can_logout}`. An install with none configured answers `{bridges: []}`."""
+    await _bridge_owner(p)
+    return {"bridges": await bridge_provisioning.list_bridges()}
+
+
+@router.get("/bridges/{bridge_id}")
+async def messaging_bridge_one(bridge_id: str, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    await _bridge_owner(p)
+    try:
+        s = bridge_provisioning.spec(bridge_id)
+    except bridge_provisioning.BridgeError as e:
+        raise ApiError(e.status, e.code, e.code) from None
+    return await bridge_provisioning.describe(s, force=True)
+
+
+@router.post("/bridges/{bridge_id}/login/start")
+async def messaging_bridge_login_start(bridge_id: str, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`{method}` (one of the bridge's `login_methods`) -> the first step: `input` (fields to
+    ask), `cookies` (sign in at `login_url`, then post the cookies), `wait`, or `done`."""
+    await _bridge_owner(p)
+    body = await _bridge_json(request)
+    return await _bridge_call(bridge_provisioning.start_login(bridge_id, str(body.get("method") or "")))
+
+
+@router.post("/bridges/{bridge_id}/login/step")
+async def messaging_bridge_login_step(bridge_id: str, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`{flow, values: {field_id: value}}` or, for a cookies step, `{flow, raw: "<pasted JSON |
+    cURL | Cookie header>"}`. Values go to the bridge once and are forgotten."""
+    await _bridge_owner(p)
+    body = await _bridge_json(request)
+    flow = str(body.get("flow") or "")
+    values = body.get("values") if isinstance(body.get("values"), dict) else None
+    if values is None:
+        try:
+            values = bridge_provisioning.parse_cookies(str(body.get("raw") or ""))
+        except bridge_provisioning.BridgeError as e:
+            raise ApiError(e.status, e.code, e.code) from None
+    return await _bridge_call(bridge_provisioning.submit(bridge_id, flow, values))
+
+
+@router.post("/bridges/{bridge_id}/login/wait")
+async def messaging_bridge_login_wait(bridge_id: str, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """Long poll (<= 80 s) while the owner approves elsewhere: `done`, `pending` (ask again), or a next step."""
+    await _bridge_owner(p)
+    body = await _bridge_json(request)
+    return await _bridge_call(bridge_provisioning.wait(bridge_id, str(body.get("flow") or "")))
+
+
+@router.post("/bridges/{bridge_id}/login/cancel")
+async def messaging_bridge_login_cancel(bridge_id: str, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    await _bridge_owner(p)
+    body = await _bridge_json(request)
+    await bridge_provisioning.cancel(bridge_id, str(body.get("flow") or ""))
+    return {"ok": True}
+
+
+@router.post("/bridges/{bridge_id}/logout")
+async def messaging_bridge_logout(bridge_id: str, request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`{confirm: true}`: unlink the owner's account on this bridge (the bridge stops syncing;
+    the account on the other side is untouched). Idempotent."""
+    await _bridge_owner(p)
+    body = await _bridge_json(request)
+    if body.get("confirm") is not True:
+        raise ApiError(422, "login.confirm_required", "explicit confirmation is required")
+    return await _bridge_call(bridge_provisioning.logout(bridge_id))

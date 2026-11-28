@@ -78,6 +78,11 @@ services:
       # secret file (the bridge's `provisioning.shared_secret`, 600) mounted into brain-assist.
       GMESSAGES_PROVISIONING_URL: ${GMESSAGES_PROVISIONING_URL:-}
       GMESSAGES_PROVISIONING_SECRET_FILE: ${GMESSAGES_PROVISIONING_SECRET_FILE:-}
+      # Instagram bridge (SPEC 719): status + guided login from ERI Messaggi. Same prerequisites
+      # as above (bridge on `eri-bus`, secret file mounted). Empty = the app does not offer Instagram.
+      MAUTRIX_INSTAGRAM_URL: ${MAUTRIX_INSTAGRAM_URL:-}
+      MAUTRIX_INSTAGRAM_SECRET_FILE: ${MAUTRIX_INSTAGRAM_SECRET_FILE:-}
+      MAUTRIX_INSTAGRAM_METHODS: ${MAUTRIX_INSTAGRAM_METHODS:-}
 
 networks:
   matrix_default:
