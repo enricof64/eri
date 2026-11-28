@@ -108,6 +108,7 @@ class PhoneProvider(context: Context) {
     @android.annotation.SuppressLint("MissingPermission")
     fun markMissedSeen() {
         missedSeenAt = System.currentTimeMillis()
+        io.github.enricof64.eri.phone.incall.CallNotifications.cancelMissed(app)
         if (has(Manifest.permission.WRITE_CALL_LOG)) runCatching {
             resolver.update(CallLog.Calls.CONTENT_URI, android.content.ContentValues().apply {
                 put(CallLog.Calls.NEW, 0); put(CallLog.Calls.IS_READ, 1)

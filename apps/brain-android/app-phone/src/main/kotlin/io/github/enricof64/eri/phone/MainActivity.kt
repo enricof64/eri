@@ -78,8 +78,14 @@ class MainActivity : ComponentActivity() {
             ACTION_CALL_BACK -> intent.getStringExtra(EXTRA_NUMBER)?.let { n ->
                 val c = phoneContainerOrNull?.calls ?: return
                 c.execute(c.plan(n, io.github.enricof64.eri.phone.domain.CallChannel.CELLULAR))
+                // calling back is dealing with the missed calls: badge and notification go
+                phoneContainerOrNull?.provider?.missedSeenAt = System.currentTimeMillis()
+                io.github.enricof64.eri.phone.incall.CallNotifications.cancelMissed(this)
             }
-            ACTION_RECENTS -> tab.value = Tab.RECENTS
+            ACTION_RECENTS -> {
+                tab.value = Tab.RECENTS
+                if (intent.getBooleanExtra(EXTRA_MISSED_ONLY, false)) io.github.enricof64.eri.phone.ui.RecentsFilterRequest.missedOnly.value = true
+            }
             ACTION_ADD_CALL -> tab.value = Tab.KEYPAD
         }
         if (intent.action == Intent.ACTION_DIAL || intent.action == Intent.ACTION_VIEW) {
@@ -91,6 +97,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_RECENTS = "io.github.enricof64.eri.phone.RECENTS"
         const val ACTION_ADD_CALL = "io.github.enricof64.eri.phone.ADD_CALL"
         const val ACTION_CALL_BACK = "io.github.enricof64.eri.phone.CALL_BACK"
+        const val EXTRA_MISSED_ONLY = "io.github.enricof64.eri.phone.MISSED_ONLY"
         const val EXTRA_NUMBER = "io.github.enricof64.eri.phone.NUMBER"
     }
 }

@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import androidx.core.app.NotificationCompat
@@ -144,14 +145,24 @@ object CallNotifications {
 
     fun cancelCall(context: Context) = NotificationManagerCompat.from(context).cancel(ID_CALL)
 
+    /** The missed-calls notification is on screen (so Telecom's own broadcast already reached us). */
+    fun missedShowing(context: Context): Boolean = runCatching {
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == ID_MISSED } == true
+    }.getOrDefault(false)
+
+    /** The person saw the missed calls (Recenti opened, called back): the notification goes. */
+    fun cancelMissed(context: Context) { runCatching { NotificationManagerCompat.from(context).cancel(ID_MISSED) } }
+
     @SuppressLint("MissingPermission")
     fun missed(context: Context, count: Int, number: String?, name: String? = null,
                clear: PendingIntent? = null, callBack: PendingIntent? = null) {
-        if (!can(context)) return
+        if (!can(context)) { Log.w("EriPhone", "missed-call notification not posted: notifications are off"); return }
         val nm = NotificationManagerCompat.from(context)
         if (count <= 0) { nm.cancel(ID_MISSED); return }
+        // tap → Recenti already on the «Perse» filter
         val open = PendingIntent.getActivity(context, 2,
-            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_RECENTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_RECENTS).putExtra(MainActivity.EXTRA_MISSED_ONLY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(context, CH_MISSED)
             .setSmallIcon(R.drawable.ic_stat_call)
@@ -159,6 +170,10 @@ object CallNotifications {
             .setContentText(listOfNotNull(name?.takeIf { it.isNotBlank() }, number).joinToString(" · "))
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(open).setAutoCancel(true)
+            // the lock screen says how many, not who
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(context, CH_MISSED).setSmallIcon(R.drawable.ic_stat_call)
+                .setContentTitle(context.resources.getQuantityString(R.plurals.notif_missed, count, count)).build())
             // G3: dismissing it tells Telecom the missed calls were seen
             .apply { clear?.let { setDeleteIntent(it) } }
         // «Richiama» / «Messaggio»: activity PendingIntents (Android 12+ forbids receiver trampolines)
@@ -272,7 +287,7 @@ class MissedCallsReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun lastMissedName(context: Context): String? = runCatching {
+    internal fun lastMissedName(context: Context): String? = runCatching {
         context.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls.CACHED_NAME),
             "${android.provider.CallLog.Calls.TYPE} = ? AND ${android.provider.CallLog.Calls.NEW} = 1",
             arrayOf(android.provider.CallLog.Calls.MISSED_TYPE.toString()), "${android.provider.CallLog.Calls.DATE} DESC")

@@ -60,6 +60,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -174,6 +176,9 @@ fun RecentsScreen(
     if (!granted) return PermissionEmpty(stringResource(Res.string.perm_call_log), onGrant)
     val c = BrainTheme.colors
     var missedOnly by remember { mutableStateOf(false) }
+    // the missed-call notification opens Recenti already on «Perse»
+    val askMissed by RecentsFilterRequest.missedOnly.collectAsState()
+    LaunchedEffect(askMissed) { if (askMissed) { missedOnly = true; RecentsFilterRequest.missedOnly.value = false } }
     val groups = remember(calls, missedOnly, hidden) {
         Recents.group((if (missedOnly) calls.filter { it.kind == RecentKind.MISSED } else calls).filter { it.id !in hidden })
     }
@@ -742,4 +747,9 @@ private fun PhoneNavItem(
         }
         Text(stringResource(label), style = BrainType.navLabel, color = if (selected) c.t1 else c.t3, maxLines = 1)
     }
+}
+
+/** A one-shot request, from outside the composition, to show Recenti on the «Perse» filter. */
+object RecentsFilterRequest {
+    val missedOnly = kotlinx.coroutines.flow.MutableStateFlow(false)
 }

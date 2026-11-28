@@ -90,6 +90,10 @@ class EriInCallService : InCallService() {
     }
 
     override fun onCallRemoved(call: Call) {
+        // read before the registry forgets the call; the number stays in memory only
+        val missed = runCatching { MissedFallback.isMissed(call) }.getOrDefault(false)
+        val number = runCatching { call.details.handle?.schemeSpecificPart }.getOrNull()
+        if (missed) runCatching { MissedFallback.schedule(applicationContext, number) }
         super.onCallRemoved(call)
         runCatching { CallsRegistry.remove(call) }
     }
