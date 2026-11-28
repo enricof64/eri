@@ -324,6 +324,7 @@
     <string name="sug_clear_due">Clear</string>
     <string name="sug_confirm_contact_title">Save to contacts</string>
     <string name="sug_confirm_date_title">Add a date to the calendar</string>
+    <string name="sug_confirm_move_title">Move the event</string>
     <string name="sug_confirm_place_title">Save the place</string>
     <string name="sug_confirm_task_title">Add a task</string>
     <string name="sug_contact_hint">If a contact with this name exists, the details are added to it as a note; otherwise a new contact is created.</string>
@@ -336,6 +337,8 @@
     <string name="sug_err_contact_ambiguous">More than one contact has this name. Change the name or fix it in the address book.</string>
     <string name="sug_err_crm_unavailable">The address book is not available.</string>
     <string name="sug_err_email">That is not an e-mail address.</string>
+    <string name="sug_err_event_changed">The event was changed in the meantime. Close this and look at the calendar.</string>
+    <string name="sug_err_event_gone">The event is no longer in the calendar.</string>
     <string name="sug_err_failed">Couldn't do it. Try again.</string>
     <string name="sug_err_tasks_unlinked">No task list is linked. Link one in the ERI Task settings.</string>
     <string name="sug_every_year">Every year</string>
@@ -346,10 +349,17 @@
     <string name="sug_field_email">E-mail</string>
     <string name="sug_field_name">Name</string>
     <string name="sug_field_phone">Phone</string>
+    <string name="sug_move">Move it</string>
+    <string name="sug_move_after">Moves to</string>
+    <string name="sug_move_before">Now</string>
+    <string name="sug_move_line">Move “%1$s” to %2$s?</string>
+    <string name="sug_moved">Event moved.</string>
     <string name="sug_no_due">No date</string>
     <string name="sug_once">Once</string>
     <string name="sug_open_maps">Open in maps</string>
     <string name="sug_place_line">Place shared: %1$s</string>
+    <string name="sug_reply_draft">Prepare a draft</string>
+    <string name="sug_reply_line">Someone is waiting for your answer. Want a draft?</string>
     <string name="sug_save">Save</string>
     <string name="sug_save_contact">Save contact</string>
     <string name="sug_save_place">Save the place</string>

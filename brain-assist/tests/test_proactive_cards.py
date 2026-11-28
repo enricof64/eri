@@ -32,13 +32,17 @@ class Model:
 
 class Cal:
     def __init__(self):
-        self.created, self.deleted = [], []
+        self.created, self.deleted, self.updated, self.events = [], [], [], []
         self.calendars = [{"name": "Feed", "url": "https://x/dav/calendars/erin/feed/", "owner": "erin", "writable": False,
                            "read_only_reason": "subscribed"},
                           {"name": "Personnel", "url": "https://x/dav/calendars/erin/personal/", "owner": "erin", "writable": True}]
 
     async def calendar_events(self, uid, a, b):
-        return {"events": []}
+        return {"events": self.events}
+
+    async def calendar_update(self, uid, ev_uid, fields):
+        self.updated.append((uid, ev_uid, fields))
+        return {}
 
     async def calendar_calendars(self, uid):
         return {"calendars": self.calendars}
@@ -84,7 +88,7 @@ def env(tmp_path, monkeypatch):
     store._READY.clear()
     m, cal, tasks = Model(), Cal(), Tasks()
     monkeypatch.setattr(engine, "_llm", m)
-    for n in ("calendar_events", "calendar_calendars", "calendar_create", "calendar_delete"):
+    for n in ("calendar_events", "calendar_calendars", "calendar_create", "calendar_delete", "calendar_update"):
         monkeypatch.setattr(schedule.brain, n, getattr(cal, n))
     for n in ("available", "create_for", "for_user"):
         monkeypatch.setattr(service, n, getattr(tasks, n))
@@ -419,3 +423,108 @@ def test_gates_choose_the_kinds_offered_to_the_model(env, crm, client, fake):
     assert m.calls[0][1]["properties"]["kind"]["enum"] == ["none", "place"]
     assert cards.gates_for("mi mandi il file? il mio numero è +1 555 0100") == ["task", "contact"]
     assert cards.gates_for("grazie") == [] and cards.gates_for("il 12/03/2027 va bene") == []
+
+
+# ── moving an event that is already in the calendar (SPEC §362.9) ────────────
+def ev(uid="ev-1", summary="Cena da Acme", start="2026-11-19T20:00:00+01:00", end="2026-11-19T22:00:00+01:00", calendar="Personnel", owner="erin"):
+    return {"uid": uid, "summary": summary, "start": start, "end": end, "calendar": calendar, "owner": owner, "all_day": False}
+
+
+MOVE_OUT = {"kind": "move", "confidence": 0.9, "title": "cena", "day_ref": "weekday:4", "time": "", "old_day_ref": "none", "old_time": ""}
+
+
+def hdr(fake):
+    fake.add_token("sbmcp_erin", "erin", ["erin", "family"], name="phone")
+    return bearer("sbmcp_erin")
+
+
+def test_move_card_finds_the_event_by_title_and_shows_before_and_after(env, client, fake):
+    m, cal, _ = env
+    cal.events = [ev(), ev("ev-2", "Dentista", "2026-11-19T09:00:00+01:00", "2026-11-19T10:00:00+01:00")]
+    m.out.update(MOVE_OUT)
+    c = run([("them", "la cena la spostiamo a venerdì?")])["card"]
+    h = hdr(fake)
+    assert c["kind"] == "move" and c["before"] == {"start": "2026-11-19T20:00+01:00", "end": "2026-11-19T22:00+01:00"}
+    assert c["after"] == {"start": "2026-11-20T20:00+01:00", "end": "2026-11-20T22:00+01:00"} and c["fields"]["title"] == "Cena da Acme"
+    assert cal.updated == []                                              # nothing moved before the tap
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={"confirm": True, "card": {"start": "2026-11-20T20:30+01:00", "end": "2026-11-20T22:30+01:00"}})
+    assert ok.status_code == 200, ok.text
+    assert cal.updated == [(U, "ev-1", {"start": "2026-11-20T20:30+01:00", "end": "2026-11-20T22:30+01:00"})]
+    assert client.post(f"/v1/proactive/events/{c['id']}/undo", headers=h).status_code == 200
+    assert cal.updated[-1] == (U, "ev-1", {"start": "2026-11-19T20:00+01:00", "end": "2026-11-19T22:00+01:00"})
+
+
+def test_the_event_a_card_of_this_chat_created_is_found_without_a_title_match(env, client, fake):
+    m, cal, _ = env
+    cal.events = [ev("ev-1", "Colazione")]
+    ev_row, _how = store.ingest(U, "messages", f"{ROOM}|2026-11-19T20:00", "x", "", status="queued")
+    store.finish(ev_row["id"], "done", "ok", action={"kind": "event", "state": "accepted", "event_uid": "ev-1", "room": ROOM})
+    m.out.update(MOVE_OUT, title="quello")
+    c = run([("them", "spostiamo a venerdì?")])["card"]
+    h = hdr(fake)
+    assert c["kind"] == "move" and c["fields"]["title"] == "Colazione"
+
+
+def test_two_candidates_a_recurring_event_or_a_wrong_old_slot_give_no_card(env, client, fake):
+    m, cal, _ = env
+    m.out.update(MOVE_OUT)
+    cal.events = [ev("a"), ev("b", "Cena di lavoro")]
+    assert run([("them", "la cena la spostiamo a venerdì?")])["reason"] == "unverified"
+    cal.events = [ev("a"), ev("a")]                                       # the same uid twice = a recurring one, expanded
+    assert run([("them", "la cena la spostiamo a venerdì?")], room="!b:x")["reason"] == "unverified"
+    cal.events = [ev("a")]
+    m.out.update(old_day_ref="date:11-25")
+    assert run([("them", "la cena del 25 la spostiamo a venerdì?")], room="!c:x")["reason"] == "unverified"
+    m.out.update(old_day_ref="none", day_ref="none", time="")
+    assert run([("them", "spostiamo la cena?")], room="!d:x")["reason"] == "unverified"       # no new slot said
+
+
+def test_move_time_only_keeps_the_day_and_a_time_not_written_is_ignored(env, client, fake):
+    m, cal, _ = env
+    cal.events = [ev()]
+    m.out.update(MOVE_OUT, day_ref="none", time="21:00")
+    c = run([("them", "la cena la spostiamo alle 21:00?")])["card"]
+    assert c["after"]["start"] == "2026-11-19T21:00+01:00" and c["after"]["end"] == "2026-11-19T23:00+01:00"
+    m.out.update(time="21:00")
+    assert run([("them", "la cena la spostiamo più tardi?")], room="!e:x")["reason"] == "unverified"
+
+
+def test_move_into_a_read_only_calendar_is_refused_before_any_write(env, client, fake):
+    m, cal, _ = env
+    cal.events = [ev(calendar="Feed")]
+    m.out.update(MOVE_OUT)
+    c = run([("them", "la cena la spostiamo a venerdì?")])["card"]
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=hdr(fake))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "proactive.calendar_read_only" and cal.updated == []
+
+
+def test_move_refuses_an_event_changed_or_deleted_since_the_card(env, client, fake):
+    m, cal, _ = env
+    cal.events = [ev()]
+    m.out.update(MOVE_OUT)
+    c = run([("them", "la cena la spostiamo a venerdì?")])["card"]
+    h = hdr(fake)
+    cal.events = [ev(start="2026-11-19T18:00:00+01:00")]                    # someone moved it already
+    bad = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert bad.status_code == 409 and bad.json()["error"]["code"] == "proactive.event_changed" and cal.updated == []
+    cal.events = []
+    gone = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert gone.json()["error"]["code"] == "proactive.event_gone" and cal.updated == []
+    cal.events = [ev()]                                                     # back in place: the card still works
+    assert client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h).status_code == 200
+
+
+def test_a_write_refused_by_the_calendar_while_moving_is_named(env, client, fake, monkeypatch):
+    m, cal, _ = env
+    cal.events = [ev()]
+    m.out.update(MOVE_OUT)
+    c = run([("them", "la cena la spostiamo a venerdì?")])["card"]
+    h = hdr(fake)
+
+    async def refuse(uid, ev_uid, fields):
+        e = ApiError(409, "upstream.error", "upstream HTTP 409")
+        e.upstream_code = "calendar.read_only"
+        raise e
+    monkeypatch.setattr(schedule.brain, "calendar_update", refuse)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "proactive.calendar_read_only"

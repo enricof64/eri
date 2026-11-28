@@ -289,7 +289,7 @@ fun ConversationScreen(
      * attesa" line under the title — `null` on every ordinary, already-synced room. */
     banner: String? = null,
     /** Pinned at the very top of the message area, after [banner] (the calendar card, SPEC §362). */
-    topSlot: @Composable () -> Unit = {},
+    topSlot: @Composable (startDraft: () -> Unit) -> Unit = {},
     // ── restyle stage 3, DESIGN.md §3 "Chat" header (defaults: PendingComposeHost's "no room
     // yet" screen, which has no avatar/badge/account to show — a plain back+title, same as
     // before this restyle). ──
@@ -787,7 +787,9 @@ fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
-        topSlot()
+        // [startDraft]: the reply suggestion card opens THIS screen's own «Bozza di risposta» panel and asks for the draft;
+        // «Usa questa bozza» still only fills the composer, nothing is ever sent by itself.
+        topSlot { if (messages.isNotEmpty()) { onResetChatAssist(); assistAction = ChatAssistAction.DRAFT; onDraftReply(null) } }
         // Bug fix round (real-device report: "I open the chat... there is no message, so
         // I do not understand"): this card used to render here, triggered by a FROZEN [initialUnreadCount]
         // snapshot and/or a bare character-count heuristic over recent history — including

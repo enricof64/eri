@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import logging
 import os
 import re
@@ -20,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .. import brain
 from ..errors import ApiError
-from . import engine, prefs, schedule, store
+from . import engine, prefs, rules, schedule, store
 from .schedule import clean
 
 log = logging.getLogger("assist.proactive.cards")
@@ -51,6 +52,9 @@ GATES: Dict[str, "re.Pattern[str]"] = {
     "place": re.compile(
         r"\b(via|viale|piazza|corso|largo|vicolo|strada|lungomare|rue|avenue|boulevard|street|road)\s+[a-z' .-]{2,40}?,?\s*(?:n\.?\s*)?\d{1,4}\b|"
         r"maps\.app\.goo\.gl|goo\.gl/maps|google\.[a-z.]+/maps|openstreetmap\.org|geo:|maps\.apple\.com", re.I),
+    "move": re.compile(
+        r"\b(spostiamo|spostiamola|spostiamolo|spostare|sposta|posticipiamo|anticipiamo|rimandiamo|rinviamo|facciamo invece|"
+        r"reschedule|move it|move (?:our|the) |push it|postpone|let'?s move|decalons|reportons|deplacons|on decale|on reporte)\b", re.I),
 }
 
 
@@ -62,7 +66,7 @@ def gates_for(text: str) -> List[str]:
 # ── 2. the extractor ────────────────────────────────────────────────────────
 def schema(kinds: List[str]) -> Dict[str, Any]:
     props = {"kind": {"type": "string", "enum": ["none"] + kinds}, "confidence": {"type": "number"}}
-    for f in ("title", "day_ref", "time", "notes", "name", "phone", "email", "address", "birthday", "place"):
+    for f in ("title", "day_ref", "time", "notes", "name", "phone", "email", "address", "birthday", "place", "old_day_ref", "old_time"):
         props[f] = {"type": "string"}
     props["recurring"] = {"type": "boolean"}
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
@@ -74,6 +78,8 @@ _DEFS = {
     "contact": "contact = someone shares details to keep in the address book: a phone number, e-mail, postal address or birthday (name = whose "
                "details they are: \"\" when they belong to the person the user is chatting with, otherwise the name as written; phone, email and "
                "address exactly as written; birthday as date:MM-DD or date:YYYY-MM-DD, else \"\")",
+    "move": "move = someone proposes to MOVE an appointment that already exists to another day and/or time (title = 1-4 words naming the "
+            "appointment as the chat calls it; day_ref/time = the NEW slot; old_day_ref/old_time = the OLD slot ONLY if the chat says it)",
     "place": "place = someone shares a place to go to: a venue and/or street address (place = exactly as written)",
     "date": "date = a birthday, anniversary or deadline with a day that is written (title = what it is, e.g. \"Birthday of Anna\"; "
             "day_ref = that day; recurring = true for birthdays and anniversaries)",
@@ -140,7 +146,7 @@ def _fingerprint(*parts: str) -> str:
 
 
 # ── 4. kinds: out (extraction) -> action ────────────────────────────────────
-Build = Callable[[Dict[str, Any], datetime, str, Dict[str, Any]], Optional[Dict[str, Any]]]
+Build = Callable[[Dict[str, Any], datetime, str, Dict[str, Any]], Any]    # may be a coroutine (the move looks at the calendar)
 
 
 def build_task(out: Dict[str, Any], now: datetime, text: str, ctx: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -229,7 +235,75 @@ def build_place(out: Dict[str, Any], now: datetime, text: str, ctx: Dict[str, An
     return {"kind": "msg_place", "place": place, "notes": "", "title": place, "fp": _fingerprint(place)}
 
 
-KINDS: Dict[str, Build] = {"task": build_task, "date": build_date, "contact": build_contact, "place": build_place}
+def _ev_start(ev: Dict[str, Any], tz: Any) -> Optional[datetime]:
+    return rules._dt(ev.get("start") or "", tz)
+
+
+async def build_move(out: Dict[str, Any], now: datetime, text: str, ctx: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Find the appointment the chat is about, in this order: an event a card of THIS chat created (known by uid), else an
+    event of the person's calendars in the next 60 days whose title shares a word with the chat's name for it (and
+    whose old day/time match when the chat gave them). Exactly one candidate or no card."""
+    uid, room = ctx["uid"], ctx["room_id"]
+    tz = now.tzinfo
+    ref = str(out.get("day_ref") or "none")
+    new_day = resolve_day(ref, now)
+    if ref not in ("none", "") and new_day is None:
+        return None
+    tm = re.fullmatch(r"(\d{1,2}):(\d{2})", str(out.get("time") or "").strip())
+    new_hm = (int(tm[1]), int(tm[2])) if tm and int(tm[1]) < 24 and int(tm[2]) < 60 and schedule.time_in_text(text, int(tm[1]), int(tm[2])) else None
+    if new_day is not None and not day_written(text, new_day, ref):
+        return None
+    if new_day is None and new_hm is None:
+        return None                                   # nothing says where it moves to
+    try:
+        d = await brain.calendar_events(uid, now.date().isoformat(), (now.date() + timedelta(days=60)).isoformat())
+    except ApiError:
+        return None
+    me = (uid or "").strip().lower()
+    evs = [e for e in d.get("events") or [] if not e.get("all_day") and str(e.get("status") or "").upper() != "CANCELLED"
+           and str(e.get("owner") or me).strip().lower() == me]
+    count: Dict[str, int] = {}
+    for e in evs:
+        count[str(e.get("uid"))] = count.get(str(e.get("uid")), 0) + 1
+    evs = [e for e in evs if e.get("uid") and count[str(e["uid"])] == 1]          # a recurring one is never moved from a chat
+    mine = {str((x.get("action") or {}).get("event_uid")) for x in store.room_events(uid, SOURCE, room)
+            if (x.get("action") or {}).get("state") == "accepted" and (x.get("action") or {}).get("event_uid")}
+    old_d = resolve_day(str(out.get("old_day_ref") or "none"), now)
+    om = re.fullmatch(r"(\d{1,2}):(\d{2})", str(out.get("old_time") or "").strip())
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", schedule._fold(clean(out.get("title"), 60)).lower())]
+
+    def fits(e: Dict[str, Any]) -> bool:
+        a = _ev_start(e, tz)
+        if a is None or a <= now:
+            return False
+        if old_d is not None and a.date() != old_d:
+            return False
+        if om and (a.hour, a.minute) != (int(om[1]), int(om[2])):
+            return False
+        return True
+    cand = [e for e in evs if str(e["uid"]) in mine and fits(e)]
+    if not cand:
+        cand = [e for e in evs if fits(e) and words and any(w in schedule._fold(str(e.get("summary") or "")).lower() for w in words)]
+    if len(cand) != 1:
+        return None
+    ev = cand[0]
+    a = _ev_start(ev, tz)
+    b = rules._dt(ev.get("end") or "", tz) or a + timedelta(hours=1)
+    day = new_day or a.date()
+    hm = new_hm or (a.hour, a.minute)
+    start = datetime(day.year, day.month, day.day, hm[0], hm[1], tzinfo=tz)
+    if start == a or start <= now:
+        return None
+    end = start + (b - a)
+    return {"kind": "msg_move", "title": clean(ev.get("summary"), 80) or "evento", "event_uid": str(ev["uid"]),
+            "calendar": clean(ev.get("calendar"), 80),
+            "before": {"start": a.isoformat(timespec="minutes"), "end": b.isoformat(timespec="minutes")},
+            "after": {"start": start.isoformat(timespec="minutes"), "end": end.isoformat(timespec="minutes")},
+            "fp": _fingerprint(str(ev["uid"]), start.isoformat(timespec="minutes"))}
+
+
+KINDS: Dict[str, Build] = {"task": build_task, "date": build_date, "contact": build_contact, "place": build_place,
+                           "move": build_move}
 # when two kinds could both be proposed, the first of this list wins (ONE card at a time)
 PRIORITY = ["move", "date", "task", "contact", "place"]
 
@@ -247,6 +321,8 @@ def public_card(ev: Dict[str, Any]) -> Dict[str, Any]:
         f = {k: str(a.get(k) or "") for k in ("name", "phone", "email", "address", "birthday", "notes")}
     elif kind == "place":
         f = {"place": a.get("place") or "", "notes": a.get("notes") or ""}
+    elif kind == "move":
+        f = {"title": a.get("title") or "", "start": (a.get("after") or {}).get("start", ""), "end": (a.get("after") or {}).get("end", "")}
     f.update({k: str(v) for k, v in (a.get("fields") or {}).items()})
     return {"id": ev["id"], "kind": kind, "state": a.get("state"), "line": ev["title"], "fields": f,
             "excerpt": a.get("excerpt") or "", "calendar": a.get("calendar") or "", "calendars": a.get("calendars") or [],
@@ -257,6 +333,8 @@ def public_card(ev: Dict[str, Any]) -> Dict[str, Any]:
 
 def line_for(a: Dict[str, Any]) -> str:
     k = a.get("kind")
+    if k == "msg_move":
+        return f"Spostare «{a['title']}» a {(a.get('after') or {}).get('start', '')[:16].replace('T', ' ')}"
     if k == "msg_contact":
         return f"Salvare in rubrica: {a['name']}"
     if k == "msg_place":
@@ -331,7 +409,9 @@ async def _evaluate(uid: str, room_id: str, messages: List[Dict[str, Any]], *, i
     if kind not in active or not isinstance(conf, (int, float)) or isinstance(conf, bool) or conf < MIN_CONFIDENCE:
         return {"card": None, "reason": "none" if kind in (None, "none") else "low_confidence"}
     recent = " ".join(clean(m.get("text"), schedule.MAX_CHARS) for m in msgs[-4:])
-    action = KINDS[kind](out, now, recent, {"room_name": room_name, "is_group": is_group})
+    action = KINDS[kind](out, now, recent, {"room_name": room_name, "is_group": is_group, "uid": uid, "room_id": room_id})
+    if inspect.isawaitable(action):
+        action = await action
     if action is None:
         return {"card": None, "reason": "unverified"}
     action.update(state="pending", status="proposed", excerpt=clean(last.get("text"), schedule.EXCERPT), room=room_id[:120])
@@ -397,7 +477,7 @@ def _iso_or_empty(v: Any) -> str:
 
 async def accept(uid: str, a: Dict[str, Any], edits: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
     """Run the proposal the person confirmed; returns (detail, new action)."""
-    ACCEPTORS = {"msg_task": _accept_task, "msg_date": _accept_date, "msg_contact": _accept_contact, "msg_place": _accept_place}
+    ACCEPTORS = {"msg_task": _accept_task, "msg_date": _accept_date, "msg_contact": _accept_contact, "msg_place": _accept_place, "msg_move": _accept_move}
     fn = ACCEPTORS.get(str(a.get("kind")))
     if fn is None:
         raise ApiError(409, "proactive.no_action", "this event has no proposal")
@@ -419,6 +499,11 @@ async def undo(uid: str, a: Dict[str, Any]) -> None:
         await brain.calendar_delete(uid, a["event_uid"])
     elif kind == "msg_contact" and (a.get("crm") or {}).get("note_id") and not (a.get("crm") or {}).get("created"):
         await brain.crm_delete_note(uid, int(a["crm"]["note_id"]))
+    elif kind == "msg_move" and a.get("moved") and a.get("event_uid"):
+        try:
+            await brain.calendar_update(uid, a["event_uid"], {"start": a["before"]["start"], "end": a["before"]["end"]})
+        except ApiError as err:
+            raise calendar_error(err, str(a.get("calendar") or ""))
     elif kind == "msg_place" and a.get("memory_id"):
         from .. import brain_app
         await brain_app.memory_delete(str(a["memory_id"]))
@@ -544,3 +629,37 @@ async def _accept_place(uid: str, a: Dict[str, Any], e: Dict[str, Any]) -> Tuple
         raise ApiError(502, "proactive.place_failed", err.message[:120])
     mid = _first_id(res)
     return "luogo salvato", {**a, "place": place, "notes": notes, "memory_id": mid, "undoable": bool(mid)}
+
+
+async def _accept_move(uid: str, a: Dict[str, Any], e: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """Move the existing event to the (edited) new slot. Nothing moves if the event is no longer where the card saw it,
+    or its calendar is read-only: both are said before any write."""
+    tz = engine._tz()
+    cal = str(a.get("calendar") or "")
+    opts = await schedule.calendar_options(uid)
+    if not any(o["name"] == cal and o["writable"] for o in opts):
+        raise ApiError(409, "proactive.calendar_read_only", f"calendar «{cal}» is read-only")
+    s_dt = rules._dt(clean(e.get("start") if e.get("start") is not None else (a.get("after") or {}).get("start"), 40), tz)
+    e_dt = rules._dt(clean(e.get("end") if e.get("end") is not None else (a.get("after") or {}).get("end"), 40), tz)
+    if s_dt is None:
+        raise ApiError(422, "proactive.start", "start must be an ISO date-time")
+    if e_dt is None or e_dt <= s_dt:
+        e_dt = s_dt + timedelta(hours=1)
+    before = a.get("before") or {}
+    b_dt = rules._dt(before.get("start") or "", tz)
+    try:
+        d = await brain.calendar_events(uid, (b_dt.date() - timedelta(days=1)).isoformat(), (b_dt.date() + timedelta(days=2)).isoformat())
+    except (ApiError, AttributeError):
+        raise ApiError(502, "proactive.calendar_failed", "the calendar did not answer")
+    here = [x for x in d.get("events") or [] if str(x.get("uid")) == str(a.get("event_uid"))]
+    if len(here) != 1:
+        raise ApiError(409, "proactive.event_gone", "the event is no longer there")
+    cur = rules._dt(here[0].get("start") or "", tz)
+    if cur is None or abs((cur - b_dt).total_seconds()) > 60:
+        raise ApiError(409, "proactive.event_changed", "the event was changed in the meantime")
+    try:
+        await brain.calendar_update(uid, str(a["event_uid"]), {"start": s_dt.isoformat(timespec="minutes"), "end": e_dt.isoformat(timespec="minutes")})
+    except ApiError as err:
+        raise calendar_error(err, cal)
+    return "evento spostato", {**a, "after": {"start": s_dt.isoformat(timespec="minutes"), "end": e_dt.isoformat(timespec="minutes")},
+                               "moved": True, "undoable": True}

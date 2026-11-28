@@ -111,7 +111,13 @@ object SuggestionFilter {
         RegexOption.IGNORE_CASE,
     )
 
-    private val gates: List<Regex> = listOf(task, date, contact, place)
+    private val move = Regex(
+        "\\b(spostiamo|spostiamola|spostiamolo|spostare|sposta|posticipiamo|anticipiamo|rimandiamo|rinviamo|facciamo invece|reschedule|move it|" +
+            "move (our|the) |push it|postpone|let'?s move|d[eé]calons|reportons|d[eé]pla[cç]ons|on d[eé]cale|on reporte)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val gates: List<Regex> = listOf(task, date, contact, place, move)
 
     fun matches(text: String): Boolean = gates.any { it.containsMatchIn(text) }
 }

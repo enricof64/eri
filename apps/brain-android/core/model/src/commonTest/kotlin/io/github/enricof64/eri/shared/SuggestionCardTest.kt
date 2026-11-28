@@ -29,6 +29,11 @@ class SuggestionCardTest {
         for (t in listOf("il 12/03/2027 va bene", "ok grazie", "alle 10 allora")) assertFalse(SuggestionFilter.matches(t), t)
     }
 
+    @Test fun moveGateMirrorsTheServer() {
+        for (t in listOf("la cena la spostiamo a venerdì?", "can we reschedule to friday", "on décale à jeudi", "posticipiamo di un'ora")) assertTrue(SuggestionFilter.matches(t), t)
+        assertFalse(SuggestionFilter.matches("a venerdì allora"))
+    }
+
     @Test fun anUndoableFlagTravelsWithTheCard() {
         val s = SuggestionCardState().onServer(card()).onAddTapped().onConfirm().onCreated("", undoable = false)
         assertFalse(s.card!!.undoable)

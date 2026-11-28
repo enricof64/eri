@@ -184,3 +184,40 @@ Two more kinds on the §362.7 registry. Same rules: gate, one budgeted call, val
 - Tests: `test_proactive_cards.py` (written-values checks, name rules, create vs note vs ambiguous vs CRM down, undo of the note only, bad edits, place
   memory + undo, enrich on a place card, gates), `SuggestionCardTest` (gates mirror, `undoable`).
 - Not verified: Monica's real answer (search by name, note ids), the real memory write and delete ids, the real model's precision on phone/address extraction.
+
+### 362.9 «Spostiamo a giovedì»: move an event that is already in the calendar (2026-11-28, branch `feat/msg-cards-c`)
+
+Kind `move` (`msg_move`) on the §362.7 registry. Gate: a move verb (spostiamo, posticipiamo, anticipiamo, rimandiamo, facciamo invece, reschedule, move it,
+décalons … it/en/fr). The extractor returns the NEW slot (`day_ref`, `time`) and, only if the chat says so, the OLD one (`old_day_ref`, `old_time`) plus 1-4 words
+naming the appointment; the code does the rest:
+
+- **Which event**: among the person's OWN, timed, non-cancelled events of the next 60 days, first the event that a card of THIS chat created (found by its
+  `event_uid` in the chat's events: `store.room_events`), else the one whose title shares a word with the chat's name for it and whose old day/time match when
+  given. **Exactly one candidate, or no card.** An event whose uid appears twice in the window (a recurring one, expanded) is never moved from a chat.
+- **The new slot**: a day only keeps the time, a time only keeps the day, the length is kept; a day or time is accepted only if the chat WROTE it; it must
+  differ from the old one and be in the future. Nothing said about where it moves = no card.
+- The card shows **before and after** (`before`/`after`) and the new day and time are editable in the confirmation. **On the tap** (`accept`, edits `start`,
+  `end`): the event's calendar must be one of the person's writable ones, else `409 proactive.calendar_read_only` BEFORE any write (§362.4/.5); the event must still
+  be where the card saw it (`409 proactive.event_changed`) and still exist (`409 proactive.event_gone`); then `PATCH /v1/calendar/events/{uid}` with the new
+  start/end. mem0-api's update now names a refused write like the create (`409 calendar.read_only`, else `502 calendar.write_failed`). **«Annulla» for 10 s**
+  puts the old start and end back.
+- Tests: the event by title and by chat, the ambiguous/recurring/wrong-old-slot/no-slot cases (no card), time-only, a time not written, read-only calendar, changed
+  or deleted event, a refused write named, undo restores; mem0-api update error mapping.
+- Not verified: the real model's reading of «spostiamo»; a real CalDAV update; how mem0-api answers an update of an expanded recurring instance (avoided by the rule above).
+
+### 362.10 The reply suggestion: a question left unanswered (local, no model call)
+
+When the newest text message of a 1:1 chat is the OTHER person's, ends with a question mark, is 30 minutes to 3 days old and nothing of the person's follows it,
+a card says «Qualcuno aspetta la tua risposta. Vuoi una bozza?». It is decided **on the phone** from the chat already loaded (`unansweredQuestion`): no server call,
+nothing leaves the phone, no cost. The button opens the screen's own «Bozza di risposta» panel and asks for the draft (`chat-draft-reply`, the existing path
+that the header orb already offers); «Usa questa bozza» only fills the composer; **ERI never sends**. It is the humblest card: it shows only when neither the
+calendar card nor another suggestion card is on screen, never in groups, and only when the §362.7 switch is on. «Ignora» is remembered per message for the
+life of the process. `ReplyWithEriCard` (the old placeholder, no caller) is left alone.
+
+### 362.11 Priority and the inventory of suggestions
+
+One card at a time: calendar card (§362) > the server's pick among `move > date > task > contact > place` (§362.7) > the reply suggestion (§362.10). A card that
+is on screen is never replaced by a newer one until it is closed (`onServer` ignores answers while confirming, creating or created). Kinds today:
+calendar event · task · important date · contact · shared place · event move · reply draft; other ERI cards of the app (not chat cards): «Chi aspetta una
+risposta» (chat list), «Riassumi», «Chiedi a ERI». Ideas not built: a recurring task from «ogni lunedì…», a payment due (needs a store for it), a shared file to
+save to a project.

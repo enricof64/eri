@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import android.app.TimePickerDialog
 import io.github.enricof64.eri.shared.model.CalendarOption
 import io.github.enricof64.eri.shared.model.EnrichCandidate
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
@@ -54,10 +55,33 @@ import io.github.enricof64.eri.messaggi.resources.*
  * date...) show only while it is not on screen, so there is ONE card at a time.
  */
 @Composable
-fun SuggestionsTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, roomName: String = "") {
+fun SuggestionsTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, roomName: String = "", onDraftReply: () -> Unit = {}) {
     var calendarShown by remember(roomId) { mutableStateOf(false) }
+    var suggestionShown by remember(roomId) { mutableStateOf(false) }
     ScheduleCardTop(app, roomId, messages, isGroup, onVisible = { calendarShown = it })
-    SuggestionCardTop(app, roomId, messages, isGroup, blocked = calendarShown, roomName = roomName)
+    SuggestionCardTop(app, roomId, messages, isGroup, blocked = calendarShown, roomName = roomName, onVisible = { suggestionShown = it })
+    // the reply suggestion is the humblest card: it shows only when no other one does
+    if (!calendarShown && !suggestionShown && !isGroup) ReplySuggestionCard(app, messages, onDraftReply)
+}
+
+/** «X asked …: want a draft?» (SPEC §362.10): decided on the phone, opens the existing draft panel; never sends. */
+@Composable
+private fun ReplySuggestionCard(app: MessaggiContainer, messages: List<ChatMessage>, onDraftReply: () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { on = SuggestionSwitch.enabled(app) }
+    var tick by remember { mutableStateOf(0) }
+    val q = remember(messages, tick) { unansweredQuestion(messages, System.currentTimeMillis()) }
+    val key = q?.let { "reply:${it.eventId}" }
+    if (!on || q == null || key == null || key in SuggestionDismissed.ids) return
+    val c = BrainTheme.colors
+    EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(stringResource(Res.string.sug_reply_line), style = BrainType.body, color = c.t1)
+        Text("“${q.body.take(160)}”", style = BrainType.meta, color = c.t3, maxLines = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            EriCardPrimaryButton(stringResource(Res.string.sug_reply_draft)) { SuggestionDismissed.ids.add(key); tick++; onDraftReply() }
+            TextButton(onClick = { SuggestionDismissed.ids.add(key); tick++ }) { Text(stringResource(Res.string.sched_ignore)) }
+        }
+    }
 }
 
 /** Card ids of any suggestion kind the person ignored or finished, for the life of the process. */
@@ -85,13 +109,18 @@ internal fun suggestionErrorText(code: String?, calendar: String): String = when
     "proactive.task_failed", "proactive.crm_failed", "proactive.place_failed" -> stringResource(Res.string.sug_err_failed)
     "proactive.crm_unavailable" -> stringResource(Res.string.sug_err_crm_unavailable)
     "proactive.contact_ambiguous" -> stringResource(Res.string.sug_err_contact_ambiguous)
+    "proactive.event_changed" -> stringResource(Res.string.sug_err_event_changed)
+    "proactive.event_gone" -> stringResource(Res.string.sug_err_event_gone)
     "proactive.email" -> stringResource(Res.string.sug_err_email)
     "proactive.birthday" -> stringResource(Res.string.sug_err_birthday)
     else -> scheduleErrorText(code, calendar)
 }
 
 @Composable
-fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, blocked: Boolean, roomName: String = "") {
+fun SuggestionCardTop(
+    app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, blocked: Boolean, roomName: String = "",
+    onVisible: (Boolean) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var state by remember(roomId) { mutableStateOf(SuggestionCardState(dismissed = SuggestionDismissed.ids.toSet())) }
     var refused by remember(roomId) { mutableStateOf(emptySet<String>()) }
@@ -114,7 +143,9 @@ fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<Cha
         }
     }
     val card = state.card
-    if (blocked || !state.visible || card == null) return
+    val shown = !blocked && state.visible && card != null
+    LaunchedEffect(shown) { onVisible(shown) }
+    if (!shown || card == null) return
     val c = BrainTheme.colors
     val context = LocalContext.current
     EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -203,6 +234,7 @@ internal fun suggestionLine(card: SuggestionDto): String {
             if (f["recurring"] == "true") Res.string.sug_date_line_yearly else Res.string.sug_date_line,
             f["title"].orEmpty(), dayLabel(f["date"].orEmpty(), locale),
         )
+        "move" -> stringResource(Res.string.sug_move_line, f["title"].orEmpty(), dueLabel(card.after["start"].orEmpty(), locale))
         "contact" -> stringResource(Res.string.sug_contact_line, f["name"].orEmpty())
         "place" -> stringResource(Res.string.sug_place_line, f["place"].orEmpty())
         else -> card.line
@@ -221,6 +253,7 @@ internal fun openInMaps(context: android.content.Context, place: String) {
 internal fun suggestionActionLabel(card: SuggestionDto): String = when (card.kind) {
     "task" -> stringResource(Res.string.sug_add_task)
     "date" -> stringResource(Res.string.sched_add)
+    "move" -> stringResource(Res.string.sug_move)
     "contact" -> stringResource(Res.string.sug_save_contact)
     "place" -> stringResource(Res.string.sug_save_place)
     else -> stringResource(Res.string.sug_do)
@@ -230,6 +263,7 @@ internal fun suggestionActionLabel(card: SuggestionDto): String = when (card.kin
 internal fun suggestionDoneText(card: SuggestionDto): String = when (card.kind) {
     "task" -> stringResource(Res.string.sug_added_task)
     "date" -> stringResource(Res.string.sched_added)
+    "move" -> stringResource(Res.string.sug_moved)
     "contact" -> stringResource(Res.string.sug_saved_contact)
     "place" -> stringResource(Res.string.sug_saved_place)
     else -> stringResource(Res.string.sug_done)
@@ -273,6 +307,7 @@ private fun SuggestionConfirmDialog(
     onCancel: () -> Unit, onConfirm: (Map<String, String>) -> Unit,
 ) {
     when (card.kind) {
+        "move" -> { MoveDialog(card, busy, error, onCancel, onConfirm); return }
         "contact" -> { ContactDialog(card, busy, error, onCancel, onConfirm); return }
         "place" -> { PlaceDialog(card, busy, error, onEnrich, onCancel, onConfirm); return }
     }
@@ -410,6 +445,48 @@ private fun PlaceDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && place.isNotBlank(), onClick = { onConfirm(mapOf("place" to place.trim(), "notes" to notes.trim())) }) { Text(stringResource(Res.string.sug_save)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
+    )
+}
+
+/** Before and after of an event that already exists; the new day and time are editable, the length is kept. Nothing moves before «Sposta». */
+@Composable
+private fun MoveDialog(card: SuggestionDto, busy: Boolean, error: String?, onCancel: () -> Unit, onConfirm: (Map<String, String>) -> Unit) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val start0 = remember(card.id) { OffsetDateTime.parse(card.after["start"]) }
+    val end0 = remember(card.id) { runCatching { OffsetDateTime.parse(card.after["end"]) }.getOrNull() }
+    var slot by remember(card.id) { mutableStateOf(start0 to (end0 ?: start0.plusHours(1))) }
+    val fmt = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", locale)
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = { Text(stringResource(Res.string.sug_confirm_move_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(card.fields["title"].orEmpty(), style = BrainType.body)
+                Text(stringResource(Res.string.sug_move_before), style = BrainType.meta, color = BrainTheme.colors.t3)
+                Text(runCatching { OffsetDateTime.parse(card.before["start"]).format(fmt) }.getOrDefault(card.before["start"].orEmpty()), style = BrainType.body)
+                Text(stringResource(Res.string.sug_move_after), style = BrainType.meta, color = BrainTheme.colors.t3)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val s = slot.first
+                        DatePickerDialog(context, { _, y, m, d ->
+                            val (a, b) = shiftSlot(slot.first, slot.second, LocalDate.of(y, m + 1, d), slot.first.hour, slot.first.minute); slot = a to b
+                        }, s.year, s.monthValue - 1, s.dayOfMonth).show()
+                    }) { Text(slot.first.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))) }
+                    OutlinedButton(onClick = {
+                        val s = slot.first
+                        TimePickerDialog(context, { _, h, min ->
+                            val (a, b) = shiftSlot(slot.first, slot.second, slot.first.toLocalDate(), h, min); slot = a to b
+                        }, s.hour, s.minute, true).show()
+                    }) { Text(slot.first.format(DateTimeFormatter.ofPattern("HH:mm"))) }
+                }
+                if (error != null) Text(error, style = BrainType.meta, color = BrainTheme.colors.rose)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = { onConfirm(mapOf("start" to slot.first.toString(), "end" to slot.second.toString())) }) { Text(stringResource(Res.string.sug_move)) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
     )

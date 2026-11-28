@@ -428,7 +428,12 @@ def calendar_update_event(uid: str, req: CalendarEventUpdate):
         if end_src:
             comp.pop("DTEND", None)
             comp.add("DTEND", _cal_parse_when(end_src, all_day))
-    ev.save()
+    try:
+        ev.save()
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 - a refused write says why (same codes as the create)
+        raise _cal_write_error(e, cal.name)
     swr_invalidate(f"today:{norm_user(req.user_id)}:events")
     return _cal_norm_vevent(comp, cal.name)
 

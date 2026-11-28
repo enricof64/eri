@@ -324,6 +324,7 @@
     <string name="sug_clear_due">Togli</string>
     <string name="sug_confirm_contact_title">Salva in rubrica</string>
     <string name="sug_confirm_date_title">Aggiungi una data all'agenda</string>
+    <string name="sug_confirm_move_title">Sposta l'evento</string>
     <string name="sug_confirm_place_title">Salva il posto</string>
     <string name="sug_confirm_task_title">Aggiungi un task</string>
     <string name="sug_contact_hint">Se esiste già un contatto con questo nome, i dati si aggiungono come nota; altrimenti si crea un contatto nuovo.</string>
@@ -336,6 +337,8 @@
     <string name="sug_err_contact_ambiguous">Più contatti hanno questo nome. Cambia il nome o sistemalo in rubrica.</string>
     <string name="sug_err_crm_unavailable">La rubrica non è disponibile.</string>
     <string name="sug_err_email">Non è un indirizzo e-mail.</string>
+    <string name="sug_err_event_changed">L'evento è stato modificato nel frattempo. Chiudi e controlla l'agenda.</string>
+    <string name="sug_err_event_gone">L'evento non è più in agenda.</string>
     <string name="sug_err_failed">Non sono riuscito. Riprova.</string>
     <string name="sug_err_tasks_unlinked">Nessuna lista di task collegata. Collegala nelle impostazioni di ERI Task.</string>
     <string name="sug_every_year">Ogni anno</string>
@@ -346,10 +349,17 @@
     <string name="sug_field_email">E-mail</string>
     <string name="sug_field_name">Nome</string>
     <string name="sug_field_phone">Telefono</string>
+    <string name="sug_move">Sposta</string>
+    <string name="sug_move_after">Si sposta a</string>
+    <string name="sug_move_before">Ora</string>
+    <string name="sug_move_line">Spostare «%1$s» a %2$s?</string>
+    <string name="sug_moved">Evento spostato.</string>
     <string name="sug_no_due">Nessuna data</string>
     <string name="sug_once">Una volta</string>
     <string name="sug_open_maps">Apri in mappe</string>
     <string name="sug_place_line">Luogo condiviso: %1$s</string>
+    <string name="sug_reply_draft">Prepara una bozza</string>
+    <string name="sug_reply_line">Qualcuno aspetta la tua risposta. Vuoi una bozza?</string>
     <string name="sug_save">Salva</string>
     <string name="sug_save_contact">Salva contatto</string>
     <string name="sug_save_place">Salva il posto</string>

@@ -278,6 +278,14 @@ def latest_by_key(user_id: str, source: str, key: str) -> Optional[Dict[str, Any
     return decode(rows[0]) if rows else None
 
 
+def room_events(user_id: str, source: str, room_id: str, limit: int = 30) -> List[Dict[str, Any]]:
+    """The newest events of one chat (their keys start with the room id): the cards the app showed there."""
+    esc = room_id[:100].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = _rows("SELECT * FROM events WHERE user_id=? AND source=? AND key LIKE ? ESCAPE '\\' ORDER BY created DESC LIMIT ?",
+                 (user_id, source, esc + "|%", limit))
+    return [decode(r) for r in rows]
+
+
 def update_event(eid: str, title: str, action: Dict[str, Any]) -> bool:
     """Refresh a PENDING proposal in place (proposed -> agreed, new free/busy): conditional on it
     still being pending, so a card the person already decided is never rewritten."""

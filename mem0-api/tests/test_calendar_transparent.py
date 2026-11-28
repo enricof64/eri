@@ -111,3 +111,31 @@ def test_create_passes_a_restricted_rrule_and_rejects_others(monkeypatch):
     for bad in ("FREQ=SECONDLY", "FREQ=YEARLY;BYDAY=MO", "DROP", "FREQ=YEARLY\nX:1"):
         with pytest.raises(Exception):
             CalendarEventCreate(summary="d", start="2027-03-12", user_id="erin", rrule=bad)
+
+
+def test_a_refused_update_is_a_named_conflict_too(monkeypatch):
+    class AuthorizationError(Exception):
+        pass
+
+    class Writable(Comp):
+        def add(self, k, v):
+            self[k] = Prop(text=str(v))
+
+    class Ev:
+        icalendar_component = Writable(UID="u1", SUMMARY="x", DTSTART=Prop(dt=datetime(2026, 11, 19, 10, tzinfo=timezone.utc)))
+
+        def save(self):
+            raise AuthorizationError("PUT refused")
+
+    class Cal:
+        name = "Subscribed"
+
+    monkeypatch.setattr(srv, "_cal_find_event", lambda uid, user: (Ev(), Cal()))
+    monkeypatch.setattr(srv, "norm_user", lambda u: u)
+    from mem0api.models import CalendarEventUpdate
+    try:
+        srv.calendar_update_event("u1", CalendarEventUpdate(start="2026-11-20T20:00+01:00", user_id="erin"))
+    except srv.HTTPException as e:
+        assert e.status_code == 409 and e.headers["X-Error-Code"] == "calendar.read_only"
+    else:
+        raise AssertionError("no error")
