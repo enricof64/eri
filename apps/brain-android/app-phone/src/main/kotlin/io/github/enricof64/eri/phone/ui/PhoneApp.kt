@@ -79,6 +79,7 @@ import io.github.enricof64.eri.phone.domain.ChannelChoices
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
+import io.github.enricof64.eri.phone.domain.RecentKind
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -201,7 +202,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val blockedToast = stringResource(Res.string.blocked_done)
     var blockTick by remember { mutableStateOf(0) }
     fun setBlocked(n: String, b: Boolean) { if (vm.setBlocked(n, b)) { blockTick++; if (b) Toast.makeText(ctx, blockedToast, Toast.LENGTH_SHORT).show() } }
-    LaunchedEffect(tab, isDefault) { if (tab == Tab.RECENTS && isDefault) vm.markMissedSeen() }
+    // seeing Recenti (also with the app brought back to it, or a call arriving while it is open)
+    // marks the missed calls seen: the badge goes, and as default dialer the call log + Telecom notification too
+    val newestMissed = ui.recents.firstOrNull { it.kind == RecentKind.MISSED }?.atMillis ?: 0L
+    LaunchedEffect(tab, isDefault, newestMissed) { if (tab == Tab.RECENTS) vm.markMissedSeen() }
     fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n)) {
         // §189.30: the call screen grows out of the avatar the call was started from
         io.github.enricof64.eri.phone.domain.CallOrigin.arm(name ?: n, System.currentTimeMillis())
@@ -363,7 +367,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         // same as tapping a tab would if the pill were still there to tap.
         Row(Modifier.fillMaxSize()) {
             if (wide) PhoneNavRail(
-                selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
+                selected = tab.ordinal, missed = Recents.unseenMissed(ui.recents, ui.missedSeenAt, System.currentTimeMillis()),
                 settingsOpen = settings,
                 onSelect = { settings = false; switchTab(Tab.entries[it]) },
                 onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
@@ -487,7 +491,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 // `wide` never gets here with a non-null overlay: PhoneNavRail is to the left
                 // instead, drawn once above, outside this weighted pane).
                 if (!wide && !settings && overlayContact == null) PhoneNavBar(
-                    selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
+                    selected = tab.ordinal, missed = Recents.unseenMissed(ui.recents, ui.missedSeenAt, System.currentTimeMillis()),
                     onSelect = { switchTab(Tab.entries[it]) }, bottomInset = navBottom,
                     onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
                     onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },

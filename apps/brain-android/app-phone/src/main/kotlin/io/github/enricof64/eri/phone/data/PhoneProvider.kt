@@ -99,8 +99,15 @@ class PhoneProvider(context: Context) {
      * Recenti seen (default dialer): missed calls marked read and the missed-call
      * notification cleared, as Samsung Phone does when its call log opens.
      */
+    /** When Recenti was last looked at (epoch ms): the tab badge counts missed calls after it. Local, no numbers. */
+    private val seenPrefs get() = app.getSharedPreferences("phone_missed_seen", Context.MODE_PRIVATE)
+    var missedSeenAt: Long
+        get() = runCatching { seenPrefs.getLong("seen_at", 0L) }.getOrDefault(0L)
+        set(v) { runCatching { seenPrefs.edit().putLong("seen_at", v).apply() } }
+
     @android.annotation.SuppressLint("MissingPermission")
     fun markMissedSeen() {
+        missedSeenAt = System.currentTimeMillis()
         if (has(Manifest.permission.WRITE_CALL_LOG)) runCatching {
             resolver.update(CallLog.Calls.CONTENT_URI, android.content.ContentValues().apply {
                 put(CallLog.Calls.NEW, 0); put(CallLog.Calls.IS_READ, 1)

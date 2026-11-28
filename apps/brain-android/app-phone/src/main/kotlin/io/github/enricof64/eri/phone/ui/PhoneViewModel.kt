@@ -43,6 +43,8 @@ data class PhoneUi(
     val brain: Map<String, CallerInfo> = emptyMap(),
     val afterCall: PlacedCall? = null,
     val message: String? = null,
+    /** Recenti was last looked at (epoch ms): the missed-calls badge counts what came after. */
+    val missedSeenAt: Long = 0L,
 )
 
 class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
@@ -132,7 +134,13 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun addContactIntent(number: String) = app.provider.addContactIntent(number)
 
-    fun markMissedSeen() { safeScope.launch(Dispatchers.IO) { app.provider.markMissedSeen() } }
+    fun markMissedSeen() {
+        safeScope.launch(Dispatchers.IO) {
+            app.provider.markMissedSeen()
+            val at = app.provider.missedSeenAt
+            _ui.update { it.copy(missedSeenAt = at) }
+        }
+    }
 
     fun voicemail(): PhoneCalls.Outcome = app.calls.voicemail()
 
@@ -185,7 +193,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
             if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
             isDefault.value = RoleGate.isDefault(app.context)
-            _ui.update { it.copy(contacts = c, recents = r, loaded = true, connected = app.profiles.state.value.active != null) }
+            _ui.update { it.copy(contacts = c, recents = r, missedSeenAt = app.provider.missedSeenAt, loaded = true, connected = app.profiles.state.value.active != null) }
         }
     }
 

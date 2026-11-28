@@ -76,6 +76,23 @@ object Recents {
     fun missedCount(calls: List<RecentCall>, sinceMillis: Long): Int =
         calls.count { it.kind == RecentKind.MISSED && it.atMillis > sinceMillis }
 
+    /**
+     * The tab badge: missed calls of the last [windowMillis] that the person has not dealt
+     * with. A missed call is dealt with when it is older than [seenAtMillis] (Recenti was
+     * opened after it) or when a later call to or from the same number went through
+     * (called back, or the person rang again). Time alone never clears it before the window ends.
+     */
+    fun unseenMissed(calls: List<RecentCall>, seenAtMillis: Long, nowMillis: Long, windowMillis: Long = 86_400_000L): Int {
+        val since = maxOf(seenAtMillis, nowMillis - windowMillis)
+        return calls.count { m ->
+            m.kind == RecentKind.MISSED && m.atMillis > since &&
+                calls.none { o ->
+                    o.atMillis > m.atMillis && o.durationSeconds > 0 &&
+                        (o.kind == RecentKind.OUTGOING || o.kind == RecentKind.INCOMING) && PhoneNumbers.same(o.number, m.number)
+                }
+        }
+    }
+
     /** «1:05», «12:30», «1:02:03». */
     fun duration(seconds: Long): String {
         val h = seconds / 3600

@@ -38,6 +38,23 @@ class RecentsTest {
         assertEquals(1, Recents.missedCount(listOf(call(1, "1", RecentKind.MISSED, 10), call(2, "1", RecentKind.MISSED, 1)), 5))
     }
 
+    @Test fun unseenMissedClearsWhenSeenOrCalledBack() {
+        val now = 10 * 86_400_000L
+        val m1 = call(1, "0155501000", RecentKind.MISSED, now - 3_600_000)
+        val m2 = call(2, "0155501001", RecentKind.MISSED, now - 1_800_000)
+        val old = call(3, "0155501002", RecentKind.MISSED, now - 2 * 86_400_000L)
+        assertEquals(2, Recents.unseenMissed(listOf(m2, m1, old), 0, now))
+        // Recenti opened after the first one: only the later one is new
+        assertEquals(1, Recents.unseenMissed(listOf(m2, m1), now - 2_000_000, now))
+        assertEquals(0, Recents.unseenMissed(listOf(m2, m1), now - 1_000, now))
+        // called back (answered outgoing, same number in another format) clears just that number
+        val back = call(4, "01 55 50 10 00", RecentKind.OUTGOING, now - 600_000).copy(durationSeconds = 20)
+        assertEquals(1, Recents.unseenMissed(listOf(back, m2, m1), 0, now))
+        // an outgoing call that rang out unanswered (0 s) does not count as dealt with
+        val ring = back.copy(durationSeconds = 0)
+        assertEquals(2, Recents.unseenMissed(listOf(ring, m2, m1), 0, now))
+    }
+
     @Test fun groupingNeverCrossesMidnight() {
         // same number, same kind, 2 minutes apart but on different calendar days (UTC)
         val day1 = Instant.parse("2026-11-09T23:59:00Z").toEpochMilliseconds()
