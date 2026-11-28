@@ -201,7 +201,7 @@ interface ChatBackend {
 
 /** The real backend: the active profile of [repository]. */
 class RepositoryChatBackend(
-    private val repository: BrainRepository,
+    val repository: BrainRepository,
     /** Show the All / Chat / Voice / Code filter (ERI Chat on iOS); false = the chats only (ERI Brain's Chat tab). */
     private val filters: Boolean = false,
     /**

@@ -417,14 +417,74 @@ class ChatHost(
 
         override suspend fun projects(scope: io.github.enricof64.eri.shared.history.ConversationScope): List<io.github.enricof64.eri.shared.history.HistoryProject> = emptyList()
 
-        override suspend fun <T> acting(id: String, block: suspend () -> T): T {
-            val cv = history.state.value.let { h -> (h.pinned + h.items).firstOrNull { it.id == id } }
+        override suspend fun <T> acting(id: String, block: suspend () -> T): T = actingInSpace(id, block)
+    }
+
+    /** Runs a call that acts on chat [id] of the list with that chat's own space entered (SPEC §404); the person's own space again after. */
+    private suspend fun <T> actingInSpace(id: String, block: suspend () -> T): T {
+        val sp = backend.spaces ?: return block()
+        // the row may already be gone from the list (an archive removes it at once, before the call goes out): its space was noted when it was read
+        val space = if (id in spaceOfRow) spaceOfRow[id] else history.state.value.let { h -> (h.pinned + h.items).firstOrNull { it.id == id } }
+            ?.let { io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(it) } ?: return block()
+        sp.enter(space)
+        try { return block() } finally { runCatching { sp.enter(null) } }
+    }
+
+    /** The work space (null = the person's own) of each chat row the real list has read, by chat id. */
+    private val spaceOfRow = HashMap<String, String?>()
+
+    /**
+     * The list's source on the real server (SPEC 710 B1): the same [io.github.enricof64.eri.chat.data.ApiHistorySource] as Android (category counts,
+     * a paging cursor, the pinned rows read on their own, projects, the turn state), with what the iOS list adds around the list call: the
+     * person's own space entered first, the cross-space list when there is a work space, the rows iOS cannot open left out, the last read's
+     * connection state, and — where the backend does not show the filter row — the chats only.
+     */
+    private inner class ApiListSource(repository: io.github.enricof64.eri.shared.BrainRepository) : io.github.enricof64.eri.chat.data.ApiHistorySource(repository) {
+        override suspend fun conversations(query: io.github.enricof64.eri.shared.net.ConversationQuery): ConversationListPage = try {
+            val q = if (backend.supportsFilters) query else query.copy(categories = setOf(io.github.enricof64.eri.shared.history.ChatCategory.CHAT))
             val sp = backend.spaces
-            if (cv == null || sp == null) return block()
-            sp.enter(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv))
-            try { return block() } finally { runCatching { sp.enter(null) } }
+            val page = if (sp == null) super.conversations(q) else {
+                sp.enter(null)
+                val across = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.acrossSpaces(sp.workSpaces().isNotEmpty(), q.q, BackendHistorySource.viewOf(q))
+                val read = super.conversations(if (across) q.copy(everywhere = true) else q)
+                ConversationListPage(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.visible(read.results), read.nextBefore)
+            }
+            page.results.forEach { spaceOfRow[it.id] = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(it) }
+            _listExtra.update { x -> x.copy(netFail = false) }
+            page
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _listExtra.update { x -> x.copy(netFail = isNetwork(e)) }
+            throw e
+        }
+
+        override suspend fun <T> acting(id: String, block: suspend () -> T): T = actingInSpace(id, block)
+    }
+
+    /** The conversation's source on the real server: the work space entered before a chat of it is created (SPEC §404), the open's connection state. */
+    private inner class ApiConvSource(repository: io.github.enricof64.eri.shared.BrainRepository) : io.github.enricof64.eri.chat.data.ApiHistorySource(repository) {
+        override suspend fun conversation(id: String, beforeSeq: Int?, limit: Int): ConversationPage = try {
+            super.conversation(id, beforeSeq, limit).also { openNetFail.value = false }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            openNetFail.value = isNetwork(e)
+            throw e
+        }
+
+        override suspend fun createConversation(body: ConversationCreate): HistoryConversation {
+            if (backend.spaces != null) backend.spaces?.enter(pendingSpace)
+            val created = super.createConversation(body)
+            pendingCreate = null
+            pendingSpace = null
+            return created
         }
     }
+
+    /** The real server's sources (Android's), or the backend's own for the fixture and the tests. */
+    private fun listSource(): io.github.enricof64.eri.chat.data.HistorySource = (backend as? RepositoryChatBackend)?.let { ApiListSource(it.repository) } ?: ListSource()
+    private fun convSource(): io.github.enricof64.eri.chat.data.HistorySource = (backend as? RepositoryChatBackend)?.let { ApiConvSource(it.repository) } ?: ConvSource()
 
     /** The conversation's source: [backend], the work space entered before a chat of it is created (SPEC §404). */
     private inner class ConvSource : BackendHistorySource(backend) {
@@ -477,7 +537,7 @@ class ChatHost(
 
     /** The conversation's brain: the open chat, its socket, the turn in flight, drafts, attachments, approvals. [state] derives from it. */
     val conv: io.github.enricof64.eri.chat.conversation.ConversationViewModel = io.github.enricof64.eri.chat.conversation.ConversationViewModel(
-        source = ConvSource(),
+        source = convSource(),
         cache = offline?.cache ?: io.github.enricof64.eri.chat.data.InMemoryChatCache(),
         bus = bus,
         connect = { h ->
@@ -518,7 +578,7 @@ class ChatHost(
 
     /** The list's brain: paging, search, filters, the offline copy, edits. This controller derives [ChatListState] from it. */
     val history: io.github.enricof64.eri.chat.history.HistoryViewModel = io.github.enricof64.eri.chat.history.HistoryViewModel(
-        source = ListSource(),
+        source = listSource(),
         cache = offline?.cache ?: io.github.enricof64.eri.chat.data.InMemoryChatCache(),
         bus = bus,
         describe = { e -> describe(e) },

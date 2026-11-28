@@ -90,7 +90,7 @@ open class BackendHistorySource(private val backend: ChatBackend) : HistorySourc
 
     private fun unsupported(what: String): Nothing = throw UnsupportedOperationException(what)
 
-    private companion object {
+    internal companion object {
         /** The segment and extra category of the list that a [ConversationQuery] stands for (the inverse of [ChatListView.query]). */
         fun viewOf(q: ConversationQuery): ChatListView {
             val only = q.categories.singleOrNull()

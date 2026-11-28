@@ -102,8 +102,11 @@ interface HistorySource {
 }
 
 /** The real one: the history API of the ACTIVE profile (a profile switch changes server and token). */
-class ApiHistorySource(private val repository: BrainRepository) : HistorySource {
+open class ApiHistorySource(private val repository: BrainRepository) : HistorySource {
     private suspend fun api() = repository.history()
+
+    /** Runs a call that acts on conversation [id]; a host that enters a chat's work space around it overrides this (iOS, SPEC §404). */
+    protected open suspend fun <T> acting(id: String, block: suspend () -> T): T = block()
 
     override suspend fun projects(scope: ConversationScope) = api().projects(archived = false, scope = scope)
     override suspend fun projectsEverywhere() = api().projectsEverywhere()
@@ -118,8 +121,8 @@ class ApiHistorySource(private val repository: BrainRepository) : HistorySource 
     override suspend fun conversation(id: String, beforeSeq: Int?, limit: Int) = api().conversation(id, beforeSeq, limit)
     override suspend fun messages(id: String, beforeSeq: Int?, limit: Int) = api().messages(id, beforeSeq, limit)
     override suspend fun createConversation(body: ConversationCreate) = api().createConversation(body)
-    override suspend fun patchConversation(id: String, patch: ConversationPatch) = api().patchConversation(id, patch)
-    override suspend fun deleteConversation(id: String) = api().deleteConversation(id)
+    override suspend fun patchConversation(id: String, patch: ConversationPatch) = acting(id) { api().patchConversation(id, patch) }
+    override suspend fun deleteConversation(id: String) = acting(id) { api().deleteConversation(id) }
     override suspend fun trash() = api().trash()
     override suspend fun restoreFromTrash(id: String) = api().restoreFromTrash(id)
     override suspend fun purgeFromTrash(id: String) = api().purgeFromTrash(id)
