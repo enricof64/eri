@@ -452,35 +452,6 @@ class ConversationViewModel(
         }
     }
 
-    /**
-     * An empty new chat, optionally inside a project; the conversation is
-     * created at the first message. It always starts with the plain assistant
-     * (ERI), or with the project's default agent (SPEC §17): the agent picked
-     * for a previous chat is never carried over. A chat with a given agent is
-     * started on purpose from the agent gallery ([selectAgent] right after).
-     */
-    /**
-     * SPEC §713: a temporary chat on this profile's connection factory. It shares NOTHING else with this view model: not the
-     * source, the cache, the bus, the outbox, the stores or the offline queue, so nothing it does can reach them.
-     */
-    fun newTemporaryChat(dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default): io.github.enricof64.eri.chat.temporary.TemporaryChatController =
-        io.github.enricof64.eri.chat.temporary.TemporaryChatController(connect = connect, baseHello = { hello(null) }, dispatcher = dispatcher)
-
-    private val _temporary = MutableStateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?>(null)
-
-    /**
-     * The temporary chat on screen, or null (SPEC §713). It is held HERE, not in the screen: a rotation or a fold recreates the
-     * activity and the chat goes on; a ViewModel is never written to disk, so a killed process loses it, which is the point.
-     * Ended when this view model is released or cleared.
-     */
-    val temporary: StateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?> = _temporary.asStateFlow()
-
-    /** «Nuova chat temporanea»: ends the one on screen, if any, and opens a new one. */
-    fun startTemporaryChat() {
-        _temporary.value?.end()
-        _temporary.value = newTemporaryChat()
-    }
-
     // ── the temporary chat as a view model of its own (SPEC §713, plan B3): held here, never saved ──
     private val _temporaryVm = MutableStateFlow<ConversationViewModel?>(null)
     val temporaryVm: StateFlow<ConversationViewModel?> = _temporaryVm.asStateFlow()
@@ -496,12 +467,16 @@ class ConversationViewModel(
         _temporaryVm.value = null
     }
 
-    fun closeTemporaryChat() {
-        _temporary.value?.end()
-        _temporary.value = null
-        closeTemporaryVm()
-    }
+    /** Ends and drops the temporary chat, if any (the name the hosts use). */
+    fun closeTemporaryChat() = closeTemporaryVm()
 
+    /**
+     * An empty new chat, optionally inside a project; the conversation is
+     * created at the first message. It always starts with the plain assistant
+     * (ERI), or with the project's default agent (SPEC §17): the agent picked
+     * for a previous chat is never carried over. A chat with a given agent is
+     * started on purpose from the agent gallery ([selectAgent] right after).
+     */
     fun newChat(projectId: String? = null, projectAgentId: String? = null) {
         pendingShare = null
         loadJob?.cancel()

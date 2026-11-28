@@ -67,7 +67,6 @@ class TemporaryChatPersistenceGuardTest {
     /** `rememberSaveable` writes to the state the system saves when the process is killed: a temporary chat must reach none. */
     private val saveable = mapOf(
         "io/github/enricof64/eri/chat/share/ShareSheet.kt" to 2,
-        "io/github/enricof64/eri/chat/temporary/TemporaryChatScreen.kt" to 2,
         "io/github/enricof64/eri/chat/ui/AgentGalleryUi.kt" to 3,
         "io/github/enricof64/eri/chat/ui/ChatSettingsUi.kt" to 2,
         "io/github/enricof64/eri/chat/ui/CodeModesUi.kt" to 6,

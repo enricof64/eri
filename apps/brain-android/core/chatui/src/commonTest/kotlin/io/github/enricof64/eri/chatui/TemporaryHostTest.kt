@@ -60,10 +60,4 @@ class TemporaryHostTest {
         h.pick(PickKind.FILES)                                                   // back on the person's chat
         assertEquals(listOf("f"), h.conv.attachments.value.map { it.id })
     }
-
-    @Test fun starting_a_temporary_chat_does_not_start_the_old_module() = runTest {
-        val h = host()
-        h.startTemporaryChat()
-        assertNull(h.temporary.value, "the old chat/temporary controller must not be used any more (dismissed in B9)")
-    }
 }

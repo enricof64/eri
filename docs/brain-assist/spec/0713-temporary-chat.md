@@ -161,39 +161,11 @@ NOT tested: a real LLM following the «temporary» block (the fake LLM replays a
 
 ### 713.4 Client (Android and iOS)
 
-Shared code, `core/chatui`, package `chat/temporary`: `TemporaryChatController` (state and socket), `TemporaryChatScreen`. Tests:
-`TemporaryChatTest` (the controller), `TemporaryChatIsolationTest` (it reaches nothing of the chat), and two Android parity states,
-`temporary-chat` and `temporary-chat-menu`; every existing state is byte-identical to `main`.
-
-- **Entry.** «Nuova chat temporanea» / «New temporary chat» in the chat's ⋮ menu (`ConversationPaneActions.onTemporaryChat`,
-  default null: where a host does not pass it nothing changes). Android ERI Chat: the ⋮ popup of `ConversationPane`. iOS: the same pane's
-  ⋮ and, for the legacy header (ERI Brain's Chat tab), a one-entry ⋮ next to the export button. Not in ERI Code's chat, and only
-  while online. Android ERI Brain has no Chat tab.
-- **It is not the chat.** A temporary chat is a separate screen over the chat, with its own controller. The controller is built from a
-  connection factory and a hello and from NOTHING else: no `HistorySource`, no cache, no outbox, no offline queue, no preference
-  store, no saved state, so none of them can be written. The screen has a «Temporary chat» title, a banner that never goes away,
-  an «End» button, and a text-only composer: no attachments, models, reasoning, Deep Search, images, voice or artifacts.
-- **The hello** carries `ephemeral: true`, `client: "chat"`, and none of `conversation_id`, `session_id`, `cards`,
-  `partials`; `tts` false. The socket factory may add the active `space_id`. **Nothing is sent before `ready.ephemeral == true`**;
-  a server that answers without it (or with an error) is reported («this server does not support temporary chats yet») and
-  the socket is closed with nothing sent.
-- **Never queued, never resumed.** A message that cannot be sent is not kept; the offline copy and the phone's model are not
-  used. A dropped socket or a server restart ends the chat, and so does «End»: the messages are wiped and the socket closed.
-  A controller is single use: after any end `open()` does nothing, and a new chat is a new controller.
-- **Connection lost, app in the background: five minutes.** The messages stay. The controller takes the SAME in-memory session up
-  again (`hello.session_id`, exponential back-off up to 15 s, at once when the app is back in front) for `RECONNECT_WINDOW_MS` =
-  300 s, the server's `EPHEMERAL_TTL_S`; an unknown session, a server restart or the window running out ends the chat and wipes it.
-  Out of the foreground for 5 minutes ends it as well. While reconnecting nothing can be sent and nothing is queued. «End» sends
-  `end_session` so the server drops the session at once.
-- **Where it lives.** In the conversation view model (`ConversationViewModel.temporary`), not in the screen, so a rotation keeps
-  it, and never in a saved state: a ViewModel is not written to disk, `rememberSaveable` is not used (the text of the field is
-  a plain `remember`), so a killed process loses it. Releasing the view model ends it; so does opening another chat or a new one.
-- **Not yet in the client (the server allows them, 713.5):** attachments, the model and reasoning pickers, the composer's image mode,
-  opening artifacts/images in the viewer, voice. The temporary chat's composer is text-only for now; this is a gap in the screen, not
-  a persistence matter (what the client would send is held in the session's memory and nothing is cached).
-- **Words.** The server's English sentence of `ephemeral.cloud_model` / `ephemeral.*` is shown in the person's language.
-- **Android.** Screenshots are NOT blocked (owner's decision). Autocorrect is off in the temporary chat's field only. Whether the system
-  keyboard learns from what is typed is not something an app can switch off from Compose: said, not promised.
-- **iOS is not verified on a screen** (the Mac is unreachable): the klibs compile on Linux (`:core:chatui`, `:app-ios-chat`,
-  `:app-ios-brain`, simulator and device), the link and the behaviour on a device or simulator are not checked. There is no
-  equivalent of `FLAG_SECURE` and the app does not use one on Android either.
+**Superseded by 713.10 and the blocks B1-B9.** The first client (a separate `chat/temporary` module: a controller over one socket and a text-only
+screen, PRs #788/#792) was removed on 2026-11-28 once the temporary chat ran in `ConversationViewModel` on the shared pane. What holds
+today: `ConversationViewModel(temporaryMode = true)` with every persistence cut (`TemporaryMode.kt`: `EphemeralSource`, `NoSaveChatCache`,
+`NoSaveOutbox`, read-only prefs, in-memory model choice, private bus; the constructor refuses real stores), the transport rules (nothing sent before
+`ready.ephemeral == true`, no conversation, resume of the same RAM session for five minutes, «End» sends `end_session`), the pane (banner with
+End, back with a confirmation, ended pane, no `rememberSaveable`), the phone dialog (713.9), and the guard tests
+(`TemporaryChatPersistenceGuardTest`, `TemporaryModeIsolationTest`, `TemporaryTransportTest`, `TemporaryHostTest`). Screenshots are not blocked;
+autocorrect is not controlled by the pane. iOS is not verified on a screen.

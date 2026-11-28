@@ -196,7 +196,6 @@ fun ChatRoot(
     startPage: io.github.enricof64.eri.chatui.more.ChatPage? = null,
 ) {
     val state by controller.state.collectAsState()
-    val temporary by controller.temporary.collectAsState()
     var page by remember { mutableStateOf(startPage.takeIf { controller.more != null }) }
     LaunchedEffect(controller) { controller.refreshList() }
     // SPEC §392: back in front = send what waits, look again at an offline copy (only where the host has the offline queue)
@@ -206,12 +205,7 @@ fun ChatRoot(
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                // SPEC §713: a temporary chat takes the whole screen; nothing under it is touched
-                val temp = temporary
-                if (temp != null) io.github.enricof64.eri.chat.temporary.TemporaryChatScreen(
-                    temp, assistantName = stringResource(Res.string.chat_reply_assistant),
-                    onClose = controller::closeTemporaryChat, newChat = controller::startTemporaryChat)
-                else AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
+                AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
                     when {
                         open -> ChatPane(controller)
                         panel != null && panel.pageOpen -> panel.Page()

@@ -1,29 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="temp_chat_menu">Nuova chat temporanea</string>
-    <string name="temp_chat_title">Chat temporanea</string>
     <string name="temp_chat_banner">Qui non viene salvato nulla. Sparisce quando la chiudi.</string>
-    <string name="temp_chat_empty_body">%1$s risponde, ma non ricorda questa chat e non salva nulla: niente note, task, file o immagini, e nessun modello cloud. Può leggere i tuoi ricordi e cercare sul web; la richiesta di una ricerca web esce dal tuo server.</string>
-    <string name="temp_chat_hint">Chiedi in una chat temporanea</string>
     <string name="temp_chat_end">Termina</string>
-    <string name="temp_chat_back">Esci dalla chat temporanea</string>
     <string name="temp_chat_confirm_title">Terminare la chat temporanea?</string>
     <string name="temp_chat_confirm_body">Sparisce subito e non si può recuperare.</string>
     <string name="temp_chat_confirm_end">Termina ed elimina</string>
-    <string name="temp_chat_connecting">Apertura…</string>
     <string name="temp_chat_ended_background">La chat temporanea è finita perché sei stato lontano dall\'app per più di 5 minuti. Non è stato salvato nulla.</string>
     <string name="temp_chat_ended_lost">La connessione è mancata per più di 5 minuti, quindi la chat temporanea è finita. Non è stato salvato nulla.</string>
-    <string name="temp_chat_unreachable">Il server non risponde. Non è stato inviato nulla.</string>
     <string name="temp_chat_server_cannot">Questo server non supporta ancora le chat temporanee, quindi non è stato inviato nulla.</string>
     <string name="temp_chat_new">Nuova chat temporanea</string>
     <string name="temp_chat_close">Chiudi</string>
-    <string name="temp_chat_retry">Riprova</string>
-    <string name="temp_chat_send">Invia</string>
-    <string name="temp_chat_stop">Ferma</string>
     <string name="temp_chat_refused">Non è stato possibile aprire la chat: il server l\'ha rifiutata.</string>
-    <string name="temp_chat_err_cloud">Una chat temporanea non usa modelli cloud, perché il suo testo uscirebbe dal tuo server. Non è stato inviato nulla a un modello cloud.</string>
-    <string name="temp_chat_err_unsupported">Una chat temporanea non lo supporta. Non è stato salvato nulla.</string>
-    <string name="temp_chat_reconnecting">Connessione persa. Riprovo: la chat resta per 5 minuti.</string>
     <string name="temp_chat_phone_title">ERI vuole usare il tuo telefono</string>
     <string name="temp_chat_phone_allow">Consenti</string>
     <string name="temp_chat_phone_deny">Non ora</string>

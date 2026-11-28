@@ -1229,8 +1229,6 @@ class ChatHost(
     internal val active: io.github.enricof64.eri.chat.conversation.ConversationViewModel get() = conv.temporaryVm.value ?: conv
 
     // ── temporary chat (SPEC §713): held by the conversation view model, never saved ──
-    val temporary: StateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?> get() = conv.temporary
-
     /** «Nuova chat temporanea»: ends the one on screen, if any, and opens a new one over the chat. */
     fun startTemporaryChat() = conv.startTemporaryVm()
 
