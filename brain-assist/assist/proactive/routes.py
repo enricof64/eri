@@ -4,6 +4,7 @@ Always the CALLER's own data (no `user_id` parameter); a service token is
 refused. The web Settings and the apps use the same routes."""
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -16,6 +17,7 @@ from ..errors import ApiError
 from . import context, engine, funnel, handoff, prefs, rules, schedule, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
+log = logging.getLogger(__name__)
 
 
 def _person(p: Principal) -> str:
@@ -328,8 +330,12 @@ async def accept(eid: str, req: AcceptIn, p: Principal = Depends(require_princip
         else:
             detail = await (_send_reply(uid, a) if a.get("kind") == "reply" else _create_reminder(uid, a))
     except ApiError as err:
-        store.set_action(eid, {**a, "state": "pending", "error": err.message[:200]}, "running")
+        store.set_action(eid, {**a, "state": "pending", "error": err.message[:200], "error_code": err.code}, "running")
         raise
+    except Exception as err:  # noqa: BLE001 - never leave the proposal «running»: every retry and dismiss would be 409
+        log.warning("accept: %s", type(err).__name__)
+        store.set_action(eid, {**a, "state": "pending", "error": type(err).__name__, "error_code": "proactive.failed"}, "running")
+        raise ApiError(500, "proactive.failed", "could not create the event")
     store.set_action(eid, {**a, "state": "accepted", "done": detail[:200]}, "running")
     return {"event": public(store.get(eid) or e), "detail": detail}
 
@@ -367,6 +373,19 @@ async def _send_reply(uid: str, a: Dict[str, Any]) -> str:
     return f"inviata a {a['to']}"
 
 
+def _calendar_error(err: ApiError, cal: str) -> ApiError:
+    """SPEC §362.4: say WHY the calendar refused, with a code the app turns into words and an action (pick another
+    calendar / try again). The upstream message is never forwarded as is."""
+    up = getattr(err, "upstream_code", "")
+    if up == "calendar.read_only":
+        return ApiError(409, "proactive.calendar_read_only", f"calendar «{cal}» is read-only")
+    if up == "calendar.not_found" or err.status_code == 404:
+        return ApiError(409, "proactive.calendar_gone", f"calendar «{cal}» no longer exists")
+    if err.status_code == 504 or err.code == "upstream.timeout":
+        return ApiError(504, "proactive.calendar_timeout", "the calendar did not answer in time")
+    return ApiError(502, "proactive.calendar_failed", f"calendar «{cal}» did not accept the event")
+
+
 async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
     """SPEC §362: the person's (possibly edited) confirmation creates the event in one of THEIR OWN
     calendars (never a «Google – …» mirror, never a shared one): an explicit name always."""
@@ -387,11 +406,14 @@ async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
     e_dt = rules._dt(end, tz) if end else None
     if e_dt is None or e_dt <= s_dt:
         e_dt = s_dt + timedelta(hours=1)
-    created = await brain.calendar_create(uid, {
-        "summary": title, "start": s_dt.isoformat(timespec="minutes"),
-        "end": e_dt.isoformat(timespec="minutes"), "calendar": cal,
-        "location": a.get("place") or "", "description": "Aggiunto da ERI Messaggi",
-        "transparent": bool(ev.transparent) if ev else False})
+    try:
+        created = await brain.calendar_create(uid, {
+            "summary": title, "start": s_dt.isoformat(timespec="minutes"),
+            "end": e_dt.isoformat(timespec="minutes"), "calendar": cal,
+            "location": a.get("place") or "", "description": "Aggiunto da ERI Messaggi",
+            "transparent": bool(ev.transparent) if ev else False})
+    except ApiError as err:
+        raise _calendar_error(err, cal)
     uid_ev = str(created.get("uid") or "")
     a = {**a, "title": title, "start": s_dt.isoformat(), "end": e_dt.isoformat(), "calendar": cal, "event_uid": uid_ev}
     return f"evento creato in «{cal}»", a

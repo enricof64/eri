@@ -50,8 +50,12 @@ async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
     if r.status_code == 404:
         raise ApiError(404, "not_found", "not found upstream")
     if r.status_code >= 400:
-        raise ApiError(502 if r.status_code >= 500 else r.status_code,
+        err = ApiError(502 if r.status_code >= 500 else r.status_code,
                        "upstream.error", f"upstream HTTP {r.status_code}")
+        # mem0-api's own code (`calendar.read_only`...), for callers that can act on it; the message stays as is
+        # (`calendar_linked` compares it).
+        err.upstream_code = r.headers.get("X-Error-Code") or ""
+        raise err
     try:
         return r.json()
     except ValueError:

@@ -59,3 +59,25 @@ confirmation (title, day, time, calendar among the person's own, Occupato/Libero
 it; «Ignora» is remembered. The state machine (`ScheduleCardState`) and the filter are common Kotlin with unit tests; the message builder is
 tested in `app-messaggi`. **Not done yet:** the phone's work calendar (CalendarContract) is not read, so the card says it cannot see it when
 the person enabled the phone calendar for the brief; a notification action. Not verified: a real device, the real server round trip.
+
+### 362.4 A refused create says why; the card closes or stays coherent (2026-11-28, branch `feat/msg-agenda`)
+
+Report: after «Aggiungi» the card showed «Impossibile aggiungerlo. Riprova.» and stayed; the calendar offered was a work one.
+What the code did: the chosen calendar only had to be one of the person's own (`own_calendars`: owner = the person, no Google mirror),
+and `owner` is the owner of the *credentials*, so a read-only share or an ICS subscription under the same DAV home passed. Its PUT is
+refused (403/405); python-caldav raised, mem0-api answered a bare HTTP 500, brain-assist turned it into `502 upstream HTTP 500`, and the app
+showed a fixed string while `state.error` was never read. The calendar in the confirmation was simply the first of the list. (That a
+calendar was read-only is a hypothesis built from the code; it has not been confirmed on the real server.)
+
+- mem0-api `POST /v1/calendar/events`: a refused write is `409` + `X-Error-Code: calendar.read_only` (the 403/405/`AuthorizationError`
+  family), any other write failure `502` + `calendar.write_failed`. Never a bare 500.
+- brain-assist `brain._req` keeps its messages (`calendar_linked` compares them) and adds `ApiError.upstream_code` = mem0-api's
+  `X-Error-Code`. `accept` maps it: `409 proactive.calendar_read_only`, `409 proactive.calendar_gone`, `504 proactive.calendar_timeout`,
+  `502 proactive.calendar_failed`. Any other exception is `500 proactive.failed`; in every failure the proposal goes back to **`pending`**
+  (before, only an `ApiError` did: a crash left it `running`, and every retry and dismiss was `409 proactive.already`).
+- App: on failure the confirmation **stays open** with the reason in words (it/en by code, the calendar named), edits kept; the calendar
+  that was refused is greyed «(sola lettura)» in its menu and cannot be re-submitted. «Annulla» leaves the card with the same reason.
+  `proactive.already` (e.g. a slow create that did succeed) closes the card for good. «Ignora» is also remembered for the process, so a
+  failed server dismiss does not bring the card back on reopening. After a success the card shows «Aggiunto» + «Annulla» for 10 s and
+  closes; the server never proposes a decided card again (tests pin both).
+- Not done here: telling read-only calendars apart in advance (PR 2), the remembered calendar, the place field.

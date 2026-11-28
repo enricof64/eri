@@ -281,6 +281,28 @@ def calendar_list_events(start: Optional[str] = None, end: Optional[str] = None,
     return _calendar_events_scoped(norm_user(user_id), start=start, end=end,
                                    calendar=calendar)
 
+_READ_ONLY_HINTS = ("403", "405", "forbidden", "not allowed", "read-only", "readonly", "read only", "permission")
+
+
+def _cal_write_error(e: Exception, name: str) -> HTTPException:
+    """A refused CalDAV write, with a code the callers can act on (SPEC §362.4).
+
+    A subscribed (ICS) calendar or a calendar shared read-only answers the PUT with 403/405; python-caldav
+    raises its own class and, unhandled, that was a bare HTTP 500 that told the app nothing. 409 + `calendar.read_only`
+    means «pick another calendar»; anything else is 502 `calendar.write_failed` («try again»).
+    """
+    # by class NAME (the whole MRO): python-caldav's AuthorizationError is the refusal, and its module is not
+    # importable everywhere this runs (tests)
+    refused = any(c.__name__ == "AuthorizationError" for c in type(e).__mro__)
+    text = f"{type(e).__name__} {e}".lower()
+    if refused or any(h in text for h in _READ_ONLY_HINTS):
+        return HTTPException(409, f"calendar '{name}' is read-only",
+                             headers={"X-Error-Code": "calendar.read_only"})
+    print(f"calendar: write to '{name}' failed ({type(e).__name__})")
+    return HTTPException(502, f"calendar '{name}' did not accept the event",
+                         headers={"X-Error-Code": "calendar.write_failed"})
+
+
 @router.post("/v1/calendar/events")
 def calendar_create_event(req: CalendarEventCreate):
     cal = _cal_pick_calendar(norm_user(req.user_id), req.calendar)
@@ -297,7 +319,12 @@ def calendar_create_event(req: CalendarEventCreate):
     # Free/busy on the event itself: «Libero» is TRANSPARENT, the default (opaque) is busy.
     if req.transparent:
         kwargs["transp"] = "TRANSPARENT"
-    ev = cal.save_event(**kwargs)
+    try:
+        ev = cal.save_event(**kwargs)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001 - python-caldav raises its own classes; say WHY, not a bare 500
+        raise _cal_write_error(e, cal.name)
     swr_invalidate(f"today:{norm_user(req.user_id)}:events")
     comp = ev.icalendar_component
     if req.alarm_minutes is not None:

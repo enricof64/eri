@@ -52,3 +52,35 @@ def test_create_writes_transp_only_when_free(monkeypatch):
     srv.calendar_create_event(CalendarEventCreate(summary="b", start="2026-11-19T10:30:00+01:00", user_id="erin", transparent=True))
     assert "transp" not in saved[0] and saved[1]["transp"] == "TRANSPARENT"
     assert saved[1]["dtstart"].utcoffset().total_seconds() == 3600          # the offset survives
+
+
+def _create_with(monkeypatch, exc):
+    class Cal:
+        name = "Subscribed"
+
+        def save_event(self, **kw):
+            raise exc
+
+    monkeypatch.setattr(srv, "_cal_pick_calendar", lambda u, n: Cal())
+    monkeypatch.setattr(srv, "norm_user", lambda u: u)
+    from mem0api.models import CalendarEventCreate
+    try:
+        srv.calendar_create_event(CalendarEventCreate(summary="a", start="2026-11-19T10:30:00+01:00", user_id="erin"))
+    except srv.HTTPException as e:
+        return e
+    raise AssertionError("no error")
+
+
+def test_refused_write_is_a_named_conflict_not_a_bare_500(monkeypatch):
+    class AuthorizationError(Exception):            # python-caldav's refusal, by name (the package is not needed here)
+        pass
+
+    class PutError(Exception):
+        pass
+
+    for exc in (AuthorizationError("PUT refused"), PutError("403 Forbidden"), Exception("405 Method Not Allowed")):
+        e = _create_with(monkeypatch, exc)
+        assert e.status_code == 409 and e.headers["X-Error-Code"] == "calendar.read_only", exc
+        assert "Subscribed" in e.detail
+    e = _create_with(monkeypatch, RuntimeError("connection reset"))
+    assert e.status_code == 502 and e.headers["X-Error-Code"] == "calendar.write_failed"

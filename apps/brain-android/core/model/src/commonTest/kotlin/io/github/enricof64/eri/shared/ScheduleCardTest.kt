@@ -51,12 +51,38 @@ class ScheduleCardTest {
         assertEquals(SchedulePhase.Proposed, s.onServer(card("other")).phase)
     }
 
-    @Test fun failureAllowsRetryAndDecidedCardsStayHidden() {
-        val s = ScheduleCardState().onServer(card()).onAddTapped().onConfirm().onFailed("no calendar")
-        assertEquals(SchedulePhase.Failed, s.phase)
-        assertEquals(SchedulePhase.Confirming, s.onAddTapped().phase)
+    @Test fun failureKeepsTheConfirmationOpenWithTheReasonAndAllowsRetry() {
+        val s = ScheduleCardState().onServer(card()).onAddTapped().onConfirm().onFailed("read-only", "proactive.calendar_read_only")
+        assertEquals(SchedulePhase.Confirming, s.phase)                     // the dialog is not closed under the person's feet
+        assertEquals("proactive.calendar_read_only", s.errorCode)
+        assertEquals(SchedulePhase.Creating, s.onConfirm().phase)           // retry (maybe with another calendar)
+        assertNull(s.onConfirm().error)
+        val cancelled = s.onCancelConfirm()                                 // «Annulla»: the card stays, with the error
+        assertEquals(SchedulePhase.Failed, cancelled.phase)
+        assertEquals("read-only", cancelled.error)
+        assertEquals(SchedulePhase.Confirming, cancelled.onAddTapped().phase)
+        assertNull(cancelled.onAddTapped().error)
+        assertEquals(SchedulePhase.Proposed, ScheduleCardState().onServer(card()).onAddTapped().onCancelConfirm().phase)
         assertEquals(SchedulePhase.Hidden, ScheduleCardState().onServer(card(state = "accepted")).phase)
         assertEquals(SchedulePhase.Hidden, ScheduleCardState().onServer(null).phase)
+    }
+
+    @Test fun anAlreadyHandledProposalDisappearsAndNeverComesBack() {
+        val s = ScheduleCardState().onServer(card()).onAddTapped().onConfirm().onGone()
+        assertEquals(SchedulePhase.Hidden, s.phase)
+        assertEquals(SchedulePhase.Hidden, s.onServer(card()).phase)
+        assertEquals(SchedulePhase.Proposed, ScheduleCardState().onServer(card()).onGone().phase)   // only meaningful while creating
+    }
+
+    @Test fun successClosesTheCardAndDoesNotReproposeIt() {
+        var s = ScheduleCardState().onServer(card()).onAddTapped().onConfirm().onCreated("uid-1")
+        assertEquals(SchedulePhase.Created, s.phase)
+        assertEquals(SchedulePhase.Created, s.onServer(card()).phase)       // a server answer during the undo window changes nothing
+        s = s.onClosed()
+        assertEquals(SchedulePhase.Hidden, s.phase)
+        assertFalse(s.visible)
+        assertEquals(SchedulePhase.Hidden, s.onServer(card()).phase)        // same card id again: still hidden
+        assertEquals(SchedulePhase.Hidden, s.onIgnore().phase)
     }
 
     @Test fun decodesTheServerCard() {

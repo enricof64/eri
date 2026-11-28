@@ -35,6 +35,7 @@ import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.shared.model.ScheduleCardDto
+import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardState
 import io.github.enricof64.eri.shared.model.ScheduleEventEdit
@@ -67,6 +68,26 @@ internal object ScheduleSwitch {
     fun forget() { at = 0L }
 }
 
+/** Card ids the person ignored, for the life of the process: a failed server «dismiss» must not bring the card back on reopening. */
+internal object ScheduleDismissed {
+    val ids: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+}
+
+/** What went wrong, in words the person can act on (SPEC §362.4). [calendar] is the one the failed try wrote to. */
+@Composable
+internal fun scheduleErrorText(code: String?, calendar: String): String = when (code) {
+    "proactive.calendar_read_only" -> stringResource(Res.string.sched_err_read_only, calendar)
+    "proactive.calendar_gone" -> stringResource(Res.string.sched_err_gone, calendar)
+    "proactive.calendar_timeout" -> stringResource(Res.string.sched_err_timeout)
+    "proactive.calendar_failed" -> stringResource(Res.string.sched_err_failed, calendar)
+    "proactive.calendar", "proactive.no_calendar" -> stringResource(Res.string.sched_err_calendar)
+    "network" -> stringResource(Res.string.sched_err_network)
+    else -> stringResource(Res.string.sched_failed)
+}
+
+/** The failures after which writing to THE SAME calendar again cannot work. */
+internal fun refusesCalendar(code: String?): Boolean = code == "proactive.calendar_read_only" || code == "proactive.calendar_gone"
+
 /**
  * SPEC §362: the calendar card pinned at the top of a chat. Silent on every problem (switch off, model slow, server down:
  * nothing is shown, never an error). The server is asked only when the last messages pass the on-device filter.
@@ -74,7 +95,10 @@ internal object ScheduleSwitch {
 @Composable
 fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean) {
     val scope = rememberCoroutineScope()
-    var state by remember(roomId) { mutableStateOf(ScheduleCardState()) }
+    var state by remember(roomId) { mutableStateOf(ScheduleCardState(dismissed = ScheduleDismissed.ids.toSet())) }
+    // The calendars a try was refused on, for this card: greyed out in the confirmation so the same mistake is not repeated.
+    var refused by remember(roomId) { mutableStateOf(emptySet<String>()) }
+    var lastCalendar by remember(roomId) { mutableStateOf("") }
     val recent = remember(messages) { buildScheduleMessages(messages, System.currentTimeMillis()) }
     val trigger = remember(recent) { scheduleTrigger(recent) }
     LaunchedEffect(roomId, trigger) {
@@ -109,11 +133,12 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
             else -> {
                 Text(scheduleLine(card), style = BrainType.body, color = c.t1)
                 if (card.excerpt.isNotBlank()) Text("“${card.excerpt}”", style = BrainType.meta, color = c.t3, maxLines = 2)
-                if (state.phase == SchedulePhase.Failed) Text(stringResource(Res.string.sched_failed), style = BrainType.meta, color = c.t3)
+                if (state.phase == SchedulePhase.Failed) Text(scheduleErrorText(state.errorCode, lastCalendar), style = BrainType.meta, color = c.t3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     EriCardPrimaryButton(stringResource(Res.string.sched_add), enabled = state.phase != SchedulePhase.Creating) { state = state.onAddTapped() }
                     TextButton(onClick = {
                         val id = card.id
+                        ScheduleDismissed.ids.add(id)
                         state = state.onIgnore()
                         scope.launch { try { app.repository.api().dismissScheduleCard(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* best effort */ } }
                     }) { Text(stringResource(Res.string.sched_ignore)) }
@@ -124,17 +149,28 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
     if (state.phase == SchedulePhase.Confirming || state.phase == SchedulePhase.Creating) {
         ScheduleConfirmDialog(
             card = card, busy = state.phase == SchedulePhase.Creating,
+            error = state.error?.let { scheduleErrorText(state.errorCode, lastCalendar) }, refused = refused,
             onCancel = { state = state.onCancelConfirm() },
             onConfirm = { edit ->
                 state = state.onConfirm()
+                lastCalendar = edit.calendar.orEmpty()
                 scope.launch {
                     try {
                         val uid = app.repository.api().acceptScheduleCard(card.id, edit)
                         state = state.onCreated(uid)
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: BrainApiException) {
+                        if (e.code == "proactive.already") {
+                            // the server already handled it (e.g. a slow create that did succeed): nothing to retry
+                            ScheduleDismissed.ids.add(card.id)
+                            state = state.onGone()
+                        } else {
+                            if (refusesCalendar(e.code)) lastCalendar.takeIf { it.isNotBlank() }?.let { refused = refused + it }
+                            state = state.onFailed(e.message, if (e.isNetwork) "network" else e.code)
+                        }
                     } catch (e: Exception) {
-                        state = state.onFailed(e.message ?: "error")
+                        state = state.onFailed(e.message ?: "error", "")
                     }
                 }
             },
@@ -177,7 +213,7 @@ private fun whenLabel(start: OffsetDateTime): String {
 
 /** The final, editable confirmation: title, day, time, calendar and Busy/Free. Nothing is created before its button. */
 @Composable
-private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel: () -> Unit, onConfirm: (ScheduleEventEdit) -> Unit) {
+private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, error: String?, refused: Set<String>, onCancel: () -> Unit, onConfirm: (ScheduleEventEdit) -> Unit) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val start0 = remember(card.id) { OffsetDateTime.parse(card.start) }
@@ -207,12 +243,19 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
                         }, s.hour, s.minute, true).show()
                     }) { Text(slot.first.format(DateTimeFormatter.ofPattern("HH:mm"))) }
                 }
+                if (error != null) Text(error, style = BrainType.meta, color = BrainTheme.colors.rose)
                 if (card.calendars.isEmpty()) {
                     Text(stringResource(Res.string.sched_no_calendar), style = BrainType.meta)
                 } else {
                     TextButton(onClick = { menu = true }) { Text(calendar) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        card.calendars.forEach { name -> DropdownMenuItem(text = { Text(name) }, onClick = { calendar = name; menu = false }) }
+                        card.calendars.forEach { name ->
+                            val no = name in refused
+                            DropdownMenuItem(
+                                text = { Text(if (no) stringResource(Res.string.sched_cal_refused, name) else name) },
+                                enabled = !no, onClick = { calendar = name; menu = false },
+                            )
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,7 +266,7 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && title.isNotBlank() && card.calendars.isNotEmpty(),
+                enabled = !busy && title.isNotBlank() && card.calendars.isNotEmpty() && calendar !in refused,
                 onClick = {
                     onConfirm(ScheduleEventEdit(title.trim(), slot.first.toString(), slot.second.toString(), calendar.ifBlank { null }, free))
                 },

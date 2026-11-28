@@ -213,9 +213,16 @@
     <string name="sched_at">%1$s alle %2$s</string>
     <string name="sched_busy">Hai già: %1$s %2$s</string>
     <string name="sched_busy_work">Sei occupato %1$s (calendario di lavoro)</string>
+    <string name="sched_cal_refused">%1$s (sola lettura)</string>
     <string name="sched_cancel">Annulla</string>
     <string name="sched_confirm_add">Aggiungi</string>
     <string name="sched_confirm_title">Aggiungi all'agenda</string>
+    <string name="sched_err_calendar">Scegli uno dei tuoi calendari.</string>
+    <string name="sched_err_failed">Il calendario «%1$s» non ha accettato l'evento. Riprova o scegli un altro calendario.</string>
+    <string name="sched_err_gone">Il calendario «%1$s» non esiste più. Scegline un altro.</string>
+    <string name="sched_err_network">Nessuna connessione a ERI. Riprova.</string>
+    <string name="sched_err_read_only">Il calendario «%1$s» è di sola lettura. Scegline un altro.</string>
+    <string name="sched_err_timeout">Il calendario non ha risposto in tempo. Riprova.</string>
     <string name="sched_failed">Impossibile aggiungerlo. Riprova.</string>
     <string name="sched_field_title">Titolo</string>
     <string name="sched_free">Sei libero %1$s</string>

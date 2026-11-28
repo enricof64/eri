@@ -180,7 +180,7 @@ def test_switches_groups_exclusion_budget(env):
     assert prefs.get(U)["messages_excluded_rooms"] == [ROOM]          # case kept
     asyncio.run(prefs.put(U, {"messages_excluded_rooms": [], "budget_hour": 1, "budget_day": 1}))
     assert run(them("domani alle 10"), group=True)["reason"] == "new"
-    assert run(them("domani alle 11"), group=True, room="!z:x")["reason"] == "budget"
+    assert run(them("domani alle 10"), group=True, room="!z:x")["reason"] == "budget"
     asyncio.run(prefs.put(U, {"sources": {"messages": False}}))
     assert run(them("domani alle 10"), room="!y:x")["reason"] == "off"
 
@@ -409,3 +409,77 @@ def test_schedule_stats_owner_only(env, client, fake, monkeypatch):
     fake.add_token("sbmcp_cleo", "cleo", ["cleo", "family"], name="phone2")
     assert client.get("/v1/proactive/schedule-stats", headers=bearer("sbmcp_erin")).status_code == 200
     assert client.get("/v1/proactive/schedule-stats", headers=bearer("sbmcp_cleo")).status_code == 403
+
+
+# ── SPEC §362.4: a refused calendar write says why, and never leaves the proposal stuck ──────────────────────────
+def _card_and_headers(env, client, fake):
+    fake.add_token("sbmcp_erin", "erin", ["erin", "family"], name="phone")
+    h = bearer("sbmcp_erin")
+    c = client.post("/v1/proactive/schedule-card", json={"room_id": ROOM, "messages": them("domani alle 10")}, headers=h).json()["card"]
+    return c, h
+
+
+@pytest.mark.parametrize("up_status,up_code,want_status,want_code", [
+    (409, "calendar.read_only", 409, "proactive.calendar_read_only"),
+    (404, "calendar.not_found", 409, "proactive.calendar_gone"),
+    (502, "calendar.write_failed", 502, "proactive.calendar_failed"),
+    (500, "", 502, "proactive.calendar_failed"),
+])
+def test_refused_write_is_named_and_the_card_stays_pending(env, client, fake, monkeypatch, up_status, up_code, want_status, want_code):
+    m, cal = env
+
+    async def refuse(uid, f):
+        e = ApiError(502 if up_status >= 500 else up_status, "upstream.error", f"upstream HTTP {up_status}")
+        e.upstream_code = up_code
+        raise e
+    monkeypatch.setattr(schedule.brain, "calendar_create", refuse)
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert r.status_code == want_status and r.json()["error"]["code"] == want_code
+    # the proposal is back to pending (retry possible, with another calendar), not stuck «running» (every retry would be 409)
+    again = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert again.status_code == want_status
+
+
+def test_calendar_timeout_is_named(env, client, fake, monkeypatch):
+    async def slow(uid, f):
+        raise ApiError(504, "upstream.timeout", "timeout calling calendar/events")
+    monkeypatch.setattr(schedule.brain, "calendar_create", slow)
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert r.status_code == 504 and r.json()["error"]["code"] == "proactive.calendar_timeout"
+
+
+def test_unexpected_crash_does_not_leave_the_proposal_running(env, client, fake, monkeypatch):
+    m, cal = env
+
+    async def boom(uid, f):
+        raise KeyError("x")
+    monkeypatch.setattr(schedule.brain, "calendar_create", boom)
+    c, h = _card_and_headers(env, client, fake)
+    r = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert r.status_code == 500 and r.json()["error"]["code"] == "proactive.failed"
+    monkeypatch.setattr(schedule.brain, "calendar_create", cal.calendar_create)
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h)
+    assert ok.status_code == 200                                    # the retry works: it was reset to pending
+    # and the decided card never comes back for the same messages
+    assert client.post("/v1/proactive/schedule-card", json={"room_id": ROOM, "messages": them("domani alle 10")}, headers=h).json()["card"] is None
+
+
+def test_dismissed_and_accepted_cards_do_not_come_back(env, client, fake):
+    c, h = _card_and_headers(env, client, fake)
+    assert client.post(f"/v1/proactive/events/{c['id']}/accept", json={"confirm": True}, headers=h).status_code == 200
+    again = client.post("/v1/proactive/schedule-card", json={"room_id": ROOM, "messages": them("domani alle 10")}, headers=h).json()
+    assert again["card"] is None
+    other = client.post("/v1/proactive/schedule-card", json={"room_id": "!r2:example.org", "messages": them("domani alle 10")}, headers=h).json()["card"]
+    assert client.post(f"/v1/proactive/events/{other['id']}/dismiss", headers=h).status_code == 200
+    assert client.post("/v1/proactive/schedule-card", json={"room_id": "!r2:example.org", "messages": them("domani alle 10")}, headers=h).json()["card"] is None
+
+
+def test_brain_req_carries_the_upstream_error_code_without_changing_the_message(fake):
+    import httpx
+    from assist import brain
+    fake.routes["POST mem0/v1/calendar/events"] = lambda r: httpx.Response(409, json={"detail": "x"}, headers={"X-Error-Code": "calendar.read_only"})
+    with pytest.raises(ApiError) as e:
+        asyncio.run(brain.calendar_create("erin", {"summary": "a", "start": "2026-11-19T10:30"}))
+    assert e.value.message == "upstream HTTP 409" and e.value.upstream_code == "calendar.read_only"

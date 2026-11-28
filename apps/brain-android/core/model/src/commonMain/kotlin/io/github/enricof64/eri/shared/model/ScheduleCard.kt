@@ -92,36 +92,49 @@ data class ScheduleCardState(
     val phase: SchedulePhase = SchedulePhase.Hidden,
     val card: ScheduleCardDto? = null,
     val error: String? = null,
+    /** The server's error code of the last failed «Aggiungi» (`proactive.calendar_read_only`...), for the localized reason. */
+    val errorCode: String? = null,
     /** Card ids the person dismissed in this chat (never shown again this session). */
     val dismissed: Set<String> = emptySet(),
 ) {
     /** The server answered a check: a card (or none). Never interrupts a confirmation or a creation. */
     fun onServer(c: ScheduleCardDto?): ScheduleCardState = when {
         phase == SchedulePhase.Confirming || phase == SchedulePhase.Creating || phase == SchedulePhase.Created -> this
-        c == null || c.state != "pending" || c.id in dismissed -> copy(phase = SchedulePhase.Hidden, card = null, error = null)
-        else -> copy(phase = SchedulePhase.Proposed, card = c, error = null)
+        c == null || c.state != "pending" || c.id in dismissed -> copy(phase = SchedulePhase.Hidden, card = null, error = null, errorCode = null)
+        else -> copy(phase = SchedulePhase.Proposed, card = c, error = null, errorCode = null)
     }
 
     fun onAddTapped(): ScheduleCardState =
-        if ((phase == SchedulePhase.Proposed || phase == SchedulePhase.Failed) && card != null) copy(phase = SchedulePhase.Confirming, error = null) else this
+        if ((phase == SchedulePhase.Proposed || phase == SchedulePhase.Failed) && card != null) copy(phase = SchedulePhase.Confirming, error = null, errorCode = null) else this
 
+    /** «Annulla»: back to the card, which keeps showing the reason when the last try had failed. */
     fun onCancelConfirm(): ScheduleCardState =
-        if (phase == SchedulePhase.Confirming) copy(phase = SchedulePhase.Proposed) else this
+        if (phase == SchedulePhase.Confirming) copy(phase = if (error != null) SchedulePhase.Failed else SchedulePhase.Proposed) else this
 
     /** The final «Aggiungi» of the editable confirmation. */
     fun onConfirm(): ScheduleCardState =
-        if (phase == SchedulePhase.Confirming && card != null) copy(phase = SchedulePhase.Creating) else this
+        if (phase == SchedulePhase.Confirming && card != null) copy(phase = SchedulePhase.Creating, error = null, errorCode = null) else this
 
     fun onCreated(uid: String): ScheduleCardState =
         if (phase == SchedulePhase.Creating && card != null) copy(phase = SchedulePhase.Created, card = card.copy(eventUid = uid)) else this
 
-    fun onFailed(message: String): ScheduleCardState =
-        if (phase == SchedulePhase.Creating) copy(phase = SchedulePhase.Failed, error = message) else this
+    /**
+     * The create failed. The confirmation STAYS OPEN (phase back to [SchedulePhase.Confirming]) with the reason, so the
+     * person can pick another calendar or retry without retyping; «Annulla» then leaves the card in [SchedulePhase.Failed].
+     */
+    fun onFailed(message: String, code: String = ""): ScheduleCardState =
+        if (phase == SchedulePhase.Creating) copy(phase = SchedulePhase.Confirming, error = message, errorCode = code.ifBlank { null }) else this
+
+    /** The server says this proposal was already handled (`proactive.already`, e.g. a slow create that did succeed): drop the card. */
+    fun onGone(): ScheduleCardState {
+        val c = card ?: return this
+        return if (phase == SchedulePhase.Creating) copy(phase = SchedulePhase.Hidden, card = null, error = null, errorCode = null, dismissed = dismissed + c.id) else this
+    }
 
     fun onIgnore(): ScheduleCardState {
         val c = card ?: return this
         return if (phase == SchedulePhase.Proposed || phase == SchedulePhase.Failed) {
-            copy(phase = SchedulePhase.Hidden, card = null, error = null, dismissed = dismissed + c.id)
+            copy(phase = SchedulePhase.Hidden, card = null, error = null, errorCode = null, dismissed = dismissed + c.id)
         } else this
     }
 
