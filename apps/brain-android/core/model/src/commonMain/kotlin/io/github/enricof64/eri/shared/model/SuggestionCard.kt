@@ -23,10 +23,15 @@ data class SuggestionDto(
     /** For a move: the event as it is now and as it would be. Empty for the other kinds. */
     val before: Map<String, String> = emptyMap(),
     val after: Map<String, String> = emptyMap(),
+    /** Whether «Annulla» can take the action back (set by the server; a created contact cannot be). */
+    val undoable: Boolean = true,
 )
 
 @Serializable
 data class SuggestionResponse(val card: SuggestionDto? = null, val reason: String = "")
+
+/** What the server did on the tap: [undoable] says whether «Annulla» can take it back (a created contact cannot). */
+data class SuggestionAccepted(val eventUid: String = "", val undoable: Boolean = true)
 
 @Serializable
 data class SuggestionAcceptRequest(val confirm: Boolean = true, val card: Map<String, String> = emptyMap())
@@ -54,8 +59,8 @@ data class SuggestionCardState(
     fun onConfirm(): SuggestionCardState =
         if (phase == SchedulePhase.Confirming && card != null) copy(phase = SchedulePhase.Creating, error = null, errorCode = null) else this
 
-    fun onCreated(uid: String): SuggestionCardState =
-        if (phase == SchedulePhase.Creating && card != null) copy(phase = SchedulePhase.Created, card = card.copy(eventUid = uid)) else this
+    fun onCreated(uid: String, undoable: Boolean = true): SuggestionCardState =
+        if (phase == SchedulePhase.Creating && card != null) copy(phase = SchedulePhase.Created, card = card.copy(eventUid = uid, undoable = undoable)) else this
 
     /** The confirmation stays open with the reason, as for the calendar card. */
     fun onFailed(message: String, code: String = ""): SuggestionCardState =
@@ -94,7 +99,19 @@ object SuggestionFilter {
         RegexOption.IGNORE_CASE,
     )
 
-    private val gates: List<Regex> = listOf(task, date)
+    // no lookbehind: Kotlin/Native regex does not take it on every target
+    private val contact = Regex(
+        "(?:\\+|00)\\d[\\d\\s.-]{7,}\\d|(?:^|[^\\d/.-])\\d[\\d\\s.-]{8,}\\d(?![\\d/])|[\\w.+-]+@[\\w-]+\\.[\\w.-]+|" +
+            "\\b(indirizzo|address|adresse|il mio numero|my number|mon num[eé]ro|numero di telefono|phone number|num[eé]ro de t[eé]l[eé]phone)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    private val place = Regex(
+        "\\b(via|viale|piazza|corso|largo|vicolo|strada|lungomare|rue|avenue|boulevard|street|road)\\s+[A-Za-zÀ-ÿ' .-]{2,40}?,?\\s*(?:n\\.?\\s*)?\\d{1,4}\\b|" +
+            "maps\\.app\\.goo\\.gl|goo\\.gl/maps|google\\.[a-z.]+/maps|openstreetmap\\.org|geo:|maps\\.apple\\.com",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val gates: List<Regex> = listOf(task, date, contact, place)
 
     fun matches(text: String): Boolean = gates.any { it.containsMatchIn(text) }
 }

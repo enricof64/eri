@@ -1031,7 +1031,7 @@ private fun ConversationHost(
             onTranscribe = vm::transcribe,
             onSummarizeVoice = vm::summarizeVoiceNote,
             onSummarizeText = vm::summarizeText,
-            topSlot = { SuggestionsTop(app, room.roomId, messages, isGroup) },
+            topSlot = { SuggestionsTop(app, room.roomId, messages, isGroup, room.displayName) },
             chatAssist = chatAssist,
             onSummarizeChat = vm::summarizeChat,
             onAskEri = vm::askEri,

@@ -22,6 +22,19 @@ class SuggestionCardTest {
         for (t in listOf("grazie mille", "ok perfetto", "ci vediamo alle 10")) assertFalse(SuggestionFilter.matches(t), t)
     }
 
+    @Test fun contactAndPlaceGatesMirrorTheServer() {
+        for (t in listOf("il mio numero è +1 555 0100", "scrivimi a bob@example.com", "ci vediamo in Via Roma 12", "ecco la posizione https://maps.app.goo.gl/abc", "my address is 5 Main Street 12")) {
+            assertTrue(SuggestionFilter.matches(t), t)
+        }
+        for (t in listOf("il 12/03/2027 va bene", "ok grazie", "alle 10 allora")) assertFalse(SuggestionFilter.matches(t), t)
+    }
+
+    @Test fun anUndoableFlagTravelsWithTheCard() {
+        val s = SuggestionCardState().onServer(card()).onAddTapped().onConfirm().onCreated("", undoable = false)
+        assertFalse(s.card!!.undoable)
+        assertTrue(SuggestionCardState().onServer(card()).onAddTapped().onConfirm().onCreated("u").card!!.undoable)
+    }
+
     @Test fun nothingIsWrittenWithoutTheTwoTaps() {
         var s = SuggestionCardState().onServer(card())
         assertEquals(SchedulePhase.Proposed, s.phase)

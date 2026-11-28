@@ -29,6 +29,7 @@ import io.github.enricof64.eri.shared.model.ScheduleAcceptRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.ScheduleCardResponse
 import io.github.enricof64.eri.shared.model.SuggestionAcceptRequest
+import io.github.enricof64.eri.shared.model.SuggestionAccepted
 import io.github.enricof64.eri.shared.model.SuggestionResponse
 import io.github.enricof64.eri.shared.model.ScheduleEnrichRequest
 import io.github.enricof64.eri.shared.model.ScheduleEnrichResponse
@@ -445,9 +446,15 @@ class BrainApi(
         postJson("/v1/proactive/message-card", req, ScheduleCardRequest.serializer(), SuggestionResponse.serializer())
 
     /** The person's tap on a suggestion: runs it with the (edited) [fields]. Returns the uid of what it created, if any. */
-    suspend fun acceptSuggestion(id: String, fields: Map<String, String>): String =
+    suspend fun acceptSuggestion(id: String, fields: Map<String, String>): SuggestionAccepted =
         postJson("/v1/proactive/events/$id/accept", SuggestionAcceptRequest(true, fields), SuggestionAcceptRequest.serializer(), JsonObject.serializer())
-            .let { ((it["event"] as? JsonObject)?.get("action") as? JsonObject)?.get("event_uid")?.let { u -> (u as? JsonPrimitive)?.content } ?: "" }
+            .let {
+                val a = (it["event"] as? JsonObject)?.get("action") as? JsonObject
+                SuggestionAccepted(
+                    eventUid = (a?.get("event_uid") as? JsonPrimitive)?.content.orEmpty(),
+                    undoable = (a?.get("undoable") as? JsonPrimitive)?.content != "false",
+                )
+            }
 
     /** «Completa con ERI» (SPEC §362.6): address and public contact details for a place name. Creates nothing. */
     suspend fun enrichScheduleCard(id: String, query: String): ScheduleEnrichResponse =

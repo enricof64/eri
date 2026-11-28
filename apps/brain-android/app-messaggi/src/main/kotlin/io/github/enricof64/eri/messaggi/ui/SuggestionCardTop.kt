@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.shared.model.CalendarOption
+import io.github.enricof64.eri.shared.model.EnrichCandidate
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.SchedulePhase
 import io.github.enricof64.eri.shared.model.SuggestionCardState
@@ -53,10 +54,10 @@ import io.github.enricof64.eri.messaggi.resources.*
  * date...) show only while it is not on screen, so there is ONE card at a time.
  */
 @Composable
-fun SuggestionsTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean) {
+fun SuggestionsTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, roomName: String = "") {
     var calendarShown by remember(roomId) { mutableStateOf(false) }
     ScheduleCardTop(app, roomId, messages, isGroup, onVisible = { calendarShown = it })
-    SuggestionCardTop(app, roomId, messages, isGroup, blocked = calendarShown)
+    SuggestionCardTop(app, roomId, messages, isGroup, blocked = calendarShown, roomName = roomName)
 }
 
 /** Card ids of any suggestion kind the person ignored or finished, for the life of the process. */
@@ -81,12 +82,16 @@ internal object SuggestionSwitch {
 @Composable
 internal fun suggestionErrorText(code: String?, calendar: String): String = when (code) {
     "proactive.tasks_not_linked" -> stringResource(Res.string.sug_err_tasks_unlinked)
-    "proactive.task_failed" -> stringResource(Res.string.sug_err_failed)
+    "proactive.task_failed", "proactive.crm_failed", "proactive.place_failed" -> stringResource(Res.string.sug_err_failed)
+    "proactive.crm_unavailable" -> stringResource(Res.string.sug_err_crm_unavailable)
+    "proactive.contact_ambiguous" -> stringResource(Res.string.sug_err_contact_ambiguous)
+    "proactive.email" -> stringResource(Res.string.sug_err_email)
+    "proactive.birthday" -> stringResource(Res.string.sug_err_birthday)
     else -> scheduleErrorText(code, calendar)
 }
 
 @Composable
-fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, blocked: Boolean) {
+fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatMessage>, isGroup: Boolean, blocked: Boolean, roomName: String = "") {
     val scope = rememberCoroutineScope()
     var state by remember(roomId) { mutableStateOf(SuggestionCardState(dismissed = SuggestionDismissed.ids.toSet())) }
     var refused by remember(roomId) { mutableStateOf(emptySet<String>()) }
@@ -100,7 +105,7 @@ fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<Cha
         if (blockedNow) return@LaunchedEffect
         try {
             if (!SuggestionSwitch.enabled(app)) return@LaunchedEffect
-            val r = app.repository.api().messageCard(ScheduleCardRequest(roomId = roomId, isGroup = isGroup, messages = recent))
+            val r = app.repository.api().messageCard(ScheduleCardRequest(roomId = roomId, isGroup = isGroup, messages = recent, roomName = roomName))
             state = state.onServer(r.card)
         } catch (e: CancellationException) {
             throw e
@@ -111,11 +116,12 @@ fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<Cha
     val card = state.card
     if (blocked || !state.visible || card == null) return
     val c = BrainTheme.colors
+    val context = LocalContext.current
     EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         when (state.phase) {
             SchedulePhase.Created -> {
                 Text(suggestionDoneText(card), style = BrainType.body, color = c.t1)
-                TextButton(onClick = {
+                if (card.undoable) TextButton(onClick = {
                     scope.launch {
                         try { app.repository.api().undoScheduleCard(card.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* it stays; the card closes */ }
                         state = state.onClosed()
@@ -128,7 +134,13 @@ fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<Cha
                 if (card.excerpt.isNotBlank()) Text("“${card.excerpt}”", style = BrainType.meta, color = c.t3, maxLines = 2)
                 if (state.phase == SchedulePhase.Failed) Text(suggestionErrorText(state.errorCode, lastCalendar), style = BrainType.meta, color = c.t3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    EriCardPrimaryButton(suggestionActionLabel(card), enabled = state.phase != SchedulePhase.Creating) { state = state.onAddTapped() }
+                    if (card.kind == "place") {
+                        // the primary action is read-only: open the place in the maps app; saving it is the second button
+                        EriCardPrimaryButton(stringResource(Res.string.sug_open_maps)) { openInMaps(context, card.fields["place"].orEmpty()) }
+                        TextButton(enabled = state.phase != SchedulePhase.Creating, onClick = { state = state.onAddTapped() }) { Text(suggestionActionLabel(card)) }
+                    } else {
+                        EriCardPrimaryButton(suggestionActionLabel(card), enabled = state.phase != SchedulePhase.Creating) { state = state.onAddTapped() }
+                    }
                     TextButton(onClick = {
                         val id = card.id
                         SuggestionDismissed.ids.add(id)
@@ -143,14 +155,15 @@ fun SuggestionCardTop(app: MessaggiContainer, roomId: String, messages: List<Cha
         SuggestionConfirmDialog(
             card = card, busy = state.phase == SchedulePhase.Creating,
             error = state.error?.let { suggestionErrorText(state.errorCode, lastCalendar) }, refused = refused,
+            onEnrich = { q -> app.repository.api().enrichScheduleCard(card.id, q).candidates },
             onCancel = { state = state.onCancelConfirm() },
             onConfirm = { edits ->
                 state = state.onConfirm()
                 lastCalendar = edits["calendar"].orEmpty()
                 scope.launch {
                     try {
-                        val uid = app.repository.api().acceptSuggestion(card.id, edits)
-                        state = state.onCreated(uid)
+                        val done = app.repository.api().acceptSuggestion(card.id, edits)
+                        state = state.onCreated(done.eventUid, done.undoable)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: BrainApiException) {
@@ -190,14 +203,26 @@ internal fun suggestionLine(card: SuggestionDto): String {
             if (f["recurring"] == "true") Res.string.sug_date_line_yearly else Res.string.sug_date_line,
             f["title"].orEmpty(), dayLabel(f["date"].orEmpty(), locale),
         )
+        "contact" -> stringResource(Res.string.sug_contact_line, f["name"].orEmpty())
+        "place" -> stringResource(Res.string.sug_place_line, f["place"].orEmpty())
         else -> card.line
     }
+}
+
+/** A geo: query opens whatever maps app the person has; no server, no write. */
+internal fun openInMaps(context: android.content.Context, place: String) {
+    val q = android.net.Uri.encode(place)
+    val geo = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.openstreetmap.org/search?query=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { context.startActivity(geo) } catch (e: Exception) { try { context.startActivity(web) } catch (_: Exception) { /* nothing can open it */ } }
 }
 
 @Composable
 internal fun suggestionActionLabel(card: SuggestionDto): String = when (card.kind) {
     "task" -> stringResource(Res.string.sug_add_task)
     "date" -> stringResource(Res.string.sched_add)
+    "contact" -> stringResource(Res.string.sug_save_contact)
+    "place" -> stringResource(Res.string.sug_save_place)
     else -> stringResource(Res.string.sug_do)
 }
 
@@ -205,6 +230,8 @@ internal fun suggestionActionLabel(card: SuggestionDto): String = when (card.kin
 internal fun suggestionDoneText(card: SuggestionDto): String = when (card.kind) {
     "task" -> stringResource(Res.string.sug_added_task)
     "date" -> stringResource(Res.string.sched_added)
+    "contact" -> stringResource(Res.string.sug_saved_contact)
+    "place" -> stringResource(Res.string.sug_saved_place)
     else -> stringResource(Res.string.sug_done)
 }
 
@@ -242,8 +269,13 @@ internal fun CalendarPickerField(options: List<CalendarOption>, calendar: String
 @Composable
 private fun SuggestionConfirmDialog(
     card: SuggestionDto, busy: Boolean, error: String?, refused: Set<String>,
+    onEnrich: suspend (String) -> List<EnrichCandidate>,
     onCancel: () -> Unit, onConfirm: (Map<String, String>) -> Unit,
 ) {
+    when (card.kind) {
+        "contact" -> { ContactDialog(card, busy, error, onCancel, onConfirm); return }
+        "place" -> { PlaceDialog(card, busy, error, onEnrich, onCancel, onConfirm); return }
+    }
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val f = card.fields
@@ -294,6 +326,90 @@ private fun SuggestionConfirmDialog(
                     )
                 },
             ) { Text(stringResource(Res.string.sched_confirm_add)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
+    )
+}
+
+/** Contact details to keep in the address book: every value editable, nothing sent before «Salva». */
+@Composable
+private fun ContactDialog(card: SuggestionDto, busy: Boolean, error: String?, onCancel: () -> Unit, onConfirm: (Map<String, String>) -> Unit) {
+    val f = card.fields
+    var name by remember(card.id) { mutableStateOf(f["name"].orEmpty()) }
+    var phone by remember(card.id) { mutableStateOf(f["phone"].orEmpty()) }
+    var email by remember(card.id) { mutableStateOf(f["email"].orEmpty()) }
+    var address by remember(card.id) { mutableStateOf(f["address"].orEmpty()) }
+    var birthday by remember(card.id) { mutableStateOf(f["birthday"].orEmpty()) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = { Text(stringResource(Res.string.sug_confirm_contact_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, label = { Text(stringResource(Res.string.sug_field_name)) }, singleLine = true)
+                OutlinedTextField(value = phone, onValueChange = { phone = it.take(30) }, label = { Text(stringResource(Res.string.sug_field_phone)) }, singleLine = true)
+                OutlinedTextField(value = email, onValueChange = { email = it.take(120) }, label = { Text(stringResource(Res.string.sug_field_email)) }, singleLine = true)
+                OutlinedTextField(value = address, onValueChange = { address = it.take(160) }, label = { Text(stringResource(Res.string.sug_field_address)) }, minLines = 1, maxLines = 3)
+                OutlinedTextField(value = birthday, onValueChange = { birthday = it.take(10) }, label = { Text(stringResource(Res.string.sug_field_birthday)) }, singleLine = true)
+                Text(stringResource(Res.string.sug_contact_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                if (error != null) Text(error, style = BrainType.meta, color = BrainTheme.colors.rose)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && name.isNotBlank() && (phone.isNotBlank() || email.isNotBlank() || address.isNotBlank() || birthday.isNotBlank()),
+                onClick = { onConfirm(mapOf("name" to name.trim(), "phone" to phone.trim(), "email" to email.trim(), "address" to address.trim(), "birthday" to birthday.trim())) },
+            ) { Text(stringResource(Res.string.sug_save)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
+    )
+}
+
+/** A shared place to keep: the place and notes are editable, «Completa con ERI» fills them from OpenStreetMap (§362.6). */
+@Composable
+private fun PlaceDialog(
+    card: SuggestionDto, busy: Boolean, error: String?, onEnrich: suspend (String) -> List<EnrichCandidate>,
+    onCancel: () -> Unit, onConfirm: (Map<String, String>) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var place by remember(card.id) { mutableStateOf(card.fields["place"].orEmpty()) }
+    var notes by remember(card.id) { mutableStateOf(card.fields["notes"].orEmpty()) }
+    var looking by remember(card.id) { mutableStateOf(false) }
+    var msg by remember(card.id) { mutableStateOf<org.jetbrains.compose.resources.StringResource?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = { Text(stringResource(Res.string.sug_confirm_place_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) }, minLines = 1, maxLines = 3)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { openInMaps(context, place) }, enabled = place.isNotBlank()) { Text(stringResource(Res.string.sug_open_maps)) }
+                    OutlinedButton(
+                        enabled = !busy && !looking && place.isNotBlank(),
+                        onClick = {
+                            looking = true; msg = null
+                            scope.launch {
+                                try {
+                                    val found = onEnrich(place)
+                                    if (found.isEmpty()) msg = Res.string.sched_enrich_none else found.first().let { place = it.place; notes = it.notes }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    msg = Res.string.sched_enrich_failed
+                                } finally {
+                                    looking = false
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(if (looking) Res.string.sched_enriching else Res.string.sched_enrich)) }
+                }
+                Text(msg?.let { stringResource(it) } ?: stringResource(Res.string.sched_enrich_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                OutlinedTextField(value = notes, onValueChange = { notes = it.take(400) }, label = { Text(stringResource(Res.string.sched_field_notes)) }, minLines = 2, maxLines = 5)
+                if (error != null) Text(error, style = BrainType.meta, color = BrainTheme.colors.rose)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && place.isNotBlank(), onClick = { onConfirm(mapOf("place" to place.trim(), "notes" to notes.trim())) }) { Text(stringResource(Res.string.sug_save)) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
     )

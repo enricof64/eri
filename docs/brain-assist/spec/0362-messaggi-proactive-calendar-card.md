@@ -159,3 +159,28 @@ said, dates are resolved BY CODE, every extracted value must be WRITTEN in the r
 - Tests: `brain-assist/tests/test_proactive_cards.py` (gates, budget, switches, unresolvable or unwritten values, accept/undo, read-only calendar, no store,
   cached answer, injection, kill switch), `mem0-api/tests/test_calendar_transparent.py` (rrule), `core/model` `SuggestionCardTest`.
 - Not verified: the real model's precision on these kinds (no corpus run yet), a real device, the real CalDAV write of an `RRULE`.
+
+### 362.8 Contact and shared-place cards (2026-11-28, branch `feat/msg-cards-b`)
+
+Two more kinds on the §362.7 registry. Same rules: gate, one budgeted call, values must be written in the chat, the person's tap writes.
+
+- **Contact** (`msg_contact`): a phone number, e-mail, postal address or birthday shared in a chat. Gate (accent-free): a phone-like number
+  (`+`/`00` prefix, or ≥ 9 digits that are not a date), an e-mail, or «indirizzo / address / adresse / il mio numero …». The extractor returns `name` (empty
+  = the person of the chat; the request carries the chat's title as `room_name`, a number or a Matrix id is no name; in a group only a name written in the
+  text counts), `phone`, `email`, `address`, `birthday` (`date:MM-DD` or `date:YYYY-MM-DD`). **Every value is dropped unless the chat wrote it** (phone digits
+  as a substring of the chat's digits, the e-mail verbatim, the address' words, the birthday's day number); no value left = no card.
+  The CRM is **Monica through mem0-api** (`/v1/crm/contacts`, `/v1/crm/notes`; verified in `mem0api/crm.py`, `brain.contacts`). On the tap: an existing
+  contact with exactly that name gets ONE note («Telefono: …», «Email: …», «Indirizzo: …», «Compleanno: …», «aggiunto da ERI Messaggi») and **«Annulla» deletes
+  that note**; with no such contact a new one is created (`first_name`, `last_name`, phone, e-mail, birthdate when it has a year; the rest in a note) and
+  **cannot be undone from here** (`undoable: false`, the app shows no «Annulla»; Monica has no delete route in mem0-api). Two contacts with that name =
+  `409 proactive.contact_ambiguous`, never a guess; the address book down = `409 proactive.crm_unavailable`. New: `brain.crm_create_contact | crm_add_note |
+  crm_delete_note`. The chat's title goes to the person's own server only, like the messages.
+- **Place** (`msg_place`): a street address or a map link shared in a chat. Gate: a street word + number (it/en/fr), or a maps link. The place must be written
+  in the chat (its words). The card's primary button is **«Apri in mappe»** (`geo:0,0?q=…`, else an OpenStreetMap search link: no server, no write, no routing
+  of our own: the maps app calculates the route); **«Salva il posto»** opens an editable confirmation (place, notes, and «Completa con ERI» = the §362.6
+  lookup, which now also accepts a place card) and on the tap stores a Brain memory (`infer=false`, category `travel`, tags `luogo`, `eri-messaggi`);
+  «Annulla» deletes that memory.
+- `accept` answers with `undoable` in the action; the app shows «Annulla» only when it is true.
+- Tests: `test_proactive_cards.py` (written-values checks, name rules, create vs note vs ambiguous vs CRM down, undo of the note only, bad edits, place
+  memory + undo, enrich on a place card, gates), `SuggestionCardTest` (gates mirror, `undoable`).
+- Not verified: Monica's real answer (search by name, note ids), the real memory write and delete ids, the real model's precision on phone/address extraction.

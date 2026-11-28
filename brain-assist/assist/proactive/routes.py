@@ -89,7 +89,7 @@ def public(e: Dict[str, Any]) -> Dict[str, Any]:
     if a:
         act = {k: a.get(k) for k in ("kind", "state", "date", "summary", "verb", "arg", "to", "subject",
                                      "draft", "approval_id", "error", "start", "end", "place",
-                                     "excerpt", "calendar", "event_uid", "status") if a.get(k) not in (None, "")}
+                                     "excerpt", "calendar", "event_uid", "status", "done", "undoable") if a.get(k) not in (None, "")}
     return {"id": e["id"], "source": e["source"], "title": e["title"], "status": e["status"],
             "rule": e.get("rule") or "", "severity": e.get("severity"), "count": e.get("count", 1),
             "created": e["created"], "updated": e["updated"], "outcome": e.get("outcome") or "",
@@ -360,7 +360,7 @@ async def enrich_event(eid: str, req: EnrichIn, p: Principal = Depends(require_p
     uid = _person(p)
     e = _mine(eid, uid)
     a = e["action"] or {}
-    if a.get("kind") != "event" or a.get("state") != "pending":
+    if a.get("kind") not in ("event", "msg_place") or a.get("state") != "pending":
         raise ApiError(409, "proactive.already", f"this proposal is already {a.get('state')}")
     now = time.time()
     hits = [t for t in _ENRICH_AT.get(uid, []) if now - t < 60]
@@ -450,6 +450,7 @@ async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
 
 class ScheduleIn(BaseModel):
     room_id: str = Field(..., min_length=1, max_length=300)
+    room_name: str = Field("", max_length=120)         # the chat's title (a person's name in a 1:1 chat): for a contact card
     is_group: bool = False
     source: str = Field("matrix", pattern="^(matrix|sms_local)$")      # informational (diagnostics), no rule hangs on it
     messages: List[Dict[str, Any]] = Field(..., max_length=8)
@@ -474,7 +475,7 @@ async def message_card(req: ScheduleIn, p: Principal = Depends(require_principal
     uid = _person(p)
     msgs = [{"sender": "me" if m.get("sender") == "me" else "them", "text": str(m.get("text") or "")[:500]}
             for m in req.messages]
-    return await cards.evaluate(uid, req.room_id, msgs, is_group=req.is_group)
+    return await cards.evaluate(uid, req.room_id, msgs, is_group=req.is_group, room_name=req.room_name)
 
 
 @router.get("/schedule-stats")

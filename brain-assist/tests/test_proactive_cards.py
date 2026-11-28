@@ -249,3 +249,173 @@ def test_messages_are_wrapped_as_untrusted_and_injection_cannot_choose_a_kind(en
 def test_kill_switch(env, monkeypatch):
     monkeypatch.setenv("MESSAGE_CARDS", "0")
     assert run([("them", "mi mandi il preventivo?")])["reason"] == "killed"
+
+
+# ── contact and place cards (SPEC §362.8) ────────────────────────────────────
+class Crm:
+    def __init__(self):
+        self.found, self.created, self.notes, self.deleted_notes, self.memories, self.deleted_memories = [], [], [], [], [], []
+
+    async def contacts(self, uid, query="", limit=20):
+        return {"contacts": self.found}
+
+    async def crm_create_contact(self, uid, fields):
+        self.created.append((uid, fields))
+        return {"id": 77}
+
+    async def crm_add_note(self, uid, cid, body):
+        self.notes.append((uid, cid, body))
+        return {"id": 500 + len(self.notes)}
+
+    async def crm_delete_note(self, uid, nid):
+        self.deleted_notes.append((uid, nid))
+
+    async def add_memory(self, text, uid, **kw):
+        self.memories.append((uid, text, kw))
+        return {"results": [{"id": "mem-1"}]}
+
+
+@pytest.fixture()
+def crm(env, monkeypatch):
+    from assist import brain_app
+    c = Crm()
+    for n in ("contacts", "crm_create_contact", "crm_add_note", "crm_delete_note", "add_memory"):
+        monkeypatch.setattr(schedule.brain, n, getattr(c, n))
+
+    async def forget(mid):
+        c.deleted_memories.append(mid)
+    monkeypatch.setattr(brain_app, "memory_delete", forget)
+    return c
+
+
+def post_card(client, fake, msgs, room_name="Alice Example", group=False):
+    fake.add_token("sbmcp_erin", "erin", ["erin", "family"], name="phone")
+    h = bearer("sbmcp_erin")
+    r = client.post("/v1/proactive/message-card", headers=h, json={
+        "room_id": ROOM, "room_name": room_name, "is_group": group, "messages": [{"sender": s, "text": t} for s, t in msgs]})
+    assert r.status_code == 200, r.text
+    return r.json(), h
+
+
+CONTACT_OUT = {"kind": "contact", "confidence": 0.9, "name": "", "phone": "+1 555 0100", "email": "", "address": "", "birthday": ""}
+
+
+def test_contact_card_names_the_person_of_the_chat_and_keeps_only_written_values(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT, email="alice@example.com", address="Via Inventata 9")             # email and address were never written
+    r, _ = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    f = r["card"]["fields"]
+    assert r["card"]["kind"] == "contact" and f["name"] == "Alice Example" and f["phone"] == "+1 555 0100"
+    assert f["email"] == "" and f["address"] == ""
+
+
+def test_contact_needs_a_name_and_not_a_phone_title(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT)
+    r, _ = post_card(client, fake, [("them", "il mio numero è +1 555 0100")], room_name="+1 555 0199")
+    assert r["card"] is None and r["reason"] == "unverified"
+    r, _ = post_card(client, fake, [("them", "il mio numero è +1 555 0100")], room_name="Family chat", group=True)
+    assert r["reason"] == "group_off"
+
+
+def test_phone_the_chat_never_wrote_gives_no_card(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT, phone="+1 555 0188")
+    r, _ = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    assert r["card"] is None
+
+
+def test_accept_creates_a_contact_when_nobody_has_that_name_and_cannot_be_undone(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT, address="Via Inventata 9")
+    r, h = post_card(client, fake, [("them", "il mio numero è +1 555 0100, abito in Via Inventata 9")])
+    c = r["card"]
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={"confirm": True, "card": {"name": "Alice Example"}})
+    assert ok.status_code == 200, ok.text
+    (_, fields), = crm.created
+    assert fields["first_name"] == "Alice" and fields["last_name"] == "Example" and fields["phone"] == "+1 555 0100"
+    assert crm.notes and "Indirizzo: Via Inventata 9" in crm.notes[0][2]
+    assert ok.json()["event"]["action"]["undoable"] is False                # a created contact is not taken back from here
+    assert client.post(f"/v1/proactive/events/{c['id']}/undo", headers=h).status_code == 409 or crm.deleted_notes == []
+
+
+def test_accept_adds_a_note_to_the_existing_contact_and_undo_deletes_only_the_note(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT)
+    crm.found = [{"id": 12, "complete_name": "Alice Example"}]
+    r, h = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    c = r["card"]
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={"confirm": True})
+    assert ok.status_code == 200 and crm.created == [] and crm.notes[0][1] == 12 and "Telefono: +1 555 0100" in crm.notes[0][2]
+    assert ok.json()["event"]["action"]["undoable"] is True
+    assert client.post(f"/v1/proactive/events/{c['id']}/undo", headers=h).status_code == 200
+    assert crm.deleted_notes == [(U, 501)]
+
+
+def test_two_contacts_with_that_name_is_an_error_not_a_guess(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT)
+    crm.found = [{"id": 1, "complete_name": "Alice Example"}, {"id": 2, "complete_name": "Alice Example"}]
+    r, h = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    bad = client.post(f"/v1/proactive/events/{r['card']['id']}/accept", headers=h, json={"confirm": True})
+    assert bad.status_code == 409 and bad.json()["error"]["code"] == "proactive.contact_ambiguous" and crm.created == [] and crm.notes == []
+
+
+def test_contact_without_an_address_book_is_named(env, crm, client, fake, monkeypatch):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT)
+
+    async def down(uid, query="", limit=20):
+        raise ApiError(502, "upstream.error", "upstream HTTP 503")
+    r, h = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    monkeypatch.setattr(schedule.brain, "contacts", down)
+    bad = client.post(f"/v1/proactive/events/{r['card']['id']}/accept", headers=h, json={"confirm": True})
+    assert bad.status_code == 409 and bad.json()["error"]["code"] == "proactive.crm_unavailable"
+
+
+def test_bad_edits_of_a_contact_are_refused(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(CONTACT_OUT)
+    r, h = post_card(client, fake, [("them", "il mio numero è +1 555 0100")])
+    for edit in ({"email": "nope"}, {"birthday": "tomorrow"}, {"name": "+1 555 0100"}):
+        assert client.post(f"/v1/proactive/events/{r['card']['id']}/accept", headers=h, json={"confirm": True, "card": edit}).status_code == 422
+
+
+PLACE_OUT = {"kind": "place", "confidence": 0.9, "place": "Via Inventata 9, Torino"}
+
+
+def test_place_card_saves_a_memory_on_the_tap_and_undo_forgets_it(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(PLACE_OUT)
+    r, h = post_card(client, fake, [("them", "ci vediamo in Via Inventata 9, Torino")])
+    c = r["card"]
+    assert c["kind"] == "place" and c["fields"]["place"] == "Via Inventata 9, Torino" and crm.memories == []
+    ok = client.post(f"/v1/proactive/events/{c['id']}/accept", headers=h, json={"confirm": True, "card": {"place": "Via Inventata 9, Torino", "notes": "Tel: +1 555 0100"}})
+    assert ok.status_code == 200, ok.text
+    (_, text, kw), = crm.memories
+    assert "Via Inventata 9, Torino" in text and "Tel: +1 555 0100" in text and kw["infer"] is False and kw["category"] == "travel"
+    assert client.post(f"/v1/proactive/events/{c['id']}/undo", headers=h).status_code == 200
+    assert crm.deleted_memories == ["mem-1"]
+
+
+def test_a_place_the_chat_never_wrote_gives_no_card_and_a_place_card_can_be_enriched(env, crm, client, fake):
+    import httpx
+    m, _, _ = env
+    m.out.update(place="Via Immaginaria 77, Torino")
+    r, h = post_card(client, fake, [("them", "ci vediamo in Via Inventata 9, Torino")])
+    assert r["card"] is None
+    m.out.update(PLACE_OUT)
+    r, h = post_card(client, fake, [("them", "ci vediamo in Via Inventata 9, Torino ok?")])
+    fake.routes["GET nominatim.openstreetmap.org/search"] = lambda q: httpx.Response(200, json=[{"name": "Acme Cafe", "osm_type": "node", "osm_id": 5,
+                                                                                             "address": {"road": "Via Inventata", "house_number": "9", "city": "Torino"}}])
+    e = client.post(f"/v1/proactive/events/{r['card']['id']}/enrich", headers=h, json={"query": "Via Inventata 9, Torino"})
+    assert e.status_code == 200 and e.json()["candidates"][0]["place"].startswith("Acme Cafe")
+
+
+def test_gates_choose_the_kinds_offered_to_the_model(env, crm, client, fake):
+    m, _, _ = env
+    m.out.update(PLACE_OUT)
+    post_card(client, fake, [("them", "ci vediamo in Via Inventata 9, Torino")])
+    assert m.calls[0][1]["properties"]["kind"]["enum"] == ["none", "place"]
+    assert cards.gates_for("mi mandi il file? il mio numero è +1 555 0100") == ["task", "contact"]
+    assert cards.gates_for("grazie") == [] and cards.gates_for("il 12/03/2027 va bene") == []

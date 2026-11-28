@@ -260,6 +260,19 @@ async def contacts(user_id: str, query: str = "", limit: int = 20) -> dict:
                       params={"user_id": user_id, "query": query, "limit": limit})
 
 
+async def crm_create_contact(user_id: str, fields: Dict[str, Any]) -> dict:
+    """A new Monica contact (`first_name`, `last_name`, `phone`, `email`, `birthdate`) for `user_id`."""
+    return await _req("POST", _m("/v1/crm/contacts"), json={**fields, "user_id": user_id}, timeout=30)
+
+
+async def crm_add_note(user_id: str, contact_id: int, body: str) -> dict:
+    return await _req("POST", _m("/v1/crm/notes"), json={"contact_id": int(contact_id), "body": body, "user_id": user_id}, timeout=20)
+
+
+async def crm_delete_note(user_id: str, note_id: int) -> dict:
+    return await _req("DELETE", _m(f"/v1/crm/notes/{int(note_id)}"), params={"user_id": user_id}, timeout=20)
+
+
 async def contact(user_id: str, contact_id: int) -> dict:
     return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"),
                       params={"user_id": user_id})

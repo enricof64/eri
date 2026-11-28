@@ -19,6 +19,8 @@ data class ScheduleCardRequest(
     /** Busy intervals of the phone's own (work) calendar for the slot's day: never titles. */
     val busy: List<BusyInterval> = emptyList(),
     @SerialName("work_calendar") val workCalendar: Boolean = false,
+    /** The chat's title, for a contact card (a person's name in a 1:1 chat); the calendar card ignores it. */
+    @SerialName("room_name") val roomName: String = "",
 )
 
 @Serializable
