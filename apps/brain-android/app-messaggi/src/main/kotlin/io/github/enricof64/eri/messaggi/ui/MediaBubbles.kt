@@ -108,7 +108,11 @@ import io.github.enricof64.eri.messaggi.resources.*
  * (verified live on a handful of `m.video` events — see [ChatMessage]'s own doc). */
 @Composable
 fun mediaPreviewText(msg: ChatMessage): String = when (msg.msgtype) {
-    "m.image" -> stringResource(Res.string.media_photo)
+    "m.image" -> when (msg.sharedLink?.kind) {
+        io.github.enricof64.eri.messaggi.domain.SharedLink.Kind.REEL -> stringResource(Res.string.media_reel)
+        io.github.enricof64.eri.messaggi.domain.SharedLink.Kind.POST -> stringResource(Res.string.media_post)
+        else -> stringResource(Res.string.media_photo)
+    }
     "m.video" -> stringResource(if (msg.mediaIsGif) Res.string.media_gif else Res.string.media_video)
     "m.audio" -> if (msg.mediaIsVoice) stringResource(Res.string.media_voice) else stringResource(Res.string.media_audio)
     // Bug fix: prefer the real filename (`content.filename`, see [ChatMessage.fileDisplayName]'s

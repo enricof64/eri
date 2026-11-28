@@ -20,6 +20,7 @@ sealed interface ComposerChannel {
         override val label: String get() = when (account.source) {
             RoomSource.WHATSAPP -> "WhatsApp ${account.label}"
             RoomSource.SMS_RCS -> account.label
+            RoomSource.INSTAGRAM -> account.label
             RoomSource.OTHER -> account.label
         }
     }

@@ -302,6 +302,7 @@ internal fun channelExplanation(channel: ComposerChannel): StringResource = when
     is ComposerChannel.Bridge -> when (channel.account.source) {
         RoomSource.WHATSAPP -> Res.string.channel_explain_whatsapp
         RoomSource.SMS_RCS -> Res.string.channel_explain_sms_bridge
+        RoomSource.INSTAGRAM -> Res.string.channel_explain_instagram
         RoomSource.OTHER -> Res.string.channel_explain_other
     }
     is ComposerChannel.NativeSms -> Res.string.channel_explain_native_sms
@@ -344,6 +345,7 @@ internal fun channelSourceName(channel: ComposerChannel): String = when (channel
     is ComposerChannel.Bridge -> when (channel.account.source) {
         RoomSource.WHATSAPP -> "WHATSAPP"
         RoomSource.SMS_RCS -> "SMS/RCS"
+        RoomSource.INSTAGRAM -> "INSTAGRAM"
         RoomSource.OTHER -> channel.account.label.uppercase()
     }
     is ComposerChannel.NativeSms -> "SMS"

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.runtime.Composable
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
@@ -34,6 +35,7 @@ internal fun messagingAppFor(source: RoomSource, index: Int = 0): MessagingApp {
     return when (source) {
         RoomSource.WHATSAPP -> MessagingApp("whatsapp", c.wa, Icons.Rounded.Chat, index)
         RoomSource.SMS_RCS -> MessagingApp("sms-rcs", c.sms, Icons.Rounded.Sms, index)
+        RoomSource.INSTAGRAM -> MessagingApp("instagram", c.ig, Icons.Rounded.PhotoCamera, index)
         RoomSource.OTHER -> MessagingApp("other", c.t3, Icons.Rounded.Forum, index)
     }
 }

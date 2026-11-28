@@ -1326,6 +1326,7 @@ private fun ListaRow(
         when (room.source) {
             RoomSource.WHATSAPP -> Res.string.channel_whatsapp_cd
             RoomSource.SMS_RCS -> Res.string.channel_sms_cd
+            RoomSource.INSTAGRAM -> Res.string.channel_instagram_cd
             RoomSource.OTHER -> Res.string.channel_other_cd
         },
     )

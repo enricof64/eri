@@ -242,10 +242,17 @@ internal fun MessageBubble(
                 Column {
                 if (quote != null) ReplyQuoteBlock(quote, fg, onClick = { onQuoteClick(msg.replyToEventId.orEmpty()) })
                 when (msg.msgtype) {
-                    "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
-                    "m.video" -> Box(Modifier.padding(4.dp)) {
-                        // SPEC §707: a video the bridge marked as a GIF plays by itself, looped and muted.
-                        if (msg.mediaIsGif) GifVideoBubble(msg, mediaFiles, reduceMotion, onOpen = onOpenVideo) else VideoBubble(msg, onOpen = onOpenVideo)
+                    // SPEC §720: a post/reel shared from Instagram is a card, not a bare picture.
+                    "m.image" -> if (msg.sharedLink != null) {
+                        SharedLinkCard(msg.sharedLink!!, imageThumbnails, fg, Modifier.widthIn(min = 220.dp))
+                    } else Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
+                    "m.video" -> Column {
+                        Box(Modifier.padding(4.dp)) {
+                            // SPEC §707: a video the bridge marked as a GIF plays by itself, looped and muted.
+                            if (msg.mediaIsGif) GifVideoBubble(msg, mediaFiles, reduceMotion, onOpen = onOpenVideo) else VideoBubble(msg, onOpen = onOpenVideo)
+                        }
+                        // SPEC §720: a fully downloaded shared video keeps its title, caption and «open» link (the video is the picture).
+                        msg.sharedLink?.let { SharedLinkCard(it.copy(imageMxc = null), imageThumbnails, fg, Modifier.padding(top = 4.dp)) }
                     }
                     "m.audio" -> AudioBubble(
                         msg, mediaFiles, audioController, fg, bg, aiState,
@@ -268,7 +275,11 @@ internal fun MessageBubble(
                             // this round.
                             Text(mentionHighlightedText(bodyText, msg.mentions), color = fg, style = BrainType.body)
                         }
-                        if (linkPreviews != null && msg.msgtype == "m.text" && !msg.fromPhone) {
+                        val embedded = msg.sharedLink
+                        if (embedded != null && msg.msgtype == "m.text") {
+                            // The bridge already put the preview in the event: no `preview_url` request at all.
+                            SharedLinkCard(embedded, imageThumbnails, fg, Modifier.padding(top = 6.dp).widthIn(min = 220.dp))
+                        } else if (linkPreviews != null && msg.msgtype == "m.text" && !msg.fromPhone) {
                             val previewUrl = remember(msg.body) { firstPreviewUrl(msg.body) }
                             if (previewUrl != null) LinkPreviewCard(previewUrl, linkPreviews, imageThumbnails, fg, Modifier.padding(top = 6.dp))
                         }

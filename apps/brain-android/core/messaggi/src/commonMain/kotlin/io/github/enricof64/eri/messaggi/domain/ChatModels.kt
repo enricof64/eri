@@ -50,6 +50,8 @@ data class MessageReaction(val key: String, val count: Int, val mine: Boolean)
 enum class RoomSource {
     WHATSAPP,
     SMS_RCS,
+    /** Instagram direct messages (`mautrix-instagram`, protocol id `instagram`; SPEC §720). */
+    INSTAGRAM,
     OTHER,
     ;
 
@@ -64,7 +66,19 @@ enum class RoomSource {
         fun fromProtocolId(id: String?): RoomSource = when (id) {
             "whatsapp" -> WHATSAPP
             "gmessages", "gmessages-rcs", "gmessages-sms" -> SMS_RCS
+            "instagram" -> INSTAGRAM
             else -> OTHER
+        }
+
+        /** [fromProtocolId], then the other places a bridge names itself when `protocol.id` is missing or
+         * unexpected: the Beeper-style `com.beeper.bridge_name` and the bridge bot's own mxid (`@instagrambot:…`,
+         * the mautrix-instagram default). Only ever upgrades an [OTHER] to [INSTAGRAM]; never touches the others. */
+        fun fromBridge(protocolId: String?, bridgeName: String?, bridgeBot: String?): RoomSource {
+            val byProtocol = fromProtocolId(protocolId)
+            if (byProtocol != OTHER) return byProtocol
+            if (bridgeName?.trim()?.lowercase() == "instagram") return INSTAGRAM
+            val bot = bridgeBot?.removePrefix("@")?.substringBefore(':')?.lowercase()
+            return if (bot == "instagrambot" || bot == "instagram") INSTAGRAM else OTHER
         }
     }
 }
@@ -171,6 +185,9 @@ data class ChatMessage(
     /** SPEC §707: an `m.video` the bridge marked as a GIF (`info.fi.mau.loop` / `fi.mau.gif`): shown looped, muted,
      * without controls, previewed as «GIF». */
     val mediaIsGif: Boolean = false,
+    /** SPEC §720: a card the bridge itself sent with the event (a shared Instagram post/reel, or the link preview the
+     * bridge attached to a text): shown as a card with thumbnail, title, caption and an «open» button. Null otherwise. */
+    val sharedLink: SharedLink? = null,
 )
 
 /** Every [body] span that one of [mentions] literally refers to (feature request: visually

@@ -307,7 +307,7 @@ class RoomAccumulator(
                 val protocolId = ev.content.obj("protocol")?.str("id")
                 if (protocolId != null) {
                     st.isPortal = true
-                    st.source = RoomSource.fromProtocolId(protocolId)
+                    st.source = RoomSource.fromBridge(protocolId, ev.content.str("com.beeper.bridge_name"), ev.content.str("bridgebot"))
                 }
                 ev.content.str("bridgebot")?.let { st.bridgeBot = it }
                 val channel = ev.content.obj("channel")
@@ -474,6 +474,7 @@ class RoomAccumulator(
         // An `m.sticker` EVENT has no msgtype: it is a picture, shown like a photo.
         val msgtype = ev.content.str("msgtype") ?: if (ev.type == "m.sticker") "m.image" else "m.text"
         val info = ev.content.info()
+        val sharedLink = parseSharedLink(msgtype, ev.content, body)
         // senderName and mine here are only placeholders (see ChatMessage's doc): messagesFor()/
         // rooms() recompute both fresh — senderName from the current member map + contact
         // resolver, mine from isOwnGhost — on every read, never frozen at insert time.
@@ -488,7 +489,8 @@ class RoomAccumulator(
             mediaIsVoice = ev.content.isVoiceMessage(),
             geoUri = ev.content.geoUri(),
             mediaFilename = ev.content.str("filename"),
-            caption = mediaCaption(msgtype, ev.content, body),
+            caption = if (sharedLink != null) null else mediaCaption(msgtype, ev.content, body),
+            sharedLink = sharedLink,
             mediaIsGif = msgtype == "m.video" && ev.content.isGifVideo(),
             mentions = ev.content.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) },
             replyToEventId = replyTo,
@@ -811,7 +813,14 @@ class RoomAccumulator(
         } else {
             emptyList()
         }
-        return whatsapp + smsRcs
+        // Instagram: one entry, like SMS/RCS. Also present when the bridge sent no personal filtering space
+        // but its portals exist (the filter must not depend on a setting of the bridge).
+        val instagram = if (accountSpaces.any { it.source == RoomSource.INSTAGRAM } || rooms.values.any { it.isPortal && !it.isSpace && it.source == RoomSource.INSTAGRAM }) {
+            listOf(ChatCategory(INSTAGRAM_CATEGORY_ID, INSTAGRAM_LABEL, RoomSource.INSTAGRAM))
+        } else {
+            emptyList()
+        }
+        return whatsapp + smsRcs + instagram
     }
 
     /** One entry per account login the "new chat" flow can start a conversation from (P3 punch
@@ -866,8 +875,16 @@ class RoomAccumulator(
                 if (!parent.isSpace) continue
                 if (parent.isAccountSpace) {
                     val name = parent.name ?: continue
-                    val categoryId = if (parent.source == RoomSource.SMS_RCS) SMS_RCS_CATEGORY_ID else name
-                    val label = if (parent.source == RoomSource.SMS_RCS) SMS_RCS_LABEL else shortCategoryLabel(name)
+                    val categoryId = when (parent.source) {
+                        RoomSource.SMS_RCS -> SMS_RCS_CATEGORY_ID
+                        RoomSource.INSTAGRAM -> INSTAGRAM_CATEGORY_ID
+                        else -> name
+                    }
+                    val label = when (parent.source) {
+                        RoomSource.SMS_RCS -> SMS_RCS_LABEL
+                        RoomSource.INSTAGRAM -> INSTAGRAM_LABEL
+                        else -> shortCategoryLabel(name)
+                    }
                     result += ChatCategory(categoryId, label, parent.source)
                 } else {
                     walk(parentId) // a community: keep climbing for an account-space grandparent.
@@ -875,6 +892,11 @@ class RoomAccumulator(
             }
         }
         walk(roomId)
+        // An Instagram portal always belongs to the Instagram filter, space or no space.
+        if (rooms[roomId]?.let { it.isPortal && it.source == RoomSource.INSTAGRAM } == true) {
+            result.removeAll { it.source == RoomSource.INSTAGRAM }
+            result += ChatCategory(INSTAGRAM_CATEGORY_ID, INSTAGRAM_LABEL, RoomSource.INSTAGRAM)
+        }
         return result
     }
 
@@ -1136,6 +1158,8 @@ class RoomAccumulator(
         /** The stable id/label for the one unified SMS/RCS filter (see [ChatCategory]'s doc). */
         const val SMS_RCS_CATEGORY_ID = "sms-rcs"
         const val SMS_RCS_LABEL = "SMS/RCS"
+        const val INSTAGRAM_CATEGORY_ID = "instagram"
+        const val INSTAGRAM_LABEL = "Instagram"
 
         private const val PERSONAL_FILTERING_SPACE_CHANNEL_ID = "__personal_filtering_space__"
         /** Same tag ids `MatrixApi.setFavouriteTag`/`setArchivedTag` write — duplicated as plain

@@ -54,7 +54,7 @@ class ChatModelsTest {
     }
 
     @Test fun fallsBackToOtherForAnythingElse() {
-        assertEquals(RoomSource.OTHER, RoomSource.fromProtocolId("instagram"))
+        assertEquals(RoomSource.INSTAGRAM, RoomSource.fromProtocolId("instagram"))
         assertEquals(RoomSource.OTHER, RoomSource.fromProtocolId(null))
     }
 

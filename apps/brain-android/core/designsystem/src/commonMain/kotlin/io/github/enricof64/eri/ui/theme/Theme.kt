@@ -104,6 +104,8 @@ data class BrainPalette(
     val wa: Color,
     /** App token (DESIGN.md §1): SMS/RCS's badge fill. Same rule as [wa]. */
     val sms: Color,
+    /** App token: Instagram's badge fill (SPEC §720). Same rule as [wa]. */
+    val ig: Color = Color(0xFFC4306F),
 ) {
     /** Data mapping (DESIGN.md): Family = aqua, Work = lilac, Personal = amber. */
     val family: Color get() = aqua
@@ -120,7 +122,7 @@ val DarkPalette = BrainPalette(
     amber = Color(0xFFF4B860), lilac = Color(0xFFB3A6FF), aqua = Color(0xFF7FD6C8), rose = Color(0xFFFF8A80),
     amberContainer = BrainColors.AmberContainer, aquaContainer = BrainColors.AquaContainer,
     lilacContainer = BrainColors.LilacContainer, roseContainer = BrainColors.RoseContainer, amberDeep = BrainColors.AmberDeep,
-    wa = Color(0xFF3DDC84), sms = Color(0xFF8AB4F8),
+    wa = Color(0xFF3DDC84), sms = Color(0xFF8AB4F8), ig = Color(0xFFFF6FA5),
 )
 
 private val InkLight = Color(0xFF111214)
@@ -135,7 +137,7 @@ val LightPalette = BrainPalette(
     amber = Color(0xFFB97A12), lilac = Color(0xFF6C5BD6), aqua = Color(0xFF22907F), rose = Color(0xFFCF4A40),
     amberContainer = Color(0xFFF5E6CC), aquaContainer = Color(0xFFD6EEEA),
     lilacContainer = Color(0xFFE6E2FA), roseContainer = Color(0xFFF9E0DD), amberDeep = Color(0xFFFBF1DF),
-    wa = Color(0xFF1FA855), sms = Color(0xFF3B6FD8),
+    wa = Color(0xFF1FA855), sms = Color(0xFF3B6FD8), ig = Color(0xFFC4306F),
 )
 
 /** The user's choice (Settings): follow the system, or force one theme. */

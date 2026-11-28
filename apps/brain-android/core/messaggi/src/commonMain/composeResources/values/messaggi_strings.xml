@@ -391,6 +391,12 @@
     <string name="media_photo">📷 Photo</string>
     <string name="media_pick_failed">Couldn't read that file.</string>
     <string name="media_video">🎥 Video</string>
+    <string name="shared_open_instagram">Open on Instagram</string>
+    <string name="shared_open_link">Open link</string>
+    <string name="shared_reel">Reel</string>
+    <string name="shared_post">Instagram post</string>
+    <string name="media_reel">🎬 Reel</string>
+    <string name="media_post">📷 Post</string>
     <string name="media_voice">🎤 Voice note</string>
     <string name="no_chats">No chats yet.</string>
     <string name="recording_pause_label">Pause</string>
@@ -398,6 +404,7 @@
     <string name="select_chat_hint">Select a chat</string>
     <string name="summarizing_chip">Summarizing…</string>
     <string name="channel_other_cd">Other channel</string>
+    <string name="channel_instagram_cd">Instagram chat</string>
     <string name="channel_sms_cd">SMS or RCS</string>
     <string name="channel_whatsapp_cd">WhatsApp</string>
     <string name="muted_cd">Muted</string>
@@ -416,6 +423,7 @@
     <string name="typing_cd">Typing…</string>
     <string name="channel_explain_native_sms">Always a plain SMS, sent by this phone on the SIM you pick. It does not go through your server.</string>
     <string name="channel_explain_other">Sent through your server's bridge for this channel.</string>
+    <string name="channel_explain_instagram">Sent through your server's Instagram bridge. It is not an official Instagram connection: Meta can ask you to verify the account.</string>
     <string name="channel_explain_sms_bridge">Goes through the Google Messages link: RCS if the contact supports it, otherwise SMS, on the SIM Google Messages uses for that chat.</string>
     <string name="channel_explain_whatsapp">From your linked WhatsApp number, relayed by your private server.</string>
     <string name="search_scope_all">All</string>
