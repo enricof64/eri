@@ -141,6 +141,8 @@ class ConversationViewModel(
     internal val releaseAttachments: ((List<PendingAttachment>) -> Unit)? = null,
     /** The model chosen for each conversation, remembered on the device (the iOS chat); null = not remembered. */
     internal val choiceStore: ModelChoiceStore? = null,
+    /** SPEC §713: a TEMPORARY chat. Fixed at construction; every persistence is cut (see TemporaryMode.kt), ChatFocus is not touched. */
+    internal val temporaryMode: Boolean = false,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     internal fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
@@ -306,15 +308,16 @@ class ConversationViewModel(
     internal val pendingSync = offline?.let { PendingSync(source, it.queue) }
 
     init {
+        if (temporaryMode) requireTemporaryDeps(source, cache, outboxStore, chatPrefsStore, choiceStore, offline, offlineQueue)
         // what is on screen, for the notifications (push/ChatFocus): no system
         // notification for this conversation, and opening it clears the one shown
-        viewModelScope.launch {
+        if (!temporaryMode) viewModelScope.launch {
             _state.map { s -> s.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) } }
                 .distinctUntilChanged()
                 .collect { ChatFocus.focus.setViewing(it) }
         }
         // a push about this conversation that was not shown: reload it
-        viewModelScope.launch {
+        if (!temporaryMode) viewModelScope.launch {
             ChatFocus.refresh.collect { cid -> if (_state.value.conversation?.id == cid) open(cid, refresh = true) }
         }
         loadModels()
@@ -1106,7 +1109,7 @@ class ConversationViewModel(
         inForeground = true
         // SPEC §197: a key added while the app was away brings its models; also refreshes the phone's own
         loadModels()
-        ChatFocus.focus.setForeground(true)
+        if (!temporaryMode) ChatFocus.focus.setForeground(true)
         startDeferredTimers()
         val s = _state.value
         val cid = s.conversation?.id ?: return
@@ -1134,7 +1137,7 @@ class ConversationViewModel(
     /** The app left the screen: a socket that closes from now on waits for [onForeground]. */
     fun onBackground() {
         inForeground = false
-        ChatFocus.focus.setForeground(false)
+        if (!temporaryMode) ChatFocus.focus.setForeground(false)
         // the server pushes the approvals shown here instead (SPEC §26.3)
         sendView(_state.value.conversation?.id, visible = false)
     }

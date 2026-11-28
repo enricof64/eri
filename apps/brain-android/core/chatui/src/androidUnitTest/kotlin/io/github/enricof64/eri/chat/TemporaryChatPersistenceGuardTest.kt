@@ -47,6 +47,7 @@ class TemporaryChatPersistenceGuardTest {
         "newTurnId" to "none: ids",
         "releaseAttachments" to "P13 releases RAM/URIs",
         "choiceStore" to "P5 private in-memory choice, never shared",
+        "temporaryMode" to "B1 the mode itself: true requires EphemeralSource/NoSave* (requireTemporaryDeps), ChatFocus not touched",
     )
 
     @Test fun everyViewModelConstructorParameterHasATemporaryChatDecision() {
