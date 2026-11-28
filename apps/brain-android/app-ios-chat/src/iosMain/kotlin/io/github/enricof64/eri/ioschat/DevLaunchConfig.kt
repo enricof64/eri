@@ -36,6 +36,7 @@ import kotlin.native.Platform
  *   ... -eriDevAirplaneBackAfter 20   with the above: the fixture server answers again after 20 seconds
  *   ... -eriDevPhone timer|location   run that phone tool at start and print its answer (a 5 s local notification; the location read); SPEC §400
  *   ... -eriDevSource doc|pdf         with -eriDevFixture: open the fixture's cited document, then (pdf) its PDF at the page of the passage
+ *   ... -eriDevImageMode on|pick      with -eriDevFixture: the fixture offers «Generate image» with two models (one paid); `on` starts the chat in image mode, `pick` also picks the paid model (SPEC §712)
  *   ... -eriDevIntent "text"          post «Ask ERI "text"» to the App Intents' inbox at start (`-` = an empty new chat), as Siri would
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -68,6 +69,7 @@ internal class DevLaunchConfig(
     val intent: String? = null,
     val workDialog: String? = null,
     val focus: Boolean? = null,
+    val imageMode: String? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -120,8 +122,9 @@ internal class DevLaunchConfig(
                 intent = d.stringForKey("eriDevIntent")?.takeIf { it.isNotBlank() },
                 workDialog = d.stringForKey("eriDevWorkDialog")?.takeIf { it in setOf("chat", "project") },
                 focus = d.stringForKey("eriDevFocus")?.let { it.equals("YES", true) },
+                imageMode = d.stringForKey("eriDevImageMode")?.takeIf { it in setOf("on", "pick") },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null || it.phone != null || it.source != null || it.intent != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null || it.phone != null || it.source != null || it.intent != null || it.imageMode != null }
         }
     }
 }

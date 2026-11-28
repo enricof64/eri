@@ -179,6 +179,15 @@ class FixtureChatBackend(
 
     override suspend fun chatModels() = FIXTURE_MODELS
 
+    /** SPEC §712: two image models, the second billed (invented ids). */
+    override suspend fun imageModels() = io.github.enricof64.eri.shared.history.ImageModelOffer(
+        enabled = true, default = "img-fast",
+        models = listOf(
+            io.github.enricof64.eri.shared.history.ImageModelInfo(id = "img-fast", label = "Fast image - local", isDefault = true),
+            io.github.enricof64.eri.shared.history.ImageModelInfo(id = "img-quality", label = "Quality image - API", paid = true),
+        ),
+    )
+
     // SPEC §381: a screenshot run can open FIXTURE_BRANCH_CHAT to see the «1/2» switcher and a quoted reply
     override val supportsMessageActions: Boolean get() = fullActions
 
