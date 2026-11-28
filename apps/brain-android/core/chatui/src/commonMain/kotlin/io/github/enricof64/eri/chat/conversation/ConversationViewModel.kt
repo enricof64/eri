@@ -279,6 +279,10 @@ class ConversationViewModel(
     internal val _temporaryStatus = MutableStateFlow(TemporaryStatus())
     val temporaryStatus: StateFlow<TemporaryStatus> = _temporaryStatus.asStateFlow()
     internal var temporaryExpiry: Job? = null
+    internal val _phoneRequest = MutableStateFlow<PhoneRequest?>(null)
+    /** SPEC §713 (B8): a phone action waiting for the person's yes; null = none. */
+    val phoneRequest: StateFlow<PhoneRequest?> = _phoneRequest.asStateFlow()
+    internal var phoneAnswer: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
     internal var temporaryLostAt = -1L
     private var loadJob: Job? = null
     internal var reattachJob: Job? = null

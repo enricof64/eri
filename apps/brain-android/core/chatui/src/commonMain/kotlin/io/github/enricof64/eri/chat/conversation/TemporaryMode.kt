@@ -98,7 +98,7 @@ fun ConversationViewModel.newTemporaryViewModel(scope: kotlinx.coroutines.Corout
     return ConversationViewModel(
         source = d.source, cache = d.cache, bus = d.bus, connect = connect, hello = hello, readAttachment = readAttachment,
         reasoningModel = reasoningModel, texts = texts, describe = describe, offline = null, reasoningStore = d.reasoning,
-        models = models, chatPrefsStore = d.prefs, outboxStore = d.outbox, offlineQueue = null, scope = scope, nowMs = nowMs, newTurnId = newTurnId,
+        models = models, phoneTimer = phoneTimer, clockHost = null, phoneLocation = phoneLocation, hostActions = hostActions, chatPrefsStore = d.prefs, outboxStore = d.outbox, offlineQueue = null, scope = scope, nowMs = nowMs, newTurnId = newTurnId,
         releaseAttachments = releaseAttachments, choiceStore = d.choice, temporaryMode = true,
     )
 }
@@ -128,9 +128,31 @@ class TemporaryRefused(val end: io.github.enricof64.eri.chat.temporary.Temporary
     RuntimeException("temporary chat not opened: $end $code")
 
 /** What the server is told: a temporary chat, as ERI Chat, naming nothing stored (the resume id is the server's own, from `ready`). */
-internal fun temporaryHello(base: io.github.enricof64.eri.shared.model.ClientMessage.Hello): io.github.enricof64.eri.shared.model.ClientMessage.Hello =
+internal fun temporaryHello(
+    base: io.github.enricof64.eri.shared.model.ClientMessage.Hello,
+    deviceTools: List<io.github.enricof64.eri.shared.model.DeviceToolSpec> = emptyList(),
+): io.github.enricof64.eri.shared.model.ClientMessage.Hello =
     base.copy(ephemeral = true, client = ConversationViewModel.CHAT_CLIENT, conversationId = null, spaceId = null,
-        deviceTools = emptyList(), cards = null, partials = null, tts = false)
+        deviceTools = deviceTools, cards = null, partials = null, tts = false)
+
+/** A phone action the server asked for in a temporary chat: nothing runs until the person says yes (plan B8). */
+data class PhoneRequest(val id: String, val name: String, val summary: String, val args: kotlinx.serialization.json.JsonObject)
+
+/** Asks the person; true = allowed. No answer in two minutes = no. */
+internal suspend fun ConversationViewModel.askPhone(m: io.github.enricof64.eri.shared.model.ServerMessage.DeviceActionRequest): Boolean {
+    val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    phoneAnswer = answer
+    _phoneRequest.value = PhoneRequest(m.id, m.name, m.confirmText ?: m.name, m.args)
+    return try {
+        kotlinx.coroutines.withTimeoutOrNull(120_000L) { answer.await() } ?: false
+    } finally {
+        _phoneRequest.value = null
+        phoneAnswer = null
+    }
+}
+
+/** The person's answer to [PhoneRequest] (the dialog's buttons). */
+fun ConversationViewModel.answerPhoneRequest(allow: Boolean) { phoneAnswer?.complete(allow) }
 
 /** Nothing is sent before `ready.ephemeral == true`: waits for it, or throws [TemporaryRefused]. */
 internal suspend fun ConversationViewModel.awaitTemporaryReady() {

@@ -13,14 +13,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.conversation.PhoneRequest
 import io.github.enricof64.eri.chat.conversation.TemporaryStatus
+import io.github.enricof64.eri.chatui.resources.temp_chat_phone_allow
+import io.github.enricof64.eri.chatui.resources.temp_chat_phone_deny
+import io.github.enricof64.eri.chatui.resources.temp_chat_phone_title
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.temp_chat_banner
 import io.github.enricof64.eri.chatui.resources.temp_chat_close
@@ -65,4 +71,16 @@ fun TemporaryEndedPane(status: TemporaryStatus, onClose: () -> Unit, onNew: () -
         if (status.end != TemporaryEnd.SERVER_CANNOT && status.end != TemporaryEnd.REFUSED) BrainButton(stringResource(Res.string.temp_chat_new), onClick = onNew)
         BrainButton(stringResource(Res.string.temp_chat_close), onClick = onClose, filled = false)
     }
+}
+
+/** «ERI wants to do this on your phone»: a phone action of a temporary chat runs only after the person's yes (plan B8). */
+@Composable
+fun TemporaryPhoneDialog(request: PhoneRequest, onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(stringResource(Res.string.temp_chat_phone_title)) },
+        text = { Text(request.summary) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(Res.string.temp_chat_phone_allow)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(Res.string.temp_chat_phone_deny)) } },
+    )
 }

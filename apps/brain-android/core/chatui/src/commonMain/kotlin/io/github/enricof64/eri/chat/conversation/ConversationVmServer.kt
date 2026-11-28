@@ -46,7 +46,7 @@ internal suspend fun ConversationViewModel.connected(): AssistTransport = connec
         if (_temporaryStatus.value.over) throw TemporaryRefused(_temporaryStatus.value.end!!, _temporaryStatus.value.errorCode)
         tempReady = kotlinx.coroutines.CompletableDeferred()
     }
-    val conn = connect(if (temporaryMode) temporaryHello(base) else base.copy(client = CHAT_CLIENT, conversationId = base.conversationId ?: resumeCid,
+    val conn = connect(if (temporaryMode) temporaryHello(base, listOfNotNull(if (phoneTimer != null) PhoneTimer.SPEC else null, phoneLocation?.spec())) else base.copy(client = CHAT_CLIENT, conversationId = base.conversationId ?: resumeCid,
         deviceTools = listOfNotNull(if (phoneTimer != null) PhoneTimer.SPEC else null, phoneLocation?.spec())))
     connection = conn
     reader = viewModelScope.launch {
@@ -122,6 +122,11 @@ internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: 
         // Only `set_timer` (SPEC §33) and `current_location` (SPEC §40) are
         // declared; anything else is answered anyway so the turn never hangs.
         is ServerMessage.DeviceActionRequest -> {
+            if (temporaryMode && !askPhone(m)) {
+                // SPEC §713 (B8): a phone action in a temporary chat runs only after the person's yes
+                answerAction(conn, ClientMessage.ActionResult(m.id, ok = false, error = "the person said no"))
+                return
+            }
             val loc = phoneLocation
             val host = hostActions
             if (host != null) {

@@ -1,7 +1,9 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.conversation.ConversationViewModel
+import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 import io.github.enricof64.eri.chat.conversation.endTemporary
+import kotlinx.serialization.json.put
 import io.github.enricof64.eri.chat.conversation.newTemporaryViewModel
 import io.github.enricof64.eri.chat.data.AttachmentBytes
 import io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS
@@ -34,6 +36,7 @@ class TemporaryTransportTest {
     private var now = 0L
     private val hellos = mutableListOf<ClientMessage.Hello>()
     private val socks = ArrayDeque<Sock>()
+    private val timers = mutableListOf<Int>()
 
     @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
@@ -65,7 +68,8 @@ class TemporaryTransportTest {
             connect = { h -> hellos += h; val s = socks.removeFirst(); s.send(h); s },
             hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", sessionId = sid, conversationId = "c-open", spaceId = null) },
             readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray(0)) }, reasoningModel = null,
-            texts = ConversationViewModel.Texts("closed", "no actions", "offline"), describe = { it.message ?: "error" }, nowMs = { now })
+            texts = ConversationViewModel.Texts("closed", "no actions", "offline"), describe = { it.message ?: "error" }, nowMs = { now },
+            phoneTimer = { sec, _ -> timers += sec; null })
 
     private fun temp(): ConversationViewModel = parent().newTemporaryViewModel()
 
@@ -77,7 +81,7 @@ class TemporaryTransportTest {
         assertTrue(t.send("hello"))
         val h = hellos.single()
         assertEquals(true, h.ephemeral); assertEquals("chat", h.client)
-        assertNull(h.conversationId); assertNull(h.sessionId); assertNull(h.spaceId); assertTrue(h.deviceTools.isEmpty())
+        assertNull(h.conversationId); assertNull(h.sessionId); assertNull(h.spaceId); assertEquals(listOf("set_timer"), h.deviceTools.map { it.name })
         val text = s.sent.filterIsInstance<ClientMessage.Text>().single()
         assertNull(text.conversationId); assertNull(text.parentId); assertNull(text.replyTo)
         assertEquals("ok", t.state.value.messages.last().text)
@@ -196,5 +200,33 @@ class TemporaryTransportTest {
         assertNull(p.temporaryVm.value)
         assertEquals(TemporaryEnd.USER, t2.temporaryStatus.value.end)
         noArchive()
+    }
+
+    private fun timerRequest(s: Sock) = s.emit(ServerMessage.DeviceActionRequest(
+        id = "a1", turnId = "t1", name = "set_timer", args = kotlinx.serialization.json.buildJsonObject { put("seconds", 60) }))
+
+    @Test fun phone_tools_are_declared_and_run_only_after_the_persons_yes() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.send("timer one minute")
+        assertEquals(listOf("set_timer"), hellos.single().deviceTools.map { it.name })
+        timerRequest(s)
+        assertEquals("set_timer", t.phoneRequest.value?.name)
+        assertTrue(timers.isEmpty(), "the timer ran before the person said yes")
+        t.answerPhoneRequest(true)
+        assertEquals(listOf(60), timers)
+        assertTrue(s.sent.filterIsInstance<ClientMessage.ActionResult>().single().ok)
+        assertNull(t.phoneRequest.value)
+    }
+
+    @Test fun a_no_runs_nothing_and_tells_the_server() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.send("timer one minute")
+        timerRequest(s)
+        t.answerPhoneRequest(false)
+        assertTrue(timers.isEmpty())
+        val r = s.sent.filterIsInstance<ClientMessage.ActionResult>().single()
+        assertFalse(r.ok)
     }
 }

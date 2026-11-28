@@ -24,4 +24,7 @@
     <string name="temp_chat_err_cloud">A temporary chat does not use cloud models, because its text would leave your server. Nothing was sent to one.</string>
     <string name="temp_chat_err_unsupported">A temporary chat does not support this. Nothing was saved.</string>
     <string name="temp_chat_reconnecting">Connection lost. Trying again: the chat is kept for 5 minutes.</string>
+    <string name="temp_chat_phone_title">ERI wants to use your phone</string>
+    <string name="temp_chat_phone_allow">Allow</string>
+    <string name="temp_chat_phone_deny">Not now</string>
 </resources>

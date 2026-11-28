@@ -24,4 +24,7 @@
     <string name="temp_chat_err_cloud">Una chat temporanea non usa modelli cloud, perché il suo testo uscirebbe dal tuo server. Non è stato inviato nulla a un modello cloud.</string>
     <string name="temp_chat_err_unsupported">Una chat temporanea non lo supporta. Non è stato salvato nulla.</string>
     <string name="temp_chat_reconnecting">Connessione persa. Riprovo: la chat resta per 5 minuti.</string>
+    <string name="temp_chat_phone_title">ERI vuole usare il tuo telefono</string>
+    <string name="temp_chat_phone_allow">Consenti</string>
+    <string name="temp_chat_phone_deny">Non ora</string>
 </resources>

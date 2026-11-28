@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
+import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 
 private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS }
 
@@ -1164,6 +1165,10 @@ fun ChatHome(
         )
     }
 
+    temporaryVm?.let { t ->
+        val phoneAsk by t.phoneRequest.collectLifecycle()
+        phoneAsk?.let { r -> io.github.enricof64.eri.chat.temporary.TemporaryPhoneDialog(r) { allow -> t.answerPhoneRequest(allow) } }
+    }
     if (confirmEndTemporary) ConfirmDialog(
         stringResource(Res.string.temp_chat_confirm_title), stringResource(Res.string.temp_chat_confirm_body),
         stringResource(Res.string.temp_chat_confirm_end),
