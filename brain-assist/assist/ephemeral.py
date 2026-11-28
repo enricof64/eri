@@ -43,12 +43,19 @@ DENIED = ("{name}: not executed - this is a TEMPORARY chat: nothing in it is sav
 
 # In the user message of every ephemeral turn (the system prompt stays constant).
 BLOCK = ("[This is a TEMPORARY chat. Nothing of it is saved: not the conversation, not what you answer, not "
-         "memories. You have read-only tools; you cannot create notes, tasks, reminders, files, images or "
-         "artifacts, send anything, or remember anything for later. Never promise to remember or to do it later: "
+         "memories. You have read-only tools and may make charts, pictures and files that disappear with the chat; "
+         "a calendar event can be created only after the person's explicit yes to a draft. You cannot create notes, tasks, "
+         "reminders, send anything, or remember anything for later. Never promise to remember or to do it later: "
          "if the user asks for something that must be saved or done, say it needs a normal chat.]")
 
 # `toollog` reads this: a log line of an ephemeral turn never carries the arguments of a call (a search query is text)
 QUIET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_ephemeral_quiet", default=False)
+
+
+# SPEC §713.7: writes that have their own two-step confirmation (a draft in the process's memory, executed only when the person's NEXT
+# message is an explicit yes). The explicit action towards the outside system (an event in the person's calendar) is the person's own and
+# stays; nothing of the chat is saved with it (no approval row: these tools never create one).
+CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move"})
 
 
 def ttl_s() -> float:
@@ -65,7 +72,7 @@ def active(channel: Optional[Dict[str, Any]]) -> bool:
 
 def allowed(name: str, tool: Any = None) -> bool:
     """`name` may run in an ephemeral turn: the list above, or an MCP/OpenAPI tool its server declares read-only."""
-    if name in READ_ONLY:
+    if name in READ_ONLY or name in CONFIRMED_WRITES:
         return True
     return tool is not None and getattr(tool, "read_only", False) is True and "__" in name
 

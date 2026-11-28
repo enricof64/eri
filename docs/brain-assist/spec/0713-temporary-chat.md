@@ -70,6 +70,17 @@ a way to «keep» the chat.
   artifacts are there; a turn that was running was cancelled with the socket). After that: gone.
 - **No FLAG_SECURE** (screenshots are not blocked); autocorrect stays off in the temporary chat's field (it only affects that field).
 
+### 713.7 Writes with an explicit confirmation (S1, 2026-11-28)
+
+`ephemeral.CONFIRMED_WRITES` = `calendar_add`, `calendar_move`: tools that already have their own two-step (a draft held in the process's
+memory for 10 minutes; executed only when the person's NEXT message is an explicit yes). They run in a temporary chat; the event is the
+person's own action towards their calendar and stays there. The chat keeps nothing: no approval row (these tools never make one), no
+conversation, no log text. Test: draft (nothing written) → «sì» → written once; sweep with control; without the yes nothing is written.
+The idempotency store records an HMAC key, the tool name and a status for the write (no text), as for any write.
+Still off: task_add/task_update, mail_send (its card is stored with a conversation id), home_control, uploads, timers, `remember`
+(explicit memory is the opposite of «no trace»: owner's decision), phone tools. They need either their own confirmation step
+or an approval that carries no conversation (plan S1b).
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |

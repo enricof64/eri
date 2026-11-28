@@ -378,7 +378,7 @@ def test_allowed_is_a_whitelist_of_reads():
     for n in ("ask_brain", "web_search", "weather", "calendar_list", "task_list", "cerca_wiki", "load_tools", "use_tool",
               "python", "artifact", "generate_image", "create_office_file", "convert_file"):
         assert ephemeral.allowed(n), n
-    for n in ("remember", "journal_note", "task_add", "task_update", "calendar_add", "home_control", "mail_send",
+    for n in ("remember", "journal_note", "task_add", "task_update", "home_control", "mail_send",
               "paperless_upload", "nextcloud_upload", "azione_server", "timer", "follow_up", "deep_research",
               "piano_lavoro", "code_task", "ask_user", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
               "delegate_task", "whatsapp_trust", "no_such_tool"):
@@ -487,3 +487,67 @@ def test_a_phone_action_never_suspends_an_ephemeral_turn(fake):
         client = "chat"
         ctx = None
     assert suspended.eligible(St(), None) == "no conversation"
+
+
+def _calendar_world(fake, posted):
+    fake.routes["GET mem0/v1/calendar/calendars"] = lambda req: httpx.Response(
+        200, json={"calendars": [{"name": "Personale", "url": "x", "owner": "erin"}]})
+    fake.routes["POST mem0/v1/calendar/events"] = lambda req: (
+        posted.append(json.loads(req.content)), httpx.Response(200, json={"uid": "n1", "calendar": "Personale"}))[1]
+
+
+def _two_turn_event(client, fake, spy, ephemeral_flag):
+    """Turn 1: the model drafts an event (nothing written); turn 2: the person says yes, the model confirms (written once)."""
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("", tool_calls=[("calendar_add", {"summary": spy, "start": "2030-10-14T18:00"})])
+        fake.llm_reply("Shall I create it?")
+        done1 = _turn(ws, f"put {spy} in my calendar tomorrow at 18", "t1")[-1]
+        cid = done1["confirm"]["id"]
+        fake.llm_reply("", tool_calls=[("calendar_add", {"confirm_id": cid})])
+        fake.llm_reply("Done.")
+        done2 = _turn(ws, "sì", "t2")[-1]
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return done1, done2
+
+
+def test_calendar_event_needs_an_explicit_yes_and_leaves_no_trace_of_the_chat(client, fake, caplog):
+    """SPEC §713.7. The two-step draft lives in memory; the event itself (the person's explicit action) is written once, and
+    nothing of the chat is kept. Control: the same flow in a normal chat leaves the text in the history."""
+    caplog.set_level(logging.DEBUG)
+    spy, spy_n = _spy(), _spy()
+    posted = []
+    _calendar_world(fake, posted)
+    d1, d2 = _two_turn_event(client, fake, spy, True)
+    assert d1["confirm"]["tool"] == "calendar_add" and len(posted) == 1 and posted[0]["summary"] == spy
+    assert d2["type"] == "done" and "conversation_id" not in d2
+    # the chat left nothing: no file holds the spy (the CalDAV request is the person's own action, outside), no log, no row
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    assert _count("SELECT count(*) FROM memory_episodes") == 0
+    # CONTROL
+    posted.clear()
+    _two_turn_event(client, fake, spy_n, False)
+    assert len(posted) == 1
+    assert _sweep([STORES], [spy_n]), "the control chat left no trace: the sweep sees nothing"
+
+
+def test_calendar_event_is_not_written_without_the_yes(client, fake):
+    posted = []
+    _calendar_world(fake, posted)
+    spy = _spy()
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("", tool_calls=[("calendar_add", {"summary": spy, "start": "2030-10-14T18:00"})])
+        fake.llm_reply("Shall I?")
+        cid = _turn(ws, f"add {spy}", "t1")[-1]["confirm"]["id"]
+        fake.llm_reply("", tool_calls=[("calendar_add", {"confirm_id": cid})])
+        fake.llm_reply("ok")
+        _turn(ws, "no, wait", "t2")
+        assert posted == []
