@@ -469,6 +469,8 @@ fun ChatHome(
     var galleryResume by remember(prefsRev) { mutableStateOf(platform.galleryResume()) }
 
     val attachmentImages = remember(conversation) { AttachmentImageLoader { id, thumb -> conversation.attachmentBytes(id, thumb) } }
+    // a temporary chat (plan B4): what needs a stored message, a timer, an agent or the archive is not offered
+    val tmp = temporaryVm != null
     val messageActions = MessageActions(
         animations = animations,
         onCopy = { m -> host.copyText(assistantName, m.text); toast(copiedText) },
@@ -481,12 +483,12 @@ fun ChatHome(
             }
         } else null,
         onShare = { m -> platform.shareText(cs.conversation?.title ?: appName, m.text) },
-        onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,
+        onEdit = if (cs.canSend && !tmp) { m: UiMessage -> conversation.startEdit(m) } else null,
         // SPEC §350: no «Rispondi» in a read-only chat (canSend is false there)
-        onReply = if (cs.canSend) { m: UiMessage -> conversation.startReply(m) } else null,
-        onRegenerate = if (cs.canSend) { m: UiMessage -> conversation.regenerate(m) } else null,
+        onReply = if (cs.canSend && !tmp) { m: UiMessage -> conversation.startReply(m) } else null,
+        onRegenerate = if (cs.canSend && !tmp) { m: UiMessage -> conversation.regenerate(m) } else null,
         onReadAloud = { m -> readAloud(m.text) },
-        onSwitchBranch = if (!cs.offlineCopy) { id: String -> conversation.switchBranch(id) } else null,
+        onSwitchBranch = if (!cs.offlineCopy && !tmp) { id: String -> conversation.switchBranch(id) } else null,
         onPromote = if (cs.canPromote) { m: UiMessage ->
             // the turn = the question that produced this answer
             conversation.promote(if (m.role == Role.ASSISTANT) m.parentId else m.id)
@@ -495,7 +497,7 @@ fun ChatHome(
         openArtifactId = viewer.ref?.id,
         inlineCards = inlineCards,
         onReconnect = if (cs.lostTurnId != null) { _: UiMessage -> conversation.retryConnection() } else null,
-        onCancelTimer = if (cs.conversation?.readOnly != true && !cs.offlineCopy) { t -> conversation.cancelTimer(t) } else null,
+        onCancelTimer = if (cs.conversation?.readOnly != true && !cs.offlineCopy && !tmp) { t -> conversation.cancelTimer(t) } else null,
         // SPEC §37: a source opens in the browser or, a Brain document, in the app; reasoning shown per the user's choice
         onSource = conversation::openSource,
         showThinking = showThinking,
@@ -778,7 +780,8 @@ fun ChatHome(
                 voiceChat = voiceUi,
                 voiceChatOffered = io.github.enricof64.eri.chat.voice.ComposerVoice.voiceChatOffered(
                     online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
-                    paidPending = modelChoice.let { conversation.needsPaidConfirmation() }),
+                    paidPending = modelChoice.let { conversation.needsPaidConfirmation() }) && !tmp,
+                deepSearchOffered = !tmp,
                 thinking = thinkingUi,
                 reply = replyDraft?.quote?.takeIf { replyDraft?.conversationId == cs.conversation?.id },
                 highlightId = replyHighlight,
@@ -832,7 +835,7 @@ fun ChatHome(
                 onPickModel = { id -> if (temporaryVm == null) normal.selectAgent(id) },
                 onAnswerAsk = { ask, draft -> if (online) conversation.answerAsk(ask, draft) },
                 onDraftConsumed = conversation::draftConsumed,
-                onLinkFolder = projectFolders?.let { vm -> {
+                onLinkFolder = projectFolders?.takeIf { !tmp }?.let { vm -> {
                     if (online) {
                         folderPick = FolderPick.Chat
                         vm.openPicker(cs.conversation?.owner ?: project?.owner, ownFolders)
