@@ -5,6 +5,8 @@ import io.github.enricof64.eri.chat.data.ConversationBus
 import io.github.enricof64.eri.chat.data.HistorySource
 import io.github.enricof64.eri.shared.history.ConversationListPage
 import io.github.enricof64.eri.shared.history.ConversationPage
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 
 /**
  * Temporary mode of the conversation view model (SPEC §713, plan «chat temporanea completa», block B1).
@@ -96,7 +98,7 @@ fun ConversationViewModel.newTemporaryViewModel(scope: kotlinx.coroutines.Corout
     return ConversationViewModel(
         source = d.source, cache = d.cache, bus = d.bus, connect = connect, hello = hello, readAttachment = readAttachment,
         reasoningModel = reasoningModel, texts = texts, describe = describe, offline = null, reasoningStore = d.reasoning,
-        models = models, chatPrefsStore = d.prefs, outboxStore = d.outbox, offlineQueue = null, scope = scope,
+        models = models, chatPrefsStore = d.prefs, outboxStore = d.outbox, offlineQueue = null, scope = scope, nowMs = nowMs, newTurnId = newTurnId,
         releaseAttachments = releaseAttachments, choiceStore = d.choice, temporaryMode = true,
     )
 }
@@ -111,4 +113,95 @@ internal fun requireTemporaryDeps(
     require(prefs is ReadOnlyChatPrefs) { "temporary chat: the preferences must be read-only" }
     require(choice is InMemoryModelChoice) { "temporary chat: the model choice must be in memory only" }
     require(offline == null && queue == null) { "temporary chat: no offline route, no queue" }
+}
+
+// ── B2: the transport of a temporary view model (SPEC §713) ─────────────────────────────────────────────────────────────
+
+/** Where a temporary chat is: running, or over and why ([end]); [errorCode] is the server's code of a refusal. */
+data class TemporaryStatus(
+    val end: io.github.enricof64.eri.chat.temporary.TemporaryEnd? = null,
+    val errorCode: String? = null,
+) { val over: Boolean get() = end != null }
+
+/** The server refused to open the temporary chat, or does not know it. Nothing was sent. */
+class TemporaryRefused(val end: io.github.enricof64.eri.chat.temporary.TemporaryEnd, val code: String?) :
+    RuntimeException("temporary chat not opened: $end $code")
+
+/** What the server is told: a temporary chat, as ERI Chat, naming nothing stored (the resume id is the server's own, from `ready`). */
+internal fun temporaryHello(base: io.github.enricof64.eri.shared.model.ClientMessage.Hello): io.github.enricof64.eri.shared.model.ClientMessage.Hello =
+    base.copy(ephemeral = true, client = ConversationViewModel.CHAT_CLIENT, conversationId = null, spaceId = null,
+        deviceTools = emptyList(), cards = null, partials = null, tts = false)
+
+/** Nothing is sent before `ready.ephemeral == true`: waits for it, or throws [TemporaryRefused]. */
+internal suspend fun ConversationViewModel.awaitTemporaryReady() {
+    val gate = tempReady ?: return
+    kotlinx.coroutines.withTimeout(TEMPORARY_READY_TIMEOUT_MS) { gate.await() }
+}
+
+internal const val TEMPORARY_READY_TIMEOUT_MS = 15_000L
+
+/** The server's `ready` (or an error before it) on a temporary connection. */
+internal fun ConversationViewModel.onTemporaryReady(m: io.github.enricof64.eri.shared.model.ServerMessage.Ready) {
+    if (m.ephemeral) {
+        temporaryExpiry?.cancel(); temporaryLostAt = -1L
+        tempReady?.complete(Unit)
+    } else {
+        // an older server ignores the flag and would SAVE this chat: say so, send nothing, close
+        refuseTemporary(io.github.enricof64.eri.chat.temporary.TemporaryEnd.SERVER_CANNOT, null)
+    }
+}
+
+internal fun ConversationViewModel.refuseTemporary(end: io.github.enricof64.eri.chat.temporary.TemporaryEnd, code: String?) {
+    _temporaryStatus.value = TemporaryStatus(end, code)
+    tempReady?.completeExceptionally(TemporaryRefused(end, code))
+    val c = connection
+    connection = null
+    reader?.cancel()
+    if (c != null) kotlinx.coroutines.MainScope().launch { runCatching { c.close() } }
+}
+
+/** The socket closed under a temporary chat: the messages stay, the same session is taken up again on the next use, within the window. */
+internal fun ConversationViewModel.onTemporaryDropped() {
+    if (_temporaryStatus.value.over) return
+    if (temporaryLostAt < 0L) temporaryLostAt = nowMs()
+    scheduleTemporaryExpiry(io.github.enricof64.eri.chat.temporary.TemporaryEnd.CONNECTION_LOST)
+}
+
+internal fun ConversationViewModel.scheduleTemporaryExpiry(why: io.github.enricof64.eri.chat.temporary.TemporaryEnd) {
+    temporaryExpiry?.cancel()
+    temporaryExpiry = viewModelScope.launch {
+        kotlinx.coroutines.delay(io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS)
+        endTemporary(why)
+    }
+}
+
+/** The person ends it, or the window ran out: the server is told to drop the session, the socket closes, the messages are wiped. */
+fun ConversationViewModel.endTemporary(why: io.github.enricof64.eri.chat.temporary.TemporaryEnd = io.github.enricof64.eri.chat.temporary.TemporaryEnd.USER) {
+    if (!temporaryMode || _temporaryStatus.value.over) return
+    temporaryExpiry?.cancel()
+    val c = connection
+    connection = null
+    reader?.cancel()
+    _temporaryStatus.value = TemporaryStatus(why)
+    sessionId = null
+    _state.value = ConversationState()
+    _attachments.value = emptyList(); _editing.value = null; _replyTo.value = null; _draft.value = null
+    if (c != null) kotlinx.coroutines.MainScope().launch {
+        if (why == io.github.enricof64.eri.chat.temporary.TemporaryEnd.USER) runCatching { c.send(io.github.enricof64.eri.shared.model.ClientMessage.EndSession) }
+        runCatching { c.close() }
+    }
+}
+
+/** The app is out of the foreground: five minutes, then it is over; back sooner, it goes on (and reconnects on the next use). */
+internal fun ConversationViewModel.temporaryBackground() {
+    if (temporaryLostAt < 0L) temporaryLostAt = nowMs()
+    scheduleTemporaryExpiry(io.github.enricof64.eri.chat.temporary.TemporaryEnd.BACKGROUND)
+}
+
+internal fun ConversationViewModel.temporaryForeground() {
+    if (_temporaryStatus.value.over) return
+    if (temporaryLostAt >= 0L && nowMs() - temporaryLostAt > io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS) {
+        endTemporary(io.github.enricof64.eri.chat.temporary.TemporaryEnd.BACKGROUND); return
+    }
+    if (connection != null) { temporaryExpiry?.cancel(); temporaryLostAt = -1L }   // never lost: the window starts again at the next absence
 }

@@ -274,6 +274,12 @@ class ConversationViewModel(
     internal var connection: AssistTransport? = null
     internal var reader: Job? = null
     internal var sessionId: String? = null
+    // SPEC §713 (B2): the temporary chat's gate (`ready.ephemeral`), its status, and the window of a lost connection
+    internal var tempReady: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    internal val _temporaryStatus = MutableStateFlow(TemporaryStatus())
+    val temporaryStatus: StateFlow<TemporaryStatus> = _temporaryStatus.asStateFlow()
+    internal var temporaryExpiry: Job? = null
+    internal var temporaryLostAt = -1L
     private var loadJob: Job? = null
     internal var reattachJob: Job? = null
     internal var localJob: Job? = null
@@ -1107,6 +1113,7 @@ class ConversationViewModel(
      */
     fun onForeground() {
         inForeground = true
+        if (temporaryMode) temporaryForeground()
         // SPEC §197: a key added while the app was away brings its models; also refreshes the phone's own
         loadModels()
         if (!temporaryMode) ChatFocus.focus.setForeground(true)
@@ -1137,6 +1144,7 @@ class ConversationViewModel(
     /** The app left the screen: a socket that closes from now on waits for [onForeground]. */
     fun onBackground() {
         inForeground = false
+        if (temporaryMode) temporaryBackground()
         if (!temporaryMode) ChatFocus.focus.setForeground(false)
         // the server pushes the approvals shown here instead (SPEC §26.3)
         sendView(_state.value.conversation?.id, visible = false)

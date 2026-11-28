@@ -1,0 +1,180 @@
+package io.github.enricof64.eri.chat
+
+import io.github.enricof64.eri.chat.conversation.ConversationViewModel
+import io.github.enricof64.eri.chat.conversation.endTemporary
+import io.github.enricof64.eri.chat.conversation.newTemporaryViewModel
+import io.github.enricof64.eri.chat.data.AttachmentBytes
+import io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS
+import io.github.enricof64.eri.chat.temporary.TemporaryEnd
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.net.AssistFrame
+import io.github.enricof64.eri.shared.net.AssistTransport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** SPEC §713, plan block B2: the transport of a temporary view model. Invented text only. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TemporaryTransportTest {
+    private val history = FakeHistory()
+    private var now = 0L
+    private val hellos = mutableListOf<ClientMessage.Hello>()
+    private val socks = ArrayDeque<Sock>()
+
+    @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
+    @AfterTest fun tearDown() { Dispatchers.resetMain() }
+
+    /** [ready] is what the server answers to the hello; null = nothing (the test emits it later). */
+    private class Sock(val ready: ServerMessage? = ServerMessage.Ready("s1", ephemeral = true), var answer: Boolean = true) : AssistTransport {
+        val sent = mutableListOf<ClientMessage>()
+        var closed = false
+        private val inbox = Channel<AssistFrame>(Channel.UNLIMITED)
+        override val incoming: Flow<AssistFrame> = inbox.receiveAsFlow()
+        fun emit(m: ServerMessage) { inbox.trySend(AssistFrame.Message(m)) }
+        fun drop() { inbox.close() }
+        override suspend fun send(message: ClientMessage) {
+            sent += message
+            if (message is ClientMessage.Hello && ready != null) emit(ready)
+            if (message is ClientMessage.Text && answer) {
+                emit(ServerMessage.TextDone(message.turnId, "ok"))
+                emit(ServerMessage.Done(message.turnId))
+            }
+            if (message is ClientMessage.Cancel) emit(ServerMessage.Done(message.turnId, cancelled = true))
+        }
+        override suspend fun sendAudio(pcm: ByteArray) = Unit
+        override suspend fun close() { closed = true; inbox.close() }
+    }
+
+    private fun temp(): ConversationViewModel {
+        val parent = ConversationViewModel(
+            source = history, cache = io.github.enricof64.eri.chat.data.InMemoryChatCache(), bus = io.github.enricof64.eri.chat.data.ConversationBus(),
+            connect = { h -> hellos += h; val s = socks.removeFirst(); s.send(h); s },
+            hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", sessionId = sid, conversationId = "c-open", spaceId = null) },
+            readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray(0)) }, reasoningModel = null,
+            texts = ConversationViewModel.Texts("closed", "no actions", "offline"), describe = { it.message ?: "error" }, nowMs = { now })
+        return parent.newTemporaryViewModel()
+    }
+
+    private fun noArchive() = assertTrue(history.created.isEmpty() && history.queries.isEmpty() && history.patches.isEmpty(), "the archive was reached")
+
+    @Test fun the_hello_is_temporary_and_names_nothing_stored() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        assertTrue(t.send("hello"))
+        val h = hellos.single()
+        assertEquals(true, h.ephemeral); assertEquals("chat", h.client)
+        assertNull(h.conversationId); assertNull(h.sessionId); assertNull(h.spaceId); assertTrue(h.deviceTools.isEmpty())
+        val text = s.sent.filterIsInstance<ClientMessage.Text>().single()
+        assertNull(text.conversationId); assertNull(text.parentId); assertNull(text.replyTo)
+        assertEquals("ok", t.state.value.messages.last().text)
+        assertNull(t.state.value.conversation)
+        noArchive()
+    }
+
+    @Test fun nothing_is_sent_before_ready_ephemeral() = runTest {
+        val s = Sock(ready = null); socks += s
+        val t = temp()
+        t.send("my secret")
+        assertTrue(s.sent.none { it is ClientMessage.Text }, "a text went out before the server confirmed")
+        s.emit(ServerMessage.Ready("s1", ephemeral = true))
+        assertTrue(s.sent.any { it is ClientMessage.Text })
+    }
+
+    @Test fun a_server_that_would_save_it_gets_nothing() = runTest {
+        val s = Sock(ready = ServerMessage.Ready("s1")); socks += s    // ephemeral = false
+        val t = temp()
+        t.send("my secret")
+        assertEquals(TemporaryEnd.SERVER_CANNOT, t.temporaryStatus.value.end)
+        assertTrue(s.sent.none { it is ClientMessage.Text })
+        assertTrue(s.closed)
+        noArchive()
+    }
+
+    @Test fun an_error_before_ready_is_a_refusal_with_its_code() = runTest {
+        val s = Sock(ready = ServerMessage.Error(code = "ephemeral.unsupported", message = "no")); socks += s
+        val t = temp()
+        t.send("hi")
+        assertEquals(TemporaryEnd.REFUSED, t.temporaryStatus.value.end)
+        assertEquals("ephemeral.unsupported", t.temporaryStatus.value.errorCode)
+        assertTrue(s.sent.none { it is ClientMessage.Text })
+    }
+
+    @Test fun a_dropped_socket_keeps_the_messages_and_the_next_use_takes_the_same_session_up() = runTest {
+        val first = Sock(); val second = Sock(); socks += first; socks += second
+        val t = temp()
+        t.send("one")
+        first.drop()
+        assertFalse(t.temporaryStatus.value.over)
+        assertTrue(t.state.value.messages.any { it.text == "ok" } || t.state.value.messages.isNotEmpty())
+        now += 60_000
+        t.send("two")
+        assertEquals("s1", hellos.last().sessionId)
+        assertEquals(true, hellos.last().ephemeral)
+        assertEquals(1, second.sent.count { it is ClientMessage.Text })
+        noArchive()
+    }
+
+    @Test fun past_five_minutes_the_chat_is_over_and_wiped() = runTest {
+        val first = Sock(); socks += first; socks += Sock()
+        val t = temp()
+        t.send("one")
+        first.drop()
+        now += RECONNECT_WINDOW_MS + 1
+        t.send("two")
+        assertEquals(TemporaryEnd.CONNECTION_LOST, t.temporaryStatus.value.end)
+        assertTrue(t.state.value.messages.isEmpty())
+        assertEquals(1, hellos.size, "no second connection past the window")
+    }
+
+    @Test fun a_session_the_server_no_longer_has_ends_it() = runTest {
+        val first = Sock(); val gone = Sock(ready = ServerMessage.Error(code = "session.not_found", message = "x")); socks += first; socks += gone
+        val t = temp()
+        t.send("one")
+        first.drop()
+        t.send("two")
+        assertEquals(TemporaryEnd.CONNECTION_LOST, t.temporaryStatus.value.end)
+        assertTrue(t.state.value.messages.isEmpty())
+        assertTrue(gone.sent.none { it is ClientMessage.Text })
+    }
+
+    @Test fun ending_it_tells_the_server_wipes_and_closes() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.send("a private question")
+        t.endTemporary()
+        assertTrue(s.sent.any { it is ClientMessage.EndSession })
+        assertTrue(s.closed)
+        assertTrue(t.state.value.messages.isEmpty())
+        assertEquals(TemporaryEnd.USER, t.temporaryStatus.value.end)
+        t.endTemporary()                         // twice is fine
+    }
+
+    @Test fun leaving_the_app_ends_it_only_after_the_window() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.send("one")
+        t.onBackground()
+        now += 60_000
+        t.onForeground()
+        assertFalse(t.temporaryStatus.value.over, "a minute away does not end it")
+        t.onBackground()
+        now += RECONNECT_WINDOW_MS + 1
+        t.onForeground()
+        assertEquals(TemporaryEnd.BACKGROUND, t.temporaryStatus.value.end)
+        assertTrue(t.state.value.messages.isEmpty())
+    }
+}

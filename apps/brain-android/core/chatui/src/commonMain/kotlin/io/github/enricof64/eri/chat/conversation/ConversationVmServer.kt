@@ -38,7 +38,15 @@ internal suspend fun ConversationViewModel.connected(): AssistTransport = connec
     // there (never a local, not yet synced one), so the answer to the server's call is matched to it
     val resumeCid = _state.value.conversation?.id
         ?.takeIf { (restartNoticed || !pendingResults.isEmpty) && !it.startsWith(PendingTurn.LOCAL_PREFIX) }
-    val conn = connect(base.copy(client = CHAT_CLIENT, conversationId = base.conversationId ?: resumeCid,
+    if (temporaryMode) {
+        // the window of a lost connection (SPEC §713): past it the server has dropped the session, there is nothing to take up
+        if (temporaryLostAt >= 0L && nowMs() - temporaryLostAt > io.github.enricof64.eri.chat.temporary.RECONNECT_WINDOW_MS) {
+            endTemporary(io.github.enricof64.eri.chat.temporary.TemporaryEnd.CONNECTION_LOST)
+        }
+        if (_temporaryStatus.value.over) throw TemporaryRefused(_temporaryStatus.value.end!!, _temporaryStatus.value.errorCode)
+        tempReady = kotlinx.coroutines.CompletableDeferred()
+    }
+    val conn = connect(if (temporaryMode) temporaryHello(base) else base.copy(client = CHAT_CLIENT, conversationId = base.conversationId ?: resumeCid,
         deviceTools = listOfNotNull(if (phoneTimer != null) PhoneTimer.SPEC else null, phoneLocation?.spec())))
     connection = conn
     reader = viewModelScope.launch {
@@ -55,6 +63,7 @@ internal suspend fun ConversationViewModel.connected(): AssistTransport = connec
             if (connection === conn) connection = null
             // The server keeps answering a chat turn without us (SPEC §16.8):
             // not an error — reconnect and re-attach to it.
+            if (temporaryMode) onTemporaryDropped()
             val s = _state.value
             if (s.busy && s.turnId != null && s.conversation != null) {
                 _state.update { ConversationReducer.detached(it) }
@@ -64,12 +73,30 @@ internal suspend fun ConversationViewModel.connected(): AssistTransport = connec
             }
         }
     }
+    if (temporaryMode) {
+        try { awaitTemporaryReady() } catch (e: Exception) {
+            // refused, or no `ready` in time: nothing was sent
+            if (connection === conn) { connection = null; reader?.cancel(); runCatching { conn.close() } }
+            throw e
+        }
+    }
     conn
 }
 
 internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: ServerMessage) {
     // a known error code in the user's language (e.g. the provider's budget is used up)
     val m = if (raw is ServerMessage.Error) texts.errorText(raw.code)?.let { raw.copy(message = it) } ?: raw else raw
+    if (temporaryMode) {
+        if (m is ServerMessage.Ready) { sessionId = m.sessionId; onTemporaryReady(m); return }
+        if (m is ServerMessage.Error && tempReady?.isCompleted == false) {
+            // the server answered the hello with an error: nothing was sent (an unknown session = the chat is over)
+            if (m.code == "session.not_found") {
+                endTemporary(io.github.enricof64.eri.chat.temporary.TemporaryEnd.CONNECTION_LOST)
+                tempReady?.completeExceptionally(TemporaryRefused(io.github.enricof64.eri.chat.temporary.TemporaryEnd.CONNECTION_LOST, m.code))
+            } else refuseTemporary(io.github.enricof64.eri.chat.temporary.TemporaryEnd.REFUSED, m.code)
+            return
+        }
+    }
     if (m is ServerMessage.TurnState) {
         onTurnState(m.toStatus())
         return

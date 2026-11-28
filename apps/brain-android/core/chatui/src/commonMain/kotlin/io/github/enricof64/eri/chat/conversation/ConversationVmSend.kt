@@ -88,12 +88,13 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         var textSent = false
         var chatId: String? = s.conversation?.id
         try {
-            val cid = ensureConversation()
+            // SPEC §713: a temporary chat has no conversation: nothing is created, nothing is named, nothing is kept in the outbox
+            val cid = if (temporaryMode) null else ensureConversation()
             chatId = cid
-            queue?.adopt(turnId, cid)
+            if (cid != null) queue?.adopt(turnId, cid)
             // kept until the conversation shows it (SPEC §16.8.1); what the offline queue keeps (record != null) is not kept twice,
             // but what it cannot (a file, an edit, a card answer, a picture request) goes in the outbox even with a queue (SPEC §714)
-            if (record == null || queue == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
+            if (cid != null && (record == null || queue == null)) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
                 hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId, imageModel = imageModel))
             val conn = connected()
             for (f in files) {
