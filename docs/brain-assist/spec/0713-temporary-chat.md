@@ -112,6 +112,14 @@ screen: the Mac is not used by this work; klibs compile on Linux.
 is stored and the server logs only the duration. The hands-free voice mode stays OFF there: its engine opens a socket of its own bound to a stored
 conversation, so a temporary variant would be a separate piece of work (plan B9b). The WebSocket audio turn exists on the server (713.8).
 
+### 713.11 The viewer on a temporary chat's artifacts (B5)
+
+The apps open an artifact by id (`/v1/artifacts/{id}`, `/render`), which already works for a temporary chat's in-memory artifacts (713.5). The viewer's
+switcher between the chat's artifacts calls `GET /v1/history/conversations/{cid}/artifacts` with the artifact's made-up conversation id
+(`eph-<session>`): it now answers from the in-memory store for the person of that live session (404 otherwise, and after the session is gone).
+Nothing is cached (`no-store`). Test: list for its person, 404 for another person and after the session, mutation-checked. The viewer's own code
+needed no change (its list is optional and its failure silent); not verified on a device.
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |

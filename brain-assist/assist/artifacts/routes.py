@@ -93,6 +93,16 @@ def _cache(art: Dict[str, Any], version: Optional[int]) -> str:
 
 @router.get("/v1/history/conversations/{cid}/artifacts")
 async def list_for_conversation(cid: str, p: Principal = Depends(require_principal)):
+    if is_ephemeral(cid):
+        # SPEC §713.11: a temporary chat's artifacts (for the viewer's switcher): its person's, while its session lives
+        from ..orchestration.state import SESSIONS
+        s = SESSIONS.get(cid[len("eph-"):])
+        if s is None or not s.ephemeral or s.user_id != p.user_id:
+            raise ApiError(404, "history.not_found", "conversation not found")
+        from .store import ephemeral_store
+        st = ephemeral_store()
+        return {"conversation_id": cid,
+                "artifacts": [public(a, st.versions(a["id"])) for a in st.by_conversation(cid)]}
     await history.readable(cid, p)
     st = store()
     return {"conversation_id": cid,

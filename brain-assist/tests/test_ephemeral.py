@@ -433,12 +433,18 @@ def test_artifacts_of_a_temporary_chat_live_in_memory_only_and_die_with_the_sess
         r = client.get(f"/v1/artifacts/{art['id']}", headers=h)
         assert r.status_code == 200 and spy in r.json()["content"]
         assert client.get(f"/v1/artifacts/{art['id']}/download", headers=h).headers["cache-control"] == "no-store"
+        # the viewer's list of the chat's artifacts (its switcher) works for its person, in memory, for the made-up conversation id
+        cid_ = r.json()["conversation_id"]
+        assert cid_.startswith("eph-")
+        assert client.get(f"/v1/history/conversations/{cid_}/artifacts", headers=h).json()["artifacts"][0]["id"] == art["id"]
         # another person cannot read it
         fake.add_token("sbmcp_c", "cleo", ["cleo"], name="c")
         assert client.get(f"/v1/artifacts/{art['id']}", headers=bearer("sbmcp_c")).status_code == 404
+        assert client.get(f"/v1/history/conversations/{cid_}/artifacts", headers=bearer("sbmcp_c")).status_code == 404
         ws.send_text(json.dumps({"type": "end_session"}))
         json.loads(ws.receive_text())
     assert client.get(f"/v1/artifacts/{art['id']}", headers=h).status_code == 404
+    assert client.get(f"/v1/history/conversations/{cid_}/artifacts", headers=h).status_code == 404     # gone with the session
     assert _sweep([STORES], [spy]) == [] and _artifact_rows(spy) == 0
     # CONTROL: a normal chat's artifact IS in the on-disk store
     ws2, hello2 = _open(client, fake, ephemeral_flag=False)
