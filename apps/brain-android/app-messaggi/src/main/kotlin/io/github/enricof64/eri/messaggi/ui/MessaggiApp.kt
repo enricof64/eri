@@ -98,6 +98,9 @@ private sealed interface OverlayRoute {
 
     /** In-app Google Messages re-link (experiment, SPEC §352), opened from the banner/Settings. */
     object Relink : OverlayRoute
+
+    /** Guided login of a bridge linkable from the app (Instagram, SPEC §721), opened from Settings or the expired-link banner. */
+    data class BridgeLogin(val bridgeId: String) : OverlayRoute
 }
 
 /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own default
@@ -262,6 +265,16 @@ fun MessaggiApp(
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
     // "Ricollega": the in-app flow when the experiment is on, else the plain explanation.
     val onRelinkBridge: () -> Unit = { if (relinkEnabled) overlay = OverlayRoute.Relink else relinkInfoOpen = true }
+    val bridgesList by vm.bridges.collectAsStateWithLifecycle()
+    val bridges = BridgesUi(bridgesList, onLogin = { overlay = OverlayRoute.BridgeLogin(it) }, onLogout = vm::logoutBridge)
+    val bridgeLoginHost: @Composable (String) -> Unit = { id ->
+        val info = bridgesList.firstOrNull { it.id == id }
+        val lvm = viewModel(key = "bridge-login-$id") { BridgeLoginViewModel(app, id) }
+        BridgeLoginScreen(
+            lvm, name = info?.name.orEmpty(), methods = info?.loginMethods.orEmpty(),
+            onClose = { linked -> overlay = null; if (linked) vm.refreshBridgeStatus(force = true) },
+        )
+    }
     val relinkHost: @Composable () -> Unit = {
         val rvm = viewModel(key = "relink") { RelinkViewModel(app) }
         RelinkScreen(rvm, onClose = { relinked -> overlay = null; if (relinked) vm.refreshBridgeStatus() })
@@ -398,6 +411,8 @@ fun MessaggiApp(
                         relinkEnabled = relinkEnabled,
                         onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
                         relinkHost = relinkHost,
+                        bridges = bridges,
+                        bridgeLoginHost = bridgeLoginHost,
                     )
                 } else {
                     when {
@@ -432,8 +447,10 @@ fun MessaggiApp(
                             onRelinkBridge = onRelinkBridge,
                             relinkEnabled = relinkEnabled,
                             onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
+                            bridges = bridges,
                         )
                         overlay is OverlayRoute.Relink -> relinkHost()
+                        overlay is OverlayRoute.BridgeLogin -> bridgeLoginHost((overlay as OverlayRoute.BridgeLogin).bridgeId)
                         openRoom == null -> ChatListScreen(
                             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                             onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
@@ -463,6 +480,7 @@ fun MessaggiApp(
                             onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
                             bridgeDisconnected = bridgeDisconnected,
                             onRelinkBridge = onRelinkBridge,
+                            bridges = bridges,
                         )
                         else -> key(openRoom.roomId) {
                             ConversationHost(
@@ -572,6 +590,8 @@ private fun WideLayout(
     relinkEnabled: Boolean = false,
     onRelinkEnabledChange: (Boolean) -> Unit = {},
     relinkHost: @Composable () -> Unit = {},
+    bridges: BridgesUi = BridgesUi(),
+    bridgeLoginHost: @Composable (String) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -645,7 +665,7 @@ private fun WideLayout(
                 pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
                 pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
                 onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
-                bridgeDisconnected = bridgeDisconnected, onRelinkBridge = onRelinkBridge,
+                bridgeDisconnected = bridgeDisconnected, onRelinkBridge = onRelinkBridge, bridges = bridges,
                 // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
                 // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
                 // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
@@ -684,8 +704,10 @@ private fun WideLayout(
                     extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app); StatusSettingsCard(app) },
                     relinkEnabled = relinkEnabled,
                     onRelinkEnabledChange = onRelinkEnabledChange,
+                    bridges = bridges,
                 )
                 overlay is OverlayRoute.Relink -> relinkHost()
+                overlay is OverlayRoute.BridgeLogin -> bridgeLoginHost(overlay.bridgeId)
                 isFoldWidth -> {
                     // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain
                     // wide layout's `openRoom != null` / `else -> select_chat_hint` pair below —

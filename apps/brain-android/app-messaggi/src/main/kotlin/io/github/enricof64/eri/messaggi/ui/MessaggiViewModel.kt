@@ -15,6 +15,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
+import io.github.enricof64.eri.shared.model.BridgeInfo
 import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -137,6 +138,20 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     val bridgeStatus: StateFlow<BridgeStatus?> = _bridgeStatus.asStateFlow()
     private var bridgeJob: Job? = null
 
+    private val _bridges = MutableStateFlow<List<BridgeInfo>>(emptyList())
+
+    /** The bridges the server offers for linking from the app (SPEC §719): empty until fetched, and on any failure
+     * other than a network blip (which keeps what was known). */
+    val bridges: StateFlow<List<BridgeInfo>> = _bridges.asStateFlow()
+
+    /** Unlinks [bridgeId] (the person already confirmed) and refreshes the list. */
+    fun logoutBridge(bridgeId: String) {
+        viewModelScope.launch {
+            try { app.repository.api().bridgeLogout(bridgeId) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the refresh below shows the truth */ }
+            refreshBridgeStatus(force = true)
+        }
+    }
+
     // ── inbox-wide "Chiedi a ERI" (header orb panel, `InboxAssistSheet`) ─────
     // Declared ABOVE `init`: the init block below calls `resetInboxAsk()` synchronously (the
     // first `collect` of `app.profiles.state` runs inline on `Dispatchers.Main.immediate`, with
@@ -211,13 +226,25 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     /** `GET /v1/messaging/bridge-status`, called at start (with the profile) and on every resume:
      * the whole point is that an expired link is noticed the next time the owner opens the app,
      * not weeks later. An in-flight call is never stacked; the server caches for ~45 s. */
-    fun refreshBridgeStatus() {
+    fun refreshBridgeStatus(force: Boolean = false) {
         if (app.profiles.state.value.active == null) {
             _bridgeStatus.value = null
+            _bridges.value = emptyList()
             return
         }
-        if (bridgeJob?.isActive == true) return
+        if (bridgeJob?.isActive == true) { if (!force) return else bridgeJob?.cancel() }
         bridgeJob = viewModelScope.launch {
+            launch {
+                _bridges.value = try {
+                    app.repository.api().messagingBridges()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: BrainApiException) {
+                    if (e.isNetwork) _bridges.value else emptyList()
+                } catch (e: Exception) {
+                    _bridges.value
+                }
+            }
             _bridgeStatus.value = try {
                 app.repository.api().messagingBridgeStatus()
             } catch (e: CancellationException) {
@@ -321,6 +348,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         // to show stale data for even one frame). `resetInboxAsk()` for the identical reason.
         _pendingReplies.value = PendingRepliesUi.Hidden
         _bridgeStatus.value = null
+        _bridges.value = emptyList()
         resetInboxAsk()
         viewModelScope.launch { app.profiles.remove(id) }
     }

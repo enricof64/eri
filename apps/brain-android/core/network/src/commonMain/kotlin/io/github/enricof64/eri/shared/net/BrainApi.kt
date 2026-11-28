@@ -47,6 +47,10 @@ import io.github.enricof64.eri.shared.model.PhoneSmsErased
 import io.github.enricof64.eri.shared.model.PhoneSmsItem
 import io.github.enricof64.eri.shared.model.PhoneSmsStatus
 
+import io.github.enricof64.eri.shared.model.BridgeInfo
+import io.github.enricof64.eri.shared.model.BridgeList
+import io.github.enricof64.eri.shared.model.BridgeLoginRequest
+import io.github.enricof64.eri.shared.model.BridgeLoginStep
 import io.github.enricof64.eri.shared.model.BridgeRelinkRequest
 import io.github.enricof64.eri.shared.model.BridgeRelinkStep
 import io.github.enricof64.eri.shared.model.BridgeStatus
@@ -498,6 +502,35 @@ class BrainApi(
 
     private suspend fun relink(action: String, body: BridgeRelinkRequest): BridgeRelinkStep =
         postJson("/v1/messaging/bridge-relink/$action", body, BridgeRelinkRequest.serializer(), BridgeRelinkStep.serializer())
+
+    // Bridges: status and guided login (SPEC §719). Same owner-only gate as [messagingBridgeStatus].
+    /** `GET /v1/messaging/bridges`: the bridges this server offers (empty when none is configured). */
+    suspend fun messagingBridges(): List<BridgeInfo> = getJson("/v1/messaging/bridges", BridgeList.serializer()).bridges
+
+    suspend fun bridgeLoginStart(bridgeId: String, method: String): BridgeLoginStep =
+        bridgeLogin(bridgeId, "login/start", BridgeLoginRequest(method = method))
+
+    /** Sends what the owner typed (or the WebView's cookies as [raw]) ONCE. Never log or retain it. */
+    suspend fun bridgeLoginStep(bridgeId: String, flow: String, values: Map<String, String>? = null, raw: String? = null): BridgeLoginStep =
+        bridgeLogin(bridgeId, "login/step", BridgeLoginRequest(flow = flow, values = values, raw = raw))
+
+    /** Long poll (<= ~80 s) while the owner approves elsewhere: `done`, `pending` (ask again) or a next step. */
+    suspend fun bridgeLoginWait(bridgeId: String, flow: String): BridgeLoginStep =
+        bridgeLogin(bridgeId, "login/wait", BridgeLoginRequest(flow = flow))
+
+    suspend fun bridgeLoginCancel(bridgeId: String, flow: String) {
+        bridgeLogin(bridgeId, "login/cancel", BridgeLoginRequest(flow = flow))
+    }
+
+    /** Unlinks the owner's account on the bridge (the account on the other side is untouched). */
+    suspend fun bridgeLogout(bridgeId: String) {
+        bridgeLogin(bridgeId, "logout", BridgeLoginRequest(confirm = true))
+    }
+
+    private suspend fun bridgeLogin(bridgeId: String, action: String, body: BridgeLoginRequest): BridgeLoginStep {
+        require(bridgeId.isNotEmpty() && bridgeId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) { "bad bridge id" }
+        return postJson("/v1/messaging/bridges/$bridgeId/$action", body, BridgeLoginRequest.serializer(), BridgeLoginStep.serializer())
+    }
 
     // ── meccanica ───────────────────────────────────────────────────────────
 

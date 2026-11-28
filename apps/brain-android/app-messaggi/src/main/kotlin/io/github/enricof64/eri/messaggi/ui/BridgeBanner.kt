@@ -43,7 +43,7 @@ fun isBridgeDisconnected(status: BridgeStatus?): Boolean = status?.status == "di
  * Google Messages bridge is unpaired: the only way to make it go away is to fix the link.
  */
 @Composable
-fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier) {
+fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier, text: String = stringResource(Res.string.bridge_banner_text)) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(18.dp)
     Column(
@@ -53,7 +53,7 @@ fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Rounded.LinkOff, null, tint = c.rose, modifier = Modifier.size(20.dp))
             Text(
-                stringResource(Res.string.bridge_banner_text), color = c.t1,
+                text, color = c.t1,
                 style = BrainType.body.copy(fontWeight = FontWeight.Medium),
             )
         }

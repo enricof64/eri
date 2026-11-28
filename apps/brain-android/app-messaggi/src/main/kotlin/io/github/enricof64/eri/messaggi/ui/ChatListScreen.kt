@@ -270,6 +270,8 @@ fun ChatListScreen(
     onOpenRoomId: (String) -> Unit = {},
     /** Google Messages bridge unpaired: a non-dismissable [BridgeBanner] between the pinned and the normal chats. */
     bridgeDisconnected: Boolean = false,
+    /** Bridges linkable from the app: an expired one shows its own banner (SPEC §721). */
+    bridges: BridgesUi = BridgesUi(),
     onRelinkBridge: () -> Unit = {},
     /** «Riprova» on the sync-error banner: polls again now instead of waiting for the next automatic
      * attempt. Taken from [LocalRetrySync] (provided once by [MessaggiApp]) so it does not travel through
@@ -395,6 +397,14 @@ fun ChatListScreen(
                     // and is not a chat (no unread count, no swipe/long-press).
                     if (bridgeDisconnected && !archiveMode) item(key = "bridge-banner") {
                         BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                    }
+                    if (!archiveMode) bridges.expired.forEach { b ->
+                        item(key = "bridge-banner-${b.id}") {
+                            BridgeBanner(
+                                onRelink = { bridges.onLogin(b.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                                text = stringResource(Res.string.bridge_banner_instagram),
+                            )
+                        }
                     }
                     chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                     chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)

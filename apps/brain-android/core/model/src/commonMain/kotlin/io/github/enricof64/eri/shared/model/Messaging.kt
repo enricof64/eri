@@ -189,6 +189,63 @@ data class BridgeRelinkStep(
     val emoji: String = "",
 )
 
+// ── Bridges: status and guided login (SPEC §719, `assist/bridge_provisioning.py`) ──────────
+// `GET /v1/messaging/bridges` and `POST /v1/messaging/bridges/{id}/login/{start,step,wait,cancel}|logout`.
+// Everything is decoded tolerantly (unknown keys ignored, every field defaulted). Passwords, 2FA codes and
+// cookies ride in [BridgeLoginRequest.values]/[BridgeLoginRequest.raw] ONCE, over TLS: never log, store or put
+// a [BridgeLoginRequest] in an exception message.
+
+/** One bridge the server offers. [status]: `connected`, `expired`, `not_linked`, `unknown`. [account] is the
+ * bridge's display name for the login (the Instagram handle), never a credential. */
+@Serializable
+data class BridgeInfo(
+    val id: String = "",
+    val name: String = "",
+    val status: String = "unknown",
+    val reason: String = "",
+    val account: String = "",
+    @SerialName("login_methods") val loginMethods: List<String> = emptyList(),
+    @SerialName("can_logout") val canLogout: Boolean = false,
+)
+
+@Serializable
+data class BridgeList(val bridges: List<BridgeInfo> = emptyList())
+
+@Serializable
+data class BridgeLoginRequest(
+    val method: String? = null,
+    val flow: String? = null,
+    val values: Map<String, String>? = null,
+    val raw: String? = null,
+    val confirm: Boolean? = null,
+)
+
+/** One field of an `input` step. [kind] is the bridge's own field type (`username`, `password`, `2fa_code`, ...). */
+@Serializable
+data class BridgeLoginField(
+    val id: String = "",
+    val kind: String = "text",
+    val label: String = "",
+    val description: String = "",
+    val required: Boolean = true,
+)
+
+/** The next thing the owner has to do. [step]: `input` (ask [fields]), `cookies` (sign in at [loginUrl], then send
+ * the cookies named in [cookieFields]), `wait` (approve elsewhere; [display] `emoji|code|nothing`), `pending` (poll
+ * again), `done`. */
+@Serializable
+data class BridgeLoginStep(
+    val flow: String = "",
+    val step: String = "",
+    val instructions: String = "",
+    val fields: List<BridgeLoginField> = emptyList(),
+    @SerialName("login_url") val loginUrl: String = "",
+    @SerialName("user_agent") val userAgent: String = "",
+    @SerialName("wait_url_pattern") val waitUrlPattern: String = "",
+    val display: String = "",
+    val data: String = "",
+)
+
 // ── GIF search (ERI Messaggi) ───────────────────────────────────────────────
 // `GET /v1/gifs/search|trending` on brain-assist (`assist/gifs.py`): the server talks to the GIF provider,
 // the phone only ever talks to brain-assist. [url]/[previewUrl] are paths on THAT server

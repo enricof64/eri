@@ -87,6 +87,8 @@ fun SettingsScreen(
     extraContent: @Composable () -> Unit = {},
     relinkEnabled: Boolean = false,
     onRelinkEnabledChange: (Boolean) -> Unit = {},
+    /** Bridges linkable from the app (Instagram), SPEC §721. */
+    bridges: BridgesUi = BridgesUi(),
 ) {
     val c = BrainTheme.colors
     Column(
@@ -189,6 +191,10 @@ fun SettingsScreen(
                     BrainSwitch(relinkEnabled, onRelinkEnabledChange)
                 }
             }
+            Spacer(Modifier.height(16.dp))
+        }
+        if (eriConnected && bridges.manageable.isNotEmpty()) {
+            LinkedAccountsCard(bridges, Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(16.dp))
         }
 
