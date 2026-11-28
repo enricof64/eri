@@ -187,8 +187,11 @@ fun Composer(
     capitalizeSentences: Boolean = false,
     /** Only the field and its buttons: no chips, no ring (iOS focus mode, SPEC §404.4). */
     compact: Boolean = false,
+    /** SPEC §713: false = the field's text is NOT written to the state the system saves when the process is killed (a temporary chat). */
+    saveInput: Boolean = true,
 ) {
-    var input by rememberSaveable(editing?.id) { mutableStateOf(editing?.text ?: "") }
+    var input by (if (saveInput) rememberSaveable(editing?.id) { mutableStateOf(editing?.text ?: "") }
+        else remember(editing?.id) { mutableStateOf(editing?.text ?: "") })
     var menu by remember { mutableStateOf(false) }
 
     LaunchedEffect(editing?.id) { if (editing != null) input = editing.text }

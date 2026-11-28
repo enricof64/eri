@@ -477,9 +477,25 @@ class ConversationViewModel(
         _temporary.value = newTemporaryChat()
     }
 
+    // ── the temporary chat as a view model of its own (SPEC §713, plan B3): held here, never saved ──
+    private val _temporaryVm = MutableStateFlow<ConversationViewModel?>(null)
+    val temporaryVm: StateFlow<ConversationViewModel?> = _temporaryVm.asStateFlow()
+
+    /** «Nuova chat temporanea» on the shared pane: ends the one on screen, if any, and opens a new one. */
+    fun startTemporaryVm() {
+        _temporaryVm.value?.endTemporary()
+        _temporaryVm.value = newTemporaryViewModel()
+    }
+
+    fun closeTemporaryVm() {
+        _temporaryVm.value?.endTemporary()
+        _temporaryVm.value = null
+    }
+
     fun closeTemporaryChat() {
         _temporary.value?.end()
         _temporary.value = null
+        closeTemporaryVm()
     }
 
     fun newChat(projectId: String? = null, projectAgentId: String? = null) {
@@ -1114,6 +1130,7 @@ class ConversationViewModel(
     fun onForeground() {
         inForeground = true
         if (temporaryMode) temporaryForeground()
+        _temporaryVm.value?.onForeground()
         // SPEC §197: a key added while the app was away brings its models; also refreshes the phone's own
         loadModels()
         if (!temporaryMode) ChatFocus.focus.setForeground(true)
@@ -1145,6 +1162,7 @@ class ConversationViewModel(
     fun onBackground() {
         inForeground = false
         if (temporaryMode) temporaryBackground()
+        _temporaryVm.value?.onBackground()
         if (!temporaryMode) ChatFocus.focus.setForeground(false)
         // the server pushes the approvals shown here instead (SPEC §26.3)
         sendView(_state.value.conversation?.id, visible = false)

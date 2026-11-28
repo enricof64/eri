@@ -140,6 +140,11 @@ fun ChatHome(
     val host = currentCodeHost()
     val showToast = rememberToast()
     val hs by history.state.collectLifecycle()
+    // SPEC §713 (plan B3): a temporary chat is a view model of its own, shown by this same screen. `normal` is the person's chat
+    // (the drawer and everything that opens, creates or switches chats act on it); `conversation` is what the pane shows.
+    val normal = conversation
+    val temporaryVm by normal.temporaryVm.collectLifecycle()
+    @Suppress("NAME_SHADOWING") val conversation = temporaryVm ?: normal
     val cs by conversation.state.collectLifecycle()
     val attachments by conversation.attachments.collectLifecycle()
     val editing by conversation.editing.collectLifecycle()
@@ -171,11 +176,13 @@ fun ChatHome(
     var focusOffered by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
-    // SPEC §713: the temporary chat on screen, if any. The view model holds it (a rotation keeps it, a killed process loses it).
-    val temporary by conversation.temporary.collectLifecycle()
-    fun endTemporary() { conversation.closeTemporaryChat() }
+    fun endTemporary() { normal.closeTemporaryChat() }
     // opening another chat (or a new one, in another project or with another agent) leaves the temporary one
-    LaunchedEffect(cs.conversation?.id, cs.newChatProjectId, cs.newChatAgentId) { if (temporary != null) endTemporary() }
+    val normalCs by normal.state.collectLifecycle()
+    LaunchedEffect(normalCs.conversation?.id, normalCs.newChatProjectId, normalCs.newChatAgentId) { if (temporaryVm != null) endTemporary() }
+    var confirmEndTemporary by remember { mutableStateOf(false) }
+    // with messages on screen, ending asks first: it disappears and cannot be recovered
+    fun leaveTemporary() { if (cs.messages.isNotEmpty()) confirmEndTemporary = true else endTemporary() }
     var settings by remember { mutableStateOf<SettingsPage?>(null) }
     // SPEC §425: the roster page, and the agent whose home page is open inside it
     var rosterAgent by remember { mutableStateOf<String?>(null) }
@@ -244,7 +251,7 @@ fun ChatHome(
     // Another app hands over a text (ERI Note: «ask about this note»): a new chat with it in the composer.
     LaunchedEffect(draftRequest) {
         val text = draftRequest ?: return@LaunchedEffect
-        conversation.newChatWithDraft(text)
+        normal.newChatWithDraft(text)
         drawer.close()
         onDraftRequestHandled()
     }
@@ -268,7 +275,7 @@ fun ChatHome(
         // still in a work space (the move failed): nothing leaves without the person's tap
         val sendNow = r.send && !inWork
         if (r.conversationId != null && !inWork) conversation.continueWith(r.conversationId, r.text, r.attachments, sendNow, r.share)
-        else conversation.newChatWith(r.agentId, r.text, r.attachments, sendNow = sendNow, share = r.share)
+        else normal.newChatWith(r.agentId, r.text, r.attachments, sendNow = sendNow, share = r.share)
         drawer.close()
         if (r.voice && online) withMic { voiceChat.start(scope) { e -> toast(voiceFailed.fill(e)) } }
     }
@@ -314,7 +321,7 @@ fun ChatHome(
         if (settings == SettingsPage.CODE) settings = null
         codeTried = o.session.id
         val cid = o.session.conversationId
-        if (cid != null && cs.conversation?.id != cid) conversation.open(cid)
+        if (cid != null && cs.conversation?.id != cid) normal.open(cid)
         drawer.close()
     }
     val showCode = code != null && codeOffered && (codeSid != null ||
@@ -327,7 +334,7 @@ fun ChatHome(
     // Deep link (brain://chat/<id>) or notification tap.
     LaunchedEffect(openRequest) {
         val id = openRequest ?: return@LaunchedEffect
-        conversation.open(id, refresh = true)
+        normal.open(id, refresh = true)
         drawer.close()
         onOpenRequestHandled()
     }
@@ -535,7 +542,7 @@ fun ChatHome(
                 ChatSpaces.NewChatRoute.HERE -> {}
             }
         }
-        conversation.newChat(pid, folder?.defaultAgentId)
+        normal.newChat(pid, folder?.defaultAgentId)
         settings = null
         scope.launch { drawer.close() }
     }
@@ -545,12 +552,12 @@ fun ChatHome(
         AgentStudioHooks(
             onChat = { a ->
                 newChatIn(null)
-                conversation.selectAgent(a.id)
+                normal.selectAgent(a.id)
                 agents.markUsed(a)
             },
             // a new agent made from an empty chat (not from the gallery) is picked for it
-            onSaved = { existing, saved -> if (existing == null && cs.conversation == null) conversation.selectAgent(saved.id) },
-            onDeleted = { a -> if (cs.conversation == null && cs.newChatAgentId == a.id) conversation.selectAgent(null) },
+            onSaved = { existing, saved -> if (existing == null && cs.conversation == null) normal.selectAgent(saved.id) },
+            onDeleted = { a -> if (cs.conversation == null && cs.newChatAgentId == a.id) normal.selectAgent(null) },
         ),
     )
     workStart?.let { folder ->
@@ -634,7 +641,7 @@ fun ChatHome(
             io.github.enricof64.eri.today.NeedsYouCard(card, collapsible = true, onOpen = { item ->
                 val caps = NeedsYouCapabilities(proposals = proposalsModel != null, schedules = schedules != null, roster = roster != null)
                 when (val d = DrawerRouting.route(item.action, caps, webAvailable = needsYouWeb != null)) {
-                    is NeedsYouDestination.Conversation -> { conversation.open(d.id); settings = null }
+                    is NeedsYouDestination.Conversation -> { normal.open(d.id); settings = null }
                     is NeedsYouDestination.Page -> when (d.page) {
                         DrawerPage.PROPOSALS -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS }
                         DrawerPage.SCHEDULES -> settings = SettingsPage.SCHEDULES
@@ -652,7 +659,7 @@ fun ChatHome(
         onNewChat = { pid -> newChatIn(pid) },
         onOpen = { c ->
             val sp = spaces
-            if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else conversation.open(c.id, hint = c)
+            if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else normal.open(c.id, hint = c)
             settings = null; scope.launch { drawer.close() }
         },
         onCategory = { c -> history.selectSegment(c, emptySet()) },
@@ -747,11 +754,13 @@ fun ChatHome(
     fun Pane(compact: Boolean, modifier: Modifier = Modifier) {
         val vm = code
         if (showCode && vm != null) { CodePane(vm, compact, modifier); return }
-        temporary?.let { t ->
-            io.github.enricof64.eri.chat.temporary.TemporaryChatScreen(
-                t, assistantName, onClose = { conversation.closeTemporaryChat() },
-                newChat = { conversation.startTemporaryChat() }, modifier = modifier)
-            return
+        temporaryVm?.let { t ->
+            val status by t.temporaryStatus.collectLifecycle()
+            if (status.over || status.errorCode != null) {
+                io.github.enricof64.eri.chat.temporary.TemporaryEndedPane(
+                    status, onClose = { endTemporary() }, onNew = { normal.startTemporaryVm() }, modifier = modifier)
+                return
+            }
         }
         androidx.compose.foundation.layout.Column(modifier) {
             if (!pushEnabled && active != null) {
@@ -773,12 +782,16 @@ fun ChatHome(
                 thinking = thinkingUi,
                 reply = replyDraft?.quote?.takeIf { replyDraft?.conversationId == cs.conversation?.id },
                 highlightId = replyHighlight,
+                slots = if (temporaryVm != null) ConversationSlots(temporary = true, banner = {
+                    io.github.enricof64.eri.chat.temporary.TemporaryBanner(onEnd = { leaveTemporary() })
+                }) else null,
             ),
             actions = ConversationPaneActions(
-                onTemporaryChat = { conversation.startTemporaryChat() },
+                onTemporaryChat = if (temporaryVm == null) ({ normal.startTemporaryVm() }) else null,
                 onCancelReply = conversation::cancelReply,
                 onRevealQuoted = { id, found, missing -> conversation.revealQuoted(id, found, missing) },
-                onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
+                onMenu = if (compact && temporaryVm == null) { { scope.launch { drawer.open() } } } else null,
+                onBack = if (temporaryVm != null) ({ leaveTemporary() }) else null,
                 // SPEC §78.5: focus mode on wide windows (open foldable, either orientation)
                 onFocus = if (!compact && focusOffered) { { focus.toggle() } } else null,
                 focused = focus.on,
@@ -815,7 +828,8 @@ fun ChatHome(
                 onPickAgent = conversation::selectAgent,
                 onManageAgents = { agentPicker = true },
                 onStarter = { t -> if (online) conversation.send(t) },
-                onPickModel = { id -> conversation.selectAgent(id) },
+                // a temporary chat has no agents (plan S4/B10): the picker does nothing there; on the normal chat it picks as before
+                onPickModel = { id -> if (temporaryVm == null) normal.selectAgent(id) },
                 onAnswerAsk = { ask, draft -> if (online) conversation.answerAsk(ask, draft) },
                 onDraftConsumed = conversation::draftConsumed,
                 onLinkFolder = projectFolders?.let { vm -> {
@@ -900,7 +914,7 @@ fun ChatHome(
     fun Page(modifier: Modifier): Boolean {
         when (settings) {
             SettingsPage.SCHEDULES -> if (schedules != null) SchedulesScreen(schedules, onClose = closePage,
-                onOpenChat = { id -> settings = null; conversation.open(id) }, onNotice = ::toast, modifier = modifier) else return false
+                onOpenChat = { id -> settings = null; normal.open(id) }, onNotice = ::toast, modifier = modifier) else return false
             SettingsPage.PROJECTS -> ProjectsPage(
                 hs, ags.agents, assistantName, cs.conversation?.id,
                 ProjectsPageActions(
@@ -977,7 +991,7 @@ fun ChatHome(
                     val ref = ArtifactLibraryViewModel.refOf(a)
                     settings = null
                     if (cs.conversation?.id == a.conversationId) artifacts.open(ref)
-                    else { pendingArtifact = ref; a.conversationId?.let { conversation.open(it) } }
+                    else { pendingArtifact = ref; a.conversationId?.let { normal.open(it) } }
                 }, modifier = modifier)
             } else return false
             SettingsPage.CODE -> if (code != null) CodePage(code, onClose = closePage, modifier = modifier,
@@ -993,7 +1007,7 @@ fun ChatHome(
                 if (open == null) RosterScreen(rs, RosterActions(onClose = closePage, onRetry = roster::refresh, onOpen = { e -> rosterAgent = e.id }), modifier = modifier)
                 else AgentHomeScreen(open, AgentHomeActions(
                     onBack = { rosterAgent = null },
-                    onOpenHome = { e -> roster.openHome(e) { id -> rosterAgent = null; settings = null; conversation.open(id) } },
+                    onOpenHome = { e -> roster.openHome(e) { id -> rosterAgent = null; settings = null; normal.open(id) } },
                     // SPEC §423: only when the catalogue says the inbox is on (never inferred)
                     onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { e -> proposalsAgent = e.id; settings = SettingsPage.PROPOSALS } } else null,
                     onEditOnWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")?.let { link -> { host.openHttps(link) } },
@@ -1009,10 +1023,10 @@ fun ChatHome(
                     onClose = closePage,
                     onPick = { a ->
                         when (val pick = io.github.enricof64.eri.chat.agents.AgentGallery.pick(a, galleryResume)) {
-                            is io.github.enricof64.eri.chat.agents.GalleryPick.Resume -> { settings = null; conversation.open(pick.conversationId) }
+                            is io.github.enricof64.eri.chat.agents.GalleryPick.Resume -> { settings = null; normal.open(pick.conversationId) }
                             is io.github.enricof64.eri.chat.agents.GalleryPick.NewChat -> {
                                 newChatIn(null)
-                                conversation.selectAgent(pick.agentId)
+                                normal.selectAgent(pick.agentId)
                                 a?.let { agents.markUsed(it) }
                             }
                         }
@@ -1147,6 +1161,10 @@ fun ChatHome(
         )
     }
 
+    if (confirmEndTemporary) ConfirmDialog(
+        stringResource(Res.string.temp_chat_confirm_title), stringResource(Res.string.temp_chat_confirm_body),
+        stringResource(Res.string.temp_chat_confirm_end),
+        onDismiss = { confirmEndTemporary = false }, onConfirm = { endTemporary() })
     when (val d = dialog) {
         is Dialog.Rename -> RenameDialog(d.conversation.title, onDismiss = { dialog = null }) { t ->
             if (d.fromPane) conversation.rename(t) else history.rename(d.conversation, t)
@@ -1191,7 +1209,7 @@ fun ChatHome(
             onPick = { a ->
                 agentPicker = false
                 newChatIn(null)
-                conversation.selectAgent(a?.id)
+                normal.selectAgent(a?.id)
                 a?.let { agents.markUsed(it) }
             },
             onManage = studio?.let { { agentPicker = false; agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO } },

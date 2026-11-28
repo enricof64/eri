@@ -86,6 +86,12 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
 
     // SPEC §713: the temporary chat (a NEW state; the states above must not move)
     @Test fun temporaryChat() = shoot("temporary-chat") { TemporaryFx.screen() }
+    // SPEC §713, plan B3: the temporary chat on the shared pane (banner with End, back arrow, nothing saved)
+    @Test fun temporaryPane() = shoot("temporary-pane") {
+        ConversationPane(Fx.model(slots = io.github.enricof64.eri.chat.ui.ConversationSlots(temporary = true, banner = {
+            io.github.enricof64.eri.chat.temporary.TemporaryBanner(onEnd = {})
+        })), Fx.actions().let { a -> Fx.actionsWithBack() }, Modifier)
+    }
     @Test fun temporaryChatMenu() = shoot("temporary-chat-menu") {
         // the ⋮ popup of a normal chat with the new entry (the same pane as `conversation`, with the action offered)
         ConversationPane(Fx.model(), Fx.actions(temporary = true), Modifier, popupOpen = true)
@@ -118,7 +124,7 @@ private object MailFx {
 private object Fx {
     private val chat = FixtureChatBackend.FIXTURE_CHATS.first()
 
-    fun model(empty: Boolean = false, imageMode: Boolean = false): ConversationPaneModel {
+    fun model(empty: Boolean = false, imageMode: Boolean = false, slots: io.github.enricof64.eri.chat.ui.ConversationSlots? = null): ConversationPaneModel {
         val msgs = if (empty) emptyList() else listOf(
             UiMessage("u1", Role.USER, "Show me a small Kotlin example, a checklist and a comparison table."),
             UiMessage("a1", Role.ASSISTANT, FixtureChatBackend.FIXTURE_ANSWER),
@@ -128,7 +134,7 @@ private object Fx {
             state, emptyList(), null, reasoning = false, reasoningModel = "eri-high", assistantName = "ERI", online = true, project = null,
             agents = emptyList(), agent = null,
             modelChoice = ModelChoiceState(models = listOf(CodeModelInfo("eri", "ERI"), CodeModelInfo("eri-high", "ERI reasons"))),
-            voiceChatOffered = true,
+            voiceChatOffered = true, slots = slots,
             imageMode = if (!imageMode) io.github.enricof64.eri.chat.conversation.ImageModeUi() else io.github.enricof64.eri.chat.conversation.ImageModeUi(
                 offer = io.github.enricof64.eri.shared.history.ImageModelOffer(true, "local-image", listOf(
                     io.github.enricof64.eri.shared.history.ImageModelInfo("local-image", "local-image", isDefault = true),
@@ -137,9 +143,11 @@ private object Fx {
         )
     }
 
-    fun actions(temporary: Boolean = false): ConversationPaneActions = ConversationPaneActions(
+    fun actionsWithBack() = actions(back = true)
+    fun actions(temporary: Boolean = false, back: Boolean = false): ConversationPaneActions = ConversationPaneActions(
         onTemporaryChat = if (temporary) ({}) else null,
-        onMenu = {}, onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onAttach = {}, onRemoveAttachment = {},
+        onBack = if (back) ({}) else null,
+        onMenu = if (back) null else ({}), onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onAttach = {}, onRemoveAttachment = {},
         onCancelEdit = {}, onRename = {}, onPin = {}, onArchive = {}, onMove = {}, onExport = {}, onDelete = {}, onPromoteAll = {}, onNotice = {},
         message = MessageActions(onCopy = {}, onShare = {}, onEdit = {}, onRegenerate = {}, onReadAloud = {}, onSwitchBranch = null, onPromote = null),
         onAnswerAsk = { _, _ -> }, onCondense = {}, onShowThinking = {},

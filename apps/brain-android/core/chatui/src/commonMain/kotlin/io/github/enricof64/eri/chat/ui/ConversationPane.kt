@@ -124,6 +124,8 @@ class ConversationSlots(
     val aboveComposer: (@Composable () -> Unit)? = null,
     /** Focus mode (SPEC §404.4): the top bar and the chat's folders are left out; the host's banner carries the way back. */
     val focusMode: Boolean = false,
+    /** SPEC §713: a temporary chat: nothing of this screen goes to the state the system saves (scroll position, composer text). */
+    val temporary: Boolean = false,
 )
 
 /** Everything the conversation pane shows, and what it can ask for. */
@@ -333,7 +335,9 @@ fun ConversationPane(
     // (Code's banner comes before the messages: its end is the list's last item, found by the effect below.)
     val convId = s.conversation?.id
     val startAtEnd = s.messages.isNotEmpty() && model.extras == null
-    val list = rememberSaveable(convId, startAtEnd, saver = LazyListState.Saver) {
+    val list = if (model.slots?.temporary == true) remember(convId, startAtEnd) {
+        LazyListState(firstVisibleItemIndex = if (startAtEnd) s.messages.size else 0)
+    } else rememberSaveable(convId, startAtEnd, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = if (startAtEnd) s.messages.size else 0)
     }
     val scope = rememberCoroutineScope()
@@ -563,6 +567,7 @@ fun ConversationPane(
             }
             canSend -> Box(Modifier.widthIn(max = 860.dp)) {
                 Composer(
+                    saveInput = model.slots?.temporary != true,
                     assistantName = model.speaker,
                     busy = ConversationReducer.running(s),
                     attachments = model.attachments,

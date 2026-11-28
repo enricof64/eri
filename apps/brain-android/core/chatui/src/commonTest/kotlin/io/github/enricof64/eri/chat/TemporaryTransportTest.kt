@@ -59,15 +59,15 @@ class TemporaryTransportTest {
         override suspend fun close() { closed = true; inbox.close() }
     }
 
-    private fun temp(): ConversationViewModel {
-        val parent = ConversationViewModel(
+    private fun parent(): ConversationViewModel =
+        ConversationViewModel(
             source = history, cache = io.github.enricof64.eri.chat.data.InMemoryChatCache(), bus = io.github.enricof64.eri.chat.data.ConversationBus(),
             connect = { h -> hellos += h; val s = socks.removeFirst(); s.send(h); s },
             hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", sessionId = sid, conversationId = "c-open", spaceId = null) },
             readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray(0)) }, reasoningModel = null,
             texts = ConversationViewModel.Texts("closed", "no actions", "offline"), describe = { it.message ?: "error" }, nowMs = { now })
-        return parent.newTemporaryViewModel()
-    }
+
+    private fun temp(): ConversationViewModel = parent().newTemporaryViewModel()
 
     private fun noArchive() = assertTrue(history.created.isEmpty() && history.queries.isEmpty() && history.patches.isEmpty(), "the archive was reached")
 
@@ -176,5 +176,25 @@ class TemporaryTransportTest {
         t.onForeground()
         assertEquals(TemporaryEnd.BACKGROUND, t.temporaryStatus.value.end)
         assertTrue(t.state.value.messages.isEmpty())
+    }
+
+    @Test fun the_parent_holds_the_temporary_view_model_forwards_the_lifecycle_and_ends_it_on_close() = runTest {
+        val s = Sock(); socks += s
+        val p = parent()
+        p.startTemporaryVm()
+        val t = p.temporaryVm.value!!
+        assertTrue(t.temporaryMode)
+        t.send("one")
+        p.onBackground()
+        now += RECONNECT_WINDOW_MS + 1
+        p.onForeground()                         // the activity tells the PARENT; the temporary chat hears it
+        assertEquals(TemporaryEnd.BACKGROUND, t.temporaryStatus.value.end)
+        p.startTemporaryVm()                     // a new one replaces it
+        val t2 = p.temporaryVm.value!!
+        assertTrue(t2 !== t)
+        p.closeTemporaryVm()
+        assertNull(p.temporaryVm.value)
+        assertEquals(TemporaryEnd.USER, t2.temporaryStatus.value.end)
+        noArchive()
     }
 }
