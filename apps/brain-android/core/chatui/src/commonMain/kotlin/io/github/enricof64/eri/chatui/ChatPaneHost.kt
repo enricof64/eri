@@ -19,6 +19,12 @@ import io.github.enricof64.eri.chat.ui.ConversationSlots
 import io.github.enricof64.eri.chat.ui.GroupApprovalActions
 import io.github.enricof64.eri.chat.ui.MessageActions
 import io.github.enricof64.eri.chatui.offline.pendingTailItems
+import io.github.enricof64.eri.chatui.resources.chat_attach_camera_denied
+import io.github.enricof64.eri.chatui.resources.chat_attach_failed
+import io.github.enricof64.eri.chatui.resources.chat_attach_too_big
+import io.github.enricof64.eri.chatui.resources.chat_attach_too_many
+import io.github.enricof64.eri.chatui.resources.chat_folders_failed
+import io.github.enricof64.eri.chatui.resources.offline_attach_blocked
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_delete
 import io.github.enricof64.eri.chatui.resources.chat_delete_body
@@ -28,8 +34,6 @@ import io.github.enricof64.eri.chatui.resources.offline_banner_chat
 import io.github.enricof64.eri.shared.history.ChatSource
 import org.jetbrains.compose.resources.stringResource
 
-/** DEBUG SEAM (`-eriDevPane YES`): the open chat is drawn by Android's shared conversation pane (SPEC 700). */
-object ChatPaneSeam { var shared: Boolean = false }
 
 /** Picks the agent with this id (null = the plain assistant) in the chat on screen or the new chat. */
 fun ChatHost.pickAgentById(id: String?) { pickAgent(agents.value?.firstOrNull { it.id == id }) }
@@ -67,7 +71,32 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
     val attachmentImages = remember(host) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader { id, thumb -> host.attachmentBytes(id, thumb) } }
     val focusOn = host.focus?.on?.collectAsState()?.value == true
+    // SPEC §712: focus mode shows no chips, so the image mode cannot stay on out of sight
+    androidx.compose.runtime.LaunchedEffect(focusOn) { if (focusOn) conv.setImageMode(false) }
     val roster by host.agents.collectAsState()
+    // a short line over the field: a pick that did not go through, a dictation error, a condense that failed
+    var notice by remember { mutableStateOf<String?>(null) }
+    val tooMany = stringResource(Res.string.chat_attach_too_many)
+    val tooBig = stringResource(Res.string.chat_attach_too_big)
+    val cameraDenied = stringResource(Res.string.chat_attach_camera_denied)
+    val attachFailed = stringResource(Res.string.chat_attach_failed)
+    val foldersFailed = stringResource(Res.string.chat_folders_failed)
+    val offlineFiles = stringResource(Res.string.offline_attach_blocked)
+    androidx.compose.runtime.LaunchedEffect(host) {
+        host.attachmentNotices.collect { n ->
+            notice = when (n) {
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY -> tooMany
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_BIG -> tooBig
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.CAMERA_DENIED -> cameraDenied
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.FAILED -> attachFailed
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.FOLDERS_FAILED -> foldersFailed
+                io.github.enricof64.eri.chatui.composer.AttachmentNotice.OFFLINE -> offlineFiles
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(5000); notice = null } }
+    val condenseFailure by host.condenseFailure.collectAsState()
+    val composerPlatform = remember(host) { io.github.enricof64.eri.chatui.composer.IosComposerPlatform(host) }
     androidx.compose.runtime.LaunchedEffect(host) { host.loadAgents() }
     var deleting by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -110,11 +139,17 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             }
         } else null,
     )
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.github.enricof64.eri.chat.ui.LocalComposerPlatform provides composerPlatform,
+        // the unlock in front of an «Approve» (Face ID / passcode): once per call, a refusal lands in the notice line
+        io.github.enricof64.eri.chat.ui.LocalUnlockThen provides { title, _, _, then -> host.unlockThen(title, then) },
+    ) {
     ConversationPane(
         model = ConversationPaneModel(
             state = cs, attachments = attachments, editing = editing, reasoning = reasoning, reasoningModel = null,
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
-            deepSearch = deep, imageMode = imageMode, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
+            deepSearch = deep, imageMode = imageMode,
+            deepSearchOffered = host.composerEnabled, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },
@@ -129,6 +164,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
                 tailVisible = pendingNow.isNotEmpty(),
                 listTail = if (pendingNow.isNotEmpty()) ({ pendingTailItems(pendingNow, errs, host) }) else null,
                 aboveComposer = {
+                    notice?.let { NoticeLine(it, onDismiss = { notice = null }) }
+                    condenseFailure?.let { f -> NoticeLine(stringResource(io.github.enricof64.eri.chatui.composer.condenseFailureText(f)), onDismiss = host::dismissCondenseFailure) }
                     cs.error?.takeIf { it.isNotBlank() && cs.messages.isNotEmpty() }?.let { NoticeLine(it, onDismiss = host::dismissError) }
                     io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(host, approvalStrings)
                 },
@@ -164,7 +201,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onExport = conv::export,
             onDelete = { deleting = true },
             onPromoteAll = { host.promote() },
-            onNotice = {},
+            onNotice = { notice = it },
             message = message,
             voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = { host.voice?.start(cs.conversation?.id) }),
             onPickAgent = host::pickAgentById,
@@ -172,9 +209,10 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onDraftConsumed = host::handBackConsumed,
             onLinkFolder = if (host.tools != null && online) host::openFolderPicker else null,
             onUnlinkFolder = { f -> host.setFolders(linkedFoldersNow(cs, host).filterNot { it == f }) },
-            onDecideApproval = { id, approve, remember -> conv.decideApproval(id, approve, remember) },
+            // no lock to ask on this host: the card says «approve on the phone»
+            onDecideApproval = if (host.canApprove) { id, approve, remember -> conv.decideApproval(id, approve, remember) } else null,
             loadApprovalImage = { id -> host.approvalImage(id) },
-            groupApprovals = GroupApprovalActions(
+            groupApprovals = if (!host.canApprove) null else GroupApprovalActions(
                 onToggle = host::toggleGroupItem, onSelectAll = host::selectAllGroup,
                 onApprove = { g, ids -> host.decideGroupNow(g, approve = true, ids = ids) },
                 onDenyAll = { g -> host.decideGroupNow(g, approve = false) },
@@ -184,6 +222,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         ),
         modifier = modifier,
     )
+    }
+    if (host.tools != null) io.github.enricof64.eri.chatui.composer.FolderPickerSheet(host.folderLink)
     if (renaming) cs.conversation?.let { c -> io.github.enricof64.eri.chat.ui.RenameDialog(c.title, onDismiss = { renaming = false }, onSave = { conv.rename(it) }) }
     if (moving) cs.conversation?.let { c -> io.github.enricof64.eri.chatui.more.MoveToProjectDialog(host, c, onDismiss = { moving = false }) }
     if (deleting) io.github.enricof64.eri.chat.ui.ConfirmDialog(

@@ -90,11 +90,6 @@ private fun PendingActions(m: PendingMessage, controller: ChatHost) {
     }
 }
 
-/** The waiting messages of the open chat at the bottom of its message list (a reversed list: first = lowest). */
-fun LazyListScope.pendingItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
-    items(pending.asReversed(), key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }
-}
-
 /** The waiting messages of the open chat after its messages, in a list that is not reversed (the shared conversation pane): oldest first. */
 fun LazyListScope.pendingTailItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
     items(pending, key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }

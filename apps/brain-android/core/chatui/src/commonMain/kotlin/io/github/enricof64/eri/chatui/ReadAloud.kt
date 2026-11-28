@@ -64,13 +64,6 @@ class ReadAloudController(private val out: SpeechOut) : ReadAloud {
 @Composable
 expect fun rememberReadAloud(): ReadAloud?
 
-/** Stops the reading when the composable that calls it leaves the composition (the chat is closed or navigated away from). */
-@Composable
-fun ReadAloudStopOnLeave() {
-    val readAloud = rememberReadAloud()
-    DisposableEffect(readAloud) { onDispose { readAloud?.stop() } }
-}
-
 /** What is spoken: the answer without Markdown marks, code blocks and link targets (same rule as the Android action). */
 object SpeechText {
     private val codeBlock = Regex("```[\\s\\S]*?```")

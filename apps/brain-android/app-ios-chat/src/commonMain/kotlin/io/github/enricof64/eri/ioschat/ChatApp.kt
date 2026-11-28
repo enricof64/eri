@@ -135,8 +135,6 @@ class ChatAppEnv(
     val devWorkDialog: String? = null,
     /** DEBUG SEAM: start in focus mode (`YES`) or out of it (`NO`). */
     val devFocus: Boolean? = null,
-    /** DEBUG SEAM: draw the open chat with the shared conversation pane (SPEC 700). */
-    val devPane: Boolean = true,
     /** SPEC §470: the shares the share extension left for ERI Chat (the files already copied to the app's own temp folder); each call hands them over once. Null = no extension. */
     val shareDrain: (() -> List<SharedChat>)? = null,
 )
@@ -218,7 +216,6 @@ fun ChatApp(env: ChatAppEnv) {
         }
         LaunchedEffect(controller) {
             env.devFocus?.let { controller.focus?.set(it) }
-            io.github.enricof64.eri.chatui.ChatPaneSeam.shared = env.devPane
             controller.spaces?.devStart = when (env.devWorkDialog) {
                 "chat" -> io.github.enricof64.eri.chatui.spaces.StartDialog.CHAT
                 "project" -> io.github.enricof64.eri.chatui.spaces.StartDialog.PROJECT

@@ -82,32 +82,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 private fun providerLabel(provider: String) = stringResource(if (provider == KnowledgeFolder.PROVIDER_LOCAL) Res.string.chat_folder_local else Res.string.chat_folder_nc)
 
-/** The folders this chat works with, as chips above the field: tap the X to unlink. */
-@Composable
-fun LinkedFolderChips(folders: List<KnowledgeFolder>, onRemove: (KnowledgeFolder) -> Unit) {
-    if (folders.isEmpty()) return
-    val c = BrainTheme.colors
-    val remove = stringResource(Res.string.chat_folder_remove)
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        folders.forEach { f ->
-            Row(
-                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(18.dp)).padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp), tint = c.t2)
-                Text(f.name, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 160.dp).padding(horizontal = 6.dp))
-                Box(Modifier.size(36.dp).clickable { onRemove(f) }.semantics { contentDescription = remove }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Close, null, Modifier.size(14.dp), tint = c.t3)
-                }
-            }
-        }
-    }
-}
-
 /** The picker as a full-screen sheet: sources, search, breadcrumb, sub-folders with «Choose», the chosen ones, «Done». */
 @Composable
 fun FolderPickerSheet(link: FolderLink) {

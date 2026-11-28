@@ -25,15 +25,6 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
-/** «Focus mode» in the conversation header; nothing on a host without it (ERI Brain's Chat tab). */
-@Composable
-fun FocusToggleButton(controller: ChatHost, modifier: Modifier = Modifier) {
-    val focus = controller.focus ?: return
-    IconButton(onClick = focus::toggle, modifier.size(36.dp)) {
-        Icon(Icons.Rounded.Fullscreen, stringResource(Res.string.focus_on), Modifier.size(22.dp), tint = BrainTheme.colors.t2)
-    }
-}
-
 /** What stays of the header in focus mode: the way back and the way out of focus, nothing else. */
 @Composable
 fun FocusBar(controller: ChatHost, onBack: () -> Unit) {

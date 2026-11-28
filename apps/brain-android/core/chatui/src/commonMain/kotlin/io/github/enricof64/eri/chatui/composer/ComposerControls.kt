@@ -185,34 +185,3 @@ internal fun optionLabel(option: String, short: Boolean = false): String = when 
     ModelThinking.ON -> stringResource(Res.string.chat_reasoning_on)
     else -> if (short) levelName(option) else stringResource(Res.string.chat_reasoning_level, levelName(option))
 }
-
-/** The shared ring and its popover; «Condense now» is the action. */
-@Composable
-internal fun ContextRing(ctx: ChatContext, condensing: Boolean, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
-    val pct = ctx.pct
-    val pctText = ContextRingMath.percent(pct)
-    val used = ContextRingMath.tokens(ctx.usedTokens)
-    val window = ContextRingMath.tokens(ctx.windowTokens)
-    val atText = (ctx.condenseAt * 100).toInt()
-    val extra = listOfNotNull(
-        when {
-            ctx.condensations == 1 -> stringResource(Res.string.chat_ctx_condensed_once)
-            ctx.condensations > 1 -> stringResource(Res.string.chat_ctx_condensed_many, ctx.condensations.toString())
-            else -> null
-        },
-        spend?.let { stringResource(Res.string.chat_total, it) },
-    ).joinToString("\n").ifBlank { null }
-    val labels = ContextRingLabels(
-        usage = stringResource(if (ctx.estimated) Res.string.chat_ctx_usage_estimated else Res.string.chat_ctx_usage, used, window, pctText),
-        note = if (ctx.auto) stringResource(Res.string.chat_ctx_auto, atText) else stringResource(Res.string.chat_ctx_auto_off),
-        extra = extra,
-        action = if (canCondense || condensing) stringResource(Res.string.chat_ctx_condense_now) else null,
-        description = stringResource(Res.string.chat_ctx_description, pctText),
-        title = stringResource(Res.string.chat_ctx_title),
-    )
-    ContextRingButton(
-        percent = pct, labels = labels, actionEnabled = canCondense, onAction = onCondense,
-        highFrom = (if (ctx.condenseAt in 0.01..1.0) ctx.condenseAt else ChatContext.DEFAULT_CONDENSE_AT) * 100,
-        actionBusy = condensing, closeOnAction = false,
-    )
-}

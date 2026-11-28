@@ -173,6 +173,8 @@ class ConversationPaneModel(
     val highlightId: String? = null,
     /** What the host adds to the view (ERI Chat on iOS); null = nothing. */
     val slots: ConversationSlots? = null,
+    /** The composer's «Deep Search» chip is offered (false: a host with no composer controls, ERI Brain's chat tab on iOS). */
+    val deepSearchOffered: Boolean = true,
 ) {
     /** Who answers: the agent's name, else the assistant's. */
     val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
@@ -606,7 +608,7 @@ fun ConversationPane(
                     leadingChips = extras?.composerChips,
                     hint = extras?.composerHint,
                     sendWhileBusy = extras?.sendWhileBusy == true,
-                    showDeepSearch = extras == null,
+                    showDeepSearch = extras == null && model.deepSearchOffered,
                     reply = model.reply.takeIf { extras == null },
                     replyWhatsApp = io.github.enricof64.eri.chat.conversation.ReplyQuote.isWhatsApp(s.conversation),
                     onCancelReply = actions.onCancelReply,

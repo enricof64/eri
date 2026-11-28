@@ -35,41 +35,6 @@ internal fun rememberApprovalNow(active: Boolean): State<Long> = produceState(no
     while (active) { delay(1_000); value = nowMillis() }
 }
 
-/**
- * The approval cards under the conversation (SPEC §26.3, §312, SPEC 612): the cards are Android's, [InlineApprovalCard] for a
- * single request and [GroupedApproval] / [GroupedApprovalResult] for a group; this only hands them the controller. [LazyListScope]
- * items of the (reversed) message list. «Deny» is never gated; the approve unlocks once, through [ChatHost.unlockThen]
- * (so a missing lock or a refusal still lands in [ApprovalNoticeLine]).
- */
-fun LazyListScope.approvalItems(ui: InlineApprovalsUi, rows: List<ApprovalRow>, controller: ChatHost) {
-    val actions = GroupApprovalActions(
-        onToggle = controller::toggleGroupItem,
-        onSelectAll = controller::selectAllGroup,
-        onApprove = { group, ids -> controller.decideGroupNow(group, approve = true, ids = ids) },
-        onDenyAll = { group -> controller.decideGroupNow(group, approve = false) },
-        onDenyItem = { group, id -> controller.decideGroupNow(group, approve = false, only = id) },
-        onDismiss = controller::dismissGroup,
-    )
-    rows.forEach { row ->
-        item(key = row.key) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                CompositionLocalProvider(LocalUnlockThen provides { title, _, _, then -> controller.unlockThen(title, then) }) {
-                    when (row) {
-                        is ApprovalRow.Single -> InlineApprovalCard(
-                            row.card, sending = row.card.id in ui.sending, error = ui.errors[row.card.id],
-                            // no lock to ask on this host: the card says «approve on the phone»
-                            onDecide = { approve: Boolean, remember: Boolean -> controller.decideCard(row.card, approve, remember) }.takeIf { controller.canApprove },
-                            loadImage = controller::approvalImage,
-                        )
-                        is ApprovalRow.Group -> GroupedApproval(row.group, row.ui, actions.takeIf { controller.canApprove })
-                        is ApprovalRow.Result -> GroupedApprovalResult(row.id, row.ui, actions)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** The unlock's notice as one quiet line above the composer. */
 @Composable
 fun ApprovalNoticeLine(controller: ChatHost, strings: ApprovalStrings) {
