@@ -27,10 +27,10 @@ permissions:
   pull-requests: read
   actions: read
 
-# A manual build is never cancelled by a newer one for the same ref.
 concurrency:
   group: eri-task-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer dispatch on a branch supersedes the older one; never on main/tags.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   eri-task:

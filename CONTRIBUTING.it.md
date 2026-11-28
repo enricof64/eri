@@ -129,6 +129,15 @@ passare ha bisogno di un servizio attivo, sta testando il servizio, non il codic
 Se una CI è rossa, il job scrive un riepilogo con il comando esatto per
 riprodurre il problema. Guida completa: [`docs/dev/testing-and-ci.md`](docs/dev/testing-and-ci.md).
 
+### Costo della CI: leggero a ogni push, pesante una volta
+
+Un push su una PR esegue solo i controlli leggeri. Test, immagini e build
+Android partono con l'etichetta `ci:full` (`gh pr edit <N> --add-label ci:full`
+quando il ramo è pronto; poi si rifanno a ogni push successivo) oppure a
+`ready_for_review`. Finché non partono, lo stato `Full CI` resta in attesa
+("full CI not requested"): si unisce solo quando è verde. Dettagli (in inglese):
+[`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
+
 ## Sicurezza
 
 Se trovi una vulnerabilità — soprattutto se tocca identità, risoluzione degli

@@ -15,11 +15,27 @@
 # (a JSON label list, e.g. ["self-hosted","mylabel"]); unset → ubuntu-latest.
 # Never point it at a self-hosted runner on a PUBLIC repository: pull requests
 # from forks would run their code on that machine.
+#
+# ── POLITICA (dal 2026-11-28): «leggero a ogni push, pesante UNA volta» ─────
+# Ogni push gira SOLO i controlli leggeri: `checks` (segreti, licenze, pin,
+# lint, piano) più i workflow brevi su percorsi propri (privacy, iOS compile,
+# migrations). I controlli PESANTI — Tests (suite Python/Go/eri-pi), Build
+# images, Android (test + APK) — girano solo se la PR ha l'etichetta `ci:full`
+# (evento `labeled`, e ogni push SUCCESSIVO finché l'etichetta c'è) oppure alla
+# transizione draft → `ready_for_review`. Lo stato «Full CI» (commit status,
+# non check: resta PENDING senza mandare mail) dice se il pesante è verde sulla
+# testa della PR; un merge è lecito solo con «Full CI» = success (vedi
+# docs/dev/ci-policy.md). Le promozioni su main (tests/immagini/APK) si fidano
+# solo di una testa con «Full CI» completo, non di un giro leggero.
 name: PR
 
 on:
   pull_request:
     branches: [main]
+    # `labeled`/`unlabeled`/`ready_for_review` sono ciò che fa partire il giro
+    # PESANTE (vedi «Politica» sotto): senza di loro l'etichetta `ci:full`
+    # non farebbe nulla finché non arriva un nuovo push.
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
 
 # Minimo indispensabile a livello di workflow: leggere il codice. L'unico
 # permesso di scrittura è `packages: write` sul job `images`, sotto.
@@ -33,6 +49,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ── Che giro è? ──────────────────────────────────────────────────────────
+  modo:
+    name: Mode
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      completo: ${{ steps.m.outputs.completo }}
+      rilevante: ${{ steps.m.outputs.rilevante }}
+    steps:
+      - name: Light or full run
+        id: m
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETICHETTA: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          AZIONE: ${{ github.event.action }}
+          NUMERO: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+          completo=false
+          [ "$ETICHETTA" = true ] && completo=true
+          [ "$AZIONE" = ready_for_review ] && completo=true
+          # `rilevante`: il pesante serve? No se la PR tocca solo documentazione
+          # (.md, docs/, LICENSE, template GitHub). API in errore → serve.
+          rilevante=true
+          if files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMERO}/files" --jq '.[].filename' 2>/dev/null) && [ -n "$files" ]; then
+            if ! grep -qvE '(\.md$|^docs/|^LICENSE|^\.github/(ISSUE_TEMPLATE/|PULL_REQUEST_TEMPLATE))' <<<"$files"; then
+              rilevante=false
+            fi
+          fi
+          echo "completo=$completo" >> "$GITHUB_OUTPUT"
+          echo "rilevante=$rilevante" >> "$GITHUB_OUTPUT"
+          echo "Run: completo=$completo (etichetta ci:full=$ETICHETTA, azione=$AZIONE), pesante necessario=$rilevante" >> "$GITHUB_STEP_SUMMARY"
+
   # ── I cancelli: secondi, al massimo un minuto ────────────────────────────
   # Segreti, licenze, versioni fissate, lint e il piano «What to check».
   # Tutto ciò che costa (test, APK, immagini) ha `needs: checks`: se un
@@ -57,7 +109,8 @@ jobs:
 
   tests:
     name: Tests
-    needs: checks
+    needs: [checks, modo]
+    if: needs.modo.outputs.completo == 'true'
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
@@ -67,7 +120,8 @@ jobs:
 
   images:
     name: Build images
-    needs: checks
+    needs: [checks, modo]
+    if: needs.modo.outputs.completo == 'true'
     uses: ./.github/workflows/images.yml
     permissions:
       contents: read
@@ -86,7 +140,8 @@ jobs:
   # android-*.yml restano per main (pubblicazione e promozione).
   android:
     name: Android
-    needs: checks
+    needs: [checks, modo]
+    if: needs.modo.outputs.completo == 'true'
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
     permissions:
@@ -100,20 +155,30 @@ jobs:
     name: Checks result
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     # `always()` è necessario: senza, questo job verrebbe saltato quando un
-    # dipendente fallisce, e un controllo obbligatorio "skipped" resta in attesa
-    # per sempre invece di segnare rosso — la PR risulterebbe bloccata senza
-    # dire perché.
+    # dipendente fallisce, e un controllo "skipped" non segnala rosso.
     if: always()
-    needs: [checks, tests, images, android]
+    needs: [modo, checks, tests, images, android]
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Serve per il commit status «Full CI» (pending/success/failure): non è
+      # un check, quindi non manda mail e resta pending finché il pesante non
+      # è stato chiesto e finito.
+      statuses: write
     steps:
-      # Ognuno dei quattro deve essere `success`. Un job SALTATO perché un
-      # cancello è rosso risulta `skipped`, e `skipped` qui è rosso: non si
-      # unisce una PR i cui test non sono mai partiti. Quando invece non c'è
-      # niente da fare (nessuna app o immagine toccata), i job interni si
-      # saltano ma il chiamante resta `success`.
+      # Giro LEGGERO (niente ci:full): «Checks result» dice se i cancelli
+      # leggeri sono verdi; «Full CI» resta PENDING («full CI not requested
+      # (label ci:full)») se la PR tocca altro che documentazione.
+      # Giro COMPLETO: ognuno dei quattro deve essere `success` (o `skipped`
+      # = niente da fare); «Full CI» diventa success/failure di conseguenza.
       - name: Riepiloga
+        if: ${{ !cancelled() }}
         env:
+          GH_TOKEN: ${{ github.token }}
+          SHA_TESTA: ${{ github.event.pull_request.head.sha }}
+          URL_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMPLETO: ${{ needs.modo.outputs.completo }}
+          RILEVANTE: ${{ needs.modo.outputs.rilevante }}
           CODICE: ${{ needs.checks.result }}
           TEST: ${{ needs.tests.result }}
           IMMAGINI: ${{ needs.images.result }}
@@ -121,6 +186,8 @@ jobs:
         run: |
           {
             echo "## Checks result"
+            echo
+            echo "Mode: **$([ "$COMPLETO" = true ] && echo full || echo light)**"
             echo
             echo "| Controllo | Esito |"
             echo "| --- | --- |"
@@ -131,26 +198,55 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-          # Con i cancelli verdi, un gruppo `skipped` vuol dire "niente da fare"
-          # (un workflow riusabile con tutti i job saltati risulta skipped):
-          # va bene. Se i cancelli sono rossi, lo dice già CODICE.
+          stato() {  # stato <state> <descrizione>: commit status «Full CI»
+            [ -n "${SHA_TESTA:-}" ] || return 0
+            gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA_TESTA}" \
+              -f state="$1" -f context="Full CI" -f description="$2" \
+              -f target_url="$URL_RUN" >/dev/null ||
+              echo "::warning::Impossibile scrivere lo stato «Full CI»"
+          }
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          if [ "$CODICE" = success ] && ok "$TEST" && ok "$IMMAGINI" && ok "$ANDROID"; then
-            echo "Tutto verde: la PR si può unire." >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$CODICE" != success ]; then
+            [ "$COMPLETO" = true ] && stato failure "completo: un cancello rapido è rosso" \
+                                   || stato pending "light gates red; then add label ci:full"
+            {
+              echo "**La PR non è pronta per il merge.**"
+              echo
+              echo "Un cancello rapido è rosso: gli altri controlli sono stati"
+              echo "saltati apposta. Sistema quello e rilancia."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Cancelli rapidi rossi — cancelli: $CODICE"
+            exit 1
+          fi
+
+          if [ "$COMPLETO" != true ]; then
+            if [ "$RILEVANTE" = false ]; then
+              stato success "not needed (documentation only)"
+              echo "Light run, docs only: nothing heavy to run. OK to merge." >> "$GITHUB_STEP_SUMMARY"
+            else
+              stato pending "full CI not requested (label ci:full)"
+              {
+                echo "**Light checks green. Full CI not requested (label ci:full).**"
+                echo
+                echo "Add the label (\`gh pr edit <N> --add-label ci:full\`) to run"
+                echo "tests, images and Android once; «Full CI» stays PENDING until then."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
 
+          if ok "$TEST" && ok "$IMMAGINI" && ok "$ANDROID"; then
+            stato success "completo: tests, images, android green"
+            echo "Tutto verde: la PR si può unire." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          stato failure "completo: tests=$TEST images=$IMMAGINI android=$ANDROID"
           {
             echo "**La PR non è pronta per il merge.**"
             echo
-            if [ "$CODICE" != success ]; then
-              echo "Un cancello rapido è rosso: test, APK e immagini sono stati"
-              echo "saltati apposta. Sistema quello e rilancia."
-            else
-              echo "Apri il job rosso qui a sinistra: ognuno scrive in questo"
-              echo "riepilogo che cosa si è rotto e come riprodurlo in locale."
-            fi
+            echo "Apri il job rosso qui a sinistra: ognuno scrive in questo"
+            echo "riepilogo che cosa si è rotto e come riprodurlo in locale."
           } >> "$GITHUB_STEP_SUMMARY"
-
-          echo "::error::Controlli falliti — cancelli: $CODICE, test: $TEST, immagini: $IMMAGINI, android: $ANDROID"
+          echo "::error::Controlli falliti — test: $TEST, immagini: $IMMAGINI, android: $ANDROID"
           exit 1

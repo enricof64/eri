@@ -48,8 +48,9 @@ permissions:
 concurrency:
   # Una run alla volta; una nuova annulla la vecchia (nessun tag di produzione
   # in gioco, quindi annullare a metà lascia al massimo un `multiarch` vecchio).
-  group: images-arm64
-  cancel-in-progress: true
+  group: images-arm64-${{ github.ref }}
+  # Never cancel a run on a release tag.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   arm64:

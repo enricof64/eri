@@ -46,6 +46,7 @@ permissions:
   contents: read
   pull-requests: read
   actions: read
+  statuses: read   # «Full CI» of the PR head (APK promotion)
 
 # On main a run is never cancelled: an interrupted merge run would leave main
 # without the APK of that merge. Runs of the same ref queue instead (GitHub

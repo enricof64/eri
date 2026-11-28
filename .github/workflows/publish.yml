@@ -40,6 +40,8 @@ jobs:
       # `piano` cerca la PR mergiata e la sua run verde di pr.yml.
       pull-requests: read
       actions: read
+      # «Full CI» commit status of the PR head: promotion trusts only a full run.
+      statuses: read
 
   # I test (lenti) partono solo dopo i cancelli rapidi, come sulla PR.
   tests:

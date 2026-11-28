@@ -179,6 +179,19 @@ cmd_promozione() {
       riepilogo "PR #${pr}: nessuna run riuscita di ${workflow} sulla testa ${testa:0:7}: si esegue."
       echo "promuovibile=false"; return
     fi
+    # Dal 2026-11-28 una run di pr.yml verde può essere LEGGERA (test, immagini
+    # e APK saltati). Ci si fida solo di una testa il cui stato «Full CI» è
+    # success e dice «completo»: scritto dal giro pesante di pr.yml.
+    if [ "$workflow" = "pr.yml" ]; then
+      local pieno
+      pieno=$(gh api "repos/${REPO}/commits/${testa}/statuses" \
+                --jq '[.[] | select(.context == "Full CI")][0] | select(.state == "success" and (.description | startswith("completo"))) | .state' \
+                2>/dev/null) || pieno=""
+      if [ -z "$pieno" ]; then
+        riepilogo "PR #${pr}: la testa ${testa:0:7} non ha «Full CI» completo (giro solo leggero): si esegue."
+        echo "promuovibile=false"; return
+      fi
+    fi
     if [ "$artefatto" != "-" ]; then
       # `{pr}` nel nome diventa il numero della PR trovata.
       artefatto="${artefatto//\{pr\}/$pr}"

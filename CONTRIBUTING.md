@@ -198,6 +198,15 @@ author, or the lead, runs `spec-renumber.py N --base <commit before that merge>`
 Conflict markers left by step 2 in a section file (you and main both edited
 it) must be resolved by hand; CI stays red until they are.
 
+## CI cost: light on every push, heavy once
+
+A push to a PR runs only the light checks. Tests, images and the Android build
+run when the PR has the label `ci:full` (add it with
+`gh pr edit <N> --add-label ci:full` when the branch is ready; it then reruns on
+each later push) or at `ready_for_review`. The commit status `Full CI` stays
+pending ("full CI not requested") until then; merge only when it is green.
+Details: [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
+
 ## Pull requests
 
 Small and focused beats large and complete. Explain what you changed and why in

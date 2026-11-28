@@ -22,6 +22,10 @@ name: Install smoke
 on:
   pull_request:
     branches: [main]
+    # Heavy (45 min cap): on a PR only with label `ci:full` (labeled event, and
+    # every later push while the label stays) or at ready_for_review; see
+    # docs/dev/ci-policy.md.
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
     paths:
       - install.sh
       - install/**
@@ -41,6 +45,10 @@ concurrency:
 jobs:
   install:
     name: install.sh from scratch (local build, fake LLM)
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action == 'ready_for_review' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     env:
@@ -161,10 +169,15 @@ jobs:
           [ "$(grep -E '^CONNECTOR_ENCRYPTION=' .env | cut -d= -f2)" = required ]
           docker compose exec -T mem0-api sh -c 'test -s /run/secrets/connectors/connector.key'
           docker compose exec -T mem0-api sh -c 'touch /run/secrets/connectors/x 2>/dev/null' && { echo "::error::the key mount is writable"; exit 1; } || true
-          docker compose logs mem0-api 2>&1 | grep -q 'connector-crypto: ok'
+          # Capture first: `grep -q` closes the pipe at the first match, `docker compose
+          # logs` then dies of SIGPIPE and `pipefail` turns a found line into a failure
+          # (seen 2026-11-28, run 46174133832: the line was in the log).
+          logs="$(docker compose logs mem0-api 2>&1)"
+          grep -q 'connector-crypto: ok' <<<"$logs"
           # il segreto vero e proprio non e' mai finito in un log
           key="$(cut -d: -f2 secrets/connectors/connector.key)"
-          if docker compose logs --no-color 2>&1 | grep -qF "$key"; then echo "::error::the key is in a log"; exit 1; fi
+          alllogs="$(docker compose logs --no-color 2>&1)"
+          if grep -qF "$key" <<<"$alllogs"; then echo "::error::the key is in a log"; exit 1; fi
           # REST auth: enforce dentro i processi
           for s in mem0-api eri-rag-api; do
             [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = enforce ] || { echo "::error::$s not enforcing"; exit 1; }
