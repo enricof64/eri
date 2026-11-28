@@ -29,6 +29,10 @@ import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_delete
 import io.github.enricof64.eri.chatui.resources.chat_delete_body
 import io.github.enricof64.eri.chatui.resources.chat_delete_title
+import io.github.enricof64.eri.chatui.resources.temp_chat_confirm_body
+import io.github.enricof64.eri.chatui.resources.temp_chat_confirm_end
+import io.github.enricof64.eri.chatui.resources.temp_chat_confirm_title
+import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 import io.github.enricof64.eri.chatui.resources.chat_reply_assistant
 import io.github.enricof64.eri.shared.history.ChatSource
 import org.jetbrains.compose.resources.stringResource
@@ -44,7 +48,20 @@ fun ChatHost.pickAgentById(id: String?) { pickAgent(agents.value?.firstOrNull { 
  */
 @Composable
 fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
-    val conv = host.conv
+    val normalConv = host.conv
+    // SPEC §713 (plan B6): a temporary chat is a view model of its own on this same pane; `conv` is what the pane shows and acts on
+    val tvm by normalConv.temporaryVm.collectAsState()
+    val conv = tvm ?: normalConv
+    val tmp = tvm != null
+    var confirmEnd by remember { mutableStateOf(false) }
+    tvm?.let { t ->
+        val status by t.temporaryStatus.collectAsState()
+        if (status.over || status.errorCode != null) {
+            io.github.enricof64.eri.chat.temporary.TemporaryEndedPane(
+                status, onClose = { host.closeTemporaryChat() }, onNew = { host.startTemporaryChat() }, modifier = modifier)
+            return
+        }
+    }
     val cs by conv.state.collectAsState()
     val attachments by conv.attachments.collectAsState()
     val editing by conv.editing.collectAsState()
@@ -54,7 +71,9 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val thinking by conv.thinkingUi.collectAsState()
     val deep by conv.deepSearch.collectAsState()
     val imageMode by conv.imageMode.collectAsState()
-    val approvals by host.approvals.collectAsState()
+    val hostApprovals by host.approvals.collectAsState()
+    val tempApprovals by conv.approvals.collectAsState()
+    val approvals = if (tmp) tempApprovals else hostApprovals
     val showThinking by conv.showThinking.collectAsState()
     val reply by conv.replyTo.collectAsState()
     val highlight by conv.highlight.collectAsState()
@@ -111,15 +130,15 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         animations = animations,
         onCopy = { m -> clipboard.setText(AnnotatedString(m.text)) },
         onShare = { m -> share(m.text) },
-        onEdit = if (cs.canSend && host.messageActions) { m -> host.startEdit(m) } else null,
-        onReply = if (cs.canSend && host.messageActions) { m -> host.startReply(m) } else null,
-        onRegenerate = if (cs.canSend) { m -> host.regenerate(m) } else null,
+        onEdit = if (cs.canSend && host.messageActions && !tmp) { m -> host.startEdit(m) } else null,
+        onReply = if (cs.canSend && host.messageActions && !tmp) { m -> host.startReply(m) } else null,
+        onRegenerate = if (cs.canSend && !tmp) { m -> host.regenerate(m) } else null,
         onReadAloud = readAloud?.let { r -> { m -> r.toggle(m.id, m.text) } },
         readingId = reading,
-        onSwitchBranch = if (!cs.offlineCopy && host.messageActions) { id -> host.switchBranch(id) } else null,
+        onSwitchBranch = if (!cs.offlineCopy && host.messageActions && !tmp) { id -> host.switchBranch(id) } else null,
         onPromote = null,
         onReconnect = if (cs.lostTurnId != null) { _ -> host.retry() } else null,
-        onCancelTimer = if (cs.conversation?.readOnly != true && !cs.offlineCopy && host.timersEnabled) { t -> host.cancelTimer(t) } else null,
+        onCancelTimer = if (cs.conversation?.readOnly != true && !cs.offlineCopy && host.timersEnabled && !tmp) { t -> host.cancelTimer(t) } else null,
         onSource = { src: ChatSource ->
             if (sourceOpener != null && io.github.enricof64.eri.chat.conversation.ChatSources.action(src) is io.github.enricof64.eri.chat.conversation.SourceAction.OpenDocument) sourceOpener.open(src)
             else listOfNotNull(src.url, src.link).firstOrNull { it.startsWith("https://") || it.startsWith("http://") }?.let { u -> runCatching { uri.openUri(u) } }
@@ -147,15 +166,17 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             state = cs, attachments = attachments, editing = editing, reasoning = reasoning, reasoningModel = null,
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
             deepSearch = deep, imageMode = imageMode,
-            deepSearchOffered = host.composerEnabled, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
+            deepSearchOffered = host.composerEnabled && !tmp, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },
-            voiceChatOffered = host.voice != null && online && host.temporary.value == null && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
+            voiceChatOffered = host.voice != null && online && !tmp && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
             folders = if (tools != null) linkedFolders else emptyList(),
             slots = ConversationSlots(
                 focusMode = focusOn,
+                temporary = tmp,
                 banner = {
+                    if (tmp) io.github.enricof64.eri.chat.temporary.TemporaryBanner(onEnd = { if (cs.messages.isNotEmpty()) confirmEnd = true else host.closeTemporaryChat() })
                     if (focusOn) io.github.enricof64.eri.chatui.focus.FocusBar(host, onBack = host::back)
                 },
                 tailVisible = pendingNow.isNotEmpty(),
@@ -170,8 +191,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         ),
         actions = ConversationPaneActions(
             onMenu = null,
-            onBack = host::back,
-            onTemporaryChat = host::startTemporaryChat,
+            onBack = if (tmp) ({ if (cs.messages.isNotEmpty()) confirmEnd = true else host.closeTemporaryChat() }) else host::back,
+            onTemporaryChat = if (tmp) null else host::startTemporaryChat,
             onSend = host::send,
             onStop = host::stop,
             onLoadOlder = host::loadOlder,
@@ -201,10 +222,10 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onNotice = { notice = it },
             message = message,
             voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = host::startVoice),
-            onPickAgent = host::pickAgentById,
+            onPickAgent = { id -> if (!tmp) host.pickAgentById(id) },
             onAnswerAsk = { ask, d -> host.answerAsk(ask, d) },
             onDraftConsumed = host::handBackConsumed,
-            onLinkFolder = if (host.tools != null && online) host::openFolderPicker else null,
+            onLinkFolder = if (host.tools != null && online && !tmp) host::openFolderPicker else null,
             onUnlinkFolder = { f -> host.setFolders(linkedFoldersNow(cs, host).filterNot { it == f }) },
             // no lock to ask on this host: the card says «approve on the phone»
             onDecideApproval = if (host.canApprove) { id, approve, remember -> conv.decideApproval(id, approve, remember) } else null,
@@ -221,6 +242,13 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     )
     }
     if (host.tools != null) io.github.enricof64.eri.chatui.composer.FolderPickerSheet(host.folderLink)
+    tvm?.let { t ->
+        val phoneAsk by t.phoneRequest.collectAsState()
+        phoneAsk?.let { r -> io.github.enricof64.eri.chat.temporary.TemporaryPhoneDialog(r) { allow -> t.answerPhoneRequest(allow) } }
+    }
+    if (confirmEnd) io.github.enricof64.eri.chat.ui.ConfirmDialog(
+        stringResource(Res.string.temp_chat_confirm_title), stringResource(Res.string.temp_chat_confirm_body), stringResource(Res.string.temp_chat_confirm_end),
+        onDismiss = { confirmEnd = false }, onConfirm = { host.closeTemporaryChat() })
     if (renaming) cs.conversation?.let { c -> io.github.enricof64.eri.chat.ui.RenameDialog(c.title, onDismiss = { renaming = false }, onSave = { conv.rename(it) }) }
     if (moving) cs.conversation?.let { c -> io.github.enricof64.eri.chatui.more.MoveToProjectDialog(host, c, onDismiss = { moving = false }) }
     if (deleting) io.github.enricof64.eri.chat.ui.ConfirmDialog(

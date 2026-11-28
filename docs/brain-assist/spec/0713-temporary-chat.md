@@ -101,6 +101,17 @@ is quiet, and there is no conversation. The phone's own effect (a Clock timer, a
 person: the confirmation is the client's (plan B8). Tests: a phone action round trip with sweep + control + mutation check, and a waiting turn
 is not in the suspended store even with `ASSIST_SUSPENDED_TURNS=1`.
 
+### 713.10 iOS on the shared pane, and voice in the client (B6, B9; 2026-11-28)
+
+iOS ERI Chat and ERI Brain's Chat tab show a temporary chat on the same `ChatPane` as Android's: `ChatHost.startTemporaryChat()` asks the
+conversation view model for a temporary one (`startTemporaryVm`), and the host's wrappers the pane calls (send, stop, attach, remove,
+pick, paid-model confirm, error line, draft) act on `ChatHost.active` = the temporary view model while it is up. Same rules as Android (B3/B4/B8):
+banner with «End», back arrow with a confirmation, ended pane, nothing that needs a stored message, the phone dialog. Not verified on a
+screen: the Mac is not used by this work; klibs compile on Linux.
+**Voice.** The dictation button of the composer (live transcription into the field, `/v1/app/transcribe/ws`) works in a temporary chat: nothing
+is stored and the server logs only the duration. The hands-free voice mode stays OFF there: its engine opens a socket of its own bound to a stored
+conversation, so a temporary variant would be a separate piece of work (plan B9b). The WebSocket audio turn exists on the server (713.8).
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |

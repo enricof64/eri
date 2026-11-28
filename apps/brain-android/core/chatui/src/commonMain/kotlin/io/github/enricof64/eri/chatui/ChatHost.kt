@@ -275,23 +275,23 @@ class ChatHost(
     val attachmentNotices: kotlinx.coroutines.flow.SharedFlow<io.github.enricof64.eri.chatui.composer.AttachmentNotice> = _notices
 
     fun addAttachments(items: List<io.github.enricof64.eri.chat.data.PendingAttachment>) {
-        val r = io.github.enricof64.eri.chat.data.AttachmentRules.add(conv._attachments.value, items)
-        conv._attachments.value = r.list
+        val r = io.github.enricof64.eri.chat.data.AttachmentRules.add(active._attachments.value, items)
+        active._attachments.value = r.list
         val dropped = items.filter { n -> r.list.none { it.uri == n.uri } }
         if (dropped.isNotEmpty()) tools?.release(dropped)
         r.issues.forEach { _notices.tryEmit(if (it == io.github.enricof64.eri.chat.data.AttachmentRules.Issue.TOO_BIG) io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_BIG else io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY) }
     }
 
     fun removeAttachment(id: String) {
-        val gone = conv._attachments.value.filter { it.id == id }
-        conv._attachments.update { l -> l.filterNot { it.id == id } }
+        val gone = active._attachments.value.filter { it.id == id }
+        active._attachments.update { l -> l.filterNot { it.id == id } }
         tools?.release(gone)
     }
 
     /** The «+» menu: [kind] asks the platform for the picker and adds what comes back. */
     fun pick(kind: io.github.enricof64.eri.chatui.composer.PickKind) {
         val t = tools ?: return
-        val room = io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES - conv._attachments.value.size
+        val room = io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES - active._attachments.value.size
         if (room <= 0) { _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY); return }
         val done: (io.github.enricof64.eri.chatui.composer.PickResult) -> Unit = { r ->
             when (r) {
@@ -907,7 +907,7 @@ class ChatHost(
     }
 
     /** The composer took the handed-back text. */
-    fun handBackConsumed() { conv.draftConsumed() }
+    fun handBackConsumed() { active.draftConsumed() }
 
     /** The chat socket is for the space the chat on screen acts in: another space's socket is let go before this turn. */
     private fun fitSocketToSpace() {
@@ -917,16 +917,16 @@ class ChatHost(
 
     fun send(text: String): Boolean {
         val clean = text.trim()
-        val s = conv.state.value
-        if ((clean.isEmpty() && conv._attachments.value.isEmpty()) || ConversationReducer.running(s) || !(s.canSend || canQueue(s)) || s.loading) return false
+        val s = active.state.value
+        if ((clean.isEmpty() && active._attachments.value.isEmpty()) || ConversationReducer.running(s) || !(s.canSend || canQueue(s)) || s.loading) return false
         // files cannot wait in the queue: say so, keep them in the composer (SPEC §392.3)
-        if (offline != null && conv._attachments.value.isNotEmpty() && (s.offlineCopy || offline.reachable.value == false || offline.hasWaiting(s.conversation?.id, conv.draftKey))) {
+        if (offline != null && active._attachments.value.isNotEmpty() && (s.offlineCopy || offline.reachable.value == false || offline.hasWaiting(s.conversation?.id, active.draftKey))) {
             _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.OFFLINE)
             return false
         }
         fitSocketToSpace()
         // a paid model answering for the first time in this chat: the view model asks the person first (the text stays in the field)
-        return conv.send(clean)
+        return active.send(clean)
     }
 
     private fun sendTurn(clean: String, askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null, withFiles: Boolean = true): Boolean {
@@ -935,10 +935,10 @@ class ChatHost(
     }
 
     /** The person accepted the paid model: the pending message (or regeneration, or second opinion) goes. */
-    fun confirmPaid() { fitSocketToSpace(); conv.confirmPaid() }
+    fun confirmPaid() { fitSocketToSpace(); active.confirmPaid() }
 
     /** The person said no to the paid-model question. */
-    fun dismissPaid() { conv.dismissPaid() }
+    fun dismissPaid() { active.dismissPaid() }
 
     /** «Condense now» in the context ring: the older turns become a summary; the ring and the divider follow. */
     fun condense() {
@@ -1162,10 +1162,10 @@ class ChatHost(
     }
 
     /** The one-line notice above the composer was read. */
-    fun dismissError() = conv._state.update { it.copy(error = null) }
+    fun dismissError() = active._state.update { it.copy(error = null) }
 
     /** «Stop»: asks the server to cancel the turn in flight. */
-    fun stop() { conv.stop() }
+    fun stop() { active.stop() }
 
     /** «Retry» on a bubble whose connection was lost: the turn is shown as running and attached again. */
     fun retry() { fitSocketToSpace(); conv.retryConnection() }
@@ -1225,11 +1225,14 @@ class ChatHost(
         if (history.state.value.offline && history.state.value.filter.query.isBlank()) refreshList()
     }
 
+    /** The chat the pane acts on: the temporary one while it is up (SPEC §713, plan B6), else the person's. The wrappers the pane calls use it. */
+    internal val active: io.github.enricof64.eri.chat.conversation.ConversationViewModel get() = conv.temporaryVm.value ?: conv
+
     // ── temporary chat (SPEC §713): held by the conversation view model, never saved ──
     val temporary: StateFlow<io.github.enricof64.eri.chat.temporary.TemporaryChatController?> get() = conv.temporary
 
     /** «Nuova chat temporanea»: ends the one on screen, if any, and opens a new one over the chat. */
-    fun startTemporaryChat() = conv.startTemporaryChat()
+    fun startTemporaryChat() = conv.startTemporaryVm()
 
     fun closeTemporaryChat() = conv.closeTemporaryChat()
 
@@ -1242,7 +1245,7 @@ class ChatHost(
      */
     fun startVoice() {
         val hook = voice ?: return
-        if (temporary.value != null) return
+        if (conv.temporaryVm.value != null) return
         if (inWork()) { hook.start(_state.value.conversation.conversation?.id); return }
         scope.launch {
             val cid = try {
