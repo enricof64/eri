@@ -411,12 +411,12 @@
     "estimated": false,
     "last_prompt_tokens": 100,
     "model": "eri-tastiera",
-    "percent": 40.8,
+    "percent": 41.4,
     "source": "estimate",
     "summary_chars": 0,
     "turns": 1,
     "upto_id": null,
-    "used_tokens": 13366,
+    "used_tokens": 13580,
     "window_tokens": 32768
    },
    "conversation": {

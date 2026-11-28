@@ -152,6 +152,8 @@ def weight(p: Dict[str, Any]) -> float:
         return 0.9      # unconfirmed (a confirmed one returned above)
     if p.get("kind") == "stated":
         return 1.05
+    if p.get("kind") == "document":
+        return 0.85     # distilled from a document, nobody said or confirmed it (a quiz option is not a preference)
     return 1.0
 
 
@@ -185,6 +187,8 @@ def label(p: Dict[str, Any]) -> str:
         s += f"; CONFLICTS with document {where}: it says {c.get('document_value')}"
     elif p.get("confirmed_at"):
         s += ", confirmed"
+    elif k == "document":
+        s += ", not confirmed"
     elif k in ("conversation", "imported", "derived", "unknown"):
         s += ", unconfirmed"
     return s

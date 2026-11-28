@@ -103,3 +103,68 @@ def test_review_and_about_lists(client, fake):
     assert r.status_code == 200 and r.json()["documents"] == [{"doc_id": "d1"}]
     assert got[1] == {"query": "cauzione", "user_id": "family", "limit": 20, "check": True}
     assert client.get("/v1/app/memory-review?user_id=cleo", headers=h).status_code in (403, 404)
+
+
+# ── SPEC §727: a memory from a document nobody confirmed is not a fact about the person ──
+QUIZ = {"memory": "Prefers to walk barefoot", "_user": "erin",
+        "provenance": {"kind": "document", "title": "Lifestyle quiz", "status": "unconfirmed",
+                       "label": 'from document "Lifestyle quiz", not confirmed'}}
+
+
+def test_unconfirmed_document_preference_is_marked_do_not_assert():
+    line = fmt_memories([QUIZ])
+    assert 'from document "Lifestyle quiz", not confirmed' in line
+    assert "unverified, do not assert" in line
+
+
+def test_label_gets_not_confirmed_even_if_the_api_label_lacks_it():
+    m = dict(QUIZ, provenance={"kind": "document", "label": 'from document "Lifestyle quiz"'})
+    assert "not confirmed" in fmt_memories([m])
+
+
+def test_confirmed_or_stated_memories_are_not_marked():
+    ok = {"memory": "Prefers tea", "_user": "erin",
+          "provenance": {"kind": "document", "confirmed_at": "2026-11-01", "label": 'from document "Q", confirmed'}}
+    stated = {"memory": "Always walks barefoot", "_user": "erin",
+              "provenance": {"kind": "stated", "label": "stated by the person"}}
+    out = fmt_memories([ok, stated])
+    assert "do not assert" not in out and "not confirmed" not in out
+
+
+def test_unconfirmed_non_preference_is_not_marked_as_assert_risk():
+    m = dict(QUIZ, memory="The quiz has 12 questions")
+    out = fmt_memories([m])
+    assert "not confirmed" in out and "do not assert" not in out
+
+
+def test_ask_lines_mark_the_same_way():
+    res = [{"layer": "memory", "text": "Never wears shoes", "user_id": "erin", "provenance": QUIZ["provenance"]}]
+    assert "do not assert" in _fmt_ask(res)
+
+
+def test_prompt_has_the_source_and_no_self_blame_rules():
+    from assist import prompt
+    r = prompt.RULES
+    assert "I know that you prefer" in r and "never claim it was your own mistake" in r
+    assert "no tool to edit or delete memories" in r
+
+
+def test_followup_context_keeps_source_so_the_model_can_answer_with_it():
+    # turn 2 «in what sense?»: the prefetch block still carries the source and the rule
+    block = fmt_memories([QUIZ])
+    assert "Lifestyle quiz" in block and "not confirmed" in block
+
+
+def test_prefetch_drops_unverified_preferences_but_keeps_plain_facts():
+    from assist.tools.brain_tools import prefetch_safe
+    plain = dict(QUIZ, memory="The quiz has 12 questions")
+    scen = {"memory": "Always prefers silence", "provenance": {"kind": "scenario"}}
+    conf = {"memory": "Prefers tea", "provenance": {"kind": "document", "confirmed_at": "2026-11-01"}}
+    assert prefetch_safe([QUIZ, plain, scen, conf]) == [plain, conf]
+
+
+def test_prefetch_header_does_not_give_documents_authority_over_the_person():
+    import inspect
+    from assist.orchestration import turn
+    src = inspect.getsource(turn)
+    assert "never on facts or preferences of the person" in src

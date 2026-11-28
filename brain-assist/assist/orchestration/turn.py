@@ -26,7 +26,7 @@ from ..artifacts import tool as artifact_tool
 from .. import livebus
 from .. import ask_user, busy_offer, followups, openui, quality, sources, suspended, timers, untrusted
 from .. import context as budget
-from ..tools.brain_tools import fast_lane, fmt_memories, start_speculative_ask
+from ..tools.brain_tools import fast_lane, fmt_memories, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
 from ..agents import consult as consult_mod
 from .. import desktops
@@ -489,12 +489,15 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
     blocks: List[str] = []
     if brain_task is not None:
         try:
-            mems = await brain_task
+            mems = prefetch_safe(await brain_task)       # SPEC §727
             if mems:
                 livebus.mem_hit(ctx, mems)          # SPEC §221: ids and scores only
                 # SPEC §163: remembered, not read — a document wins
                 blocks.append("[From the Brain, most relevant memories (may be incomplete "
-                              "or outdated; a document wins on numbers, dates and clauses):\n"
+                              "or outdated). A document wins only on the numbers, dates and clauses of "
+                              "that document, never on facts or preferences of the person; «from document» "
+                              "does not make a fact about the person true. «not confirmed» means nobody said "
+                              "it: do not state it as known, name the source and ask:\n"
                               # SPEC §693: a memory written under a hostile content is data
                               + (untrusted.wrap_untrusted("ERI Brain (memories)", fmt_memories(mems, 6))
                                  or fmt_memories(mems, 6)) + "]")

@@ -296,3 +296,14 @@ def test_llm_lane_budget_and_verdicts(monkeypatch):
     monkeypatch.setattr(cf, "LLM_DAILY", 0)
     cf.enqueue([pair], lambda *a: None)
     assert cf._QUEUE == []
+
+
+def test_unconfirmed_document_memory_weighs_less_than_confirmed_or_stated():
+    doc = prov.of({"memory": "x", "metadata": {"distilled": True, "source_doc_id": "d1", "title": "Quiz"}})
+    assert doc["kind"] == "document" and not doc.get("confirmed_at")
+    assert doc["label"].endswith(", not confirmed")
+    conf = prov.of({"memory": "x", "metadata": {"distilled": True, "source_doc_id": "d1", "title": "Quiz",
+                                                  "confirmed_at": "2026-11-01"}})
+    stated = prov.of({"memory": "x", "metadata": {"source_ui": "app"}})
+    assert prov.weight(doc) < prov.weight(stated) < prov.weight(conf)
+    assert prov.weight(doc) < 1.0

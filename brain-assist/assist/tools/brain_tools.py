@@ -26,7 +26,53 @@ log = logging.getLogger("brain-assist.tools")
 # ERI's own wrong answer — and the model trusted it over the document it had
 # just read. One line wherever memories reach the model.
 MEMORY_NOTE = ("Memories are notes remembered from earlier chats and may be outdated or wrong: "
-               "on a number, date or clause a document wins.")
+               "on a number, date or clause a document wins. A memory tagged «not confirmed» or "
+               "«do not assert» is not a fact about the person: do not state it as known.")
+
+
+# Absolute / exclusive preferences are the facts a distiller makes up from a quiz option
+# or a list: unless the person confirmed them, the model must not assert them.
+_PREF = re.compile(r"\b(prefer\w*|likes?|loves?|hates?|dislikes?|wants?|avoids?|never|always|only|"
+                   r"preferisc\w*|ama|amo|odia|detesta|vuole|evita|sempre|mai|solo|soltanto|"
+                   r"pr[ée]f[èe]re\w*|aime|d[ée]teste|jamais|toujours|seulement|non (?:vuole|mette|usa)|"
+                   r"(?:doesn|does|do|don)['’]?t)\b", re.I)
+
+
+def unverified(m: dict) -> bool:
+    """A memory nobody said or confirmed: from a document, or a chat the person did not
+    author (SPEC §727). `provenance` comes from mem0-api; without it, nothing is claimed."""
+    p = m.get("provenance") or {}
+    if not p or p.get("confirmed_at") or p.get("kind") == "stated":
+        return False
+    if p.get("kind") == "conversation" and p.get("said_by") == "person":
+        return False
+    return p.get("kind") in ("document", "conversation", "imported", "derived", "unknown")
+
+
+def prefetch_safe(mems: List[dict]) -> List[dict]:
+    """SPEC §727: what is injected unasked into a turn. An unverified preference/absolute
+    (from a document, a synthesis or a chat nobody confirmed) is left out: a lower weight only
+    reorders it. ask_brain still shows it, tagged «do not assert»."""
+    out = []
+    for m in mems:
+        p = m.get("provenance") or {}
+        if (unverified(m) or (p.get("kind") == "scenario" and not p.get("confirmed_at"))) \
+                and _PREF.search(m.get("memory") or ""):
+            continue
+        out.append(m)
+    return out
+
+
+def mem_tag(m: dict, text: str) -> str:
+    """Label for the model: mem0-api's, plus «not confirmed» when it is missing, plus
+    «unverified, do not assert» for an unconfirmed preference/absolute."""
+    lab = (m.get("provenance") or {}).get("label") or ""
+    if unverified(m):
+        if "confirmed" not in lab and "unconfirmed" not in lab:
+            lab = (lab + ", " if lab else "") + "not confirmed"
+        if _PREF.search(text) and "do not assert" not in lab:
+            lab += "; unverified, do not assert"
+    return lab
 
 
 def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
@@ -42,7 +88,8 @@ def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
         if title and r.get("layer") in ("document", "knowledge"):
             head += f" «{title[:60]}»"
         if r.get("layer") == "memory" and (r.get("provenance") or {}).get("label"):
-            head += f" ({r['provenance']['label']})"     # SPEC §166: where the fact comes from
+            # SPEC §166: where the fact comes from; §727: and whether anybody confirmed it
+            head += f" ({mem_tag(r, r.get('text') or '')})"
         pg = meta.get("page") or meta.get("page_start")
         if isinstance(pg, int) and not isinstance(pg, bool) and pg >= 1 and r.get("layer") == "document":
             # SPEC §156: the model can say where («a pagina 12»), not only what
@@ -114,9 +161,9 @@ def fmt_memories(mems: List[dict], n: int = 6) -> str:
     for m in mems[:n]:
         d = ((m.get("metadata") or {}).get("valid_from") or m.get("created_at") or "")[:10]
         # SPEC §166: the provenance label mem0-api attaches («remembered from a chat, unconfirmed»)
-        lab = (m.get("provenance") or {}).get("label") or ""
-        out.append(f"- ({m.get('_user', '')}{' ' + d if d else ''}{'; ' + lab if lab else ''}) "
-                   f"{(m.get('memory') or '').strip()[:240]}")
+        txt = (m.get("memory") or "").strip()[:240]
+        lab = mem_tag(m, txt)
+        out.append(f"- ({m.get('_user', '')}{' ' + d if d else ''}{'; ' + lab if lab else ''}) {txt}")
     return "\n".join(out)
 
 
