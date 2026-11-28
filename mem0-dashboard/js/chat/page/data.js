@@ -234,7 +234,7 @@ export function openFromList(convId, spaceId) {
 }
 
 export async function openConversation(id, { quiet = false } = {}) {
-  S.editing = null; S.imageMode = false;
+  S.editing = null; S.imageMode = false; S.secondArmed = ''; S.plusMenu = false; S.pickScreen = '';
   if (S.reply && S.reply.convId !== id) S.reply = null;     // SPEC §350: the chip belongs to its conversation
   S.view = 'chat';
   S.modelMenu = false;
@@ -477,7 +477,7 @@ export function newChat(projectId = null, { noProject = false, visibility = '' }
   // SPEC §56: in a work space every chat lives in a project — ask which one
   if (viewSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
   S.pendingVisibility = viewSpace() && projectId ? (visibility || 'project') : '';
-  S.current = null; S.editing = null; S.reply = null; S.reason = false; S.pendingFolders = []; S.imageMode = false;
+  S.current = null; S.editing = null; S.reply = null; S.reason = false; S.pendingFolders = []; S.imageMode = false; S.secondArmed = ''; S.plusMenu = false; S.pickScreen = '';
   S.view = 'chat'; S.modelMenu = false; S.ctxMenu = false;
   S.projectId = projectId;
   const p = projectId ? projectById(projectId) : null;

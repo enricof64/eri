@@ -83,6 +83,8 @@ export const S = {
   // model selector of the composer (P3 §6): '' = «Automatico» (the server routes)
   models: null,                    // chatModelOptions() of /v1/models/registry?use=chat
   modelChoice: '',
+  // SPEC §722: the composer's «+» menu, the model picker (screen: '' | model | effort | second) and an armed second opinion
+  plusMenu: false, pickScreen: '', moreModels: false, secondArmed: '',
   paidConfirmed: parseConfirmed(store.get('sb-chat-paid-ok', '')),
   paidCosts: {},                   // message id → paidCost() of a turn of this page
   paidTotals: {},                  // conversation id → usageTotal()

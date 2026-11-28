@@ -23,15 +23,17 @@ import { ICONS as UI } from '../layout.js';
 import { spaceLabels } from './boot.js';
 import { syncTimers } from './cards.js';
 import {
-  alive, art, assist, chatError, dictationRec, projectById, renderQueued, root, S, setDictationRec,
+  alive, art, assist, chatError, dictationRec, projectById, reasonCaps, reasonOption, renderQueued, root, S, setDictationRec,
   setRenderQueued, speakerName, viewSpace,
 } from './core.js';
 import { newChat, reloadCurrent } from './data.js';
 import {
-  emptyConversationHtml, messageHtml, modelPickHtml, reasonPickHtml, secondOpinionHtml, streamHtml,
+  emptyConversationHtml, messageHtml, secondModels, streamHtml,
   syncNowTicker,
 } from './messages.js';
-import { menuHtml } from '../model-menu.js';
+import { menuHtml, tagHtml } from '../model-menu.js';
+import * as CM from '../composer-menus.js';
+import { pickOption, priceLine } from '../models.js';
 import { renderHead, renderPage } from './render.js';
 import { approvalsHtml, replyNames } from './turns.js';
 
@@ -212,10 +214,11 @@ export function renderComposer() {
   const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '', showSpace) : '';
   // SPEC §29.1: the Deep Search hint replaces the normal placeholder while it's on
   const imgOn = !!S.imageOffer && S.imageMode;
-  const ph = imgOn ? t('tab.chat.image.placeholder') : S.deepResearch ? t('tab.chat.deep_research.placeholder')
+  const armed = !imgOn && !!S.secondArmed && secondModels().length > 0;
+  const ph = imgOn ? t('tab.chat.image.placeholder') : armed ? t('tab.chat.second.placeholder') : S.deepResearch ? t('tab.chat.deep_research.placeholder')
     : where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
     : t('tab.chat.placeholder', { name: speakerName() });
-  const ready = hasDraft(draft, !!S.files.length);
+  const ready = hasDraft(draft, !!S.files.length) || armed;
   const dictating = S.dictation === 'recording';
   form.innerHTML = `
     ${S.files.length ? attUi.attachmentsHtml(S.files.map(f => localAtt(f)), { pending: true }) : ''}
@@ -225,19 +228,12 @@ export function renderComposer() {
         aria-label="${escHtml(ph)}"${ro ? ' disabled' : ''}>${escHtml(draft)}</textarea>
     </div>
     <div class="chat-compose-bar">
-      <button type="button" class="chat-icon" data-act="attach" aria-label="${escHtml(t('tab.chat.attach'))}"
-        title="${escHtml(t('tab.chat.attach'))}"${ro ? ' disabled' : ''}>${icon('attach_file', { size: 19 })}</button>
-      <button type="button" class="chat-icon" data-act="link-folder" aria-label="${escHtml(t('tab.chat.pf.link_chat'))}"
-        title="${escHtml(t('tab.chat.pf.link_chat'))}"${ro ? ' disabled' : ''}>${icon('folder_open', { size: 19 })}</button>
+      ${plusHtml(ro, busy, armed)}
       <button type="button" class="chat-icon" data-act="dictate" aria-pressed="${dictating ? 'true' : 'false'}"
         aria-label="${escHtml(t('tab.chat.dictate'))}" title="${escHtml(t('tab.chat.dictate'))}"
         ${ro || S.dictation === 'transcribing' || (busy && S.dictation === 'idle') ? ' disabled' : ''}>${icon('mic', { size: 19, fill: S.dictation !== 'idle' })}</button>
       <input type="file" class="chat-file" multiple hidden>
-      <button type="button" class="chat-icon" data-act="deep-research" aria-pressed="${S.deepResearch ? 'true' : 'false'}"
-        aria-label="${escHtml(t('tab.chat.deep_research.toggle'))}" title="${escHtml(t('tab.chat.deep_research.hint'))}"
-        ${ro || busy ? ' disabled' : ''}>${icon('travel_explore', { size: 19, fill: S.deepResearch })}</button>
-      ${imageEntryHtml(ro, busy)}
-      ${imgOn ? imageModelHtml(ro) : modelPickHtml(ro) + reasonPickHtml(ro) + secondOpinionHtml(ro)}
+      ${imgOn ? imageEntryHtml() + imageModelHtml(ro) : activePillsHtml(ro, busy, armed) + modelPillHtml(ro)}
       <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
@@ -252,17 +248,80 @@ export function renderComposer() {
 }
 
 // ── «Generate image» (SPEC §718) ────────────────────────────────────────────
-/** The entry (hidden when the server does not offer it) and, while on, the removable «Image» chip. */
-function imageEntryHtml(ro, busy) {
-  if (!S.imageOffer) return '';
-  if (S.imageMode) {
-    return `<button type="button" class="chat-chip chat-chip--image" data-act="image-mode" aria-pressed="true"
-      aria-label="${escHtml(t('tab.chat.image.remove'))}" title="${escHtml(t('tab.chat.image.remove'))}">`
-      + `${icon('image', { size: 16, fill: true })}<span>${escHtml(t('tab.chat.image.chip'))}</span>${icon('close', { size: 15 })}</button>`;
+/** SPEC §718/§722: the removable «Image» chip while the mode is on (the entry itself is in the «+» menu). */
+function imageEntryHtml() {
+  if (!S.imageOffer || !S.imageMode) return '';
+  return `<button type="button" class="chat-chip chat-chip--image" data-act="image-mode" aria-pressed="true"
+    aria-label="${escHtml(t('tab.chat.image.remove'))}" title="${escHtml(t('tab.chat.image.remove'))}">`
+    + `${icon('image', { size: 16, fill: true })}<span>${escHtml(t('tab.chat.image.chip'))}</span>${icon('close', { size: 15 })}</button>`;
+}
+
+// ── the «+» menu, the active pills, the model picker (SPEC §722) ────────────
+/** The «+» button and, open, its menu (or the second-opinion model list). What a mode hides is not offered. */
+function plusHtml(ro, busy, armed) {
+  const imgOn = !!S.imageOffer && S.imageMode;
+  const second = !imgOn ? secondModels() : [];
+  const items = {
+    attach: imgOn ? null : { disabled: ro },
+    folder: imgOn ? null : { disabled: ro },
+    image: S.imageOffer ? { on: imgOn, disabled: !imgOn && !IM.canUse({ offer: S.imageOffer, files: S.files.length, readOnly: ro, busy, editing: !!S.editing }) } : null,
+    deep: imgOn ? null : { on: S.deepResearch, disabled: ro || busy },
+    second: second.length ? { on: armed, label: armed ? (pickOption(S.models || [], S.secondArmed)?.label || '') : '', disabled: ro || busy || S.secondBusy } : null,
+  };
+  const picker = S.pickScreen === 'second' ? secondPickerHtml() : '';
+  return '<span class="chat-plus-wrap"><button type="button" class="chat-icon chat-plus" data-act="plus" aria-haspopup="menu"'
+    + ` aria-expanded="${S.plusMenu ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.plus.label'))}" title="${escHtml(t('tab.chat.plus.label'))}"${ro ? ' disabled' : ''}>`
+    + `${icon('add', { size: 21 })}</button>`
+    + (S.plusMenu ? '<div class="cmenu-scrim" data-act="pop-close"></div>' + CM.plusMenuHtml({ t, escHtml, icon, items }) : '')
+    + picker + '</span>';
+}
+
+/** Deep Search / Second opinion while on: a filled, removable pill. Deep Search has no options: only the ✕ . */
+function activePillsHtml(ro, busy, armed) {
+  let h = '';
+  if (S.deepResearch) {
+    h += `<span class="chat-pill chat-pill--on" title="${escHtml(t('tab.chat.deep_research.hint'))}">${icon('travel_explore', { size: 16 })}`
+      + `<span>${escHtml(t('tab.chat.deep_research.toggle'))}</span>`
+      + `<button type="button" class="chat-pill-x" data-act="deep-research" aria-label="${escHtml(t('tab.chat.deep_research.remove'))}">${icon('close', { size: 15 })}</button></span>`;
   }
-  const off = !IM.canUse({ offer: S.imageOffer, files: S.files.length, readOnly: ro, busy, editing: !!S.editing });
-  return `<button type="button" class="chat-icon" data-act="image-mode" aria-pressed="false"
-    aria-label="${escHtml(t('tab.chat.image.toggle'))}" title="${escHtml(t('tab.chat.image.hint'))}"${off ? ' disabled' : ''}>${icon('image', { size: 19 })}</button>`;
+  if (armed) {
+    const o = pickOption(S.models || [], S.secondArmed);
+    h += `<span class="chat-pill chat-pill--on" title="${escHtml(t('tab.chat.second.hint'))}">${icon('lightbulb', { size: 16 })}`
+      + `<button type="button" class="chat-pill-main" data-act="second-open" aria-label="${escHtml(t('tab.chat.second.change'))}">`
+      + `${escHtml(t('tab.chat.second.pill', { model: o ? o.label : '' }))}</button>`
+      + `<button type="button" class="chat-pill-x" data-act="second-off" aria-label="${escHtml(t('tab.chat.second.remove'))}">${icon('close', { size: 15 })}</button></span>`;
+  }
+  return h;
+}
+
+function pickerCtx(screen) {
+  const opts = S.models || [];
+  const caps = reasonCaps();
+  const cur = pickOption(opts, S.modelChoice);
+  return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(), moreOpen: S.moreModels, lang, t, escHtml, icon,
+    price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed };
+}
+
+function secondPickerHtml() {
+  return '<div class="mpick-scrim" data-act="pop-close"></div><div class="mpick-pop mpick-pop--plus">' + CM.modelPickerHtml(pickerCtx('second')) + '</div>';
+}
+
+/** The model pill (name, tag, a small mark when the effort is not the recommended one) and its picker. */
+function modelPillHtml(ro) {
+  const opts = S.models || [];
+  if (!opts.length) return '';
+  const cur = pickOption(opts, S.modelChoice);
+  const caps = reasonCaps();
+  const mark = CM.pillMark({ caps, effort: reasonOption(), t });
+  const name = cur.auto ? (cur.label || t('tab.chat.models.auto')) : cur.label;
+  const open = S.pickScreen === 'model' || S.pickScreen === 'effort';
+  return '<span class="chat-mpick-wrap"><button type="button" class="chat-pill chat-pill--model" data-act="pick-open" aria-haspopup="dialog"'
+    + ` aria-expanded="${open ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.models.label'))}: ${escHtml(name)}${mark ? ', ' + escHtml(mark) : ''}"${ro ? ' disabled' : ''}>`
+    + `<span class="chat-pill-name">${escHtml(name)}</span>${tagHtml(cur.auto ? 'server' : cur.location, { t, escHtml })}`
+    + (mark ? `<span class="chat-pill-mark" title="${escHtml(t('tab.chat.pick.effort'))}"><span class="chat-pill-dot" aria-hidden="true"></span>${escHtml(mark)}</span>` : '')
+    + `<span class="mmenu-caret" aria-hidden="true">\u25be</span></button>`
+    + (open ? '<div class="mpick-scrim" data-act="pop-close"></div><div class="mpick-pop">' + CM.modelPickerHtml(pickerCtx(S.pickScreen)) + '</div>' : '')
+    + '</span>';
 }
 
 /** The model selector of the image mode: exactly the server's models, «paid» on the billed ones. A single one is a label. */

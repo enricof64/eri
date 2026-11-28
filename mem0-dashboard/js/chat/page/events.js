@@ -41,7 +41,7 @@ import {
   addFiles, autosize, codeView, condenseNow, openVoice, renderComposer, renderMain, toggleDictation,
   updateSendLook,
 } from './main.js';
-import { askSecondOpinion, openSource } from './messages.js';
+import { askSecondOpinion, openSource, secondModels } from './messages.js';
 import {
   loadAllArtifacts, openArtifact, openProject, renderAgentFilter, renderCats, renderHead, renderList,
   renderPage, renderScope, renderSideChrome, showView,
@@ -313,17 +313,42 @@ export function bind() {
       case 'rename': renameConversation(); break;
       case 'move': moveConversation(); break;
       case 'chat-files': chatFilesModal(); break;
-      case 'link-folder': linkChatFolder(); break;
+      case 'link-folder': S.plusMenu = false; renderComposer(); linkChatFolder(); break;
       case 'export': exportConversation(); break;
       case 'delete': deleteConversation(); break;
       case 'pin': patchConversation({ pinned: !S.current?.conv?.pinned }); break;
       case 'archive': patchConversation({ archived: !S.current?.conv?.archived }); break;
-      case 'attach': root.querySelector('.chat-file')?.click(); break;
-      case 'deep-research': S.deepResearch = !S.deepResearch; if (S.deepResearch) S.imageMode = false; renderComposer(); break;
+      case 'attach': S.plusMenu = false; renderComposer(); root.querySelector('.chat-file')?.click(); break;
+      case 'deep-research':
+        S.deepResearch = !S.deepResearch; S.plusMenu = false;
+        if (S.deepResearch) { S.imageMode = false; S.secondArmed = ''; }
+        renderComposer(); break;
+      // SPEC §722: the «+» menu, the model picker and the second opinion armed as a pill
+      case 'plus': S.plusMenu = !S.plusMenu; S.pickScreen = ''; renderComposer(); break;
+      case 'pop-close': S.plusMenu = false; S.pickScreen = ''; renderComposer(); break;
+      case 'second-open': S.plusMenu = false; S.pickScreen = 'second'; renderComposer(); break;
+      case 'second-pick':
+        S.secondArmed = x.closest('[data-key]')?.dataset.key || ''; S.pickScreen = '';
+        if (S.secondArmed) { S.deepResearch = false; S.imageMode = false; }
+        renderComposer(); root.querySelector('.chat-input')?.focus(); break;
+      case 'second-off': S.secondArmed = ''; renderComposer(); break;
+      case 'pick-open': S.pickScreen = S.pickScreen === 'model' || S.pickScreen === 'effort' ? '' : 'model'; S.plusMenu = false; renderComposer(); break;
+      case 'model-more': S.moreModels = !S.moreModels; renderComposer(); break;
+      case 'effort-open': S.pickScreen = 'effort'; renderComposer(); break;
+      case 'model-back': S.pickScreen = 'model'; renderComposer(); break;
+      case 'model-pick': {
+        const o = pickOption(S.models || [], x.closest('[data-key]')?.dataset.key || '');
+        S.modelChoice = o ? o.key : ''; S.pickScreen = '';
+        if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
+        renderComposer(); break;
+      }
+      case 'effort-pick':
+        S.reason = RS.pickReason(x.closest('[data-opt]')?.dataset.opt || ''); saveReason(S.current?.conv?.id);
+        S.pickScreen = 'model'; renderComposer(); break;
       case 'image-mode':
         if (!S.imageOffer) break;
-        S.imageMode = !S.imageMode;
-        if (S.imageMode) S.deepResearch = false;
+        S.imageMode = !S.imageMode; S.plusMenu = false;
+        if (S.imageMode) { S.deepResearch = false; S.secondArmed = ''; }
         renderComposer();
         root.querySelector('.chat-input')?.focus();
         break;
@@ -368,23 +393,9 @@ export function bind() {
       if (m) askSecondOpinion(m);
     }
   });
-  // SPEC §197: the model menu (coloured tags) announces a pick; the cost note shows right away, the
-  // confirmation comes before the first paid turn
+  // the image model menu announces a pick (the chat's model picker is composer-menus.js, SPEC §722)
   root.addEventListener('mmenu-pick', e => {
-    if (e.detail.attr === 'second') { if (e.detail.key) askSecondOpinion(e.detail.key); return; }
-    if (e.detail.attr === 'reason') {
-      S.reason = RS.pickReason(e.detail.key);
-      saveReason(S.current?.conv?.id);
-      renderComposer();
-      root.querySelector('[data-mmenu="reason"] [data-mmenu-toggle]')?.focus();   // the re-render dropped the focus
-      return;
-    }
     if (e.detail.attr === 'image') { S.imageModel = IM.chosenModel(S.imageOffer, e.detail.key); return; }
-    if (e.detail.attr !== 'chat') return;
-    const o = pickOption(S.models || [], e.detail.key);
-    S.modelChoice = o ? o.key : '';
-    if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
-    renderComposer();
   });
 
   root.addEventListener('input', e => {
@@ -437,6 +448,7 @@ export function bind() {
       if (S.askDraft?.isLast) sendAskAnswer(); else if (S.askDraft?.next()) renderMain(false);
       return;
     }
+    if (e.key === 'Escape' && (S.plusMenu || S.pickScreen)) { S.plusMenu = false; S.pickScreen = ''; renderComposer(); }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing
         && (e.target.matches('.chat-input') || e.target.matches('.chat-edit-input'))) {
       e.preventDefault();
@@ -461,6 +473,8 @@ export function bind() {
         return;
       }
       if (S.turn && !S.turn.done) return;
+      // SPEC §722: an armed second opinion runs on send (the field is not part of it)
+      if (S.secondArmed && secondModels().length) { askSecondOpinion(S.secondArmed); return; }
       if (!text.trim() && !S.files.length) {
         // the idle orb (empty field) is the voice entry point: only a click on the button, never Enter on an empty field
         if (e.submitter && e.submitter.classList.contains('chat-send') && !S.current?.conv?.read_only) openVoice();

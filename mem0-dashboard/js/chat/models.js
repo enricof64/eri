@@ -128,7 +128,7 @@ export function chatModelOptions(registry) {
     out.push({ key: String(r.id), auto: false, label: r.label || r.id, paid: r.paid === true,
       available: r.available !== false, reason: r.reason || '', cost: r.cost || null, costNote: r.cost_note || '',
       // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
-      cloud, vendor: r.vendor || '', spaceKey: r.key === 'space',
+      cloud, vendor: r.vendor || '', spaceKey: r.key === 'space', description: r.description || null,
       // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
       location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' });
   }

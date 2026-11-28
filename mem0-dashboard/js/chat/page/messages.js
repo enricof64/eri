@@ -21,14 +21,12 @@ import {
 } from '../steps.js';
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../citations.js';
 import { compactionLine } from '../context-ring.js';
-import * as RS from '../reasoning.js';
-import { menuHtml } from '../model-menu.js';
-import { pickOption, paidCost, costPerMtok, fmtMoney, priceLine } from '../models.js';
+import { pickOption, paidCost, costPerMtok, fmtMoney } from '../models.js';
 import * as RP from '../reply.js';
 import { chatFolders } from './actions.js';
 import { agentAvatar, askCardHtml, mailCardSlotHtml, startersHtml, timerCardsHtml } from './cards.js';
 import {
-  alive, art, assist, currentAgent, errorText, projectById, reasonCaps, reasonOption, root, S, speakerName,
+  alive, art, assist, currentAgent, errorText, projectById, root, S, speakerName,
   viewSpaceId,
 } from './core.js';
 import { openConversation } from './data.js';
@@ -227,46 +225,16 @@ function costHtml(m, isLast) {
     + '</span>';
 }
 
-/** The model selector of the composer: «Automatico» + the registry's chat models. */
 /**
- * SPEC §123: the one reasoning selector — «No ragionamento» / «Ragiona · Alto» …,
- * the options of whoever answers (server metadata); hidden for a model without reasoning.
+ * SPEC §193.2 / §722: «Secondo parere» — ask ANOTHER model, an API model of the person's, about this conversation,
+ * without changing the conversation's own model. It is offered by the composer's «+» menu and, once armed, shows as a
+ * removable pill; the send button runs it. Only with an open conversation and an API model to pick.
  */
-export function reasonPickHtml(ro) {
-  const caps = reasonCaps();
-  if (!caps || !caps.options.length) return '';
-  const cur = reasonOption();
-  const text = o => {
-    const x = RS.optionText(o);
-    const k = x.level ? RS.levelKey(x.level) : '';
-    return t(x.key, x.level ? { level: k ? t(k) : x.level.charAt(0).toUpperCase() + x.level.slice(1) } : undefined);
-  };
-  const sel = pickOption(S.models || [], S.modelChoice);
-  const hint = RS.costHintKey(cur, !!(sel && sel.paid));
-  const title = t('tab.chat.reason_hint') + (hint ? ` ${t(hint)}` : '');
-  // the same listbox menu as the model picker (js/chat/model-menu.js), no native <select>
-  return menuHtml({
-    attr: 'reason', current: cur, disabled: !!ro, label: t('tab.chat.reason_select.label'), title, t, escHtml,
-    btnClass: cur !== RS.OFF ? 'chat-reason-pick--on' : '',
-    options: caps.options.map(o => ({ key: o, label: text(o), location: null, available: true })),
-  });
-}
-
-/**
- * SPEC §193.2: «Secondo parere» — ask ANOTHER model, an API model of the person's, about this conversation,
- * without changing the conversation's own model. One call; the answer joins the chat labelled with the model.
- * Offered only with an open conversation and an API model to pick.
- */
-export function secondOpinionHtml(ro) {
+export function secondModels() {
   const apis = (S.models || []).filter(o => !o.auto && o.paid && o.available);
   const c = S.current && S.current.conv;
-  if (!apis.length || !c || c.read_only || !S.current.messages?.length) return '';
-  const busy = (S.turn && !S.turn.done) || S.secondBusy;
-  return menuHtml({
-    attr: 'second', current: '', placeholder: t('tab.chat.second.label'), disabled: !!ro || !!busy,
-    label: t('tab.chat.second.label'), title: t('tab.chat.second.hint'), t, escHtml,
-    options: apis.map(o => ({ key: o.key, label: o.label, location: o.location, available: true })),
-  });
+  if (!apis.length || !c || c.read_only || !S.current.messages?.length) return [];
+  return apis;
 }
 
 export async function askSecondOpinion(model) {
@@ -277,6 +245,7 @@ export async function askSecondOpinion(model) {
   const msg = [t('tab.chat.second.confirm', { model: o.label }), o.costNote || t('tab.chat.models.confirm_note'),
     c ? t('tab.chat.models.cost_mtok', c) : ''].filter(Boolean).join('\n\n');
   if (!window.confirm(msg)) return;
+  S.secondArmed = '';
   S.secondBusy = true; S.secondFor = id; S.secondLabel = t('tab.chat.second.asking', { model: o.label });
   renderMain(true); renderComposer();
   toast(S.secondLabel);
@@ -289,26 +258,6 @@ export async function askSecondOpinion(model) {
     S.secondBusy = false; S.secondLabel = '';
     if (alive()) { renderMain(true); renderComposer(); }
   }
-}
-
-export function modelPickHtml(ro) {
-  const opts = S.models || [];
-  // Built out even with a single («Automatico») entry on purpose: more are
-  // coming (paid API models, later a local on-device one on a Mac app), and
-  // the picker should already exist rather than appear the day a second
-  // option does. Hidden only before the registry has loaded at all (null).
-  if (!opts.length) return '';
-  // one compact line per model: name + its location tag (SERVER/LOCAL/API); price and
-  // the reason a model is unavailable live in the paid confirm dialog / disabled state
-  // SPEC §197: the model's own name and a coloured tag of where it runs (API / locale), not a yellow «paid» select
-  const cur = pickOption(opts, S.modelChoice);
-  return menuHtml({
-    attr: 'chat', current: cur ? cur.key : '', disabled: !!ro,
-    label: t('tab.chat.models.label'), t, escHtml,
-    options: opts.map(o => ({ key: o.key, available: o.available,
-      label: o.auto ? (o.label || t('tab.chat.models.auto')) : o.label,
-      location: o.auto ? 'server' : o.location, price: priceLine(o, lang, t) })),
-  });
 }
 
 // ── step timeline (SPEC §23) ───────────────────────────────────────────────

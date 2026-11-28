@@ -1,0 +1,111 @@
+// The composer's «+» menu, model picker and effort levels (SPEC §722): pure markup builders.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as CM from '../js/chat/composer-menus.js';
+
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const t = (k, p) => k + (p ? JSON.stringify(p) : '');
+const icon = (n) => `<i>${n}</i>`;
+const CAPS = { options: ['off', 'low', 'medium', 'high'], defaultLevel: 'medium', start: 'off', toggle: true };
+const opt = (key, location, extra = {}) => ({ key, label: key || 'Auto', location, available: true, paid: location === 'api', ...extra });
+
+test('recommended: the default level, else the start option; none without caps', () => {
+  assert.equal(CM.recommended(CAPS), 'medium');
+  assert.equal(CM.recommended({ options: ['off', 'on'], defaultLevel: '', start: 'off' }), 'off');
+  assert.equal(CM.recommended(null), '');
+});
+
+test('isCustomEffort: only a level other than the recommended one marks the pill', () => {
+  assert.equal(CM.isCustomEffort(CAPS, 'medium'), false);
+  assert.equal(CM.isCustomEffort(CAPS, 'high'), true);
+  assert.equal(CM.isCustomEffort(CAPS, 'off'), true);
+  assert.equal(CM.isCustomEffort(null, 'high'), false);
+  assert.equal(CM.pillMark({ caps: CAPS, effort: 'medium', t }), '');
+  assert.match(CM.pillMark({ caps: CAPS, effort: 'high', t }), /levels\.high/);
+});
+
+test('groupModels: local first; the first three API models and the selected one stay up, the rest are «more»', () => {
+  const list = [opt('', 'server', { auto: true }), ...['a', 'b', 'c', 'd', 'e'].map(k => opt(k, 'api'))];
+  const g = CM.groupModels(list, 'e');
+  assert.deepEqual(g.local.map(o => o.key), ['']);
+  assert.deepEqual(g.main.map(o => o.key), ['a', 'b', 'c', 'e']);
+  assert.deepEqual(g.more.map(o => o.key), ['d']);
+});
+
+test('describe: the language, then English, then a plain string, else empty', () => {
+  assert.equal(CM.describe({ description: { it: 'ciao', en: 'hi' } }, 'it'), 'ciao');
+  assert.equal(CM.describe({ description: { en: 'hi' } }, 'it'), 'hi');
+  assert.equal(CM.describe({ description: 'x' }, 'it'), 'x');
+  assert.equal(CM.describe({}, 'it'), '');
+});
+
+const ALL = { attach: {}, folder: {}, image: { on: false }, deep: { on: false }, second: { on: false } };
+
+test('plusMenuHtml: attach, folder, image, Deep Search and Second opinion; an active one is checked', () => {
+  const h = CM.plusMenuHtml({ t, escHtml, icon, items: { ...ALL, deep: { on: true } } });
+  for (const a of ['attach', 'link-folder', 'image-mode', 'deep-research', 'second-open']) assert.match(h, new RegExp(`data-act="${a}"`));
+  assert.match(h, /data-act="deep-research"[^>]*>.*?<i>check<\/i>/s);
+  assert.ok(!/<i>check<\/i>.*data-act="second-open"/s.test(h.split('data-act="deep-research"')[0]));
+});
+
+test('plusMenuHtml: what the page does not offer is not drawn (image mode, no conversation)', () => {
+  const h = CM.plusMenuHtml({ t, escHtml, icon, items: { attach: null, folder: null, image: { on: true }, deep: null, second: null } });
+  assert.match(h, /data-act="image-mode"/);
+  assert.match(h, /tab\.chat\.image\.remove/);
+  assert.ok(!/data-act="attach"|deep-research|second-open|link-folder/.test(h));
+});
+
+const OPTS = [opt('', 'server', { auto: true, label: 'Qwen 3.8 27B', description: { en: 'Default' } }),
+  ...['A', 'B', 'C', 'D'].map(k => opt(k, 'api', { cost: null }))];
+
+test('modelPickerHtml: title, Effort row with the recommended mark, groups, a check on the selected one', () => {
+  const h = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'medium', moreOpen: false, lang: 'en', t, escHtml, icon,
+    price: o => (o.location === 'api' ? { text: '$1 / $5 per M', aria: 'spoken', title: '' } : null) });
+  assert.match(h, /tab\.chat\.pick\.title/);
+  assert.match(h, /data-act="effort-open"/);
+  assert.match(h, /pick\.recommended/);
+  assert.match(h, /data-key=""[^>]*aria-selected="true"/);
+  assert.match(h, /data-key="A"[^>]*aria-selected="false"/);
+  assert.match(h, /\$1 \/ \$5 per M/);
+  assert.match(h, /Default/);
+  assert.match(h, /pick\.group_local/); assert.match(h, /pick\.group_api/);
+  // «more» is closed: D is not in the markup yet
+  assert.ok(!h.includes('data-key="D"'));
+  const open = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'high', moreOpen: true, lang: 'en', t, escHtml, icon });
+  assert.ok(open.includes('data-key="D"'));
+  assert.ok(!/pick\.recommended/.test(open.split('data-act="effort-open"')[1].split('</button>')[0]));
+});
+
+test('modelPickerHtml: a model without reasoning has no Effort row', () => {
+  const h = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: null, effort: '', moreOpen: false, lang: 'en', t, escHtml, icon });
+  assert.ok(!h.includes('effort-open'));
+});
+
+test('modelPickerHtml: the effort screen lists the model\'s options, marks recommended and the one in force', () => {
+  const h = CM.modelPickerHtml({ screen: 'effort', options: OPTS, current: '', caps: CAPS, effort: 'high', lang: 'en', t, escHtml, icon });
+  assert.equal((h.match(/data-act="effort-pick"/g) || []).length, 4);
+  assert.match(h, /data-opt="high"[^>]*aria-selected="true"/);
+  assert.match(h, /data-opt="medium"[\s\S]*?pick\.recommended/);
+  assert.match(h, /data-act="model-back"/);
+});
+
+test('modelPickerHtml: the second-opinion screen lists only available API models and picks with second-pick', () => {
+  const h = CM.modelPickerHtml({ screen: 'second', options: [...OPTS, opt('Z', 'api', { available: false })], current: '', secondCurrent: 'B', lang: 'en', t, escHtml, icon });
+  assert.equal((h.match(/data-act="second-pick"/g) || []).length, 4);
+  assert.ok(!h.includes('data-key="Z"'));
+  assert.match(h, /data-key="B"[^>]*aria-selected="true"/);
+  assert.ok(!h.includes('model-pick'));
+});
+
+test('markup is escaped', () => {
+  const h = CM.modelPickerHtml({ screen: 'model', options: [opt('x', 'api', { label: '<b>x</b>' })], current: 'x', caps: null, lang: 'en', t, escHtml, icon });
+  assert.ok(!h.includes('<b>x</b>'));
+  assert.match(h, /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
+test('chatModelOptions keeps the registry\'s description for the picker', async () => {
+  const { chatModelOptions } = await import('../js/chat/models.js');
+  const o = chatModelOptions({ results: [{ id: 'm', label: 'M', description: { it: 'uno', en: 'one' } }, { id: 'n', label: 'N' }] });
+  assert.deepEqual(o[1].description, { it: 'uno', en: 'one' });
+  assert.equal(o[2].description, null);
+});

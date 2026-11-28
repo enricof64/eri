@@ -1504,3 +1504,68 @@ button.chat-title:hover { color: var(--accent); }
 .st-share:empty { display: none; }
 .st-share-people, .st-share-svc { display: grid; gap: var(--s-2); }
 .st-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+
+/* ── composer: «+» menu, active pills, model picker (SPEC §722) ───────────── */
+.chat-plus-wrap, .chat-mpick-wrap { position: relative; display: inline-flex; align-items: center; }
+.chat-plus { border: 1px solid var(--line2); border-radius: 50%; }
+.cmenu-scrim, .mpick-scrim { position: fixed; inset: 0; z-index: 40; background: transparent; }
+.cmenu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 41; min-width: 260px; padding: 6px;
+  background: var(--s1); border: 1px solid var(--line2); border-radius: 16px; box-shadow: var(--ask-shadow); }
+.cmenu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--t1); font: inherit; font-size: var(--f-m); text-align: left; cursor: pointer; }
+.cmenu-item:hover:not(:disabled), .cmenu-item:focus-visible { background: var(--s2); }
+.cmenu-item:disabled { opacity: .4; cursor: default; }
+.cmenu-item.is-on { background: var(--s2); }
+.cmenu-ic { display: inline-flex; color: var(--t2); }
+.cmenu-lbl { flex: 1; }
+.cmenu-sub { color: var(--t3); font-size: var(--f-xs); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmenu-chk { display: inline-flex; color: var(--t1); }
+.cmenu-sep { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+.chat-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px; border-radius: var(--r-pill);
+  border: 1px solid var(--line2); background: transparent; color: var(--t1); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.chat-pill:hover:not(:disabled) { background: var(--s2); }
+.chat-pill:disabled { opacity: .5; cursor: default; }
+.chat-pill--on { background: var(--t1); color: var(--bg); border-color: var(--t1); cursor: default; padding-right: 4px; }
+.chat-pill--on:hover { background: var(--t1); }
+.chat-pill-main { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.chat-pill-x { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: .85; }
+.chat-pill-x:hover { background: color-mix(in srgb, var(--bg) 20%, transparent); opacity: 1; }
+.chat-pill-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.chat-pill-mark { display: inline-flex; align-items: center; gap: 4px; color: var(--t2); font-size: 11.5px; }
+.chat-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.mpick-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 41; width: 380px; max-width: calc(100vw - 24px);
+  max-height: min(70vh, 540px); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line2); border-radius: 18px; box-shadow: var(--ask-shadow); }
+.mpick { display: flex; flex-direction: column; min-height: 0; }
+.mpick-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+.mpick-title { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: var(--t1); }
+.mpick-x { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--s2); color: var(--t1); cursor: pointer; }
+.mpick-body { overflow: auto; padding: 0 10px 12px; }
+.mpick-grp { font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--t3); padding: 12px 8px 6px; }
+.mpick-card { background: var(--s1); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin-top: 8px; }
+.mpick-grp + .mpick-card { margin-top: 0; }
+.mpick-row, .mpick-effort { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; min-height: 52px; border: 0;
+  border-top: 1px solid var(--line); background: transparent; color: var(--t1); font: inherit; text-align: left; cursor: pointer; }
+.mpick-card > :first-child, .mpick-more > .mpick-effort { border-top: 0; }
+.mpick-row:hover:not(:disabled), .mpick-effort:hover, .mpick-row:focus-visible { background: var(--s2); }
+.mpick-row:disabled { opacity: .45; cursor: default; }
+.mpick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mpick-name { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; }
+.mpick-desc { font-size: 12.5px; color: var(--t2); line-height: 1.3; }
+.mpick-price { font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.mpick-chk { width: 20px; display: inline-flex; justify-content: flex-end; color: var(--t1); flex: none; }
+.mpick-k { font-weight: 600; }
+.mpick-v { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--t2); }
+.mpick-rec { color: var(--t3); }
+.mpick-recbadge { font-size: 10.5px; font-weight: 600; color: var(--t2); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 7px; }
+.mpick-note { font-size: 12px; color: var(--t3); padding: 8px 8px 0; margin: 0; }
+.mpick-effort { justify-content: space-between; }
+.chat-pill--model .mtag { font-size: 10.5px; padding: 2px 7px; }
+/* phone-width web: the picker is a full-width sheet at the bottom */
+@media (max-width: 640px) {
+  .mpick-scrim, .cmenu-scrim { background: rgba(0, 0, 0, .4); }
+  .cmenu-scrim { background: transparent; }
+  .mpick-pop { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 86vh; border-radius: 24px 24px 0 0; z-index: 42; }
+  .chat-pill-name { max-width: 150px; }
+  .chat-compose-bar { flex-wrap: wrap; }
+}

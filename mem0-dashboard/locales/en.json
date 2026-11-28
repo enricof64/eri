@@ -3313,7 +3313,8 @@
       "deep_research": {
         "toggle": "Deep Search",
         "hint": "The next message starts a deep web research in the background: several searches, sources read and a cited report in this chat, with a notification. Turns itself off after sending.",
-        "placeholder": "What should I research in depth?"
+        "placeholder": "What should I research in depth?",
+        "remove": "Remove Deep Search"
       },
       "image": {
         "toggle": "Generate image",
@@ -5596,7 +5597,12 @@
         "label": "Second opinion",
         "hint": "Ask another model — an API model of yours — about this conversation, without changing the model of the chat.",
         "confirm": "Ask {model} for a second opinion on this conversation? One call to a paid API model, billed by the provider.",
-        "asking": "Asking {model}…"
+        "asking": "Asking {model}…",
+        "placeholder": "Press send to ask for a second opinion on this conversation",
+        "pill": "Second opinion: {model}",
+        "change": "Change the model of the second opinion",
+        "remove": "Remove the second opinion",
+        "pick_title": "Second opinion from"
       },
       "mail": {
         "label": "Email draft",
@@ -5805,6 +5811,22 @@
       },
       "voice": {
         "start": "Start a voice chat with ERI"
+      },
+      "plus": {
+        "label": "Add"
+      },
+      "pick": {
+        "title": "Select model",
+        "back": "Back",
+        "close": "Close",
+        "effort": "Effort",
+        "recommended": "Recommended",
+        "group_local": "Local",
+        "group_api": "Cloud API",
+        "more": "More models",
+        "more_count": "{count} API models",
+        "api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.",
+        "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more."
       }
     },
     "accessi": {
