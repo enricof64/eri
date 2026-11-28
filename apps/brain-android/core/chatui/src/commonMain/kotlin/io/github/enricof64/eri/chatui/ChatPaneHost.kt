@@ -30,7 +30,6 @@ import io.github.enricof64.eri.chatui.resources.chat_delete
 import io.github.enricof64.eri.chatui.resources.chat_delete_body
 import io.github.enricof64.eri.chatui.resources.chat_delete_title
 import io.github.enricof64.eri.chatui.resources.chat_reply_assistant
-import io.github.enricof64.eri.chatui.resources.offline_banner_chat
 import io.github.enricof64.eri.shared.history.ChatSource
 import org.jetbrains.compose.resources.stringResource
 
@@ -105,7 +104,6 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val errs = rememberChatErrorTexts()
     val waiting = host.pendingHere(host.offlinePending.collectAsState().value, cs)
     val pendingNow = remember(waiting) { waiting }
-    val offlineText = stringResource(Res.string.offline_banner_chat)
     val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(host.language) }
     val tools = host.tools
     val linkedFolders = (cs.conversation?.knowledgeFolders ?: host.newChatFolders.collectAsState().value).map { io.github.enricof64.eri.shared.history.ChatFolder(it, fromProject = false) }
@@ -159,7 +157,6 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
                 focusMode = focusOn,
                 banner = {
                     if (focusOn) io.github.enricof64.eri.chatui.focus.FocusBar(host, onBack = host::back)
-                    if (cs.offlineCopy && host.offline != null) io.github.enricof64.eri.chatui.offline.OfflineBanner(offlineText)
                 },
                 tailVisible = pendingNow.isNotEmpty(),
                 listTail = if (pendingNow.isNotEmpty()) ({ pendingTailItems(pendingNow, errs, host) }) else null,
