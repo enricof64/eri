@@ -178,12 +178,28 @@ fun ChatHome(
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
     fun endTemporary() { normal.closeTemporaryChat() }
-    // opening another chat (or a new one, in another project or with another agent) leaves the temporary one
     val normalCs by normal.state.collectLifecycle()
-    LaunchedEffect(normalCs.conversation?.id, normalCs.newChatProjectId, normalCs.newChatAgentId) { if (temporaryVm != null) endTemporary() }
     var confirmEndTemporary by remember { mutableStateOf(false) }
+    // what to do once the person confirms ending the temporary chat (open a new chat, ...); null = nothing more
+    var afterEndTemporary by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val tempStatus = temporaryVm?.temporaryStatus?.collectLifecycle()?.value
+    // a temporary chat with messages (and not already over) cannot be recovered: every way out asks first
+    fun temporaryAtStake() = temporaryVm != null && cs.messages.isNotEmpty() && tempStatus?.over != true && tempStatus?.errorCode == null
     // with messages on screen, ending asks first: it disappears and cannot be recovered
-    fun leaveTemporary() { if (cs.messages.isNotEmpty()) confirmEndTemporary = true else endTemporary() }
+    fun leaveTemporary() { if (temporaryAtStake()) confirmEndTemporary = true else endTemporary() }
+    fun guardTemporary(proceed: () -> Unit) {
+        if (temporaryAtStake()) { afterEndTemporary = proceed; confirmEndTemporary = true } else proceed()
+    }
+    // opening another chat, or picking an agent / project for a new one, leaves the temporary one: it asks first.
+    // The first composition is not a change (nothing to ask then).
+    val normalChatKey = Triple(normalCs.conversation?.id, normalCs.newChatProjectId, normalCs.newChatAgentId)
+    var seenChatKey by remember { mutableStateOf(normalChatKey) }
+    LaunchedEffect(normalChatKey) {
+        if (normalChatKey != seenChatKey) {
+            seenChatKey = normalChatKey
+            if (temporaryVm != null) leaveTemporary()
+        }
+    }
     var settings by remember { mutableStateOf<SettingsPage?>(null) }
     // SPEC §425: the roster page, and the agent whose home page is open inside it
     var rosterAgent by remember { mutableStateOf<String?>(null) }
@@ -529,7 +545,7 @@ fun ChatHome(
     val acrossSpaces = spaces?.hasWork == true
     fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
     val spaceLabels = acrossSpaces && ChatSpaces.labelsShown(hs.projects.map { spaceOf(it) })
-    fun newChatIn(pid: String?) {
+    fun newChatNow(pid: String?) {
         endTemporary()
         val folder = pid?.let { id -> hs.projects.firstOrNull { it.id == id } }
         val sp = spaces
@@ -549,6 +565,7 @@ fun ChatHome(
         settings = null
         scope.launch { drawer.close() }
     }
+    fun newChatIn(pid: String?) = guardTemporary { newChatNow(pid) }
     // SPEC 635: the builder, the Studio's dialogs and what the gallery and the Studio do are the shared AgentStudio
     val agentStudio = rememberAgentStudio(
         agents, studio, sharedAccounts, ::toast,
@@ -1171,7 +1188,8 @@ fun ChatHome(
     if (confirmEndTemporary) ConfirmDialog(
         stringResource(Res.string.temp_chat_confirm_title), stringResource(Res.string.temp_chat_confirm_body),
         stringResource(Res.string.temp_chat_confirm_end),
-        onDismiss = { confirmEndTemporary = false }, onConfirm = { endTemporary() })
+        onDismiss = { confirmEndTemporary = false; afterEndTemporary = null },
+        onConfirm = { endTemporary(); confirmEndTemporary = false; afterEndTemporary?.invoke(); afterEndTemporary = null })
     when (val d = dialog) {
         is Dialog.Rename -> RenameDialog(d.conversation.title, onDismiss = { dialog = null }) { t ->
             if (d.fromPane) conversation.rename(t) else history.rename(d.conversation, t)
