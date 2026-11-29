@@ -27,6 +27,7 @@ not in any pack text, so nothing is granted.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
@@ -334,6 +335,38 @@ def mode_for(user_id: str, client: str, *, input_kind: str = "text", closed: boo
     if not surf or surf not in settings().tool_packs_surfaces:
         return "off"
     return m
+
+
+AGENT_PACKS_MIN_DEFAULT = 8
+
+
+def agent_packs_min() -> int:
+    """`AGENT_TOOL_PACKS_MIN` (default 8, SPEC §745): a connector with fewer tools than this stays declared."""
+    try:
+        return max(2, int(os.environ.get("AGENT_TOOL_PACKS_MIN", "") or AGENT_PACKS_MIN_DEFAULT))
+    except ValueError:
+        return AGENT_PACKS_MIN_DEFAULT
+
+
+def agent_mode_for(user_id: str, client: str, *, input_kind: str = "text", closed: bool = False,
+                   agent: Any = None, space: Any = None, consult: bool = False, car: bool = False) -> str:
+    """SPEC §745: `dispatch` for the turn of a SCOPED agent (§692) when `AGENT_TOOL_PACKS=on` and the plain-ERI
+    flag allows packs for this user and surface; otherwise `off` (the §692 block, byte for byte). Only the
+    agent's big connector tools become packs (see `server_only`); its built-in tools stay declared."""
+    if (os.environ.get("AGENT_TOOL_PACKS", "").strip().lower() not in ("1", "on", "true", "yes")
+            or agent is None or not agent.scoped() or consult or closed or space is not None):
+        return "off"
+    from ..config import settings, tool_packs_mode
+    if tool_packs_mode(user_id) != "dispatch":
+        return "off"
+    surf = surface(client, input_kind=input_kind, car=car)
+    return "dispatch" if surf and surf in settings().tool_packs_surfaces else "off"
+
+
+def server_only(avail: Dict[str, List[str]], minimum: int = 0) -> Dict[str, List[str]]:
+    """The MCP/OpenAPI packs of `avail` (ids `mcp-…`/`api-…`) with at least `minimum` tools, in their order."""
+    return {pid: ts for pid, ts in avail.items()
+            if pid.startswith(tuple(SERVER_PREFIX.values())) and len(ts) >= minimum}
 
 
 def available(names: Iterable[str], servers: Sequence[ServerTool] = (),

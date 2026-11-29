@@ -139,6 +139,9 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
         return call.get("id") or "", inner or packs_mod.USE, err, False, 0, entry
     if not spaces_mod.tool_allowed(ctx.principal, inner):
         return await _refuse(ctx, {"id": call.get("id"), "function": {"name": inner}})
+    if ctx.may_call is not None and not ctx.may_call(inner):
+        # SPEC §745: a scoped agent's pack tool is checked against its list under the INNER name
+        return await _refuse(ctx, {"id": call.get("id"), "function": {"name": inner}})
     pid = pk.pack_of(inner)
     loaded_now = pid is not None and pk.load(pid, "model")
     cid, name, out, ok, ms, entry = await _orch._exec_tool(ctx, {"id": call.get("id") or "", "function": {
@@ -429,6 +432,10 @@ def _agent_ok(st: TurnState, name: str, sess: Session) -> bool:
     if not spaces_mod.tool_allowed(st.ctx.principal, name, device=device,
                                    extra=name in st.ctx.extra_tools):
         return False
+    if name in (packs_mod.LOAD, packs_mod.USE) and st.ctx.packs is not None:
+        # SPEC §745: the pack dispatchers are not in an agent's list; the tool they open is checked on its own
+        # name (here for load_tools, in `_use_tool` for use_tool)
+        return True
     return st.agent is None or st.agent.allows(name, device=device)
 
 

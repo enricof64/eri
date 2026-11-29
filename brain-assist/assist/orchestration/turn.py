@@ -366,10 +366,20 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
     pmode = packs_mod.mode_for(speaker.user_id, history.channel_of(sess, channel),
                                input_kind=input_kind, closed=allowed_tools is not None,
                                agent=agent, space=p.space, consult=consult, car=car)
+    # SPEC §745 (AGENT_TOOL_PACKS=on): a scoped agent's big connectors (e.g. `oapi__media__*`, ~100 tools) become
+    # packs too; its built-in tools stay declared. Off by default: the §692 block, byte for byte.
+    agent_pk = pmode == "off" and packs_mod.agent_mode_for(
+        speaker.user_id, history.channel_of(sess, channel), input_kind=input_kind, closed=allowed_tools is not None,
+        agent=agent, space=p.space, consult=consult, car=car) != "off"
+    if agent_pk:
+        pmode = "dispatch"
     declared_mcp = mcp
     if pmode != "off":
         prof = packs_mod.surface(history.channel_of(sess, channel), input_kind=input_kind, car=car)
-        avail = packs_mod.available(r.server_tools + ticket_names, mcp, prof)
+        if agent_pk:
+            avail = packs_mod.server_only(packs_mod.available([], mcp, prof), packs_mod.agent_packs_min())
+        else:
+            avail = packs_mod.available(r.server_tools + ticket_names, mcp, prof)
         if avail:
             r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
             packed = {t for ts in avail.values() for t in ts}
