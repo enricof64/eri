@@ -185,22 +185,3 @@ fun CliDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.codecli_cancel)) } },
     )
 }
-
-/** The open mirrored session in the Code panel: header, banner, transcript; it polls only while this page is on screen and the app is in front. */
-@Composable
-internal fun CodeCliPage(controller: CodeController, view: CliView, foreground: Boolean) {
-    val c = BrainTheme.colors
-    DisposableEffect(foreground, view.session.id) {
-        if (foreground) controller.attachCli()
-        onDispose { controller.detachCli() }
-    }
-    var asking by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        PanelPageHeader(
-            CodeRules.title(view.session), controller::closeCli, subtitle = stringResource(Res.string.codecli_title),
-            action = { TextButton(onClick = { asking = true }, enabled = !view.deleting) { Text(stringResource(Res.string.codecli_delete), color = c.rose) } },
-        )
-        CliTranscript(view, onRetry = controller::retryCli, modifier = Modifier.weight(1f))
-    }
-    if (asking) CliDeleteDialog(onConfirm = { asking = false; controller.deleteCli() }, onDismiss = { asking = false })
-}

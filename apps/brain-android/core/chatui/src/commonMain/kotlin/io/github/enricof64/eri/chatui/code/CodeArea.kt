@@ -1,63 +1,42 @@
 package io.github.enricof64.eri.chatui.code
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.enricof64.eri.chat.code.CodeViewModel
+import io.github.enricof64.eri.chat.ui.CodePage
+import io.github.enricof64.eri.chat.ui.LocalCodeHost
+import io.github.enricof64.eri.chat.ui.codeNoticeTexts
 import io.github.enricof64.eri.chatui.panel.PanelArea
 import io.github.enricof64.eri.chatui.panel.PanelContext
-import io.github.enricof64.eri.chatui.panel.PanelMarker
-import io.github.enricof64.eri.chatui.panel.PanelPageHeader
+import io.github.enricof64.eri.chatui.panel.PanelNoticeLine
 import io.github.enricof64.eri.chatui.panel.PanelRegistry
-import io.github.enricof64.eri.chatui.panel.Body
-import io.github.enricof64.eri.chatui.panel.rememberPanelLoad
+import io.github.enricof64.eri.chatui.panel.rememberPanelNotice
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.chat_error_generic
-import io.github.enricof64.eri.chatui.resources.chat_offline_body
-import io.github.enricof64.eri.chatui.resources.codeui_ago_d
-import io.github.enricof64.eri.chatui.resources.codeui_ago_h
-import io.github.enricof64.eri.chatui.resources.codeui_ago_min
-import io.github.enricof64.eri.chatui.resources.codeui_ago_now
-import io.github.enricof64.eri.chatui.resources.codeui_empty
-import io.github.enricof64.eri.chatui.resources.codeui_forbidden
-import io.github.enricof64.eri.chatui.resources.codeui_new_session
 import io.github.enricof64.eri.chatui.resources.codeui_not_found
-import io.github.enricof64.eri.chatui.resources.codeui_not_configured
-import io.github.enricof64.eri.chatui.resources.codeui_refresh
-import io.github.enricof64.eri.chatui.resources.codeui_sessions
 import io.github.enricof64.eri.chatui.resources.codeui_status_denied
 import io.github.enricof64.eri.chatui.resources.codeui_status_discarded
 import io.github.enricof64.eri.chatui.resources.codeui_status_done
@@ -66,24 +45,22 @@ import io.github.enricof64.eri.chatui.resources.codeui_status_idle
 import io.github.enricof64.eri.chatui.resources.codeui_status_queued
 import io.github.enricof64.eri.chatui.resources.codeui_status_running
 import io.github.enricof64.eri.chatui.resources.codeui_status_waiting
-import io.github.enricof64.eri.chatui.resources.codeui_sub
-import io.github.enricof64.eri.chatui.resources.codeui_work
 import io.github.enricof64.eri.chatui.resources.panel_nav_code
-import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
-import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * The «Code» tile of the side panel: the person's ERI Code sessions (SPEC §292, §297). It registers under the id
  * `code` ([PanelRegistry.CODE]) and replaces the placeholder; the chat list's Code rows open it through
  * `ChatHost.codeHook` ([openSession]).
+ *
+ * SPEC 750 (step C1): the sessions list, the new-session and new-project pages and the terminal mirror are Android's own
+ * [CodePage] over the shared [CodeViewModel] ([vm]); only an OPEN session is still iOS's [CodeController] and its pages
+ * (until step C2 moves it into the chat pane). A tap on a session, or a session just created, hands over to [controller].
  */
-class CodeArea(val controller: CodeController) : PanelArea {
+class CodeArea(val controller: CodeController, val vm: CodeViewModel) : PanelArea {
     override val id: String get() = PanelRegistry.CODE
     override val icon: ImageVector get() = Icons.Rounded.Code
 
@@ -93,91 +70,34 @@ class CodeArea(val controller: CodeController) : PanelArea {
     @Composable
     override fun Page(ctx: PanelContext) {
         val open by controller.open.collectAsState()
-        LaunchedEffect(Unit) { controller.ensureLoaded() }
         // the same platform pickers as the chat's composer (photos, camera, files); none on a platform without them
         controller.tools = ctx.controller.tools
-        val id = open
-        val form by controller.newSession.collectAsState()
-        val cli by controller.cli.collectAsState()
-        val project by controller.newProject.collectAsState()
-        when {
-            project != null -> CodeNewProjectPage(controller, project!!)
-            cli != null -> CodeCliPage(controller, cli!!, foreground = rememberAppInFront())
-            id != null -> CodeSessionPage(controller, foreground = rememberAppInFront())
-            form != null -> CodeNewPage(controller, form!!)
-            else -> CodeList(controller, ctx.close)
-        }
-    }
-}
-
-@Composable
-private fun CodeList(controller: CodeController, onClose: () -> Unit) {
-    val c = BrainTheme.colors
-    val s by controller.list.collectAsState()
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        PanelPageHeader(
-            stringResource(Res.string.panel_nav_code), onClose, subtitle = stringResource(Res.string.codeui_sub),
-            action = {
-                IconButton(onClick = controller::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.codeui_refresh), tint = c.t1) }
-            },
-        )
+        val scope = rememberCoroutineScope()
+        val notice = rememberPanelNotice()
+        val noticeText = codeNoticeTexts()
+        val noticeNow by rememberUpdatedState(noticeText)
+        LaunchedEffect(vm) { vm.notices.collect { notice.text = noticeNow(it) } }
+        // the session the controller was asked for is gone (404): the same line the shared view model would say
         val gone by controller.notFound.collectAsState()
-        if (gone) Text(stringResource(Res.string.codeui_not_found), style = BrainType.bodySmall, color = c.amber, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-        Column(Modifier.weight(1f)) { when {
-            s.access == CodeAccess.FORBIDDEN -> Notice(stringResource(Res.string.codeui_forbidden))
-            s.access == CodeAccess.NOT_CONFIGURED -> Notice(stringResource(Res.string.codeui_not_configured))
-            s.sessions.isEmpty() && (s.loading || !s.loaded) -> Box(Modifier.fillMaxSize())
-            s.sessions.isEmpty() && s.error -> Notice(stringResource(if (s.offline) Res.string.chat_offline_body else Res.string.chat_error_generic))
-            s.sessions.isEmpty() -> Notice(stringResource(Res.string.codeui_empty))
-            else -> LazyColumn(
-                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item("h") { Overline(stringResource(Res.string.codeui_sessions), Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)) }
-                items(s.sessions, key = { it.id }) { row ->
-                    if (row.isCli) CliSessionRow(row, onOpen = { controller.openCli(row.id) }) else SessionRow(row) { controller.openSession(row.id) }
+        val goneText = stringResource(Res.string.codeui_not_found)
+        LaunchedEffect(gone) { if (gone) notice.text = goneText }
+        // a session the view model opened (just created from the new-session page): it is followed by the controller from here
+        val st by vm.state.collectAsState()
+        val created = st.open?.session?.id
+        LaunchedEffect(created) { if (created != null) { controller.openSession(created); vm.closeSession() } }
+        if (open != null) {
+            CodeSessionPage(controller, foreground = rememberAppInFront())
+        } else {
+            val uri = LocalUriHandler.current
+            val clipboard = LocalClipboardManager.current
+            val codeHost = remember(scope, uri, clipboard) { IosCodeHost(scope, ctx.controller.deviceGate, notice, { u -> uri.openUri(u) }, { t -> clipboard.setText(AnnotatedString(t)) }) }
+            CompositionLocalProvider(LocalCodeHost provides codeHost) {
+                Box(Modifier.fillMaxSize()) {
+                    CodePage(vm, onClose = ctx.close, onOpenSession = { s -> controller.openSession(s.id) })
+                    PanelNoticeLine(notice, Modifier.align(Alignment.BottomCenter))
                 }
             }
-        } }
-        if (s.access == CodeAccess.OK || s.access == CodeAccess.UNKNOWN) {
-            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)) {
-                BrainButton(stringResource(Res.string.codeui_new_session), onClick = controller::openNew, icon = Icons.Rounded.Add, height = 50.dp, modifier = Modifier.fillMaxWidth())
-            }
         }
-    }
-}
-
-@Composable
-private fun Notice(text: String) {
-    Text(text, style = BrainType.body, color = BrainTheme.colors.t3, modifier = Modifier.padding(Space.xl))
-}
-
-@Composable
-private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
-    val now = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape).clickable(onClick = onOpen)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(CodeRules.title(s), style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (CodeRules.isWork(s)) PanelMarker(stringResource(Res.string.codeui_work))
-            StatusChip(s.status)
-        }
-        val (unit, n) = CodeRules.ago(s.updated, now)
-        val ago = when (unit) {
-            CodeRules.AgoUnit.NOW -> stringResource(Res.string.codeui_ago_now)
-            CodeRules.AgoUnit.MIN -> stringResource(Res.string.codeui_ago_min, n)
-            CodeRules.AgoUnit.HOUR -> stringResource(Res.string.codeui_ago_h, n)
-            CodeRules.AgoUnit.DAY -> stringResource(Res.string.codeui_ago_d, n)
-        }
-        Text(
-            listOfNotNull(s.path, s.branch, ago).joinToString(" · "), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

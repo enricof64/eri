@@ -96,42 +96,6 @@ class CodeControllerTest {
     private fun scope() = TestScope(UnconfinedTestDispatcher())
 
     @Test
-    fun listIsNewestFirstAndMarksWork() {
-        val sc = scope()
-        val c = CodeController(Fake { listOf(CodeSession(id = "a", updated = 1.0), CodeSession(id = "b", updated = 9.0, spaceId = "ws_x")) }, sc)
-        c.refresh()
-        val s = c.list.value
-        assertEquals(listOf("b", "a"), s.sessions.map { it.id })
-        assertEquals(CodeAccess.OK, s.access)
-        assertTrue(CodeRules.isWork(s.sessions[0]))
-        assertFalse(CodeRules.isWork(s.sessions[1]))
-    }
-
-    @Test
-    fun forbiddenAndNotConfiguredAreAccessStatesNotErrors() {
-        val sc = scope()
-        val c = CodeController(Fake { throw BrainApiException(403, "code.forbidden", "no") }, sc)
-        c.refresh()
-        assertEquals(CodeAccess.FORBIDDEN, c.list.value.access)
-        assertFalse(c.list.value.error)
-        val d = CodeController(Fake { throw BrainApiException(503, "code.not_configured", "no") }, sc)
-        d.refresh()
-        assertEquals(CodeAccess.NOT_CONFIGURED, d.list.value.access)
-    }
-
-    @Test
-    fun networkFailureIsOfflineAndKeepsTheOldRows() {
-        val sc = scope()
-        var fail = false
-        val c = CodeController(Fake { if (fail) throw BrainApiException(0, "network", "down") else listOf(CodeSession(id = "a")) }, sc)
-        c.refresh()
-        fail = true
-        c.refresh()
-        assertTrue(c.list.value.error && c.list.value.offline)
-        assertEquals(1, c.list.value.sessions.size)
-    }
-
-    @Test
     fun openAndCloseSession() {
         val sc = scope()
         val c = CodeController(Fake { listOf(CodeSession(id = "a")) }, sc)
@@ -194,7 +158,7 @@ class CodeControllerTest {
     }
 
     @Test
-    fun aMissingSessionGoesBackToTheListAndSaysSo() {
+    fun aMissingSessionIsClearedAndSaysSo() {
         val sc = scope()
         val b = Fake { throw BrainApiException(404, "code.not_found", "gone") }
         val c = CodeController(b, sc)
@@ -508,55 +472,4 @@ class CodeControllerTest {
     private fun proj(path: String, git: Boolean = true, projectId: String? = null) =
         io.github.enricof64.eri.shared.history.CodeProject(path = path, git = git, projectId = projectId)
 
-    @Test
-    fun aNewPersonalSessionOnARepositoryIsAnEmptyWorktree() {
-        val sc = scope()
-        val b = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE, awaitingFirstMessage = true)) }
-        b.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme"), proj("notes", git = false))) }
-        val c = CodeController(b, sc)
-        c.openNew()
-        assertEquals(2, c.newSession.value!!.projects.size)
-        assertFalse(c.newSession.value!!.work)
-        c.startOn(proj("acme"))
-        val req = b.created.single()
-        assertEquals("worktree", req.mode); assertEquals("acme", req.path); assertEquals("", req.task); assertEquals(null, req.projectId); assertEquals(null, req.visibility)
-        assertEquals(null, c.newSession.value)
-        assertEquals("new1", c.open.value)
-        assertEquals("new1", c.list.value.sessions.first().id)
-    }
-
-    @Test
-    fun aPlainFolderStartsDirectInThePersonalSpaceButNotInAWorkSpace() {
-        val sc = scope()
-        val b = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE)) }
-        b.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("notes", git = false))) }
-        val c = CodeController(b, sc)
-        c.openNew(); c.startOn(proj("notes", git = false))
-        assertEquals("direct", b.created.single().mode)
-
-        val w = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE)) }
-        w.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme", projectId = "pr_1"), proj("notes", git = false))) }
-        val cw = CodeController(w, sc)
-        cw.openNew()
-        assertTrue(cw.newSession.value!!.work)
-        cw.startOn(proj("notes", git = false))          // refused: no git in a work space
-        assertTrue(w.created.isEmpty())
-        cw.setPrivate(true)
-        cw.startOn(proj("acme", projectId = "pr_1"))
-        val req = w.created.single()
-        assertEquals("pr_1", req.projectId); assertEquals("private", req.visibility); assertEquals("worktree", req.mode)
-    }
-
-    @Test
-    fun aRefusedStartKeepsThePageAndShowsTheReason() {
-        val sc = scope()
-        val b = object : CodeBackend by Fake({ emptyList() }) {
-            override suspend fun catalog() = io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme")))
-            override suspend fun create(body: io.github.enricof64.eri.shared.history.CodeCreateRequest): CodeSession = throw BrainApiException(409, "code.state", "disk is full")
-        }
-        val c = CodeController(b, sc)
-        c.openNew(); c.startOn(proj("acme"))
-        assertEquals("disk is full", c.newSession.value!!.createError)
-        assertFalse(c.newSession.value!!.creating)
-    }
 }
