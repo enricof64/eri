@@ -136,12 +136,12 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
         assert not [m for m in msgs if m.get("conversation_id") or m["type"] in ("turn_started",)]
         assert spy_e in "".join(m.get("delta", "") for m in msgs if m["type"] == "text_delta")
         tools = {t["tool"]: t for t in done["timings"]["tools"]}
-        for name in ("remember", "journal_note", "deep_research"):
+        for name in ("remember", "journal_note"):
             # not even declared to the model (`not_offered`), and refused again at execution (next test)
             assert tools[name]["ok"] is False and tools[name]["source"] in ("refused", "ephemeral-denied"), name
         assert tools["ask_brain"]["ok"] is True          # a read is still a read
         declared = {t["function"]["name"] for t in fake.llm_requests[0].get("tools") or []}
-        assert "ask_brain" in declared and not declared & {"remember", "deep_research",
+        assert "ask_brain" in declared and not declared & {"remember",
                                                            "journal_note", "timer"}
     # the sweep: every store, every byte, every log record
     assert _sweep([STORES], [spy_e]) == []
@@ -258,7 +258,7 @@ def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monke
 @pytest.mark.parametrize("msg", [
     {"type": "text", "text": "x", "turn_id": "t", "conversation_id": "c1"},
     {"type": "text", "text": "x", "turn_id": "t", "parent_id": "m1"},
-    {"type": "text", "text": "x", "turn_id": "t", "mode": "deep_research"},
+    {"type": "text", "text": "x", "turn_id": "t", "mode": "unknown_mode"},
     {"type": "text", "text": "x", "turn_id": "t", "agent_draft": {"name": "x"}},
     {"type": "attach", "conversation_id": "c1"},
 ])
@@ -362,7 +362,7 @@ def test_rest_ephemeral_session_continues_by_id_and_ends(client, fake):
 
 
 @pytest.mark.parametrize("extra", [
-    {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "deep_research"}, {"agent_draft": {"name": "x"}},
+    {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "unknown_mode"}, {"agent_draft": {"name": "x"}},
     {"reply_to": "m1"}])
 def test_rest_refuses_what_a_temporary_chat_does_not_take(client, fake, extra):
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
@@ -378,7 +378,7 @@ def test_allowed_is_a_whitelist_of_reads():
               "python", "artifact", "generate_image", "create_office_file", "convert_file"):
         assert ephemeral.allowed(n), n
     for n in ("remember", "journal_note", "mail_send",
-              "azione_server", "timer", "follow_up", "deep_research",
+              "azione_server", "timer", "follow_up",
               "piano_lavoro", "code_task", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
               "delegate_task", "whatsapp_trust", "no_such_tool"):
         assert not ephemeral.allowed(n), n
@@ -387,7 +387,7 @@ def test_allowed_is_a_whitelist_of_reads():
     assert ephemeral.allowed(ro.name, ro) and not ephemeral.allowed(rw.name, rw)
 
 
-@pytest.mark.parametrize("name", ["remember", "journal_note", "deep_research", "timer", "mail_send", "consult_agent"])
+@pytest.mark.parametrize("name", ["remember", "journal_note", "timer", "mail_send", "consult_agent"])
 def test_exec_tool_refuses_before_the_handler_even_if_the_model_calls_it(fake, name):
     """The guarantee does not rest on what was declared: `_exec_tool` itself refuses, so `use_tool`, a forced call
     or a pack cannot reach a handler. No handler runs: nothing reaches mem0, no idempotency row is written."""
@@ -809,4 +809,57 @@ def test_an_agent_answers_in_a_temporary_chat_without_a_trace_and_without_write_
     assert not [r_ for r_ in caplog.records if spy in r_.getMessage()]
     _agent_flow(client, fake, False, aid, spy_n)
     assert _agent_rows() == before + 1, "the control did not record the use: the check sees nothing"
+    assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
+
+
+def _bg_rows() -> int:
+    c = sqlite3.connect(os.environ["BG_STORE"])
+    try:
+        return c.execute("SELECT count(*) FROM bg_tasks").fetchone()[0]
+    except sqlite3.Error:
+        return 0
+    finally:
+        c.close()
+
+
+def _research_flow(client, fake, monkeypatch, spy, ephemeral_flag):
+    from assist import research, research_brief
+    from assist.tools import web as web_tools
+
+    async def resolve(ctx, request, hist, memory_ok=False, pending=False):
+        return research_brief.Brief(brief=request, entities=[]) if hasattr(research_brief, "Brief") else None
+
+    async def fake_run(topic, model, out=None, *, entities=(), progress=None, tid="", limits=None):
+        if progress is not None:
+            await progress({"phase": "plan"})
+        return f"REPORT about {topic}\n[1] https://example.test/a", 3
+    monkeypatch.setattr(research_brief, "resolve", resolve)
+    monkeypatch.setattr(research, "run", fake_run)
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("Here is the report.")
+        msgs = _turn(ws, f"research {spy}", "t1", mode="deep_research")
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return msgs, web_tools
+
+
+def test_deep_search_runs_inside_the_turn_and_creates_no_job(client, fake, monkeypatch, caplog):
+    """SPEC §713.14. No bg_tasks row, no report in a conversation, no push; the stages are `status` lines on the socket and the report is
+    what the model answers with. Control: the same request in a normal chat queues a row holding the topic."""
+    caplog.set_level(logging.DEBUG)
+    spy, spy_n = _spy(), _spy()
+    before = _bg_rows()
+    msgs, _ = _research_flow(client, fake, monkeypatch, spy, True)
+    assert msgs[-1]["type"] == "done" and "conversation_id" not in msgs[-1]
+    assert any(m["type"] == "status" and "Deep Search" in m.get("text", "") for m in msgs)
+    assert f"REPORT about research {spy}" in json.dumps(fake.llm_requests[-1]["messages"])
+    assert _bg_rows() == before, "a background job row was written"
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    _research_flow(client, fake, monkeypatch, spy_n, False)
+    assert _bg_rows() == before + 1, "the control did not queue a job: the check sees nothing"
     assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"

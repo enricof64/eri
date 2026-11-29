@@ -506,5 +506,8 @@ async def _deep_research_block(ctx: ToolContext, step_log: "steps.StepLog", timi
                 "arrive in this chat and with a notification, "
                 "and that the user can correct the subject if it is not the right one. "
                 "Start no other research and do not anticipate results.]")
+    if ok and kind == "done":
+        return ("[Deep Search mode turned on by the user: the in-depth research FINISHED inside this turn. "
+                f"{out}\nAnswer with the report; start no other research.]")
     return (f"[Deep Search mode turned on by the user, but the research did NOT start: {out}\n"
             "Explain the problem in one sentence.]")

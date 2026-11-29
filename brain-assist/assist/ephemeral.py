@@ -6,7 +6,7 @@ Everything the connection says lives in the server's memory, in ONE session that
 - no conversation: the turn has no binding (the mechanism of an eval turn, SPEC §162.3), so nothing is written to
   the history, the attachments folder, the memory episodes, the artifacts, the traces, the push inbox;
 - read-only tools only (`READ_ONLY`, `allowed`), refused BEFORE their handler like in an eval turn;
-- no phone tools, no agent, no Deep Search, no branch, no question card;
+- no branch;
 - the turn stops when the socket closes and never notifies.
 
 The flag travels in the turn's `channel` (`channel["ephemeral"]`), so a sub-turn inherits it, and in the session
@@ -35,6 +35,8 @@ READ_ONLY = frozenset(eval_policy.READ_ONLY - {
 }) | {
     # SPEC §713.5: these make artifacts, which live in an in-memory store (`artifacts.store._MemoryStore`) for a temporary chat
     "python", "artifact", "generate_image", "create_office_file", "convert_file",
+    # SPEC §713.14: Deep Search runs INSIDE the turn (`tools/web.py::_research_inline`), no background job
+    "deep_research",
 }
 
 DENIED = ("{name}: not executed - this is a TEMPORARY chat: nothing in it is saved and it cannot change anything "
@@ -91,8 +93,8 @@ def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = Non
                reply_to: Any = None, share: Any = None) -> None:
     # `ask_answer` is accepted (SPEC §713.12): the card and its answer are in the turn's text, nothing is stored
     """The arguments a temporary chat does not take, refused with a plain 400 before anything runs."""
-    if mode and mode != "image":
-        raise unsupported("Deep Search")
+    if mode and mode not in ("image", "deep_research"):
+        raise unsupported("this mode")
     for what, v in (("an agent draft", agent_draft),
                     ("branches or edits", parent_id), ("regenerating", regenerate_of),
                     ("a stored conversation", conversation_id),

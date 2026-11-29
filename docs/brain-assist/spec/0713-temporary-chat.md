@@ -24,7 +24,7 @@ a way to «keep» the chat.
   id is the server's own, random, never reusable: `get_session` refuses (409 `ephemeral.session_mismatch`) to continue a
   temporary session as a normal one and the reverse; `GET /v1/assist/debug/{id}` therefore cannot read it. `cards` is ignored (no email card); `device_tools` is honoured (713.9).
 - **What a turn may not carry** (WebSocket `text`, REST body): `conversation_id`, `parent_id`, `regenerate_of`,
-  `agent_id`, `agent_draft`, `ask_answer`, `reply_to`, `mode` (Deep Search), and `attach`. 400
+  `agent_id`, `agent_draft`, `ask_answer`, `reply_to`, an unknown `mode`, and `attach`. 400
   `ephemeral.unsupported`, before any model call.
 - **No binding.** The turn has no conversation, like an eval turn (§162.3) and a consult sub-turn (§117): `history.record_turn`
   is never called, so there is no message row, no `meta.trace`/`meta.voice`, no attachment file, no artifact or timer link,
@@ -133,12 +133,21 @@ are the INTERSECTION with the temporary list (no memory, no agent notes, MCP onl
 writes nothing in a temporary turn. `agent_draft` (the Studio's unsaved agent) stays refused. Test: instructions reach the prompt, `remember` and
 `agent_notes_rewrite` are refused, no `agent_prefs` row, sweep, control in a normal chat (writes the row and the text), mutation-checked.
 
+### 713.14 Deep Search (S4c)
+
+The composer's Deep Search and the `deep_research` tool work in a temporary chat, but not as a background job: `tools/web.py::_research_inline` runs
+`research.run` INSIDE the turn (its stages are `status` lines on the socket, the finished report is the tool's result and the model answers with
+it). No `bg_tasks` row, no report written into a conversation, no push. The turn is cancelled with the socket like any other, so a research cut by a
+dropped connection is asked again (it does not outlive the socket; the 5-minute resume keeps the chat, not a running research). Test: no job row, the
+stages and the report reach the model, sweep with spy, control in a normal chat (a row with the topic), mutation-checked.
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |
 |---|---|---|
-| Deep Search | it queues a job in the background store with the query, and its report lands in a conversation | an in-memory job path |
 | `consult_agent` (an agent consulted by ERI) | a sub-turn with its own tool lists | audit |
+
+| Agents, `consult_agent` | agents have notes/memory tools and server-side state of their own | audit per agent |
 | Branches, regenerate, edit | they address stored message ids | in-memory message ids |
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |

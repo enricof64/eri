@@ -137,6 +137,9 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
                        f"ONLY this question, in one sentence: «{b.question}». When they answer, the "
                        "research starts by itself.", question=b.question)
     _set_pending(ctx, False)
+    from .. import ephemeral
+    if ephemeral.active(ctx.channel):
+        return await _research_inline(ctx, b)
     try:
         row = bgtasks.enqueue(ctx.principal, b.brief, origin="deep_research",
                               conversation_id=(ctx.conversation or {}).get("id") or
@@ -150,6 +153,36 @@ async def start_research(ctx: ToolContext, request: str, *, memory_ok: bool,
                    "and as a notification. Quote the line «Cerco: …» to the user as it is, so they "
                    "can correct it. Use research_status with this ID for status and result.",
                    brief=b.brief, task_id=row["id"])
+
+
+async def _research_inline(ctx: ToolContext, b: Any) -> Started:
+    """SPEC §713.14: a temporary chat's research runs INSIDE the turn: no `bg_tasks` row, no report in a conversation, no push. Its stages
+    go to the socket as `status` lines; the finished report is the tool's result. The turn is cancelled with the socket like any
+    other (a research cut by a dropped connection is asked again)."""
+    import asyncio
+
+    from .. import bgtasks, llm, research
+    cfg = bgtasks._cfg()
+    extra: Dict[str, Any] = {}
+
+    async def progress(ev: Dict[str, Any]) -> None:
+        if ctx.emit is not None and ev.get("phase"):
+            await ctx.emit({"type": "status", "turn_id": ctx.turn_id, "text": "Deep Search: " + str(ev["phase"])})
+
+    with llm.background():
+        job = asyncio.ensure_future(research.run(b.brief, cfg["model"], extra, tid="", entities=b.entities, progress=progress))
+    try:
+        result, _steps = await asyncio.wait_for(asyncio.shield(job), timeout=cfg["research_budget"])
+    except asyncio.TimeoutError:
+        job.cancel()
+        return Started("error", "Research stopped: it ran out of time. Suggest a narrower question.")
+    except asyncio.CancelledError:
+        job.cancel()
+        raise
+    if not result:
+        return Started("error", "Research produced no report: say so in one sentence.")
+    return Started("done", "Research finished. Present THIS report to the user as it is (keep its sources):\n\n" + result[:24_000],
+                   brief=b.brief)
 
 
 def _set_pending(ctx: ToolContext, on: bool) -> None:

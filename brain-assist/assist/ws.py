@@ -1202,7 +1202,7 @@ _EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_draft", "reply_to",
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:
-    if t == "text" and msg.get("mode") not in (None, "", "image"):
+    if t == "text" and msg.get("mode") not in (None, "", "image", "deep_research"):
         return True
     """SPEC §713: what a temporary chat does not take: attaching to a stored conversation, and every key that names one."""
     if t in _EPHEMERAL_NO:
