@@ -1198,7 +1198,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
 
 
 _EPHEMERAL_NO = ("attach",)
-_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_id", "agent_draft", "reply_to", "share")
+_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_draft", "reply_to", "share")
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:

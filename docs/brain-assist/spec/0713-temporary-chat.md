@@ -126,12 +126,19 @@ needed no change (its list is optional and its failure silent); not verified on 
 back as `ask_answer` and is rewritten into the turn's text (`ask_user.parse_answer`, stateless); neither is stored. Test: card, answer, the model sees
 it, nothing in a file or a log, control in a normal chat, mutation-checked. The apps need no change (the pane already draws and answers cards).
 
+### 713.13 Agents (S4b)
+
+`agent_id` (and an «@alias» mention) work in a temporary chat for an agent the person may use. Its instructions, model and knowledge apply; its tools
+are the INTERSECTION with the temporary list (no memory, no agent notes, MCP only if the server says read-only); `note_use` (the gallery's «recent»)
+writes nothing in a temporary turn. `agent_draft` (the Studio's unsaved agent) stays refused. Test: instructions reach the prompt, `remember` and
+`agent_notes_rewrite` are refused, no `agent_prefs` row, sweep, control in a normal chat (writes the row and the text), mutation-checked.
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |
 |---|---|---|
 | Deep Search | it queues a job in the background store with the query, and its report lands in a conversation | an in-memory job path |
-| Agents, `consult_agent` | agents have notes/memory tools and server-side state of their own | audit per agent |
+| `consult_agent` (an agent consulted by ERI) | a sub-turn with its own tool lists | audit |
 | Branches, regenerate, edit | they address stored message ids | in-memory message ids |
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |

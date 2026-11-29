@@ -93,7 +93,7 @@ def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = Non
     """The arguments a temporary chat does not take, refused with a plain 400 before anything runs."""
     if mode and mode != "image":
         raise unsupported("Deep Search")
-    for what, v in ( ("an agent", agent_id), ("an agent draft", agent_draft),
+    for what, v in (("an agent draft", agent_draft),
                     ("branches or edits", parent_id), ("regenerating", regenerate_of),
                     ("a stored conversation", conversation_id),
                     ("replies to a message", reply_to), ("shares", share)):

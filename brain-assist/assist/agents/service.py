@@ -707,7 +707,10 @@ def duplicate(src: Dict[str, Any], p: Any, owner: str, name: Optional[str]) -> D
 
 def note_use(user_id: str, aid: str, binding: Any = None) -> None:
     """Remembers that the person used the agent (gallery «Recent»); never
-    fails a turn."""
+    fails a turn. A temporary chat (SPEC §713) leaves no «recent» trace."""
+    from .. import ephemeral
+    if ephemeral.QUIET.get():
+        return
     try:
         conv = None
         if binding is not None and not getattr(binding, "read_only", False):

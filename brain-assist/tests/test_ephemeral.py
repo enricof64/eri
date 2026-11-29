@@ -259,7 +259,7 @@ def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monke
     {"type": "text", "text": "x", "turn_id": "t", "conversation_id": "c1"},
     {"type": "text", "text": "x", "turn_id": "t", "parent_id": "m1"},
     {"type": "text", "text": "x", "turn_id": "t", "mode": "deep_research"},
-    {"type": "text", "text": "x", "turn_id": "t", "agent_id": "a1"},
+    {"type": "text", "text": "x", "turn_id": "t", "agent_draft": {"name": "x"}},
     {"type": "attach", "conversation_id": "c1"},
 ])
 def test_ws_refuses_what_a_temporary_chat_does_not_take(client, fake, msg):
@@ -362,7 +362,7 @@ def test_rest_ephemeral_session_continues_by_id_and_ends(client, fake):
 
 
 @pytest.mark.parametrize("extra", [
-    {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "deep_research"}, {"agent_id": "a1"},
+    {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "deep_research"}, {"agent_draft": {"name": "x"}},
     {"reply_to": "m1"}])
 def test_rest_refuses_what_a_temporary_chat_does_not_take(client, fake, extra):
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
@@ -767,4 +767,46 @@ def test_question_cards_work_and_leave_nothing(client, fake, caplog):
     assert _sweep([STORES], [spy]) == []
     assert not [r for r in caplog.records if spy in r.getMessage()]
     _ask_flow(client, fake, spy_n, False)
+    assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
+
+
+def _agent_rows() -> int:
+    from assist.agents import service as agents
+    return agents.store()._rows("SELECT count(*) AS n FROM agent_prefs")[0]["n"]
+
+
+def _agent_flow(client, fake, ephemeral_flag, agent_id, spy):
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("", tool_calls=[("remember", {"fact": f"likes {spy}"}), ("agent_notes_rewrite", {"content": spy})])
+        fake.llm_reply("Done.")
+        done = _turn(ws, f"hello chef {spy}", "t1", agent_id=agent_id)[-1]
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return done
+
+
+def test_an_agent_answers_in_a_temporary_chat_without_a_trace_and_without_write_tools(client, fake, caplog):
+    """SPEC §713.13. The agent's instructions and model apply; its tools are the intersection with the temporary list (no memory, no notes);
+    no «recent» row is written. Control: the same turn in a normal chat leaves the row and the text."""
+    caplog.set_level(logging.DEBUG)
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    r = client.post("/v1/agents", json={"name": "Cook", "instructions": "Answer like a chef."}, headers=bearer("sbmcp_e"))
+    assert r.status_code == 201, r.text
+    aid = r.json()["id"]
+    spy, spy_n = _spy(), _spy()
+    before = _agent_rows()
+    done = _agent_flow(client, fake, True, aid, spy)
+    assert done["type"] == "done" and "conversation_id" not in done
+    assert "chef" in json.dumps(fake.llm_requests[0]["messages"]).lower()          # the agent's instructions were in the prompt
+    tools = {t["tool"]: t for t in done["timings"]["tools"]}
+    assert tools["remember"]["ok"] is False and tools["agent_notes_rewrite"]["ok"] is False
+    assert _agent_rows() == before, "a recent-use row was written"
+    assert _sweep([STORES], [spy]) == []
+    assert not [r_ for r_ in caplog.records if spy in r_.getMessage()]
+    _agent_flow(client, fake, False, aid, spy_n)
+    assert _agent_rows() == before + 1, "the control did not record the use: the check sees nothing"
     assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
