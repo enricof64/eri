@@ -832,8 +832,7 @@ fun ChatHome(
                 onPickAgent = conversation::selectAgent,
                 onManageAgents = { agentPicker = true },
                 onStarter = { t -> if (online) conversation.send(t) },
-                // a temporary chat has no agents (plan S4/B10): the picker does nothing there; on the normal chat it picks as before
-                onPickModel = { id -> if (temporaryVm == null) normal.selectAgent(id) },
+                onPickModel = { id -> conversation.selectAgent(id) },
                 onAnswerAsk = { ask, draft -> if (online) conversation.answerAsk(ask, draft) },
                 onDraftConsumed = conversation::draftConsumed,
                 onLinkFolder = projectFolders?.takeIf { !tmp }?.let { vm -> {

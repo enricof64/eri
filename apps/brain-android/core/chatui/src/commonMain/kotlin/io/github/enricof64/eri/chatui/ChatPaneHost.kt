@@ -222,7 +222,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onNotice = { notice = it },
             message = message,
             voice = io.github.enricof64.eri.chat.ui.VoiceChatActions(onStart = host::startVoice),
-            onPickAgent = { id -> if (!tmp) host.pickAgentById(id) },
+            onPickAgent = { id -> if (tmp) conv.selectAgent(id) else host.pickAgentById(id) },
             onAnswerAsk = { ask, d -> host.answerAsk(ask, d) },
             onDraftConsumed = host::handBackConsumed,
             onLinkFolder = if (host.tools != null && online && !tmp) host::openFolderPicker else null,

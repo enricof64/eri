@@ -116,6 +116,8 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
                     share = share,
                     replyTo = replyId,
                     imageModel = imageModel,
+                    // a temporary chat has no conversation to hold its agent: it names it on every turn (SPEC §713.13)
+                    agentId = if (temporaryMode) s.agentId else null,
                 ),
             )
             if (files.isNotEmpty()) releaseAttachments?.invoke(files)

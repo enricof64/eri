@@ -197,6 +197,8 @@ sealed class ClientMessage {
         @SerialName("reply_to") val replyTo: String? = null,
         /** SPEC §712: with [mode] = [MODE_IMAGE], the image model the person picked (an alias the server validates); null = the server's default. */
         @SerialName("image_model") val imageModel: String? = null,
+        /** The agent of this turn (SPEC §17, §713.13): only a TEMPORARY chat sends it (a stored chat's agent is the conversation's). Null = not sent. */
+        @SerialName("agent_id") val agentId: String? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */

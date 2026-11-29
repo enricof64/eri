@@ -229,4 +229,18 @@ class TemporaryTransportTest {
         val r = s.sent.filterIsInstance<ClientMessage.ActionResult>().single()
         assertFalse(r.ok)
     }
+
+    @Test fun a_temporary_chat_names_its_agent_on_every_turn_and_a_normal_one_does_not() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.selectAgent("agent-chef")
+        t.send("hello")
+        assertEquals("agent-chef", s.sent.filterIsInstance<ClientMessage.Text>().single().agentId)
+        // a stored chat never sends it (its agent is the conversation's)
+        val normalSock = Sock(); socks += normalSock
+        val p = parent()
+        p.selectAgent("agent-chef")
+        p.send("hello")
+        assertNull(normalSock.sent.filterIsInstance<ClientMessage.Text>().single().agentId)
+    }
 }
