@@ -363,7 +363,7 @@ def test_rest_ephemeral_session_continues_by_id_and_ends(client, fake):
 
 @pytest.mark.parametrize("extra", [
     {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "deep_research"}, {"agent_id": "a1"},
-    {"reply_to": "m1"}, {"ask_answer": {"ask_id": "x", "answers": []}}])
+    {"reply_to": "m1"}])
 def test_rest_refuses_what_a_temporary_chat_does_not_take(client, fake, extra):
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
     r = client.post("/v1/assist", json={"text": "x", "ephemeral": True, **extra}, headers=bearer("sbmcp_e"))
@@ -379,7 +379,7 @@ def test_allowed_is_a_whitelist_of_reads():
         assert ephemeral.allowed(n), n
     for n in ("remember", "journal_note", "mail_send",
               "azione_server", "timer", "follow_up", "deep_research",
-              "piano_lavoro", "code_task", "ask_user", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
+              "piano_lavoro", "code_task", "consult_agent", "estrai_da_documenti", "save_skill", "camera_look",
               "delegate_task", "whatsapp_trust", "no_such_tool"):
         assert not ephemeral.allowed(n), n
     ro = ServerTool("mcp__ops__status", "d", {}, None, read_only=True)
@@ -737,3 +737,34 @@ def test_a_turn_waiting_for_the_phone_is_never_persisted(client, fake):
             assert rows == 0, "a turn waiting for the phone was persisted"
     finally:
         os.environ.pop("ASSIST_SUSPENDED_TURNS", None)
+
+
+def _ask_flow(client, fake, spy, ephemeral_flag):
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("", tool_calls=[("ask_user", {"questions": [{"title": "Which", "question": f"Which {spy}?",
+                                                                    "options": [{"label": "red"}, {"label": "blue"}]}]})])
+        d1 = _turn(ws, "help me choose", "t1")[-1]
+        ask = d1["ask"]
+        fake.llm_reply("Blue it is.")
+        d2 = _turn(ws, "", "t2", ask_answer={"ask_id": ask["id"], "answers": [{"title": "Which", "selected": ["blue"], "other": spy}]})[-1]
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return d1, d2
+
+
+def test_question_cards_work_and_leave_nothing(client, fake, caplog):
+    """SPEC §713.12. The card arrives in `done.ask`; the answer (`ask_answer`) is rewritten into the turn's text; nothing is stored.
+    Control: the same flow in a normal chat is in the history."""
+    caplog.set_level(logging.DEBUG)
+    spy, spy_n = _spy(), _spy()
+    d1, d2 = _ask_flow(client, fake, spy, True)
+    assert d1["ask"]["questions"] and d2["type"] == "done" and "conversation_id" not in d2
+    assert spy in json.dumps(fake.llm_requests[-1]["messages"])      # the model saw the answer
+    assert _sweep([STORES], [spy]) == []
+    assert not [r for r in caplog.records if spy in r.getMessage()]
+    _ask_flow(client, fake, spy_n, False)
+    assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"

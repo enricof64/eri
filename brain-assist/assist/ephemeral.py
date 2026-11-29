@@ -31,7 +31,7 @@ KEY = "ephemeral"
 # a background job (a row, an artifact, a notification) unless it runs under the eval flag; the two status tools
 # read the person's jobs, which have nothing to do with this chat.
 READ_ONLY = frozenset(eval_policy.READ_ONLY - {
-    "ask_user", "consult_agent", "estrai_da_documenti", "research_status", "background_task_status",
+    "consult_agent", "estrai_da_documenti", "research_status", "background_task_status",
 }) | {
     # SPEC §713.5: these make artifacts, which live in an in-memory store (`artifacts.store._MemoryStore`) for a temporary chat
     "python", "artifact", "generate_image", "create_office_file", "convert_file",
@@ -89,12 +89,13 @@ def unsupported(what: str) -> ApiError:
 def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = None, parent_id: Any = None,
                regenerate_of: Any = None, conversation_id: Any = None, ask_answer: Any = None,
                reply_to: Any = None, share: Any = None) -> None:
+    # `ask_answer` is accepted (SPEC §713.12): the card and its answer are in the turn's text, nothing is stored
     """The arguments a temporary chat does not take, refused with a plain 400 before anything runs."""
     if mode and mode != "image":
         raise unsupported("Deep Search")
     for what, v in ( ("an agent", agent_id), ("an agent draft", agent_draft),
                     ("branches or edits", parent_id), ("regenerating", regenerate_of),
-                    ("a stored conversation", conversation_id), ("question cards", ask_answer),
+                    ("a stored conversation", conversation_id),
                     ("replies to a message", reply_to), ("shares", share)):
         if v:
             raise unsupported(what)

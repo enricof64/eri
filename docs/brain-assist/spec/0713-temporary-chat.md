@@ -120,6 +120,12 @@ switcher between the chat's artifacts calls `GET /v1/history/conversations/{cid}
 Nothing is cached (`no-store`). Test: list for its person, 404 for another person and after the session, mutation-checked. The viewer's own code
 needed no change (its list is optional and its failure silent); not verified on a device.
 
+### 713.12 Question cards (S4a)
+
+`ask_user` is allowed and `ask_answer` is accepted in a temporary chat. The card is the tool result carried in `done.ask`; the person's answer comes
+back as `ask_answer` and is rewritten into the turn's text (`ask_user.parse_answer`, stateless); neither is stored. Test: card, answer, the model sees
+it, nothing in a file or a log, control in a normal chat, mutation-checked. The apps need no change (the pane already draws and answers cards).
+
 ### 713.6 Still off, and why (nothing here keeps the chat)
 
 | Function | Why it is off | What it takes |
@@ -127,7 +133,6 @@ needed no change (its list is optional and its failure silent); not verified on 
 | Deep Search | it queues a job in the background store with the query, and its report lands in a conversation | an in-memory job path |
 | Agents, `consult_agent` | agents have notes/memory tools and server-side state of their own | audit per agent |
 | Branches, regenerate, edit | they address stored message ids | in-memory message ids |
-| Question cards (`ask_user`) | the card is part of the stored message | as above |
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |
 
