@@ -13,8 +13,9 @@
 # la regola di protezione non va aggiornata ogni volta che si aggiunge un job.
 # Runner: every job reads `runs-on` from the repository variable CI_RUNNER
 # (a JSON label list, e.g. ["self-hosted","mylabel"]); unset → ubuntu-latest.
-# Never point it at a self-hosted runner on a PUBLIC repository: pull requests
-# from forks would run their code on that machine.
+# Pull requests from forks always fall back to ubuntu-24.04 (guard inside each
+# `runs-on`, checked by .github/scripts/runner-guard-check.py); on a PUBLIC
+# repository still prefer GitHub-hosted runners.
 #
 # ── POLITICA (dal 2026-11-28): «leggero a ogni push, pesante UNA volta» ─────
 # Ogni push gira SOLO i controlli leggeri: `checks` (segreti, licenze, pin,
@@ -52,7 +53,7 @@ jobs:
   # ── Che giro è? ──────────────────────────────────────────────────────────
   modo:
     name: Mode
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -153,7 +154,7 @@ jobs:
 
   gate:
     name: Checks result
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     # `always()` è necessario: senza, questo job verrebbe saltato quando un
     # dipendente fallisce, e un controllo "skipped" non segnala rosso.
     if: always()

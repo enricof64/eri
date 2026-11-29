@@ -64,7 +64,7 @@ jobs:
   # dei job interni non li legge nessuno.
   piano:
     name: Gates
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     outputs:
       # `letti`: i pochi file dentro le cartelle escluse che un test o un linter legge davvero (vedi sotto).
@@ -254,6 +254,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/pin-check.py --list
 
+      # ── Niente codice di fork su runner self-hosted ───────────────────────
+      # Ogni `runs-on` che legge una variabile deve avere la guardia fork
+      # (vedi docs/dev/testing-and-ci.md, «Runners»). Libreria standard, secondi.
+      - name: runner-guard-check
+        if: ${{ !cancelled() }}
+        run: |
+          python3 .github/scripts/runner-guard-check.py --selftest
+          python3 .github/scripts/runner-guard-check.py
+
       # ── Migrazioni reversibili o dichiarate irreversibili ─────────────────
       # Ogni migrazione di packages/brain_core/db ha il suo rollback/NNNN_*.sql
       # (che cancella anche la propria riga di schema_migrations) oppure una
@@ -286,7 +295,7 @@ jobs:
     # !cancelled(): a red gate must not hide a lint failure (they used to run
     # in parallel); `piano` decides only whether lint is needed at all.
     if: ${{ !cancelled() && needs.piano.outputs.esegui == 'true' }}
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

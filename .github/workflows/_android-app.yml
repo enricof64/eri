@@ -102,7 +102,7 @@ on:
 jobs:
   apk:
     name: Tests + debug APK
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 45
     env:
       # On PRs build the branch HEAD: its tree is what main is compared with at merge.

@@ -57,7 +57,7 @@ jobs:
   release:
     name: Release (pre-release)
     if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: write

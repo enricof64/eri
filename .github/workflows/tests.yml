@@ -26,7 +26,7 @@ jobs:
   test:
     name: Tests (Python ${{ matrix.python }})
     if: inputs.esegui
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     # 2026-11-16: da 20 a 45. La suite (brain-assist ~5.700 test + gli altri pacchetti, in sequenza) su runner affollati
     # supera i 20 minuti e il job veniva ANNULLATO per timeout (non per test rossi): decine di rilanci a vuoto.
     timeout-minutes: 45
@@ -255,7 +255,7 @@ jobs:
   settings-smoke:
     name: Settings smoke (headless, fixtures)
     if: inputs.esegui
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -281,7 +281,7 @@ jobs:
   test-eri-pi:
     name: eri-pi (CLI and shared layer)
     if: inputs.eri_pi
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -318,7 +318,7 @@ jobs:
   test-go:
     name: wa-bridge tests (Go)
     if: inputs.esegui
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -121,8 +121,9 @@ passare ha bisogno di un servizio attivo, sta testando il servizio, non il codic
   gitleaks gira sempre.
 - **Runner.** Ogni job legge `runs-on` dalla variabile di repository `CI_RUNNER`
   (una lista JSON di label). Se non è impostata, i job usano `ubuntu-24.04`.
-  **Mai** puntare `CI_RUNNER` a un runner self-hosted su un repository pubblico:
-  le PR da fork eseguirebbero il loro codice su quella macchina.
+  Le PR da fork ripiegano su `ubuntu-24.04` (guardia in ogni `runs-on`, verificata
+  da `.github/scripts/runner-guard-check.py`); su un repository pubblico conviene
+  comunque non puntare `CI_RUNNER` a un runner self-hosted.
 - **Pinned versions.** Nulla che un'immagine o un workflow installa può essere
   "mobile". Dettagli in [`docs/dev/pinning.md`](docs/dev/pinning.md) (in inglese).
 

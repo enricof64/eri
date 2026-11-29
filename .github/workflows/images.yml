@@ -47,7 +47,7 @@ on:
 jobs:
   piano:
     name: What to build
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     outputs:
       servizi: ${{ steps.piano.outputs.servizi }}
@@ -179,7 +179,7 @@ jobs:
     name: Build, smoke test, push
     needs: piano
     if: needs.piano.outputs.da_costruire == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 40
 
     env:

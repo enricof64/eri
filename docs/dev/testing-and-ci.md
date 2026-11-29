@@ -116,9 +116,20 @@ The shared logic is in `.github/actions/build-una-volta` and
 ### Runners
 
 Every job reads `runs-on` from the repository variable `CI_RUNNER`, a JSON
-label list. When it is unset, jobs run on `ubuntu-24.04`. **Never** point it
-at a self-hosted runner on a public repository: PRs from forks would run their
-code on that machine.
+label list. When it is unset, jobs run on `ubuntu-24.04`.
+
+**Fork guard.** Repository variables are visible to pull requests from forks, so
+every `runs-on` is wrapped: for a `pull_request` whose head repository is not
+this one the label falls back to `ubuntu-24.04` (GitHub-hosted, no secrets, read
+token), whatever `CI_RUNNER` says. Same-repo PRs, push, tags, schedule and
+dispatch are unchanged. `pull_request_target` is forbidden. The gate
+`.github/scripts/runner-guard-check.py` (job «Gates») fails on a `runs-on` that
+reads a variable without the guard, on a literal `self-hosted` label, and on
+`pull_request_target`; copy the expression from any existing job when adding
+one. `images-arm64.yml` (`ARM64_RUNNER`) has no PR trigger and is exempt.
+Still true: when the repository goes public, prefer GitHub-hosted runners for
+`CI_RUNNER` (the guard is a safety net, and a collaborator's PR still runs on
+the self-hosted machine).
 
 ### Reading a red run
 
