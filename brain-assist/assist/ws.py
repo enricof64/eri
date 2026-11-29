@@ -12,6 +12,7 @@ in the right order). Outgoing audio: PCM16 mono 24 kHz in binary frames, between
 from __future__ import annotations
 
 import asyncio
+import os
 import io
 import json
 import logging
@@ -806,10 +807,42 @@ async def _played(conn: Conn, turn_id: str, msg: dict) -> None:
              len(heard), len(heard) + len(rest))
 
 
+# Open sockets per person and per address (audit 2026-11-29): a socket costs a session, a task and memory. The per-address
+# cap is high on purpose: behind the dashboard's nginx every web user shares the proxy's address.
+_OPEN_BY_USER: Dict[str, int] = {}
+_OPEN_BY_IP: Dict[str, int] = {}
+
+
+def _cap(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name) or default))
+    except ValueError:
+        return default
+
+
+def _peer(ws: WebSocket) -> str:
+    return (ws.client.host if ws.client else "") or "?"
+
+
+def _take(table: Dict[str, int], key: str, cap: int) -> bool:
+    if table.get(key, 0) >= cap:
+        return False
+    table[key] = table.get(key, 0) + 1
+    return True
+
+
+def _release(table: Dict[str, int], key: str) -> None:
+    n = table.get(key, 0) - 1
+    if n > 0:
+        table[key] = n
+    else:
+        table.pop(key, None)
+
+
 async def _hello(ws: WebSocket, header_p: Optional[Principal]) -> tuple:
     raw = await asyncio.wait_for(ws.receive_text(), timeout=15)
     msg = json.loads(raw)
-    if msg.get("type") != "hello":
+    if not isinstance(msg, dict) or msg.get("type") != "hello":
         raise ApiError(400, "ws.hello_required", "first message must be 'hello'")
     p = header_p or await verify_token(str(msg.get("token") or ""))
     return p, msg
@@ -828,13 +861,23 @@ async def assist_ws(websocket: WebSocket):
                     (websocket.headers.get("origin") or "")[:100])
         await websocket.close(code=1008)
         return
+    peer = _peer(websocket)
+    if not _take(_OPEN_BY_IP, peer, _cap("ASSIST_WS_MAX_PER_IP", 200)):
+        log.warning("ws: too many open sockets from one address")
+        await websocket.close(code=1013)
+        return
     await websocket.accept()
     conn = Conn(websocket)
+    user_key = ""
     try:
         # Bearer at the handshake, or the trusted-proxy identity of the web
         # chat (auth.principal_from_headers); else the `hello` token.
         header_p = await principal_from_headers(websocket.headers)
         conn.p, hello = await _hello(websocket, header_p)
+        user_key = conn.p.user_id
+        if not _take(_OPEN_BY_USER, user_key, _cap("ASSIST_WS_MAX_PER_USER", 20)):
+            user_key = ""
+            raise ApiError(429, "ws.too_many_connections", "too many open connections for this profile")
         if hello.get("space_id"):
             # SPEC §53: the apps choose the space in `hello` (the web chat in
             # the header); a work space narrows the connection's principal.
@@ -905,6 +948,9 @@ async def assist_ws(websocket: WebSocket):
         auth_fail = isinstance(e, ApiError) and e.status_code in (401, 403, 503)
         if conn.sess is not None and conn.sess.ephemeral:
             orchestrator.drop_session(conn.sess.id)
+        if user_key:
+            _release(_OPEN_BY_USER, user_key)
+        _release(_OPEN_BY_IP, peer)
         await _close(websocket, 4401 if auth_fail else 4400)
         return
 
@@ -930,10 +976,16 @@ async def assist_ws(websocket: WebSocket):
             except ValueError:
                 await conn.send({"type": "error", "code": "ws.bad_json", "message": "invalid JSON"})
                 continue
+            if not isinstance(msg, dict):
+                await conn.send({"type": "error", "code": "ws.bad_json", "message": "a message must be a JSON object"})
+                continue
             await dispatch(conn, msg)
     except WebSocketDisconnect:
         pass
     finally:
+        if user_key:
+            _release(_OPEN_BY_USER, user_key)
+        _release(_OPEN_BY_IP, peer)
         turns.drop_conn(conn)
         conn.leave()
         if conn.sess is not None and conn.sess.ephemeral:

@@ -1,0 +1,49 @@
+// Audit 2026-11-29 (S4): every location that makes nginx inject the service token or the admin token refuses a cross-site
+// request (Origin present and different from Host) BEFORE proxying. A cookie-less request from another web page would otherwise
+// carry the token for it. Locations that clear the headers, are `internal`, or only serve static files are exempt.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const conf = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+
+function locations() {
+  const out = [];
+  const re = /^\s*location\s+([^{]+)\{/gm;
+  let m;
+  while ((m = re.exec(conf))) {
+    let depth = 1, i = re.lastIndex;
+    while (depth && i < conf.length) { const c = conf[i++]; if (c === '{') depth++; else if (c === '}') depth--; }
+    out.push({ head: m[1].trim(), body: conf.slice(re.lastIndex, i) });
+  }
+  return out;
+}
+
+const injects = b => /proxy_set_header\s+X-Admin-Token\s+\$brain_admin_token/.test(b) ||
+  /proxy_set_header\s+Authorization\s+"Bearer \$\{BRAIN_REST_TOKEN\}"/.test(b);
+
+test('every proxy location that injects a token has the cross-origin refusal', () => {
+  const inj = locations().filter(l => injects(l.body) && !/^\s*internal;/m.test(l.body));
+  assert.ok(inj.length >= 4, 'expected /api/, /rag/, ask/answer and agentmemory, got ' + inj.map(l => l.head));
+  for (const l of inj) assert.match(l.body, /if \(\$assist_cross_origin\) \{ return 403; \}/, l.head);
+});
+
+test('the named locations are among them (a regex change cannot silently empty the check)', () => {
+  const heads = locations().filter(l => injects(l.body)).map(l => l.head);
+  for (const h of ['/api/', '/api/v1/ask/answer', '/rag/', '/api/agentmemory/']) assert.ok(heads.includes(h), h);
+});
+
+test('the map: no Origin or Origin == Host passes, anything else is refused', () => {
+  const m = conf.match(/map "\$http_origin#\$http_host" \$assist_cross_origin \{([^}]*)\}/);
+  assert.ok(m);
+  const rules = [...m[1].matchAll(/"([^"]+)"\s+(\d);/g)].map(r => [r[1], r[2]]);
+  const decide = (origin, host) => {
+    const v = `${origin}#${host}`;
+    for (const [pat, val] of rules) if (pat.startsWith('~') && new RegExp(pat.slice(1)).test(v)) return val;
+    return m[1].match(/default\s+(\d);/)[1];
+  };
+  assert.equal(decide('', 'brain.lan:8769'), '0');
+  assert.equal(decide('http://brain.lan:8769', 'brain.lan:8769'), '0');
+  assert.equal(decide('https://evil.example', 'brain.lan:8769'), '1');
+  assert.equal(decide('null', 'brain.lan:8769'), '1');
+});

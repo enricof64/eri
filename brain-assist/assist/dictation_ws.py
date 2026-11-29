@@ -53,7 +53,7 @@ async def dictation_ws(websocket: WebSocket):
     try:
         p = await principal_from_headers(websocket.headers)
         hello = json.loads(await asyncio.wait_for(websocket.receive_text(), timeout=15))
-        if hello.get("type") != "hello":
+        if not isinstance(hello, dict) or hello.get("type") != "hello":
             raise ApiError(400, "ws.hello_required", "first message must be 'hello'")
         if p is None:
             await verify_token(str(hello.get("token") or ""))

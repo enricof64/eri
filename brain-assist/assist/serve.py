@@ -54,6 +54,8 @@ def main() -> None:
         host=os.getenv("ASSIST_HOST", "0.0.0.0"),  # noqa: S104 - the container's own interface
         port=int(os.getenv("ASSIST_PORT", "8000")),
         proxy_headers=True,
+        # audit 2026-11-29: the default frame limit is 16 MB; the apps send files in pieces (<= 1.4 MB of base64)
+        ws_max_size=max(65536, int(os.getenv("ASSIST_WS_MAX_BYTES", str(4 * 1024 * 1024)))),
         timeout_graceful_shutdown=max(1, int(lifecycle.graceful_s())),
     )
     DrainServer(config).run()
