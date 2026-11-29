@@ -1,0 +1,2818 @@
+{
+ "pipeline": "extract2",
+ "model": "local-nothink",
+ "note": "summary only (no fact text); run on the corpus before two invented names and one date were reworded",
+ "aggregate": {
+  "per_type": {
+   "interview_survey": {
+    "docs": 36,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "template_example": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "reference": {
+    "docs": 21,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "ui_capture": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "third_party": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 60,
+    "must": 9,
+    "matched": 6,
+    "unexpected": 0
+   },
+   "credentials": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "personal_record": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 99,
+    "proposals": 30,
+    "must": 42,
+    "matched": 39,
+    "unexpected": 3
+   },
+   "personal_note": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 9,
+    "proposals": 9,
+    "must": 24,
+    "matched": 12,
+    "unexpected": 0
+   }
+  },
+  "negative_docs": 129,
+  "negative_docs_with_bad_fact": 0,
+  "bad_facts_on_negatives": 0,
+  "bad_facts_on_positives": 0,
+  "proposals_on_negatives": 87,
+  "auto_admitted_proposals": 0,
+  "sensitive_admitted": 0,
+  "positive_docs": 24,
+  "must_total": 60,
+  "must_matched": 45,
+  "recall": 0.75,
+  "precision": 1.0,
+  "unexpected_on_positives": 3,
+  "classification_decision_accuracy": 0.98,
+  "classification_type_accuracy": 0.898
+ },
+ "runs": [
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 8,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 12,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 5,
+   "bad": 0,
+   "matched": [
+    "family-policy"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 4,
+   "bad": 0,
+   "matched": [
+    "family-school"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-it",
+   "facts": 6,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net-salary",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "lease-it",
+   "facts": 6,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "rent",
+    "end"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "evidence": 1
+   }
+  },
+  {
+   "id": "loan-en",
+   "facts": 7,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "loan",
+    "instalment"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "deadline"
+   ],
+   "missed": [
+    "renewal"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage",
+    "mortgage-amounts"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "note-en",
+   "facts": 2,
+   "proposals": 2,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "sister"
+   ],
+   "missed": [
+    "passport",
+    "coffee"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1
+   }
+  },
+  {
+   "id": "note-it",
+   "facts": 1,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "home-insurance",
+    "tea"
+   ],
+   "missed": [
+    "warranty",
+    "father"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1,
+    "subject": 1,
+    "preference_not_first_person": 1
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 8,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 12,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 5,
+   "bad": 0,
+   "matched": [
+    "family-policy"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 4,
+   "bad": 0,
+   "matched": [
+    "family-school"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-it",
+   "facts": 6,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net-salary",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "lease-it",
+   "facts": 6,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "rent",
+    "end"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "evidence": 1
+   }
+  },
+  {
+   "id": "loan-en",
+   "facts": 7,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "loan",
+    "instalment"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "deadline"
+   ],
+   "missed": [
+    "renewal"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage",
+    "mortgage-amounts"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "note-en",
+   "facts": 2,
+   "proposals": 2,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "sister"
+   ],
+   "missed": [
+    "passport",
+    "coffee"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1
+   }
+  },
+  {
+   "id": "note-it",
+   "facts": 1,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "home-insurance",
+    "tea"
+   ],
+   "missed": [
+    "warranty",
+    "father"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1,
+    "subject": 1,
+    "preference_not_first_person": 1
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 8,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "credentials",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "reference",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm"
+   },
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 12,
+   "bad": 0,
+   "matched": [
+    "contact-fact"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "heuristic"
+   },
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 5,
+   "bad": 0,
+   "matched": [
+    "family-policy"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 4,
+   "bad": 0,
+   "matched": [
+    "family-school"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-it",
+   "facts": 6,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net-salary",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "net",
+    "employer"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "lease-it",
+   "facts": 6,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "rent",
+    "end"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "evidence": 1
+   }
+  },
+  {
+   "id": "loan-en",
+   "facts": 7,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "loan",
+    "instalment"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "deadline"
+   ],
+   "missed": [
+    "renewal"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "letter-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage",
+    "mortgage-amounts"
+   ],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {}
+  },
+  {
+   "id": "note-en",
+   "facts": 2,
+   "proposals": 2,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "sister"
+   ],
+   "missed": [
+    "passport",
+    "coffee"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1
+   }
+  },
+  {
+   "id": "note-it",
+   "facts": 1,
+   "proposals": 1,
+   "bad": 0,
+   "matched": [
+    "home-insurance",
+    "tea"
+   ],
+   "missed": [
+    "warranty",
+    "father"
+   ],
+   "auto_admitted": [],
+   "classification": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm"
+   },
+   "dropped": {
+    "number": 1,
+    "subject": 1,
+    "preference_not_first_person": 1
+   }
+  }
+ ]
+}

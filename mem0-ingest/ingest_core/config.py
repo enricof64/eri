@@ -222,7 +222,7 @@ RAG_PART_MAX_CHARS = int(os.getenv("RAG_PART_MAX_CHARS", "400000"))
 # this safety ceiling is deferred/skipped rather than inventing facts from a prefix.
 DISTILL_FULL_DOC_MAX_CHARS = int(os.getenv("DISTILL_FULL_DOC_MAX_CHARS", "350000"))
 
-DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v5-fact-classes")
+DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v6-doc-gate")
 
 # Distillation: model and per-run document cap.
 # DISTILL_MODEL exists because whole-document fact extraction performs much
@@ -242,6 +242,9 @@ DISTILL_MAX_DOCS = int(os.getenv("DISTILL_MAX_DOCS", "0"))
 # `propose` documents are not extracted in this mode until the proposals table exists: they complete with no fact.
 DISTILL_CLASSIFY = os.getenv("DISTILL_CLASSIFY", "on").strip().lower()
 DISTILL_CLASSIFY_MODEL = os.getenv("DISTILL_CLASSIFY_MODEL", "") or DISTILL_MODEL
+# Extraction version. v6 (default) = per-fact subject / speech act / verbatim evidence + the admission gate (admit.py) and the
+# memory_proposals table; it needs DISTILL_CLASSIFY=on and migrations 0020 + 0021 applied. v5 = the previous prompt and gate.
+DISTILL_EXTRACT = os.getenv("DISTILL_EXTRACT", "v6").strip().lower()
 # extra first names/aliases of the folder owner, comma separated (the user id is always included)
 DISTILL_OWNER_ALIASES = os.getenv("DISTILL_OWNER_ALIASES", "")
 

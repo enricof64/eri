@@ -20,7 +20,7 @@ from ingest_core import secrets
 
 log = logging.getLogger("ingest")
 
-CLASSIFIER_VERSION = "c1"
+CLASSIFIER_VERSION = "c2"
 DOC_TYPES = ("personal_record", "personal_note", "third_party", "interview_survey", "reference",
              "template_example", "ui_capture", "credentials", "unknown")
 MIN_CONFIDENCE = 0.7
@@ -114,7 +114,7 @@ def heuristics(sig: dict) -> tuple[Optional[str], str, str]:
     if sig["path_template"] or sig["placeholders"] >= 1:
         return "template_example", "likely", "template-hint"
     if sig["source"] == "paperless" and sig["owner_in_head"] >= 1 and sig["placeholders"] == 0:
-        return "personal_record", "certain", "archive-addressed-to-owner"
+        return "personal_record", "likely", "archive-mentions-owner"
     if sig["path_note"] and sig["first_person"] >= 0.02:
         return "personal_note", "likely", "note-first-person"
     if sig["path_ref"]:
@@ -122,14 +122,23 @@ def heuristics(sig: dict) -> tuple[Optional[str], str, str]:
     return None, "unknown", "no-signal"
 
 
-def decide(doc_type: str, subject: str, mode: str, confidence: float) -> str:
-    """extract / propose / skip from the verdict fields."""
+def decide(doc_type: str, subject: str, mode: str, confidence: float, path_third: bool = False) -> str:
+    """extract / propose / skip from the verdict fields.
+
+    - about the owner and declarative -> extract;
+    - about a member of the owner's family or household (partner, child, parent) -> propose (a person reviews it);
+    - a declarative sheet about another person in a contacts/CRM folder -> propose (facts about THAT contact, never about the owner);
+    - doubt (unknown, mixed, low confidence) -> propose; everything else -> skip."""
     if doc_type not in DOC_TYPES or doc_type == "unknown" or subject == "mixed" or confidence < MIN_CONFIDENCE:
         return "propose"
     if doc_type in ("personal_record", "personal_note"):
         if mode != "declarative":
             return "skip"
-        return "extract" if subject in ("owner", "household") else "skip"
+        if subject in ("owner", "household"):
+            return "extract"
+        return "propose" if subject == "family_member" else "skip"
+    if doc_type == "third_party" and mode == "declarative" and path_third:
+        return "propose"
     return "skip"
 
 
@@ -137,7 +146,7 @@ _PROMPT = """You triage ONE document before any memory is extracted from it. Dec
 
 The folder owner is "{owner}". Answer with JSON only:
 {{"doc_type": one of {types},
- "subject": "owner" | "third" | "mixed" | "none"   (whom the document is about),
+ "subject": "owner" | "family_member" | "third" | "mixed" | "none"   (whom the document is about; family_member = a partner, child, parent or other household member of the owner),
  "author": "owner" | "third" | "institution" | "unknown",
  "mode": "declarative" | "interrogative" | "exemplary" | "fictional",
  "confidence": 0..1,
@@ -153,6 +162,7 @@ doc_type guide:
 - ui_capture: text read from a screenshot or mock-up of an application (menus, buttons, demo data).
 - credentials: passwords, recovery codes, licence keys, PINs.
 mode: declarative = states facts; interrogative = questions or options; exemplary = examples, templates, placeholders; fictional = demo, persona, hypothetical.
+subject: "mixed" only when the document is about several people with no clear main subject; a note the owner wrote about their own life that mentions relatives or friends is still about the owner.
 A document in the owner's folder is NOT necessarily about the owner. When unsure, say "unknown" or lower the confidence.
 
 Title: {title}
@@ -186,7 +196,7 @@ def _parse_verdict(out: str) -> dict:
 
 def _verdict(doc_type, subject, author, mode, conf, source, sig, reason) -> dict:
     return {"doc_type": doc_type, "subject": subject, "author": author, "mode": mode,
-            "confidence": round(float(conf), 2), "decision": decide(doc_type, subject, mode, float(conf)),
+            "confidence": round(float(conf), 2), "decision": decide(doc_type, subject, mode, float(conf), bool(sig.get("path_third"))),
             "source": source, "reason": reason, "classifier_version": CLASSIFIER_VERSION,
             "signals": {k: v for k, v in sig.items() if k not in ("source",)}}
 
@@ -221,7 +231,7 @@ async def classify_document(text: str, title: str, path: str, source: str, owner
                             hint=f"{typ} ({reason})" if typ else "none", stats=json.dumps(stats), tail_note=tail_note, text=head)
     def valid(v: dict) -> bool:
         return v.get("doc_type") in DOC_TYPES and v.get("mode") in ("declarative", "interrogative", "exemplary", "fictional") \
-            and v.get("subject", "none") in ("owner", "third", "mixed", "none")
+            and v.get("subject", "none") in ("owner", "family_member", "third", "mixed", "none")
 
     v = _parse_verdict(await llm(prompt))
     if not valid(v):
@@ -234,7 +244,7 @@ async def classify_document(text: str, title: str, path: str, source: str, owner
     bad = not valid(v)
     doc_type = v.get("doc_type") if v.get("doc_type") in DOC_TYPES else "unknown"
     # a missing subject only matters for a document that could be about the owner: there it means "not sure"
-    subject = v.get("subject") if v.get("subject") in ("owner", "third", "mixed", "none") else (
+    subject = v.get("subject") if v.get("subject") in ("owner", "family_member", "third", "mixed", "none") else (
         "mixed" if doc_type in ("personal_record", "personal_note") else "none")
     author = v.get("author") if v.get("author") in ("owner", "third", "institution", "unknown") else "unknown"
     mode = v.get("mode") if v.get("mode") in ("declarative", "interrogative", "exemplary", "fictional") else "declarative"

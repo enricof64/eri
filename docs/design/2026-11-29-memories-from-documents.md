@@ -293,6 +293,27 @@ allowed values (never reproduced on re-run); the classifier now asks once more a
 with confidence 0, and the dry-run counts them; (2) documents in the owner's folder about a household member (a partner's insurance
 certificate, a child's school paper) are classified `subject=third` and skipped: this is a decision for the owner (section 12, item 7).
 
+### 11.4 Block B2: extraction v6, gate and proposals measured
+
+Corpus grown to 53 documents (family-member records, contact-sheet musts). Same model, T=0, 3 repeats = 159 runs per pipeline
+(`mem0-ingest/eval/results/*-b2-*.summary.json`, counts only):
+
+| | baseline `current` | `extract2` (classifier c2 + prompt v6 `recall` + gate) |
+|---|---|---|
+| negative runs with a wrong fact | 9 / 129 | **0 / 129** |
+| wrong facts on negatives | 24 | **0** |
+| admitted facts of a sensitive category | 24 | **0** (they are proposals) |
+| expected-proposal facts admitted automatically | 9 | **0** |
+| musts matched (extract in memories, propose in proposals) | 15 / 51 (0.29) | **45 / 60 (0.75)** |
+| precision of admitted facts | 0.70 | **1.00** |
+| classifier decision accuracy | - | 0.98 |
+
+Prompt variants, 3 repeats each on the previous corpus (`strict` = today's "return [] unless every fact is direct..." wording, `recall` = official documents
+about the owner normally yield facts): recall 39 / 60 against 41 / 60, but `strict` let one account number through the corpus' then-forbidden list, so `recall` is the default.
+The two are close: most of the recall gain over the baseline comes from the new structure (a quote and a subject to give, fewer instructions that read as "return nothing"),
+not from the wording. Misses that remain: a premium and renewal date of an insurance letter, a passport deadline (fact dropped by the number check when the model rewrites "3 pm"
+as "15:00"), a warranty. The number check is deliberately strict; a unit conversion costs one fact, an invented figure costs a wrong memory.
+
 ## 12. Decisions for the owner
 
 1. **"Doubts"** (`unknown`, `mixed`, classifier confidence < 0.7): proposals (proposed default), or skipped?

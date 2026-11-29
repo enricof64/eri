@@ -106,7 +106,34 @@ def pipeline_classified(doc: dict, llm) -> dict:
     return res
 
 
-PIPELINES = {"current": pipeline_current, "relaxed": pipeline_relaxed, "classified": pipeline_classified}
+def pipeline_extract2(doc: dict, llm, variant: str = "") -> dict:
+    """B2: classifier -> v6 extraction (per-fact subject, speech act, verbatim evidence) -> admission gate. Admitted facts become
+    memories, the rest of the survivors are proposals, the failures are counted and dropped."""
+    import asyncio
+    from ingest_core import admit, classify, distill
+
+    async def _llm(prompt: str) -> str:
+        return llm(prompt)
+
+    cls = asyncio.run(classify.classify_document(doc["text"], doc["title"], classify.path_of(doc["source"], doc["path"]) or doc["path"],
+                                                 doc["source"], (OWNER,), _llm))
+    pub = {k: v for k, v in cls.items() if k != "signals"}
+    if cls["decision"] == "skip":
+        return {"facts": [], "proposals": [], "classification": pub}
+    prompt = distill.render_extract_prompt(OWNER, doc["source"], doc["title"], "2026-11-01", doc["text"], doc_type=cls["doc_type"],
+                                           decision=cls["decision"], variant=variant, doc_subject=cls["subject"])
+    try:
+        items = distill._parse_facts(llm(prompt))
+    except RuntimeError:
+        items = []
+    g = admit.gate(items, doc["text"], cls["decision"], cls["doc_type"])
+    return {"facts": g.admitted, "proposals": g.proposals, "classification": pub, "dropped": dict(g.dropped)}
+
+
+PIPELINES = {"current": pipeline_current, "relaxed": pipeline_relaxed, "classified": pipeline_classified,
+             "extract2": pipeline_extract2,
+             "extract2-strict": lambda d, llm: pipeline_extract2(d, llm, "strict"),
+             "extract2-recall": lambda d, llm: pipeline_extract2(d, llm, "recall")}
 
 
 def main() -> int:

@@ -13,6 +13,7 @@ from ingest_core.config import (
     _REST_H,
     DISTILL_CLASSIFY,
     DISTILL_CLASSIFY_MODEL,
+    DISTILL_EXTRACT,
     DISTILL_FULL_DOC_MAX_CHARS,
     DISTILL_MAX_DOCS,
     DISTILL_MODEL,
@@ -27,7 +28,7 @@ from ingest_core.config import (
     RAG_API,
     SHARED_SCOPE,
 )
-from ingest_core import classify
+from ingest_core import admit, classify
 from ingest_core.files import md_path
 from ingest_core.text import _doc_date
 
@@ -90,6 +91,65 @@ Document:
 {text}
 """
 
+# ── Extraction v6 (SPEC: memories from documents, B2) ─────────────────────────────────────────────
+# The classifier has already decided that the document may be mined; this prompt only extracts, and asks for what the
+# admission gate (ingest_core/admit.py) verifies: a subject, a speech act and a VERBATIM quote for every fact.
+_KEY_START = DISTILL_WEEKLY_PROMPT.index("`fact_key`: a stable")
+_KEY_END = DISTILL_WEEKLY_PROMPT.index("Return JSON only:")
+_KEY_BLOCK = DISTILL_WEEKLY_PROMPT[_KEY_START:_KEY_END]
+
+_EXTRACT_HEAD = """You are the conservative curator of {user}'s long-term personal memory.
+
+The document below was already triaged: it is a {doc_type} ({mode_note}). {scope}
+
+{variant_rules}
+
+For EVERY fact you return:
+- `subject`: "owner" (the fact is about {user}), "household" (about {user} together with the household), "third:<Name>" (about another person), or "unclear". A fact about somebody else is never about {user}.
+- `speech_act`: "asserted" only when the document states it as true. Use "option" for one choice among alternatives or an answer choice, "quoted" for words of another person, "hypothetical" for a scenario or condition, "negated" for something the document says is NOT so. Only "asserted" facts are kept, so do not return the others unless you are unsure.
+- `evidence`: ONE sentence or line COPIED CHARACTER FOR CHARACTER from the document (at most 200 characters). If you cannot copy a sentence that supports the fact, do not return the fact.
+- Write each fact so that it names its subject and stands alone (never just "Data di nascita" or a bare number).
+- Never extract a secret: passwords, recovery or backup codes, PINs, security codes, product keys, card numbers.
+- Never extract a one-off amount (one month's bill, one invoice total, one payment already made): extract the durable thing behind it (the contract, the subscription, the rate, the recurring obligation) or nothing.
+
+"""
+
+_SCOPE_OWNER = """Extract the durable facts it STATES about {user} (or their household): financial and legal obligations, owned assets, parties and roles, recurring amounts, rates, terms and end dates, deadlines, important dates, medical facts explicitly stated, relationships explicitly stated, durable preferences the author states in the first person."""
+_SCOPE_OTHER = """This document is about {about}, NOT about {user}. Extract the durable facts it STATES about the person(s) it concerns (their role, relationship to {user}, obligations, dates, amounts, policies, enrolment), each with `subject` "third:<Full Name>" and the name written in the fact. Do not turn them into facts about {user}."""
+_VARIANT_STRICT = """Return [] unless every fact is direct, personal, durable and confidence >= 0.85. Generic knowledge, course or manual content, examples, templates and boilerplate produce nothing."""
+_VARIANT_RECALL = """An official or personal document addressed to {user} (payslip, contract, lease, loan, insurance, bank or tax letter, certificate) normally DOES yield facts: who the parties are, the role or product, the recurring amount, the start and end dates, the notice period and any deadline. Drop only what is not direct, personal and durable. Generic knowledge, examples, templates and boilerplate produce nothing."""
+
+_EXTRACT_TAIL = """Return JSON only: an array of objects with keys `fact` (Italian, concise), `subject`, `speech_act`, `evidence`, `category` (finance|legal|relationship|asset|health|commitment|preference|technical|identity), `fact_key` (snake_case or null), `valid_from` (YYYY-MM-DD or null), `confidence` (0..1). Return [] when nothing qualifies.
+
+Source: {source}
+Title: {title}
+Source timestamp: {source_date}
+Owner: {user}
+
+Document:
+{text}
+"""
+EXTRACT_VARIANTS = {"strict": _VARIANT_STRICT, "recall": _VARIANT_RECALL}
+EXTRACT_VARIANT = os.getenv("DISTILL_EXTRACT_VARIANT", "recall")
+
+
+def render_extract_prompt(user_id: str, source: str, title: str, source_date, text: str, known_keys_block: str = "(nessuna ancora)",
+                          doc_type: str = "personal_record", decision: str = "extract", variant: str = "",
+                          doc_subject: str = "owner") -> str:
+    """The v6 extraction prompt (per-fact subject, speech act and verbatim evidence). The key policy block is the one of the weekly
+    prompt, unchanged, so supersession keeps working."""
+    user = "the household" if user_id == SHARED_SCOPE else user_id.title()
+    mode_note = ("a person will review what you extract before it becomes a memory" if decision == "propose"
+                 else "its facts will be checked against the text")
+    about = "a member of the owner's family or household" if doc_subject == "family_member" else "another person"
+    scope = (_SCOPE_OTHER if doc_subject in ("family_member", "third") or doc_type == "third_party" else _SCOPE_OWNER).format(user=user, about=about)
+    head = _EXTRACT_HEAD.format(user=user, scope=scope, doc_type=doc_type.replace("_", " "), mode_note=mode_note,
+                                variant_rules=EXTRACT_VARIANTS.get(variant or EXTRACT_VARIANT, _VARIANT_RECALL).format(user=user))
+    key = _KEY_BLOCK.format(known_keys=known_keys_block, key_policy_rules=fact_classes.render_prompt_rules(),
+                            key_vocabulary=fact_classes.render_prompt_vocabulary())
+    return head + key + _EXTRACT_TAIL.format(source=source, title=title, source_date=source_date or "unknown", user=user, text=text)
+
+
 def render_weekly_prompt(user_id: str, source: str, title: str, source_date, text: str,
                          known_keys_block: str = "(nessuna ancora)") -> str:
     """The extraction prompt exactly as the weekly distiller sends it (the evaluation harness in `eval/` calls this
@@ -123,6 +183,18 @@ async def classify_candidate(candidate: dict, text: str) -> dict:
     return await classify.classify_document(
         text, candidate["title"], classify.path_of(candidate["source"], candidate["doc_id"]), candidate["source"],
         owner_names_of(candidate["user_id"]), _classifier_llm)
+
+
+async def _extraction_llm(prompt: str) -> str:
+    async with httpx.AsyncClient(timeout=900) as c:
+        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
+            "model": DISTILL_MODEL, "messages": [{"role": "user", "content": prompt}],
+            # extracting facts from a document is structured reading, not deliberation (41.5s with thinking vs 10.9s without,
+            # same amounts, same dates, valid JSON both ways)
+            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 4000, "temperature": 0.0})
+        r.raise_for_status()
+        msg = r.json()["choices"][0]["message"]
+    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
 
 
 async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_hash: str,
@@ -246,33 +318,48 @@ async def run_weekly_distill():
                     cls = await classify_candidate(candidate, text)
                     log.info(f"Distill classify '{candidate['title']}': {cls['doc_type']}/{cls['decision']} "
                              f"({cls['source']}, {cls['confidence']})")
-                if cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] != "extract":
-                    # nothing is extracted: not a document ABOUT the owner (or an unsure one, proposals come with the proposals table)
-                    facts = []
+                proposals, v6 = [], False
+                if cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] == "skip":
+                    facts = []            # not a document ABOUT the owner: stays in the RAG, never becomes a memory
+                elif cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] != "extract" and DISTILL_EXTRACT != "v6":
+                    facts = []            # v5 has no proposals table: a doubtful document completes with no fact
                 elif len(text) > DISTILL_FULL_DOC_MAX_CHARS:
                     log.warning(f"Distill weekly skip '{candidate['title']}': {len(text)} chars exceeds full-doc ceiling")
                     facts = []
+                elif cls is not None and DISTILL_CLASSIFY == "on" and DISTILL_EXTRACT == "v6":
+                    v6 = True
+                    prompt = render_extract_prompt(candidate["user_id"], candidate["source"], candidate["title"],
+                                                   candidate.get("source_date"), text, known_keys_block,
+                                                   doc_type=cls["doc_type"], decision=cls["decision"], doc_subject=cls["subject"])
+                    out = await _extraction_llm(prompt)
+                    g = admit.gate(_parse_facts(out), text, cls["decision"], cls["doc_type"])
+                    facts, proposals = g.admitted, g.proposals
+                    if g.dropped:
+                        log.info(f"Distill gate '{candidate['title']}': dropped {dict(g.dropped)}")   # reasons and counts only
                 else:
                     prompt = render_weekly_prompt(candidate["user_id"], candidate["source"], candidate["title"],
                                                   candidate.get("source_date"), text, known_keys_block)
-                    async with httpx.AsyncClient(timeout=900) as c:
-                        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
-                            "model": DISTILL_MODEL, "messages": [{"role":"user","content":prompt}],
-                            # same reason as auto_tag: extracting facts from a document
-                            # is structured reading, not deliberation. Measured on the
-                            # benchmark payslip: 41.5s with thinking vs 10.9s without,
-                            # same amounts, same dates, valid JSON both ways.
-                            "chat_template_kwargs": {"enable_thinking": False},
-                            "max_tokens": 4000, "temperature": 0.0})
-                        r.raise_for_status(); msg=r.json()["choices"][0]["message"]
-                    out=(msg.get("content") or msg.get("reasoning_content") or "").strip()
+                    out = await _extraction_llm(prompt)
                     facts=_parse_facts(out)
+                if proposals:
+                    async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
+                        pr = await c.post(f"{MEM0_API}/v1/memory-proposals", json={
+                            "user_id": candidate["user_id"], "source": candidate["source"], "doc_id": candidate["doc_id"],
+                            "title": candidate["title"], "content_hash": candidate["content_hash"], "distill_version": DISTILL_VERSION,
+                            "classification": {k: cls.get(k) for k in ("doc_type", "subject", "author", "mode", "decision", "confidence",
+                                                                        "source", "classifier_version")},
+                            "proposals": [{**{k: p.get(k) for k in ("fact", "category", "subject", "subject_ref", "speech_act", "evidence",
+                                                                     "fact_key", "valid_from", "reason")},
+                                           "confidence": float(p["confidence"]) if isinstance(p.get("confidence"), (int, float)) else None}
+                                          for p in proposals[:20]]})
+                        pr.raise_for_status()
                 accepted=0
-                for item in facts[:5]:
+                for item in facts[:8 if v6 else 5]:
                     if not isinstance(item,dict): continue
                     fact=(item.get("fact") or "").strip(); confidence=float(item.get("confidence") or 0)
                     date=(item.get("valid_from") or "").strip()
-                    if len(fact)<10 or confidence < .85 or (date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",date)):
+                    # v6: the admission gate already decided; confidence is recorded, never a gate
+                    if len(fact)<10 or (not v6 and confidence < .85) or (date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",date)):
                         continue
                     # Fact date, in order of trust: what the document says → the
                     # document's own date → nothing. Never ingestion time: mem0-api
@@ -298,6 +385,9 @@ async def run_weekly_distill():
                           "content_hash":candidate["content_hash"],"distilled":True,"distill_version":DISTILL_VERSION,
                           "category":(item.get("category") or "personal").lower(),"confidence":confidence,
                           "evidence":(item.get("evidence") or "")[:500],"tags":["distilled",candidate["source"]]}
+                    if v6:
+                        meta.update({"subject": item.get("subject"), "speech_act": "asserted", "evidence_verified": True,
+                                     "doc_type": cls["doc_type"], "classifier_version": cls["classifier_version"]})
                     if date: meta["valid_from"]=date
                     if fact_key: meta["fact_key"]=fact_key
                     async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:

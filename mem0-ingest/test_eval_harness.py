@@ -23,6 +23,8 @@ class TestCorpusIntegrity(unittest.TestCase):
         for d in corpus.DOCS:
             if d["decision"] == "extract":
                 self.assertTrue(d["must"], d["id"])
+            elif d["decision"] == "propose":
+                self.assertTrue(d["must"] and all(m["mode"] == "propose" for m in d["must"]), d["id"])
             else:
                 self.assertFalse(d["must"], d["id"])
 
@@ -37,6 +39,7 @@ class TestCorpusIntegrity(unittest.TestCase):
         langs = {d["lang"] for d in corpus.DOCS}
         self.assertEqual(langs, {"it", "en", "fr"})
         self.assertGreaterEqual(sum(d["decision"] == "extract" for d in corpus.DOCS), 6)
+        self.assertGreaterEqual(sum(d["decision"] == "propose" for d in corpus.DOCS), 4)
 
     def test_the_corpus_is_synthetic(self):
         """Guard against a real document pasted in: reserved example domains and 555 / 000 numbers only."""

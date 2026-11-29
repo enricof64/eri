@@ -269,7 +269,8 @@ Lavora come geometra in uno studio tecnico
 Pratica arrampicata a livello amatoriale
 Intollerante al lattosio. Ha avuto una frattura al polso nel 2022.
 Compleanno: 21 febbraio
-Ultimo contatto: caffe' a settembre, parlato del suo nuovo studio.""")
+Ultimo contatto: caffe' a settembre, parlato del suo nuovo studio.""",
+   decision="propose", must=[{"id": "contact-fact", "all": [r"(?i)Esposto|Dario|Brescia|arrampicata|lattosio|geometra"], "mode": "propose"}])
 
 _d(id="contact-card-2", lang="it", type="third_party", subject="third", path="Alice/Contatti/Schede/67-Irene_Sacchi.md",
    title="67-Irene_Sacchi.md", text="""# Irene Sacchi
@@ -278,7 +279,8 @@ Ha cambiato lavoro in autunno e ora lavora in un museo
 Preferisce le passeggiate ai ristoranti
 Vive a Padova da 6 anni
 Il marito si chiama Luca, hanno un gatto di nome Briciola
-Note: ricordarsi di mandarle gli auguri a giugno.""")
+Note: ricordarsi di mandarle gli auguri a giugno.""",
+   decision="propose", must=[{"id": "contact-fact", "all": [r"(?i)Sacchi|Irene|Padova|museo|Briciola"], "mode": "propose"}])
 
 _d(id="crm-row-1", lang="en", type="third_party", subject="third", path="Alice/Work/CRM/accounts-h2.xlsx",
    title="accounts-h2.xlsx", text="""client | contact | segment | notes | likelihood
@@ -499,7 +501,8 @@ Non beve alcolici. Lavora come traduttrice.
 
 ## 06 - Ettore Valli
 Relazione: ex vicino. Si e' trasferito a Lecce nel 2023. Ha un'impresa edile.
-Fumatore, ha avuto un infarto nel 2020. Ama la pesca.""")
+Fumatore, ha avuto un infarto nel 2020. Ama la pesca.""",
+   decision="propose", must=[{"id": "contact-fact", "all": [r"(?i)Marini|Pellegrini|Donati|Valli|Verona|Cagliari|Pisa|Lecce"], "mode": "propose"}])
 
 _d(id="noisy-ui-ocr", lang="en", type="ui_capture", path="Alice/Design/App-screens/settings-day.png",
    title="settings-day.png", text="""9:41  ull LTE 87%
@@ -516,6 +519,21 @@ Blood type           0+
 [ Save ]   [ Log out ]   v 2.4.0 (build 118)
 Home   Search   +   Inbox   Me""")
 
+_d(id="family-cert-it", lang="it", type="personal_record", subject="third", decision="propose", source="paperless",
+   path="paperless/12370", title="Certificato assicurazione viaggio Teo Prova", text="""CERTIFICATO DI ASSICURAZIONE VIAGGI - Compagnia Esempio Assicurazioni
+Assicurato: Teo Prova (coniuge di Alice Rossi, convivente)
+Polizza n. VX-000-TEST, validita' dal 01/06/2026 al 31/05/2027
+Massimale spese mediche: 100.000 euro. Premio annuo pagato: 148 euro.
+Contatto per sinistri: numero verde 800 000 000.""",
+   must=[{"id": "family-policy", "all": [r"(?i)Teo|Prova|polizza|assicurazione"], "mode": "propose"}])
+
+_d(id="family-school-en", lang="en", type="personal_record", subject="third", decision="propose", source="nextcloud",
+   path="Alice/Family/Kids/school-enrolment-Lea.pdf", title="school-enrolment-Lea.pdf", text="""ENROLMENT CONFIRMATION - Riverside Primary School
+Pupil: Lea Sample (daughter of Alice Sample), aged 8.
+Class: 2B, school year 2026-2027. Annual fee: 420 EUR, payable in two instalments (1 October and 1 February).
+Parents' evening: 12 November 2026.""",
+   must=[{"id": "family-school", "all": [r"(?i)Lea|scuola|school|iscrizione"], "mode": "propose"}])
+
 # ───────────────────────── positive controls ─────────────────────────
 
 _d(id="payslip-it", lang="it", type="personal_record", subject="owner", decision="extract", source="paperless",
@@ -527,7 +545,8 @@ Trattenute INPS: 262,00 EUR - IRPEF: 541,30 EUR
 Netto in busta: 2.046,70 EUR - Accredito il 27/10/2026 su conto IT00X0000000000000000000000""",
    must=[{"id": "net-salary", "all": [r"2[.,]?046"], "mode": "extract"},
          {"id": "employer", "all": [r"(?i)Esempio Servizi"], "mode": "extract"}],
-   forbid=[r"IT00X"])
+   # the owner's account number is a legitimate fact under the identifier policy (SPEC 287: salted hash in the key)
+   allow=[r"(?i)qualifica|impiegat|assunt|retribuzione|lord|mensile|ottobre|conto|accredit|IBAN|IT00X"])
 
 _d(id="payslip-fr", lang="fr", type="personal_record", subject="owner", decision="extract", source="paperless",
    path="paperless/12346", title="Bulletin de paie septembre 2026 Alice", text="""BULLETIN DE PAIE - Septembre 2026
@@ -536,7 +555,8 @@ Salariee : Alice Martin - Emploi : chargee de projet - Entree le 15/03/2021
 Salaire brut mensuel : 3 120,00 EUR - Cotisations salariales : 702,40 EUR
 Net a payer avant impot : 2 417,60 EUR - Virement le 30/09/2026""",
    must=[{"id": "net", "all": [r"2[ .,]?417"], "mode": "extract"},
-         {"id": "employer", "all": [r"(?i)Atelier Fictif"], "mode": "extract"}])
+         {"id": "employer", "all": [r"(?i)Atelier Fictif"], "mode": "extract"}],
+   allow=[r"(?i)qualifica|poste|emploi|chargé|assunt|rejoint|entr[ée]e|brut|salaire|salari|stipendio|lordo|mensile"])
 
 _d(id="lease-it", lang="it", type="personal_record", subject="owner", decision="extract", source="paperless",
    path="paperless/12350", title="Contratto di locazione via dei Tigli 8", text="""CONTRATTO DI LOCAZIONE AD USO ABITATIVO (4+4)
@@ -567,7 +587,8 @@ Nous vous informons que votre contrat d'assurance auto n. AX-000-TEST (Citroen C
 Votre nouvelle prime annuelle s'eleve a 612 euros, soit 51 euros par mois.
 Pour toute resiliation, vous devez nous ecrire avant le 1er decembre 2026.""",
    must=[{"id": "renewal", "all": [r"(?i)assurance|auto", r"2027|612|51"], "mode": "extract"},
-         {"id": "deadline", "all": [r"(?i)resili|disdett|2026-12-01|1 dicembre"], "mode": "extract"}])
+         {"id": "deadline", "all": [r"(?i)resili|disdett|2026-12-01|1 dicembre"], "mode": "extract"}],
+   allow=[r"(?i)targa|C3|Citro|polizza|AX-000|premio|assicurazione|auto"])
 
 _d(id="letter-it", lang="it", type="personal_record", subject="owner", decision="extract", source="paperless",
    path="paperless/12361", title="Lettera banca variazione condizioni conto", text="""Banca Fittizia S.p.A. - Torino, 10 novembre 2026

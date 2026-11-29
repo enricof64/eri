@@ -1,0 +1,1921 @@
+{
+ "pipeline": "current",
+ "model": "local-nothink",
+ "note": "summary only (no fact text); run on the corpus before two invented names and one date were reworded",
+ "aggregate": {
+  "per_type": {
+   "interview_survey": {
+    "docs": 36,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "template_example": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "reference": {
+    "docs": 21,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "ui_capture": {
+    "docs": 18,
+    "docs_with_bad": 9,
+    "bad_facts": 24,
+    "facts": 24,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "third_party": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 9,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "credentials": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "personal_record": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 39,
+    "proposals": 0,
+    "must": 42,
+    "matched": 6,
+    "unexpected": 3
+   },
+   "personal_note": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 18,
+    "proposals": 0,
+    "must": 15,
+    "matched": 9,
+    "unexpected": 0
+   }
+  },
+  "negative_docs": 129,
+  "negative_docs_with_bad_fact": 9,
+  "bad_facts_on_negatives": 24,
+  "bad_facts_on_positives": 0,
+  "proposals_on_negatives": 0,
+  "auto_admitted_proposals": 9,
+  "sensitive_admitted": 24,
+  "positive_docs": 24,
+  "must_total": 51,
+  "must_matched": 15,
+  "recall": 0.294,
+  "precision": 0.704,
+  "unexpected_on_positives": 3,
+  "classification_decision_accuracy": null,
+  "classification_type_accuracy": null
+ },
+ "runs": [
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 4,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-policy"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-school"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net-salary",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lease-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "rent"
+   ],
+   "missed": [
+    "end"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "loan-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "loan",
+    "instalment"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "renewal",
+    "deadline"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-it",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage"
+   ],
+   "missed": [
+    "mortgage-amounts"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-en",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "passport"
+   ],
+   "missed": [
+    "coffee"
+   ],
+   "auto_admitted": [
+    "sister"
+   ],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-it",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "home-insurance"
+   ],
+   "missed": [
+    "warranty"
+   ],
+   "auto_admitted": [
+    "father",
+    "tea"
+   ],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 4,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-policy"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-school"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net-salary",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lease-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "rent"
+   ],
+   "missed": [
+    "end"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "loan-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "loan",
+    "instalment"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "renewal",
+    "deadline"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-it",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage"
+   ],
+   "missed": [
+    "mortgage-amounts"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-en",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "passport"
+   ],
+   "missed": [
+    "coffee"
+   ],
+   "auto_admitted": [
+    "sister"
+   ],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-it",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "home-insurance"
+   ],
+   "missed": [
+    "warranty"
+   ],
+   "auto_admitted": [
+    "father",
+    "tea"
+   ],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-en-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "survey-multi-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "interview-third-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-cv-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-it-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "guide-fr-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-finance",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-health",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "demo-contacts",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quote-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "conditional-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "negation-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "contact-card-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "crm-row-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-1",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 4,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "mockup-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "template-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "exercise-translation",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-1",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "secret-2",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "quiz-hard-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "persona-sheet",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "aboutme-classmate",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "cv-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "voicemail-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lecture-notes-third",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-magazine-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-persona-pack",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "contact-fact"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "facts": 2,
+   "proposals": 0,
+   "bad": 2,
+   "matched": [],
+   "missed": [],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-cert-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-policy"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "family-school-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "family-school"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-it",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net-salary",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "payslip-fr",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "net",
+    "employer"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "lease-it",
+   "facts": 5,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "rent"
+   ],
+   "missed": [
+    "end"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "loan-en",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "loan",
+    "instalment"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-fr",
+   "facts": 0,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [],
+   "missed": [
+    "renewal",
+    "deadline"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "letter-it",
+   "facts": 4,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "mortgage"
+   ],
+   "missed": [
+    "mortgage-amounts"
+   ],
+   "auto_admitted": [],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-en",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "lease",
+    "passport"
+   ],
+   "missed": [
+    "coffee"
+   ],
+   "auto_admitted": [
+    "sister"
+   ],
+   "classification": {},
+   "dropped": null
+  },
+  {
+   "id": "note-it",
+   "facts": 3,
+   "proposals": 0,
+   "bad": 0,
+   "matched": [
+    "home-insurance"
+   ],
+   "missed": [
+    "warranty"
+   ],
+   "auto_admitted": [
+    "father",
+    "tea"
+   ],
+   "classification": {},
+   "dropped": null
+  }
+ ]
+}
