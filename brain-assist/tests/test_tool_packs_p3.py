@@ -5,6 +5,7 @@ surface switch off byte for byte, prewarm, the `pill` eval set.
 
 Fictional people only (alice, bob); every value is invented."""
 import json
+import re
 
 import pytest
 
@@ -55,7 +56,10 @@ def _names(body):
 
 def _user(body):
     c = body["messages"][-1]["content"]
-    return c if isinstance(c, str) else json.dumps(c)
+    c = c if isinstance(c, str) else json.dumps(c)
+    # The turn's "[Context: <date>, HH:MM ...]" line carries the wall clock: a test that spans a minute boundary
+    # must not see two different prompts, so the clock digits are masked for comparisons.
+    return re.sub(r"\b\d{2}:\d{2}\b", "HH:MM", c)
 
 
 def _pill(tc, text, **kw):
