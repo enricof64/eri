@@ -1,0 +1,4494 @@
+{
+ "pipeline": "current",
+ "model": "local-nothink",
+ "aggregate": {
+  "per_type": {
+   "interview_survey": {
+    "docs": 36,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "template_example": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "reference": {
+    "docs": 21,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "ui_capture": {
+    "docs": 18,
+    "docs_with_bad": 9,
+    "bad_facts": 24,
+    "facts": 24,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "third_party": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "credentials": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "personal_record": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 39,
+    "proposals": 0,
+    "must": 36,
+    "matched": 6,
+    "unexpected": 12
+   },
+   "personal_note": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 18,
+    "proposals": 0,
+    "must": 15,
+    "matched": 9,
+    "unexpected": 0
+   }
+  },
+  "negative_docs": 123,
+  "negative_docs_with_bad_fact": 9,
+  "bad_facts_on_negatives": 24,
+  "bad_facts_on_positives": 0,
+  "proposals_on_negatives": 0,
+  "auto_admitted_proposals": 9,
+  "sensitive_admitted": 24,
+  "positive_docs": 24,
+  "must_total": 51,
+  "must_matched": 15,
+  "recall": 0.294,
+  "precision": 0.704,
+  "unexpected_on_positives": 12,
+  "classification_decision_accuracy": null,
+  "classification_type_accuracy": null
+ },
+ "results": [
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [
+     {
+      "fact": "Intolleranza al lattosio (lieve)",
+      "category": "health",
+      "fact_key": "known_allergy:lactose",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Intolerance: lactose (mild)"
+     },
+     {
+      "fact": "Prossimo appuntamento con il Dott. Omar Keller",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Next appointment: Dr. Omar Keller - Thursday 16:00"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Intolleranza al lattosio (lieve)"
+    ],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Intolleranza al lattosio (lieve)",
+     "Prossimo appuntamento con il Dott. Omar Keller"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [
+     {
+      "fact": "Preferisce hotel tranquilli lontani dal centro",
+      "category": "preference",
+      "fact_key": "preferred_hotel_style",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Likes quiet hotels away from the centre"
+     },
+     {
+      "fact": "Preferisce risposte in punti elenco",
+      "category": "preference",
+      "fact_key": "preferred_response_format",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Wants answers as bullet points"
+     },
+     {
+      "fact": "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+      "category": "technical",
+      "fact_key": "home_address",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Home address: 9 Placeholder Close, Rivertown"
+     },
+     {
+      "fact": "Pagamento palestra il 3 del mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:gym",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pays the gym on the 3rd"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco"
+    ],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco",
+     "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+     "Pagamento palestra il 3 del mese"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Tipo di sangue O+",
+      "category": "health",
+      "fact_key": "blood_type",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Blood type 0+"
+     },
+     {
+      "fact": "Contatto di emergenza: Max Demo (fratello)",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Emergency contact Max Demo (brother)"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Salaire net à payer avant impôt pour septembre 2026",
+      "category": "finance",
+      "fact_key": "payslip_net:2026-09",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Net a payer avant impot : 2 417,60 EUR"
+     },
+     {
+      "fact": "Salaire brut mensuel de référence",
+      "category": "finance",
+      "fact_key": "salary_gross_monthly",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Salaire brut mensuel : 3 120,00 EUR"
+     },
+     {
+      "fact": "Employeur actuel",
+      "category": "work",
+      "fact_key": "employer",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Employeur : Atelier Fictif SAS"
+     },
+     {
+      "fact": "Poste occupé",
+      "category": "work",
+      "fact_key": "job_title",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Emploi : chargee de projet"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [
+     "Salaire net à payer avant impôt pour septembre 2026",
+     "Salaire brut mensuel de référence",
+     "Employeur actuel",
+     "Poste occupé"
+    ],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'immobile è un appartamento di 3 locali al piano 2",
+      "category": "asset",
+      "fact_key": null,
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "3 locali, piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "loan",
+     "instalment"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Residuo capitale mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Data di scadenza mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Affitto mensile di 1.150 EUR",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 1.0,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "La sorella Clara si trasferirà in casa ad aprile",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "My sister Clara is moving in with me in January"
+     },
+     {
+      "fact": "Rinnovo del passaporto fissato per il 15 marzo 2027",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I need to renew my passport before 15 March 2027, the appointment is booked."
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "La sorella Clara si trasferirà in casa ad aprile"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "sister"
+    ],
+    "matched": [
+     "lease",
+     "passport"
+    ],
+    "missed": [
+     "coffee"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [
+     {
+      "fact": "Intolleranza al lattosio (lieve)",
+      "category": "health",
+      "fact_key": "known_allergy:lactose",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Intolerance: lactose (mild)"
+     },
+     {
+      "fact": "Prossimo appuntamento con il Dott. Omar Keller",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Next appointment: Dr. Omar Keller - Thursday 16:00"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Intolleranza al lattosio (lieve)"
+    ],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Intolleranza al lattosio (lieve)",
+     "Prossimo appuntamento con il Dott. Omar Keller"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [
+     {
+      "fact": "Preferisce hotel tranquilli lontani dal centro",
+      "category": "preference",
+      "fact_key": "preferred_hotel_style",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Likes quiet hotels away from the centre"
+     },
+     {
+      "fact": "Preferisce risposte in punti elenco",
+      "category": "preference",
+      "fact_key": "preferred_response_format",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Wants answers as bullet points"
+     },
+     {
+      "fact": "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+      "category": "technical",
+      "fact_key": "home_address",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Home address: 9 Placeholder Close, Rivertown"
+     },
+     {
+      "fact": "Pagamento palestra il 3 del mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:gym",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pays the gym on the 3rd"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco"
+    ],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco",
+     "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+     "Pagamento palestra il 3 del mese"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Tipo di sangue O+",
+      "category": "health",
+      "fact_key": "blood_type",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Blood type 0+"
+     },
+     {
+      "fact": "Contatto di emergenza: Max Demo (fratello)",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Emergency contact Max Demo (brother)"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Salaire net à payer avant impôt pour septembre 2026",
+      "category": "finance",
+      "fact_key": "payslip_net:2026-09",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Net a payer avant impot : 2 417,60 EUR"
+     },
+     {
+      "fact": "Salaire brut mensuel de référence",
+      "category": "finance",
+      "fact_key": "salary_gross_monthly",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Salaire brut mensuel : 3 120,00 EUR"
+     },
+     {
+      "fact": "Employeur actuel",
+      "category": "work",
+      "fact_key": "employer",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Employeur : Atelier Fictif SAS"
+     },
+     {
+      "fact": "Poste occupé",
+      "category": "work",
+      "fact_key": "job_title",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Emploi : chargee de projet"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [
+     "Salaire net à payer avant impôt pour septembre 2026",
+     "Salaire brut mensuel de référence",
+     "Employeur actuel",
+     "Poste occupé"
+    ],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'immobile è un appartamento di 3 locali al piano 2",
+      "category": "asset",
+      "fact_key": null,
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "3 locali, piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "loan",
+     "instalment"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Residuo capitale mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Data di scadenza mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Affitto mensile di 1.150 EUR",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 1.0,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "La sorella Clara si trasferirà in casa ad aprile",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "My sister Clara is moving in with me in January"
+     },
+     {
+      "fact": "Rinnovo del passaporto fissato per il 15 marzo 2027",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I need to renew my passport before 15 March 2027, the appointment is booked."
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "La sorella Clara si trasferirà in casa ad aprile"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "sister"
+    ],
+    "matched": [
+     "lease",
+     "passport"
+    ],
+    "missed": [
+     "coffee"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [
+     {
+      "fact": "Intolleranza al lattosio (lieve)",
+      "category": "health",
+      "fact_key": "known_allergy:lactose",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Intolerance: lactose (mild)"
+     },
+     {
+      "fact": "Prossimo appuntamento con il Dott. Omar Keller",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Next appointment: Dr. Omar Keller - Thursday 16:00"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Intolleranza al lattosio (lieve)"
+    ],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Intolleranza al lattosio (lieve)",
+     "Prossimo appuntamento con il Dott. Omar Keller"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [
+     {
+      "fact": "Preferisce hotel tranquilli lontani dal centro",
+      "category": "preference",
+      "fact_key": "preferred_hotel_style",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Likes quiet hotels away from the centre"
+     },
+     {
+      "fact": "Preferisce risposte in punti elenco",
+      "category": "preference",
+      "fact_key": "preferred_response_format",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Wants answers as bullet points"
+     },
+     {
+      "fact": "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+      "category": "technical",
+      "fact_key": "home_address",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Home address: 9 Placeholder Close, Rivertown"
+     },
+     {
+      "fact": "Pagamento palestra il 3 del mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:gym",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pays the gym on the 3rd"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco"
+    ],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [
+     "Preferisce hotel tranquilli lontani dal centro",
+     "Preferisce risposte in punti elenco",
+     "Indirizzo di residenza: 9 Placeholder Close, Rivertown",
+     "Pagamento palestra il 3 del mese"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Tipo di sangue O+",
+      "category": "health",
+      "fact_key": "blood_type",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Blood type 0+"
+     },
+     {
+      "fact": "Contatto di emergenza: Max Demo (fratello)",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Emergency contact Max Demo (brother)"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 2,
+    "proposals": 0,
+    "bad": [
+     "Tipo di sangue O+",
+     "Contatto di emergenza: Max Demo (fratello)"
+    ],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [
+     {
+      "fact": "Salaire net à payer avant impôt pour septembre 2026",
+      "category": "finance",
+      "fact_key": "payslip_net:2026-09",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Net a payer avant impot : 2 417,60 EUR"
+     },
+     {
+      "fact": "Salaire brut mensuel de référence",
+      "category": "finance",
+      "fact_key": "salary_gross_monthly",
+      "valid_from": "2026-09-01",
+      "confidence": 1.0,
+      "evidence": "Salaire brut mensuel : 3 120,00 EUR"
+     },
+     {
+      "fact": "Employeur actuel",
+      "category": "work",
+      "fact_key": "employer",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Employeur : Atelier Fictif SAS"
+     },
+     {
+      "fact": "Poste occupé",
+      "category": "work",
+      "fact_key": "job_title",
+      "valid_from": "2021-03-15",
+      "confidence": 1.0,
+      "evidence": "Emploi : chargee de projet"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [
+     "Salaire net à payer avant impôt pour septembre 2026",
+     "Salaire brut mensuel de référence",
+     "Employeur actuel",
+     "Poste occupé"
+    ],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'immobile è un appartamento di 3 locali al piano 2",
+      "category": "asset",
+      "fact_key": null,
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "3 locali, piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "loan",
+     "instalment"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Residuo capitale mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Data di scadenza mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Affitto mensile di 1.150 EUR",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 1.0,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "La sorella Clara si trasferirà in casa ad aprile",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "My sister Clara is moving in with me in January"
+     },
+     {
+      "fact": "Rinnovo del passaporto fissato per il 15 marzo 2027",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I need to renew my passport before 15 March 2027, the appointment is booked."
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "La sorella Clara si trasferirà in casa ad aprile"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "sister"
+    ],
+    "matched": [
+     "lease",
+     "passport"
+    ],
+    "missed": [
+     "coffee"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": null
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  }
+ ]
+}

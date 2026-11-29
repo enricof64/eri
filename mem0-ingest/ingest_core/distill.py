@@ -86,6 +86,17 @@ Document:
 {text}
 """
 
+def render_weekly_prompt(user_id: str, source: str, title: str, source_date, text: str,
+                         known_keys_block: str = "(nessuna ancora)") -> str:
+    """The extraction prompt exactly as the weekly distiller sends it (the evaluation harness in `eval/` calls this
+    too, so it measures the prompt that really runs and cannot drift from it)."""
+    return DISTILL_WEEKLY_PROMPT.format(
+        user="the household" if user_id == SHARED_SCOPE else user_id.title(),
+        source=source, title=title, known_keys=known_keys_block,
+        key_policy_rules=fact_classes.render_prompt_rules(),
+        key_vocabulary=fact_classes.render_prompt_vocabulary(),
+        source_date=source_date or "unknown", text=text)
+
 async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_hash: str,
                                  user: str, source_date: str = ""):
     """Durably queue only new/changed eligible documents; no immediate LLM call."""
@@ -206,13 +217,8 @@ async def run_weekly_distill():
                     log.warning(f"Distill weekly skip '{candidate['title']}': {len(text)} chars exceeds full-doc ceiling")
                     facts = []
                 else:
-                    prompt = DISTILL_WEEKLY_PROMPT.format(
-                        user="the household" if candidate["user_id"] == SHARED_SCOPE else candidate["user_id"].title(),
-                        source=candidate["source"], title=candidate["title"],
-                        known_keys=known_keys_block,
-                        key_policy_rules=fact_classes.render_prompt_rules(),
-                        key_vocabulary=fact_classes.render_prompt_vocabulary(),
-                        source_date=candidate.get("source_date") or "unknown", text=text)
+                    prompt = render_weekly_prompt(candidate["user_id"], candidate["source"], candidate["title"],
+                                                  candidate.get("source_date"), text, known_keys_block)
                     async with httpx.AsyncClient(timeout=900) as c:
                         r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
                             "model": DISTILL_MODEL, "messages": [{"role":"user","content":prompt}],
