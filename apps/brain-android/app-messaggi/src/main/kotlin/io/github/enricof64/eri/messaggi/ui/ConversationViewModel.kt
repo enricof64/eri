@@ -58,6 +58,9 @@ data class ConversationUi(
     val sending: Boolean = false,
     val loadingOlder: Boolean = false,
     val error: String? = null,
+    /** Text of a message whose send FAILED: the composer puts it back in the field (it clears the
+     * field on tap) and calls [ConversationViewModel.consumeUnsentDraft]. */
+    val unsentDraft: String? = null,
     /** True while a picked/recorded file is being read+uploaded (P1 points 4/5) — the composer
      * shows an indeterminate progress indicator instead of letting Enrico fire a second send on
      * top of one already in flight (same reasoning as [sending] for a plain text message, just
@@ -523,9 +526,18 @@ class ConversationViewModel(
                 _ui.value = _ui.value.copy(sending = false)
             } catch (e: Exception) {
                 if (reply != null && _replyTarget.value == null) _replyTarget.value = reply
-                _ui.value = _ui.value.copy(sending = false, error = e.message)
+                _ui.value = _ui.value.copy(
+                    sending = false,
+                    error = app.appContext.getString(R.string.send_failed),
+                    unsentDraft = text,
+                )
             }
         }
+    }
+
+    /** The composer has restored [ConversationUi.unsentDraft] into its field. */
+    fun consumeUnsentDraft() {
+        if (_ui.value.unsentDraft != null) _ui.value = _ui.value.copy(unsentDraft = null)
     }
 
     /** Current joined members of this room eligible for the composer's "@" mention autocomplete

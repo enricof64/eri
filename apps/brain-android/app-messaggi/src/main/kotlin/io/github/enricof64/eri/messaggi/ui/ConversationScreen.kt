@@ -182,6 +182,9 @@ fun ConversationScreen(
     messages: List<ChatMessage>,
     sending: Boolean,
     error: String?,
+    /** A failed send's text, to put back in the composer (the field is cleared on tap). */
+    unsentDraft: String? = null,
+    onUnsentDraftRestored: () -> Unit = {},
     /** Enrico's TRUE Matrix identity (never [ChatMessage.mine]) — a message is only ever
      * offered for editing when `message.sender == myUserId`. */
     myUserId: String?,
@@ -323,15 +326,15 @@ fun ConversationScreen(
      * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
      * family) — stays a no-op/TODO (unlike the orb right next to it, which this round wires for
      * real — see [chatAssist]'s own doc). */
-    onCallClick: () -> Unit = {},
+    onCallClick: (() -> Unit)? = null,
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the second outlined button
      * ("video" — same no-calling-feature honesty as [onCallClick], same no-op treatment). Unused
      * on the phone header ([ChatHeader], which has no video button at all per DESIGN.md §3). */
-    onVideoClick: () -> Unit = {},
+    onVideoClick: (() -> Unit)? = null,
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the third outlined button (an
      * overflow menu) — no-op, same reasoning as [onCallClick]/[onVideoClick]. Unused on the phone
      * header. */
-    onMenuClick: () -> Unit = {},
+    onMenuClick: (() -> Unit)? = null,
     /** DESIGN.md §3's header orb — "ERI on this chat" — now a real action sheet ("Riassumi" /
      * "Chiedi a ERI" / "Bozza di risposta", DESIGN.md's own "Call button, then orb 32" line) over
      * `brain-assist`'s `/v1/messaging/chat-*` endpoints, no longer the no-op/TODO this screen's
@@ -462,6 +465,12 @@ fun ConversationScreen(
     // isn't `Saveable` at all): this is the simplest correct fix for a plain primitive, not a
     // ViewModel hoist.
     var draft by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(unsentDraft) {
+        if (unsentDraft != null) {
+            draft = if (draft.isBlank()) unsentDraft else draft + "\n" + unsentDraft
+            onUnsentDraftRestored()
+        }
+    }
     var viewerMxcUrl by remember { mutableStateOf<String?>(null) }
     var playerMxcUrl by remember { mutableStateOf<String?>(null) }
     var mediaError by remember { mutableStateOf<String?>(null) }

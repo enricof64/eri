@@ -930,6 +930,8 @@ private fun ConversationHost(
     Box(Modifier.fillMaxSize()) {
         ConversationScreen(
             title = room.displayName,
+            // «Chiama» opens ERI Phone on the contact's number; hidden for groups and chats without a number
+            onCallClick = room.contactPhoneCandidate?.takeIf { it.isNotBlank() }?.let { n -> { dialInEriPhone(context, n) } },
             messages = messages,
             forwardRooms = forwardRooms,
             onForwardMessages = vm::forwardMessages,
@@ -945,6 +947,8 @@ private fun ConversationHost(
             onDeleteMessages = vm::deleteMessages,
             sending = ui.sending,
             error = ui.error,
+            unsentDraft = ui.unsentDraft,
+            onUnsentDraftRestored = vm::consumeUnsentDraft,
             myUserId = vm.myUserId,
             // Edit (P3 feedback point 4) is only ever offered on WhatsApp: SMS/RCS has no such concept
             // on the wire, and the bridge's own capabilities never advertise it there either.

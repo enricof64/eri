@@ -70,7 +70,7 @@ internal fun ChatHeader(
     badge: MessagingApp?,
     onBack: () -> Unit,
     onTitleClick: (() -> Unit)?,
-    onCallClick: () -> Unit,
+    onCallClick: (() -> Unit)?,
     onAssistSummarize: () -> Unit,
     onAssistAskEri: () -> Unit,
     onAssistDraftReply: () -> Unit,
@@ -126,8 +126,10 @@ internal fun ChatHeader(
         IconButton(onClick = onMediaGalleryClick) {
             Icon(Icons.Rounded.PermMedia, contentDescription = stringResource(Res.string.media_gallery_cd), tint = c.t1)
         }
-        IconButton(onClick = onCallClick) {
-            Icon(Icons.Rounded.Call, contentDescription = stringResource(Res.string.call_cd), tint = c.t1)
+        if (onCallClick != null) {
+            IconButton(onClick = onCallClick) {
+                Icon(Icons.Rounded.Call, contentDescription = stringResource(Res.string.call_cd), tint = c.t1)
+            }
         }
         if (onToggleFocus != null) {
             IconButton(onClick = onToggleFocus) {
@@ -196,9 +198,9 @@ internal fun FoldChatHeader(
     avatars: AvatarLoader?,
     badge: MessagingApp?,
     onTitleClick: (() -> Unit)?,
-    onCallClick: () -> Unit,
-    onVideoClick: () -> Unit,
-    onMenuClick: () -> Unit,
+    onCallClick: (() -> Unit)?,
+    onVideoClick: (() -> Unit)?,
+    onMenuClick: (() -> Unit)?,
     onMediaGalleryClick: () -> Unit = {},
     isFocusMode: Boolean = false,
     onToggleFocus: () -> Unit = {},
@@ -227,9 +229,10 @@ internal fun FoldChatHeader(
         }
         BrainOutlineIconButton(Icons.Rounded.Search, stringResource(Res.string.search_cd), onSearchClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.PermMedia, stringResource(Res.string.media_gallery_cd), onMediaGalleryClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.Call, stringResource(Res.string.call_cd), onCallClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(Res.string.video_cd), onVideoClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.menu_cd), onMenuClick, size = 36.dp)
+        // Only shown when something is wired: these three used to render as buttons that did nothing.
+        if (onCallClick != null) BrainOutlineIconButton(Icons.Rounded.Call, stringResource(Res.string.call_cd), onCallClick, size = 36.dp)
+        if (onVideoClick != null) BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(Res.string.video_cd), onVideoClick, size = 36.dp)
+        if (onMenuClick != null) BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.menu_cd), onMenuClick, size = 36.dp)
         BrainOutlineIconButton(
             if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
             stringResource(if (isFocusMode) Res.string.collapse_chat_cd else Res.string.expand_chat_cd),
