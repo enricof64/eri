@@ -151,6 +151,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from . import bridge_provisioning, brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles, sms_reply
+from . import authz
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -1206,8 +1207,9 @@ async def _bridge_call(coro) -> Any:
 
 
 async def _bridge_owner(p: Principal) -> None:
+    # A token with scope `all` is an integration, never the owner: it cannot link or unlink an account (audit 2026-11-29).
     primary_uid = await caller.primary_user()
-    if not tasks_allowed(p, primary_uid):
+    if authz.is_service(p) or not tasks_allowed(p, primary_uid) or not authz.is_owner(p):
         raise ApiError(403, "scope.primary_only", "bridges are primary-user only")
 
 

@@ -74,6 +74,21 @@ def test_every_endpoint_is_owner_only(client, fake, ig):
         assert r.status_code == 403 and r.json()["error"]["code"] == "scope.primary_only", u
 
 
+@pytest.mark.parametrize("who", ["service", "reader"])
+def test_a_service_token_or_a_reader_grant_cannot_manage_bridges(client, fake, ig, who):
+    """Control: the owner gets 200 on the listing; an `all` token (primary identity) and a `reader` grant on the owner get 403."""
+    assert client.get("/v1/messaging/bridges", headers=_tok(fake, tok="sbmcp_owner")).status_code == 200
+    h = _tok(fake, uid="erin", allowed=["all"], tok="sbmcp_svc") if who == "service" \
+        else _tok(fake, uid="cleo", allowed=["cleo", "erin"], tok="sbmcp_rd")
+    calls = [("GET", "/v1/messaging/bridges"), ("GET", "/v1/messaging/bridges/instagram"),
+             ("POST", "/v1/messaging/bridges/instagram/login/start"), ("POST", "/v1/messaging/bridges/instagram/login/step"),
+             ("POST", "/v1/messaging/bridges/instagram/login/wait"), ("POST", "/v1/messaging/bridges/instagram/login/cancel"),
+             ("POST", "/v1/messaging/bridges/instagram/logout")]
+    for m, u in calls:
+        r = client.request(m, u, headers=h, json={"confirm": True} if m == "POST" else None)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "scope.primary_only", (who, u)
+
+
 def test_unconfigured_bridge_is_invisible(client, fake, monkeypatch):
     for k in ("MAUTRIX_INSTAGRAM_URL", "MAUTRIX_INSTAGRAM_SECRET", "MAUTRIX_INSTAGRAM_SECRET_FILE", "GMESSAGES_PROVISIONING_URL"):
         monkeypatch.delenv(k, raising=False)

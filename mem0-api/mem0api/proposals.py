@@ -225,6 +225,7 @@ def _decide(cur, pid: str, status: str, act, memory_id: Optional[str] = None) ->
 def confirm_document(req: Dict[str, Any], act=Depends(any_actor)):
     """«These are all right» for the proposals of ONE document: still an explicit act, one document at a time."""
     uid = _guard_scope(act, norm_user(str(req.get("user_id") or "")))
+    act.ensure_write(uid)      # reading a scope is not enough to confirm what goes into it (same rule as the single confirm)
     doc_id = str(req.get("doc_id") or "")
     if not doc_id:
         raise HTTPException(422, "doc_id")

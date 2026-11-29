@@ -136,3 +136,19 @@ def test_queue_groups_by_document_and_respects_the_daily_budget(client):
     r = client.get("/v1/memory-proposals/queue?user_id=alice&all=true", headers=H)
     assert len(r.json()["documents"]) == 2
     FAKE_DB.handler = None
+
+
+def test_confirm_doc_needs_write_access_not_just_read(client):
+    """A 'reader' grant (alice on the agent scope `helper`) lists the proposals but cannot promote them to memories."""
+    FAKE_DB.executed.clear()
+    FAKE_DB.handler = _handler(_row(user="helper"))
+    srv.memory.calls.clear()
+    tok = CALLERS["alice-token"]
+    assert client.get("/v1/memory-proposals?user_id=helper", headers=tok).status_code == 200      # control: may read
+    r = client.post("/v1/memory-proposals/confirm-doc", json={"user_id": "helper", "doc_id": "Alice/Notes/a.md"}, headers=tok)
+    assert r.status_code == 403, r.text
+    assert not srv.memory.calls and not any("SET status=%s, decided_at" in " ".join(s.split()) for s, _ in FAKE_DB.executed)
+    FAKE_DB.handler = _handler(_row())                                                          # the owner still can
+    ok = client.post("/v1/memory-proposals/confirm-doc", json={"user_id": "alice", "doc_id": "Alice/Notes/a.md"}, headers=H)
+    assert ok.status_code == 200 and ok.json()["confirmed"] == 1
+    FAKE_DB.handler = None
