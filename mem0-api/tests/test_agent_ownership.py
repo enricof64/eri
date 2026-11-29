@@ -44,6 +44,11 @@ def _agent(uid, owner):
 @pytest.fixture(autouse=True)
 def _owned_world(_world, monkeypatch):
     reg = srv._REG_CACHE
+    # Snapshot, restored at teardown: the registry cache is shared by the whole session and
+    # this module rewrites ownership and grants in it (other modules must not inherit that).
+    snapshot_helper_owner = reg["users"]["helper"].get("owner_id")
+    snapshot_users = set(reg["users"])
+    snapshot_grants = list(reg["grants"])
     reg["users"]["helper"]["owner_id"] = "alice"
     reg["users"]["alice-agents"] = _agent("alice-agents", "alice")
     reg["users"]["bob-agents"] = _agent("bob-agents", "bob")
@@ -74,6 +79,11 @@ def _owned_world(_world, monkeypatch):
     for tok in EXTRA_TOKENS:
         conftest.TOKENS.pop(tok, None)
         conftest.HASHES.pop(hashlib.sha256(tok.encode()).hexdigest(), None)
+    reg["users"]["helper"]["owner_id"] = snapshot_helper_owner
+    for added in set(reg["users"]) - snapshot_users:
+        del reg["users"][added]
+    reg["grants"] = snapshot_grants
+    srv._scope_resolver.invalidate()
 
 
 def _add(client, headers, user):
