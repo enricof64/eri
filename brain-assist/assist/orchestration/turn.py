@@ -805,9 +805,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     eph = bool(getattr(sess, "ephemeral", False)) or ephemeral.active(channel)
     quiet = None
     if eph:
-        ephemeral.check_turn(mode=mode, agent_id=agent_id, agent_draft=agent_draft, parent_id=parent_id,
+        ephemeral.check_turn(mode=mode, agent_id=agent_id, agent_draft=agent_draft,
                              regenerate_of=regenerate_of, conversation_id=conversation_id,
                              ask_answer=ask_answer, reply_to=reply_to)
+        ephemeral.begin(sess, parent_id)
+        parent_id = None                  # the tree is the session's own: nothing below may read it as a stored conversation
         channel = {**(channel or {}), ephemeral.KEY: True}
         deep = False
         quiet = ephemeral.QUIET.set(True)

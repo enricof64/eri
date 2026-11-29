@@ -607,8 +607,8 @@ class Conn:
                 "timings": t}
         if res.conversation_id:
             done["conversation_id"] = res.conversation_id
-            if res.message_id:
-                done["message_id"] = res.message_id
+        if res.message_id:                  # a temporary chat's answer has a session-local id (`e-…`, SPEC §713.15)
+            done["message_id"] = res.message_id
         if res.confirm:
             done["confirm"] = res.confirm
         if res.artifacts:
@@ -1198,7 +1198,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
 
 
 _EPHEMERAL_NO = ("attach",)
-_EPHEMERAL_NO_KEYS = ("conversation_id", "parent_id", "agent_draft", "reply_to", "share")
+_EPHEMERAL_NO_KEYS = ("conversation_id", "agent_draft", "reply_to", "share")
 
 
 def _ephemeral_refuses(t: Any, msg: dict) -> bool:

@@ -181,6 +181,11 @@ class Session:
     # SPEC §713: a temporary chat. The session is born with the connection, never found again by an id, and dies with
     # the socket; its turns have no binding and the tools are read-only (`assist/ephemeral.py`).
     ephemeral: bool = False
+    # SPEC §713.15: the message tree of a temporary chat, in memory only. `tree[id] = (parent, [the turn's messages])`; `leaf` is the
+    # last answer on the shown branch, `eph_parent` the parent of the turn now running.
+    tree: Dict[str, tuple] = field(default_factory=dict)
+    leaf: str = "root"
+    eph_parent: str = "root"
 
 
 @dataclass

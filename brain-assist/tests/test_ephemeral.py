@@ -132,7 +132,7 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
         _tool_script(fake, spy_e)
         msgs = _turn(ws, f"please remember {spy_e} and save an image of it")
         done = msgs[-1]
-        assert done["type"] == "done" and "conversation_id" not in done and "message_id" not in done
+        assert done["type"] == "done" and "conversation_id" not in done and str(done.get("message_id", "e-")).startswith("e-")
         assert not [m for m in msgs if m.get("conversation_id") or m["type"] in ("turn_started",)]
         assert spy_e in "".join(m.get("delta", "") for m in msgs if m["type"] == "text_delta")
         tools = {t["tool"]: t for t in done["timings"]["tools"]}
@@ -257,7 +257,6 @@ def test_hello_accepts_the_active_space_the_apps_sockets_add(client, fake, monke
 
 @pytest.mark.parametrize("msg", [
     {"type": "text", "text": "x", "turn_id": "t", "conversation_id": "c1"},
-    {"type": "text", "text": "x", "turn_id": "t", "parent_id": "m1"},
     {"type": "text", "text": "x", "turn_id": "t", "mode": "unknown_mode"},
     {"type": "text", "text": "x", "turn_id": "t", "agent_draft": {"name": "x"}},
     {"type": "attach", "conversation_id": "c1"},
@@ -343,7 +342,7 @@ def test_rest_ephemeral_session_continues_by_id_and_ends(client, fake):
     r = client.post("/v1/assist", json={"text": f"first {spy}", "ephemeral": True}, headers=h)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["ephemeral"] is True and "conversation_id" not in body and "message_id" not in body
+    assert body["ephemeral"] is True and "conversation_id" not in body and str(body.get("message_id", "e-")).startswith("e-")
     sid = body["session_id"]
     fake.llm_reply("two")
     r2 = client.post("/v1/assist", json={"text": "second", "ephemeral": True, "session_id": sid}, headers=h)
@@ -362,7 +361,7 @@ def test_rest_ephemeral_session_continues_by_id_and_ends(client, fake):
 
 
 @pytest.mark.parametrize("extra", [
-    {"conversation_id": "c1"}, {"parent_id": "m1"}, {"mode": "unknown_mode"}, {"agent_draft": {"name": "x"}},
+    {"conversation_id": "c1"}, {"mode": "unknown_mode"}, {"agent_draft": {"name": "x"}},
     {"reply_to": "m1"}])
 def test_rest_refuses_what_a_temporary_chat_does_not_take(client, fake, extra):
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
@@ -472,7 +471,7 @@ def test_ephemeral_start_turn_has_no_binding_and_never_opens_an_episode(fake):
     fake.llm_reply(f"echo {spy}")
     before = _count("SELECT count(*) FROM memory_episodes")
     res = asyncio.run(orchestrator.start_turn(P, sess, f"hello {spy}", client="chat"))
-    assert res.text == f"echo {spy}" and res.conversation_id is None and res.message_id is None
+    assert res.text == f"echo {spy}" and res.conversation_id is None and str(res.message_id).startswith("e-")
     assert _count("SELECT count(*) FROM memory_episodes") == before
     # and the guard holds even if a record WERE passed
     class Rec:
@@ -863,3 +862,52 @@ def test_deep_search_runs_inside_the_turn_and_creates_no_job(client, fake, monke
     _research_flow(client, fake, monkeypatch, spy_n, False)
     assert _bg_rows() == before + 1, "the control did not queue a job: the check sees nothing"
     assert _sweep([STORES], [spy_n]), "the control left no trace: the sweep sees nothing"
+
+
+def _branch_flow(client, fake, spy_a, spy_b, spy_c, ephemeral_flag):
+    ws, hello = _open(client, fake, ephemeral_flag=ephemeral_flag)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        fake.llm_reply("first answer")
+        a = _turn(ws, f"alpha {spy_a}", "t1")[-1]
+        fake.llm_reply("second answer")
+        _turn(ws, f"beta {spy_b}", "t2")
+        fake.llm_reply("third answer")
+        c = _turn(ws, f"gamma {spy_c}", "t3", parent_id=a.get("message_id") or "root")[-1]
+        seen = json.dumps(fake.llm_requests[-1]["messages"])
+        bad = _turn(ws, "x", "t4", parent_id="e-nope") if ephemeral_flag else None
+        if ephemeral_flag:
+            ws.send_text(json.dumps({"type": "end_session"}))
+            json.loads(ws.receive_text())
+    return a, c, seen, bad
+
+
+def test_branches_edit_and_regenerate_live_in_memory_only(client, fake, caplog):
+    """SPEC §713.15. An edit/regenerate sends the parent's id: the model sees root..parent and not the abandoned branch; ids are
+    session-local (`e-<turn>`), an unknown id is refused, nothing is stored. Control: a normal chat stores the same text."""
+    caplog.set_level(logging.DEBUG)
+    sa, sb, sc = _spy(), _spy(), _spy()
+    a, c, seen, bad = _branch_flow(client, fake, sa, sb, sc, True)
+    assert a["message_id"].startswith("e-") and c["message_id"].startswith("e-") and a["message_id"] != c["message_id"]
+    assert sa in seen and sc in seen and sb not in seen, "the abandoned branch reached the model"
+    assert bad[-1]["type"] == "error" and bad[-1]["code"] == "ephemeral.unknown_parent"
+    assert _sweep([STORES], [sa, sb, sc]) == []
+    assert not [r for r in caplog.records if sa in r.getMessage() or sb in r.getMessage()]
+    na, nb, nc = _spy(), _spy(), _spy()
+    _branch_flow(client, fake, na, nb, nc, False)
+    assert _sweep([STORES], [na, nb]), "the control left no trace: the sweep sees nothing"
+
+
+def test_continuing_after_a_branch_follows_the_shown_branch(client, fake):
+    """After an edit the next message without a parent continues the new branch (leaf), not the old one."""
+    sa, sb, sc, sd = _spy(), _spy(), _spy(), _spy()
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        json.loads(ws.receive_text())
+        for i, (t, extra) in enumerate([(sa, {}), (sb, {}), (sc, {"parent_id": "root"}), (sd, {})]):
+            fake.llm_reply("ok")
+            _turn(ws, f"m {t}", f"t{i}", **extra)
+        seen = json.dumps(fake.llm_requests[-1]["messages"])
+    assert sc in seen and sd in seen and sa not in seen and sb not in seen

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextvars
 import os
+import uuid
 from typing import Any, Dict, Optional
 
 from .errors import ApiError
@@ -88,7 +89,7 @@ def unsupported(what: str) -> ApiError:
     return ApiError(400, "ephemeral.unsupported", f"a temporary chat does not support {what}")
 
 
-def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = None, parent_id: Any = None,
+def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = None,
                regenerate_of: Any = None, conversation_id: Any = None, ask_answer: Any = None,
                reply_to: Any = None, share: Any = None) -> None:
     # `ask_answer` is accepted (SPEC §713.12): the card and its answer are in the turn's text, nothing is stored
@@ -96,8 +97,43 @@ def check_turn(*, mode: Any = None, agent_id: Any = None, agent_draft: Any = Non
     if mode and mode not in ("image", "deep_research"):
         raise unsupported("this mode")
     for what, v in (("an agent draft", agent_draft),
-                    ("branches or edits", parent_id), ("regenerating", regenerate_of),
+                    ("regenerating by id", regenerate_of),
                     ("a stored conversation", conversation_id),
                     ("replies to a message", reply_to), ("shares", share)):
         if v:
             raise unsupported(what)
+
+
+# ── SPEC §713.15: branches, regenerate and edit, as a tree in the session's memory ──────────────────────────────────────
+ROOT = "root"
+
+
+def begin(sess: Any, parent_id: Optional[str]) -> None:
+    """Start of a turn: with a `parent_id` the model sees the path root..parent (an edit or a regenerate continues from an
+    earlier answer); without one the turn continues the shown branch. An unknown id is a 400, nothing runs."""
+    if parent_id and parent_id != sess.leaf:
+        if parent_id != ROOT and parent_id not in sess.tree:
+            raise ApiError(400, "ephemeral.unknown_parent", "that message is no longer part of this temporary chat")
+        sess.history = path(sess, parent_id)
+        sess.summary, sess.summary_cid = "", None
+        sess.leaf = parent_id
+    sess.eph_parent = sess.leaf
+
+
+def path(sess: Any, node: str) -> list:
+    """The messages from the root down to `node` (the turns of its ancestors, in order)."""
+    chain, seen = [], set()
+    while node != ROOT and node in sess.tree and node not in seen:
+        seen.add(node)
+        parent, turn = sess.tree[node]
+        chain.append(turn)
+        node = parent
+    return [m for turn in reversed(chain) for m in turn]
+
+
+def commit(sess: Any, turn_id: str, turn: list) -> str:
+    """End of a turn: it becomes a node under the turn's parent. Its id is what the client calls the answer's `message_id`."""
+    nid = "e-" + (str(turn_id) or uuid.uuid4().hex[:12])
+    sess.tree[nid] = (sess.eph_parent, list(turn))
+    sess.leaf = nid
+    return nid

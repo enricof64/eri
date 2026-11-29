@@ -9,7 +9,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from .. import reply_quote, agents, llm, memory_end, project_folders, steps, thinking
+from .. import ephemeral, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
 from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
@@ -474,6 +474,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     text = await _verify(st, text, on_delta)
     turn = _compact_turn(st, text)
     sess.history += turn
+    eph_id = ephemeral.commit(sess, st.turn_id, turn) if ephemeral.active(st.ctx.channel) else None
     _finish_timings(st)
     # Conversation history (SPEC §16): the one transcript store, read later
     # by the end-of-conversation memory (§14). Neither call ever raises.
@@ -515,7 +516,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     sess.last_timings = st.timings
     return TurnResult(sess.id, text, [], st.timings, confirm=st.ctx.confirm,
                       conversation_id=rec.conversation_id if rec else None,
-                      message_id=rec.assistant_message_id if rec else None,
+                      message_id=rec.assistant_message_id if rec else eph_id,
                       artifacts=list(st.ctx.artifacts), citations=citations, ask=st.ctx.ask,
                       steps=st.steps.stored(), timers=turn_timers, context=use,
                       sources=cited, mail_card=st.ctx.mail_card)
