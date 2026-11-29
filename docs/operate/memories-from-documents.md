@@ -37,6 +37,8 @@ The weekly summaries (`scripts/hierarchy.py`) are rewritten in place, one per ca
 relationships never enter a summary. `python3 scripts/hierarchy.py --plan` prints counts only (what would be created, updated, retired); `HIERARCHY_CLEANUP=1` also retires
 older duplicate copies (soft, reversible). A fact that has no key is never replaced by a newer value, so *Memories → Is it still true?* asks about one a day
 (`MEMORY_STILL_TRUE_DAILY`): yes confirms it, no retires it, later asks again in 30 days.
+Dated registers (categories `finance` and `asset`) are not asked about: `POST /v1/memories/stale/auto-expire?user_id=` (dry run by default, `dry_run=false` applies)
+soft-archives the unconfirmed ones past their age, reason `expired_unconfirmed`; undo with `POST /v1/memories/{id}/unarchive`.
 
 ## Settings (on the `mem0-ingest` container, and one on `mem0-api`)
 

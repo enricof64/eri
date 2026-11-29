@@ -124,10 +124,34 @@ def test_stale_cards_respect_the_daily_budget_and_skip_summaries(client):
     r = client.get("/v1/memories/stale?user_id=alice", headers=H)
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["pending"] == 2 and [c["id"] for c in j["results"]] == ["m2"]          # the oldest evidence first, one a day
+    assert j["pending"] == 1 and [c["id"] for c in j["results"]] == ["m1"]          # finance expires by itself: no card for m2
     answered["n"] = 1
     assert client.get("/v1/memories/stale?user_id=alice", headers=H).json()["results"] == []
-    assert len(client.get("/v1/memories/stale?user_id=alice&all=true", headers=H).json()["results"]) == 2
+    assert len(client.get("/v1/memories/stale?user_id=alice&all=true", headers=H).json()["results"]) == 1
+    FAKE_DB.handler = None
+
+
+def test_auto_expire_dry_run_counts_and_apply_archives_only_stale_registers(client):
+    old = dict(source_ui="app", valid_from=_iso(800), created_at=_iso(800))
+    rows = [("f1", _p("Alice ha una polizza vita", "finance", [], **old)),
+            ("a1", _p("Alice ha un box", "asset", [], **{**old, "valid_from": _iso(900), "created_at": _iso(900)})),
+            ("f2", _p("Alice ha un conto", "finance", [], source_ui="app", valid_from=_iso(30), created_at=_iso(30)))]
+    updates = []
+
+    def h(s, p):
+        if "payload->>'fact_key' IS NULL" in s:
+            return rows
+        if s.startswith("UPDATE mem0_memories"):
+            updates.append(p)
+        return None
+
+    FAKE_DB.handler = h
+    r = client.post("/v1/memories/stale/auto-expire?user_id=alice", headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json()["expired"] == 2 and r.json()["by_category"] == {"finance": 1, "asset": 1} and r.json()["dry_run"] and not updates
+    r = client.post("/v1/memories/stale/auto-expire?user_id=alice&dry_run=false", headers=H)
+    assert r.status_code == 200 and len(updates) == 2
+    assert all("expired_unconfirmed" in u[0] for u in updates)
     FAKE_DB.handler = None
 
 

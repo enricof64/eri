@@ -43,6 +43,9 @@ SENSITIVE = ("preference", "health", "identity", "relationship")
 # days after which a fact with no newer evidence is asked about («is this still true?»)
 STALE_DAYS = {"preference": 365, "relationship": 730, "health": 540, "finance": 395, "commitment": 395, "work": 540,
               "personal": 540, "asset": 730}
+# dated registers (balances, holdings, assets): after their age nobody is asked, they expire on their own (soft archive,
+# `POST /v1/memories/{id}/unarchive` brings one back). Preferences, health and relationships are still asked about.
+AUTO_EXPIRE = ("finance", "asset")
 STILL_TRUE_DAILY = int(os.getenv("MEMORY_STILL_TRUE_DAILY", "1"))
 SNOOZE_DAYS = 30
 
@@ -240,6 +243,8 @@ def stale(user_id: str = "", all: bool = False, act=Depends(any_actor)):
         m = prov.attach(_review._row_to_memory(mid, payload))
         if m["provenance"]["kind"] in ("scenario", "unknown", "derived"):
             continue
+        if str(payload.get("category") or "").lower() in AUTO_EXPIRE:
+            continue                      # these expire by themselves (POST /v1/memories/stale/auto-expire), no card
         le = last_evidence(payload)
         cards.append({"id": str(mid), "memory": m["memory"], "category": payload.get("category"), "kind": m["provenance"]["kind"],
                       "title": m["provenance"].get("title"), "last_evidence_at": le.date().isoformat() if le else None})
@@ -247,6 +252,51 @@ def stale(user_id: str = "", all: bool = False, act=Depends(any_actor)):
     remaining = len(cards) if all else max(0, STILL_TRUE_DAILY - answered)
     return {"user_id": uid, "budget": {"daily": STILL_TRUE_DAILY, "answered_today": answered, "remaining": remaining},
             "pending": len(cards), "results": cards[:remaining]}
+
+
+@router.post("/v1/memories/stale/auto-expire")
+def auto_expire(user_id: str = "", dry_run: bool = True, act=Depends(any_actor)):
+    """Soft-archives the stale facts of the dated-register categories (`AUTO_EXPIRE`) that no one confirmed: same test as the
+    cards (`is_stale`: no `fact_key`, no newer evidence than the category's age), never a summary. Dry run by default (counts only).
+    Stamps `archived_at` and `archived_reason=expired_unconfirmed`; undo: `POST /v1/memories/{id}/unarchive`."""
+    uid = _guard_scope(act, norm_user(user_id, project_filtered=True))
+    if not dry_run:
+        act.ensure_write(uid)
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id'=%s "
+                        "AND COALESCE(payload->>'type','memory')='memory' AND NOT COALESCE(payload->'tags' ?| %s, false) "
+                        "AND payload->>'fact_key' IS NULL AND payload->>'category' = ANY(%s) AND payload->>'confirmed_at' IS NULL "
+                        "ORDER BY id LIMIT 20000", (uid, list(SKIP_TAGS), list(AUTO_EXPIRE)))
+            rows = cur.fetchall()
+        now = _now()
+        ids, by_cat = [], {}
+        for mid, payload in rows:
+            payload = payload if isinstance(payload, dict) else json.loads(payload or "{}")
+            if is_stale(payload, now):
+                ids.append(str(mid))
+                c = str(payload.get("category") or "").lower()
+                by_cat[c] = by_cat.get(c, 0) + 1
+        out = {"user_id": uid, "dry_run": dry_run, "expired": len(ids), "by_category": by_cat}
+        if dry_run or not ids:
+            return out
+        stamp = json.dumps({"archived_at": now.isoformat(timespec="seconds"), "archived_reason": "expired_unconfirmed"})
+        with conn, conn.cursor() as cur:
+            n = 0
+            for i in ids:
+                cur.execute("UPDATE mem0_memories SET payload = payload || %s::jsonb "
+                            "|| jsonb_build_object('tags', COALESCE(payload->'tags','[]'::jsonb) || '[\"archived\"]'::jsonb) "
+                            "WHERE id::text=%s AND NOT COALESCE(payload->'tags' ?| array['archived'], false)", (stamp, i))
+                n += cur.rowcount
+        return {**out, "archived": n}
+    except HTTPException:
+        raise
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
 
 
 class StillTrue(BaseModel):
