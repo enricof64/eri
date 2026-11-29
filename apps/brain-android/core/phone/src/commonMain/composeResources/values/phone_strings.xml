@@ -41,7 +41,7 @@
     <string name="call_active_prefix">On the call</string>
     <string name="call_deleted">Call deleted</string>
     <string name="call_failed">Could not start the call.</string>
-    <string name="call_log_write_body">Android lets only the default phone app delete calls when it is installed outside the Play Store («restricted» permission). Make ERI Telefono the default phone app (Settings), or delete the calls from Samsung Phone.</string>
+    <string name="call_log_write_body">Android lets only the default phone app delete calls when it is installed outside the Play Store («restricted» permission). Make ERI Phone the default phone app (Settings), or delete the calls from Samsung Phone.</string>
     <string name="call_log_write_title">The call log cannot be changed</string>
     <string name="call_with">Call with</string>
     <string name="call_with_ask_hint">«Ask» opens WhatsApp without choosing the app: Samsung's Dual Messenger then offers your second WhatsApp too.</string>
@@ -64,7 +64,7 @@
     <string name="contact_reminders">Reminders</string>
     <string name="contact_save_failed">The contact could not be saved.</string>
     <string name="contact_tags">Tags</string>
-    <string name="contact_write_denied">ERI Telefono needs the permission to edit contacts.</string>
+    <string name="contact_write_denied">ERI Phone needs the permission to edit contacts.</string>
     <string name="cosa_sa_eri_empty">ERI has no notes on this contact yet.</string>
     <string name="country">Country</string>
     <string name="ctl_add">Add call</string>
@@ -97,7 +97,7 @@
     <string name="eri_limits_title">What a phone app can and cannot do</string>
     <string name="eri_permissions_body">Contacts, call log, phone calls and phone state: all stay on the phone. Only the number on screen is sent to ERI, to ask what it knows.</string>
     <string name="eri_permissions_title">Permissions</string>
-    <string name="eri_preview_body">The orb at the centre, the two voices below. A preview until ERI Telefono becomes the default phone app.</string>
+    <string name="eri_preview_body">The orb at the centre, the two voices below. A preview until ERI Phone becomes the default phone app.</string>
     <string name="eri_profile_title">ERI</string>
     <string name="filter_all">All</string>
     <string name="filter_missed">Missed</string>
@@ -131,8 +131,8 @@
         <item quantity="other">%1$d open tasks</item>
     </plurals>
     <string name="paste">Paste</string>
-    <string name="perm_call_log">ERI Telefono needs the call log to show your recent calls. It stays on the phone.</string>
-    <string name="perm_contacts">ERI Telefono needs the contacts to show them and to search them from the keypad. They stay on the phone.</string>
+    <string name="perm_call_log">ERI Phone needs the call log to show your recent calls. It stays on the phone.</string>
+    <string name="perm_contacts">ERI Phone needs the contacts to show them and to search them from the keypad. They stay on the phone.</string>
     <string name="phase_ended">Call ended</string>
     <string name="phone_state_title">Phone state permission</string>
     <string name="phones">Phone numbers</string>
@@ -172,7 +172,7 @@
     <string name="ringtone_default">Default</string>
     <string name="role_make_short">Continue</string>
     <string name="role_title">Default phone app (experimental)</string>
-    <string name="role_warn_body">ERI Telefono will show and answer all calls. While it is the default: Samsung's Text Call, Smart Call (spam ID) and automatic recording stop; emergency calls always work. To go back: this app's Settings → «Back to Samsung Phone», or the phone's Settings → Apps → Default apps → Phone.</string>
+    <string name="role_warn_body">ERI Phone will show and answer all calls. While it is the default: Samsung's Text Call, Smart Call (spam ID) and automatic recording stop; emergency calls always work. To go back: this app's Settings → «Back to Samsung Phone», or the phone's Settings → Apps → Default apps → Phone.</string>
     <string name="role_warn_title">Replace Samsung Phone?</string>
     <string name="route_bt">Bluetooth</string>
     <string name="route_earpiece">Phone</string>

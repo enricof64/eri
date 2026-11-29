@@ -28,9 +28,9 @@
     <string name="settings_chat">Chat</string>
     <string name="settings_default_model">Default model</string>
     <string name="settings_model_auto">Automatic</string>
-    <string name="settings_thinking">Thinking on in new chats</string>
-    <string name="settings_thinking_body">New chats start with thinking turned on, for models that support it.</string>
-    <string name="settings_level">Thinking level</string>
+    <string name="settings_thinking">Reasoning on in new chats</string>
+    <string name="settings_thinking_body">New chats start with reasoning turned on, for models that support it.</string>
+    <string name="settings_level">Reasoning level</string>
     <string name="settings_level_default">Model default</string>
     <string name="settings_loading">Loading your settings…</string>
     <string name="settings_old_server">This server does not store chat defaults yet. Change them on the web.</string>

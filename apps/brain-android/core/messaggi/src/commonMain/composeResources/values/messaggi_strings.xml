@@ -28,7 +28,7 @@
     <string name="bridge_relogin">Link again</string>
     <string name="bridge_logout">Unlink</string>
     <string name="bridge_logout_title">Unlink this account?</string>
-    <string name="bridge_logout_text">ERI Messaggi stops receiving and sending Instagram messages. The Instagram account itself is not touched.</string>
+    <string name="bridge_logout_text">ERI Message stops receiving and sending Instagram messages. The Instagram account itself is not touched.</string>
     <string name="bridge_banner_instagram">The Instagram link has expired: messages are not arriving.</string>
     <string name="bridge_login_title">Link Instagram</string>
     <string name="bridge_login_risk">This is not an official Instagram connection: ERI signs in like another device would.\nMeta can ask you to verify the account, and in rare cases limit it. Use an account you can afford to unlock.</string>

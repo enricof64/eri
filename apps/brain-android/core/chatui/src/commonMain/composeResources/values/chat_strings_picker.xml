@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- SPEC §722: the composer's model picker, the «Effort» row and the active pills -->
+    <!-- SPEC §722: the composer's model picker, the «Reasoning» row and the active pills -->
     <string name="picker_title">Select model</string>
     <string name="picker_close">Close</string>
     <string name="picker_back">Back</string>
-    <string name="picker_effort">Effort</string>
+    <string name="picker_effort">Reasoning</string>
     <string name="picker_recommended">Recommended</string>
     <string name="picker_group_local">Local and phone</string>
     <string name="picker_group_api">Cloud API</string>

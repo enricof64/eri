@@ -28,7 +28,7 @@
     <string name="bridge_relogin">Ricollega</string>
     <string name="bridge_logout">Scollega</string>
     <string name="bridge_logout_title">Scollegare questo account?</string>
-    <string name="bridge_logout_text">ERI Messaggi smette di ricevere e inviare i messaggi Instagram. L'account Instagram non viene toccato.</string>
+    <string name="bridge_logout_text">ERI Message smette di ricevere e inviare i messaggi Instagram. L'account Instagram non viene toccato.</string>
     <string name="bridge_banner_instagram">Il collegamento a Instagram è scaduto: i messaggi non arrivano.</string>
     <string name="bridge_login_title">Collega Instagram</string>
     <string name="bridge_login_risk">Non è un collegamento ufficiale di Instagram: ERI accede come farebbe un altro dispositivo.\nMeta può chiederti di verificare l'account e, in rari casi, limitarlo. Usa un account che puoi permetterti di sbloccare.</string>

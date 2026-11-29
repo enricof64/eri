@@ -33,7 +33,7 @@
     <string name="composer_with_label">With:</string>
     <string name="composer_no_channel">No channel</string>
     <!-- Roadmap item 4 ("Collega ERI"): the separate, optional ERI/brain-assist account link —
-         same copy as ERI Telefono's own onboarding/status strings, adapted to this app. -->
+         same copy as ERI Phone's own onboarding/status strings, adapted to this app. -->
     <string name="qr_invalid">Not a profile QR: %1$s</string>
     <!-- Google Messages bridge health (Lista banner + Settings "Links") -->
     <!-- Roadmap item 7 ("who you haven't replied to"): the Lista's compact pending-replies card

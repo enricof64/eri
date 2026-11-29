@@ -434,7 +434,7 @@
     <string name="settings_no_server_functions">Nessuna funzione disponibile.</string>
     <string name="settings_notifications">Notifiche e posizione</string>
     <string name="settings_reasoning_default_body">«Ragiona» parte acceso in ogni nuova chat.</string>
-    <string name="settings_reasoning_default_title">Pensiero nelle nuove chat</string>
+    <string name="settings_reasoning_default_title">Ragionamento nelle nuove chat</string>
     <string name="settings_reasoning_level_default">Predefinito del modello</string>
     <string name="settings_reasoning_level_title">Livello di ragionamento predefinito</string>
     <string name="settings_server_functions">Funzioni del server</string>

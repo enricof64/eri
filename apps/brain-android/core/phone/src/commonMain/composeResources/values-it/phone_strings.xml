@@ -42,7 +42,7 @@
     <string name="call_active_prefix">In chiamata</string>
     <string name="call_deleted">Chiamata eliminata</string>
     <string name="call_failed">Impossibile avviare la chiamata.</string>
-    <string name="call_log_write_body">Android lascia cancellare le chiamate solo all'app Telefono predefinita quando è installata fuori dal Play Store (permesso «limitato»). Rendi ERI Telefono l'app Telefono predefinita (Impostazioni), oppure cancellale da Samsung Telefono.</string>
+    <string name="call_log_write_body">Android lascia cancellare le chiamate solo all'app Telefono predefinita quando è installata fuori dal Play Store (permesso «limitato»). Rendi ERI Phone l'app Telefono predefinita (Impostazioni), oppure cancellale da Samsung Telefono.</string>
     <string name="call_log_write_title">Il registro chiamate non si può modificare</string>
     <string name="call_with">Chiama con</string>
     <string name="call_with_ask_hint">«Chiedi» apre WhatsApp senza scegliere l'app: il Dual Messenger di Samsung propone anche il secondo WhatsApp.</string>
@@ -66,7 +66,7 @@
     <string name="contact_reminders">Promemoria</string>
     <string name="contact_save_failed">Il contatto non è stato salvato.</string>
     <string name="contact_tags">Etichette</string>
-    <string name="contact_write_denied">ERI Telefono ha bisogno del permesso di modificare i contatti.</string>
+    <string name="contact_write_denied">ERI Phone ha bisogno del permesso di modificare i contatti.</string>
     <string name="cosa_sa_eri_empty">ERI non ha ancora note su questo contatto.</string>
     <string name="country">Paese</string>
     <string name="ctl_add">Aggiungi</string>
@@ -99,7 +99,7 @@
     <string name="eri_limits_title">Cosa può e non può fare un'app telefono</string>
     <string name="eri_permissions_body">Contatti, registro chiamate, telefonate e stato del telefono: tutto resta sul telefono. A ERI va solo il numero sullo schermo, per chiedere cosa sa.</string>
     <string name="eri_permissions_title">Permessi</string>
-    <string name="eri_preview_body">L'orb al centro, le due voci sotto. Un'anteprima finché ERI Telefono non diventa l'app Telefono predefinita.</string>
+    <string name="eri_preview_body">L'orb al centro, le due voci sotto. Un'anteprima finché ERI Phone non diventa l'app Telefono predefinita.</string>
     <string name="eri_profile_title">ERI</string>
     <string name="filter_all">Tutte</string>
     <string name="filter_missed">Perse</string>
@@ -134,8 +134,8 @@
         <item quantity="other">%1$d task aperti</item>
     </plurals>
     <string name="paste">Incolla</string>
-    <string name="perm_call_log">ERI Telefono ha bisogno del registro chiamate per mostrare le chiamate recenti. Resta sul telefono.</string>
-    <string name="perm_contacts">ERI Telefono ha bisogno dei contatti per mostrarli e cercarli dalla tastiera. Restano sul telefono.</string>
+    <string name="perm_call_log">ERI Phone ha bisogno del registro chiamate per mostrare le chiamate recenti. Resta sul telefono.</string>
+    <string name="perm_contacts">ERI Phone ha bisogno dei contatti per mostrarli e cercarli dalla tastiera. Restano sul telefono.</string>
     <string name="phase_ended">Chiamata terminata</string>
     <string name="phone_state_title">Permesso stato del telefono</string>
     <string name="phones">Numeri</string>
@@ -175,7 +175,7 @@
     <string name="ringtone_default">Predefinita</string>
     <string name="role_make_short">Continua</string>
     <string name="role_title">App Telefono predefinita (sperimentale)</string>
-    <string name="role_warn_body">ERI Telefono mostrerà e risponderà a tutte le chiamate. Finché è predefinita: Chiamata con testo, Smart Call (riconoscimento spam) e la registrazione automatica di Samsung si fermano; le chiamate di emergenza funzionano sempre. Per tornare indietro: le Impostazioni di quest'app → «Torna a Samsung Telefono», oppure le Impostazioni del telefono → App → App predefinite → Telefono.</string>
+    <string name="role_warn_body">ERI Phone mostrerà e risponderà a tutte le chiamate. Finché è predefinita: Chiamata con testo, Smart Call (riconoscimento spam) e la registrazione automatica di Samsung si fermano; le chiamate di emergenza funzionano sempre. Per tornare indietro: le Impostazioni di quest'app → «Torna a Samsung Telefono», oppure le Impostazioni del telefono → App → App predefinite → Telefono.</string>
     <string name="role_warn_title">Sostituire Samsung Telefono?</string>
     <string name="route_bt">Bluetooth</string>
     <string name="route_earpiece">Telefono</string>

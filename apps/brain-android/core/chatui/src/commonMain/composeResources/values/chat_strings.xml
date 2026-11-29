@@ -434,7 +434,7 @@
     <string name="settings_no_server_functions">No functions available.</string>
     <string name="settings_notifications">Notifications &amp; Location</string>
     <string name="settings_reasoning_default_body">The «Reason» toggle starts ON in new chats.</string>
-    <string name="settings_reasoning_default_title">Thinking in New Chats</string>
+    <string name="settings_reasoning_default_title">Reasoning in New Chats</string>
     <string name="settings_reasoning_level_default">Model Default</string>
     <string name="settings_reasoning_level_title">Default Reasoning Level</string>
     <string name="settings_server_functions">Server Functions</string>
