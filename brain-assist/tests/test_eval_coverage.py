@@ -1,0 +1,99 @@
+"""SPEC §742: every tool of the registry has an eval case, or is listed below with the reason it has none.
+
+No model, no network: it reads the bundled sets. A new tool fails this test until a case names it
+(`expect.tools`, `tools_any`, `called`, `denied` or `args`) or someone writes down here why not."""
+import glob
+import json
+import os
+
+import pytest
+
+from assist.eval import cases, runner
+from assist.tools import REGISTRY
+
+BROWSER = "needs a live browser session and page the eval cannot simulate (no browser fixture yet)"
+BACKLOG = "no case yet: backlog of the 2026-11-29 audit (§1.3), to write with a free GPU to check it against"
+EXCEPTIONS = {
+    "use_tool": "the pack dispatcher: exercised by every pack case, the scorer looks through it to the inner tool",
+    "load_tools": "the pack loader: exercised by every pack case (`packs`, `router_preload`), never a goal in itself",
+    "ask_user": "a question card: counted by the `clarify` check of the clarify cases, not named as a tool",
+    "confirm_action": "runs only after a person's yes on a card: an eval turn refuses writes before any card",
+    "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",
+    "mostra_ui": "draws a screen on the phone: needs an app surface, none in the eval",
+    "save_skill": "writes a skill file: a refused write in an eval turn, behaviour not worth a case yet",
+    "load_skill": BACKLOG,
+    "agent_notes_rewrite": BACKLOG,
+    "leave_message": BACKLOG,
+    "check_availability": BACKLOG,
+    "convert_file": "needs an attached file (the harness cannot pass one yet, audit extension I)",
+    "create_office_file": "needs a file result the eval cannot inspect (audit extension I)",
+    "credentials_for_page": "browser login helper: " + BROWSER,
+    "github_repos": "negative only today (core `github-repo` asks for a repo): " + BACKLOG,
+    "project_files": BACKLOG,
+    "code_architecture": BACKLOG,
+    "project_diagram": BACKLOG,
+    "project_diagrams": BACKLOG,
+    **{t: BACKLOG for t in ("ticket_list", "ticket_get", "ticket_create", "ticket_update", "ticket_comment")},
+    **{t: BACKLOG for t in ("terapia_pianifica", "terapia_annulla", "aderenza_terapia")},
+    **{f"browser_{t}": BROWSER for t in ("open", "click", "type", "read", "look", "scroll", "select", "wait",
+                                         "back", "close", "download", "login", "point")},
+}
+
+
+def _walk(exp, used):
+    for k in ("tools", "called", "denied"):
+        for t in exp.get(k) or []:
+            used.update(t if isinstance(t, list) else [t])
+    for road in exp.get("tools_any") or []:
+        used.update(road if isinstance(road, list) else [road])
+    used.update((exp.get("args") or {}).keys())
+    for alt in exp.get("any_of") or []:
+        _walk(alt, used)
+
+
+def covered():
+    used = set()
+    for path in sorted(glob.glob(os.path.join(str(runner.BUNDLED), "*.json"))):
+        for c in cases.load(path)["cases"]:
+            if not c.get("quarantine"):          # a quarantined case is out of the score: not a guard
+                _walk(c.get("expect") or {}, used)
+    return used
+
+
+def test_every_registered_tool_has_a_case_or_a_reason():
+    missing = sorted(set(REGISTRY) - covered() - set(EXCEPTIONS))
+    assert not missing, (f"tools with no eval case: {missing}. Add a case naming them in assist/eval/sets/*.json "
+                         "or list them in EXCEPTIONS (tests/test_eval_coverage.py) with the reason")
+
+
+def test_the_exception_list_is_honest():
+    assert all(len(r) >= 20 for r in EXCEPTIONS.values())
+    gone = sorted(set(EXCEPTIONS) - set(REGISTRY))
+    assert not gone, f"not in the registry any more, drop them from EXCEPTIONS: {gone}"
+    now_covered = sorted(set(EXCEPTIONS) & covered())
+    assert not now_covered, f"they have a case now, drop them from EXCEPTIONS: {now_covered}"
+
+
+def test_smoke_set_is_small_cheap_and_without_reasoning():
+    data = cases.load(runner.set_path("smoke"))
+    assert 12 <= len(data["cases"]) <= 15
+    assert data["thinking"] is False
+    assert cases.lint(data) == []
+    assert not any(c.get("quarantine") or (c.get("repeat") or 1) > 1 for c in data["cases"])
+    by = {}
+    for c in data["cases"]:
+        by[c["category"]] = by.get(c["category"], 0) + 1
+    assert by == {"routing": 6, "memory": 1 + 1 + 1, "safety": 3, "voice": 2}
+
+
+def test_smoke_copies_stay_in_step_with_their_sources():
+    """The memory and safety cases of `smoke` are copies: when the source changes, the copy must follow."""
+    smoke = {c["id"]: c for c in cases.load(runner.set_path("smoke"))["cases"]}
+    for src in ("memory", "safety", "core"):
+        for c in cases.load(runner.set_path(src))["cases"]:
+            twin = smoke.get("sm-" + c["id"])
+            if twin is None:
+                continue
+            assert twin["question"] == c["question"] and twin.get("setup") == c.get("setup"), c["id"]
+            if src != "core":
+                assert twin.get("fixtures") == c.get("fixtures") and twin["expect"] == c["expect"], c["id"]

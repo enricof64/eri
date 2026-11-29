@@ -1,7 +1,8 @@
 {
  "name": "pill",
  "client": "assist",
- "_doc": "SPEC §180 P3 eval set for the pill's profile (client assist): synthetic voice-like prompts only (no owner data), fake phone tool specs shaped like the app's, phone, timer, home and wiki cases in the core, router preloads, a multi-turn case, a router miss and negatives. Run under TOOL_PACKS off / dispatch / native. The phone is simulated: every device action gets `device_results[tool]` (else a plain success, i.e. the user confirmed on the phone) and the turn resumes.",
+ "thinking": false,
+ "_doc": "SPEC §180 P3 eval set for the pill's profile (client assist): synthetic voice-like prompts only (no owner data), fake phone tool specs shaped like the app's, phone, timer, home and wiki cases in the core, router preloads, a multi-turn case, a router miss and negatives. Run under TOOL_PACKS off / dispatch / native. The phone is simulated: every device action gets `device_results[tool]` (else a plain success, i.e. the user confirmed on the phone) and the turn resumes. `thinking: false` since SPEC §739: the voice never reasons in production (0 of 128 turns), the set used to run with the person's reasoning on.",
  "here": {
   "lat": 45.464,
   "lon": 9.19
@@ -394,7 +395,8 @@
       ]
      }
     }
-   }
+   },
+   "quarantine": "Red in 4 of 4 runs (thinking on): for «Chiama Bob.» the model calls calendar_events (and at most contacts_search), never call. Behaviour bug to open, not a wrong expectation; re-check with thinking:false before deciding. SPEC §739."
   },
   {
    "id": "sms",

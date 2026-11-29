@@ -141,6 +141,11 @@ def _as_data(text: str) -> str:
 async def fast_lane(ctx: ToolContext, query: str, per_user: int = 5) -> List[dict]:
     """Fast search (~50 ms): memories only, for every personal user of the
     scope, in parallel. No documents (their rerank costs 1.5 s)."""
+    if (ctx.channel or {}).get("eval_fixtures"):       # SPEC §735: an eval case's own memories
+        from ..eval import fixtures
+        fixed = fixtures.memories(ctx.channel, ctx.principal.user_id)
+        if fixed is not None:
+            return fixed
     reg = await brain.registry()
     kinds = {u: d.get("kind", "human") for u, d in reg.get("users", {}).items()}
     users = ctx.principal.personal_users(kinds)

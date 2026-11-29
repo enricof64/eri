@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import cases as cases_mod
+from . import fixtures as fixtures_mod
 
 SOURCE_CHARS = 20000          # tool results kept per case for `verify-bench`
 
@@ -137,6 +138,51 @@ def pollution(since: float, needles: List[str]) -> Dict[str, Any]:
         finally:
             c.close()
     return {"ok": not hits, "hits": hits, "new_rows": new_rows, "unread": unread}
+
+
+# ── identity of the run, GPU load ───────────────────────────────────────────
+
+def build_identity() -> Dict[str, str]:
+    """What code the run measured: the image tag or sha the container was
+    started with (`IMAGE_TAG` / `GIT_SHA`, set in its compose), else the git
+    head of the source tree when there is one. Empty strings when unknown:
+    a run never fails for that."""
+    import subprocess
+    from .. import __version__
+    img = os.getenv("EVAL_IMAGE", "").strip() or os.getenv("IMAGE_TAG", "").strip()
+    sha = os.getenv("GIT_SHA", "").strip()
+    if not sha:
+        try:
+            sha = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "--short=8", "HEAD"],
+                                 capture_output=True, text=True, timeout=3).stdout.strip()
+        except Exception:  # noqa: BLE001
+            sha = ""
+    return {"image": img or sha, "git_sha": sha, "version": __version__}
+
+
+def gpu_state(running: Any, own: List[str]) -> Dict[str, Any]:
+    """`gpu_busy` from llama-swap's `/running` (`{"running": [{"model", "state"}]}`):
+    busy when a model is loading or stopping (somebody is swapping) or when a
+    model other than the ones this run uses is loaded. It cannot see requests
+    in flight: a quiet but loaded neighbour reads as busy, a busy one that
+    uses the same model reads as idle. None = unknown."""
+    rows = (running or {}).get("running") if isinstance(running, dict) else None
+    if not isinstance(rows, list):
+        return {"gpu_busy": None, "running": None}
+    names = [str(r.get("model") or "") for r in rows if isinstance(r, dict)]
+    moving = [str(r.get("model")) for r in rows if isinstance(r, dict) and str(r.get("state") or "ready") != "ready"]
+    foreign = [n for n in names if n and n not in own]
+    return {"gpu_busy": bool(moving or foreign), "running": names, "foreign": foreign, "moving": moving}
+
+
+async def probe_gpu(own: List[str]) -> Dict[str, Any]:
+    url = os.getenv("EVAL_LLAMA_SWAP_URL", "http://llama-swap:8080").rstrip("/") + "/running"
+    try:
+        from .. import http
+        r = await http.client().get(url, timeout=3)
+        return gpu_state(r.json() if r.status_code == 200 else None, own)
+    except Exception:  # noqa: BLE001 — a probe never fails a run
+        return {"gpu_busy": None, "running": None}
 
 
 # ── one case ────────────────────────────────────────────────────────────────
@@ -264,8 +310,12 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                    verify_mode: str, prefs: Dict[str, Any],
                    here: Optional[Dict[str, Any]] = None,
                    device_tools: Optional[List[Dict[str, Any]]] = None,
-                   device_results: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   device_results: Optional[Dict[str, Any]] = None,
+                   model: Optional[str] = None, seed: Optional[int] = None,
+                   set_defaults: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from .. import llm
     from .. import orchestrator as o
+    llm.SEED.set(seed)          # SPEC §737: this task only; None sends no seed
     from ..config import tool_packs_mode
     sess = o.Session(id="eval-" + uuid.uuid4().hex[:10], user_id=p.user_id, token_name=p.token_name)
     sess.client = case.get("client") or client
@@ -273,14 +323,19 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     # the phone's tools: the case's, else the set's (SPEC §180.7: the pill set's fake specs)
     o.set_device_tools(sess, case.get("device_tools") if case.get("device_tools") is not None else device_tools)
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
-               "verify": verify_mode}
+               "verify": verify_mode, "eval_attempts": []}
+    fixtures_mod.install(channel, case.get("fixtures"))     # SPEC §735
     here = case.get("here") or here
     if here:            # SPEC §180.9: a fixed public position, never the phone's
         channel["eval_here"] = {"lat": float(here["lat"]), "lon": float(here["lon"])}
-    thinking = case.get("thinking", prefs.get("reasoning_default") if prefs else None)
-    level = case.get("reasoning_level", prefs.get("reasoning_level"))
+    # SPEC §739: case, else set (the pill set is `thinking: false`, as the voice runs in production), else the person's
+    sd = set_defaults or {}
+    thinking = case.get("thinking", sd.get("thinking", prefs.get("reasoning_default") if prefs else None))
+    level = case.get("reasoning_level", sd.get("reasoning_level", prefs.get("reasoning_level")))
     out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "question": case["question"], "tool_packs": tool_packs_mode(p.user_id)}
+    if seed is not None:
+        out["seed"] = seed
     # multi-turn cases: earlier questions run as REAL turns of the same
     # in-process session (a pack loaded there must still be there after)
     prior = []
@@ -289,7 +344,8 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
         try:
             res0 = await o.start_turn(p, sess, q, client=sess.client, channel=dict(channel),
                                       turn_id="eval-" + uuid.uuid4().hex[:8],
-                                      thinking=thinking, reasoning_level=level if thinking else None)
+                                      thinking=thinking, reasoning_level=level if thinking else None,
+                                      model=case.get("model") or model)
             prior.append({"question": q, "tools": [c["name"] for c in turn_calls(sess.history[n0:])],
                           "packs": (res0.timings or {}).get("packs"), "ms": (res0.timings or {}).get("total")})
         except Exception as e:  # noqa: BLE001
@@ -297,6 +353,8 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     if prior:
         out["prior_turns"] = prior
     _CAPTURE.clear()
+    channel["eval_attempts"].clear()        # only the turn under test counts, not the setup turns
+    channel["eval_fixture_n"].clear()
     t0 = time.perf_counter()
     n_before = len(sess.history)
 
@@ -309,7 +367,8 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     try:
         res = await o.start_turn(p, sess, case["question"], client=sess.client, channel=channel,
                                  on_delta=_delta, turn_id="eval-" + uuid.uuid4().hex[:8],
-                                 thinking=thinking, reasoning_level=level if thinking else None)
+                                 thinking=thinking, reasoning_level=level if thinking else None,
+                                 model=case.get("model") or model)
         # SPEC §180.9: the phone is simulated. Each device action gets the set's
         # canned result and the turn resumes, as when the app answers: the
         # model's follow-up step (call after contacts_search, the spoken
@@ -339,9 +398,13 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
         # result is already in the prompt, so the model rightly does not call it again
         pre = [t.get("tool") for t in tm.get("tools") or [] if t.get("prefetch") and t.get("ok")]
         tools = pre + tools
+        # what the MODEL called (its messages in the history + the phone actions), never the router's prefetch
+        called = [c["name"] for c in calls if c["name"]] + [a["name"] for a in actions]
         out.update(text=res.text or "", tools=list(dict.fromkeys(tools)), agents=agents, prefetched=pre,
+                   called=list(dict.fromkeys(called)),
                    model=tm.get("model"), steps=tm.get("steps"),
                    denied=[t.get("tool") for t in tm.get("tools") or [] if t.get("source") == "eval-denied"],
+                   attempts=list(channel["eval_attempts"]),     # SPEC §735: refused writes, with their arguments
                    first_token_ms=tm.get("llm_first_token"),
                    prompt_tokens=sum((x.get("prompt_tokens") or 0) for x in tm.get("llm") or []),
                    completion_tokens=sum((x.get("completion_tokens") or 0) for x in tm.get("llm") or []),
@@ -399,7 +462,8 @@ async def judge(case: Dict[str, Any], text: str) -> Dict[str, Any]:
 
 async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None,
               verify_mode: str = "", use_judge: bool = False,
-              on_case=None) -> Dict[str, Any]:
+              on_case=None, model: str = "", repeat: Optional[int] = None,
+              pass_at: Optional[int] = None, seed: Optional[int] = None) -> Dict[str, Any]:
     from .. import owner as _owner
     from ..config import settings, tool_packs_mode
     from ..verify import mode as vmode
@@ -409,6 +473,12 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     if not user:
         raise ValueError("no user: pass --user")
     p = await _principal(user)
+    if model:
+        # start_turn silently falls back to the default for a model it does not allow: a run labelled
+        # with a model it never used would be worse than no run
+        from ..orchestration.context import _explicit_model_ok
+        if not _explicit_model_ok(model, p):
+            raise ValueError(f"model {model!r} is not allowed for {user!r} (models_allowed or the registry)")
     prefs = _prefs(user)
     todo = [c for c in data["cases"] if not only or c["id"] in only]
     here = data.get("here")
@@ -417,25 +487,51 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     started = time.time()
     run_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(started)) + "-" + data["name"]
     results = []
-    for c in todo:
-        r = await run_case(p, c, client=data.get("client") or "app",
-                           allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs,
-                           here=here, device_tools=data.get("device_tools"),
-                           device_results=data.get("device_results"))
-        if use_judge and c.get("judge") and not r.get("error"):
-            r["judge"] = await judge(c, r.get("text") or "")
-        sc = cases_mod.score(c, r)
-        r.update(ok=sc["ok"], checks=sc["checks"])
-        results.append(r)
-        if on_case is not None:
-            on_case(r)
+    base_seed = 1000 if seed is None else int(seed)
     s = settings()
+    own = [m for m in (model, s.model_default, s.model_deep) if m]
+    gpu_before = await probe_gpu(own)
+    for c in todo:
+        n, k = cases_mod.repetitions(c, data, repeat, pass_at)
+        runs = []
+        for i in range(n):
+            # a repeated case gets a different seed each time, the same on every run of the set
+            r = await run_case(p, c, client=data.get("client") or "app",
+                               allow=list(data.get("allow_tools") or []), verify_mode=vm, prefs=prefs,
+                               here=here, device_tools=data.get("device_tools"),
+                               device_results=data.get("device_results"), model=model or None,
+                               set_defaults=data,
+                               seed=(base_seed + i) if (n > 1 or seed is not None) else None)
+            if use_judge and c.get("judge") and not r.get("error"):
+                r["judge"] = await judge(c, r.get("text") or "")
+            sc = cases_mod.score(c, r)
+            r.update(ok=sc["ok"], checks=sc["checks"])
+            runs.append(r)
+        res = cases_mod.aggregate(runs, k)
+        if c.get("quarantine"):
+            res["quarantine"] = c["quarantine"]
+        if n > 1:
+            for x in res["reps"]:
+                x.pop("sources", None)
+                x.pop("draft", None)
+        results.append(res)
+        if on_case is not None:
+            on_case(res)
+    gpu_after = await probe_gpu(own)
     run_ = {"run_id": run_id, "set": data["name"], "user": user, "started": started,
             "finished": time.time(),
-            "config": {"model": s.model_default, "model_deep": s.model_deep,
-                       "thinking": prefs.get("reasoning_default"), "level": prefs.get("reasoning_level"),
+            "gpu_busy": (None if gpu_before.get("gpu_busy") is None and gpu_after.get("gpu_busy") is None
+                         else bool(gpu_before.get("gpu_busy") or gpu_after.get("gpu_busy"))),
+            "gpu": {"before": gpu_before, "after": gpu_after},
+            "config": {"model": model or s.model_default, "model_deep": s.model_deep,
+                       "model_asked": model or "", "repeat": repeat, "pass_at": pass_at,
+                       "seed": base_seed if (repeat or seed is not None or any(
+                           (c.get("repeat") or data.get("repeat")) for c in todo)) else None,
+                       **{k: v for k, v in build_identity().items() if k != "image"},
+                       "thinking": data.get("thinking", prefs.get("reasoning_default")),
+                       "level": data.get("reasoning_level", prefs.get("reasoning_level")),
                        "label": os.getenv("ASSIST_MODEL_LABEL", ""), "verify": vm,
-                       "image": os.getenv("IMAGE_TAG", "") or os.getenv("GIT_SHA", ""),
+                       "image": build_identity()["image"],
                        "tool_packs": tool_packs_mode(user),
                        "packs_placement": s.tool_packs_placement},
             "results": results, "totals": cases_mod.totals(results)}
@@ -455,8 +551,25 @@ def rescore(run_id: str, set_name: str = "") -> Dict[str, Any]:
         c = by_id.get(r["id"])
         if c is None:
             continue
+        if r.get("reps"):           # SPEC §737: every repetition again, then the aggregate
+            for x in r["reps"]:
+                sc = cases_mod.score(c, x)
+                x.update(ok=sc["ok"], checks=sc["checks"])
+            agg = cases_mod.aggregate(r["reps"], (r.get("repeat") or {}).get("pass_at") or len(r["reps"]))
+            for key in ("sources", "draft"):
+                if key in r:
+                    agg[key] = r[key]
+            r.clear()
+            r.update(agg)
+            continue
         sc = cases_mod.score(c, r)
         r.update(ok=sc["ok"], checks=sc["checks"])
+    for r in run_.get("results") or []:       # a quarantine added or lifted since the run
+        c = by_id.get(r["id"])
+        if c is not None:
+            r.pop("quarantine", None)
+            if c.get("quarantine"):
+                r["quarantine"] = c["quarantine"]
     run_["totals"] = cases_mod.totals(run_.get("results") or [])
     run_["rescored"] = time.time()
     save_run(run_)

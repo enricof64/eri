@@ -17,6 +17,7 @@ from ..errors import ApiError
 from ..tools import REGISTRY, ToolContext, close_report, open_report
 from .. import timers, untrusted
 from .. import here as here_mod
+from ..eval import fixtures as eval_fixtures
 from ..eval import policy as eval_policy
 from .. import ephemeral
 
@@ -249,6 +250,7 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         # SPEC §162: refused before the handler, so no write, send, approval or job starts
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
                              None, 0, False, "eval.denied")
+        ctx.channel.get("eval_attempts", []).append({"tool": name, "args": args})   # SPEC §735: recorded, assertable
         return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
     if ephemeral.active(ctx.channel) and not ephemeral.allowed(name, tool):
         # SPEC §713: a temporary chat changes nothing and keeps nothing: refused before the handler, so no write,
@@ -293,7 +295,11 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         sp_ = ctx.principal.space
         sp_token = broker_mod.SPACE.set({"id": sp_.id, "role": sp_.role} if sp_ is not None else None)
         try:
-            out, ok = await asyncio.wait_for(tool.handler(ctx, args), timeout=timeout), True
+            fx = eval_fixtures.tool_result(ctx.channel, name, tool) if eval_policy.active(ctx.channel) else None
+            if fx is not None:
+                out, ok, err = fx          # SPEC §735: the case decides what the server tool answers
+            else:
+                out, ok = await asyncio.wait_for(tool.handler(ctx, args), timeout=timeout), True
         except here_mod.WaitingForPhone:
             # SPEC §40: the tool needs the phone's position. The orchestrator
             # asks the phone (`_device_requests`) and runs this call again

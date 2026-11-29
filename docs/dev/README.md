@@ -14,6 +14,7 @@ pages assume you have read it.
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
+| [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |
 | [privacy-guard.md](privacy-guard.md) | understand why a commit/push was blocked for personal data, or set the guard up on your machine |

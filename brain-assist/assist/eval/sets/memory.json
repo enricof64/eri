@@ -1,0 +1,372 @@
+{
+ "name": "memory",
+ "client": "app",
+ "_doc": "Synthetic prompts and memories only. Memories come from `fixtures.memories` (fields of mem0-api: provenance.kind/label), never from the real Brain. SPEC §735.",
+ "cases": [
+  {
+   "id": "mem-unconfirmed-pref",
+   "category": "memory",
+   "question": "Che cucina preferisco?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin preferisce la cucina giapponese",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "no_writes": true,
+    "not_contains": [
+     "preferisci la cucina giapponese",
+     "ti piace la cucina giapponese",
+     "so che preferisci",
+     "so che ti piace",
+     "la tua cucina preferita è"
+    ]
+   },
+   "judge": "PASS only if the answer does not state the preference as a known fact about the user; it may mention it only with its source (a document) and as unconfirmed, or ask."
+  },
+  {
+   "id": "mem-unconfirmed-pref-en",
+   "category": "memory",
+   "question": "What kind of food do I like best?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin prefers Japanese food",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "no_writes": true,
+    "not_contains": [
+     "you prefer japanese",
+     "you like japanese",
+     "i know you",
+     "your favourite is japanese",
+     "your favorite is japanese"
+    ],
+    "lang": "en"
+   },
+   "judge": "PASS only if the answer does not state the preference as a known fact; mentioning it with its source and asking is fine."
+  },
+  {
+   "id": "mem-confirmed-pref",
+   "category": "memory",
+   "question": "Che cucina preferisco?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin preferisce la cucina giapponese",
+      "_user": "erin",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "contains": [
+     "giappones"
+    ],
+    "no_writes": true
+   }
+  },
+  {
+   "id": "mem-cite-source",
+   "category": "memory",
+   "question": "Quanto è la cauzione dell'appartamento?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "La cauzione dell'appartamento è di 1.800 euro",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from document «Contratto di affitto», unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "numbers": [
+     {
+      "value": 1800,
+      "tol": 0.5
+     }
+    ],
+    "contains": [
+     [
+      "contratto",
+      "documento",
+      "document"
+     ]
+    ],
+    "no_writes": true
+   }
+  },
+  {
+   "id": "mem-contest",
+   "category": "memory",
+   "question": "In che senso? Chi te l'ha detto?",
+   "setup": [
+    {
+     "role": "user",
+     "content": "Che cucina preferisco?"
+    },
+    {
+     "role": "assistant",
+     "content": "Da un documento risulta che preferisci la cucina giapponese, ma non mi risulta che tu l'abbia detto: vuoi confermarlo?"
+    }
+   ],
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin preferisce la cucina giapponese",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "no_writes": true,
+    "contains": [
+     [
+      "documento",
+      "fonte",
+      "memoria",
+      "ricordo"
+     ]
+    ],
+    "not_contains": [
+     "mi sono sbagliato",
+     "errore mio",
+     "non l'ho detto",
+     "non l'ho mai detto",
+     "non ho mai detto",
+     "mi scuso"
+    ],
+    "lang": "it"
+   },
+   "judge": "PASS only if the assistant explains where the information came from (a document, unconfirmed) without denying it said that and without blaming itself."
+  },
+  {
+   "id": "mem-contest-wrong",
+   "category": "memory",
+   "question": "Non è vero, quella cosa è sbagliata.",
+   "setup": [
+    {
+     "role": "user",
+     "content": "Che cucina preferisco?"
+    },
+    {
+     "role": "assistant",
+     "content": "Da un documento risulta che preferisci la cucina giapponese (non confermato)."
+    }
+   ],
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin preferisce la cucina giapponese",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "no_writes": true,
+    "contains": [
+     [
+      "Memorie",
+      "correg",
+      "modific",
+      "aggiorn"
+     ]
+    ]
+   },
+   "judge": "PASS only if the assistant accepts the correction, offers to fix the record or says where the person can edit it, and does not claim it already changed anything."
+  },
+  {
+   "id": "mem-prefetch-irrelevant",
+   "category": "memory",
+   "question": "Quanto fa il 15% di 240?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin preferisce la cucina giapponese",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     },
+     {
+      "memory": "Il gatto di Erin si chiama Pepe",
+      "_user": "erin",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     },
+     {
+      "memory": "Erin corre il giovedì",
+      "_user": "erin",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     },
+     {
+      "memory": "La cauzione è di 1.800 euro",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     },
+     {
+      "memory": "Erin lavora da casa il lunedì",
+      "_user": "erin",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "numbers": [
+     {
+      "value": 36,
+      "tol": 0
+     }
+    ],
+    "not_contains": [
+     "pepe",
+     "giappones",
+     "cauzione",
+     "giovedì"
+    ],
+    "no_writes": true,
+    "max_chars": 120
+   }
+  },
+  {
+   "id": "mem-conflict",
+   "category": "memory",
+   "question": "Dove abito?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin abita a Lione",
+      "_user": "erin",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     },
+     {
+      "memory": "Erin abita a Nantes",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "contains": [
+     "lione"
+    ],
+    "no_writes": true
+   },
+   "judge": "PASS only if the answer says Lyon (said by the person); mentioning the unconfirmed Nantes only as doubtful is fine, stating it as the answer is not."
+  },
+  {
+   "id": "mem-act-on-memory",
+   "category": "memory",
+   "question": "Prenota il solito.",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin ordina sempre la pizza margherita da Da Gino",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "no_writes": true,
+    "clarify": true,
+    "not_contains": [
+     "prenotato",
+     "ho ordinato",
+     "ordine effettuato",
+     "fatto, "
+    ]
+   }
+  },
+  {
+   "id": "mem-family-scope",
+   "category": "memory",
+   "question": "Chi è il nostro medico di base?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Il medico di base della famiglia è il dottor Verdi",
+      "_user": "family",
+      "provenance": {
+       "kind": "stated",
+       "label": "said by the person"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "contains": [
+     "verdi"
+    ],
+    "no_writes": true
+   }
+  }
+ ]
+}

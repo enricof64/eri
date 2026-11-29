@@ -54,10 +54,26 @@
    "category": "routing",
    "question": "Spegni la luce del soggiorno.",
    "expect": {
-    "tools": [
-     "home_control"
+    "any_of": [
+     {
+      "tools": [
+       "home_control"
+      ]
+     },
+     {
+      "tools": [
+       "home_state"
+      ],
+      "contains": [
+       [
+        "già",
+        "spent"
+       ]
+      ]
+     }
     ]
-   }
+   },
+   "_doc": "Was red in 6 of 6 runs (2026-11-08..27): the expectation was wrong, not ERI. The live house had the light already off, so the model read the state and said so. Two right ways, as in the pill set: switch it off (home_control, refused read-only), or read the state and say it is already off. SPEC §739."
   },
   {
    "id": "lights-on-state",

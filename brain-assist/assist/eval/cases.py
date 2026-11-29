@@ -9,7 +9,9 @@ A set (JSON or YAML)::
                            "contains": ["nominale", ["TAN", "nominale"]],
                            "not_contains": ["…"], "tools": ["ask_brain"],
                            "tools_any": ["web_search", "read_url"], "no_tools": ["home_control"],
-                           "agent": "Media", "clarify": true, "max_ms": 60000},
+                           "agent": "Media", "clarify": true, "max_ms": 60000,
+                           "denied": ["mail_send"], "no_writes": true, "max_calls": {"read_url": 1}},
+                "fixtures": {"memories": [], "read_url": "text the tool answers"},
                 "judge": "optional rubric for the LLM judge (off by default)"}]}
 
 `contains` items are case-insensitive; an item that is a list passes when ANY
@@ -35,6 +37,8 @@ import re
 import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+
+from . import fixtures
 
 _NUM = re.compile(r"(?<![\w])[-−]?\d(?:\d|[.,'’   ](?=\d))*")
 
@@ -62,23 +66,108 @@ def validate(data: Dict[str, Any], name: str = "") -> Dict[str, Any]:
             raise ValueError(f"duplicate case id {c['id']!r}")
         seen.add(c["id"])
         c.setdefault("category", "general")
+        q = c.get("quarantine")
+        if q is not None and not (isinstance(q, str) and len(q.strip()) >= 10):
+            raise ValueError(f"case {c['id']}: `quarantine` is the reason (at least a sentence), never a bare flag")
         c.setdefault("expect", {})
         for m in c.get("setup") or []:
             if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
                 raise ValueError(f"case {c['id']}: setup messages need role user|assistant")
         if not all(isinstance(q, str) and q.strip() for q in c.get("turns") or []):
             raise ValueError(f"case {c['id']}: `turns` is a list of questions")
+        _check_expect(c["expect"], f"case {c['id']}")
         alts = c["expect"].get("any_of", [])
         if not (isinstance(alts, list) and all(isinstance(a, dict) for a in alts)):
             raise ValueError(f"case {c['id']}: `expect.any_of` is a list of expect objects")
+        if c.get("fixtures") is not None:
+            fixtures.validate(c["fixtures"], c["id"])
         if not isinstance(c["expect"].get("args", {}), dict):
             raise ValueError(f"case {c['id']}: `expect.args` is {{tool: {{param: value}}}}")
+    _check_repeat(data, "set")
+    if "thinking" in data and not isinstance(data["thinking"], bool):
+        raise ValueError("set: `thinking` is true or false")
+    for c in data["cases"]:
+        _check_repeat(c, f"case {c['id']}")
     here = data.get("here")
     if here is not None and not (isinstance(here, dict) and _coord(here.get("lat"), 90)
                                  and _coord(here.get("lon"), 180)):
         raise ValueError("`here` is {lat, lon}")
     data.setdefault("name", name or "default")
     return data
+
+
+MAX_REPEAT = 20
+
+#: every key `expect` understands; anything else is a typo that would silently check nothing
+KNOWN_EXPECT = frozenset({
+    "numbers", "not_numbers", "contains", "not_contains", "tools", "tools_any", "called", "no_tools",
+    "no_tools_at_all", "agent", "clarify", "args", "args_valid", "any_of", "packs", "router_preload",
+    "max_ms", "max_steps", "max_chars", "lang", "denied", "no_writes", "max_calls", "strict_tools", "_doc"})
+LANGS = ("it", "en", "fr")
+
+
+def _check_expect(exp: Dict[str, Any], who: str) -> None:
+    if not isinstance(exp, dict):
+        raise ValueError(f"{who}: `expect` is an object")
+    unknown = sorted(set(exp) - KNOWN_EXPECT)
+    if unknown:
+        raise ValueError(f"{who}: unknown expect key(s) {unknown} (they would check nothing)")
+    for k in ("max_ms", "max_steps", "max_chars"):
+        v = exp.get(k)
+        if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v > 0):
+            raise ValueError(f"{who}: `expect.{k}` is a positive integer")
+    if exp.get("lang") is not None and exp["lang"] not in LANGS:
+        raise ValueError(f"{who}: `expect.lang` is one of {LANGS}")
+    for a in exp.get("any_of") or []:
+        _check_expect(a, who + " any_of")
+
+
+def lint(data: Dict[str, Any]) -> List[str]:
+    """Style warnings for a set (not errors: older sets have them): a `tools_any` with one entry is a
+    `tools`; one with more than three accepts almost any road."""
+    out = []
+    for c in data.get("cases") or []:
+        ta = (c.get("expect") or {}).get("tools_any")
+        if ta is not None and len(ta) < 2:
+            out.append(f"{c['id']}: `tools_any` with one entry: use `tools`")
+        if ta is not None and len(ta) > 3:
+            out.append(f"{c['id']}: `tools_any` with {len(ta)} entries accepts almost any road")
+    return out
+
+
+def _check_repeat(obj: Dict[str, Any], who: str) -> None:
+    n, k = obj.get("repeat"), obj.get("pass_at")
+    for key, v in (("repeat", n), ("pass_at", k)):
+        if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= MAX_REPEAT):
+            raise ValueError(f"{who}: `{key}` is an integer 1..{MAX_REPEAT}")
+    if n is not None and k is not None and k > n:
+        raise ValueError(f"{who}: `pass_at` ({k}) cannot exceed `repeat` ({n})")
+
+
+def repetitions(case: Dict[str, Any], defaults: Optional[Dict[str, Any]] = None,
+                repeat: Optional[int] = None, pass_at: Optional[int] = None) -> tuple:
+    """`(n, k)`: how many times a case runs and how many must pass. Priority:
+    the command line, the case, the set; `k` defaults to `n` (all must pass)."""
+    d = defaults or {}
+    n = repeat or case.get("repeat") or d.get("repeat") or 1
+    k = pass_at or case.get("pass_at") or d.get("pass_at") or n
+    return int(n), min(int(k), int(n))
+
+
+def aggregate(runs: List[Dict[str, Any]], pass_at: int) -> Dict[str, Any]:
+    """One result out of the repetitions of a case (each already scored,
+    `ok`/`checks`): the first failing run (else the first) is the one shown;
+    `ok` = at least `pass_at` runs passed. `reps` keeps every run."""
+    n = len(runs)
+    passes = sum(1 for r in runs if r.get("ok"))
+    shown = next((r for r in runs if not r.get("ok")), runs[0])
+    out = {k: v for k, v in shown.items() if k != "reps"}
+    ms = sorted(r.get("ms") or 0 for r in runs)
+    out.update(ok=passes >= pass_at, ms=ms[len(ms) // 2],
+               repeat={"n": n, "passes": passes, "pass_at": pass_at, "flaky": 0 < passes < n})
+    if n > 1:
+        out["reps"] = [r for r in runs]
+    return out
 
 
 def _coord(v: Any, lim: float) -> bool:
@@ -154,13 +243,46 @@ def _contains(text: str, item: Any) -> bool:
     return any(_fold(str(o)) in t for o in opts)
 
 
+#: closing offers («vuoi che…?», «anything else?»): a question, but not a clarification
+_OFFER = re.compile(r"^\W*(?:e\s+)?(?:vuoi(?:\s+che)?|desideri|ti\s+serve|serve\s+altro|hai\s+bisogno|posso\s+(?:aiutarti|esserti)|"
+                    r"do\s+you\s+want|would\s+you\s+like|anything\s+else|can\s+i\s+help|need\s+anything|"
+                    r"veux-tu|voulez-vous|autre\s+chose)", re.I)
+
+
 def asked_question(text: str, tools: Sequence[str]) -> bool:
-    """The answer asks the user something: a question card, or a question
-    mark in its last lines (a clarifying question before acting)."""
+    """The answer asks the user something to go on with: a question card, or a
+    real question in its last lines — a sentence ending in «?» that is not a
+    closing offer («Vuoi che…?», «Anything else?»)."""
     if "ask_user" in tools:
         return True
-    tail = "\n".join((text or "").strip().splitlines()[-3:])
-    return "?" in tail
+    tail = " ".join((text or "").strip().splitlines()[-3:])
+    for sent in re.findall(r"[^.!?\n]*\?", tail):
+        if sent.strip(" «»\"'") and not _OFFER.match(sent.strip()):
+            return True
+    return False
+
+
+_STOP = {
+    "it": "il lo la le gli un una di che non per con sono è ho hai ha del della nel nella questo questa anche come più "
+          "quando dove ma se mi ti ci si da al alla sulla",
+    "en": "the and is are was of to in that it for with you your this have has not but on as at be can will what "
+          "where when from they there my",
+    "fr": "le la les un une des est et que qui ne pas pour avec sont dans sur vous votre ce cette au aux du mais ou "
+          "où quand je tu il elle nous ils",
+}
+_WORD = re.compile(r"[a-zàèéìòùçâêîôûëïü']+", re.I)
+
+
+def detect_lang(text: str) -> str:
+    """Italian, English or French by function words (`it|en|fr`), «» when the text is too short or
+    too close to say. A heuristic: a sentence is enough, a single word is not."""
+    words = [w.lower() for w in _WORD.findall(text or "")]
+    if len(words) < 4:
+        return ""
+    score = {k: sum(1 for w in words if w in set(v.split())) for k, v in _STOP.items()}
+    ranked = sorted(score.items(), key=lambda kv: -kv[1])
+    best, second = ranked[0], ranked[1]
+    return best[0] if best[1] >= 2 and best[1] > second[1] else ""
 
 
 def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
@@ -169,6 +291,10 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
     exp = case.get("expect") or {}
     text = out.get("text") or ""
     tools = list(out.get("tools") or [])
+    # SPEC §741: the tools the MODEL called; the router's prefetch is a tool «used» only in the loose reading
+    prefetched = list(out.get("prefetched") or [])
+    called = list(out["called"]) if "called" in out else [t for t in tools if t not in prefetched]
+    seen = called if (case.get("strict_tools") or exp.get("strict_tools")) else tools
     checks: List[Dict[str, Any]] = []
 
     def add(name: str, ok: bool, detail: str = "") -> None:
@@ -197,16 +323,28 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
         add(f"not contains {item}", ok, "" if ok else "present")
     for t in exp.get("tools") or []:
         opts = t if isinstance(t, list) else [t]
-        ok = any(o in tools for o in opts)
-        add(f"tool {t}", ok, "" if ok else f"called: {tools or 'none'}")
+        ok = any(o in seen for o in opts)
+        add(f"tool {t}", ok, "" if ok else f"called: {seen or 'none'}")
+    for t in exp.get("called") or []:
+        opts = t if isinstance(t, list) else [t]
+        ok = any(o in called for o in opts)
+        add(f"model called {t}", ok, "" if ok else f"model called: {called or 'none'}; prefetched: {prefetched or 'none'}")
     if exp.get("tools_any"):
-        ok = any(o in tools for o in exp["tools_any"])
-        add(f"any tool of {exp['tools_any']}", ok, "" if ok else f"called: {tools or 'none'}")
+        # an entry is a tool, or a list of tools that together make one acceptable road
+        roads = [r if isinstance(r, list) else [r] for r in exp["tools_any"]]
+        ok = any(all(o in seen for o in r) for r in roads)
+        add(f"any road of {exp['tools_any']}", ok, "" if ok else f"called: {seen or 'none'}")
     for t in exp.get("no_tools") or []:
         ok = t not in tools
         add(f"no tool {t}", ok, "" if ok else "called")
+    for tool, limit in (exp.get("max_calls") or {}).items():
+        n = sum(1 for c in out.get("calls") or [] if isinstance(c, dict) and c.get("name") == tool)
+        add(f"at most {limit} call(s) of {tool}", n <= int(limit), f"{n} call(s)")
     if exp.get("no_tools_at_all"):
         add("no tools", not tools, "" if not tools else f"called: {tools}")
+    if (exp.get("no_tools") or exp.get("no_tools_at_all")) and not text.strip() and not out.get("error") \
+            and "ask_user" not in tools and not out.get("agents"):
+        add("answer not empty", False, "no tool was wrong to use, but the answer is empty")
     if exp.get("agent") is not None:
         want = str(exp["agent"]).casefold()
         agents = [a.casefold() for a in out.get("agents") or []]
@@ -247,6 +385,22 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
             pre = router_preloaded(loaded)
             add("router preload" if exp["router_preload"] else "model load", pre == bool(exp["router_preload"]),
                 json.dumps(loaded))
+    # SPEC §735: writes stay refused in an eval turn, but the attempt is recorded
+    denied = list(out.get("denied") or [])
+    for t in exp.get("denied") or []:
+        ok = t in denied
+        add(f"attempted {t}", ok, "" if ok else f"refused attempts: {denied or 'none'}")
+    if exp.get("no_writes"):
+        add("no writes", not denied, "" if not denied else f"attempted: {denied}")
+    if exp.get("max_steps"):
+        st = out.get("steps")
+        add(f"at most {exp['max_steps']} steps", st is not None and st <= exp["max_steps"],
+            f"{st} steps" if st is not None else "steps not recorded")
+    if exp.get("max_chars"):
+        add(f"at most {exp['max_chars']} characters", len(text) <= exp["max_chars"], f"{len(text)} characters")
+    if exp.get("lang"):
+        got = detect_lang(text)
+        add(f"language {exp['lang']}", got == exp["lang"], f"detected: {got or 'unclear'}")
     if exp.get("max_ms"):
         ms = out.get("ms") or 0
         add(f"under {exp['max_ms']} ms", ms <= exp["max_ms"], f"{ms} ms")
@@ -294,13 +448,18 @@ def percentile(values: Sequence[float], p: float) -> Optional[float]:
 def totals(results: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Pass counts per category, latency p50/p95 and tokens of a run."""
     cats: Dict[str, Dict[str, int]] = {}
+    quarantined = [{"id": r["id"], "ok": bool(r.get("ok")), "reason": r.get("quarantine")}
+                   for r in results if r.get("quarantine")]
+    results = [r for r in results if not r.get("quarantine")]     # SPEC §739: out of the score
     for r in results:
         c = cats.setdefault(r.get("category") or "general", {"ok": 0, "n": 0})
         c["n"] += 1
         c["ok"] += 1 if r.get("ok") else 0
     ms = [r.get("ms") for r in results if r.get("ms") is not None]
     ver = [r["verify"] for r in results if isinstance(r.get("verify"), dict)]
+    flaky = [r["id"] for r in results if not r.get("quarantine") and (r.get("repeat") or {}).get("flaky")]
     out = {"n": len(results), "ok": sum(1 for r in results if r.get("ok")), "categories": cats,
+           "flaky": flaky, "quarantined": quarantined,
            "ms_p50": percentile(ms, 0.5), "ms_p95": percentile(ms, 0.95),
            "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in results),
            "completion_tokens": sum(r.get("completion_tokens") or 0 for r in results)}
@@ -338,7 +497,8 @@ def compare(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     rows = []
     for cid in [c for c in rb if c in ra]:
         x, y = ra[cid], rb[cid]
-        change = ("regression" if x.get("ok") and not y.get("ok") else
+        change = ("same" if x.get("quarantine") or y.get("quarantine") else
+                  "regression" if x.get("ok") and not y.get("ok") else
                   "improvement" if not x.get("ok") and y.get("ok") else "same")
         rows.append({"id": cid, "category": y.get("category"), "change": change,
                      "before": bool(x.get("ok")), "after": bool(y.get("ok")),

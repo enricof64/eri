@@ -2,6 +2,7 @@
 
     python -m assist.eval run [--set NAME] [--case ID ...] [--user ID] [--verify off|on|shadow]
                               [--judge] [--compare RUN_ID] [--json]
+                              [--model ALIAS] [--repeat N] [--pass-at K] [--seed S]   # SPEC §737
                               [--tool-packs off|dispatch|native]   # SPEC §180.9 arm, this process only
                               [--packs-placement head|tail]        # SPEC §180.15, this process only
     python -m assist.eval compare RUN_A RUN_B
@@ -26,8 +27,14 @@ def _print_case(r: Dict[str, Any]) -> None:
     v = r.get("verify") or {}
     vtxt = (f" verify {v.get('ms')} ms {'!' + str(len(v['issues'])) if v.get('issues') else 'ok'}"
             if v else "")
+    rep = r.get("repeat") or {}
+    mark = mark if not rep.get("flaky") else "FLK"
+    if r.get("quarantine"):
+        mark = "QRT"
     print(f"{mark} {r['id']:<26} {str(r.get('category')):<12} {r.get('ms', 0):>7} ms  {toks}"
           f"  tools={','.join(r.get('tools') or []) or '-'}{vtxt}", flush=True)
+    if rep.get("n", 1) > 1:
+        print(f"      {rep['passes']}/{rep['n']} runs passed (need {rep['pass_at']})", flush=True)
     for c in r.get("checks") or []:
         if not c["ok"]:
             print(f"      x {c['check']}: {c['detail']}", flush=True)
@@ -41,6 +48,10 @@ def _print_totals(t: Dict[str, Any]) -> None:
               f"steps/turn {t.get('steps_mean')}  cache ratio {t.get('cache_ratio')}  "
               f"args valid {t.get('args_valid') or '-'}"
               + (f"  router recall {t['router_recall']}" if t.get("router_recall") is not None else ""))
+    for q in t.get("quarantined") or []:
+        print(f"  quarantined (not scored): {q['id']} {'ok' if q['ok'] else 'red'} — {q['reason']}")
+    if t.get("flaky"):
+        print(f"  flaky (some runs pass, some fail): {', '.join(t['flaky'])}")
     for name, c in sorted(t["categories"].items()):
         print(f"  {name:<14} {c['ok']}/{c['n']}")
     if t.get("verify"):
@@ -97,6 +108,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r.add_argument("--judge", action="store_true", help="also grade `judge` rubrics with the LLM")
     r.add_argument("--compare", default="", help="a previous run id to compare with")
     r.add_argument("--json", action="store_true")
+    r.add_argument("--model", default="", help="LiteLLM alias to answer with (default: the server's; SPEC §737)")
+    r.add_argument("--repeat", type=int, default=0, help="run every case N times (SPEC §737)")
+    r.add_argument("--pass-at", type=int, default=0, help="a case passes when K of its N runs pass (default N)")
+    r.add_argument("--seed", type=int, default=None, help="base sampling seed (repetition i uses seed+i)")
     r.add_argument("--tool-packs", choices=("off", "dispatch", "native"), default="",
                    help="tool-pack arm for this run (SPEC §180.9; default: the server's TOOL_PACKS)")
     r.add_argument("--packs-placement", choices=("head", "tail"), default="",
@@ -157,7 +172,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if a.packs_placement:
         set_packs_placement(a.packs_placement)
     run_ = runner.run_sync(runner.run(a.set, user=a.user, only=only or None, verify_mode=a.verify,
-                                      use_judge=a.judge, on_case=None if a.json else _print_case))
+                                      use_judge=a.judge, on_case=None if a.json else _print_case,
+                                      model=a.model, repeat=a.repeat or None, pass_at=a.pass_at or None,
+                                      seed=a.seed))
     if a.json:
         print(json.dumps({k: v for k, v in run_.items() if k != "results"}, ensure_ascii=False, indent=1))
     else:

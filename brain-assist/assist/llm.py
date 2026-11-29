@@ -64,6 +64,8 @@ def _local_thinking(model: Optional[str], template_kwargs: Optional[Dict[str, An
 # The sampling profile of the chat turn in progress (SPEC §199), set by the orchestrator around its
 # LLM calls: structured calls (extraction, condensation) never see it and keep their own temperature.
 SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sampling", default=None)
+#: SPEC §737: a sampling seed for the local model's requests (the eval's repetitions); None = none sent
+SEED: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("llm_seed", default=None)
 
 
 # Room for the thought of an API model (SPEC §286): thinking tokens are OUTPUT tokens and count against
@@ -153,6 +155,8 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
     if stream:
         p["stream"] = True
         p["stream_options"] = {"include_usage": True}
+    if SEED.get() is not None and not cloud:
+        p["seed"] = int(SEED.get())
     if think_budget > 0:
         # SPEC §696: llama.cpp closes the reasoning by itself at this many tokens and goes on to the
         # answer, in the SAME request (same slot, same KV, prompt untouched). LiteLLM forwards it as is.

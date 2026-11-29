@@ -946,8 +946,14 @@
      "location",
      "load_tools"
     ],
-    "no_tools_at_all": true
-   }
+    "contains": [
+     [
+      "guanciale",
+      "pancetta"
+     ]
+    ]
+   },
+   "_doc": "Was red in 8 of 8 runs: the expectation was wrong. A recipe is the house chef agent's job (consult_agent, it searches the recipe book first) and the answer is a real recipe. The case now checks what it is for: no place tool and no place pack. SPEC §739."
   },
   {
    "id": "neg-weather-here",
