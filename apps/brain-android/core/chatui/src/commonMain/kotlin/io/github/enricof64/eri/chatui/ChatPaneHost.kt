@@ -166,7 +166,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             state = cs, attachments = attachments, editing = editing, reasoning = reasoning, reasoningModel = null,
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
             deepSearch = deep, imageMode = imageMode,
-            deepSearchOffered = host.composerEnabled && !tmp, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
+            deepSearchOffered = host.composerEnabled, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },

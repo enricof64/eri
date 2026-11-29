@@ -243,4 +243,15 @@ class TemporaryTransportTest {
         p.send("hello")
         assertNull(normalSock.sent.filterIsInstance<ClientMessage.Text>().single().agentId)
     }
+
+    @Test fun the_deep_search_toggle_sends_its_mode_without_a_conversation() = runTest {
+        val s = Sock(); socks += s
+        val t = temp()
+        t.setDeepSearch(true)
+        t.send("research the history of tea")
+        val text = s.sent.filterIsInstance<ClientMessage.Text>().single()
+        assertEquals(ClientMessage.Text.MODE_DEEP_RESEARCH, text.mode)
+        assertNull(text.conversationId)
+        noArchive()
+    }
 }
