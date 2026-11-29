@@ -14,14 +14,16 @@ in the app and here; **off** = the feature is not available in a temporary chat.
 | Conversation archive, messages, full-text search, titles | **kept nowhere** (the turn has no conversation) |
 | Uploaded files (`attachments`), traces (`meta.trace`), voice metrics, context-usage rows | **kept nowhere** |
 | End-of-conversation memory (journal, distilled facts, `memory_episodes`) | **kept nowhere** |
-| Notes, tasks, reminders, calendar, mail, files, Second Brain writes, timers, follow-ups, background jobs, server actions | **off** (read-only tools only; refused before the handler) |
+| Notes, reminders, mail, Second Brain writes, timers, follow-ups, background jobs | **off** (read-only tools only; refused before the handler) |
+| Calendar events, tasks, smart-home actions, uploads to Paperless / Nextcloud | **allowed only after an explicit «yes»** in the person's NEXT message (a draft held in memory, 10 minutes). Nothing of the chat is kept by ERI, but the effect stays where it was made. **A file uploaded to Paperless or Nextcloud is indexed by the Second Brain's ingest and its content can come back as documents and distilled memories**: do not use it if the chat must leave no trace |
+| Files made by the `python` tool | **kept nowhere**: no scratch folder is used (the run gets no scope), the returned files are in-memory artifacts |
 | Artifacts, images (`generate_image`, «Generate image»), charts, Office files | **kept in memory only**: an in-memory store (no file), readable by its person while the chat's session lives, `no-store`, deleted with the session |
 | Undo log, idempotency keys, suspended turns, approvals | **kept nowhere** (nothing with an effect runs) |
 | Push notification at the end of a turn, `conversation_updated`, hand-offs («Resume in chat») | **kept nowhere** (no conversation id; closing the connection cancels the turn) |
 | Application log | **kept nowhere** for text: a tool line shows `args="-"`. A traceback of an unexpected error can contain text |
 | Paid models (cloud, BYOK) | **allowed, no warning in the app**. The text goes to the provider (see below). The spend ledger records tokens and cost, with no conversation id and no text |
 | Backups, dashboard, scheduled jobs | **kept nowhere** (there is nothing in the stores to copy or read) |
-| Session memory | the chat lives in ONE in-memory session, dropped by «End» (`end_session`), `POST /v1/assist/end`, or `EPHEMERAL_TTL_S` (default **300 s**) after its socket was last used. A network drop or the app in the background can resume it inside that window |
+| Session memory | the chat lives in ONE in-memory session, dropped by «End» (`end_session`), `POST /v1/assist/end`, or `EPHEMERAL_TTL_S` (default **300 s**) after its socket was last used (a sweeper checks every minute, so an expired session does not wait for another request). A network drop or the app in the background can resume it inside that window |
 
 ## Outside ERI (said, not promised)
 

@@ -203,6 +203,11 @@ async def save_artifacts(ctx: ToolContext, files: List[Dict[str, Any]]) -> List[
 # ── the tool ────────────────────────────────────────────────────────────────
 
 def _scope(ctx: ToolContext) -> str:
+    # SPEC §713: a temporary chat leaves nothing on disk. An empty scope makes code-runner skip its scratch folder
+    # (files of the run still come back as in-memory artifacts), and the fake `eph-` conversation never reaches it.
+    from .. import ephemeral
+    if ephemeral.active(ctx.channel) or getattr(ctx.session, "ephemeral", False):
+        return ""
     conv = ctx.conversation or {}
     if conv.get("id"):
         return f"{conv.get('owner') or ctx.principal.user_id}:{conv['id']}"

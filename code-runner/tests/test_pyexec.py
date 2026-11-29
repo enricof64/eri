@@ -353,3 +353,10 @@ def test_ericalc_dates_and_checks():
     miss = ericalc.check_total({"base": 2000, "bonus": 300}, 2250)
     assert miss.startswith("MISMATCH") and "-50.00" in miss
     assert ericalc.table([{"a": 1, "b": 2.5}]).splitlines()[2] == "| 1 | 2.50 |"
+
+
+def test_pool_empty_scope_writes_no_scratch(fake_pool, tmp_path):
+    """SPEC §713: a temporary chat sends no scope; nothing of the run may stay on disk."""
+    r = asyncio.run(fake_pool.run({"code": "1+1"}, scope=""))
+    assert r["ok"] and r["files"]
+    assert not os.path.exists(pyexec.scratch_root(fake_pool.s))

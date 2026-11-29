@@ -14,7 +14,9 @@ di ERI, detto nell'app e qui; **spento** = la funzione non c'è in una chat temp
 | Archivio conversazioni, messaggi, ricerca nei messaggi, titoli | **non resta da nessuna parte** (il turno non ha una conversazione) |
 | File caricati, tracce (`meta.trace`), metriche vocali, righe di uso del contesto | **non resta da nessuna parte** |
 | Memoria di fine conversazione (diario, fatti distillati, `memory_episodes`) | **non resta da nessuna parte** |
-| Note, task, promemoria, calendario, posta, file, scritture nel Second Brain, timer, follow-up, lavori in background, azioni sul server | **spento** (solo strumenti di lettura; rifiutati prima dell'handler) |
+| Note, promemoria, posta, scritture nel Second Brain, timer, follow-up, lavori in background | **spento** (solo strumenti di lettura; rifiutati prima dell'handler) |
+| Eventi di calendario, task, azioni sulla casa, upload su Paperless / Nextcloud | **ammessi solo dopo un «sì» esplicito** nel messaggio SUCCESSIVO della persona (bozza in memoria, 10 minuti). ERI non conserva nulla della chat, ma l'effetto resta dove è stato fatto. **Un file caricato su Paperless o Nextcloud viene indicizzato dall'ingest del Second Brain e il suo contenuto può rientrare come documento e come memoria distillata**: non usarlo se la chat non deve lasciare tracce |
+| File prodotti dallo strumento `python` | **non restano da nessuna parte**: nessuna cartella di appoggio (l'esecuzione non riceve uno scope), i file tornano come artifact in memoria |
 | Artifact, immagini (`generate_image`, «Genera immagine»), grafici, file Office | **solo in memoria**: uno store in memoria (nessun file), leggibile dalla sua persona finché vive la sessione della chat, `no-store`, cancellato con la sessione |
 | Registro di annullamento, chiavi di idempotenza, turni sospesi, approvazioni | **non resta da nessuna parte** (non gira nulla con effetto) |
 | Notifica push a fine turno, `conversation_updated`, rimandi («Riprendi in chat») | **non resta da nessuna parte** (nessun id di conversazione; chiudere la connessione annulla il turno) |

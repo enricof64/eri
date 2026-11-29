@@ -16,7 +16,9 @@ No imports from the rest of the package except `errors` and the eval policy: the
 """
 from __future__ import annotations
 
+import asyncio
 import contextvars
+import logging
 import os
 import uuid
 from typing import Any, Dict, Optional
@@ -137,3 +139,42 @@ def commit(sess: Any, turn_id: str, turn: list) -> str:
     sess.tree[nid] = (sess.eph_parent, list(turn))
     sess.leaf = nid
     return nid
+
+
+# SPEC §713.16: expiry is not only lazy. A light task sweeps expired temporary sessions and drafts every minute, so the text of a
+# chat whose socket died at night does not wait in RAM for someone to open another session.
+SWEEP_EVERY_S = 60.0
+_sweeper: "Optional[asyncio.Task]" = None
+
+
+def sweep() -> None:
+    from .orchestration import state
+    from .tools import ephemeral_confirm
+    state._purge()
+    ephemeral_confirm._purge()
+
+
+async def _sweep_loop() -> None:
+    while True:
+        await asyncio.sleep(SWEEP_EVERY_S)
+        try:
+            sweep()
+        except Exception:  # noqa: BLE001 - never let the sweeper die
+            logging.getLogger("brain-assist").exception("ephemeral sweep")
+
+
+def start_sweeper() -> None:
+    global _sweeper
+    if _sweeper is None or _sweeper.done():
+        _sweeper = asyncio.get_running_loop().create_task(_sweep_loop())
+
+
+async def stop_sweeper() -> None:
+    global _sweeper
+    t, _sweeper = _sweeper, None
+    if t is not None:
+        t.cancel()
+        try:
+            await t
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            pass

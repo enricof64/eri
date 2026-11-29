@@ -160,6 +160,17 @@ reaches the model, sweep with spy strings, control in a normal chat, mutation-ch
 | Writing tools (calendar/mail/task/Brain) | their two-step approval records the action text and the conversation (`approvals`) | an approval that carries no conversation |
 | Timers, follow-ups | rows in the timers/follow-ups stores with the conversation id | same |
 
+### 713.16 Security audit fixes (2026-11-29)
+
+- `python` in a temporary turn sends an EMPTY `scope` to code-runner (it keeps no scratch folder; the fake `eph-` conversation never
+  reaches the runner). Files come back as in-memory artifacts. Normal chats keep their scope.
+- `POST /v1/assist/end` calls `drop_session` (artifacts and drafts of the chat go too), as the WebSocket already did.
+- Expiry is no longer only lazy: `ephemeral.start_sweeper` purges expired sessions and drafts every 60 s.
+- 713.7 corrected in the operator page: calendar, task, home and the two uploads run after an explicit yes; an upload to Paperless/Nextcloud
+  is indexed by the Second Brain ingest (declared, not prevented).
+- Tests: `test_python_tool_sends_no_scope...` (control: normal chat has a scope), `test_rest_end_drops...`, `test_expired_temporary_sessions...`,
+  `test_the_sweeper_task_runs_and_stops`; code-runner `test_pool_empty_scope_writes_no_scratch`.
+
 ### 713.2 Tests and what is verified
 
 `brain-assist/tests/test_ephemeral.py` (39 tests):

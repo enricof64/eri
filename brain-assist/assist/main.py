@@ -116,6 +116,8 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("ripristino delle approvazioni")
     approvals.start_sweeper()
+    from . import ephemeral as _ephemeral
+    _ephemeral.start_sweeper()            # SPEC §713.16: temporary sessions expire without waiting for another request
     from . import instance as instance_settings
     instance_settings.start()             # Sistema → Istanza: seed + refresh from mem0-api
     timers.start_worker()                 # SPEC §33: ends the in-chat timers
@@ -220,6 +222,7 @@ async def _lifespan(_app):
                 whatsapp.CHANNEL = None
             await bgtasks.stop_worker()
             await approvals.stop_sweeper()
+            await _ephemeral.stop_sweeper()
             await instance_settings.stop()
             await timers.stop_worker()
             await notes_push.stop_worker()
@@ -611,9 +614,7 @@ async def assist_end(req: EndIn, p: Principal = Depends(require_principal)):
     queued = memory_end.end_session(req.session_id, p.user_id, p.token_name, "app")
     s = orchestrator.SESSIONS.get(req.session_id)
     if s is not None and s.user_id == p.user_id and s.token_name == p.token_name:
-        if s.ephemeral:
-            s.history, s.attachments, s.summary = [], [], ""      # SPEC §713
-        orchestrator.SESSIONS.pop(req.session_id, None)
+        orchestrator.drop_session(req.session_id)      # SPEC §713: also artifacts and drafts of a temporary chat
     return {"session_id": req.session_id, "ended": True, "memory_queued": queued}
 
 

@@ -911,3 +911,77 @@ def test_continuing_after_a_branch_follows_the_shown_branch(client, fake):
             _turn(ws, f"m {t}", f"t{i}", **extra)
         seen = json.dumps(fake.llm_requests[-1]["messages"])
     assert sc in seen and sd in seen and sa not in seen and sb not in seen
+
+
+# ── SPEC §713.16: the `python` tool and `/v1/assist/end` leave nothing either ──
+
+def _python_world(fake, monkeypatch):
+    from assist import config
+    monkeypatch.setenv("CODE_RUNNER_URL", "http://runner.test")
+    monkeypatch.setenv("CODE_RUNNER_TOKEN", "tok-runner")
+    config.reset()
+    seen = []
+
+    def route(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"ok": True, "stdout": "1\n", "files": [],
+                                         "timing": {"total_ms": 1.0, "warm": True}})
+    fake.routes["POST runner.test/python/run"] = route
+    return seen
+
+
+def test_python_tool_sends_no_scope_in_a_temporary_chat_but_does_in_a_normal_one(client, fake, monkeypatch):
+    seen = _python_world(fake, monkeypatch)
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    h = bearer("sbmcp_e")
+    fake.llm_reply("", tool_calls=[("python", {"code": "print(1)"})])
+    fake.llm_reply("ok")
+    assert client.post("/v1/assist", json={"text": "compute", "ephemeral": True}, headers=h).status_code == 200
+    assert len(seen) == 1 and seen[0]["scope"] == ""            # code-runner then keeps no scratch folder
+    fake.llm_reply("", tool_calls=[("python", {"code": "print(1)"})])
+    fake.llm_reply("ok")                                         # negative control: a normal chat has a scope
+    assert client.post("/v1/assist", json={"text": "compute"}, headers=h).status_code == 200
+    assert len(seen) == 2 and seen[1]["scope"].startswith("erin")
+
+
+def test_rest_end_drops_the_artifacts_and_drafts_of_a_temporary_chat(client, fake):
+    from assist.artifacts import store as art_store
+    from assist.tools import ephemeral_confirm
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    h = bearer("sbmcp_e")
+    fake.llm_reply("one")
+    sid = client.post("/v1/assist", json={"text": "hi", "ephemeral": True}, headers=h).json()["session_id"]
+    spy = _spy()
+    art_store.ephemeral_store().create(f"eph-{sid}", "erin", "markdown", spy, f"# {spy}")
+    ephemeral_confirm.DRAFTS["d1"] = ephemeral_confirm.Draft("d1", "erin", sid, "t", "task_add", {"title": spy}, spy)
+    assert art_store.ephemeral_store().by_conversation(f"eph-{sid}")          # control: it is there before the end
+    assert client.post("/v1/assist/end", json={"session_id": sid}, headers=h).json()["ended"] is True
+    assert art_store.ephemeral_store().by_conversation(f"eph-{sid}") == []
+    assert not [d for d in ephemeral_confirm.DRAFTS.values() if d.session_id == sid]
+
+
+def test_expired_temporary_sessions_and_drafts_are_swept_without_another_request(fake):
+    import time
+    from assist.tools import ephemeral_confirm
+    s = orchestrator.new_ephemeral_session(P, ttl=30)
+    s.history = [{"role": "user", "content": "secret"}]
+    ephemeral_confirm.DRAFTS["d2"] = ephemeral_confirm.Draft("d2", "erin", s.id, "t", "task_add", {}, "x")
+    ephemeral.sweep()
+    assert s.id in orchestrator.SESSIONS and "d2" in ephemeral_confirm.DRAFTS      # control: still alive
+    s.last = time.time() - 31
+    ephemeral_confirm.DRAFTS["d2"].created = time.time() - ephemeral_confirm.DRAFT_TTL_S - 1
+    ephemeral.sweep()
+    assert s.id not in orchestrator.SESSIONS and s.history == [] and "d2" not in ephemeral_confirm.DRAFTS
+
+
+def test_the_sweeper_task_runs_and_stops(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ephemeral, "SWEEP_EVERY_S", 0.01)
+    monkeypatch.setattr(ephemeral, "sweep", lambda: calls.append(1))
+
+    async def go():
+        ephemeral.start_sweeper()
+        await asyncio.sleep(0.1)
+        await ephemeral.stop_sweeper()
+    asyncio.run(go())
+    assert len(calls) >= 2 and ephemeral._sweeper is None
