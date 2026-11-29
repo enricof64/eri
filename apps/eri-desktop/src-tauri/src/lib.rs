@@ -329,8 +329,16 @@ fn not_found_guard(origin: &str, name: &str, setup: &str) -> String {
 fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow> {
     // SPEC §560: the quick window is the bar unless the setting says «classic»
     let bar = kind == Kind::Quick && app.state::<State>().cfg.lock().unwrap().pill_is_bar();
-    let page = if kind == Kind::Quick { quick_page(app) } else { kind.page() };
-    let url = base.join(page).expect("a known page joins an origin");
+    // The main window of ERI Note / ERI Task opens its own dashboard section (`/?tab=note`, SPEC §289.5); every other window
+    // keeps the kind's fixed page.
+    let page: String = if kind == Kind::Quick {
+        quick_page(app).to_string()
+    } else if kind == Kind::Dashboard && product(app).main == Main::Dashboard {
+        product(app).main_path()
+    } else {
+        kind.page().to_string()
+    };
+    let url = base.join(&page).expect("a known page joins an origin");
     let origin = base.origin();
     let origin_string = origin.ascii_serialization();
     let handle = app.clone();

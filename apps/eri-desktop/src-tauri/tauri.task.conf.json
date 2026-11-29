@@ -1,0 +1,29 @@
+{
+  "productName": "ERI Task",
+  "identifier": "io.github.enricof64.eri.task.desktop",
+  "mainBinaryName": "eri-task",
+  "bundle": {
+    "shortDescription": "The ERI tasks in a native window",
+    "icon": [
+      "icons/task/32x32.png",
+      "icons/task/128x128.png",
+      "icons/task/128x128@2x.png",
+      "icons/task/icon.icns",
+      "icons/task/icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "dad4f4f4-0011-4b42-a920-08c4127f6e2e"
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "eri-task"
+        ]
+      }
+    }
+  }
+}

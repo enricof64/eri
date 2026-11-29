@@ -69,3 +69,11 @@ that the overlays, icons and bundle names work on the runners), the tray, the sh
 - **.sha256** files now hold just the downloaded file's name (`ERI.Chat_<v>_aarch64.dmg`), so `shasum -a 256 -c` works.
 - **Not verified:** the macOS `open` exit status for an unregistered scheme and the Windows registry probe (the Windows branch is compiled only on the CI runner), the scheme registration by the DMG and
   MSI, a link clicked while the app runs. No real window was launched. A server configured as `chat.<host>` has its dashboard on another origin, so the shortcuts go to the browser (own-origin allow-list, on purpose).
+
+### 289.6 ERI Note and ERI Task shipped (2026-11-29, desktop 0.2.2)
+
+The `?tab=note|task` parameter of §289.5 exists on the server, so the two apps are entries only: `NOTE` and `TASK` are `shipped: true` in `product.rs`, with overlays
+`tauri.note.conf.json` / `tauri.task.conf.json` (own identifier, binary name, scheme and MSI upgradeCode), `icons/note/` and `icons/task/` (placeholders: the Chat icon
+tinted green / amber with an N / T badge) and four more lines in the `desktop-release` matrix (8 jobs: 4 products x macOS and Windows). Their main window is the
+dashboard opened on their section (`Product::main_path`, now used by `build()`): `/?tab=note`, `/?tab=task`; the other tabs stay reachable. No quick chat, no global shortcut
+(only ERI Chat owns it). The «apps» control of ERI Chat needed no change: its links are routed by `sibling_for` and now launch the installed app. **Not verified** when written: the Rust changes were not compiled (no cargo on the authoring machine; CI does not build Tauri, run `cargo test --locked` on a Mac before tagging), nor any macOS or Windows build or launch of the two new apps.

@@ -30,16 +30,15 @@ pub struct Product {
     pub scheme: &'static str,
     /// Dashboard section the main window opens on (`/?tab=note`); empty = none.
     pub tab: &'static str,
-    /// Is there an installer yet? An app that is only prepared (Note, Task) is never launched through its scheme:
+    /// Is there an installer yet? An app that is only prepared is never launched through its scheme:
     /// the sibling button goes straight to the web route.
     pub shipped: bool,
 }
 
 pub const CHAT: Product = Product { key: "chat", name: "ERI Chat", identifier: "io.github.enricof64.eri.chat.desktop", main: Main::Chat, quick: true, scheme: "eri-chat", tab: "", shipped: true };
 pub const BRAIN: Product = Product { key: "brain", name: "ERI Brain", identifier: "io.github.enricof64.eri.brain.desktop", main: Main::Dashboard, quick: false, scheme: "eri-brain", tab: "", shipped: true };
-// Prepared, not shipped: no overlay, no installer yet (SPEC §289.5).
-pub const NOTE: Product = Product { key: "note", name: "ERI Note", identifier: "io.github.enricof64.eri.note.desktop", main: Main::Dashboard, quick: false, scheme: "eri-note", tab: "note", shipped: false };
-pub const TASK: Product = Product { key: "task", name: "ERI Task", identifier: "io.github.enricof64.eri.task.desktop", main: Main::Dashboard, quick: false, scheme: "eri-task", tab: "task", shipped: false };
+pub const NOTE: Product = Product { key: "note", name: "ERI Note", identifier: "io.github.enricof64.eri.note.desktop", main: Main::Dashboard, quick: false, scheme: "eri-note", tab: "note", shipped: true };
+pub const TASK: Product = Product { key: "task", name: "ERI Task", identifier: "io.github.enricof64.eri.task.desktop", main: Main::Dashboard, quick: false, scheme: "eri-task", tab: "task", shipped: true };
 
 pub const ALL: [&Product; 4] = [&CHAT, &BRAIN, &NOTE, &TASK];
 
@@ -58,7 +57,6 @@ impl Product {
     }
 
     /// Path of the main window on the server.
-    #[allow(dead_code)] // the table's statement of the start page; asserted by the tests
     pub fn main_path(&self) -> String {
         match (self.main, self.tab) {
             (Main::Chat, _) => "/chat.html".into(),
@@ -157,12 +155,19 @@ mod tests {
         serde_json::from_str(s).unwrap()
     }
     const BASE: &str = include_str!("../tauri.conf.json");
-    const OVERLAYS: [(&str, &str); 2] = [("chat", include_str!("../tauri.chat.conf.json")), ("brain", include_str!("../tauri.brain.conf.json"))];
+    const OVERLAYS: [(&str, &str); 4] = [
+        ("chat", include_str!("../tauri.chat.conf.json")),
+        ("brain", include_str!("../tauri.brain.conf.json")),
+        ("note", include_str!("../tauri.note.conf.json")),
+        ("task", include_str!("../tauri.task.conf.json")),
+    ];
 
     #[test]
     fn identifier_selects_the_product() {
         assert_eq!(Product::from_identifier("io.github.enricof64.eri.chat.desktop"), &CHAT);
         assert_eq!(Product::from_identifier("io.github.enricof64.eri.brain.desktop"), &BRAIN);
+        assert_eq!(Product::from_identifier("io.github.enricof64.eri.note.desktop"), &NOTE);
+        assert_eq!(Product::from_identifier("io.github.enricof64.eri.task.desktop"), &TASK);
         assert_eq!(Product::from_identifier("unknown"), &BRAIN);
     }
 
@@ -170,6 +175,12 @@ mod tests {
     fn urls_per_product() {
         assert_eq!(CHAT.main_path(), "/chat.html");
         assert_eq!(NOTE.main_path(), "/?tab=note");
+        assert_eq!(TASK.main_path(), "/?tab=task");
+        assert_eq!(NOTE.main_label(), "dashboard");
+        // no global shortcut outside ERI Chat, and every product is shipped with an overlay
+        assert!(ALL.iter().filter(|p| p.quick).count() == 1 && CHAT.quick);
+        assert!(ALL.iter().all(|p| p.shipped));
+        assert!(NOTE.has_dashboard() && TASK.has_dashboard());
         assert_eq!(CHAT.main_label(), "chat");
         assert!(!CHAT.has_dashboard() && CHAT.quick);
         assert_eq!(BRAIN.main_path(), "/");
@@ -202,7 +213,7 @@ mod tests {
         // the same MSI upgradeCode would make one app uninstall the other
         codes.sort();
         codes.dedup();
-        assert_eq!(codes.len(), 2);
+        assert_eq!(codes.len(), ALL.len());
         idents.sort();
         idents.dedup();
         assert_eq!(idents.len(), ALL.len());
@@ -245,6 +256,10 @@ mod tests {
         // ERI Brain: the chat page goes to ERI Chat, its own sections stay inside
         assert_eq!(to(&BRAIN, "https://eri.example.org/chat.html"), Sibling::To(&CHAT));
         assert_eq!(to(&BRAIN, "https://eri.example.org/?tab=note"), Sibling::No);
+        // the dashboard apps keep each other's sections inside, and send the chat page to ERI Chat
+        assert_eq!(to(&NOTE, "https://eri.example.org/?tab=task"), Sibling::No);
+        assert_eq!(to(&TASK, "https://eri.example.org/"), Sibling::No);
+        assert_eq!(to(&NOTE, "https://eri.example.org/chat.html"), Sibling::To(&CHAT));
         assert_eq!(to(&CHAT, "https://eri.example.org/chat.html"), Sibling::No); // itself
     }
 
@@ -254,6 +269,10 @@ mod tests {
         assert_eq!(parse_link(&CHAT, "eri-chat://open/"), Some(Open::Show));
         assert_eq!(parse_link(&BRAIN, "eri-brain://open?tab=note"), Some(Open::Tab("note")));
         assert_eq!(parse_link(&BRAIN, &launch_link(&BRAIN)), Some(Open::Show));
+        assert_eq!(parse_link(&NOTE, &launch_link(&NOTE)), Some(Open::Show));
+        assert_eq!(parse_link(&TASK, "eri-task://open?tab=task"), Some(Open::Tab("task")));
+        assert_eq!(launch_link(&TASK), "eri-task://open");
+        assert_eq!(parse_link(&NOTE, "eri-task://open"), None); // another product's scheme
         for bad in [
             "eri-brain://open", // wrong product for CHAT, checked below
             "eri-chat://open?tab=note", // a chat has no sections

@@ -1,21 +1,22 @@
-# ERI Chat and ERI Brain (desktop)
+# ERI Chat, Brain, Note and Task (desktop)
 
-Two apps built from this ONE codebase (Tauri v2, Rust; SPEC §289), each a native shell around a web client that your ERI server already serves:
+Four apps built from this ONE codebase (Tauri v2, Rust; SPEC §289), each a native shell around a web client that your ERI server already serves:
 
-| | **ERI Chat** | **ERI Brain** |
-|---|---|---|
-| Identifier | `io.github.enricof64.eri.chat.desktop` | `io.github.enricof64.eri.brain.desktop` |
-| Opens | `<server>/chat.html`: ERI Chat + ERI Code, no dashboard chrome (SPEC §202) | `<server>/`: the full dashboard, all tabs, Chat included (last tab restored, Oggi the first time) |
-| Extras | **Quick chat**: small always-on-top window, global shortcut (default `Cmd/Ctrl+Shift+Space`) | none (it never registers the shortcut) |
-| Installers | `ERI.Chat_<v>_aarch64.dmg`, `ERI.Chat_<v>_x64_en-US.msi` | `ERI.Brain_<v>_aarch64.dmg`, `ERI.Brain_<v>_x64_en-US.msi` |
+| | **ERI Chat** | **ERI Brain** | **ERI Note** | **ERI Task** |
+|---|---|---|---|---|
+| Identifier | `io.github.enricof64.eri.chat.desktop` | `io.github.enricof64.eri.brain.desktop` | `io.github.enricof64.eri.note.desktop` | `io.github.enricof64.eri.task.desktop` |
+| Opens | `<server>/chat.html`: ERI Chat + ERI Code, no dashboard chrome (SPEC §202) | `<server>/`: the full dashboard, all tabs, Chat included (last tab restored, Oggi the first time) | `<server>/?tab=note`: the dashboard on the notes section (the other tabs stay reachable) | `<server>/?tab=task`: the dashboard on the tasks section (the other tabs stay reachable) |
+| Extras | **Quick chat**: small always-on-top window, global shortcut (default `Cmd/Ctrl+Shift+Space`) | none (it never registers the shortcut) | none | none |
+| Scheme | `eri-chat://open` | `eri-brain://open` | `eri-note://open` | `eri-task://open` |
+| Installers | `ERI.Chat_<v>_aarch64.dmg`, `ERI.Chat_<v>_x64_en-US.msi` | `ERI.Brain_<v>_aarch64.dmg`, `ERI.Brain_<v>_x64_en-US.msi` | `ERI.Note_<v>_aarch64.dmg`, `ERI.Note_<v>_x64_en-US.msi` | `ERI.Task_<v>_aarch64.dmg`, `ERI.Task_<v>_x64_en-US.msi` |
 
 Both have a **tray icon**; closing a window keeps the app in the tray. They install side by side: each has its own server address and its own
 session (config and web-view data are keyed by the bundle identifier), so you sign in once per app: the first run offers the address of a sibling app (not stored until you press Connect), and because the system browser already holds your web login, signing in the second app is one click on the page that opens, no passkey prompt. (A shared Keychain/Credential Manager item was rejected: ad-hoc signed apps have no stable identity, SPEC §289.2.) The old **ERI Desktop** (`desktop-v0.1.x`,
 identifier `io.github.enricof64.eri.desktop`) is superseded and gets no more releases: quit and uninstall it; its settings are not migrated.
-The icons are placeholders (the old icon tinted, with a C / B badge); there is no final design asset yet.
+The icons are placeholders (the old icon tinted, with a C / B / N / T badge); there is no final design asset yet.
 
-**How the products differ in code:** `src-tauri/src/product.rs` is the one table; `src-tauri/tauri.chat.conf.json` and `tauri.brain.conf.json`
-overlay `tauri.conf.json` (name, identifier, binary name, icons, MSI upgrade code). Adding ERI Note or ERI Task = a table entry, an overlay, an
+**How the products differ in code:** `src-tauri/src/product.rs` is the one table; `src-tauri/tauri.chat.conf.json`, `tauri.brain.conf.json`, `tauri.note.conf.json` and `tauri.task.conf.json`
+overlay `tauri.conf.json` (name, identifier, binary name, icons, MSI upgrade code). Adding another product (as ERI Note and ERI Task were) = a table entry, an overlay, an
 `icons/<key>/` folder and a workflow matrix line.
 
 There is no code of the chat here: the app loads the pages the server serves, so a server update is an app update.
@@ -36,12 +37,11 @@ npx @tauri-apps/cli@2.12.4 build --config tauri.chat.conf.json --bundles dmg   #
 
 `Cargo.lock` is committed and CI builds with `--locked`. Installers come from
 `.github/workflows/desktop-release.yml`: **only** `workflow_dispatch` or a tag `desktop-v*`, never on a PR or a push
-(macOS runners cost about ten times a Linux minute). A tag builds both products on both OSes (tag scheme `desktop-v0.2.0`, pre-release, `.sha256` next to each installer).
+(macOS runners cost about ten times a Linux minute). A tag builds the four products on both OSes (8 jobs, 4 of them macOS) (tag scheme `desktop-v0.2.0`, pre-release, `.sha256` next to each installer).
 
 ### Sibling apps
 
-In ERI Chat the header's **apps** button (Brain, Note, Task) opens the sibling through its scheme (`eri-brain://open`, `eri-chat://open`; `eri-note://`, `eri-task://`
-are prepared) when the app is installed, otherwise the same page in the system browser. A link carries no data: it only brings the app forward, and `?tab=note|task`
+In ERI Chat the header's **apps** button (Brain, Note, Task) opens the sibling through its scheme (`eri-brain://open`, `eri-note://open`, `eri-task://open`) when the app is installed, otherwise the same page in the system browser. A link carries no data: it only brings the app forward, and `?tab=note|task`
 opens one dashboard section of the app's own server (SPEC §289.5). Download check: `shasum -a 256 -c ERI.Chat_<v>_aarch64.dmg.sha256` next to the file.
 
 ### Installing (the apps are not notarized)
@@ -50,7 +50,7 @@ The builds are **ad-hoc signed, not notarized** (no Apple Developer ID is held),
 
 1. Open the `.dmg`, drag the app to Applications, open it once (macOS refuses).
 2. System Settings → Privacy & Security → scroll to the message about the app → **Open Anyway** → confirm (macOS 15+; on older versions right-click → Open).
-3. Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/ERI Chat.app"` (same for `ERI Brain.app`).
+3. Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/ERI Chat.app"` (same for `ERI Brain.app`, `ERI Note.app`, `ERI Task.app`).
 
 Windows: run the `.msi`; SmartScreen → More info → Run anyway. Check the download with the `.sha256` file if you like.
 

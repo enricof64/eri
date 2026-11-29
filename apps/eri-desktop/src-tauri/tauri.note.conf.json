@@ -1,0 +1,29 @@
+{
+  "productName": "ERI Note",
+  "identifier": "io.github.enricof64.eri.note.desktop",
+  "mainBinaryName": "eri-note",
+  "bundle": {
+    "shortDescription": "The ERI notes (wiki) in a native window",
+    "icon": [
+      "icons/note/32x32.png",
+      "icons/note/128x128.png",
+      "icons/note/128x128@2x.png",
+      "icons/note/icon.icns",
+      "icons/note/icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "40cf8f5f-b919-4593-af18-ade1d663de49"
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "eri-note"
+        ]
+      }
+    }
+  }
+}

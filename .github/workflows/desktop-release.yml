@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# ERI Chat and ERI Brain (apps/eri-desktop, SPEC §202 + §269): ONE codebase, two products, each a .dmg (macOS arm64)
+# ERI Chat, Brain, Note and Task (apps/eri-desktop, SPEC §202 + §289): ONE codebase, four products, each a .dmg (macOS arm64)
 # and an .msi (Windows).  (macOS runner: macos-15, arm64; macos-14 is retired.) The product is chosen by the overlay `src-tauri/tauri.<product>.conf.json`.
 #
 # MINUTES: macOS runners bill ~10x and Windows ~2x. So this workflow NEVER runs
@@ -69,8 +69,8 @@ jobs:
         run: |
           case "$TAG" in desktop-v*) ;; *) echo "tag must be desktop-v*"; exit 1;; esac
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --title "ERI Chat + ERI Brain ${TAG#desktop-v}" \
-              --notes "Unsigned builds (ERI Chat and ERI Brain, each a .dmg and an .msi). macOS: System Settings → Privacy & Security → Open Anyway the first time (or xattr -dr com.apple.quarantine on the .app). Windows: SmartScreen → More info → Run anyway."
+            gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --title "ERI Chat, Brain, Note, Task ${TAG#desktop-v}" \
+              --notes "Unsigned builds (ERI Chat, ERI Brain, ERI Note and ERI Task, each a .dmg and an .msi). macOS: System Settings → Privacy & Security → Open Anyway the first time (or xattr -dr com.apple.quarantine on the .app). Windows: SmartScreen → More info → Run anyway."
 
   build:
     name: ${{ matrix.name }}
@@ -83,10 +83,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { product: chat,  pname: "ERI Chat",  name: "ERI Chat, macOS arm64 (.dmg)",  os: macos-15,    target: aarch64-apple-darwin,     bundles: dmg, ext: .dmg }
-          - { product: brain, pname: "ERI Brain", name: "ERI Brain, macOS arm64 (.dmg)", os: macos-15,    target: aarch64-apple-darwin,     bundles: dmg, ext: .dmg }
-          - { product: chat,  pname: "ERI Chat",  name: "ERI Chat, Windows x64 (.msi)",  os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
+          - { product: chat, pname: "ERI Chat", name: "ERI Chat, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
+          - { product: brain, pname: "ERI Brain", name: "ERI Brain, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
+          - { product: note, pname: "ERI Note", name: "ERI Note, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
+          - { product: task, pname: "ERI Task", name: "ERI Task, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
+          - { product: chat, pname: "ERI Chat", name: "ERI Chat, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
           - { product: brain, pname: "ERI Brain", name: "ERI Brain, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
+          - { product: note, pname: "ERI Note", name: "ERI Note, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
+          - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
