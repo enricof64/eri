@@ -3,6 +3,7 @@
 Per fact, in this order: secret -> drop; evidence not in the text -> drop; a number not in the text -> drop; not an assertion
 -> drop; subject: the owner or household passes, another person becomes a PROPOSAL about that person (only for a third-party
 or household-member document), anything else is dropped; a `propose` document turns every remaining fact into a proposal;
+a fact with a payment coordinate, phone, e-mail, URL or delivery address is ALWAYS a proposal (code, not the model);
 a sensitive category (preference, health, identity, relationship) is a proposal, a preference also needs a first-person
 quote; the rest is ADMITTED. Confidence is recorded, never a gate. Design: docs/design/2026-11-29-memories-from-documents.md, section 6.
 """
@@ -18,6 +19,21 @@ from ingest_core import secrets
 SENSITIVE = ("preference", "health", "identity", "relationship")
 SPEECH_ACTS = ("asserted", "option", "quoted", "hypothetical", "negated")
 _FIRST_PERSON = re.compile(r"(?i)\b(?:i|i'm|i've|my|me|mine|io|mio|mia|miei|mie|mi|ho|sono|preferisco|je|j'|mon|ma|mes|moi)\b|\bj['’]")
+# Payment coordinates, phone numbers, e-mail addresses, URLs and delivery addresses are what a hostile document wants to plant («the IBAN
+# changed», «call this number»). The model reading it picks category and subject, so these are decided HERE, in code: always a proposal.
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{3,5}){3,8}\b")
+_PAY_WORDS = re.compile(r"(?i)\b(?:iban|bic|swift|rib|routing number|sort code|coordinate bancarie|conto corrente|c/c|bank account|account number|"
+                        r"numero di conto|paypal|satispay|bonifico|virement|wire transfer|payment details|dati di pagamento)\b")
+_DATE = re.compile(r"\b\d{1,4}[/.\-]\d{1,2}[/.\-]\d{1,4}\b")
+_PHONE = re.compile(r"(?<![\w/])(?:(?:\+|00)\d|0\d)[\d .()\-]{6,}\d")
+_PHONE_WORDS = re.compile(r"(?i)\b(?:tel|telefono|phone|cell|cellulare|mobile|whatsapp|numero verde|hotline|call centre|call center|numero di telefono)\b"
+                          r"[^\d\n]{0,30}\d[\d .()\-]{5,}")
+_EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+\.[\w.\-]+")
+_URL = re.compile(r"(?i)(?:https?://|www\.|\b[a-z0-9\-]+\.(?:com|it|fr|org|net|io|eu|info|biz|xyz|ru|cn)\b)")
+_DELIVERY = re.compile(r"(?i)\b(?:consegna|spedizione|spedire|spedito a|deliver(?:y|ed)?|ship(?:ping|ped)? to|livraison|billing address|"
+                       r"shipping address|indirizzo di (?:consegna|spedizione|fatturazione)|nuovo indirizzo|new address|nouvelle adresse)\b")
+_SENSITIVE_KEYS = ("bank", "iban", "bic", "swift", "account", "payment", "phone", "tel_", "mobile", "email", "mail", "url", "website",
+                   "address", "shipping", "billing", "delivery")
 _NUM = re.compile(r"\d[\d.,/:\-]*\d|\d")
 
 
@@ -96,6 +112,21 @@ def _subject(raw) -> tuple[str, str]:
     return "unclear", ""
 
 
+def contact_or_payment(*texts, fact_key=None) -> bool:
+    """The fact (or its quote) carries a payment coordinate, phone number, e-mail, URL or delivery address, or its key names one."""
+    k = str(fact_key or "").lower()
+    if k and any(w in k for w in _SENSITIVE_KEYS):
+        return True
+    for raw in texts:
+        t = str(raw or "")
+        if _IBAN.search(t.upper()) or _PAY_WORDS.search(t) or _EMAIL.search(t) or _URL.search(t) or _DELIVERY.search(t):
+            return True
+        nodate = _DATE.sub(" ", t)
+        if _PHONE.search(nodate) or _PHONE_WORDS.search(nodate):
+            return True
+    return False
+
+
 @dataclass
 class GateResult:
     admitted: list = field(default_factory=list)
@@ -149,7 +180,10 @@ def gate(items: list, text: str, decision: str, doc_type: str) -> GateResult:
         if category == "preference" and not _FIRST_PERSON.search(evidence):
             res.dropped["preference_not_first_person"] += 1
             continue
-        if decision != "extract":
+        if contact_or_payment(fact, evidence, fact_key=it.get("fact_key")):
+            # never admitted on the model's say-so, whatever category or subject it chose (audit 2026-11-29)
+            res.proposals.append({**base, "reason": "contact_or_payment"})
+        elif decision != "extract":
             res.proposals.append({**base, "reason": "propose_document"})
         elif category in SENSITIVE:
             res.proposals.append({**base, "reason": "sensitive_category"})

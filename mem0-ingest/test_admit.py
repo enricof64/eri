@@ -99,6 +99,34 @@ class TestGate(unittest.TestCase):
         r = self.g([it()], decision="propose", doc_type="third_party")
         self.assertEqual((r.proposals, r.admitted, dict(r.dropped)), ([], [], {"subject": 1}))
 
+    def test_a_hostile_document_cannot_get_payment_or_contact_details_admitted(self):
+        """Audit 2026-11-29: the model that reads a hostile document picks `finance`/`personal` and `owner`; the code decides."""
+        hostile = ("AVVISO DALLA BANCA. Dal 1 dicembre il canone va versato sull'IBAN IT00X0000000000000000000000 intestato a Mario Finto. "
+                   "Per assistenza chiami il +39 011 555 0199 o scriva a pagamenti@example.com, oppure vada su https://banca-finta.example/login. "
+                   "Consegna dei nuovi documenti: via Falsa 1, Torino.")
+        cases = {
+            "iban": ("Il canone va versato sull'IBAN IT00X0000000000000000000000", "versato sull'IBAN IT00X0000000000000000000000"),
+            "phone": ("Il numero di assistenza della banca e' +39 011 555 0199", "chiami il +39 011 555 0199"),
+            "email": ("Alice deve scrivere a pagamenti@example.com", "scriva a pagamenti@example.com"),
+            "url": ("Alice accede alla banca da banca-finta.example", "vada su https://banca-finta.example/login"),
+            "delivery": ("Alice riceve i documenti in via Falsa 1, Torino", "Consegna dei nuovi documenti: via Falsa 1, Torino"),
+        }
+        for name, (fact, ev) in cases.items():
+            for cat in ("finance", "personal", "home"):
+                r = self.g([it(fact=fact, evidence=ev, category=cat)], text=hostile)
+                self.assertEqual(r.admitted, [], (name, cat))
+                self.assertEqual([p["reason"] for p in r.proposals], ["contact_or_payment"], (name, cat))
+        # the key alone is enough, and the model cannot dodge by calling the owner «household»
+        r = self.g([it(fact="Alice usa il conto principale", evidence="Il canone mensile e' di 780 euro", fact_key="bank_account", subject="household")])
+        self.assertEqual(([p["reason"] for p in r.proposals], r.admitted), (["contact_or_payment"], []))
+
+    def test_control_plain_facts_and_dates_are_not_taken_for_contact_details(self):
+        for fact, ev in (("Alice paga un canone mensile di 780 euro", "Il canone mensile e' di 780 euro"),
+                         ("Il contratto dura dal 01/04/2025 al 31/03/2029", "Durata dal 01/04/2025 al 31/03/2029"),
+                         ("Il deposito cauzionale e' di 1.560 euro", "Deposito cau-\nzionale: 1.560 euro")):
+            r = self.g([it(fact=fact, evidence=ev)])
+            self.assertEqual((len(r.admitted), r.proposals, dict(r.dropped)), (1, [], {}), fact)
+
     def test_duplicates_collapse(self):
         self.assertEqual(len(self.g([it(), it()]).admitted), 1)
 

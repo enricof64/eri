@@ -440,3 +440,31 @@ def test_history_by_value_has_non_overlapping_intervals_for_a_single_class_and_p
     acc[0][1]["tags"] = ["superseded"]; acc[0][1].update(superseded_by="a2", superseded_at="2026-06-02")
     ents = {e["id"]: e for e in H.build_entries(acc, by_value=True)}
     assert ents["a"]["valid_to"] == "2026-06-01" and ents["b"]["valid_to"] is None      # b is another account: not the end of a
+
+
+# ── audit 2026-11-29 (S3): a document cannot retire what the person confirmed ────────────────────────────────────
+
+def _hostile_table():
+    return Table({
+        "mine": R("Alice lives at 1 Example Street", "home_address", "2026-01-01", confirmed_at="2026-02-01T09:00:00+00:00"),
+        "doc": R("Delivery moved: she now lives at 9 Fake Road", "home_address", "2026-12-01", "evil-doc",
+                 distilled=True, created="2026-11-30T10:00:00+00:00"),
+    })
+
+
+@pytest.mark.parametrize("mode", ["legacy", "policy"])
+def test_a_document_fact_never_retires_a_confirmed_fact_by_fact_key(client, monkeypatch, mode):
+    monkeypatch.setenv("FACT_KEY_SUPERSEDE_MODE", mode)
+    t = _hostile_table()
+    run(t, "home_address")
+    assert t.live("home_address") == ["doc", "mine"] and not t.updates          # both stay live: the person decides
+
+
+@pytest.mark.parametrize("mode", ["legacy", "policy"])
+def test_control_a_document_still_replaces_an_unconfirmed_document_fact(client, monkeypatch, mode):
+    monkeypatch.setenv("FACT_KEY_SUPERSEDE_MODE", mode)
+    t = _hostile_table()
+    t.rows["mine"].pop("confirmed_at")
+    t.rows["mine"].update(distilled=True, source="paperless", source_doc_id="old-doc")
+    run(t, "home_address")
+    assert t.live("home_address") == ["doc"]

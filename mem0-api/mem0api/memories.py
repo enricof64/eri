@@ -9,7 +9,7 @@ from brain_core.facts import policy as _policy
 from brain_core.facts import vincitore as _vincitore
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from .config import DEFAULT_USER
 from .store import _extract_error, _extract_reset, get_pg_conn, memory
 from .identity import (
@@ -88,6 +88,27 @@ def _person_ids(items) -> set:
     return out
 
 
+def _from_document(p: Dict[str, Any]) -> bool:
+    """A row a document produced (distilled by the ingest, or promoted from a proposal), not something the person said."""
+    if p.get("distilled") or p.get("source_doc_id"):
+        return True
+    try:
+        return _prov.of({"metadata": p, "created_at": p.get("created_at")}).get("kind") == "document"
+    except Exception:
+        return False
+
+
+def _shielded(items, retire) -> set:
+    """Ids of the losers a document-derived winner may NOT retire: rows the person stated or confirmed (audit 2026-11-29).
+    Without it a hostile document («the IBAN changed», with a later valid_from) retires the confirmed value by fact_key.
+    `items` = [(id, payload)] of the key's live rows, `retire` = [(loser_id, winner_id)]. The two rows then stay live side by side,
+    which the review queue shows as a conflict; the person decides."""
+    person = _person_ids(items)
+    pay = {str(i): p for i, p in items}
+    return {str(lo) for lo, win in retire
+            if str(lo) in person and str(win) not in person and _from_document(pay.get(str(win)) or {})}
+
+
 def _supersede_policy(user_id: str, fact_key: str, sweep: bool) -> List[str]:
     """`FACT_KEY_SUPERSEDE_MODE=policy`: retire only inside ONE bucket of a competing policy (brain_core.facts.policy).
 
@@ -106,6 +127,8 @@ def _supersede_policy(user_id: str, fact_key: str, sweep: bool) -> List[str]:
             if len(items) < 2:
                 return []
             pl = _policy.plan(items, _person_ids(items), None if sweep else _policy.newest_buckets(items))
+            keep_live = _shielded(items, [(r[0], r[1]) for r in pl.retire])
+            pl.retire = [r for r in pl.retire if r[0] not in keep_live]
             pay = dict(items)
             if pl.unlinked:
                 newest = max(pl.unlinked, key=lambda i: ((pay[i].get("created_at") or ""), i))
@@ -185,6 +208,11 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None, sweep:
             rows.sort(key=lambda r: ((r[2] or ""), (r[3] or "")))
             keep, regola = _vincitore(rows)
             losers = [r for r in rows if r[0] != keep[0]]
+            cur.execute("SELECT id::text, payload->>'user_id', payload FROM mem0_memories WHERE id::text = ANY(%s)",
+                        ([str(r[0]) for r in rows],))
+            live = [(str(i), pl if isinstance(pl, dict) else {}) for i, _u, pl in cur.fetchall()]
+            keep_live = _shielded(live, [(r[0], keep[0]) for r in losers])
+            losers = [r for r in losers if str(r[0]) not in keep_live]
             stamp = json.dumps({"superseded_by": str(keep[0]), "superseded_rule": "fact_key",
                                 "superseded_at": datetime.now(timezone.utc).date().isoformat()})
             for lo in losers:
