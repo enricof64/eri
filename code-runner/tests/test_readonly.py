@@ -82,7 +82,7 @@ HOST_ASK = [
     "echo 'unterminated", 'echo "unterminated', "echo x\\", "ls\x00", "ls\r",
     # programs that run other programs
     "eval ls", "sh -c ls", "bash -c 'ls'", "sudo ls", "xargs ls", "env ls", "env", "nohup ls",
-    "timeout 5 ls", "command ls", "exec ls", "time ls", "! ls", "busybox ls", "python3 -c 1",
+    "timeout 5 ls", "command ls", "exec ls", "time ls", "! ls", "busybox ls", "python3 -c 'import os'",
     "perl -e 1", "nsenter -t 1 ls", "chroot / ls",
     # assignments and paths
     "PATH=/tmp ls", "LD_PRELOAD=/x.so ls", "X=1 ls", "X=1", "export X=1", "./ls", "/tmp/x/cat /etc/hosts",
@@ -125,7 +125,7 @@ HOST_ASK = [
     "ip link set eth0 down", "ip netns exec x sh", "ip -b cmds.txt", "ip -n other a", "ip route add x",
     "ip r get 192.0.2.1",
     # network
-    "curl http://localhost:8080/", "wget http://x", "nc -l 1",
+    "curl http://localhost:9999/", "wget http://x", "nc -l 1",
     # secrets (same denylist as host_read)
     "cat /srv/appdata/litellm/.env", "cat /root/.ssh/id_ed25519", "cat /etc/shadow",
     "head /proc/1/environ", "cat /proc/self/cmdline", "ls /root/.ssh", "grep -r password /etc",

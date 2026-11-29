@@ -184,7 +184,7 @@ def test_ask_lists():
     assert A.asks("full_auto") == [A.EXFIL_UNKNOWN, A.DEPENDENCY]      # dependency = block
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
                                         A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
-                                        A.DEPENDENCY}
+                                        A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE}
     assert A.LOCAL not in A.asks("classic") and len(A.asks("classic")) == len(A.CATEGORIES) - 1
     assert A.verdict("full_auto", A.DEPENDENCY) == "block"
     assert A.push_target(["git", "push"], "eri/x") == ("eri/x", False)
@@ -214,9 +214,9 @@ def test_ask_lists():
 # ── Full-auto on the server: only destructive commands ask ─────────────────
 
 @pytest.mark.parametrize("cmd", [
-    "docker restart app", "docker compose up -d", "docker logs app", "sed -i s/a/b/ /srv/app/conf.yml",
-    "systemctl restart nginx", "python3 /srv/app/migrate.py", "git status", "docker run --rm alpine true",
-    "bash -c 'docker compose pull'", "timeout 30 docker compose up -d",
+    "docker logs app", "sed -i s/a/b/ /srv/app/conf.yml",
+    "systemctl status nginx", "python3 /srv/app/migrate.py", "git status", "docker run --rm alpine true",
+    "bash -c 'docker compose pull'", "docker compose pull",
 ])
 def test_host_exec_plain(cmd):
     assert fullauto.host_exec_class(cmd) == ("host_exec", ""), cmd
@@ -296,11 +296,12 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
     by = {mo: [a[1] for a in asked if a[0] == mo] for mo in ("classic", "semi_auto", "full_auto")}
     assert by["classic"] == ["docker restart app", "docker volume rm data", "/srv/app.conf", "/boot/config/go",
                              "docker restart litellm"]
-    assert by["semi_auto"] == ["docker volume rm data", "/boot/config/go", "docker restart litellm"]
+    assert by["semi_auto"] == ["docker restart app", "docker volume rm data", "/boot/config/go",
+                               "docker restart litellm"]           # a plain restart is HOST_SERVICE (SPEC §744)
     assert by["full_auto"] == []
     assert blocked == [("full_auto", "docker restart litellm")]
     assert [r for r in ran if r[0] != "classic"] == [
-        ("semi_auto", "docker restart app", "semiauto"), ("semi_auto", "/srv/app.conf", "semiauto"),
+        ("semi_auto", "/srv/app.conf", "semiauto"),
         ("full_auto", "docker restart app", "fullauto"), ("full_auto", "docker volume rm data", "fullauto"),
         ("full_auto", "/srv/app.conf", "fullauto"), ("full_auto", "/boot/config/go", "fullauto")]
 
@@ -322,14 +323,14 @@ def test_protected_by_compose_service_label():
     resolve = lambda ref: fake.get(ref, [])  # noqa: E731
     assert fullauto.host_exec_class("docker restart stack-brain-assist-1")[0] == "dependency"
     assert fullauto.host_exec_class("docker compose -p stack restart brain-assist")[0] == "dependency"
-    assert fullauto.host_exec_class("docker stop 3f2a9c")[0] == "host_exec"          # no resolver: name only
+    assert fullauto.host_exec_class("docker stop 3f2a9c")[0] == "host_service"       # no resolver: name only
     for cmd in ("docker stop 3f2a9c", "docker restart -t 5 assistant", "docker container rm -f assistant"):
         cat, why = fullauto.host_exec_class(cmd, resolve=resolve)
         assert cat == "dependency" and "brain-assist" in why, cmd
-    assert fullauto.host_exec_class("docker restart app", resolve=resolve) == ("host_exec", "")
+    assert fullauto.host_exec_class("docker restart app", resolve=resolve)[0] == "host_service"
     assert fullauto.host_exec_class("docker logs 3f2a9c", resolve=resolve)[0] == "host_exec"  # not a verb
     boom = lambda ref: (_ for _ in ()).throw(RuntimeError("docker down"))  # noqa: E731
-    assert fullauto.host_exec_class("docker restart app", resolve=boom) == ("host_exec", "")
+    assert fullauto.host_exec_class("docker restart app", resolve=boom)[0] == "host_service"
 
 
 def test_hostd_resolves_container_ids(monkeypatch):

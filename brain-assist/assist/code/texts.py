@@ -406,6 +406,15 @@ TEXTS = {
     "risky_cat_dependency": {"it": "container critico",
                              "en": "critical container",
                              "fr": "conteneur critique"},
+    "risky_cat_host_service": {"it": "servizio fermato o riavviato",
+                               "en": "service stopped or restarted",
+                               "fr": "service arrêté ou redémarré"},
+    "risky_cat_host_data": {"it": "scrittura su database",
+                            "en": "database write",
+                            "fr": "écriture en base de données"},
+    "risky_cat_host_move": {"it": "spostamento in cartella di servizio",
+                            "en": "move in a service folder",
+                            "fr": "déplacement dans un dossier de service"},
 }
 
 

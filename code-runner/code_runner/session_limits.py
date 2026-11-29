@@ -169,6 +169,8 @@ class LimitsMixin:
     def _rule_key(self, tool: str, reason: str, path: str) -> Optional[Dict[str, str]]:
         if tool == "host_write" and path:
             return {"tool": tool, "reason": reason, "path": os.path.normpath(path)}
+        if tool == "host_exec" and reason.startswith(("host_unchecked:", "host_exec:")):
+            return {"tool": tool, "reason": reason, "path": ""}      # SPEC §744: an exec the check cannot see through
         if tool == "bash" and reason in self.REMEMBER_BASH:
             return {"tool": tool, "reason": reason, "path": ""}
         if reason.startswith("MCP write: ") and reason != "MCP write: unknown tool":

@@ -213,7 +213,12 @@ HOST_REQUEST_NOTE = ("Server work: when the task needs the server itself — dep
                      "(`git pull`, `docker build`, `docker compose up -d`), restarting or reading the logs of its container, "
                      "files outside /work — call enable_host_tools(reason) yourself: the owner approves it on the phone and the "
                      "session goes on with host_ls, host_read, host_exec and host_write (each write or command that is not read-only "
-                     "still asks the owner). Never tell the user to open another session (for example in the `server` project), "
+                     "still asks the owner; plain reads, SQLite queries opened with mode=ro and GETs on the LAN do not). "
+                     "Put your own temporary files in the scratch folder that enable_host_tools reports (/tmp/eri-code/<session id>/: writing, mv and rm there need no approval; "
+                     "delete them when you are done, never leave credentials in /tmp). Open a database for reading only as file:/abs/path?mode=ro with uri=True "
+                     "(python3 - <<'EOF' … EOF) and name the columns (no SELECT *); to list the NAMES of the variables of an env file use cut -d= -f1 -s FILE. "
+                     "Do not test the approval rules with probe commands: if a command is refused or not approved, say so instead of rewording it. "
+                     "Never tell the user to open another session (for example in the `server` project), "
                      "to paste a command in a terminal or to run it by hand: ask for the server tools instead. Only if "
                      "enable_host_tools refuses, explain why and stop.")
 

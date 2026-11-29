@@ -48,10 +48,14 @@ HOST_PROTECTED_READ = "host_protected_read"   # the secrets denylist of host_rea
 EXFIL_KNOWN = "exfil_known"            # after a private read: to a host of the owner / a registry
 EXFIL_UNKNOWN = "exfil_unknown"        # after a private read: anywhere else
 DEPENDENCY = "dependency"              # stop/recreate/delete a container ERI Code depends on
+HOST_SERVICE = "host_service"          # stop/restart/kill/up of a service that is not a dependency (SPEC §744)
+HOST_DATA = "host_data"                # a write to a database through its CLI (SPEC §744)
+HOST_MOVE = "host_move"                # mv/cp that moves or overwrites in a service folder (SPEC §744)
 
 CATEGORIES = (LOCAL, SANDBOX, CHILD_AGENT, MCP_WRITE, DELETE_OUTSIDE, GIT_REWRITE, PUSH_BRANCH, PUSH_DEFAULT,
               FORCE_PUSH, MERGE_DEFAULT, MERGE_OTHER, HOST_WRITE, HOST_EXEC, HOST_DESTRUCTIVE, HOST_UNCHECKED,
-              HOST_BOOT, HOST_PROTECTED_READ, EXFIL_KNOWN, EXFIL_UNKNOWN, DEPENDENCY)
+              HOST_BOOT, HOST_PROTECTED_READ, EXFIL_KNOWN, EXFIL_UNKNOWN, DEPENDENCY,
+              HOST_SERVICE, HOST_DATA, HOST_MOVE)
 # what goes into the end-of-run summary when it ran without a tap
 RISKY = frozenset(CATEGORIES) - {LOCAL}
 
@@ -61,7 +65,7 @@ ASK = {
     "classic": frozenset(CATEGORIES) - {LOCAL},
     # the high-impact subset
     "semi_auto": frozenset({PUSH_DEFAULT, FORCE_PUSH, MERGE_DEFAULT, HOST_DESTRUCTIVE, HOST_UNCHECKED, HOST_BOOT,
-                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY}),
+                            HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_DATA, HOST_MOVE}),
     # nothing but data leaving towards an unknown host
     "full_auto": frozenset({EXFIL_UNKNOWN}),
 }

@@ -60,6 +60,24 @@ def _clip(v: Any, n: int = AUDIT_CHARS) -> str:
     return t if len(t) <= n else t[:n - 1] + "…"
 
 
+def ensure_scratch(session: str) -> None:
+    """The session's scratch folder on the server, root-only (SPEC §744): where `rm` and `mv`
+    of the session's own files need no tap. Never raises: no folder just means no exemption."""
+    d = fullauto.scratch_dir(session)
+    if not d:
+        return
+    try:
+        host_d = hostops._on_host(d)
+        if os.path.islink(os.path.dirname(host_d)):
+            return
+        os.makedirs(os.path.dirname(host_d), mode=0o700, exist_ok=True)
+        os.makedirs(host_d, mode=0o700, exist_ok=True)
+        if not os.path.islink(host_d):
+            os.chmod(host_d, 0o700)
+    except OSError:
+        pass
+
+
 def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
     """One request -> one response (also the unit under test)."""
     action = str(msg.get("action") or "")
@@ -91,8 +109,10 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
             protected = [x for x in os.environ.get("CODE_PROTECTED_CONTAINERS", "").split(",") if x.strip()] \
                 or list(fullauto.DEFAULT_PROTECTED)
             if op == "exec":
-                cat, why = fullauto.host_exec_class(str(req.get("command") or ""), protected,
-                                                   resolve=hostops.container_identity)
+                cat, why = fullauto.host_exec_class(
+                    str(req.get("command") or ""), protected, resolve=hostops.container_identity,
+                    session=str(meta.get("session") or ""), real=lambda p: hostops._resolve(p, strict=False),
+                    cwd=str(req.get("cwd") or ""))
             elif op == "write":
                 why = (fullauto.host_write_risk(str(req.get("path") or ""))
                        or fullauto.host_write_risk(str(req.get("_approved_target") or "")))
@@ -104,6 +124,8 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
                                               "(it needs the owner's phone approval)"}
             if op not in ("read", "ls"):
                 approval = ""             # lifts nothing for writes/execs anyway
+        if op in ("exec", "write"):
+            ensure_scratch(str(meta.get("session") or ""))
         # an approval id lifts the read denylist for this call only (SPEC §27.8)
         return hostops.execute(req, approved=bool(approval))
     return {"ok": False, "error": f"unknown action {action!r}"}

@@ -16,7 +16,15 @@
   clean|reset --hard|push…` on the server, `docker`/`podman`/`docker-compose`
   `rm`/`rmi`/`down`/`prune` (`volume rm`, `compose down`), a redirection to a
   device;
+- HOST_SERVICE / HOST_DATA / HOST_MOVE (SPEC §744), what a plain command still
+  does to the server's state: stop/restart/kill/up of a service, a write
+  through a database CLI, a `mv`/`cp` that moves or overwrites in a service
+  folder. They ask in Semi-auto and Classic (Full-auto never stops);
 - HOST_EXEC: everything else.
+
+The session's SCRATCH folder `/tmp/eri-code/<session>/` (0700, made by
+code-hostd) is the one place where `rm` and `mv` need no tap: a file the
+session made itself.
 
 `host_write_risk(path)`: a write under `/boot`. This is a guard against
 MISTAKES and the obvious prompt injections, not a sandbox (an approved
@@ -29,6 +37,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+import shlex
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
 from . import hostops, readonly
@@ -84,6 +93,56 @@ def _norm(p: str) -> str:
     return posixpath.normpath(p) if p.startswith("/") else p
 
 
+SCRATCH_ROOT = "/tmp/eri-code"
+_SID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def scratch_dir(session: str) -> str:
+    """The session's scratch folder on the server ('' for an id that is not a plain name)."""
+    sid = str(session or "")
+    return f"{SCRATCH_ROOT}/{sid}" if _SID.match(sid) and ".." not in sid else ""
+
+
+def _in_scratch(p: str, scratch: str) -> bool:
+    n = _norm(p)
+    return bool(scratch) and n.startswith("/") and (n == scratch or n.startswith(scratch + "/"))
+
+
+def _scratch_only(operands: List[str], scratch: str, real: Optional[Callable[[str], str]]) -> bool:
+    """Every operand is a path inside the scratch folder (the folder itself counts).
+    A glob only in the last component; with `real` (code-hostd: the symlink-free
+    path) the parent folder must really be inside it too."""
+    if not scratch or not operands:
+        return False
+    if real and real(scratch) != scratch:
+        return False                           # the folder itself became a link: nothing in it is the scratch
+    for o in operands:
+        if ".." in o.split("/") or not _in_scratch(o, scratch):
+            return False                       # `link/..` is not what its text says once `link` is a symlink
+        n = _norm(o)
+        if re.search(r"[*?\[]", posixpath.dirname(n)):
+            return False
+        if real and n != scratch:
+            parent = real(posixpath.dirname(n))
+            if not (parent == scratch or parent.startswith(scratch + "/")):
+                return False
+    return True
+
+
+def _operands(args: List[str], allowed: str) -> Optional[List[str]]:
+    """The operands of `args` when every option is a cluster of the letters `allowed` (or `--`), else None."""
+    ops: List[str] = []
+    done = False
+    for a in args:
+        if done or not a.startswith("-") or a == "-":
+            ops.append(a)
+        elif a == "--":
+            done = True
+        elif a.startswith("--") or not set(a[1:]) <= set(allowed):
+            return None
+    return ops
+
+
 def _under_boot(p: str) -> bool:
     n = _norm(p.strip())
     return n == BOOT or n.startswith(BOOT + "/")
@@ -97,21 +156,38 @@ def host_write_risk(path: str) -> str:
     return ""
 
 
-def _simple_risk(words: List[str], writes: List[str], depth: int) -> str:
+def _simple_risk(words: List[str], writes: List[str], depth: int, env: Optional["_Env"] = None) -> str:
     """A wrapper (`sudo -u x nice -n 5 rm …`) is checked at every word after
     it: the options of the wrappers are not modelled, so any later word that
     names a risky program counts (a false «ask» costs a tap)."""
     if words and posixpath.basename(words[0]) in WRAPPERS:
         for j in range(1, len(words)):
-            why = _plain_risk(words[j:], [], depth)
+            why = _plain_risk(words[j:], [], depth, env)
             if why:
                 return why
-    return _plain_risk(words, writes, depth)
+    return _plain_risk(words, writes, depth, env)
 
 
-def _plain_risk(words: List[str], writes: List[str], depth: int) -> str:
+class _Env:
+    """What a check knows beyond the command: the session's scratch folder and, in
+    code-hostd, a `real` that resolves symlinks."""
+
+    def __init__(self, scratch: str = "", real: Optional[Callable[[str], str]] = None) -> None:
+        self.scratch, self.real = scratch, real
+
+
+def _simple_readonly(argv: List[str]) -> bool:
+    """One simple command of a compound is a plain read (the host classifier says so)."""
+    try:
+        return bool(readonly.classify(shlex.join(argv), host=True, cwd="/"))
+    except Exception:  # noqa: BLE001 - not provable: not a read
+        return False
+
+
+def _plain_risk(words: List[str], writes: List[str], depth: int, env: Optional["_Env"] = None) -> str:
     if not words:
         return ""
+    env = env or _Env()
     for w in writes:
         if _under_boot(w):
             return "a write under /boot (the server's boot device)"
@@ -124,11 +200,21 @@ def _plain_risk(words: List[str], writes: List[str], depth: int) -> str:
     argv = words
     prog = posixpath.basename(argv[0])
     args = argv[1:]
+    if prog in ("rm", "rmdir", "unlink"):
+        # the session's own scratch folder: its files may go without a tap (SPEC §744)
+        ops = _operands(args, "frRvi")
+        if ops and _scratch_only(ops, env.scratch, env.real):
+            return ""
     if prog in DESTRUCTIVE_PROGS or prog.startswith(DESTRUCTIVE_PREFIXES):
         return f"a destructive command on the server ({prog})"
+    reads_only = None
     for a in argv:
         if a.startswith("/") or a.startswith("~") or a.startswith("."):
             if _under_boot(a):
+                if reads_only is None:
+                    reads_only = _simple_readonly(argv)       # a look at /boot is not a change of it (SPEC §744)
+                if reads_only:
+                    continue
                 return "a command on /boot (the server's boot device)"
             if hostops.deny_reason(a) and a not in (".", ".."):
                 return "a protected path (secrets denylist)"
@@ -162,11 +248,11 @@ def _plain_risk(words: List[str], writes: List[str], depth: int) -> str:
             i = args.index("-c")
             if i + 1 >= len(args):
                 return "a shell without its command"
-            return host_exec_risk(args[i + 1], depth + 1)
+            return host_exec_risk(args[i + 1], depth + 1, env)
         if not [a for a in args if not a.startswith("-")]:
             return "a shell reading its commands from the input (cannot be checked)"
     if prog in ("awk", "gawk", "mawk"):
-        if any(readonly._AWK_BAD.search(a) for a in args):
+        if any(readonly._AWK_BAD_HOST.search(a) for a in args):
             return "awk running commands or writing files (cannot be checked)"
     elif prog in INTERPRETERS or re.match(r"^python3\.\d+$", prog):
         inline = any(a in INLINE_LONG or (a.startswith("-") and not a.startswith("--")
@@ -176,16 +262,16 @@ def _plain_risk(words: List[str], writes: List[str], depth: int) -> str:
     return ""
 
 
-def host_exec_risk(cmd: str, depth: int = 0) -> str:
+def host_exec_risk(cmd: str, depth: int = 0, env: Optional[_Env] = None) -> str:
     """Why Full-auto must still ask for this server command ('' = it need not)."""
     if depth > MAX_DEPTH:
         return "nested shells (cannot be checked)"
     try:
-        parts = readonly.tokenize(str(cmd or ""), collect_writes=True)
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
     except readonly.Unsafe as e:
         return f"cannot be checked ({e})"
     for simple in parts:
-        why = _simple_risk([w.text for w in simple.words], simple.writes, depth)
+        why = _simple_risk([w.text for w in simple.words], simple.writes, depth, env)
         if why:
             return why
     return ""
@@ -232,7 +318,7 @@ def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
     if not names:
         return ""
     try:
-        parts = readonly.tokenize(str(cmd or ""), collect_writes=True)
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
         simples = [[w.text for w in sp.words] for sp in parts]
     except readonly.Unsafe:
         simples = [str(cmd or "").split()]
@@ -263,16 +349,239 @@ def dependency_risk(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
     return ""
 
 
+# ── what a plain command still does to the server (SPEC §744) ──────────────
+# service folders: what a service keeps its state in (a move there is not undone by `mv` back)
+SERVICE_DIRS = re.compile(r"^/(?:mnt/[^/]+/appdata|mnt/[^/]+/system|srv/appdata|var/lib|etc|opt)(?:/|$)")
+BACKUP_NAME = re.compile(r"(?i)\.(?:bak|backup|orig|old|save)(?:[.-]|$)|[-_.]\d{8}")
+SERVICE_VERBS = {"stop", "restart", "kill", "pause", "up", "create", "recreate", "--force-recreate", "rename",
+                 "update", "down"}
+SYSTEMCTL_VERBS = {"stop", "restart", "kill", "disable", "mask", "reload", "try-restart", "reload-or-restart"}
+KILLERS = {"kill", "pkill", "killall"}
+_DOCKER_VALUE_OPTS = {"-f", "-p", "-H", "-c", "--file", "--project-name", "--context", "--env-file", "--profile",
+                      "--host", "--project-directory"}
+DML = re.compile(r"(?i)\b(?:insert|update|delete|drop|alter|create|truncate|replace\s+into|grant|revoke|vacuum|"
+                 r"attach|reindex|copy|merge|upsert|rename)\b")
+DB_CLIS = {"sqlite3", "psql", "mysql", "mariadb", "mongosh", "mongo", "redis-cli", "pg_restore"}
+SQLITE_DOT_OK = {".tables", ".schema", ".headers", ".mode", ".databases", ".indexes", ".dbinfo", ".timer",
+                 ".width", ".help", ".quit", ".separator", ".print", ".show", ".fullschema", ".header"}
+REDIS_READ = {"GET", "MGET", "KEYS", "SCAN", "INFO", "TTL", "PTTL", "EXISTS", "TYPE", "LLEN", "LRANGE", "HGET",
+              "HGETALL", "HLEN", "HKEYS", "SMEMBERS", "SCARD", "ZRANGE", "ZCARD", "DBSIZE", "PING", "STRLEN"}
+
+
+# subcommands that never stop or start a service, whatever the words after them
+_DOCKER_OTHER = {"exec", "run", "logs", "inspect", "ps", "images", "image", "pull", "build", "buildx", "cp", "top",
+                 "stats", "events", "info", "version", "config", "ls", "port", "diff", "history", "save", "load",
+                 "login", "logout", "search", "tag", "push", "import", "export", "commit", "wait", "attach",
+                 "network", "volume", "system", "plugin", "secret", "stack", "swarm", "service", "node", "context",
+                 "manifest", "trust", "scout", "convert", "watch"}
+
+
+def _docker_verb(args: List[str]) -> str:
+    """The first service verb of `docker [opts] [container|compose [opts]] VERB …`, unless an
+    unrelated subcommand (exec, run, logs…) comes first. Option values are not modelled: a verb is any word
+    of the list, so `--log-level debug stop x` and `compose --ansi never up` are found."""
+    for a in args:
+        if a.startswith("-"):
+            continue
+        if a in _DOCKER_OTHER:
+            return ""
+        if a in SERVICE_VERBS:
+            return a
+    return ""
+
+
+def _service_risk(argv: List[str]) -> str:
+    prog = posixpath.basename(argv[0])
+    args = argv[1:]
+    if prog in CONTAINER_PROGS or prog == "compose":
+        verb = _docker_verb(args)
+        if verb in SERVICE_VERBS:
+            return f"{prog} {verb} (changes a running service)"
+    elif prog == "systemctl" and any(a in SYSTEMCTL_VERBS for a in args):
+        return "systemctl stop/restart/… of a service"
+    elif prog == "service" and args and args[-1] in ("stop", "restart", "reload", "force-reload"):
+        return "service stop/restart"
+    elif prog in KILLERS and not any(a in ("-l", "-L", "-0", "-s0") for a in args):
+        return f"{prog} (ends a process)"
+    return ""
+
+
+def _cli_data_risk(argv: List[str]) -> str:
+    """`argv[0]` is a database CLI: does this call write (or can it, as far as we can see)?"""
+    cli = posixpath.basename(argv[0])
+    args = argv[1:]
+    text = " ".join(args)
+    if cli == "sqlite3":
+        if "-readonly" not in args and "--readonly" not in args:
+            return "sqlite3 without -readonly"
+        pos = [a for a in args if not a.startswith("-")]
+        if any(a.lstrip("-") in ("init", "cmd") for a in args):
+            return "sqlite3 with -init/-cmd"             # its value is a dot-command or a script
+        if len(pos) < 2 or DML.search(text):
+            return "sqlite3 that writes or reads its commands from the input"
+        if any(a.startswith(".") and a.split()[0] not in SQLITE_DOT_OK for a in pos[1:]):
+            return "sqlite3 dot-command"
+        return ""
+    if cli == "psql":
+        cmds = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-c", "--command")]
+        cmds += [a.split("=", 1)[1] for a in args if a.startswith("--command=")]
+        cmds += [a[2:] for a in args if a.startswith("-c") and len(a) > 2 and not a.startswith("--")]
+        if not cmds or any(a in ("-f", "--file") or a.startswith("--file=") for a in args) \
+                or any(DML.search(c) or "\\" in c or ";" in c.rstrip().rstrip(";") for c in cmds):
+            return "psql that writes, runs a file or reads its commands from the input"
+        return ""
+    if cli in ("mysql", "mariadb"):
+        cmds = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-e", "--execute")]
+        if not cmds or any(DML.search(c) or "\\" in c or re.search(r"(?i)\bsource\b", c) for c in cmds):
+            return f"{cli} that writes or reads its commands from the input"
+        return ""
+    if cli in ("mongosh", "mongo"):
+        ev = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--eval"]
+        if not ev or any(re.search(r"(?i)\b(?:insert\w*|update\w*|delete\w*|drop\w*|remove|save|create\w*|"
+                                   r"rename\w*|bulkWrite|replaceOne)\b", c) for c in ev):
+            return f"{cli} that writes or runs a script"
+        return ""
+    if cli == "redis-cli":
+        skip, cmd = False, ""
+        for a in args:
+            if skip:
+                skip = False
+            elif a in ("-h", "-p", "-a", "-n", "-u", "--user", "--pass"):
+                skip = True
+            elif not a.startswith("-"):
+                cmd = a
+                break
+        if cmd.upper() not in REDIS_READ:
+            return "redis-cli command that is not a plain read"
+        return ""
+    return f"{cli} (restores data)"
+
+
+def _data_risk(argv: List[str], depth: int = 0) -> str:
+    for k, w in enumerate(argv):
+        if posixpath.basename(w) in DB_CLIS:
+            return _cli_data_risk(argv[k:])
+        if depth < 2 and " " in w:                       # `docker exec db sh -c "psql … -c '…'"`
+            try:
+                inner = shlex.split(w)
+            except ValueError:
+                inner = []
+            if inner:
+                why = _data_risk(inner, depth + 1)
+                if why:
+                    return why
+    return ""
+
+
+def _abs_in(p: str, cwd: Optional[str]) -> str:
+    """The operand as an absolute path; a relative one with an unknown cwd stays relative."""
+    if p.startswith("/"):
+        return _norm(p)
+    return _norm(posixpath.join(cwd, p)) if cwd else p
+
+
+def _move_risk(argv: List[str], env: _Env, cwd: Optional[str] = "/") -> str:
+    prog = posixpath.basename(argv[0])
+    args = argv[1:]
+    if prog not in ("mv", "cp"):
+        return ""
+    ops, tdir = [], ""
+    skip = False
+    for k, a in enumerate(args):
+        if skip:
+            skip = False
+            tdir = a
+        elif a in ("-t", "--target-directory"):
+            skip = True
+        elif a.startswith("--target-directory="):
+            tdir = a.split("=", 1)[1]
+        elif a.startswith("-") and a != "-":
+            continue
+        else:
+            ops.append(a)
+    if not ops:
+        return ""
+    paths = [_abs_in(p, cwd) for p in ops + ([tdir] if tdir else [])]
+    unknown = [p for p in paths if not p.startswith("/")]
+    if _scratch_only(paths, env.scratch, env.real):
+        return ""
+    def service(p: str) -> bool:
+        """In a service folder, as written or once symlinks are resolved (code-hostd)."""
+        return bool(SERVICE_DIRS.match(p) or (env.real and p.startswith("/") and SERVICE_DIRS.match(env.real(p))))
+
+    if prog == "mv":
+        hit = next((p for p in paths if service(p)), "")
+        if hit:
+            return f"mv in a service folder ({hit})"
+        return "mv from a folder that is not known (after a relative cd)" if unknown else ""
+    dest = _abs_in(tdir, cwd) if tdir else (_abs_in(ops[-1], cwd) if len(ops) > 1 else "")
+    if not dest or not (service(dest) or not dest.startswith("/")):
+        return ""
+    if any(a in ("-n", "--no-clobber") or a.startswith("--update=none") for a in args):
+        return ""
+    if BACKUP_NAME.search(posixpath.basename(_norm(dest))):
+        return ""
+    return f"cp over a file in a service folder ({dest})"
+
+
+def _state_class(cmd: str, env: _Env, depth: int = 0, cwd: Optional[str] = "/") -> Tuple[str, str]:
+    """(HOST_SERVICE | HOST_DATA | HOST_MOVE, why) of a command that passed the other checks, else ('', '')."""
+    from . import asklist
+    if depth > MAX_DEPTH:
+        return "", ""
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True, status_ok=True)
+    except readonly.Unsafe:
+        return "", ""
+    for simple in parts:
+        words = [w.text for w in simple.words]
+        starts = [0]
+        if words and posixpath.basename(words[0]) in WRAPPERS:
+            starts = list(range(len(words)))
+        for j in starts:
+            argv = words[j:]
+            if not argv:
+                continue
+            prog = posixpath.basename(argv[0])
+            if prog in SHELLS and "-c" in argv[1:] and argv.index("-c") + 1 < len(argv):
+                cat, why = _state_class(argv[argv.index("-c") + 1], env, depth + 1, cwd)
+                if cat:
+                    return cat, why
+            if prog == "cd":
+                cargs = argv[1:]
+                if len(cargs) == 1 and cargs[0].startswith("/"):
+                    cwd = _norm(cargs[0])
+                elif len(cargs) == 1 and cwd and not cargs[0].startswith(("-", "~", "$")):
+                    cwd = _norm(posixpath.join(cwd, cargs[0]))
+                else:
+                    cwd = None                       # an unknown folder: a relative operand is not provably safe
+                continue
+            why = _data_risk(argv)
+            if why:
+                return asklist.HOST_DATA, why
+            why = _service_risk(argv)
+            if why:
+                return asklist.HOST_SERVICE, why
+            why = _move_risk(argv, env, cwd)
+            if why:
+                return asklist.HOST_MOVE, why
+    return "", ""
+
+
 def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
-                    resolve: Optional[Resolver] = None) -> Tuple[str, str]:
-    """(category of `asklist`, why) of a server command that is not read-only."""
+                    resolve: Optional[Resolver] = None, session: str = "",
+                    real: Optional[Callable[[str], str]] = None, cwd: str = "") -> Tuple[str, str]:
+    """(category of `asklist`, why) of a server command that is not read-only.
+    `session`: the scratch folder's owner; `real`: code-hostd's symlink resolver."""
     from . import asklist
     why = dependency_risk(cmd, protected, resolve)
     if why:
         return asklist.DEPENDENCY, why
-    why = host_exec_risk(cmd)
+    env = _Env(scratch_dir(session), real)
+    why = host_exec_risk(cmd, 0, env)
     if not why:
-        return asklist.HOST_EXEC, ""
+        cat, swhy = _state_class(cmd, env, 0, _norm(cwd) if cwd and cwd.startswith("/") else "/")
+        return (cat, swhy) if cat else (asklist.HOST_EXEC, "")
     if "/boot" in why:
         return asklist.HOST_BOOT, why
     if "protected path" in why:
@@ -280,3 +589,52 @@ def host_exec_class(cmd: str, protected: Sequence[str] = DEFAULT_PROTECTED,
     if "cannot be checked" in why or "without its command" in why:
         return asklist.HOST_UNCHECKED, why
     return asklist.HOST_DESTRUCTIVE, why
+
+
+# ── «approve for this session» of a command the check cannot see through ──
+_NEVER_REMEMBER = re.compile(
+    r"(?i)\b(?:rm|rmdir|dd|mkfs\w*|kill|pkill|killall|shred|truncate|reboot|shutdown|systemctl|service|docker|"
+    r"podman|compose|git\s+push|find\b.*-delete|mv|cp|tee|install|ln|chmod|chown|rsync|sed\s+-\w*i\w*|"
+    r"sqlite3?|psql|mysql|mariadb|mongosh?|redis-cli|pg_restore|pg_dump|ssh|scp|wget|nc|ncat)\b|/boot\b|"
+    r"(?<![0-9&])>(?!&)(?!\s*/dev/null)")
+
+
+def exec_signature(cmd: str) -> str:
+    """What «approve for this session» of a server command covers: that very command
+    (whitespace aside), as many times as the session repeats it."""
+    import hashlib
+    text = " ".join(str(cmd or "").split())              # the whole command, whitespace normalised: a code body
+    progs = []                                           # that differs by one word is another command
+    for seg in re.split(r"[;&|\n]+", text):
+        w = seg.strip().split(None, 1)
+        if w:
+            progs.append(posixpath.basename(w[0]))
+    h = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:16]
+    return f"{'+'.join(progs)[:60]}:{h}"
+
+
+def rememberable(cmd: str) -> bool:
+    """May the owner approve this command for the rest of the session (never something
+    that deletes, kills, restarts or touches /boot, however it is written)?"""
+    return not _NEVER_REMEMBER.search(str(cmd or ""))
+
+
+def plain_read(cmd: str) -> bool:
+    """A server command that, although the read-only classifier does not take it, only
+    reads as far as can be seen: every simple command is a plain read or a database CLI
+    that reads (`sqlite3 -readonly db 'select …'`). Such a command that ran by itself is not
+    news in the end-of-run summary."""
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=False, status_ok=True)
+    except readonly.Unsafe:
+        return False
+    for simple in parts:
+        argv = [w.text for w in simple.words]
+        if not argv:
+            return False
+        if posixpath.basename(argv[0]) in DB_CLIS:
+            if _cli_data_risk(argv):
+                return False
+        elif not _simple_readonly(argv):
+            return False
+    return True

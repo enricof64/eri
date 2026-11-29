@@ -215,13 +215,19 @@ class HostMixin:
         self._refresh_host(sess)
         self.save(sess)
 
+    @staticmethod
+    def _scratch_note(sess: Session) -> str:
+        d = fullauto.scratch_dir(str(getattr(sess, "id", "") or ""))
+        return (f"Your scratch folder on the server is {d}/ (created on first use, root only): put your own temporary "
+                "files there; writing, mv and rm inside it need no approval. Delete them when you are done." if d else "")
+
     async def _host_enable(self, sess: Session, reason: str) -> Dict[str, Any]:
         """The agent's `enable_host_tools`: a phone approval, never automatic
         (not in Auto, not in Bypass). The agent may have read untrusted text
         before asking, so only the person on the phone can say yes."""
         activate = list(engines.HOST_TOOLS)
         if self.host_allowed(sess):
-            return {"ok": True, "output": "The server tools are already on in this session.",
+            return {"ok": True, "output": "The server tools are already on in this session. " + self._scratch_note(sess),
                     "activate": activate}
         why = self.host_request_problem(sess)
         if why:
@@ -262,7 +268,7 @@ class HostMixin:
             f"Server access approved for this session until {until}. host_ls, host_read, host_exec and "
             "host_write are available (if they are not in your tool list yet, they will be from the next "
             "message). Reads run at once; every write and every command that is not read-only still needs "
-            "the owner's approval, in every mode.")}
+            "the owner's approval, in every mode. " + self._scratch_note(sess))}
 
     async def _host_call(self, action: str, req: Dict[str, Any],
                          meta: Dict[str, Any]) -> Dict[str, Any]:
@@ -396,7 +402,8 @@ class HostMixin:
         reason = prev["reason"]
         mode = modes.code_mode_of(sess)
         if op == "exec":
-            cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers)
+            cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
+                                                session=meta["session"], cwd=str(req.get("cwd") or ""))
         else:
             why = (fullauto.host_write_risk(str(req.get("path") or ""))
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
@@ -411,7 +418,8 @@ class HostMixin:
             req["_approved_target"] = prev["target"]
         if v == "auto":
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
-            self._risky(sess, cat, f"host_{op}", what, "auto")
+            if not (cat == asklist.HOST_EXEC and op == "exec" and fullauto.plain_read(str(req.get("command") or ""))):
+                self._risky(sess, cat, f"host_{op}", what, "auto")
             out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
             if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):
                 # nobody approved it: the owner hears about it at once (brain-assist pushes)
@@ -428,6 +436,15 @@ class HostMixin:
             hit = self._rule_hit(sess, key)
             if hit is not None:
                 await self._auto_approved(sess, "host_write", prev.get("args") or summarize_args("host_write", req),
+                                          reason, note="approved for this session")
+                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
+        elif op == "exec" and cat in (asklist.HOST_UNCHECKED, asklist.HOST_EXEC) \
+                and fullauto.rememberable(str(req.get("command") or "")):
+            # SPEC §744: one tap may cover the same programs on the same paths for the rest of the session
+            key = self._rule_key("host_exec", f"{cat}:{fullauto.exec_signature(str(req.get('command') or ''))}", "")
+            hit = self._rule_hit(sess, key)
+            if hit is not None:
+                await self._auto_approved(sess, "host_exec", prev.get("args") or summarize_args("host_exec", req),
                                           reason, note="approved for this session")
                 return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
         approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", reason,

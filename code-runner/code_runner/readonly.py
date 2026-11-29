@@ -88,6 +88,7 @@ class Word:
     end: int
     glob: bool = False        # an unquoted * ? [ (pathname expansion)
     quoted: bool = False      # some part of it was quoted
+    substs: List[str] = field(default_factory=list)    # host: `$(…)` bodies in it (see tokenize)
 
 
 @dataclass
@@ -97,6 +98,7 @@ class Simple:
     reads: List[str] = field(default_factory=list)      # `< file` targets
     writes: List[str] = field(default_factory=list)     # `> file` targets (collect_writes only)
     op: str = ""                                        # ; && || | (or "" at the end)
+    heredoc: Optional[str] = None                       # host: the body of a quoted-tag here-document
 
 
 _OPS = ("&&", "||", "|&", ";;", "<<<", "<<", ">>", "&>>", "&>", ">&", "<&", "<>", ">|",
@@ -115,22 +117,82 @@ def _check_dollar(cmd: str, i: int, in_dq: bool = False) -> None:
     raise Unsafe("shell expansion ($)")
 
 
-def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
+def _match_paren(cmd: str, i: int) -> int:
+    """Index of the `)` closing a `$(` whose body starts at `i`, or raise Unsafe."""
+    depth, n = 1, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == "'":
+            j = cmd.find("'", i + 1)
+            if j < 0:
+                raise Unsafe("unterminated quote")
+            i = j + 1
+            continue
+        if c == '"':
+            i += 1
+            while i < n and cmd[i] != '"':
+                i += 2 if cmd[i] == "\\" else 1
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if c == "`":
+            raise Unsafe("command substitution")
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Unsafe("unterminated command substitution")
+
+
+def tokenize(cmd: str, collect_writes: bool = False, status_ok: bool = False, heredoc_ok: bool = False,
+             subst_ok: bool = False) -> List[Simple]:
     """Split a command into simple commands. Raises Unsafe on anything outside
     the supported grammar (see the module docstring). `collect_writes`: a
     redirection to a file is recorded in `Simple.writes` instead of raising
-    (Full-auto's destructive-command check, `fullauto.py`)."""
+    (Full-auto's destructive-command check, `fullauto.py`).
+
+    Host-only extras (SPEC §744; the sandbox flavour is shared with the CLI and
+    keeps refusing all three): `status_ok` accepts `$?` (a number),
+    `heredoc_ok` a here-document with a QUOTED tag (no expansion; its body goes
+    to `Simple.heredoc`), `subst_ok` a `$(…)` whose body is recorded in
+    `Word.substs` for the caller to check (`_check_simple`)."""
     if any(ord(c) < 32 and c not in "\t\n" for c in cmd) or "\x7f" in cmd:
         raise Unsafe("control characters")
     out: List[Simple] = [Simple()]
     pending_redir: Optional[str] = None
+    hd_simple: Optional[Simple] = None            # the simple that owns a here-document still to be read
+    hd_tag = ""
+    hd_used = False
     i, n = 0, len(cmd)
 
+    def dollar(k: int, in_dq: bool, wsub: List[str]):
+        """(index after, text) of a `$?` / `$(…)` the flags accept, else None (then `_check_dollar`)."""
+        nxt = cmd[k + 1] if k + 1 < n else ""
+        if nxt == "?" and status_ok:
+            return k + 2, "$?"
+        if nxt == "(" and subst_ok and not cmd.startswith("$((", k):
+            j = _match_paren(cmd, k + 2)
+            wsub.append(cmd[k + 2:j])
+            return j + 1, "\x00"
+        return None
+
     def finish_word(w: Word) -> None:
-        nonlocal pending_redir
+        nonlocal pending_redir, hd_simple, hd_tag, hd_used
         cur = out[-1]
         if pending_redir is not None:
             op, pending_redir = pending_redir, None
+            if op == "<<":
+                raw = cmd[w.start:w.end]
+                if hd_used or len(raw) < 3 or raw[0] not in "'\"" or raw[-1] != raw[0] or raw.count(raw[0]) != 2 \
+                        or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", w.text):
+                    raise Unsafe("here-document")
+                hd_used, hd_simple, hd_tag = True, cur, w.text
+                return
             _redirect(cur, op, w, collect_writes)
             return
         cur.words.append(w)
@@ -155,6 +217,28 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
                     raise Unsafe("redirection without a target")
                 if not out[-1].words:
                     raise Unsafe("empty command")
+                if op == "\n" and hd_simple is not None:
+                    # the here-document body: the lines up to one equal to the tag
+                    pos, lines = i + 1, []
+                    while True:
+                        if pos > n:
+                            raise Unsafe("here-document")
+                        e = cmd.find("\n", pos)
+                        line = cmd[pos:] if e < 0 else cmd[pos:e]
+                        if line == hd_tag:
+                            break
+                        lines.append(line)
+                        if e < 0:
+                            raise Unsafe("here-document")
+                        pos = e + 1
+                    hd_simple.heredoc = "\n".join(lines) + "\n"
+                    hd_simple = None
+                    out[-1].op = ";"
+                    out.append(Simple())
+                    i = pos + len(hd_tag)
+                    if i < n and cmd[i] == "\n":
+                        i += 1
+                    continue
                 out[-1].op = ";" if op == "\n" else op
                 out.append(Simple())
                 i += len(op)
@@ -163,7 +247,7 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
                 raise Unsafe("subshell or group")
             if op in ("&", ";;"):
                 raise Unsafe("background job" if op == "&" else "case syntax")
-            if op in ("<<", "<<<"):
+            if op == "<<<" or (op == "<<" and not heredoc_ok):
                 raise Unsafe("here-document")
             if op == "<>":
                 raise Unsafe("read-write redirection")
@@ -175,7 +259,7 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
             i += len(op)
             continue
         # a word
-        start, buf, glob, quoted = i, [], False, False
+        start, buf, glob, quoted, wsub = i, [], False, False, []
         while i < n:
             c = cmd[i]
             if c in " \t\n" or any(cmd.startswith(o, i) for o in _OPS if o != "\n"):
@@ -200,6 +284,11 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
                     if c == "`":
                         raise Unsafe("command substitution")
                     if c == "$":
+                        d = dollar(i, True, wsub)
+                        if d is not None:
+                            buf.append(d[1])
+                            i = d[0]
+                            continue
                         _check_dollar(cmd, i, in_dq=True)
                     if c == "\\" and i + 1 < n and cmd[i + 1] in '$`"\\\n':
                         if cmd[i + 1] != "\n":
@@ -219,6 +308,11 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
             if c == "`":
                 raise Unsafe("command substitution")
             if c == "$":
+                d = dollar(i, False, wsub)
+                if d is not None:
+                    buf.append(d[1])
+                    i = d[0]
+                    continue
                 _check_dollar(cmd, i)
             if c in "{}":
                 raise Unsafe("brace expansion or group")
@@ -229,14 +323,14 @@ def tokenize(cmd: str, collect_writes: bool = False) -> List[Simple]:
             buf.append(c)
             i += 1
         text = "".join(buf)
-        w = Word(text, start, i, glob, quoted)
+        w = Word(text, start, i, glob, quoted, wsub)
         # an fd number right before a redirection operator (`2>`, `1>&2`)
         if (not quoted and text.isdigit() and i < n and cmd[i] in "<>"
                 and pending_redir is None):
             continue
         finish_word(w)
-    if pending_redir is not None:
-        raise Unsafe("redirection without a target")
+    if pending_redir is not None or hd_simple is not None:
+        raise Unsafe("here-document" if hd_simple is not None else "redirection without a target")
     if not out[-1].words:
         if len(out) == 1:
             raise Unsafe("empty command")
@@ -281,6 +375,10 @@ class Ctx:
     inserts: List[Tuple[int, str]] = field(default_factory=list)   # host rewrites (offset, text)
     notes: List[str] = field(default_factory=list)
     git_at: int = 0                           # host: where the git hardening goes
+    untrusted_raw: Tuple[str, ...] = ()       # host: `untrusted` as given (for `$(…)` bodies)
+    depth: int = 0                            # host: nesting of `$(…)`
+    heredoc: Optional[str] = None             # host: the here-document body of the simple being checked
+    skip_word: Optional["Word"] = None        # host: a word the denylist scan must not read (python's code)
 
 
 def _long_hits(arg: str, forbidden: Iterable[str]) -> bool:
@@ -375,6 +473,8 @@ def _ps(words: List[Word], _c: Ctx) -> None:
 
 
 _AWK_BAD = re.compile(r"system|getline|[|<>@]|\bclose\b|fflush|PROCINFO")
+# host flavour (SPEC §744): `<` alone opens nothing (`getline < f` is caught by `getline`)
+_AWK_BAD_HOST = re.compile(r"system|getline|[|>@]|\bclose\b|fflush|PROCINFO")
 
 
 def _awk(words: List[Word], _c: Ctx) -> None:
@@ -398,7 +498,7 @@ def _awk(words: List[Word], _c: Ctx) -> None:
         prog = args[i]
     if prog is None:
         raise Unsafe("awk without a program")
-    if _AWK_BAD.search(prog):
+    if (_AWK_BAD_HOST if _c.host else _AWK_BAD).search(prog):
         raise Unsafe("awk program runs commands or writes")
 
 
@@ -831,6 +931,124 @@ def _ip(words: List[Word], _c: Ctx) -> None:
             raise Unsafe(f"ip {args[i]} … {a}")
 
 
+# ── host-only: python (a read-only SQLite query) and curl (a GET on the LAN) ─
+_PY_FLAGS = ("-I", "-S", "-u", "-B")
+# what the classifier adds to a host python (like the git hardening): `-I` keeps the cwd, the user site and
+# PYTHON* variables out of sys.path, `-S` skips `site` (`.pth` files, sitecustomize), so `import json` can
+# only be the standard library, never a file the sandbox planted next to the command
+PY_HOST_HARDENING = " -I -S"
+CURL_HOST_HARDENING = " -q"                    # curl reads ~/.curlrc unless `-q` is the first argument
+
+
+def _python(words: List[Word], c: Ctx) -> None:
+    """`python3 [-I] -` with a quoted here-document, or `python3 [-I] -c CODE`:
+    only if the snippet is a provably read-only SQLite query (`pyreadonly`)."""
+    from . import pyreadonly
+    if c.cwd is None or any(_under(c.cwd, r) for r in c.untrusted):
+        raise Unsafe("python in a folder the sandbox can write")
+    args = words[1:]
+    flags = {a.text for a in args if a.text in _PY_FLAGS}
+    while args and args[0].text in _PY_FLAGS:
+        args = args[1:]
+    if not {"-I", "-S"} <= flags:
+        c.inserts.append((words[0].end, PY_HOST_HARDENING))
+    if len(args) == 2 and args[0].text == "-c":
+        code = args[1].text
+        if "$" in code or args[1].substs:
+            raise Unsafe("python -c with a $ in the code (the shell would expand it)")
+        c.skip_word = args[1]
+    elif [a.text for a in args] in ([], ["-"]) and c.heredoc is not None:
+        code = c.heredoc
+    else:
+        raise Unsafe("python: only `-c CODE` or a quoted here-document")
+    try:
+        paths = pyreadonly.check(code)
+    except pyreadonly.Reject as e:
+        raise Unsafe(f"python: {e}") from None
+    for p in paths:
+        if any(_under(p, r) for r in c.untrusted):
+            raise Unsafe(f"python: {p} is inside a folder the sandbox can write (symlinks)")
+
+
+# the ports of the services of the platform that a read may ask: CODE_CURL_PORTS overrides
+CURL_PORTS_DEFAULT = (3000, 3001, 3100, 3111, 5000, 7575, 7878, 8000, 8050, 8080, 8081, 8083, 8086, 8087, 8088,
+                      8090, 8091, 8092, 8096, 8097, 8100, 8120, 8123, 8191, 8686, 8767, 8768, 8769, 8771, 8790,
+                      8989, 9090, 9093, 9100, 9292, 9696, 11434, 18096)
+_CURL_FLAGS = set("sSfkiIv")
+_CURL_VALUE_SHORT = {"-m", "-H", "-X"}
+_CURL_VALUE_LONG = {"--max-time", "--connect-timeout", "--header", "--request"}
+_CURL_LONG = {"--silent", "--show-error", "--fail", "--insecure", "--head", "--include", "--verbose",
+              "--compressed"}
+_CURL_SECRET_HEADER = re.compile(r"(?i)^\s*(?:proxy-)?(?:authorization|cookie|set-cookie)\s*:|"
+                                 r"^\s*[\w-]*(?:token|key|secret|auth|password|passwd|credential)[\w-]*\s*:")
+_LAN_HOST = re.compile(r"^(localhost|127(\.\d{1,3}){3}|192\.168\.1\.\d{1,3})$")
+
+
+def _curl_ports() -> Tuple[int, ...]:
+    import os
+    raw = os.environ.get("CODE_CURL_PORTS", "")
+    got = tuple(int(x) for x in raw.replace(" ", "").split(",") if x.isdigit())
+    return got or CURL_PORTS_DEFAULT
+
+
+def _curl(words: List[Word], _c: Ctx) -> None:
+    """A GET (or HEAD) to localhost / the LAN on a known port: no body, no file,
+    no redirect following, no proxy, no config file."""
+    from urllib.parse import urlsplit
+    args = [w.text for w in words[1:]]
+    urls: List[str] = []
+    i = 0
+    if args[:1] == ["-q"]:
+        i = 1
+    else:
+        _c.inserts.append((words[0].end, CURL_HOST_HARDENING))
+    while i < len(args):
+        a = args[i]
+        name, eq, inline = a.partition("=") if a.startswith("--") else (a, "", "")
+        if a in _CURL_VALUE_SHORT or name in _CURL_VALUE_LONG:
+            if eq:
+                val = inline
+            else:
+                i += 1
+                if i >= len(args):
+                    raise Unsafe("curl: option without a value")
+                val = args[i]
+            if name in ("-X", "--request"):
+                if val != "GET":
+                    raise Unsafe("curl: only GET")
+            elif name in ("-H", "--header"):
+                if "\n" in val or "\r" in val or val.startswith("@") or ":" not in val:
+                    raise Unsafe("curl: bad header")
+                if _CURL_SECRET_HEADER.match(val):
+                    raise Unsafe("curl: a header that carries a credential")
+            elif not val.isdigit():
+                raise Unsafe("curl: a number is expected")
+        elif a.startswith("--"):
+            if a not in _CURL_LONG:
+                raise Unsafe(f"curl {a}: not allowed")
+        elif a.startswith("-") and a != "-":
+            if not set(a[1:]) <= _CURL_FLAGS:
+                raise Unsafe(f"curl {a}: not allowed")
+        else:
+            urls.append(a)
+        i += 1
+    if not urls:
+        raise Unsafe("curl without a URL")
+    ports = _curl_ports()
+    for u in urls:
+        if any(ch in u for ch in "\\{}[]<>|^`\"'@ \t"):
+            raise Unsafe("curl: odd characters in the URL")
+        try:
+            sp = urlsplit(u)
+            host, port = (sp.hostname or "").lower(), sp.port
+        except ValueError:
+            raise Unsafe("curl: bad URL") from None
+        if sp.scheme not in ("http", "https") or "@" in sp.netloc or not _LAN_HOST.match(host):
+            raise Unsafe("curl: only http(s) to localhost or the LAN")
+        if port not in ports:
+            raise Unsafe("curl: not a known service port")
+
+
 @dataclass(frozen=True)
 class Prog:
     check: Validator = _plain
@@ -883,6 +1101,9 @@ PROGRAMS: Dict[str, Prog] = {
     # git reads: on the host only in a repository the sandbox cannot write,
     # hardened, without file contents (`_git_host`, SPEC §97.1)
     "git": Prog(_git),
+    # host only (SPEC §744): a read-only SQLite query in python, a GET on the LAN
+    "python3": Prog(_python, sandbox=False), "python": Prog(_python, sandbox=False),
+    "curl": Prog(_curl, sandbox=False),
     # sandbox only: the OpenSpec CLI, fd, tree, diff
     "openspec": Prog(_openspec, host=False),
     "fd": Prog(_forbid("xX", ("exec", "exec-batch")), host=False),
@@ -988,8 +1209,12 @@ def _host_checks(sc: Simple, prog: Prog, name: str, ctx: Ctx) -> None:
     n = len(_GIT_HARDENING_WORDS)
     if name == "git" and [w.text for w in words[1:1 + n]] == _GIT_HARDENING_WORDS:
         words = words[:1] + words[1 + n:]          # the classifier's own prefix (`_git`)
+    if ctx.skip_word is not None:
+        words = [w for w in words if w is not ctx.skip_word]      # python's code: parsed, not a path
     # 1. the secrets denylist on every word (and every `< file`)
     for t in [w.text for w in words[1:]] + sc.reads:
+        if name == "cut" and _env_names_only(words, t):
+            continue
         for cand in (t, t.split("=", 1)[1] if "=" in t else ""):
             if cand and hostops.deny_reason(_abs(cand, ctx.cwd) or cand):
                 raise Unsafe(f"{cand}: matches the secrets denylist")
@@ -1039,6 +1264,18 @@ def _host_checks(sc: Simple, prog: Prog, name: str, ctx: Ctx) -> None:
     elif name == "rg":
         ctx.inserts.append((words[-1].end, rg_exclusions()))
         ctx.notes.append("secrets excluded")
+
+
+_ENV_FILE = re.compile(r"^(?:.*/)?\.env(?:\.[A-Za-z0-9_-]+)?$")
+
+
+def _env_names_only(words: List[Word], t: str) -> bool:
+    """`cut -d= -f1 -s FILE.env`: prints the NAMES of the variables of an env file and
+    never a value (a line without `=` is dropped by -s; field 1 is what precedes the first `=`)."""
+    if not _ENV_FILE.match(t):
+        return False
+    flags = sorted(w.text for w in words[1:] if w.text != t)
+    return flags in (sorted(["-d=", "-f1", "-s"]), sorted(["-d", "=", "-f1", "-s"]))
 
 
 _GREP_VALUES = ("-e", "-f", "-m", "-A", "-B", "-C", "-d", "-D", "-g", "-t", "-T", "-M", "-j", "--regexp",
@@ -1104,7 +1341,7 @@ class Verdict:
 
 
 def classify(cmd: str, host: bool = False, cwd: Optional[str] = "/",
-             untrusted: Iterable[str] = ()) -> Verdict:
+             untrusted: Iterable[str] = (), _depth: int = 0) -> Verdict:
     """Is `cmd` read-only? `host=True`: a host_exec on the server (stricter;
     `cwd` = its working directory, `untrusted` = sandbox-writable trees)."""
     cmd = cmd or ""
@@ -1113,9 +1350,10 @@ def classify(cmd: str, host: bool = False, cwd: Optional[str] = "/",
     if len(cmd) > 4000:
         return Verdict(False, "command too long")
     try:
-        cmds = tokenize(cmd)
+        cmds = tokenize(cmd, status_ok=host, heredoc_ok=host, subst_ok=host)
+        untrusted = tuple(untrusted)
         ctx = Ctx(host=host, cwd=_abs(cwd or "/", "/") if host else "/",
-                  untrusted=_untrusted_roots(untrusted))
+                  untrusted=_untrusted_roots(untrusted), untrusted_raw=untrusted, depth=_depth)
         for sc in cmds:
             _check_simple(sc, ctx)
     except Unsafe as e:
@@ -1124,6 +1362,19 @@ def classify(cmd: str, host: bool = False, cwd: Optional[str] = "/",
     for off, text in sorted(ctx.inserts, reverse=True):
         out = out[:off] + text + out[off:]
     return Verdict(True, "", out, ", ".join(dict.fromkeys(ctx.notes)))
+
+
+def _check_substs(sc: Simple, name: str, ctx: Ctx) -> None:
+    """`$(…)` (host): only as an argument of `echo` (its output is just printed
+    there, never a path or an option of something else), and the body must be
+    itself read-only, unchanged by the classifier."""
+    if name != "echo" or sc.words[0].substs or ctx.depth >= 2 or ctx.cwd is None:
+        raise Unsafe("shell expansion ($)")
+    for w in sc.words:
+        for inner in w.substs:
+            v = classify(inner, host=True, cwd=ctx.cwd, untrusted=ctx.untrusted_raw, _depth=ctx.depth + 1)
+            if not v.readonly or v.command != inner:
+                raise Unsafe("command substitution that is not a plain read")
 
 
 def _check_simple(sc: Simple, ctx: Ctx) -> None:
@@ -1143,6 +1394,11 @@ def _check_simple(sc: Simple, ctx: Ctx) -> None:
             raise Unsafe(f"{name}: unquoted glob")
         if w.text.startswith("~") and not (w.text == "~" or w.text.startswith("~/")):
             raise Unsafe("~user expansion")
+    if sc.heredoc is not None and name not in ("python3", "python"):
+        raise Unsafe("here-document")
+    if any(w.substs for w in sc.words):
+        _check_substs(sc, name, ctx)
+    ctx.heredoc, ctx.skip_word = sc.heredoc, None
     prog.check(sc.words, ctx)
     if ctx.host:
         _host_checks(sc, prog, name, ctx)
