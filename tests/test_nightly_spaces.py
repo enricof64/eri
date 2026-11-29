@@ -147,6 +147,14 @@ def world(monkeypatch):
                 return self._send(200, {"results": []})
             if u.path == "/v1/memories/" and method == "GET":
                 return self._send(200, {"results": w.memories.get(q.get("user_id"), [])})
+            if u.path == "/v1/memories/summary-input" and method == "GET":
+                rows = [{"id": m["id"], "memory": m["memory"], "category": m["metadata"]["category"], "kind": "stated", "confirmed": False}
+                        for m in w.memories.get(q.get("user_id"), [])]
+                return self._send(200, {"results": rows, "left_out": {"unconfirmed_document_sensitive": 0, "conflict": 0, "empty": 0}})
+            if u.path == "/v1/memories/hierarchy" and method == "GET":
+                return self._send(200, {"results": []})
+            if u.path == "/v1/memories/hierarchy" and method == "POST":
+                return self._send(200, {"action": "create", "id": "h1", "copies": 0, "retire": 0})
             if u.path == "/v1/memories/" and method == "POST":
                 text = body["messages"][0]["content"]
                 return self._send(200, {"results": [{"event": "ADD", "memory": text}]})
@@ -278,9 +286,9 @@ def test_hierarchy_builds_the_space_profile_inside_it(world, monkeypatch, capsys
     mod = _load("hierarchy_t", "hierarchy.py")
     _run(world, mod, monkeypatch)
     _assert_space_rules(world)
-    layers = _work_writes(world, "/v1/memories/")
-    tags = {t for b, _h in layers for t in b.get("tags") or []}
-    assert {"l2-scenario", "l3-persona"} <= tags
+    layers = _work_writes(world, "/v1/memories/hierarchy")
+    assert {"l2", "l3"} <= {b.get("level") for b, _h in layers}
+    assert all(b.get("derived_from", {}).get("by_kind") for b, _h in layers)          # every summary says what it was built from
     assert all(h.get("X-Brain-Space") == WS for _b, h in layers)
     assert any("profile of the work space 'Lavoro'" in p for p in world.prompts)
     assert W_CANARY not in capsys.readouterr().out

@@ -52,3 +52,9 @@ export function withoutProposals(queue, ids) {
   const left = documents.reduce((n, d) => n + d.proposals.length, 0);
   return { ...queue, documents, pendingProposals: Math.max(0, queue.pendingProposals - (queue.documents.reduce((n, d) => n + d.proposals.length, 0) - left)) };
 }
+
+/** The «is this still true?» answer as the tab shows it: {cards, pending} (never throws on an old or odd answer). */
+export function normalizeStale(data) {
+  const cards = Array.isArray(data && data.results) ? data.results.filter(c => c && c.id && c.memory) : [];
+  return { cards, pending: Number.isFinite(data && data.pending) ? data.pending : cards.length };
+}

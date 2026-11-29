@@ -97,6 +97,11 @@ let proposals = null;
 let proposalsErr = null;
 let proposalsOpen = false;
 
+/* B4 «È ancora vero?»: a fact with no fact_key is never replaced by a newer value, so a daily card asks. */
+let stale = null;
+let staleErr = null;
+let staleOpen = false;
+
 // ── helpers ─────────────────────────────────────────────────────────────────
 const memTags = m => m.metadata?.tags || [];
 const memCat = m => m.metadata?.category || '';
@@ -155,6 +160,8 @@ export async function init(el) {
                aria-label="${escHtml(t('tab.memorie.review.region'))}"></section>
       <section id="mem-proposals" class="mm-conflicts mm-review"
                aria-label="${escHtml(t('tab.memorie.proposals.region'))}"></section>
+      <section id="mem-stale" class="mm-conflicts mm-review"
+               aria-label="${escHtml(t('tab.memorie.stale.region'))}"></section>
       <div class="mm-bar">
         <label class="mm-search">
           <span class="mm-search-glyph" aria-hidden="true">${icon('search', { size: 19 })}</span>
@@ -211,6 +218,7 @@ async function load() {
   loadConflicts();
   loadReview();
   loadProposals();
+  loadStale();
 }
 
 // ── the pyramid ───────────────────────────────────────────────────────────────
@@ -755,6 +763,11 @@ function handleClick(e) {
   if (btn.dataset.action === 'cf-split') { openSplitModal(btn.dataset.key); return; }
   if (btn.dataset.action === 'rv-toggle') { reviewOpen = !reviewOpen; renderReview(); return; }
   if (btn.dataset.action === 'rv-retry') { loadReview(); return; }
+  if (btn.dataset.action === 'st-toggle') { staleOpen = !staleOpen; renderStale(); return; }
+  if (btn.dataset.action === 'st-retry') { loadStale(); return; }
+  if (btn.dataset.action === 'st-yes') { answerStale(btn.dataset.id, 'yes'); return; }
+  if (btn.dataset.action === 'st-no') { answerStale(btn.dataset.id, 'no'); return; }
+  if (btn.dataset.action === 'st-later') { answerStale(btn.dataset.id, 'later'); return; }
   if (btn.dataset.action === 'pp-toggle') { proposalsOpen = !proposalsOpen; renderProposals(); return; }
   if (btn.dataset.action === 'pp-retry') { loadProposals(); return; }
   if (btn.dataset.action === 'pp-more') { loadProposals(true); return; }
@@ -905,6 +918,59 @@ function renderReview() {
       + '<div class="mm-list">' + review.map(rowHtml).join('') + '</div>';
   }
   el.innerHTML = head + `<div id="mem-rv-body" class="mm-cf-body"${open ? '' : ' hidden'}>` + body + '</div>';
+}
+
+// ── B4: «is this still true?» ───────────────────────────────────────────────
+async function loadStale() {
+  stale = null; staleErr = null;
+  renderStale();
+  try {
+    const data = await api(`/v1/memories/stale?user_id=${encodeURIComponent(state.user)}`);
+    stale = MP.normalizeStale(data);
+  } catch (e) {
+    staleErr = e.message;
+  }
+  renderStale();
+}
+
+function renderStale() {
+  const el = root && root.querySelector('#mem-stale');
+  if (!el) return;
+  const cards = stale ? stale.cards : [];
+  let stato = 'wait', sub = t('tab.memorie.stale.loading');
+  if (staleErr) { stato = 'err'; sub = t('tab.memorie.stale.error', { message: staleErr }); }
+  else if (stale && cards.length) { stato = 'warn'; sub = t('tab.memorie.stale.summary', { count: stale.pending }); }
+  else if (stale) { stato = 'ok'; sub = t('tab.memorie.stale.clean'); }
+  const apribile = !!cards.length || !!staleErr;
+  const open = staleOpen && apribile;
+  const head = `<button type="button" class="mm-cf-head" data-action="st-toggle"
+        aria-expanded="${open ? 'true' : 'false'}" aria-controls="mem-st-body" ${apribile ? '' : 'disabled'}>
+      <span class="mm-cf-dot mm-cf-dot--${escHtml(stato)}" aria-hidden="true"></span>
+      <span class="mm-cf-title">${escHtml(t('tab.memorie.stale.title'))}</span>
+      <span class="mm-cf-sub">${escHtml(sub)}</span>
+    </button>`;
+  let body = '';
+  if (staleErr) {
+    body = `<div class="mm-cf-errbox"><button type="button" class="btn btn-sm" data-action="st-retry">${escHtml(t('tab.memorie.conflicts.retry'))}</button></div>`;
+  } else if (cards.length) {
+    body = `<p class="mm-cf-intro">${escHtml(t('tab.memorie.stale.intro'))}</p>` + cards.map(c => `<div class="mm-row">
+      <div class="mm-text">${escHtml(c.memory)}</div>
+      <div class="mm-meta">${escHtml(t('tab.memorie.stale.last_evidence', { date: c.last_evidence_at || '—' }))}</div>
+      <div class="mm-actions">
+        <button type="button" class="btn btn-sm btn--primary" data-action="st-yes" data-id="${escHtml(c.id)}">${escHtml(t('tab.memorie.stale.yes'))}</button>
+        <button type="button" class="btn btn-sm" data-action="st-no" data-id="${escHtml(c.id)}">${escHtml(t('tab.memorie.stale.no'))}</button>
+        <button type="button" class="btn btn-sm" data-action="st-later" data-id="${escHtml(c.id)}">${escHtml(t('tab.memorie.stale.later'))}</button>
+      </div></div>`).join('');
+  }
+  el.innerHTML = head + `<div id="mem-st-body" class="mm-cf-body"${open ? '' : ' hidden'}>` + body + '</div>';
+}
+
+async function answerStale(id, answer) {
+  try {
+    await api(`/v1/memories/${encodeURIComponent(id)}/still-true`, { body: { answer }, archive: state.user });
+    toast(t('tab.memorie.stale.done'));
+    await load();
+  } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
 }
 
 // ── B3: proposals from documents ─────────────────────────────────────────────

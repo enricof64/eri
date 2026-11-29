@@ -30,6 +30,14 @@ Good candidates: folders of design exports and screenshots, university courses (
 guides and templates. Memories already made from those folders are **not** removed by this; they are listed by the dry run (`scripts/memory-doc-classify-dryrun.py`)
 for you to decide.
 
+## Summaries and «is this still true?»
+
+The weekly summaries (`scripts/hierarchy.py`) are rewritten in place, one per category and one profile per person, and say what they were built from
+(`provenance.derived_from`: counts by kind, how many you confirmed, the weakest kind). Unconfirmed document facts about preferences, health, identity or
+relationships never enter a summary. `python3 scripts/hierarchy.py --plan` prints counts only (what would be created, updated, retired); `HIERARCHY_CLEANUP=1` also retires
+older duplicate copies (soft, reversible). A fact that has no key is never replaced by a newer value, so *Memories → Is it still true?* asks about one a day
+(`MEMORY_STILL_TRUE_DAILY`): yes confirms it, no retires it, later asks again in 30 days.
+
 ## Settings (on the `mem0-ingest` container, and one on `mem0-api`)
 
 | Variable | Default | |
@@ -41,6 +49,8 @@ for you to decide.
 | `DISTILL_EXCLUDE_PATHS` | empty | `nodistill` by path |
 | `INGEST_NODISTILL_TAGS` | `nodistill` | tag names that mean `nodistill` |
 | `MEMORY_PROPOSAL_DAILY_DOCS` (mem0-api) | `5` | documents shown per day |
+| `MEMORY_STILL_TRUE_DAILY` (mem0-api) | `1` | «is this still true?» cards per day |
+| `HIERARCHY_CLEANUP` (host cron) | off | `1` retires older duplicate summaries |
 
 **Deploy order**: apply migrations `0020_distill_classification` and `0021_memory_proposals`, then `mem0-api`, then `mem0-ingest`.
 If the ingest has to go first, start it with `DISTILL_CLASSIFY=shadow`.

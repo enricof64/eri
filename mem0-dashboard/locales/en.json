@@ -2967,6 +2967,22 @@
           "third_party_fact": "a fact about a contact, not about you",
           "household_member": "a fact about a family member"
         }
+      },
+      "stale": {
+        "region": "Is it still true?",
+        "title": "Is it still true?",
+        "loading": "checking…",
+        "error": "Unavailable: {message}",
+        "clean": "nothing to check today",
+        "summary_one": "{count} fact to check",
+        "summary_many": "{count} facts to check",
+        "summary_other": "{count} facts to check",
+        "intro": "A fact with no key is never replaced by a newer value: when we have not heard about it for a while we ask, one question a day. «Yes» confirms it, «No» retires it, «Later» asks again in 30 days.",
+        "last_evidence": "last confirmed: {date}",
+        "yes": "Yes, still true",
+        "no": "No, not any more",
+        "later": "Later",
+        "done": "Done"
       }
     },
     "wiki": {

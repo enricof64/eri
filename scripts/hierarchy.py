@@ -13,8 +13,12 @@ client retrieves them like anything else:
                    tagged l3-persona. Gives any client instant orientation in
                    a single hit, and feeds the Hermes AGENTS.md sync.
 
-Upserts in place (PATCH by id) so there is always exactly one L2 per
-(user, category) and one L3 per user. DRY_RUN=1 prints, writes nothing.
+Upserts in place (mem0-api POST /v1/memories/hierarchy replaces the existing summary, found in SQL) so there is always
+exactly one L2 per (user, category) and one L3 per user, each carrying `provenance.derived_from` (counts by kind, how many a
+person confirmed, the weakest kind, source ids). Unconfirmed document facts of a sensitive category (preference, health,
+identity, relationship) never enter a summary. DRY_RUN=1 prints the plan and the text, writes nothing.
+`--plan` prints counts only (no model call, no write): what a regeneration would create, update and retire.
+HIERARCHY_CLEANUP=1 additionally retires (soft, `superseded`) older duplicate copies; off by default.
 """
 import json, os, urllib.request
 from datetime import date
@@ -79,21 +83,31 @@ def llm(prompt, max_tokens=8000):
     return (msg.get("content") or msg.get("reasoning_content") or "").strip()
 
 
-def upsert(user, text, tags, category, existing):
-    """existing: {frozenset(tags): memory_id} for this user's hierarchy memories."""
-    key = (tags[0], category or "")
-    mid = existing.get(key)
+_WEAKEST_ORDER = ("unknown", "conversation", "imported", "derived", "document", "stated")
+
+
+def provenance_of(items):
+    """What a summary was built from, for its `provenance.derived_from`: counts by kind, how many were confirmed by a person,
+    the weakest kind present (a document nobody confirmed is weaker than a stated fact), and up to 50 source ids."""
+    by_kind, confirmed = {}, 0
+    for it in items:
+        by_kind[it["kind"]] = by_kind.get(it["kind"], 0) + 1
+        confirmed += 1 if it.get("confirmed") else 0
+    weakest = next((k for k in _WEAKEST_ORDER if k in by_kind), "unknown") if by_kind else "unknown"
+    return {"total": len(items), "by_kind": by_kind, "confirmed": confirmed, "weakest": weakest,
+            "source_ids": [it["id"] for it in items[:50]]}
+
+
+def upsert(user, level, text, category, derived):
+    """Replace the summary of (user, level, category) in place, with its provenance: the server finds the existing one in SQL, so
+    there is never a second copy. HIERARCHY_CLEANUP=1 also retires older copies left by the former limit=3000 bug (soft)."""
+    body = {"user_id": user, "level": level, "category": category, "text": text, "derived_from": derived,
+            "cleanup": os.getenv("HIERARCHY_CLEANUP", "") not in ("", "0"), "dry_run": DRY_RUN}
+    res = api("/v1/memories/hierarchy", body)
     if DRY_RUN:
-        print(f"--- DRY {user} {key} ({'update ' + mid[:8] if mid else 'create'}) ---\n"
+        print(f"--- DRY {user} {level}/{category or '-'} ({res['action']}, {res['copies']} copies, retire {res['retire']}) ---\n"
               f"{_spaces.redact(user, text)}\n")
-        return
-    if mid:
-        api(f"/v1/memories/{mid}", {"memory": text}, method="PATCH")
-    else:
-        api("/v1/memories/", {"messages": [{"role": "user", "content": text}],
-                              "user_id": user, "infer": False,
-                              "tags": tags, "category": category,
-                              "metadata": {"source_ui": "hierarchy-cron"}})
+    return res
 
 
 def main():
@@ -104,40 +118,54 @@ def main():
             one_user(u, today)
 
 
-def one_user(u, today):
-    user, kind = u["user_id"], u.get("kind", "human")
-    # limit esplicito: senza, la paginazione predefinita tronca e la persona
-    # gia' esistente non entra nella pagina. Il risultato non e' un errore ma
-    # un DUPLICATO: `existing` non la trova e upsert() crea invece di aggiornare.
-    # Successo davvero: `alice` (778 memorie) si e' ritrovato con tre [Persona]
-    # di date diverse, e il consumatore poteva pescare la piu' vecchia.
-    res = api(f"/v1/memories/?user_id={user}&limit=3000")
-    mems, existing = [], {}
-    for m in res.get("results", []):
-        meta = m.get("metadata") or {}
-        tags = set(meta.get("tags") or [])
-        if meta.get("type") in ("coding_session", "journal"):
-            continue
-        hier = tags & HIER_TAGS
-        if hier:
-            existing[(next(iter(hier)), meta.get("category") or "")] = m["id"]
-            continue
-        if tags & SKIP_TAGS:
-            continue
-        mems.append((meta.get("category") or "altro", m.get("memory", "")))
-    if len(mems) < MIN_GROUP:
-        print(f"{user}: {len(mems)} memories, skipped")
-        return
-
+def plan(u):
+    """--plan: what a regeneration from scratch WOULD do, counts only, no model call and no write."""
+    user = u["user_id"]
+    inp = api(f"/v1/memories/summary-input?user_id={user}")
+    ex = api(f"/v1/memories/hierarchy?user_id={user}").get("results", [])
     groups = {}
-    for cat, txt in mems:
-        groups.setdefault(cat, []).append(txt)
-
-    who = (u.get("persona_prompt") or "").strip() or u.get("display_name") or user.title()
-    l2_texts = []
+    for it in inp.get("results", []):
+        groups.setdefault(it["category"], []).append(it)
+    copies = {}
+    for e in ex:
+        copies.setdefault((e["level"], e["category"]), []).append(e["id"])
+    print(f"{user}: {len(inp.get('results', []))} memories usable, left out {inp.get('left_out')}")
     for cat, items in sorted(groups.items()):
         if len(items) < MIN_GROUP:
             continue
+        n = len(copies.get(("l2-scenario", cat), []))
+        pv = provenance_of(items)
+        print(f"  L2 {cat}: {len(items)} memories ({pv['by_kind']}, {pv['confirmed']} confirmed) -> "
+              f"{'update' if n else 'create'}; existing copies {n}, would retire {max(0, n - 1)}")
+    print(f"  L3 persona: existing copies {len(copies.get(('l3-persona', ''), []))}")
+    orphans = [k for k in copies if k[0] == "l2-scenario" and len(groups.get(k[1], [])) < MIN_GROUP]
+    if orphans:
+        print(f"  L2 summaries whose category has fewer than {MIN_GROUP} usable memories: {len(orphans)} categories (kept, not rewritten)")
+
+
+def one_user(u, today):
+    user, kind = u["user_id"], u.get("kind", "human")
+    # The input and the existing summaries come from two SQL-backed reads (mem0-api lifecycle.py), no page limit: the former
+    # `GET /v1/memories/?limit=3000` truncated BEFORE the superseded filter, missed the existing summaries and created a
+    # new one every week (162 live copies for a person with ~6,800 rows). Unconfirmed document facts of a sensitive category
+    # are left out by the server.
+    res = api(f"/v1/memories/summary-input?user_id={user}")
+    mems = res.get("results", [])
+    if len(mems) < MIN_GROUP:
+        print(f"{user}: {len(mems)} memories, skipped")
+        return
+    left_out = res.get("left_out") or {}
+
+    groups = {}
+    for m in mems:
+        groups.setdefault(m["category"], []).append(m)
+
+    who = (u.get("persona_prompt") or "").strip() or u.get("display_name") or user.title()
+    l2_texts, l2_items = [], []
+    for cat, group in sorted(groups.items()):
+        if len(group) < MIN_GROUP:
+            continue
+        items = [m["memory"] for m in group]
         listing = "\n".join(f"- {t}" for t in items)[:12000]
         where = (f"the shared work memory of the work space '{_spaces.name_of(user)}' "
                  "(projects, decisions, people's roles — never private lives)"
@@ -151,8 +179,9 @@ def one_user(u, today):
         if not text:
             continue
         text = f"[Scenario: {cat} — updated {today}] {text}"
-        upsert(user, text, ["l2-scenario"], cat, existing)
+        upsert(user, "l2", text, cat, {**provenance_of(group), "left_out": left_out})
         l2_texts.append(text)
+        l2_items.extend(group)
         print(f"{user}/{cat}: L2 from {len(items)} memories")
 
     if l2_texts:
@@ -186,10 +215,15 @@ def one_user(u, today):
                 f"projects and open threads. No invented details.\n\n{joined}\n\nProfile:")
         persona = llm(persona_prompt)
         if persona:
-            upsert(user, f"[Persona — updated {today}] {persona}",
-                   ["l3-persona"], None, existing)
+            upsert(user, "l3", f"[Persona — updated {today}] {persona}", None, {**provenance_of(l2_items), "left_out": left_out})
             print(f"{user}: L3 persona updated")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--plan" in sys.argv:
+        for _u in fetch_users():
+            with _spaces.acting_in(_u["user_id"]):
+                plan(_u)
+    else:
+        main()

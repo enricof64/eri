@@ -30,6 +30,14 @@ Candidati tipici: cartelle di export grafici e screenshot, corsi universitari (q
 Le memorie già create da quelle cartelle **non** vengono tolte da questa funzione: le elenca il dry run (`scripts/memory-doc-classify-dryrun.py`) perché
 sia tu a decidere.
 
+## Riassunti e «è ancora vero?»
+
+I riassunti settimanali (`scripts/hierarchy.py`) vengono riscritti sul posto, uno per categoria e un profilo per persona, e dicono da che cosa nascono
+(`provenance.derived_from`: conteggi per tipo, quanti hai confermato, il tipo più debole). I fatti da documento non confermati su preferenze, salute, identità o
+relazioni non entrano mai in un riassunto. `python3 scripts/hierarchy.py --plan` stampa solo conteggi (cosa creerebbe, aggiornerebbe, ritirerebbe); `HIERARCHY_CLEANUP=1`
+ritira anche le copie duplicate più vecchie (in modo morbido, reversibile). Un fatto senza chiave non viene mai sostituito da un valore più nuovo, quindi
+*Memorie → È ancora vero?* ne chiede uno al giorno (`MEMORY_STILL_TRUE_DAILY`): sì lo conferma, no lo ritira, più tardi lo riprende fra 30 giorni.
+
 ## Impostazioni (sul container `mem0-ingest`, e una su `mem0-api`)
 
 | Variabile | Predefinito | |
@@ -41,6 +49,8 @@ sia tu a decidere.
 | `DISTILL_EXCLUDE_PATHS` | vuoto | `nodistill` per percorso |
 | `INGEST_NODISTILL_TAGS` | `nodistill` | nomi di tag che significano `nodistill` |
 | `MEMORY_PROPOSAL_DAILY_DOCS` (mem0-api) | `5` | documenti mostrati al giorno |
+| `MEMORY_STILL_TRUE_DAILY` (mem0-api) | `1` | carte «è ancora vero?» al giorno |
+| `HIERARCHY_CLEANUP` (cron dell'host) | spento | `1` ritira i riassunti duplicati più vecchi |
 
 **Ordine di deploy**: applica le migrazioni `0020_distill_classification` e `0021_memory_proposals`, poi `mem0-api`, poi `mem0-ingest`.
 Se l'ingest deve andare per primo, avvialo con `DISTILL_CLASSIFY=shadow`.

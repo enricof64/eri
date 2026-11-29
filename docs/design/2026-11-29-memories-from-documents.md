@@ -314,6 +314,15 @@ The two are close: most of the recall gain over the baseline comes from the new 
 not from the wording. Misses that remain: a premium and renewal date of an insurance letter, a passport deadline (fact dropped by the number check when the model rewrites "3 pm"
 as "15:00"), a warranty. The number check is deliberately strict; a unit conversion costs one fact, an invented figure costs a wrong memory.
 
+### 11.5 Block B4: summaries and the life of a fact (read-only measurements, nothing regenerated)
+
+Counted in SQL on the main user's data, no text read: **167 live L2 summaries for 16 categories** (about ten copies each) and 12 live L3, because the weekly job could not find
+its own summaries (`limit=3000` truncates before the superseded filter). 2,928 memories are usable as summary input; **322 unconfirmed document facts of a sensitive category would now be left
+out** (before, the false preferences were summarised into 11 summaries). About **794 facts with no `fact_key` are past the age of their category** (finance 273, asset 203, commitment 179,
+relationship 63, health 52, preference 23): at one card a day that is more than two years of questions, so the owner has to decide the budget and whether dated records (payslips, contracts, assets)
+should be asked at all or expire by their own end date (section 12, items 8 and 9). Nothing is regenerated or retired by this block: the weekly cron starts replacing in place with provenance;
+retiring the old copies needs `HIERARCHY_CLEANUP=1` and the owner's OK.
+
 ## 12. Decisions for the owner
 
 1. **"Doubts"** (`unknown`, `mixed`, classifier confidence < 0.7): proposals (proposed default), or skipped?
@@ -324,7 +333,10 @@ as "15:00"), a warranty. The number check is deliberately strict; a unit convers
 4. **Third-party sheets**: facts on a contact go to Monica as proposals; confirm who reviews them.
 5. **Proposal expiry** (60 days) and the review budget (cards a day).
 6. **Model for the classifier**: the daily driver (default), or a smaller one for ambiguous documents only.
-7. **Documents about a household member** (partner, child) stored in the owner's folders: `skip` (today, as `subject=third`), `propose`, or a `household` memory? The dry run shows ~170 such documents.
+7. **Documents about a household member (decided: proposals, reviewed in the queue)** (partner, child) stored in the owner's folders: `skip` (today, as `subject=third`), `propose`, or a `household` memory? The dry run shows ~170 such documents.
+
+8. **Retire the ~150 duplicate summaries** with `HIERARCHY_CLEANUP=1` (soft, reversible) after a look at `scripts/hierarchy.py --plan`.
+9. **«Is this still true?» budget and scope**: 1 card a day against ~800 candidates; which categories (finance and asset are 60% of them and are mostly dated records), and whether a stale fact should also lose retrieval weight (not done).
 
 ## 13. Risks
 

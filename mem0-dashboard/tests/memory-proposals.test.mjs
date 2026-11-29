@@ -43,3 +43,8 @@ test('after a decision the proposals leave, and a document with none left disapp
   assert.equal(b.documents.length, 0);
   assert.equal(b.pendingProposals, 3);
 });
+
+test('the «still true» answer is normalised and never throws', () => {
+  assert.deepEqual(MP.normalizeStale({ pending: 3, results: [{ id: 'a', memory: 'x' }, { id: '', memory: 'y' }, null] }), { cards: [{ id: 'a', memory: 'x' }], pending: 3 });
+  assert.deepEqual(MP.normalizeStale(null), { cards: [], pending: 0 });
+});

@@ -3018,6 +3018,22 @@
           "third_party_fact": "fatto su un contatto, non su di te",
           "household_member": "fatto su un familiare"
         }
+      },
+      "stale": {
+        "region": "È ancora vero?",
+        "title": "È ancora vero?",
+        "loading": "controllo…",
+        "error": "Non disponibile: {message}",
+        "clean": "niente da verificare per oggi",
+        "summary_one": "{count} fatto da verificare",
+        "summary_many": "{count} di fatti da verificare",
+        "summary_other": "{count} fatti da verificare",
+        "intro": "Un fatto senza chiave non viene mai sostituito da un valore più nuovo: se non ne sentiamo parlare da tempo, te lo chiediamo, una domanda al giorno. «Sì» lo conferma, «No» lo mette fra i vecchi, «Più tardi» lo riprende fra 30 giorni.",
+        "last_evidence": "ultima conferma: {date}",
+        "yes": "Sì, è ancora vero",
+        "no": "No, non più",
+        "later": "Più tardi",
+        "done": "Fatto"
       }
     },
     "wiki": {
