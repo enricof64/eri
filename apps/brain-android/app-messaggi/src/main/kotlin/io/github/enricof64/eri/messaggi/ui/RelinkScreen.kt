@@ -207,6 +207,8 @@ private fun GoogleSignInWebView(url: String, onSignedIn: (String) -> Unit, modif
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.saveFormData = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 cm.setAcceptCookie(true)
                 cm.setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
@@ -223,7 +225,8 @@ private fun GoogleSignInWebView(url: String, onSignedIn: (String) -> Unit, modif
                         onSignedIn(header)
                     }
                 }
-                loadUrl(url)
+                // The URL comes from the bridge: only Google's own https pages (audit 2026-11-29)
+                if (LoginUrlPolicy.allows(url, LoginUrlPolicy.GOOGLE)) loadUrl(url)
             }
         },
         onRelease = { it.stopLoading(); it.clearHistory(); it.clearCache(true); it.destroy() },

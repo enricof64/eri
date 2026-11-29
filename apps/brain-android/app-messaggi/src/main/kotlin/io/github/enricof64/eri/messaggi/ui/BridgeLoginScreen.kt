@@ -1,6 +1,11 @@
 package io.github.enricof64.eri.messaggi.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
+import android.webkit.WebResourceRequest
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -36,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -63,6 +69,7 @@ fun BridgeLoginScreen(vm: BridgeLoginViewModel, name: String, methods: List<Stri
     val c = BrainTheme.colors
     val ui by vm.ui.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { onDispose { vm.leave() } }
+    SecureWindow()
     BackHandler { onClose(ui is BridgeLoginUi.Done) }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,6 +105,23 @@ fun BridgeLoginScreen(vm: BridgeLoginViewModel, name: String, methods: List<Stri
             }
         }
     }
+}
+
+/** The login screen shows a password, a 2FA code or a signed-in page: no screenshot, no snapshot in the recents (audit 2026-11-29). */
+@Composable
+private fun SecureWindow() {
+    val ctx = LocalContext.current
+    DisposableEffect(ctx) {
+        val window = ctx.findActivity()?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 internal fun bridgeLoginProblemText(p: BridgeLoginProblem): StringResource = when (p) {
@@ -234,6 +258,8 @@ private fun InstagramSignInWebView(s: BridgeLoginUi.Cookies, onSignedIn: (String
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.saveFormData = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
                 // The bridge names the user agent its session is meant to come from; without one the WebView's own stays.
                 if (s.userAgent.isNotBlank()) settings.userAgentString = s.userAgent
                 cm.setAcceptCookie(true)
@@ -248,10 +274,13 @@ private fun InstagramSignInWebView(s: BridgeLoginUi.Cookies, onSignedIn: (String
                     onSignedIn(header)
                 }
                 webViewClient = object : WebViewClient() {
+                    // Only Instagram's own pages (and Facebook for "Continue with Facebook") load in this view: no phishing page, no http.
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
+                        !LoginUrlPolicy.allows(request?.url?.toString(), LoginUrlPolicy.INSTAGRAM)
                     override fun onPageFinished(view: WebView?, finished: String?) = check(finished)
                     override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = check(url)
                 }
-                loadUrl(s.loginUrl.takeIf { it.startsWith("https://") } ?: "$INSTAGRAM_COOKIE_URL/accounts/login/")
+                loadUrl(s.loginUrl.takeIf { LoginUrlPolicy.allows(it, LoginUrlPolicy.INSTAGRAM) } ?: "$INSTAGRAM_COOKIE_URL/accounts/login/")
             }
         },
         onRelease = { it.stopLoading(); it.clearHistory(); it.clearCache(true); it.destroy() },

@@ -159,6 +159,8 @@ class MainActivity : ComponentActivity() {
 
     /** The new chat a widget or a shortcut asks for; switches to its profile first when it names another one. */
     private fun newChat(intent: Intent) {
+        // The activity is exported: only the intents this app built (widgets, shortcuts) may start a chat or the voice mode.
+        if (!NewChatGuard.matches(NewChatGuard.nonce(this), intent.getStringExtra(EXTRA_NONCE))) return
         val req = ChatRequest(
             profileId = intent.getStringExtra(EXTRA_PROFILE_ID),
             agentId = intent.getStringExtra(EXTRA_AGENT_ID),
@@ -180,12 +182,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_PROFILE_ID = "io.github.enricof64.eri.chat.extra.PROFILE_ID"
         const val EXTRA_AGENT_ID = "io.github.enricof64.eri.chat.extra.AGENT_ID"
         const val EXTRA_VOICE = "io.github.enricof64.eri.chat.extra.VOICE"
+        /** Per-install secret that proves an `ACTION_NEW_CHAT` intent was built by this app ([NewChatGuard]). */
+        const val EXTRA_NONCE = "io.github.enricof64.eri.chat.extra.NONCE"
 
         fun newChatIntent(context: Context, profileId: String? = null, agentId: String? = null, voice: Boolean = false): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_NEW_CHAT)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .apply {
+                    putExtra(EXTRA_NONCE, NewChatGuard.nonce(context))
                     profileId?.let { putExtra(EXTRA_PROFILE_ID, it) }
                     agentId?.let { putExtra(EXTRA_AGENT_ID, it) }
                     if (voice) putExtra(EXTRA_VOICE, true)
