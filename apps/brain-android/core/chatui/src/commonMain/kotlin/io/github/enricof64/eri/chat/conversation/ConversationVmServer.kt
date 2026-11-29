@@ -187,6 +187,7 @@ internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: 
             _events.tryEmit(ConversationEvent.Notice(texts.replyNotFound.ifBlank { m.message }))
         }
     }
+    if (temporaryMode && m is ServerMessage.Done && m.turnId == before.turnId) _state.update { tempTree.finish(it, m.turnId) }
     if (m is ServerMessage.Done && m.turnId == before.turnId) {
         val cid = m.conversationId ?: _state.value.conversation?.id ?: return
         if (m.timings?.paid != null) refreshPaidTotal(cid)

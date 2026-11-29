@@ -81,7 +81,9 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     _editing.value = null
     if (deep) _deepSearch.value = false
     if (image) _imageMode.update { it.copy(active = false) }
-    val parentId = edit?.let { ConversationReducer.editParent(it) }
+    // a temporary chat names the parent on every turn: the server's tree may be on another branch than the one shown (SPEC §713.15)
+    val parentId = if (temporaryMode) (edit?.let { ConversationReducer.editParent(it) } ?: tempTree.tip(before.messages))
+        else edit?.let { ConversationReducer.editParent(it) }
     val mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else if (image) ClientMessage.Text.MODE_IMAGE else null
     val share = pendingShare.also { pendingShare = null }
     viewModelScope.launch {

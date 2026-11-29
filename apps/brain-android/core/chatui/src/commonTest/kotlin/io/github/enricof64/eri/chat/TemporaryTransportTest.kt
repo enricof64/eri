@@ -42,7 +42,7 @@ class TemporaryTransportTest {
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
     /** [ready] is what the server answers to the hello; null = nothing (the test emits it later). */
-    private class Sock(val ready: ServerMessage? = ServerMessage.Ready("s1", ephemeral = true), var answer: Boolean = true) : AssistTransport {
+    private class Sock(val ready: ServerMessage? = ServerMessage.Ready("s1", ephemeral = true), var answer: Boolean = true, val ids: Boolean = false) : AssistTransport {
         val sent = mutableListOf<ClientMessage>()
         var closed = false
         private val inbox = Channel<AssistFrame>(Channel.UNLIMITED)
@@ -54,7 +54,7 @@ class TemporaryTransportTest {
             if (message is ClientMessage.Hello && ready != null) emit(ready)
             if (message is ClientMessage.Text && answer) {
                 emit(ServerMessage.TextDone(message.turnId, "ok"))
-                emit(ServerMessage.Done(message.turnId))
+                emit(ServerMessage.Done(message.turnId, messageId = if (ids) "e-${message.turnId}" else null))
             }
             if (message is ClientMessage.Cancel) emit(ServerMessage.Done(message.turnId, cancelled = true))
         }
@@ -83,7 +83,7 @@ class TemporaryTransportTest {
         assertEquals(true, h.ephemeral); assertEquals("chat", h.client)
         assertNull(h.conversationId); assertNull(h.sessionId); assertNull(h.spaceId); assertEquals(listOf("set_timer"), h.deviceTools.map { it.name })
         val text = s.sent.filterIsInstance<ClientMessage.Text>().single()
-        assertNull(text.conversationId); assertNull(text.parentId); assertNull(text.replyTo)
+        assertNull(text.conversationId); assertEquals("root", text.parentId); assertNull(text.replyTo)
         assertEquals("ok", t.state.value.messages.last().text)
         assertNull(t.state.value.conversation)
         noArchive()
@@ -253,5 +253,62 @@ class TemporaryTransportTest {
         assertEquals(ClientMessage.Text.MODE_DEEP_RESEARCH, text.mode)
         assertNull(text.conversationId)
         noArchive()
+    }
+
+    private fun texts(s: Sock) = s.sent.filterIsInstance<ClientMessage.Text>()
+
+    @Test fun every_turn_names_its_parent_and_the_answer_ids_are_the_servers() = runTest {
+        val s = Sock(ids = true); socks += s
+        val t = temp()
+        t.send("one"); t.send("two")
+        val (a, b) = texts(s)
+        assertEquals("root", a.parentId)
+        assertEquals("e-${a.turnId}", b.parentId)
+        assertEquals(listOf("u-e-${a.turnId}", "e-${a.turnId}", "u-e-${b.turnId}", "e-${b.turnId}"), t.state.value.messages.map { it.id })
+        noArchive()
+    }
+
+    @Test fun editing_a_question_sends_the_answer_before_it_and_keeps_the_old_branch() = runTest {
+        val s = Sock(ids = true); socks += s
+        val t = temp()
+        t.send("one"); t.send("two")
+        val firstAnswer = "e-${texts(s)[0].turnId}"
+        val second = t.state.value.messages[2]
+        t.startEdit(second)
+        t.send("two, reworded")
+        assertEquals(firstAnswer, texts(s).last().parentId)
+        val shown = t.state.value.messages
+        assertEquals(listOf("one", "ok", "two, reworded", "ok"), shown.map { it.text })
+        assertEquals("2/2", shown[2].siblings?.label)
+        t.switchBranch(shown[2].siblings!!.previous!!)
+        assertEquals(listOf("one", "ok", "two", "ok"), t.state.value.messages.map { it.text })
+        assertEquals("1/2", t.state.value.messages[2].siblings?.label)
+        // the next message continues the branch on screen, and says so
+        t.send("three")
+        assertEquals("e-${texts(s)[1].turnId}", texts(s).last().parentId)
+        noArchive()
+    }
+
+    @Test fun regenerating_re_sends_the_question_under_the_same_parent() = runTest {
+        val s = Sock(ids = true); socks += s
+        val t = temp()
+        t.send("one"); t.send("two")
+        val last = t.state.value.messages.last()
+        t.regenerate(last)
+        val (_, second, again) = texts(s)
+        assertEquals("two", again.text); assertEquals(second.parentId, again.parentId)
+        val shown = t.state.value.messages
+        assertEquals(4, shown.size)
+        assertEquals("2/2", shown.last().siblings?.label)
+        assertEquals("2/2", shown[2].siblings?.label)
+        noArchive()
+    }
+
+    @Test fun a_question_with_a_file_is_not_edited_and_a_failed_turn_has_no_branch() = runTest {
+        val s = Sock(ids = false); socks += s
+        val t = temp()
+        t.send("one")
+        t.startEdit(t.state.value.messages[0])
+        assertNull(t.editing.value, "a turn the server gave no id cannot be edited")
     }
 }

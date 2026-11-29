@@ -484,12 +484,12 @@ fun ChatHome(
             }
         } else null,
         onShare = { m -> platform.shareText(cs.conversation?.title ?: appName, m.text) },
-        onEdit = if (cs.canSend && !tmp) { m: UiMessage -> conversation.startEdit(m) } else null,
+        onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,
         // SPEC §350: no «Rispondi» in a read-only chat (canSend is false there)
         onReply = if (cs.canSend && !tmp) { m: UiMessage -> conversation.startReply(m) } else null,
-        onRegenerate = if (cs.canSend && !tmp) { m: UiMessage -> conversation.regenerate(m) } else null,
+        onRegenerate = if (cs.canSend) { m: UiMessage -> conversation.regenerate(m) } else null,
         onReadAloud = { m -> readAloud(m.text) },
-        onSwitchBranch = if (!cs.offlineCopy && !tmp) { id: String -> conversation.switchBranch(id) } else null,
+        onSwitchBranch = if (!cs.offlineCopy) { id: String -> conversation.switchBranch(id) } else null,
         onPromote = if (cs.canPromote) { m: UiMessage ->
             // the turn = the question that produced this answer
             conversation.promote(if (m.role == Role.ASSISTANT) m.parentId else m.id)

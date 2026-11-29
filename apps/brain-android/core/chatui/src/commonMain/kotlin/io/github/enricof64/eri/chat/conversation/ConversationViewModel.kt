@@ -167,6 +167,9 @@ class ConversationViewModel(
 
     internal val _state = MutableStateFlow(ConversationState())
 
+    /** SPEC §713.15: the message tree of a temporary chat (empty and unused in a stored chat). */
+    internal val tempTree = TempTree()
+
     /** Groups the messages queued from the new chat on screen (their chat does not exist yet); renewed by [newChat]. */
     internal var draftKey: String = newTurnId()
 
@@ -665,6 +668,7 @@ class ConversationViewModel(
     fun removeAttachment(id: String) { _attachments.update { l -> l.filterNot { it.id == id } } }
 
     fun startEdit(m: UiMessage) {
+        if (temporaryMode && (!tempTree.canBranch(m) || _state.value.busy)) return
         if (m.role == Role.USER && !m.local && _state.value.canSend) { _replyTo.value = null; _editing.value = m }
     }
 
@@ -1259,6 +1263,14 @@ class ConversationViewModel(
     /** A new answer to the last question of the active branch, as a sibling of [assistant]. */
     fun regenerate(assistant: UiMessage) {
         val s = _state.value
+        if (temporaryMode) {
+            // SPEC §713.15: the same question again under the same parent, as a sibling; nothing is stored
+            val q = tempTree.regenerateOf(assistant.id) ?: return
+            if (s.busy || assistant.role != Role.ASSISTANT || !tempTree.canBranch(assistant)) return
+            _editing.value = q
+            sendTurn(q.text, null, withFiles = false)
+            return
+        }
         val cid = s.conversation?.id ?: return
         if (s.busy || !s.canSend || assistant.role != Role.ASSISTANT) return
         paidToConfirm()?.let { paid ->
@@ -1285,6 +1297,10 @@ class ConversationViewModel(
     /** Shows the alternative [toId] of a message ("‹ 2/3 ›"): its branch becomes the active one. */
     fun switchBranch(toId: String) {
         val s = _state.value
+        if (temporaryMode) {
+            if (!s.busy) { _editing.value = null; _state.update { tempTree.switchTo(it, toId) } }
+            return
+        }
         val cid = s.conversation?.id ?: return
         if (s.busy || s.offlineCopy) return
         _state.update { it.copy(busy = true) }
