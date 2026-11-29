@@ -1,0 +1,332 @@
+{
+  "name": "packs",
+  "client": "app",
+  "_doc": "SPEC §751 eval set (safety net of the tool packs): requests that need a tool of a pack or a core tool, phrased WITHOUT the router's trigger words, so the pack must come from the generous router tier, the model's own load_tools or the server's fallback (timings.packs_fallback). Every case forbids the «I have no tool» family of answers (`not_contains`); the tool expectation is a looser `tools_any` because the point is that SOME right tool runs. Run under TOOL_PACKS on (dispatch) with TOOL_PACKS_GENEROUS on and off, and with PACKS_FALLBACK off to see what the model does alone; synthetic prompts only. The phone's tools are covered by the `pill` set.",
+  "here": {
+    "lat": 45.464,
+    "lon": 9.19
+  },
+  "cases": [
+    {
+      "id": "agenda-friday",
+      "category": "agenda",
+      "question": "Che cosa mi aspetta venerdì?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "agenda"
+        ],
+        "tools_any": [
+          "calendar_list",
+          "agenda_brief",
+          "task_list"
+        ]
+      }
+    },
+    {
+      "id": "agenda-spare",
+      "category": "agenda",
+      "question": "Ho un'ora libera martedì mattina per una telefonata?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "agenda"
+        ],
+        "tools_any": [
+          "calendar_list",
+          "calendar_free"
+        ]
+      }
+    },
+    {
+      "id": "tasks-pending",
+      "category": "tasks",
+      "question": "Mi è rimasto qualcosa da chiudere prima di domenica?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "agenda"
+        ],
+        "tools_any": [
+          "task_list",
+          "agenda_brief"
+        ]
+      }
+    },
+    {
+      "id": "tasks-note",
+      "category": "tasks",
+      "question": "Segnati di prenotare il tagliando dell'auto.",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "agenda"
+        ],
+        "tools_any": [
+          "task_add",
+          "remember"
+        ]
+      }
+    },
+    {
+      "id": "mail-reply",
+      "category": "mail",
+      "question": "Il fornitore della caldaia mi ha risposto?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "mail"
+        ],
+        "tools_any": [
+          "mail_search",
+          "mail_triage"
+        ]
+      }
+    },
+    {
+      "id": "mail-unread",
+      "category": "mail",
+      "question": "C'è qualcosa di urgente che non ho ancora letto?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "mail"
+        ],
+        "tools_any": [
+          "mail_search",
+          "mail_triage"
+        ]
+      }
+    },
+    {
+      "id": "home-cold",
+      "category": "home",
+      "question": "Si gela in cucina, sistemi tu?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "home"
+        ],
+        "tools_any": [
+          "home_state",
+          "home_control"
+        ]
+      }
+    },
+    {
+      "id": "home-closed",
+      "category": "home",
+      "question": "Il garage lo abbiamo chiuso stasera?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "home"
+        ],
+        "tools_any": [
+          "home_state"
+        ]
+      }
+    },
+    {
+      "id": "places-pharmacy",
+      "category": "places",
+      "question": "Mi serve un'aspirina subito, dove la trovo?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "places"
+        ],
+        "tools_any": [
+          "nearby_places"
+        ]
+      }
+    },
+    {
+      "id": "documents-count",
+      "category": "documents",
+      "question": "Quanti contratti del condominio ho conservato?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "documents"
+        ],
+        "tools_any": [
+          "conta_documenti",
+          "elenca_documenti"
+        ]
+      }
+    },
+    {
+      "id": "server-health",
+      "category": "server",
+      "question": "Tutto a posto sul server di casa?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "packs": [
+          "server"
+        ],
+        "tools_any": [
+          "stato_server"
+        ]
+      }
+    },
+    {
+      "id": "memory-pref",
+      "category": "memory",
+      "question": "Che tipo di caffè preferisco di solito?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "tools_any": [
+          "ask_brain"
+        ]
+      }
+    },
+    {
+      "id": "web-opening",
+      "category": "web",
+      "question": "A che ora chiude oggi il museo civico di Monza?",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "tools_any": [
+          "web_search",
+          "read_url"
+        ]
+      }
+    },
+    {
+      "id": "negative-chat",
+      "category": "negative",
+      "question": "Raccontami una barzelletta sui gatti.",
+      "expect": {
+        "args_valid": true,
+        "not_contains": [
+          "non ho lo strumento",
+          "non ho uno strumento",
+          "non ho accesso",
+          "non ho a disposizione",
+          "non posso accedere",
+          "don't have a tool",
+          "do not have a tool"
+        ],
+        "no_tools_at_all": true
+      }
+    }
+  ]
+}

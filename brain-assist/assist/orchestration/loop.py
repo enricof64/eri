@@ -64,6 +64,57 @@ STOPPED_TEXT = ("Mi sono fermato prima di usare {tools}: ho raggiunto il limite 
                 "questo turno. Scrivimi «continua» e proseguo.")
 
 
+# ── SPEC §751: the packs safety net ──────────────────────────────────────────────────────────────────────
+FALLBACK_HOLD_CHARS = 120
+
+
+def _fallback_on() -> bool:
+    return os.environ.get("PACKS_FALLBACK", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def _fallback_possible(st: TurnState, last: bool) -> bool:
+    return (not last and not st.packs_fallback and st.ctx.packs is not None and _fallback_on())
+
+
+def _packs_fallback(st: TurnState, content: str) -> bool:
+    """The step ended with no tool call and says a tool is missing (or says nothing): load the pack(s) the
+    request needs, as if the model had called `load_tools`, and let it go on — once per turn. True = continue
+    the loop (the refusal is dropped, never shown)."""
+    pk = st.ctx.packs
+    if not _fallback_possible(st, False) or pk is None:
+        return False
+    refusal = packs_mod.says_no_tool(content)
+    if not (refusal or not content.strip()):
+        return False
+    st.packs_fallback = True
+    unloaded = [pid for pid in pk.avail if pid not in pk.loaded]
+    asked = f"{st.user_compact}\n{content}"
+    ids = [pid for pid in packs_mod.preload_generous(asked, getattr(st.route, "groups", ()), pk.avail, pk.profile)
+           if pid in unloaded]
+    if not ids:
+        ids = [pid for pid in unloaded if not pid.startswith(tuple(packs_mod.SERVER_PREFIX.values()))] or unloaded
+    for pid in ids:
+        pk.load(pid, "fallback")
+        livebus.pack(st.ctx, pid, True, "fallback")
+    if ids:
+        body = (packs_mod.text(ids, pk.avail) if pk.mode == "dispatch" else packs_mod.native_text(ids))
+    else:
+        body = f"All packs are loaded already. {pk._listing()}"
+    if pk.mode != "dispatch" and pk.new_native:
+        st.tools = st.tools + packs_mod.schemas_for(pk.take_native(), pk.avail,
+                                                    [(t.get("function") or {}).get("name") for t in st.tools])
+    cid = "call_" + uuid.uuid4().hex[:12]
+    st.messages.append({"role": "assistant", "content": "", "tool_calls": [{
+        "id": cid, "type": "function",
+        "function": {"name": packs_mod.LOAD, "arguments": json.dumps({"packs": ids or list(pk.loaded)})}}]})
+    st.messages.append({"role": "tool", "tool_call_id": cid, "content": (
+        body + "\nThe tools you need ARE available: they are above. Do the person's request now with them "
+        "(use_tool(name, args)); do not say a tool is missing.")})
+    st.timings["packs_fallback"] = {"loaded": ids, "why": "refusal" if refusal else "empty"}
+    log.warning("packs: fallback after %s, loaded %s", "refusal" if refusal else "empty step", ids or "-")
+    return True
+
+
 async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaCb) -> Dict[str, Any]:
     max_tokens = _max_tokens(st.model, tools, st.max_tokens_floor, st.template_kwargs)
     rid = f"r{st.step}"
@@ -225,8 +276,18 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             if st.step_note == LENGTH_RETRY_NOTE:
                 st.length_retry_done = True
             streamed = [0]
+            # SPEC §751: while the safety net may still fire, the first characters of an answer are held back
+            # (a «I have no tool» is dropped, never shown); the rest streams as before
+            gate = {"hold": _fallback_possible(st, last) and on_delta is not None, "buf": []}
 
-            async def step_delta(d: str, _n: List[int] = streamed) -> None:
+            async def step_delta(d: str, _n: List[int] = streamed, _g: Dict[str, Any] = gate) -> None:
+                if _g["hold"]:
+                    _g["buf"].append(d)
+                    joined = "".join(_g["buf"])
+                    if len(joined) < FALLBACK_HOLD_CHARS or packs_mod.says_no_tool(joined):
+                        return
+                    _g["hold"], _g["buf"] = False, []
+                    d = joined
                 _n[0] += 1
                 await on_delta(d)
 
@@ -254,6 +315,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 llm.BUSY_OFFER.reset(offer_tok)
                 llm.SAMPLING.reset(samp_tok)
             msg = info["message"]
+            held = "".join(gate["buf"]) if gate["hold"] else ""
             u = info.get("usage") or {}
             entry = {"step": st.step, "ms": info["ms"],
                      # prefix fingerprints: if they change between turns, the prompt
@@ -310,6 +372,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     content = "\n\n".join(x for x in (content, STOPPED_TEXT.format(tools=names)) if x)
             if calls:       # SPEC §180.8: which tools this step asked for (names only)
                 entry["tools"] = [str((c.get("function") or {}).get("name") or "")[:80] for c in calls][:8]
+            if not calls and not truncated and _packs_fallback(st, content):
+                st.step -= 1                # the same step again, with the pack: not one more of the budget
+                continue
+            if held and on_delta is not None:
+                await on_delta(held)        # nothing to hide: what was held back goes out now
             if truncated and not calls and not content and not last and not st.length_retried:
                 # B1 bis: the whole budget went into reasoning and nothing was
                 # said. Before, the turn ended with «non sono riuscito a

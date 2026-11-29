@@ -96,6 +96,9 @@ def _turn_preloads(r: Route, text: str, avail: Dict[str, List[str]], attached: b
         out += [pid for pid in packs_mod.preload(text, (), avail) if pid not in packs_mod.PACKS]
     else:
         out = packs_mod.preload(text, r.groups, avail, profile)
+    if packs_mod.generous_on():
+        # SPEC §751: tier 2 of the router, better one pack too many than one too few
+        out += packs_mod.preload_generous(text, r.groups, avail, profile)
     out += [packs_mod.pack_id_of(n, profile) for n, _a in r.prefetch if packs_mod.pack_id_of(n, profile)]
     if attached:
         out += ["filing", "documents"]

@@ -169,7 +169,7 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
                       "prompt_tokens": max((int(e.get("prompt_tokens") or 0) for e in llm), default=0),
                       "completion_tokens": sum(int(e.get("completion_tokens") or 0) for e in llm)}
         out["llm_steps"] = llm_steps(llm)
-    for k in ("model", "surface", "tools_offered", "tools_tokens", "tool_packs", "pack_profile", "packs", "agent",
+    for k in ("model", "surface", "tools_offered", "tools_tokens", "tool_packs", "pack_profile", "packs", "packs_fallback", "agent",
               "use_tool_errors"):
         if timings.get(k) not in (None, "", {}):     # SPEC §180.8: numbers and names only
             out[k] = timings[k]

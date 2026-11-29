@@ -67,6 +67,8 @@ class TurnState:
     # (SPEC §16.8.2) unless it is a background client (outbox, §16.8.1).
     client: str = ""
     user_compact: str = ""
+    # SPEC §751: the packs safety net fires at most once per turn
+    packs_fallback: bool = False
     reply_quote: Optional[Dict[str, Any]] = None   # SPEC §350: the message this turn answers
     reply_ext: Optional[Dict[str, Any]] = None     # SPEC §350.4: a quote WhatsApp sent us (display only)
     user_image: Optional["vision.TurnImage"] = None

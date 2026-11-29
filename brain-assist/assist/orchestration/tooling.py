@@ -443,8 +443,13 @@ async def _refuse(ctx: ToolContext, call: dict) -> tuple:
     name = (call.get("function") or {}).get("name", "")
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0,
                          False, "tool.not_offered")
-    return (call.get("id") or "", name,
-            f"{name}: tool not available in this conversation.", False, 0, entry)
+    msg = f"{name}: tool not available in this conversation."
+    pk = getattr(ctx, "packs", None)
+    if pk is not None:
+        # SPEC §751: point to the way in instead of leaving the model with a dead end
+        msg += (" Tools in packs are reached with load_tools(packs) then use_tool(name, args). "
+                + pk._listing())
+    return (call.get("id") or "", name, msg, False, 0, entry)
 
 
 DEEP_RESEARCH_MODE = "deep_research"

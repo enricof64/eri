@@ -309,6 +309,112 @@ def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str
     return out
 
 
+# ── SPEC §751: the safety net (a request that needs a tool never ends in «I have no tool») ─────────────────
+# Tier 2 of the router: «better one pack too many than one too few» (a pack costs 0.3-2.2k tokens of text at the
+# head of the user message, once per conversation; a missed pack is a wrong answer). The tier-1 `words` stay as
+# they are (they carry the negatives of the tests); this tier adds the router's groups and looser words.
+GENEROUS_GROUPS = {"tasks": "agenda", "calendar": "agenda", "mail": "mail", "places": "places",
+                   "location": "places", "home": "home", "camera": "home", "ops": "server",
+                   "files": "filing", "research": "research", "background": "research"}
+GENEROUS_WORDS: Dict[str, Pattern] = {
+    "agenda": _rx(r"agenda", r"calendar", r"appuntament", r"impegn", r"riunion", r"event[oi]\b", r"scadenz",
+                  r"task", r"to-?do", r"attivit", r"da fare", r"promemoria", r"ricord(?:a|ami|ati) di",
+                  r"sono liber", r"disponibil", r"slot", r"prenot", r"compleann", r"settimana prossima",
+                  r"domani (?:ho|devo|alle|mattina|pomeriggio|sera)", r"stasera (?:ho|devo|alle)",
+                  r"sveglia", r"timer", r"minut", r"meeting", r"schedule", r"deadline", r"tasks?\b"),
+    "mail": _rx(r"mail", r"e-?mail", r"posta", r"casella", r"inbox", r"messagg", r"whatsapp", r"scrivi a",
+                r"rispondi a", r"invia(?:re)? (?:un|una|a)\b", r"manda(?:re)? (?:un|una|a)\b", r"allegat",
+                r"newsletter", r"spam", r"\bsms\b", r"message", r"reply to", r"send (?:an? |the )?(?:mail|email|message)"),
+    "home": _rx(r"casa\b", r"stanza", r"soggiorno", r"cucina", r"camera da letto", r"bagno", r"salotto",
+                r"giardino", r"garage", r"luc[ei]\b", r"lamp", r"accend", r"spegn", r"caldo", r"freddo",
+                r"gradi\b", r"temperatura", r"umidit", r"termo", r"riscald", r"clima", r"tapparell", r"porta\b",
+                r"cancello", r"telecam", r"allarme", r"sensor", r"\btv\b", r"musica", r"volume", r"home"),
+    "places": _rx(r"dove", r"vicin", r"strada", r"via\b", r"indirizzo", r"percors", r"distanz", r"quanto dista",
+                  r"minuti (?:a piedi|in)", r"ristorant", r"farmaci", r"negozi", r"supermerc", r"benzin", r"mappa",
+                  r"navigat", r"traffico", r"near\b", r"nearby", r"directions", r"route", r"posizione"),
+    "documents": _rx(r"document", r"fattur", r"contratt", r"bollett", r"ricevut", r"polizz", r"\bpdf\b", r"file\b",
+                     r"scans", r"estratto", r"cedolin", r"busta paga", r"dichiarazion", r"tasse", r"\bf24\b",
+                     r"invoice", r"receipt", r"contract"),
+    "server": _rx(r"server", r"container", r"docker", r"\bgpu", r"vram", r"\bram\b", r"\bcpu", r"dischi?\b",
+                  r"backup", r"modell[oi]", r"servizi[oa]?\b", r"riavvi", r"\blog\b", r"stato del"),
+    "research": _rx(r"approfond", r"ricerca", r"analisi", r"report", r"in background", r"quando hai finito",
+                   r"piano di lavoro", r"research", r"investigat"),
+    "code": _rx(r"codice", r"repo", r"github", r"\bpr\b", r"commit", r"branch", r"issue", r"bug\b", r"deploy",
+                r"programm", r"script", r"\bcode\b"),
+    "images": _rx(r"immagin", r"foto\b", r"disegn", r"illustraz", r"logo", r"image", r"picture", r"draw"),
+    "filing": _rx(r"archivi", r"paperless", r"cloud", r"carica(?:lo|la|li|le)?\b", r"upload", r"allegato"),
+}
+
+
+def generous_on() -> bool:
+    """`TOOL_PACKS_GENEROUS` (default on): the router's second tier. `off`/`0` = tier 1 only (SPEC §180)."""
+    return os.environ.get("TOOL_PACKS_GENEROUS", "").strip().lower() not in ("0", "off", "false", "no")
+
+
+def preload_generous(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str]]] = None,
+                     profile: str = "chat") -> List[str]:
+    """`preload` plus tier 2: the packs of the router's groups and the looser words, among the packs the
+    profile has. Used by the turn when `generous_on()`, and by the fallback to choose what to load."""
+    out = preload(text, groups, avail, profile)
+    table = _table(profile)
+    t = text or ""
+    for g in groups:
+        pid = GENEROUS_GROUPS.get(g)
+        if pid in table:
+            out.append(pid)
+    for pid, rx in GENEROUS_WORDS.items():
+        if pid in table and rx.search(t):
+            out.append(pid)
+    return list(dict.fromkeys(out))
+
+
+# What a model says when it believes it has no tool (IT/EN). Deliberately wide: a false positive costs one extra
+# step with more tools in view, a miss costs the person the answer.
+_NOTOOL = re.compile(
+    r"non (?:ho|dispongo di|posso usare|ho a disposizione|ho accesso a)\s+(?:(?:un|uno|una|il|lo|la|alcun[oa]?|nessun[oa]?|"
+    r"degli|dei|delle|gli|i|le)\s+)*(?:strument|tool|funzion|capacit|possibilit|accesso)"
+    r"|non (?:ho|riesco a|posso|sono in grado di)\s+(?:accedere|consultare|controllare|leggere|vedere|gestire|"
+    r"modificare|aggiungere|inviare|mandare|creare|impostare|eseguire|verificare|trovare|cercare)"
+    r"|non (?:è|e'|sono) (?:disponibil[ei]|presenti?|collegat[oi]|accessibil[ei])\b.{0,60}(?:strument|tool|funzion)"
+    r"|(?:strument|tool|funzion)\w*.{0,60}non (?:è|sono|risult\w+) (?:disponibil|present|collegat|accessibil|attiv)"
+    r"|(?:mi )?manca(?:no)? (?:lo|gli|il|i|un|uno)? ?(?:strument|tool)"
+    r"|nessun (?:strument|tool)"
+    r"|(?:purtroppo|sfortunatamente),? non (?:posso|riesco|ho|dispongo)"
+    r"|i (?:do not|don't|can't|cannot|am unable to|have no way to) (?:have|access|use|check|read|see|manage|reach)\b.{0,40}"
+    r"(?:tool|function|access|calendar|mail|email|task)"
+    r"|i (?:do not|don't) have (?:a|an|the|any)\s+(?:\w+\s+)?(?:tool|function|access|ability)"
+    r"|no (?:such )?(?:tool|function) (?:is |are )?(?:available|connected)"
+    r"|tool (?:is |was )?not (?:available|found|connected)", re.I | re.S)
+
+
+def says_no_tool(text: str) -> bool:
+    """The answer states that a tool/ability is missing (the safety net's trigger)."""
+    return bool(text and _NOTOOL.search(text))
+
+
+def resolve_id(raw: str, avail: Dict[str, List[str]], profile: str = "chat") -> Optional[str]:
+    """A pack id the model wrote, resolved: exact; a tool name of a pack; a pack id/tool prefix or substring;
+    a word of the pack's triggers («calendar», «email», «tasks», «lights»). None = nothing close."""
+    r = (raw or "").strip().lower().replace(" ", "-")
+    if not r:
+        return None
+    if r in avail:
+        return r
+    for pid, ts in avail.items():
+        if r in ts:
+            return pid
+    for pid in avail:
+        if len(r) >= 3 and (pid.startswith(r) or r.startswith(pid) or r in pid or pid in r):
+            return pid
+    for pid in avail:
+        sp = pack(pid, profile)
+        g = GENEROUS_WORDS.get(pid)
+        for rx in (sp.words if sp is not None else None, g):
+            if rx is not None and rx.search(r.replace("-", " ")):
+                return pid
+    return None
+
+
 def surface(client: str, *, input_kind: str = "text", car: bool = False) -> str:
     """The pack profile of a turn's surface: `pill` (client `assist`, typed or
     spoken, and car mode on any client), `chat` (a typed turn of `chat`/`app`)
@@ -618,7 +724,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     pk: Optional[TurnPacks] = getattr(ctx, "packs", None)
     if pk is None:
         return "load_tools: no tool packs in this conversation; use the declared tools."
-    ids = list(dict.fromkeys(_ids(args)))
+    ids = list(dict.fromkeys(resolve_id(i, pk.avail, pk.profile) or i for i in _ids(args)))     # SPEC §751
     new = [i for i in ids if i in pk.avail and pk.load(i, "model")]
     for i in new:
         livebus.pack(ctx, i, True, "model")             # SPEC §221

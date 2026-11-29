@@ -40,6 +40,7 @@ def people(fake, monkeypatch):
 
 
 def _flag(monkeypatch, on="on", users="alice", surfaces="chat,pill"):
+    monkeypatch.setenv("TOOL_PACKS_GENEROUS", "off")     # SPEC §180 behaviour; tier 2 is §751
     monkeypatch.setenv("TOOL_PACKS", on)
     monkeypatch.setenv("TOOL_PACKS_USERS", users)
     monkeypatch.delenv("TOOL_PACKS_MODE", raising=False)
