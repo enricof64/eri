@@ -13,6 +13,7 @@ from ingest_core.config import (
     _REST_H,
     DISTILL_CLASSIFY,
     DISTILL_CLASSIFY_MODEL,
+    DISTILL_EXCLUDE_PATHS,
     DISTILL_EXTRACT,
     DISTILL_FULL_DOC_MAX_CHARS,
     DISTILL_MAX_DOCS,
@@ -197,9 +198,20 @@ async def _extraction_llm(prompt: str) -> str:
     return (msg.get("content") or msg.get("reasoning_content") or "").strip()
 
 
+def excluded_from_distill(source: str, doc_id: str) -> bool:
+    """`nodistill` by path: the document stays in the RAG and never reaches the distiller."""
+    if source != "nextcloud" or not DISTILL_EXCLUDE_PATHS:
+        return False
+    p = classify.path_of(source, doc_id).lower()
+    return any(x in p for x in DISTILL_EXCLUDE_PATHS)
+
+
 async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_hash: str,
                                  user: str, source_date: str = ""):
     """Durably queue only new/changed eligible documents; no immediate LLM call."""
+    if excluded_from_distill(source, doc_id):
+        log.info(f"Distill weekly: '{title}' is under a nodistill path, not queued")
+        return
     try:
         async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
             r = await c.post(f"{RAG_API}/v1/distill/candidates", json={
@@ -308,6 +320,16 @@ async def run_weekly_distill():
                 break
             cid = str(candidate["id"])
             try:
+                if excluded_from_distill(candidate["source"], candidate["doc_id"]):
+                    # queued before the folder was marked `nodistill`: closed without reading it
+                    async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
+                        r = await c.post(f"{RAG_API}/v1/distill/candidates/{cid}/complete", json={
+                            "success": True, "classification": {"doc_type": "unknown", "subject": "none", "author": "unknown",
+                                                                "mode": "declarative", "decision": "skip", "confidence": 1.0,
+                                                                "source": "nodistill", "classifier_version": classify.CLASSIFIER_VERSION}})
+                        r.raise_for_status()
+                    log.info(f"Distill weekly: '{candidate['title']}' skipped (nodistill path)")
+                    continue
                 path = md_path(candidate["source"], candidate["title"], candidate["doc_id"], candidate["user_id"])
                 if not os.path.exists(path):
                     raise RuntimeError("markdown mirror missing")

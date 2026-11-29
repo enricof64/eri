@@ -2991,7 +2991,34 @@
       },
       "outdated": "Vecchio: era vero un tempo",
       "outdated_done": "Segnato come vecchio: non conta più",
-      "collides_line": "Hai anche un valore diverso: «{text}». È ancora salvato: conferma uno dei due ed elimina l'altro."
+      "collides_line": "Hai anche un valore diverso: «{text}». È ancora salvato: conferma uno dei due ed elimina l'altro.",
+      "proposals": {
+        "region": "Proposte da documenti",
+        "title": "Proposte da documenti",
+        "loading": "controllo…",
+        "error": "Non disponibile: {message}",
+        "clean": "nessuna proposta",
+        "budget_done": "per oggi hai finito ({daily} documenti): il resto domani",
+        "summary_one": "{count} documento da rivedere",
+        "summary_many": "{count} di documenti da rivedere",
+        "summary_other": "{count} documenti da rivedere",
+        "intro": "Fatti che un documento suggerisce ma che non diventano ricordi da soli: preferenze, salute, famiglia, persone che non sei tu. Diventano una memoria solo se dici di sì; il rifiuto vale per questa versione del documento. Vedi pochi documenti al giorno.",
+        "about": "riguarda {name}",
+        "yes": "Giusto, ricorda",
+        "no": "No",
+        "doc_yes": "Tutto giusto per questo documento",
+        "doc_no": "Scarta tutto",
+        "more": "Mostrane altri",
+        "no_title": "Documento senza titolo",
+        "confirmed": "Ricordato",
+        "rejected": "Scartato",
+        "reason": {
+          "sensitive_category": "preferenza, salute, identità o relazione: serve il tuo sì",
+          "propose_document": "il documento non è chiaramente su di te",
+          "third_party_fact": "fatto su un contatto, non su di te",
+          "household_member": "fatto su un familiare"
+        }
+      }
     },
     "wiki": {
       "region": "Wiki SiYuan",

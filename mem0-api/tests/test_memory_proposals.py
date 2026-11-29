@@ -110,3 +110,29 @@ def test_a_proposal_about_a_contact_never_becomes_a_memory(client):
     assert r.status_code in (409, 502, 503, 500), r.text
     assert ("add", "alice") not in srv.memory.calls
     FAKE_DB.handler = None
+
+
+def test_queue_groups_by_document_and_respects_the_daily_budget(client):
+    rows = [_row(pid=f"p{i}", fact=f"Alice ha una preferenza di prova numero {i}") for i in range(3)]
+    docs = [list(r) for r in rows]
+    docs[0][13] = docs[1][13] = "Alice/Notes/a.md"          # doc_id: two facts of one document
+    docs[2][13] = "Alice/Notes/b.md"
+
+    def h(sql, params):
+        s = " ".join(sql.split())
+        if "count(DISTINCT" in s:
+            return [(4,)]                                   # four documents already decided today
+        if s.startswith("SELECT id, user_id, fact") and "status='pending'" in s:
+            return [tuple(d) for d in docs]
+        return None
+
+    FAKE_DB.handler = h
+    r = client.get("/v1/memory-proposals/queue?user_id=alice", headers=H)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["budget"] == {"daily": 5, "decided_today": 4, "remaining": 1}
+    assert j["pending"] == {"documents": 2, "proposals": 3}
+    assert len(j["documents"]) == 1 and len(j["documents"][0]["proposals"]) == 2     # the oldest document, whole
+    r = client.get("/v1/memory-proposals/queue?user_id=alice&all=true", headers=H)
+    assert len(r.json()["documents"]) == 2
+    FAKE_DB.handler = None

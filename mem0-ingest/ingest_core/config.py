@@ -245,6 +245,9 @@ DISTILL_CLASSIFY_MODEL = os.getenv("DISTILL_CLASSIFY_MODEL", "") or DISTILL_MODE
 # Extraction version. v6 (default) = per-fact subject / speech act / verbatim evidence + the admission gate (admit.py) and the
 # memory_proposals table; it needs DISTILL_CLASSIFY=on and migrations 0020 + 0021 applied. v5 = the previous prompt and gate.
 DISTILL_EXTRACT = os.getenv("DISTILL_EXTRACT", "v6").strip().lower()
+# Documents kept out of the distiller only (they stay in the RAG): comma separated, case-insensitive substrings of the
+# document path (Nextcloud). The Nextcloud tag `nodistill` does the same from the client (INGEST_NODISTILL_TAGS).
+DISTILL_EXCLUDE_PATHS = tuple(p.strip().lower() for p in os.getenv("DISTILL_EXCLUDE_PATHS", "").split(",") if p.strip())
 # extra first names/aliases of the folder owner, comma separated (the user id is always included)
 DISTILL_OWNER_ALIASES = os.getenv("DISTILL_OWNER_ALIASES", "")
 

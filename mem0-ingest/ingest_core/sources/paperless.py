@@ -18,7 +18,7 @@ from ingest_core.config import (
     TLS_VERIFY,
 )
 from ingest_core.distill import enqueue_weekly_distill
-from ingest_core.files import delete_markdown, md_exists, write_markdown
+from ingest_core.files import NODISTILL_TAGS, delete_markdown, md_exists, write_markdown
 from ingest_core.rag import (
     evict_if_owner_changed,
     is_known_unchanged,
@@ -230,7 +230,10 @@ async def ingest_paperless():
                     if ok:
                         n += 1
                         log.info(f"Paperless RAG: '{title}' → {owner} ({len(content)} chars)")
-                        await enqueue_weekly_distill("paperless", title, doc_id, h, owner, str(doc.get("created") or doc.get("added") or ""))
+                        if any(tag_names.get(t_, "").strip().lower() in NODISTILL_TAGS for t_ in doc.get("tags", [])):
+                            log.info(f"Paperless: '{title}' is tagged nodistill, indexed but not distilled")
+                        else:
+                            await enqueue_weekly_distill("paperless", title, doc_id, h, owner, str(doc.get("created") or doc.get("added") or ""))
                 if not data.get("next"): break
                 page += 1
         stale = set(known) - live_ids if completed and full_scan else set()

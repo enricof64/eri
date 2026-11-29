@@ -15,6 +15,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [publish-eri-cli.md](publish-eri-cli.md) ([it](publish-eri-cli.it.md)) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. | Pubblicare una nuova versione della CLI `eri` sul server: build, copia del tarball, `latest.json`, rollback. |
 | [image-generation.md](image-generation.md) ([it](image-generation.it.md)) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. | Attivare `generate_image`: variabili, chi la ha, limiti, costi, Qwen-Image-2.1 in locale (stable-diffusion.cpp + llama-swap) o un'API cloud. |
 | [temporary-chat.md](temporary-chat.md) ([it](temporary-chat.it.md)) | What a temporary chat keeps, what it turns off, and what ERI cannot promise (LiteLLM, the model's RAM cache, web search). | Cosa conserva una chat temporanea, cosa spegne e cosa ERI non può promettere (LiteLLM, cache in RAM del modello, ricerca web). |
+| [memories-from-documents.md](memories-from-documents.md) ([it](memories-from-documents.it.md)) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). | Come i documenti diventano memorie, la coda delle proposte, e come tenere una cartella o un corso fuori dal distillatore (`nodistill`). |
 
 Related:
 

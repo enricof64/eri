@@ -2940,7 +2940,34 @@
       },
       "outdated": "Old: it was true once",
       "outdated_done": "Marked as old: it no longer counts",
-      "collides_line": "You also have a different value: «{text}». It is still saved: confirm one and delete the other."
+      "collides_line": "You also have a different value: «{text}». It is still saved: confirm one and delete the other.",
+      "proposals": {
+        "region": "Proposals from documents",
+        "title": "Proposals from documents",
+        "loading": "checking…",
+        "error": "Unavailable: {message}",
+        "clean": "no proposals",
+        "budget_done": "that is all for today ({daily} documents): the rest tomorrow",
+        "summary_one": "{count} document to review",
+        "summary_many": "{count} documents to review",
+        "summary_other": "{count} documents to review",
+        "intro": "Facts a document suggests that never become memories by themselves: preferences, health, family, people who are not you. They become a memory only if you say yes; a no holds for this version of the document. You see a few documents a day.",
+        "about": "about {name}",
+        "yes": "Right, remember it",
+        "no": "No",
+        "doc_yes": "All right for this document",
+        "doc_no": "Discard all",
+        "more": "Show more",
+        "no_title": "Untitled document",
+        "confirmed": "Remembered",
+        "rejected": "Discarded",
+        "reason": {
+          "sensitive_category": "preference, health, identity or relationship: needs your yes",
+          "propose_document": "the document is not clearly about you",
+          "third_party_fact": "a fact about a contact, not about you",
+          "household_member": "a fact about a family member"
+        }
+      }
     },
     "wiki": {
       "region": "SiYuan wiki",

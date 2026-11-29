@@ -50,6 +50,7 @@ import { escHtml, toast, modal, spinner, empty, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
 import * as MR from './memory-review-model.js';
+import * as MP from './memory-proposals-model.js';
 import { sourceDocHtml } from '../chat/citations.js';
 
 let root;
@@ -89,6 +90,12 @@ let conflictsOpen = false;
 let review = null;
 let reviewErr = null;
 let reviewOpen = false;
+
+/* B3 «Proposte da documenti»: facts a document suggests, waiting for a yes. A separate table on the server;
+ * only a confirmation makes a memory. null = loading. */
+let proposals = null;
+let proposalsErr = null;
+let proposalsOpen = false;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 const memTags = m => m.metadata?.tags || [];
@@ -146,6 +153,8 @@ export async function init(el) {
                aria-label="${escHtml(t('tab.memorie.conflicts.region'))}"></section>
       <section id="mem-review" class="mm-conflicts mm-review"
                aria-label="${escHtml(t('tab.memorie.review.region'))}"></section>
+      <section id="mem-proposals" class="mm-conflicts mm-review"
+               aria-label="${escHtml(t('tab.memorie.proposals.region'))}"></section>
       <div class="mm-bar">
         <label class="mm-search">
           <span class="mm-search-glyph" aria-hidden="true">${icon('search', { size: 19 })}</span>
@@ -201,6 +210,7 @@ async function load() {
   // content of the tab and must not wait for a check query.
   loadConflicts();
   loadReview();
+  loadProposals();
 }
 
 // ── the pyramid ───────────────────────────────────────────────────────────────
@@ -745,6 +755,13 @@ function handleClick(e) {
   if (btn.dataset.action === 'cf-split') { openSplitModal(btn.dataset.key); return; }
   if (btn.dataset.action === 'rv-toggle') { reviewOpen = !reviewOpen; renderReview(); return; }
   if (btn.dataset.action === 'rv-retry') { loadReview(); return; }
+  if (btn.dataset.action === 'pp-toggle') { proposalsOpen = !proposalsOpen; renderProposals(); return; }
+  if (btn.dataset.action === 'pp-retry') { loadProposals(); return; }
+  if (btn.dataset.action === 'pp-more') { loadProposals(true); return; }
+  if (btn.dataset.action === 'pp-yes') { decideProposals([btn.dataset.id], 'confirm'); return; }
+  if (btn.dataset.action === 'pp-no') { decideProposals([btn.dataset.id], 'reject'); return; }
+  if (btn.dataset.action === 'pp-doc-yes') { decideDocument(btn.dataset.key, 'confirm'); return; }
+  if (btn.dataset.action === 'pp-doc-no') { decideDocument(btn.dataset.key, 'reject'); return; }
   if (btn.dataset.action === 'src') { openProvenance(btn.dataset.id); return; }
   if (btn.dataset.action === 'confirm') { doConfirm(btn.dataset.id); return; }
   if (btn.dataset.action === 'outdated') { doOutdated(btn.dataset.id); return; }
@@ -888,6 +905,100 @@ function renderReview() {
       + '<div class="mm-list">' + review.map(rowHtml).join('') + '</div>';
   }
   el.innerHTML = head + `<div id="mem-rv-body" class="mm-cf-body"${open ? '' : ' hidden'}>` + body + '</div>';
+}
+
+// ── B3: proposals from documents ─────────────────────────────────────────────
+async function loadProposals(all = false) {
+  proposals = null; proposalsErr = null;
+  renderProposals();
+  try {
+    const data = await api(`/v1/memory-proposals/queue?user_id=${encodeURIComponent(state.user)}${all ? '&all=true' : ''}`);
+    proposals = MP.normalizeQueue(data);
+  } catch (e) {
+    proposalsErr = e.message;
+  }
+  renderProposals();
+}
+
+function proposalRowHtml(p) {
+  const about = MP.aboutOf(p);
+  const aboutHtml = about ? escHtml(t('tab.memorie.proposals.about', { name: about })) + ' · ' : '';
+  const quoteHtml = p.evidence ? `<blockquote class="mm-cf-text">${escHtml(p.evidence)}</blockquote>` : '';
+  return `<div class="mm-row" data-prop="${escHtml(p.id)}">
+    <div class="mm-text">${escHtml(p.fact)}</div>
+    <div class="mm-meta">${aboutHtml}${escHtml(t(MP.reasonKey(p.reason)))}</div>
+    ${quoteHtml}
+    <div class="mm-actions">
+      <button type="button" class="btn btn-sm btn--primary" data-action="pp-yes" data-id="${escHtml(p.id)}">${escHtml(t('tab.memorie.proposals.yes'))}</button>
+      <button type="button" class="btn btn-sm" data-action="pp-no" data-id="${escHtml(p.id)}">${escHtml(t('tab.memorie.proposals.no'))}</button>
+    </div></div>`;
+}
+
+function renderProposals() {
+  const el = root && root.querySelector('#mem-proposals');
+  if (!el) return;
+  const q = proposals;
+  const n = q ? q.documents.length : 0;
+  let stato = 'wait', sub = t('tab.memorie.proposals.loading');
+  if (proposalsErr) { stato = 'err'; sub = t('tab.memorie.proposals.error', { message: proposalsErr }); }
+  else if (q && n) { stato = 'warn'; sub = t('tab.memorie.proposals.summary', { count: n, total: q.pendingDocuments }); }
+  else if (q && q.pendingDocuments) { stato = 'ok'; sub = t('tab.memorie.proposals.budget_done', { daily: q.daily }); }
+  else if (q) { stato = 'ok'; sub = t('tab.memorie.proposals.clean'); }
+  const apribile = !!n || !!proposalsErr;
+  const open = proposalsOpen && apribile;
+  const head = `<button type="button" class="mm-cf-head" data-action="pp-toggle"
+        aria-expanded="${open ? 'true' : 'false'}" aria-controls="mem-pp-body" ${apribile ? '' : 'disabled'}>
+      <span class="mm-cf-dot mm-cf-dot--${escHtml(stato)}" aria-hidden="true"></span>
+      <span class="mm-cf-title">${escHtml(t('tab.memorie.proposals.title'))}</span>
+      <span class="mm-cf-sub">${escHtml(sub)}</span>
+    </button>`;
+  let body = '';
+  if (proposalsErr) {
+    body = `<div class="mm-cf-errbox"><button type="button" class="btn btn-sm" data-action="pp-retry">${escHtml(t('tab.memorie.conflicts.retry'))}</button></div>`;
+  } else if (q && n) {
+    const moreHtml = q.pendingDocuments > n
+      ? `<button type="button" class="btn btn-sm" data-action="pp-more">${escHtml(t('tab.memorie.proposals.more'))}</button>` : '';
+    body = `<p class="mm-cf-intro">${escHtml(t('tab.memorie.proposals.intro'))}</p>`
+      + q.documents.map(d => {
+        const key = String(d.doc_id || d.proposals[0].id);
+        return `<div class="mm-list"><h3 class="mm-cf-title">${escHtml(d.title || t('tab.memorie.proposals.no_title'))}</h3>`
+          + d.proposals.map(proposalRowHtml).join('')
+          + `<div class="mm-actions">
+              <button type="button" class="btn btn-sm btn--primary" data-action="pp-doc-yes" data-key="${escHtml(key)}">${escHtml(t('tab.memorie.proposals.doc_yes'))}</button>
+              <button type="button" class="btn btn-sm" data-action="pp-doc-no" data-key="${escHtml(key)}">${escHtml(t('tab.memorie.proposals.doc_no'))}</button>
+            </div></div>`;
+      }).join('')
+      + moreHtml;
+  }
+  el.innerHTML = head + `<div id="mem-pp-body" class="mm-cf-body"${open ? '' : ' hidden'}>` + body + '</div>';
+}
+
+async function decideProposals(ids, verb) {
+  try {
+    for (const id of ids) {
+      await api(`/v1/memory-proposals/${encodeURIComponent(id)}/${verb}`, { method: 'POST', archive: state.user });
+    }
+    toast(t(verb === 'confirm' ? 'tab.memorie.proposals.confirmed' : 'tab.memorie.proposals.rejected'));
+    if (proposals) proposals = MP.withoutProposals(proposals, ids);
+    renderProposals();
+    if (verb === 'confirm') await load();
+  } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
+}
+
+async function decideDocument(key, verb) {
+  const d = proposals && proposals.documents.find(x => String(x.doc_id || x.proposals[0].id) === String(key));
+  if (!d) return;
+  if (verb === 'confirm' && d.doc_id) {
+    try {
+      await api('/v1/memory-proposals/confirm-doc', { body: { user_id: state.user, doc_id: d.doc_id }, archive: state.user });
+      toast(t('tab.memorie.proposals.confirmed'));
+      proposals = MP.withoutProposals(proposals, d.proposals.map(p => p.id));
+      renderProposals();
+      await load();
+    } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
+    return;
+  }
+  await decideProposals(d.proposals.map(p => p.id), verb);
 }
 
 /** A memory changed in place: every list that shows it, without a reload. */

@@ -133,20 +133,40 @@ EXCLUDED_TAGS = tuple(
 
 _tagged_out: list = []    # paths pruned by the tag in the current round
 
-def _has_excluded_tag(block: str) -> bool:
-    """True if the PROPFIND response carries one of the exclusion tags.
-
-    Only look inside <nc:system-tags> with status 200. A 404 propstat for
-    `oc:system-tags` appears in the response anyway and means nothing.
-    """
-    if not EXCLUDED_TAGS:
-        return False
+def _block_tags(block: str) -> list:
+    """The system-tag names (lower case) of one PROPFIND response block. Only inside <nc:system-tags> with status 200:
+    a 404 propstat for `oc:system-tags` appears in the response anyway and means nothing."""
     m = re.search(r'<[^:]*:system-tags>(.*?)</[^:]*:system-tags>', block, re.DOTALL)
     if not m:
-        return False
-    nomi = [n.strip().lower()
+        return []
+    return [n.strip().lower()
             for n in re.findall(r'<[^:]*:system-tag[^>]*>([^<]*)</[^:]*:system-tag>', m.group(1))]
-    return any(n in EXCLUDED_TAGS for n in nomi)
+
+def _has_excluded_tag(block: str) -> bool:
+    """True if the PROPFIND response carries one of the exclusion tags."""
+    if not EXCLUDED_TAGS:
+        return False
+    return any(n in EXCLUDED_TAGS for n in _block_tags(block))
+
+# `nodistill` (SPEC: memories from documents, B3): keep a document OUT OF THE DISTILLER ONLY. `nobrain` removes it from the
+# RAG as well; `nodistill` leaves it searchable and just never turns it into memories or proposals (a folder of design
+# exports, a university course full of quizzes). Same mechanics as the exclusion tag: assigned from the Nextcloud client
+# on a folder or a file, a folder covers its whole subtree. Plus DISTILL_EXCLUDE_PATHS (server side, substring of the
+# path) for whoever cannot tag. Applies to documents queued from now on AND, by path, to candidates already queued.
+NODISTILL_TAGS = tuple(t.strip().lower() for t in os.getenv("INGEST_NODISTILL_TAGS", "nodistill").split(",") if t.strip())
+_nodistill: set = set()      # hrefs (folders end with "/") tagged `nodistill` in the current Nextcloud round
+
+def _has_nodistill_tag(block: str) -> bool:
+    return bool(NODISTILL_TAGS) and any(n in NODISTILL_TAGS for n in _block_tags(block))
+
+def mark_nodistill(href: str, is_dir: bool) -> None:
+    p = unquote(href)
+    _nodistill.add(p if not is_dir else p.rstrip('/') + '/')
+
+def is_nodistill(path: str) -> bool:
+    """True when the Nextcloud path is tagged `nodistill` itself or lies under a folder that is."""
+    p = unquote(str(path or ""))
+    return any(p == x or (x.endswith('/') and p.startswith(x)) for x in _nodistill)
 
 def _is_too_big(name: str, size) -> bool:
     """True if the file must be skipped for size. size None = unknown, let it through."""

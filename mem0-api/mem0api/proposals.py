@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import traceback
 from datetime import datetime, timezone
@@ -119,6 +120,43 @@ def listing(user_id: str = "", status: str = "pending", doc_id: str = "", limit:
     finally:
         conn.close()
     return {"user_id": uid, "results": rows}
+
+
+# the review budget: a person is shown a few DOCUMENTS a day, not a wall of facts (SPEC: memories from documents, B3)
+DAILY_DOCS = int(os.getenv("MEMORY_PROPOSAL_DAILY_DOCS", "5"))
+
+
+@router.get("/v1/memory-proposals/queue")
+def queue(user_id: str = "", all: bool = False, act=Depends(any_actor)):
+    """Today's review cards: the pending proposals grouped by document, oldest first, at most DAILY_DOCS documents a day
+    (documents already decided today count against the budget; `all=true` lifts it on request, e.g. «show me more»).
+    A proposal without a document is its own card."""
+    uid = _guard_scope(act, norm_user(user_id))
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            _expire(cur, uid)
+            cur.execute("SELECT count(DISTINCT COALESCE(doc_id, id::text)) FROM memory_proposals "
+                        "WHERE user_id=%s AND status IN ('confirmed','rejected') AND decided_by <> 'system' "
+                        "AND decided_at >= date_trunc('day', now())", (uid,))
+            decided = int((cur.fetchone() or [0])[0] or 0)
+            cur.execute(f"SELECT {_COLS} FROM memory_proposals WHERE user_id=%s AND status='pending' ORDER BY created_at, id", (uid,))
+            rows = [_row(r) for r in cur.fetchall()]
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    finally:
+        conn.close()
+    groups: Dict[str, Dict[str, Any]] = {}
+    for p in rows:
+        k = p.get("doc_id") or p["id"]
+        g = groups.setdefault(k, {"doc_id": p.get("doc_id"), "title": p.get("title"), "source": p.get("source"),
+                                  "classification": p.get("classification"), "created_at": p["created_at"], "proposals": []})
+        g["proposals"].append(p)
+    docs = list(groups.values())
+    remaining = len(docs) if all else max(0, DAILY_DOCS - decided)
+    return {"user_id": uid, "budget": {"daily": DAILY_DOCS, "decided_today": decided, "remaining": remaining},
+            "pending": {"documents": len(docs), "proposals": len(rows)}, "documents": docs[:remaining]}
 
 
 @router.get("/v1/memory-proposals/count")

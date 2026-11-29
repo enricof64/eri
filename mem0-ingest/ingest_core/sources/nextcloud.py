@@ -22,6 +22,10 @@ from ingest_core.files import (
     _is_too_big,
     _skipped_big,
     _tagged_out,
+    _has_nodistill_tag,
+    _nodistill,
+    is_nodistill,
+    mark_nodistill,
     delete_markdown,
     md_exists,
     write_markdown,
@@ -89,6 +93,7 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         b'<nc:system-tags/></d:prop></d:propfind>')
             etags: dict = {}
             lastmod: dict = {}
+            _nodistill.clear()
             queue, seen = [dav_base], set()
             max_dirs = int(os.getenv("NEXTCLOUD_MAX_DIRS", "5000"))
             while queue:
@@ -125,6 +130,9 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                         # descending or downloading.
                         _tagged_out.append(unquote(href))
                         continue
+                    if _has_nodistill_tag(block):
+                        # indexed as usual, only kept out of the distiller (a folder covers its subtree)
+                        mark_nodistill(href, is_dir)
                     if is_dir:
                         # Excluding the folder HERE means never descending into it
                         # at all: it is not enumerated, not downloaded, not
@@ -246,7 +254,10 @@ async def _ingest_nextcloud_one(account_owner: str, cfg: dict):
                     if ok:
                         n += 1
                         log.info(f"Nextcloud RAG: '{fname}' → {owner} ({ftype})")
-                        await enqueue_weekly_distill("nextcloud", fname, href, h, owner, lastmod.get(href, ""))
+                        if is_nodistill(href):
+                            log.info(f"Nextcloud: '{fname}' is tagged nodistill, indexed but not distilled")
+                        else:
+                            await enqueue_weekly_distill("nextcloud", fname, href, h, owner, lastmod.get(href, ""))
                 finally:
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
