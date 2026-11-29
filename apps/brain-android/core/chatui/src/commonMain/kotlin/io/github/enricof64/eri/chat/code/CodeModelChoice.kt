@@ -11,6 +11,16 @@ import io.github.enricof64.eri.shared.history.location
 data class CodeModelPick(val model: String?, val reasoning: String? = null)
 
 /**
+ * The «Effort» row of the shared model picker for one model of ERI Code (SPEC §125, §722): the selector's [options]
+ * (empty = no reasoning, no row), the [option] in force and the [recommended] level (ERI Chat's rule), and whether
+ * the model chip carries the amber mark ([marked]: the level in force is not the recommended one).
+ */
+data class CodeEffort(val options: List<String>, val option: String?, val recommended: String?) {
+    val marked: Boolean get() = io.github.enricof64.eri.chat.ui.isCustomEffort(recommended, option, options)
+    companion object { val NONE = CodeEffort(emptyList(), null, null) }
+}
+
+/**
  * SPEC §125: the pure rules of ERI Code's model choice, the same as ERI Chat's
  * (one compact list of base models, one reasoning selector): unit-tested without Android.
  */
@@ -49,6 +59,14 @@ object CodeModelChoice {
             return CodeModelPick(base, r)
         }
         return CodeModelPick(id, start(row))
+    }
+
+    /** The picker's effort state for model [id] with [chosen] in force (null = its start): the same rules as ERI Chat's picker. */
+    fun effort(rows: List<CodeModelInfo>, id: String?, chosen: String?): CodeEffort {
+        val m = rows.firstOrNull { it.id == id } ?: return CodeEffort.NONE
+        val o = m.thinking.options
+        if (o.isEmpty()) return CodeEffort.NONE
+        return CodeEffort(o, reasoningFor(rows, id, chosen), io.github.enricof64.eri.chat.conversation.ChatModels.recommended(m.thinking))
     }
 
     /** The option actually sent for [id]: [chosen] if the model offers it, else its start; null for a model without options. */

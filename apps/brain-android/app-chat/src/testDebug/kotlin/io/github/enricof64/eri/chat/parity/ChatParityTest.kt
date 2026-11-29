@@ -120,10 +120,11 @@ private object MailFx {
     }
 }
 
-private object Fx {
+internal object Fx {
     private val chat = FixtureChatBackend.FIXTURE_CHATS.first()
 
-    fun model(empty: Boolean = false, imageMode: Boolean = false, slots: io.github.enricof64.eri.chat.ui.ConversationSlots? = null): ConversationPaneModel {
+    fun model(empty: Boolean = false, imageMode: Boolean = false, slots: io.github.enricof64.eri.chat.ui.ConversationSlots? = null,
+              extras: io.github.enricof64.eri.chat.ui.ConversationExtras? = null): ConversationPaneModel {
         val msgs = if (empty) emptyList() else listOf(
             UiMessage("u1", Role.USER, "Show me a small Kotlin example, a checklist and a comparison table."),
             UiMessage("a1", Role.ASSISTANT, FixtureChatBackend.FIXTURE_ANSWER),
@@ -133,7 +134,7 @@ private object Fx {
             state, emptyList(), null, reasoning = false, reasoningModel = "eri-high", assistantName = "ERI", online = true, project = null,
             agents = emptyList(), agent = null,
             modelChoice = ModelChoiceState(models = listOf(CodeModelInfo("eri", "ERI"), CodeModelInfo("eri-high", "ERI reasons"))),
-            voiceChatOffered = true, slots = slots,
+            voiceChatOffered = true, slots = slots, extras = extras,
             imageMode = if (!imageMode) io.github.enricof64.eri.chat.conversation.ImageModeUi() else io.github.enricof64.eri.chat.conversation.ImageModeUi(
                 offer = io.github.enricof64.eri.shared.history.ImageModelOffer(true, "local-image", listOf(
                     io.github.enricof64.eri.shared.history.ImageModelInfo("local-image", "local-image", isDefault = true),

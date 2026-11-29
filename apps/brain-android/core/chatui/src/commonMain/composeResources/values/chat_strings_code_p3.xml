@@ -60,7 +60,6 @@
     <string name="model_tag_api">API</string>
     <string name="model_tag_local">phone</string>
     <string name="model_tag_server">local</string>
-    <string name="model_overrides_reasoning">The chosen model answers: «Reason» does not apply.</string>
     <string name="code_approve_session">Approve for this session</string>
     <string name="code_budget_warn_calls">%1$d calls left: «+1 h» to keep going</string>
     <string name="code_budget_warn_min">%1$d min left: «+1 h» to keep going</string>

@@ -62,7 +62,6 @@
     <string name="model_tag_api">API</string>
     <string name="model_tag_local">telefono</string>
     <string name="model_tag_server">locale</string>
-    <string name="model_overrides_reasoning">Risponde il modello scelto: «Ragiona» non si applica.</string>
     <string name="code_approve_session">Approva per questa sessione</string>
     <string name="code_budget_warn_calls">Mancano %1$d chiamate: «+1 h» per continuare</string>
     <string name="code_budget_warn_min">Mancano %1$d min: «+1 h» per continuare</string>

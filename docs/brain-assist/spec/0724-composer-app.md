@@ -15,5 +15,5 @@ ERI Chat on Android and iOS (the shared `core/chatui`). Same rules as §722.1.
 - **Picker** (`ModelPickerSheet.kt`): a bottom sheet (full width on a phone, 640 dp at most on a wide screen) with title and ✕;
   groups «Local and phone» and «Cloud API» (first three plus the selected one), «More models» closed; each row = name, tag,
   `description` (§723), price, check.
-- ERI Code keeps `ReasoningChip`, `ModelRow` and the iOS `Chip`/`ModelRow` in `chatui/composer/ComposerControls.kt` (used by its
+- *(Superseded by §736: ERI Code now uses this picker.)* ERI Code keeps `ReasoningChip`, `ModelRow` and the iOS `Chip`/`ModelRow` in `chatui/composer/ComposerControls.kt` (used by its
   composer chips): not touched.

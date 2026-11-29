@@ -124,20 +124,20 @@ fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true, withPaid: Boolean =
 }
 
 /**
- * SPEC §125: a Code session's model as people read it — «Qwen 3.8 27B · Ragiona · Alto»
- * (the chat selector's words); the raw [fallback] id only from an older server.
+ * SPEC §125, §722: a Code session's model as people read it — «Qwen 3.8 27B · Alto»: the name and the picker's «Effort» word
+ * (the chip of ERI Chat's composer says the same level); the raw [fallback] id only from an older server.
  */
 @Composable
 fun codeModelText(ref: io.github.enricof64.eri.shared.history.CodeModelRef?, fallback: String?): String? {
-    val r = ref?.reasoning?.takeIf { it.isNotBlank() }?.let { reasoningOptionLabel(it) }
+    val r = ref?.reasoning?.takeIf { it.isNotBlank() }?.let { effortName(it) }
     return io.github.enricof64.eri.chat.code.CodeModelChoice.display(ref, fallback) { r ?: it }
 }
 
-/** SPEC §125: a model picked in the new-session form, by name, with its reasoning option. */
+/** SPEC §125, §722: a model picked in the new-session form, by name, with its effort. */
 @Composable
 fun codeModelText(rows: List<CodeModelInfo>, id: String?, reasoning: String?): String? {
     val name = io.github.enricof64.eri.chat.code.CodeModelChoice.label(rows, id) ?: return null
-    return listOfNotNull(name, reasoning?.let { reasoningOptionLabel(it) }).joinToString(" · ")
+    return listOfNotNull(name, reasoning?.let { effortName(it) }).joinToString(" · ")
 }
 
 /** The compact picker tag of [ModelLocation]: «Server» / «Locale» / «API». */

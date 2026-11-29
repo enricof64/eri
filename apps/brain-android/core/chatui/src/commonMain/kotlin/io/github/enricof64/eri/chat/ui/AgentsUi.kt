@@ -101,7 +101,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import io.github.enricof64.eri.chatui.composer.ModelRow
 import io.github.enricof64.eri.chatui.relativeAge
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource

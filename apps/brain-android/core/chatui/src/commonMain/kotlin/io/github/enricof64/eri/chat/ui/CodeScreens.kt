@@ -9,7 +9,6 @@ import io.github.enricof64.eri.chatui.resources.codecli_title
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,11 +16,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,27 +30,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddBox
-import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Folder
@@ -69,45 +58,36 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.shared.assist.voice.DictationPhase
-import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.chat.code.CodeAccess
 import io.github.enricof64.eri.chat.code.CodeApprovalUi
 import io.github.enricof64.eri.chat.code.CodeApprovals
-import io.github.enricof64.eri.chat.code.CodeAttachment
 import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeSourceKind
-import io.github.enricof64.eri.chat.code.PendingFile
 import io.github.enricof64.eri.chat.code.NewSessionStep
+import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.NewProjectFormError
 import io.github.enricof64.eri.shared.history.NewProjectFormLogic
 import io.github.enricof64.eri.shared.history.NewProjectKind
@@ -137,11 +117,32 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.foundation.shape.RoundedCornerShape
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import io.github.enricof64.eri.shared.assist.voice.DictationPhase
+import io.github.enricof64.eri.shared.assist.voice.DictationSession
+import io.github.enricof64.eri.chat.code.CodeAttachment
+import io.github.enricof64.eri.chat.code.PendingFile
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * «Code» (SPEC §25), Claude-Code-like: the sessions, a new session, one session
@@ -682,30 +683,16 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     }
     if (f.showSettings) {
         SessionModePicker(f, vm)
-        // SPEC §125: the chat's compact list («name · Server/API», variants folded) + its one reasoning selector
+        // SPEC §125, §722: the same chip and picker as ERI Chat's composer (groups, descriptions, prices, the «Effort» row)
+        val choice = io.github.enricof64.eri.chat.code.CodeModelChoice
         Section(stringResource(Res.string.code_model))
-        f.executors.forEach { m ->
-            ChoiceRow(f.executor == m.id, m.label.ifBlank { m.id }, modelDetail(m, withLabel = false, withPaid = false), enabled = m.available,
-                loc = io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)) {
-                vm.editForm { it.withExecutor(m.id) }
-            }
-        }
-        if (f.reasoningOptions.isNotEmpty()) {
-            FormReasoning(f.reasoningOptions, f.reasoning) { o -> vm.editForm { it.copy(reasoning = o) } }
-        }
+        FormPicker(f.executors, f.executor, choice.effort(f.models, f.executor, f.reasoning),
+            onModel = { id -> if (id != null) vm.editForm { it.withExecutor(id) } }, onEffort = { o -> vm.editForm { it.copy(reasoning = o) } })
+        // the planner keeps its own row: «None» is a choice, and its picker lists the planner models
         Section(stringResource(Res.string.code_planner))
-        ChoiceRow(f.planner == null, stringResource(Res.string.code_planner_none), stringResource(Res.string.code_planner_none_help)) {
-            vm.editForm { it.withPlanner(null) }
-        }
-        f.planners.forEach { m ->
-            ChoiceRow(f.planner == m.id, m.label.ifBlank { m.id }, modelDetail(m, withLabel = false, withPaid = false), enabled = m.available,
-                loc = io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)) {
-                vm.editForm { it.withPlanner(m.id) }
-            }
-        }
-        if (f.plannerReasoningOptions.isNotEmpty()) {
-            FormReasoning(f.plannerReasoningOptions, f.plannerReasoning) { o -> vm.editForm { it.copy(plannerReasoning = o) } }
-        }
+        FormPicker(f.planners, f.planner, choice.effort(f.models, f.planner, f.plannerReasoning),
+            onModel = { id -> vm.editForm { it.withPlanner(id) } }, onEffort = { o -> vm.editForm { it.copy(plannerReasoning = o) } },
+            empty = PickerEmpty.Named(stringResource(Res.string.code_planner_none), stringResource(Res.string.code_planner_none_help)))
         OutlinedTextField(
             value = f.check, onValueChange = { v -> vm.editForm { it.copy(check = v) } }, singleLine = true,
             label = { Text(stringResource(Res.string.code_check_cmd)) },
@@ -730,14 +717,13 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
 }
 
-/** SPEC §125: the chat's reasoning selector under a model list of the new-session form. */
+/** One model of the new-session form (executor or planner): the chat's chip, opening the chat's picker. */
 @Composable
-private fun FormReasoning(options: List<String>, selected: String?, onSelect: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 44.dp, top = Space.xs), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Text(stringResource(Res.string.reasoning_level), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ReasoningChip(options, selected, locked = false, enabled = true, onSelect = onSelect)
+private fun FormPicker(models: List<CodeModelInfo>, selected: String?, effort: io.github.enricof64.eri.chat.code.CodeEffort,
+                       onModel: (String?) -> Unit, onEffort: (String) -> Unit, empty: PickerEmpty = PickerEmpty.Hidden) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+        ModelPickerControl(models, selected, effort, enabled = true, onSelectModel = onModel, onEffort = onEffort, empty = empty,
+            fallbackName = selected, fallbackLocation = null)
     }
 }
 

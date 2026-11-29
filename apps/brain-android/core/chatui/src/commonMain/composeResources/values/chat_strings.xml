@@ -363,13 +363,12 @@
     <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
     <string name="read_only">Read only</string>
     <string name="read_only_here">This conversation can be read here but not continued.</string>
-    <string name="reasoning_level">Reasoning level</string>
     <string name="reasoning_level_high">High</string>
     <string name="reasoning_level_low">Low</string>
     <string name="reasoning_level_medium">Medium</string>
     <string name="reasoning_level_xhigh">Extra high</string>
+    <string name="reasoning_level_max">Max</string>
     <string name="reasoning_selector_off">No reasoning</string>
-    <string name="reasoning_selector_on">Reasoning · %1$s</string>
     <string name="reasoning_toggle">Reason</string>
     <string name="reconnect_failed">Connection lost: the answer may already be ready.</string>
     <string name="remove_attachment">Remove attachment</string>
@@ -606,7 +605,6 @@
     <string name="code_err_work_only">Projects and visibility apply only in a work space.</string>
     <string name="edit_project">Edit project</string>
     <string name="new_project">New project</string>
-    <string name="reasoning_hint">Thinks before answering (slower). Applies to whoever answers this chat and is remembered for the conversation.</string>
     <string name="code_approval_no_sb">ERI Brain is not installed on this phone: approve from the notification on the approver phone.</string>
     <string name="code_check_failed">Check failed (exit %1$d)</string>
     <string name="code_check_ok">Check passed (exit %1$d)</string>

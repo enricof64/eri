@@ -474,15 +474,17 @@ private fun ImageModelSelector(mode: io.github.enricof64.eri.chat.conversation.I
  * level is NOT the recommended one, a small mark with the level's name. Opens the model picker.
  */
 @Composable
-private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean,
-                          effortMark: String?, onOpen: () -> Unit) {
+internal fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean,
+                          effortMark: String?, onOpen: () -> Unit,
+                          /** ERI Code: the name and tag of a model that is not (or no longer) in [models], or the «None» of an empty choice. */
+                          fallbackName: String? = null, fallbackLocation: ModelLocation? = null) {
     val current = models.firstOrNull { it.id == selected }
     val phone = localModel != null && selected == ChatModels.PHONE
     val phoneLabel = localModel?.let { stringResource(Res.string.model_phone, it) }
     val selectorLabel = stringResource(Res.string.model_selector)
     val autoLabel = stringResource(Res.string.model_auto)
     val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
-    val chipLabel = (if (phone) phoneLabel else named) ?: stringResource(Res.string.model_auto_short)
+    val chipLabel = (if (phone) phoneLabel else named) ?: fallbackName ?: stringResource(Res.string.model_auto_short)
     val mark = effortMark?.let { effortName(it) }
     val c = BrainTheme.colors
     ChatChip(
@@ -493,14 +495,18 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
         icon = if (phone) Icons.Rounded.PhoneAndroid else Icons.Rounded.Memory,
         height = 34.dp, fontSize = 12.5.sp,
         modifier = Modifier.widthIn(max = 260.dp),
-        description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: autoLabel}" + (mark?.let { ", $it" } ?: ""),
+        description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: fallbackName ?: autoLabel}" + (mark?.let { ", $it" } ?: ""),
         trailing = {
-            ModelTag(when {
+            val tag = when {
                 phone -> ModelLocation.LOCAL
                 current != null -> ChatModels.location(current)
                 defaultModel != null && selected == null -> ChatModels.location(defaultModel)
+                fallbackLocation != null -> fallbackLocation
+                // a named empty choice («None») is no model: no tag
+                fallbackName != null -> null
                 else -> ModelLocation.SERVER
-            })
+            }
+            if (tag != null) ModelTag(tag)
             if (mark != null) {
                 Spacer(Modifier.width(6.dp))
                 Box(Modifier.size(6.dp).clip(CircleShape).background(BrainColors.Amber))

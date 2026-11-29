@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -47,11 +46,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +79,8 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 // ── labels ──────────────────────────────────────────────────────────────────
 
@@ -629,9 +628,9 @@ fun RiskySummary(items: List<CodeRiskyItem>) {
 
 
 /**
- * SPEC §125: the composer's model chip «Qwen 3.8 27B · Server ▾» and the chat's
- * reasoning chip, next to the mode chip. Usable only between prompts (idle, open);
- * a paid model asks the paid confirmation first (the dialog lives in the header).
+ * SPEC §125, §722: the composer's model chip «Qwen 3.8 27B · Server ▾» with ERI Chat's picker (groups, descriptions, prices and
+ * the «Effort» row, in place of the old list popover and the «Reasoning · High» chip), next to the mode chip. Usable only
+ * between prompts (idle, open); a paid model asks the paid confirmation first (the dialog lives in the header).
  */
 @Composable
 fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
@@ -644,29 +643,11 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val row = rows.firstOrNull { it.id == cur.model }
     val name = ref?.label?.ifBlank { null } ?: row?.label?.ifBlank { null } ?: cur.model ?: return
     val loc = ref?.let { choice.location(it) } ?: row?.let { choice.location(it) } ?: io.github.enricof64.eri.shared.history.ModelLocation.SERVER
-    val chip = name           // the tag is drawn beside it (SPEC §197)
-    val selectorLabel = stringResource(Res.string.model_selector)
-    var open by remember { mutableStateOf(false) }
-    Box {
-        ChatChip(chip, selected = false, onClick = { open = true }, enabled = enabled,
-            icon = Icons.Rounded.Memory, height = 34.dp, fontSize = 12.5.sp,
-            modifier = Modifier.widthIn(max = 220.dp), description = "$selectorLabel: $chip",
-            trailing = { ModelTag(loc) })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            rows.forEach { m ->
-                DropdownMenuItem(
-                    enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m), modelPriceLabels(m, decimalComma())) },
-                    leadingIcon = { androidx.compose.material3.RadioButton(selected = m.id == cur.model, onClick = null, enabled = m.available) },
-                    onClick = { open = false; vm.changeModel(m.id) },
-                )
-            }
-        }
-    }
-    val options = choice.options(o.models, cur.model)
-    if (options.isNotEmpty()) {
-        ReasoningChip(options, cur.reasoning ?: choice.start(row), locked = false, enabled = enabled, onSelect = vm::changeReasoning)
-    }
+    ModelPickerControl(
+        models = rows, selected = cur.model, effort = choice.effort(o.models, cur.model, cur.reasoning), enabled = enabled,
+        onSelectModel = { id -> if (id != null) vm.changeModel(id) }, onEffort = vm::changeReasoning,
+        fallbackName = name, fallbackLocation = loc,
+    )
     // SPEC §193: the advisor — an API model the agent may consult for a second opinion; any time, applies from the next message
     val apis = rows.filter { it.paid && it.available }
     if (apis.isNotEmpty()) {

@@ -18,8 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CallSplit
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Tune
@@ -32,10 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,23 +39,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.code.CodeModelChoice
+import io.github.enricof64.eri.chat.ui.ModelPickerControl
 import io.github.enricof64.eri.chatui.composer.AttachmentNotice
 import io.github.enricof64.eri.chatui.composer.Chip
-import io.github.enricof64.eri.chatui.composer.ModelRow
-import io.github.enricof64.eri.chatui.composer.ModelTag
-import io.github.enricof64.eri.chatui.composer.modelPriceLabels
-import androidx.compose.ui.text.intl.Locale
 import io.github.enricof64.eri.chatui.composer.PickKind
-import io.github.enricof64.eri.chatui.composer.optionLabel
 import io.github.enricof64.eri.chatui.composer.plainModelName
 import io.github.enricof64.eri.chatui.resources.*
-import io.github.enricof64.eri.shared.history.ModelLocation
-import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Above the field: the model and its reasoning (changeable between prompts, as in ERI Chat) and where the session works (branch / direct). */
 @Composable
@@ -77,8 +69,6 @@ internal fun CodeChips(controller: CodeController, o: OpenCode) {
     ) {
         ModeMenu(controller, o)
         if (name != null) ModelMenu(controller, o, name, models)
-        val options = CodeModelChoice.options(o.models, cur.model)
-        if (options.isNotEmpty() && cur.reasoning != null) ReasoningMenu(controller, o, cur.reasoning!!, options)
         val where = stringResource(when (mode) {
             "direct" -> Res.string.codeui_mode_direct
             "new" -> Res.string.codeui_mode_new
@@ -147,27 +137,17 @@ private fun ModeMenu(controller: CodeController, o: OpenCode) {
     }
 }
 
+/** SPEC §722: ERI Chat's model chip and picker (groups, descriptions, prices, the «Effort» row); a paid model asks first. */
 @Composable
 private fun ModelMenu(controller: CodeController, o: OpenCode, name: String, models: List<io.github.enricof64.eri.shared.history.CodeModelInfo>) {
-    var open by remember { mutableStateOf(false) }
-    val title = stringResource(Res.string.chat_model_selector)
     val cur = o.currentModel
-    val loc = o.session.modelInfo?.let { CodeModelChoice.location(it) }
-    val enabled = o.canChangeModel && models.isNotEmpty()
-    Box {
-        Chip(name, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Memory, description = "$title: $name",
-            modifier = Modifier.widthIn(max = 240.dp), trailing = loc?.let { l -> { ModelTag(l) } })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            models.forEach { m ->
-                DropdownMenuItem(
-                    text = { ModelRow(plainModelName(m), CodeModelChoice.location(m), modelPriceLabels(m, Locale.current.language == "it")) },
-                    leadingIcon = { RadioButton(selected = cur.model == m.id, onClick = null) },
-                    enabled = m.available,
-                    onClick = { open = false; controller.changeModel(m.id) },
-                )
-            }
-        }
-    }
+    val loc = o.session.modelInfo?.let { CodeModelChoice.location(it) } ?: models.firstOrNull { it.id == cur.model }?.let { CodeModelChoice.location(it) }
+    ModelPickerControl(
+        models = models, selected = cur.model, effort = CodeModelChoice.effort(o.models, cur.model, cur.reasoning),
+        enabled = o.canChangeModel && models.isNotEmpty(),
+        onSelectModel = { id -> if (id != null) controller.changeModel(id) }, onEffort = controller::changeReasoning,
+        fallbackName = name, fallbackLocation = loc,
+    )
     o.paidSwitch?.let { m ->
         AlertDialog(
             onDismissRequest = controller::cancelPaidSwitch,
@@ -176,26 +156,6 @@ private fun ModelMenu(controller: CodeController, o: OpenCode, name: String, mod
             confirmButton = { TextButton(onClick = controller::confirmPaidSwitch) { Text(stringResource(Res.string.chat_paid_ok)) } },
             dismissButton = { TextButton(onClick = controller::cancelPaidSwitch) { Text(stringResource(Res.string.chat_cancel)) } },
         )
-    }
-}
-
-@Composable
-private fun ReasoningMenu(controller: CodeController, o: OpenCode, current: String, options: List<String>) {
-    var open by remember { mutableStateOf(false) }
-    val on = current != ModelThinking.OFF
-    val label = optionLabel(current)
-    val title = stringResource(Res.string.chat_reasoning_title)
-    Box {
-        Chip(label, selected = on, onClick = { open = true }, enabled = o.canChangeModel, icon = Icons.Rounded.Lightbulb, description = "$title: $label")
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { opt ->
-                DropdownMenuItem(
-                    text = { Text(optionLabel(opt, short = true)) },
-                    leadingIcon = { RadioButton(selected = current == opt, onClick = null) },
-                    onClick = { open = false; controller.changeReasoning(opt) },
-                )
-            }
-        }
     }
 }
 

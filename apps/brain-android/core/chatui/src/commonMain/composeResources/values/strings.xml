@@ -82,9 +82,6 @@ Connect a profile to start.</string>
     <string name="chat_delete_body">The conversation and its messages are deleted for good.</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_read_aloud_stop">Stop reading</string>
-    <string name="chat_model_selector">Model</string>
-    <string name="chat_tag_server">local</string>
-    <string name="chat_tag_api">API</string>
     <string name="model_price">%1$s / %2$s per M</string>
     <string name="model_price_free">free</string>
     <string name="model_price_spoken">%1$s input, %2$s output per million tokens</string>
@@ -92,15 +89,6 @@ Connect a profile to start.</string>
     <string name="model_currency_usd">dollars</string>
     <string name="model_currency_eur">euros</string>
     <string name="model_currency_gbp">pounds</string>
-    <string name="chat_reasoning_title">Reasoning level</string>
-    <string name="chat_reasoning_off">No reasoning</string>
-    <string name="chat_reasoning_on">Reason</string>
-    <string name="chat_reasoning_level">Reasoning · %1$s</string>
-    <string name="chat_level_low">Low</string>
-    <string name="chat_level_medium">Medium</string>
-    <string name="chat_level_high">High</string>
-    <string name="chat_level_xhigh">Extra high</string>
-    <string name="chat_level_max">Max</string>
     <string name="chat_paid_title">Use a paid model?</string>
     <string name="chat_paid_text">%1$s is a paid API model: this conversation is billed by the provider.</string>
     <string name="chat_paid_ok">Use it</string>

@@ -5,98 +5,35 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lightbulb as LightbulbOutlined
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.conversation.ConversationReducer
-import io.github.enricof64.eri.chat.conversation.ConversationState
-import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.chat_cancel
-import io.github.enricof64.eri.chatui.resources.second_opinion_header
-import io.github.enricof64.eri.chatui.resources.second_opinion_chip
-import io.github.enricof64.eri.chatui.resources.chat_ctx_auto
-import io.github.enricof64.eri.chatui.resources.chat_ctx_auto_off
-import io.github.enricof64.eri.chatui.resources.chat_ctx_condense_now
-import io.github.enricof64.eri.chatui.resources.chat_ctx_condensed_many
-import io.github.enricof64.eri.chatui.resources.chat_ctx_condensed_once
-import io.github.enricof64.eri.chatui.resources.chat_ctx_description
 import io.github.enricof64.eri.chatui.resources.chat_ctx_err_busy
 import io.github.enricof64.eri.chatui.resources.chat_ctx_err_failed
 import io.github.enricof64.eri.chatui.resources.chat_ctx_err_nothing
 import io.github.enricof64.eri.chatui.resources.chat_ctx_err_read_only
-import io.github.enricof64.eri.chatui.resources.chat_ctx_title
-import io.github.enricof64.eri.chatui.resources.chat_ctx_usage
-import io.github.enricof64.eri.chatui.resources.chat_ctx_usage_estimated
-import io.github.enricof64.eri.chatui.resources.chat_level_high
-import io.github.enricof64.eri.chatui.resources.chat_level_low
-import io.github.enricof64.eri.chatui.resources.chat_level_max
-import io.github.enricof64.eri.chatui.resources.chat_level_medium
-import io.github.enricof64.eri.chatui.resources.chat_level_xhigh
-import io.github.enricof64.eri.chatui.resources.chat_model_selector
-import io.github.enricof64.eri.chatui.resources.chat_paid_ok
-import io.github.enricof64.eri.chatui.resources.chat_paid_text
-import io.github.enricof64.eri.chatui.resources.chat_paid_title
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_level
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_off
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_on
-import io.github.enricof64.eri.chatui.resources.chat_reasoning_title
-import io.github.enricof64.eri.chatui.resources.chat_tag_api
-import io.github.enricof64.eri.chatui.resources.chat_tag_server
-import io.github.enricof64.eri.chatui.resources.chat_total
-import io.github.enricof64.eri.shared.history.ChatContext
 import io.github.enricof64.eri.shared.history.CodeModelInfo
-import io.github.enricof64.eri.shared.history.ModelLocation
-import io.github.enricof64.eri.shared.history.ModelThinking
-import io.github.enricof64.eri.shared.history.location
-import io.github.enricof64.eri.ui.components.ContextRingButton
-import io.github.enricof64.eri.ui.components.ContextRingLabels
-import io.github.enricof64.eri.ui.components.ContextRingMath
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.StringResource
-import org.jetbrains.compose.resources.stringResource
 
 internal fun condenseFailureText(f: CondenseFailure): StringResource = when (f) {
     CondenseFailure.NOTHING -> Res.string.chat_ctx_err_nothing
@@ -136,52 +73,3 @@ internal fun Chip(
 /** The model's own name without a trailing « - local» / « - API» (the coloured tag says it). */
 internal fun plainModelName(m: CodeModelInfo): String =
     m.label.ifBlank { m.id }.replace(Regex("""\s[-–·]\s*(locale|local|api|telefono|phone|server)$""", RegexOption.IGNORE_CASE), "")
-
-/** The compact coloured tag of where a model runs: server blue, API lilac. */
-@Composable
-internal fun ModelTag(loc: ModelLocation) {
-    val (fg, bg) = when (loc) {
-        ModelLocation.API -> BrainColors.Lilac to BrainColors.LilacContainer
-        ModelLocation.SERVER -> Color(0xFF8DBBFF) to Color(0xFF16304F)
-        ModelLocation.LOCAL -> BrainColors.Aqua to BrainColors.AquaContainer
-    }
-    val text = when (loc) {
-        ModelLocation.API -> stringResource(Res.string.chat_tag_api)
-        else -> stringResource(Res.string.chat_tag_server)
-    }
-    Text(text, style = BrainType.label.copy(fontSize = 11.sp), color = fg, maxLines = 1,
-        modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 8.dp, vertical = 2.dp))
-}
-
-@Composable
-internal fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels? = null) {
-    val where = stringResource(if (loc == ModelLocation.API) Res.string.chat_tag_api else Res.string.chat_tag_server)
-    // the price sits under the name (one line, secondary); a screen reader gets one sentence instead of the pieces
-    val a11y = if (price == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = "$name, $where, ${price.detail}" }
-    Row(a11y, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (price != null) ModelPriceLine(price)
-        }
-        Spacer(Modifier.width(8.dp))
-        ModelTag(loc)
-    }
-}
-
-@Composable
-private fun levelName(level: String): String = when (level) {
-    "low" -> stringResource(Res.string.chat_level_low)
-    "medium" -> stringResource(Res.string.chat_level_medium)
-    "high" -> stringResource(Res.string.chat_level_high)
-    "xhigh" -> stringResource(Res.string.chat_level_xhigh)
-    "max" -> stringResource(Res.string.chat_level_max)
-    else -> level.replaceFirstChar { it.uppercase() }
-}
-
-/** «No reasoning», «Reason», «Reasoning · High»: the selector's words (a menu row says the level alone). */
-@Composable
-internal fun optionLabel(option: String, short: Boolean = false): String = when (option) {
-    ModelThinking.OFF -> stringResource(Res.string.chat_reasoning_off)
-    ModelThinking.ON -> stringResource(Res.string.chat_reasoning_on)
-    else -> if (short) levelName(option) else stringResource(Res.string.chat_reasoning_level, levelName(option))
-}

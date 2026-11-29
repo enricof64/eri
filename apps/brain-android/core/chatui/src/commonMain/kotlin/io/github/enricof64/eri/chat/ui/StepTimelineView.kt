@@ -195,9 +195,9 @@ private fun StepRow(r: TimelineRow) {
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
             // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
             stringResource(Res.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
-        // SPEC §125: «Modello: Qwen 3.8 27B · Ragiona · Alto», the same family as the mode note
+        // SPEC §125: «Modello: Qwen 3.8 27B · Alto», the same family as the mode note
         is TimelineRow.ModelChange -> StepLine(Icons.Rounded.Memory, stringResource(Res.string.steps_model_change,
-            listOfNotNull(r.text.ifBlank { null }, r.reasoning?.let { reasoningOptionLabel(it) }).joinToString(" · ")), tint = c.t2)
+            listOfNotNull(r.text.ifBlank { null }, r.reasoning?.let { effortName(it) }).joinToString(" · ")), tint = c.t2)
         is TimelineRow.Tool -> {
             val asks = r.name == StepTimeline.ASK_USER
             val name = toolLabel(r.name)

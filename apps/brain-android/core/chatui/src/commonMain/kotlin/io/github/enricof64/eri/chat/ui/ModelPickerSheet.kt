@@ -76,6 +76,20 @@ data class PickerGroups(val local: List<CodeModelInfo>, val main: List<CodeModel
     }
 }
 
+/**
+ * The row at the top of «Local» that stands for «no model picked» (selected = null): ERI Chat's «Automatic» when the server names
+ * no default model; ERI Code has no default (its session always has a model), so it hides the row, and the planner's list
+ * names it «None».
+ */
+sealed interface PickerEmpty {
+    /** «Automatic» (older server) or the default model's own row. */
+    data object Auto : PickerEmpty
+    /** No such row (the selection is always a listed model). */
+    data object Hidden : PickerEmpty
+    /** A named choice of «nothing» (ERI Code's planner: «No planner»). */
+    data class Named(val label: String, val help: String) : PickerEmpty
+}
+
 /** True when [current] is a level the person picked that differs from the recommended one (the model chip shows a mark). */
 fun isCustomEffort(recommended: String?, current: String?, options: List<String>): Boolean =
     options.isNotEmpty() && recommended != null && current != null && current != recommended
@@ -101,6 +115,10 @@ fun ModelPickerSheet(
     onReasoningOption: (String) -> Unit,
     onSecondPick: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** What the «nothing picked» row is (see [PickerEmpty]). */
+    empty: PickerEmpty = PickerEmpty.Auto,
+    /** ERI Code lists the models it cannot use dimmed; a row then says why (the registry's `reason`) in place of its description. */
+    explainUnavailable: Boolean = false,
 ) {
     val c = BrainTheme.colors
     var screen by remember { mutableStateOf(start) }
@@ -125,7 +143,7 @@ fun ModelPickerSheet(
             Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
                 when (screen) {
                     PickerScreen.MODEL -> ModelScreen(
-                        models, selected, localModel, defaultModel, lang, more, { more = !more },
+                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more },
                         reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended,
                         onEffort = { screen = PickerScreen.EFFORT },
                         onPick = { id -> onSelectModel(id); onDismiss() },
@@ -168,7 +186,7 @@ private fun Note(text: String) {
 
 /** One model: name + tag, a one-line description, the price, and the check on the selected one. */
 @Composable
-private fun PickRow(name: String, loc: ModelLocation, description: String, price: String?, spoken: String?, selected: Boolean, enabled: Boolean = true,
+private fun PickRow(name: String, loc: ModelLocation?, description: String, price: String?, spoken: String?, selected: Boolean, enabled: Boolean = true,
                     divider: Boolean = true, onClick: () -> Unit) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth()) {
@@ -183,8 +201,10 @@ private fun PickRow(name: String, loc: ModelLocation, description: String, price
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp), color = if (enabled) c.t1 else c.t3,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(7.dp))
-                    ModelTag(loc)
+                    if (loc != null) {
+                        Spacer(Modifier.width(7.dp))
+                        ModelTag(loc)
+                    }
                 }
                 if (description.isNotBlank()) Text(description, style = BrainType.label.copy(fontSize = 12.5.sp), color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (price != null) Text(price, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
@@ -198,7 +218,7 @@ private fun PickRow(name: String, loc: ModelLocation, description: String, price
 
 @Composable
 private fun ModelScreen(
-    models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, lang: String,
+    models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, empty: PickerEmpty, explainUnavailable: Boolean, lang: String,
     moreOpen: Boolean, onToggleMore: () -> Unit, effortOptions: List<String>?, effort: String?, recommended: String?,
     onEffort: () -> Unit, onPick: (String?) -> Unit,
 ) {
@@ -208,7 +228,9 @@ private fun ModelScreen(
     @Composable
     fun row(m: CodeModelInfo, divider: Boolean) {
         val p = modelPriceLabels(m, comma)
-        PickRow(m.label.ifBlank { m.id }, ChatModels.location(m), m.descriptionIn(lang), p?.text, p?.spoken, selected == m.id,
+        // a row the person cannot pick says why (ERI Code lists them dimmed) instead of its description
+        val why = m.reason?.takeIf { explainUnavailable && !m.available && it.isNotBlank() }?.let { stringResource(Res.string.code_model_unavailable, it) }
+        PickRow(m.label.ifBlank { m.id }, ChatModels.location(m), why ?: m.descriptionIn(lang), p?.text, p?.spoken, selected == m.id,
             enabled = m.available, divider = divider) { onPick(m.id) }
     }
     if (effortOptions != null) {
@@ -233,15 +255,23 @@ private fun ModelScreen(
             PickRow(defaultModel.label.ifBlank { defaultModel.id }, ChatModels.location(defaultModel), defaultModel.descriptionIn(lang), p?.text, p?.spoken,
                 selected == null, divider = false) { onPick(null) }
             first = false
-        } else {
-            PickRow(stringResource(Res.string.model_auto), ModelLocation.SERVER, "", null, null, selected == null, divider = false) { onPick(null) }
-            first = false
+        } else when (empty) {
+            PickerEmpty.Auto -> {
+                PickRow(stringResource(Res.string.model_auto), ModelLocation.SERVER, "", null, null, selected == null, divider = false) { onPick(null) }
+                first = false
+            }
+            is PickerEmpty.Named -> {
+                PickRow(empty.label, null, empty.help, null, null, selected == null, divider = false) { onPick(null) }
+                first = false
+            }
+            PickerEmpty.Hidden -> {}
         }
         if (localModel != null) {
             PickRow(localModel, ModelLocation.LOCAL, stringResource(Res.string.picker_phone_desc), stringResource(Res.string.picker_free), null,
                 selected == ChatModels.PHONE, divider = !first) { onPick(ChatModels.PHONE) }
+            first = false
         }
-        groups.local.forEach { m -> row(m, true) }
+        groups.local.forEach { m -> row(m, !first); first = false }
     }
     if (groups.main.isNotEmpty() || groups.more.isNotEmpty()) GroupLabel(stringResource(Res.string.picker_group_api))
     if (groups.main.isNotEmpty()) Card { groups.main.forEachIndexed { i, m -> row(m, i > 0) } }
