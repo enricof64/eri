@@ -235,6 +235,16 @@ DISTILL_MODEL = os.getenv("DISTILL_MODEL", "") or LLM_MODEL
 
 DISTILL_MAX_DOCS = int(os.getenv("DISTILL_MAX_DOCS", "0"))
 
+# Document classifier that runs BEFORE the extraction (SPEC: memories from documents).
+#   on      classify, and only `extract` documents reach the extractor (the others are completed with no fact)
+#   shadow  classify and store the verdict, extract exactly as before (to measure on real traffic first)
+#   off     no classifier
+# `propose` documents are not extracted in this mode until the proposals table exists: they complete with no fact.
+DISTILL_CLASSIFY = os.getenv("DISTILL_CLASSIFY", "on").strip().lower()
+DISTILL_CLASSIFY_MODEL = os.getenv("DISTILL_CLASSIFY_MODEL", "") or DISTILL_MODEL
+# extra first names/aliases of the folder owner, comma separated (the user id is always included)
+DISTILL_OWNER_ALIASES = os.getenv("DISTILL_OWNER_ALIASES", "")
+
 # ── Owner routing: which user a document belongs to ────────────────────────
 # Nextcloud: by top-level folder. Paperless: by tag name. AFFiNE: by workspace.
 # Unmatched documents default to INGEST_USER (the primary user).

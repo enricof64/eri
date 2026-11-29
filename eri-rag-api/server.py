@@ -479,6 +479,10 @@ async def lifespan(app: FastAPI):
     )""")
     cur.execute("""CREATE INDEX IF NOT EXISTS distill_candidates_ready_idx
         ON distill_candidates (status, created_at) WHERE status IN ('queued','running')""")
+    # document classifier verdict (migration 0020_distill_classification; the same columns for a DB the migrator did not touch)
+    for col, typ in (("doc_type", "text"), ("doc_subject", "text"), ("doc_author", "text"), ("doc_mode", "text"),
+                     ("decision", "text"), ("classification", "jsonb"), ("classified_at", "timestamptz")):
+        cur.execute(f"ALTER TABLE distill_candidates ADD COLUMN IF NOT EXISTS {col} {typ}")
     conn.commit(); cur.close(); conn.close()
     log.info("DB ready")
     try:
@@ -810,6 +814,8 @@ def ingest(req: IngestRequest):
 class JobCompleteRequest(BaseModel):
     success: bool
     error: str = Field(default="", max_length=1000)
+    # verdict of the document classifier (ingest_core/classify.py); None when the classifier is off
+    classification: Optional[dict] = None
 
 class JobClaimRequest(BaseModel):
     worker_id: str = Field(min_length=1, max_length=120)
@@ -1010,8 +1016,14 @@ def complete_distill_candidate(candidate_id: str, req: DistillCandidateCompleteR
     try:
         cur=conn.cursor()
         if req.success:
-            cur.execute("""UPDATE distill_candidates SET status='succeeded',completed_at=now(),lease_until=NULL,last_error=NULL,updated_at=now()
-                WHERE id=%s AND status='running'""", (candidate_id,))
+            c = req.classification if isinstance(req.classification, dict) else None
+            cur.execute("""UPDATE distill_candidates SET status='succeeded',completed_at=now(),lease_until=NULL,last_error=NULL,updated_at=now(),
+                doc_type=%s,doc_subject=%s,doc_author=%s,doc_mode=%s,decision=%s,classification=%s,
+                classified_at=CASE WHEN %s THEN now() ELSE NULL END
+                WHERE id=%s AND status='running'""",
+                (c and str(c.get("doc_type") or "")[:40] or None, c and str(c.get("subject") or "")[:20] or None,
+                 c and str(c.get("author") or "")[:20] or None, c and str(c.get("mode") or "")[:20] or None,
+                 c and str(c.get("decision") or "")[:20] or None, psycopg2.extras.Json(c) if c else None, bool(c), candidate_id))
         else:
             cur.execute("""UPDATE distill_candidates SET status=CASE WHEN attempts >= 5 THEN 'failed' ELSE 'queued' END,
               lease_until=NULL,last_error=%s,updated_at=now() WHERE id=%s AND status='running'""", (req.error,candidate_id))
@@ -1026,7 +1038,9 @@ def distill_candidate_stats(act = Depends(require_service)):
     try:
         cur=conn.cursor(); cur.execute("SELECT status,count(*) FROM distill_candidates GROUP BY status")
         rows=dict(cur.fetchall()); cur.close()
-        return {k: rows.get(k,0) for k in ("queued","running","succeeded","failed","superseded")}
+        cur=conn.cursor(); cur.execute("SELECT decision,count(*) FROM distill_candidates WHERE decision IS NOT NULL GROUP BY decision")
+        decisions=dict(cur.fetchall()); cur.close()
+        return {**{k: rows.get(k,0) for k in ("queued","running","succeeded","failed","superseded")}, "decisions": decisions}
     finally: conn.close()
 
 @app.post("/v1/ingest-status/{source}")

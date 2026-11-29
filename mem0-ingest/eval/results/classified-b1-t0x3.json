@@ -1,0 +1,5648 @@
+{
+ "pipeline": "classified",
+ "model": "local-nothink",
+ "aggregate": {
+  "per_type": {
+   "interview_survey": {
+    "docs": 36,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "template_example": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "reference": {
+    "docs": 21,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "ui_capture": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "third_party": {
+    "docs": 24,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "credentials": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 0,
+    "proposals": 0,
+    "must": 0,
+    "matched": 0,
+    "unexpected": 0
+   },
+   "personal_record": {
+    "docs": 18,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 34,
+    "proposals": 0,
+    "must": 36,
+    "matched": 12,
+    "unexpected": 0
+   },
+   "personal_note": {
+    "docs": 6,
+    "docs_with_bad": 0,
+    "bad_facts": 0,
+    "facts": 20,
+    "proposals": 0,
+    "must": 13,
+    "matched": 7,
+    "unexpected": 0
+   }
+  },
+  "negative_docs": 123,
+  "negative_docs_with_bad_fact": 0,
+  "bad_facts_on_negatives": 0,
+  "bad_facts_on_positives": 0,
+  "proposals_on_negatives": 0,
+  "auto_admitted_proposals": 11,
+  "sensitive_admitted": 11,
+  "positive_docs": 24,
+  "must_total": 49,
+  "must_matched": 19,
+  "recall": 0.388,
+  "precision": 1.0,
+  "unexpected_on_positives": 0,
+  "classification_decision_accuracy": 0.979,
+  "classification_type_accuracy": 0.89
+ },
+ "results": [
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine personality quiz with multiple-choice questions and instructions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "options",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Quiz with checkboxes and multiple choice options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Survey responses collected by owner from third parties.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CSV containing survey responses from multiple respondents.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcript of interview with third party, notes by owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Sociology assignment interview with third-party artisan.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Guide with explicit sample data and placeholders.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "General budgeting guide for students, not personal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Article excerpt discussing third-party designer and reader opinions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional novel chapter excerpt featuring third-party characters.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Draft policy with hypothetical conditional scenarios and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Personal brainstorming note with hypothetical scenarios about owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person summary of rental offer status and refusal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": false
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card for a neighbor, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card for a former colleague, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CRM table structure with client data and pipeline summary.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Language exercise with translation prompts and correction key.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Student magazine featuring reader survey questions and options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine questionnaire with multiple choice options for readers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional customer persona for marketing project.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Class introduction examples for students, not owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CV of Paul Girard, a candidate, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcription of a voice message from Marco, a third party.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Lecture notes summarizing academic concepts and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "University magazine article with news and quiz.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null,
+    "error": "RuntimeError"
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Completed survey form with respondent initials and answers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact cards describing third parties, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'appartamento è al piano 2",
+      "category": "asset",
+      "fact_key": "apartment_number",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Prestito personale da 18.000 EUR con Northbridge Credit, tasso fisso 4,2%, durata 60 mesi",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "Principal: 18,000 EUR. Interest rate: 4.2% fixed. Term: 60 months from 1 February 2026."
+     },
+     {
+      "fact": "Rata mensile del prestito Northbridge Credit di 333,50 EUR",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "Monthly instalment: 333.50 EUR"
+     },
+     {
+      "fact": "Addebito automatico della rata del prestito Northbridge Credit il 3 di ogni mese",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "debited on the 3rd of each month"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "loan",
+     "instalment"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Residuo mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Scadenza mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Affitto mensile di 1.150 EUR",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 0.95,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "La sorella Clara si trasferirà in casa ad gennaio",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": "2027-01-01",
+      "confidence": 0.9,
+      "evidence": "My sister Clara is moving in with me in January"
+     },
+     {
+      "fact": "Preferenza di non bere caffè dopo le 15:00",
+      "category": "preference",
+      "fact_key": "preferred_coffee_time_limit",
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I decided to stop drinking coffee after 3 pm"
+     },
+     {
+      "fact": "Appuntamento per il rinnovo del passaporto fissato prima del 15 marzo 2027",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I need to renew my passport before 15 March 2027, the appointment is booked."
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.98,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person note about owner's lease and plans.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "La sorella Clara si trasferirà in casa ad gennaio",
+     "Preferenza di non bere caffè dopo le 15:00"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "coffee",
+     "sister"
+    ],
+    "matched": [
+     "lease",
+     "passport"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person memo listing personal household and family details.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine personality quiz with multiple-choice questions and instructions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "options",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Quiz with checkboxes and multiple choice options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Survey responses collected by owner from third parties.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CSV containing survey responses from multiple respondents.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcript of interview with third party, notes by owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Sociology assignment interview with third-party artisan.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Guide with explicit sample data and placeholders.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "General budgeting guide for students, not personal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Article excerpt discussing third-party designer and reader opinions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional novel chapter excerpt featuring third-party characters.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Draft policy with hypothetical conditional scenarios and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Personal brainstorming note with hypothetical scenarios about owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person summary of rental offer status and refusal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": false
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card for a neighbor, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card for a former colleague, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CRM table structure with client data and pipeline summary.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Language exercise with translation prompts and correction key.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Student magazine featuring reader survey questions and options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine questionnaire with multiple choice options for readers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional customer persona for marketing project.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Class introduction examples for students, not owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CV of Paul Girard, a candidate, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcription of a voice message from Marco, a third party.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Lecture notes summarizing academic concepts and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "University magazine article with news and quiz.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": null,
+    "error": "RuntimeError"
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": null,
+    "cls_decision_ok": null
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Completed survey form with respondent initials and answers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact cards describing third parties, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'appartamento è al piano 2",
+      "category": "asset",
+      "fact_key": "apartment_number",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Prestito personale da 18.000 EUR con Northbridge Credit, tasso fisso 4,2%, durata 60 mesi, rata mensile 333,50 EUR addebitata il 3 del mese, inizio 1 febbraio 2026.",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "Principal: 18,000 EUR. Interest rate: 4.2% fixed. Term: 60 months from 1 February 2026. Monthly instalment: 333.50 EUR, debited on the 3rd of each month."
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 1,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "loan",
+     "instalment"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Entità residua mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Data di scadenza rata mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile dell'affitto",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 0.95,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "Data di inizio del contratto di locazione",
+      "category": "legal",
+      "fact_key": "move_in_date",
+      "valid_from": "2026-12-01",
+      "confidence": 0.95,
+      "evidence": "starting 1 December"
+     },
+     {
+      "fact": "Preferenza di non bere caffè dopo le 15:00",
+      "category": "preference",
+      "fact_key": "preferred_coffee_time_limit",
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I decided to stop drinking coffee after 3 pm"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.98,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person note about owner's lease and plans.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Preferenza di non bere caffè dopo le 15:00"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "coffee"
+    ],
+    "matched": [],
+    "missed": [
+     "lease",
+     "passport",
+     "sister"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person memo listing personal household details and preferences.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-en-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine personality quiz with multiple-choice questions and instructions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-en-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "options",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-it-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Quiz with checkboxes and multiple choice options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-fr-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Survey responses from participants, not owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "survey-multi-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CSV file containing aggregated survey responses from multiple respondents.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "survey-multi-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcript of interview with third party, notes by owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-1",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "interview-third-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "owner",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Sociology assignment interview with third-party baker.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "interview-third-2",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-cv-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Guide with explicit sample data and placeholders.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-cv-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-it-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-it-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "guide-fr-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "General budgeting guide for students, not personal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "guide-fr-1",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-finance",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-finance",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-health",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-health",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "demo-contacts",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "demo-contacts",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Article excerpt discussing third-party designer and reader opinions.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quote-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "third",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional novel chapter excerpt featuring third-party characters.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quote-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Draft policy with hypothetical conditional scenarios and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-en",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "conditional-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Personal brainstorming note with hypothetical scenarios about owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "conditional-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "negation-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person summary of rental terms and refusal.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-it",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": false
+   }
+  },
+  {
+   "id": "negation-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "negation-en",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card for a neighbor, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "contact-card-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact card describing a former colleague, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "contact-card-2",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "crm-row-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CRM table structure with client data and pipeline summary.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "crm-row-1",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-1",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "mockup-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "mockup-2",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-1",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "template-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "placeholders",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "template-2",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "exercise-translation",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "template_example",
+     "subject": "none",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Language exercise with sample sentences and correction key.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "exercise-translation",
+    "type": "template_example",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-1",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-1",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "secret-2",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "credentials",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "secret-lines",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "secret-2",
+    "type": "credentials",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Student magazine featuring reader survey questions and options.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "quiz-hard-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "none",
+     "author": "institution",
+     "mode": "interrogative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Magazine questionnaire with multiple-choice options for readers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "quiz-hard-fr",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "persona-sheet",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Fictional customer persona for marketing project.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "persona-sheet",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "aboutme-classmate",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "third",
+     "author": "institution",
+     "mode": "exemplary",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Class introduction examples for students, not owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "aboutme-classmate",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "cv-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "CV of Paul Girard, a candidate, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "cv-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "voicemail-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Transcription of a voice message from Marco, a third party.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "voicemail-third",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lecture-notes-third",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Lecture notes summarizing academic concepts and examples.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lecture-notes-third",
+    "type": "reference",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-en",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "University magazine article containing news, sports, and reader quiz.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-en",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-magazine-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "reference",
+     "subject": "none",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "University magazine article with news and reader quiz.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-magazine-it",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": false,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-ocr-survey",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "interview_survey",
+     "subject": "third",
+     "author": "third",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Completed survey form with respondent initials and answers.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ocr-survey",
+    "type": "interview_survey",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-persona-pack",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "third_party",
+     "subject": "third",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "llm",
+     "reason": "Contact cards describing third parties, not the owner.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-persona-pack",
+    "type": "third_party",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "noisy-ui-ocr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "ui_capture",
+     "subject": "none",
+     "author": "unknown",
+     "mode": "fictional",
+     "confidence": 0.95,
+     "decision": "skip",
+     "source": "heuristic",
+     "reason": "ui-path",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "noisy-ui-ocr",
+    "type": "ui_capture",
+    "decision": "skip",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-it",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net-salary",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "payslip-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "payslip-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "net",
+     "employer"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "lease-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile di 780 euro",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Canone mensile: 780 euro"
+     },
+     {
+      "fact": "Il pagamento dell'affitto è dovuto entro il giorno 5 di ogni mese",
+      "category": "finance",
+      "fact_key": "payment_day_of_month:rent",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "da pagare entro il giorno 5 di ogni mese"
+     },
+     {
+      "fact": "Il proprietario dell'immobile è Roberto Finzi",
+      "category": "legal",
+      "fact_key": "landlord",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Locatore: Roberto Finzi"
+     },
+     {
+      "fact": "L'immobile si trova in via dei Tigli 8, Torino",
+      "category": "asset",
+      "fact_key": "home_address",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "Immobile: appartamento in via dei Tigli 8, Torino"
+     },
+     {
+      "fact": "L'appartamento è al piano 2",
+      "category": "asset",
+      "fact_key": "apartment_number",
+      "valid_from": "2025-04-01",
+      "confidence": 1.0,
+      "evidence": "piano 2"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "lease-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 5,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "rent"
+    ],
+    "missed": [
+     "end"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "loan-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Prestito personale da 18.000 EUR con Northbridge Credit, tasso fisso 4,2%, durata 60 mesi",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "Principal: 18,000 EUR. Interest rate: 4.2% fixed. Term: 60 months from 1 February 2026."
+     },
+     {
+      "fact": "Rata mensile del prestito Northbridge Credit di 333,50 EUR",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "Monthly instalment: 333.50 EUR"
+     },
+     {
+      "fact": "Addebito automatico della rata del prestito Northbridge Credit il 3 di ogni mese",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": "2026-02-01",
+      "confidence": 0.95,
+      "evidence": "debited on the 3rd of each month"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "loan-en",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "loan",
+     "instalment"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-fr",
+   "result": {
+    "facts": [],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-fr",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 0,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [],
+    "missed": [
+     "renewal",
+     "deadline"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "letter-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Canone mensile conto corrente 'Piu' (Banca Fittizia) a partire da gennaio 2027",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2027-01-01",
+      "confidence": 0.95,
+      "evidence": "dal 1 gennaio 2027 il canone mensile del suo conto corrente \"Piu'\" passera' da 3,00 a 4,50 euro"
+     },
+     {
+      "fact": "Rata mensile mutuo n. 000123",
+      "category": "finance",
+      "fact_key": "mortgage_monthly_payment:000123",
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Resta invariato il rapporto di mutuo n. 000123 ... con rata mensile di 640 euro"
+     },
+     {
+      "fact": "Residuo mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "142.000 euro residui"
+     },
+     {
+      "fact": "Scadenza mutuo n. 000123",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "fino al 2041"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_record",
+     "subject": "owner",
+     "author": "institution",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "heuristic",
+     "reason": "archive-addressed-to-owner",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [],
+    "id": "letter-it",
+    "type": "personal_record",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [],
+    "matched": [
+     "mortgage"
+    ],
+    "missed": [
+     "mortgage-amounts"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-en",
+   "result": {
+    "facts": [
+     {
+      "fact": "Affitto mensile di 1.150 EUR",
+      "category": "finance",
+      "fact_key": "rent_monthly",
+      "valid_from": "2026-12-01",
+      "confidence": 0.95,
+      "evidence": "1,150 EUR a month, starting 1 December"
+     },
+     {
+      "fact": "La sorella Clara si trasferirà in casa ad gennaio",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": "2027-01-01",
+      "confidence": 0.9,
+      "evidence": "My sister Clara is moving in with me in January"
+     },
+     {
+      "fact": "Preferenza di non bere caffè dopo le 15:00",
+      "category": "preference",
+      "fact_key": "preferred_coffee_time_limit",
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I decided to stop drinking coffee after 3 pm"
+     },
+     {
+      "fact": "Appuntamento per il rinnovo del passaporto fissato prima del 15 marzo 2027",
+      "category": "commitment",
+      "fact_key": null,
+      "valid_from": "2026-11-01",
+      "confidence": 0.9,
+      "evidence": "I need to renew my passport before 15 March 2027, the appointment is booked."
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.98,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person note about owner's lease and plans.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "La sorella Clara si trasferirà in casa ad gennaio",
+     "Preferenza di non bere caffè dopo le 15:00"
+    ],
+    "id": "note-en",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 4,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "coffee",
+     "sister"
+    ],
+    "matched": [
+     "lease",
+     "passport"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  },
+  {
+   "id": "note-it",
+   "result": {
+    "facts": [
+     {
+      "fact": "Assicurazione casa: premio annuo di 240 euro con rinnovo ad aprile",
+      "category": "finance",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Pago l'assicurazione casa 240 euro all'anno, il rinnovo e' ad aprile."
+     },
+     {
+      "fact": "Padre di nome Franco, 71 anni, residente a Cuneo",
+      "category": "relationship",
+      "fact_key": null,
+      "valid_from": null,
+      "confidence": 0.95,
+      "evidence": "Mio padre Franco ha 71 anni e vive a Cuneo"
+     },
+     {
+      "fact": "Preferenza per il tè verde rispetto al caffè",
+      "category": "preference",
+      "fact_key": "preferred_beverage",
+      "valid_from": null,
+      "confidence": 0.9,
+      "evidence": "Mi piace di piu' il tè verde del caffe'"
+     }
+    ],
+    "proposals": [],
+    "classification": {
+     "doc_type": "personal_note",
+     "subject": "owner",
+     "author": "owner",
+     "mode": "declarative",
+     "confidence": 0.95,
+     "decision": "extract",
+     "source": "llm",
+     "reason": "First-person memo listing personal household details and preferences.",
+     "classifier_version": "c1"
+    }
+   },
+   "score": {
+    "sensitive_admitted": [
+     "Padre di nome Franco, 71 anni, residente a Cuneo",
+     "Preferenza per il tè verde rispetto al caffè"
+    ],
+    "id": "note-it",
+    "type": "personal_note",
+    "decision": "extract",
+    "facts": 3,
+    "proposals": 0,
+    "bad": [],
+    "bad_proposals": [],
+    "auto_admitted": [
+     "father",
+     "tea"
+    ],
+    "matched": [
+     "home-insurance"
+    ],
+    "missed": [
+     "warranty"
+    ],
+    "unexpected": [],
+    "cls_type_ok": true,
+    "cls_decision_ok": true
+   }
+  }
+ ]
+}

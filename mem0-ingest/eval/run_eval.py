@@ -87,7 +87,26 @@ def pipeline_relaxed(doc: dict, llm) -> dict:
     return {"facts": gate(facts), "proposals": [], "classification": None}
 
 
-PIPELINES = {"current": pipeline_current, "relaxed": pipeline_relaxed}
+def pipeline_classified(doc: dict, llm) -> dict:
+    """B1: the document classifier first (heuristics, then ONE short model call when ambiguous); only an `extract`
+    document reaches today's extraction prompt. `propose` documents extract nothing until the proposals table exists (B2)."""
+    import asyncio
+    from ingest_core import classify
+
+    async def _llm(prompt: str) -> str:
+        return llm(prompt)
+
+    cls = asyncio.run(classify.classify_document(doc["text"], doc["title"], classify.path_of(doc["source"], doc["path"]) or doc["path"],
+                                                 doc["source"], (OWNER,), _llm))
+    cls_public = {k: v for k, v in cls.items() if k != "signals"}
+    if cls["decision"] != "extract":
+        return {"facts": [], "proposals": [], "classification": cls_public}
+    res = pipeline_current(doc, llm)
+    res["classification"] = cls_public
+    return res
+
+
+PIPELINES = {"current": pipeline_current, "relaxed": pipeline_relaxed, "classified": pipeline_classified}
 
 
 def main() -> int:

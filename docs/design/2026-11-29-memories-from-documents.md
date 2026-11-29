@@ -266,6 +266,33 @@ recall, not trade it for silence.
 | B1 classifier | 0 | n/a | n/a | not below the baseline of the same run |
 | B2 extraction | 0 | 0 | 0 | not below the baseline; the `propose` musts land in proposals |
 
+### 11.3 Block B1: the classifier measured
+
+Pipeline `classified` (classifier first, then the SAME extraction prompt for `extract` documents), `local-nothink`, T=0, 147 runs
+(`mem0-ingest/eval/results/classified-b1-t0x3.json`):
+
+| | baseline `current` | `classified` |
+|---|---|---|
+| negative runs with a wrong fact | 9 / 123 (all application captures) | **0 / 123** |
+| wrong facts on negatives | 24 | **0** |
+| positives lost by the classifier | - | **0** (no positive was decided `skip` or `propose`) |
+| positive musts matched | 15 | 19 (same extraction prompt: the difference is model noise, not the classifier) |
+| classifier decision accuracy | - | 0.98 (type accuracy 0.89: the confusions are between skip types, e.g. a CRM table read as a UI capture) |
+| verdicts from heuristics / from the model | - | 57 / 90 of 147 runs on a corpus built to be ambiguous |
+
+The preferences that today's extractor still admits by itself (11 to 12 runs) are B2's job, as is recall.
+
+**Dry run on the real corpus** (read-only, counts only; `scripts/memory-doc-classify-dryrun.py`, report kept private): 1,773 documents
+back the live distilled memories of the main user; 1,764 classified (8 mirrors missing, 1 group of ~277 early memories carries no
+document id and cannot be located). Decision by documents / live memories: `extract` 1,139 / 1,718; `skip` 614 / 962; `propose` 11 / 13.
+Skipped documents by type: reference 117, template/example 112, UI capture 76, third-party 67, interview/survey 28, credentials 16,
+and **personal-looking records and notes the model judged to be about someone else or not declarative: 174 + 28**. In other words
+about 36% of the documents (36% of the live memories) would not have produced memories. Two lessons: (1) a model answer can be
+well-formed and still wrong in bulk: during one stretch of the run ~40% of the verdicts came back with fields that were not single
+allowed values (never reproduced on re-run); the classifier now asks once more and otherwise records an invalid verdict as a proposal
+with confidence 0, and the dry-run counts them; (2) documents in the owner's folder about a household member (a partner's insurance
+certificate, a child's school paper) are classified `subject=third` and skipped: this is a decision for the owner (section 12, item 7).
+
 ## 12. Decisions for the owner
 
 1. **"Doubts"** (`unknown`, `mixed`, classifier confidence < 0.7): proposals (proposed default), or skipped?
@@ -276,6 +303,7 @@ recall, not trade it for silence.
 4. **Third-party sheets**: facts on a contact go to Monica as proposals; confirm who reviews them.
 5. **Proposal expiry** (60 days) and the review budget (cards a day).
 6. **Model for the classifier**: the daily driver (default), or a smaller one for ambiguous documents only.
+7. **Documents about a household member** (partner, child) stored in the owner's folders: `skip` (today, as `subject=third`), `propose`, or a `household` memory? The dry run shows ~170 such documents.
 
 ## 13. Risks
 

@@ -11,9 +11,12 @@ from brain_core.facts import classes as fact_classes
 from brain_core.facts import policy as fact_policy
 from ingest_core.config import (
     _REST_H,
+    DISTILL_CLASSIFY,
+    DISTILL_CLASSIFY_MODEL,
     DISTILL_FULL_DOC_MAX_CHARS,
     DISTILL_MAX_DOCS,
     DISTILL_MODEL,
+    DISTILL_OWNER_ALIASES,
     DISTILL_VERSION,
     INGEST_USER,
     LLM_API_KEY,
@@ -24,6 +27,7 @@ from ingest_core.config import (
     RAG_API,
     SHARED_SCOPE,
 )
+from ingest_core import classify
 from ingest_core.files import md_path
 from ingest_core.text import _doc_date
 
@@ -96,6 +100,30 @@ def render_weekly_prompt(user_id: str, source: str, title: str, source_date, tex
         key_policy_rules=fact_classes.render_prompt_rules(),
         key_vocabulary=fact_classes.render_prompt_vocabulary(),
         source_date=source_date or "unknown", text=text)
+
+async def _classifier_llm(prompt: str) -> str:
+    """One short, deterministic call; same endpoint as the extraction, never fused with it."""
+    async with httpx.AsyncClient(timeout=300) as c:
+        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
+            "model": DISTILL_CLASSIFY_MODEL, "messages": [{"role": "user", "content": prompt}],
+            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 400, "temperature": 0.0})
+        r.raise_for_status()
+        msg = r.json()["choices"][0]["message"]
+    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+
+
+def owner_names_of(user_id: str) -> tuple:
+    """Names the owner is called in their documents: the user id plus DISTILL_OWNER_ALIASES."""
+    names = [user_id] + [a.strip() for a in DISTILL_OWNER_ALIASES.split(",")]
+    return tuple(dict.fromkeys(n for n in names if n))
+
+
+async def classify_candidate(candidate: dict, text: str) -> dict:
+    """The document verdict for a claimed candidate (see ingest_core/classify.py)."""
+    return await classify.classify_document(
+        text, candidate["title"], classify.path_of(candidate["source"], candidate["doc_id"]), candidate["source"],
+        owner_names_of(candidate["user_id"]), _classifier_llm)
+
 
 async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_hash: str,
                                  user: str, source_date: str = ""):
@@ -213,7 +241,15 @@ async def run_weekly_distill():
                     raise RuntimeError("markdown mirror missing")
                 raw = open(path, encoding="utf-8", errors="ignore").read()
                 text = raw.split("---", 2)[-1].strip() if raw.startswith("---") else raw
-                if len(text) > DISTILL_FULL_DOC_MAX_CHARS:
+                cls = None
+                if DISTILL_CLASSIFY in ("on", "shadow") and len(text) <= DISTILL_FULL_DOC_MAX_CHARS:
+                    cls = await classify_candidate(candidate, text)
+                    log.info(f"Distill classify '{candidate['title']}': {cls['doc_type']}/{cls['decision']} "
+                             f"({cls['source']}, {cls['confidence']})")
+                if cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] != "extract":
+                    # nothing is extracted: not a document ABOUT the owner (or an unsure one, proposals come with the proposals table)
+                    facts = []
+                elif len(text) > DISTILL_FULL_DOC_MAX_CHARS:
                     log.warning(f"Distill weekly skip '{candidate['title']}': {len(text)} chars exceeds full-doc ceiling")
                     facts = []
                 else:
@@ -282,7 +318,8 @@ async def run_weekly_distill():
                         mr.raise_for_status()
                     accepted+=1
                 async with httpx.AsyncClient(timeout=30, headers=_REST_H) as c:
-                    r=await c.post(f"{RAG_API}/v1/distill/candidates/{cid}/complete",json={"success":True}); r.raise_for_status()
+                    r=await c.post(f"{RAG_API}/v1/distill/candidates/{cid}/complete",
+                                       json={"success":True,"classification":cls}); r.raise_for_status()
                 log.info(f"Distill weekly: '{candidate['title']}' → {accepted} memorie")
                 processed+=1
             except Exception as e:
