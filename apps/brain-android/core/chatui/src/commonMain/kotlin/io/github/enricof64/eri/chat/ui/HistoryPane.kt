@@ -219,6 +219,8 @@ fun HistoryPane(
     showSpace: Boolean = false,
     /** The «Serve a te» card (SPEC §421), under the space bar; null = nothing waiting or not offered. */
     needsYou: (@Composable () -> Unit)? = null,
+    /** The messages written without a connection and not sent yet (SPEC §767); null = none wait. */
+    waiting: (@Composable () -> Unit)? = null,
     /** Replaces the six navigation tiles (ERI Chat on iOS draws its own panel tiles); null = Android's [NavTiles]. */
     tiles: (@Composable () -> Unit)? = null,
     /** First item of the list, above the rows (the offline banner and the messages waiting on iOS); null = nothing. */
@@ -258,6 +260,7 @@ fun HistoryPane(
             }
             spaceBar?.let { bar -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { bar() } }
             needsYou?.let { card -> Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) { card() } }
+            waiting?.invoke()
             if (tiles != null) tiles() else NavTiles(actions)
         }
 

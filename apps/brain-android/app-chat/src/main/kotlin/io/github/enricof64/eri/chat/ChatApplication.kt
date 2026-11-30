@@ -12,6 +12,12 @@ import io.github.enricof64.eri.chat.offline.LocalBrain
 import io.github.enricof64.eri.chat.offline.MessengerLocalBrain
 import io.github.enricof64.eri.chat.offline.PendingQueue
 import io.github.enricof64.eri.chat.offline.PendingSync
+import io.github.enricof64.eri.chatui.RepositoryChatBackend
+import io.github.enricof64.eri.chatui.offline.ChatQueue
+import io.github.enricof64.eri.chatui.offline.OfflineModel
+import io.github.enricof64.eri.chatui.offline.PendingStore
+import io.github.enricof64.eri.shared.model.AssistMode
+import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.NetworkReachability
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
@@ -29,12 +35,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.enricof64.eri.shared.net.ChatErrorKinds
 import io.github.enricof64.eri.shared.net.ServerUrlPolicy
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 /** Hand-written dependencies: a few objects do not need a DI framework. */
@@ -84,7 +93,34 @@ class ChatContainer(private val context: Context) {
     fun pendingFor(profileId: String): PendingQueue =
         FilePendingQueue(File(context.noBackupFilesDir, "offline-turns/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"))
 
+    /**
+     * The messages written without a connection (SPEC §767, the queue of ERI Chat on iOS: SPEC §392), one queue per profile for the whole
+     * process, so a rotation or a space switch never starts a second delivery loop over the same store (that would send twice). Main thread:
+     * its store is not thread-safe. It waits (`hold`) while another profile or a work space is the active one, because the requests
+     * it makes carry the ACTIVE profile's token and space; a message is only ever sent to the server it was written for.
+     */
+    fun queueFor(profileId: String): ChatQueue = synchronized(queues) {
+        queues.getOrPut(profileId) {
+            val store = PendingStore(PrefsKeyValueStorage(context), profileId)
+            val model = OfflineModel(
+                RepositoryChatBackend(repository), store, cache = null, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+                hello = {
+                    ClientMessage.Hello(
+                        deviceId = deviceId, appVersion = BuildConfig.VERSION_NAME, lang = Locale.getDefault().language.ifBlank { "en" },
+                        mode = AssistMode.APP, tts = false, client = io.github.enricof64.eri.chat.conversation.ConversationViewModel.CHAT_CLIENT,
+                    )
+                },
+            )
+            model.hold = { profiles.state.value.active?.id != profileId || spaces.activeWork(profileId) != null }
+            ChatQueue(model, store).also { it.start() }
+        }
+    }
+    private val queues = HashMap<String, ChatQueue>()
+
     private fun safe(profileId: String) = profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    private fun waitingMessages(profileId: String): Int =
+        synchronized(queues) { queues[profileId] }?.count() ?: PendingStore(PrefsKeyValueStorage(context), profileId).all().count { it.visible }
 
     /**
      * What "Log out" means for the chat: turns answered offline and not stored
@@ -94,13 +130,20 @@ class ChatContainer(private val context: Context) {
     val logoutHooks = object : LogoutHooks {
         override val canKeepLocal = false
 
-        override suspend fun unsynced(profile: Profile): Int = pendingFor(profile.id).all().size
+        // the messages written offline and not sent yet count too: logging out would throw them away (SPEC §767)
+        override suspend fun unsynced(profile: Profile): Int = pendingFor(profile.id).all().size + waitingMessages(profile.id)
 
         override suspend fun syncNow(profile: Profile): Int {
             val queue = pendingFor(profile.id)
             // The history API talks with the ACTIVE profile's token: another profile cannot be synced from here.
             if (profiles.state.value.active?.id == profile.id) PendingSync(history, queue).sync()
-            return queue.all().size
+            // the queue of written-offline messages tries once more and gets a short while to finish (its own backoff takes over after)
+            val q = synchronized(queues) { queues[profile.id] }
+            if (q != null && profiles.state.value.active?.id == profile.id) {
+                withContext(Dispatchers.Main) { q.onForeground() }
+                withTimeoutOrNull(WAITING_SYNC_MS) { q.model.pending.first { it.isEmpty() } }
+            }
+            return queue.all().size + waitingMessages(profile.id)
         }
 
         override suspend fun cleanup(profile: Profile, keepLocal: Boolean) = withContext(Dispatchers.IO) {
@@ -111,6 +154,11 @@ class ChatContainer(private val context: Context) {
             File(context.noBackupFilesDir, "chat-cache/" + safe(profile.id)).deleteRecursively()
             spaces.forget(profile.id)
             File(context.noBackupFilesDir, "offline-turns/" + safe(profile.id) + ".json").delete()
+            // never to be sent to another account: the queue of this profile is closed and its disk copy erased
+            withContext(Dispatchers.Main) {
+                val q = synchronized(queues) { queues.remove(profile.id) }
+                if (q != null) q.clear() else PendingStore(PrefsKeyValueStorage(context), profile.id).clear()
+            }
             context.deleteSharedPreferences("chat-seen-" + safe(profile.id))
             context.deleteSharedPreferences("chat-reason-" + safe(profile.id))
             context.deleteSharedPreferences("chat-space-project-" + safe(profile.id))
@@ -154,6 +202,7 @@ class ChatContainer(private val context: Context) {
 
     private companion object {
         const val KEY_DEVICE_ID = "chat.device_id"
+        const val WAITING_SYNC_MS = 20_000L
     }
 }
 

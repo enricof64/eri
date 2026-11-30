@@ -425,6 +425,9 @@ private fun ChatApp(
     LaunchedEffect(active.id, agentList) {
         if (agentList.isNotEmpty()) io.github.enricof64.eri.chat.share.AgentShortcuts.publish(context, active.id, agentList)
     }
+    // SPEC §767: the messages written without a connection wait on the phone and go when the server answers, as in ERI Chat on iOS.
+    // Personal chats only (a work chat is never kept in the queue, SPEC §404.5): the work space's view model is built without it.
+    val chatQueue = if (workSpace == null) remember(active.id) { app.queueFor(active.id) } else null
     val conversation = viewModel(key = "conversation-$vmKey") {
         ConversationViewModel(
             source = app.history,
@@ -453,6 +456,7 @@ private fun ChatApp(
                 app.localBrain, app.pendingFor(active.id), app.reachability, offlineTexts,
                 ownerServer = active.serverUrl, ownerUserId = active.userId,
             ),
+            offlineQueue = chatQueue?.model,
             reasoningStore = PrefsReasoningStore(context, active.id),
             // SPEC §37.3: «Mostra il ragionamento», cached per profile
             chatPrefsStore = io.github.enricof64.eri.chat.data.PrefsChatPrefsStore(context, active.id),
@@ -481,9 +485,14 @@ private fun ChatApp(
 
     // Back in the foreground: a turn that kept running on the server while the
     // app was away is re-attached, or its finished answer shown (SPEC §16.8).
-    LifecycleStartEffect(conversation) {
+    LifecycleStartEffect(conversation, chatQueue) {
         conversation.onForeground()
+        chatQueue?.onForeground()
         onStopOrDispose { conversation.onBackground() }
+    }
+    androidx.compose.runtime.DisposableEffect(conversation, chatQueue) {
+        chatQueue?.attach(conversation)
+        onDispose { chatQueue?.detach(conversation) }
     }
 
     val artifacts = viewModel(key = "artifacts-$vmKey") {
@@ -541,6 +550,8 @@ private fun ChatApp(
     }
 
     val online by app.reachability.onlineFlow.collectAsStateWithLifecycle()
+    // the phone's network going away is known at once (a message written now waits, no attempt); coming back sends what waits
+    LaunchedEffect(online, chatQueue) { chatQueue?.networkChanged(online) }
     // The server rejected the token (401 anywhere): a banner with "Change token", instead of a stuck app.
     // SPEC §40: the chat on screen = a position may be read; the permission dialog lives here
     io.github.enricof64.eri.chat.ui.LocationPermissionHost()
@@ -562,6 +573,7 @@ private fun ChatApp(
         roster = roster,
         needsYou = needsYou,
         proposals = proposalsSource,
+        queue = chatQueue,
         studio = studio,
         projectFolders = projectFolders,
         library = library,

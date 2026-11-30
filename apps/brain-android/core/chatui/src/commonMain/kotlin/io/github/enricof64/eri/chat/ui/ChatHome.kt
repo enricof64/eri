@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
+import io.github.enricof64.eri.chatui.offline.pendingTailItems
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -78,6 +79,10 @@ private sealed interface Dialog {
     data class DeleteProject(val project: HistoryProject) : Dialog
     data object PushPrompt : Dialog
 }
+
+/** No queue: nothing waits (so the screen collects one flow either way). */
+private val NoWaiting: StateFlow<List<io.github.enricof64.eri.chatui.offline.PendingMessage>> =
+    kotlinx.coroutines.flow.MutableStateFlow(emptyList())
 
 /**
  * The chat app: side panel (projects, categories, search…) and the open
@@ -137,6 +142,8 @@ fun ChatHome(
     needsYou: io.github.enricof64.eri.chat.agents.NeedsYouViewModel? = null,
     /** The proposals of the agents waiting for the person (SPEC §423); null = not offered. */
     proposals: io.github.enricof64.eri.chatui.proposals.ProposalsSource? = null,
+    /** The messages written without a connection, kept and sent when the server answers (SPEC §767, as on iOS); null = a message that cannot go is handed back. */
+    queue: io.github.enricof64.eri.chatui.offline.ChatQueue? = null,
 ) {
     val host = currentCodeHost()
     val showToast = rememberToast()
@@ -147,6 +154,14 @@ fun ChatHome(
     val temporaryVm by normal.temporaryVm.collectLifecycle()
     @Suppress("NAME_SHADOWING") val conversation = temporaryVm ?: normal
     val cs by conversation.state.collectLifecycle()
+    // SPEC §767: the queue's waiting messages: the open chat's under its messages, all of them over the list (never in a temporary chat)
+    val waitingAll by (queue?.model?.pending ?: NoWaiting).collectLifecycle()
+    val waitingHere = if (queue != null && temporaryVm == null) queue.pendingHere(waitingAll, cs) else emptyList()
+    val queueErrs = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
+    DisposableEffect(queue, history) {
+        queue?.refreshList = { history.refresh() }
+        onDispose { queue?.refreshList = null }
+    }
     val attachments by conversation.attachments.collectLifecycle()
     val editing by conversation.editing.collectLifecycle()
     val replyDraft by conversation.replyTo.collectLifecycle()
@@ -675,6 +690,9 @@ fun ChatHome(
             })
         }
     }
+    val waitingSlot: (@Composable () -> Unit)? = if (queue != null && waitingAll.isNotEmpty()) {
+        { io.github.enricof64.eri.chatui.offline.PendingListSection(waitingAll, queueErrs, queue) }
+    } else null
     val historyActions = HistoryPaneActions(
         onNewChat = { pid -> newChatIn(pid) },
         onOpen = { c ->
@@ -805,7 +823,9 @@ fun ChatHome(
                 highlightId = replyHighlight,
                 slots = if (temporaryVm != null) ConversationSlots(temporary = true, banner = {
                     io.github.enricof64.eri.chat.temporary.TemporaryBanner(onEnd = { leaveTemporary() })
-                }) else null,
+                }) else if (queue != null && waitingHere.isNotEmpty()) ConversationSlots(
+                    tailVisible = true, listTail = { pendingTailItems(waitingHere, queueErrs, queue) }) else null,
+                queuesOffline = queue != null && temporaryVm == null,
             ),
             actions = ConversationPaneActions(
                 onTemporaryChat = if (temporaryVm == null) ({ normal.startTemporaryVm() }) else null,
@@ -1114,7 +1134,7 @@ fun ChatHome(
         } else if (historyPanel) {
             Row(Modifier.fillMaxSize().then(chrome)) {
                 HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
-                    userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
+                    userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // a page of the panel takes the conversation's place
                 if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
@@ -1126,7 +1146,7 @@ fun ChatHome(
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
                         HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
-                            userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
+                            userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot, waiting = waitingSlot)
                     }
                 },
             ) {

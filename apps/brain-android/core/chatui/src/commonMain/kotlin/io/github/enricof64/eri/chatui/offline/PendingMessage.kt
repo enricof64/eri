@@ -92,6 +92,9 @@ class PendingStore(private val kv: KeyValueStorage, profileId: String) {
 
     fun remove(turnId: String) = write(all().filterNot { it.turnId == turnId })
 
+    /** The profile is gone: nothing of its queue stays on the device (not even an unreadable copy). */
+    fun clear() { kv.putString(key, null); kv.putString("$key.unreadable", null) }
+
     /** The app was closed with messages in flight: whatever was being sent must be looked up before it is sent again. */
     fun recover() = updateAll { if (it.state == PendingState.LIVE || it.state == PendingState.SENDING) it.copy(state = PendingState.VERIFY) else it }
 }

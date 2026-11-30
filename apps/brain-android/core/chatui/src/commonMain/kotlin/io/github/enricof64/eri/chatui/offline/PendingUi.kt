@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chatui.ChatHost
 import io.github.enricof64.eri.chatui.ChatErrorTexts
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.net.ChatErrorWhat
@@ -33,6 +32,19 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
+
+/**
+ * What the waiting messages' buttons ask of the host that draws them (SPEC §392): [ChatHost] on iOS, [ChatQueue] on Android.
+ * One drawing for both, so «Send now», «Try again» and «Cancel» mean the same thing on either phone.
+ */
+interface PendingController {
+    /** «Try again» on a message that failed. */
+    fun retryPending(turnId: String)
+    /** «Send now» on a message that waits: the queue tries at once instead of at its next backoff. */
+    fun sendPendingNow()
+    /** «Cancel»: the message leaves the queue and its text goes back to the composer. */
+    fun cancelPending(turnId: String)
+}
 
 /** The one-line banner over a list or a chat that is the offline copy (SPEC §392). */
 @Composable
@@ -63,7 +75,7 @@ private fun statusLine(m: PendingMessage, errs: ChatErrorTexts): String = when (
 
 /** A message waiting to be sent, as a bubble in its chat: the text, its state, and Send now / Try again and Cancel. */
 @Composable
-fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: ChatHost, modifier: Modifier = Modifier) {
+fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: PendingController, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val failed = m.state == PendingState.FAILED
     Column(modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -80,24 +92,24 @@ fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: ChatHost,
 }
 
 @Composable
-private fun PendingActions(m: PendingMessage, controller: ChatHost) {
+private fun PendingActions(m: PendingMessage, controller: PendingController) {
     val c = BrainTheme.colors
     if (m.state == PendingState.SENDING) return
     Row {
         if (m.state == PendingState.FAILED) TextButton(onClick = { controller.retryPending(m.turnId) }) { Text(stringResource(Res.string.offline_retry), color = c.t1) }
-        else TextButton(onClick = { controller.offline?.flushNow() }) { Text(stringResource(Res.string.offline_send_now), color = c.t1) }
+        else TextButton(onClick = { controller.sendPendingNow() }) { Text(stringResource(Res.string.offline_send_now), color = c.t1) }
         TextButton(onClick = { controller.cancelPending(m.turnId) }) { Text(stringResource(Res.string.offline_cancel), color = c.t3) }
     }
 }
 
 /** The waiting messages of the open chat after its messages, in a list that is not reversed (the shared conversation pane): oldest first. */
-fun LazyListScope.pendingTailItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
+fun LazyListScope.pendingTailItems(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: PendingController) {
     items(pending, key = { "pending-" + it.turnId }) { m -> PendingBubble(m, errs, controller) }
 }
 
 /** The waiting messages of every chat, over the list of chats: a chat started offline has no row to show them yet. */
 @Composable
-fun PendingListSection(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: ChatHost) {
+fun PendingListSection(pending: List<PendingMessage>, errs: ChatErrorTexts, controller: PendingController) {
     if (pending.isEmpty()) return
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {

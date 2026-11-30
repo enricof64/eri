@@ -2,6 +2,7 @@
 <resources>
     <string name="offline_banner_list">Offline: queste sono le chat salvate. I nuovi messaggi partono quando torna la connessione.</string>
     <string name="offline_banner_chat">Offline: questa è la copia salvata della chat. Un messaggio scritto ora parte quando torna la connessione.</string>
+    <string name="offline_banner_queue">Offline: i messaggi che scrivi partono quando torna la rete.</string>
     <string name="offline_composer_hint">Scrivi un messaggio: parte quando torna la connessione</string>
     <string name="offline_composer_queue">Offline · parte al ritorno della rete</string>
     <string name="offline_attach_blocked">I file non possono restare in attesa. Toglili per scrivere offline, oppure aspetta che torni la connessione e che i messaggi in attesa siano partiti.</string>

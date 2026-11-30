@@ -139,7 +139,7 @@ class ChatHost(
     private val outboxStore: io.github.enricof64.eri.chat.conversation.OutboxStore = io.github.enricof64.eri.chat.conversation.MemoryOutboxStore(),
     /** The device copy of the user's chat preferences (SPEC §37.3, §714); memory-only by default. */
     private val chatPrefsStore: io.github.enricof64.eri.chat.conversation.ChatPrefsStore = io.github.enricof64.eri.chat.conversation.MemoryChatPrefsStore(),
-) {
+) : io.github.enricof64.eri.chatui.offline.PendingController {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
     /** The messages waiting to be sent, all chats (empty on a host without [offline]). */
@@ -1204,12 +1204,14 @@ class ChatHost(
         all.filter { m -> if (s.conversation != null) m.conversationId == s.conversation.id else m.draftKey != null && m.draftKey == conv.draftKey }
 
     /** «Cancel» on a waiting message: it leaves the queue and its text goes back to the composer. */
-    fun cancelPending(turnId: String) {
+    override fun cancelPending(turnId: String) {
         val text = offline?.cancel(turnId) ?: return
         conv.setDraft(text)
     }
 
-    fun retryPending(turnId: String) { offline?.retry(turnId) }
+    override fun retryPending(turnId: String) { offline?.retry(turnId) }
+
+    override fun sendPendingNow() { offline?.flushNow() }
 
     /** A queued message is on the server: its chat shows it (and the answer), the list shows the chat. */
     private fun offlineSettled(conversationId: String, draftKey: String?) {

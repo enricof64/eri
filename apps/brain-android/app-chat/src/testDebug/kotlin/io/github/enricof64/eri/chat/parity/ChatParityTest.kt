@@ -24,6 +24,7 @@ import io.github.enricof64.eri.chat.ui.HistoryPane
 import io.github.enricof64.eri.chat.ui.HistoryPaneActions
 import io.github.enricof64.eri.chat.ui.MessageActions
 import io.github.enricof64.eri.chatui.FixtureChatBackend
+import io.github.enricof64.eri.chatui.offline.pendingTailItems
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -96,12 +97,46 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
         ConversationPane(Fx.model(), Fx.actions(temporary = true), Modifier, popupOpen = true)
     }
 
+    // SPEC §767: the queue of messages written offline (NEW states; the states above must not move): the banner, a message waiting, one being sent, one that failed
+    @Test fun offlineQueue() = shoot("offline-queue") {
+        val errs = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
+        val waiting = QueueFx.waiting()
+        ConversationPane(Fx.model(online = false, queuesOffline = true, slots = io.github.enricof64.eri.chat.ui.ConversationSlots(
+            tailVisible = true, listTail = { pendingTailItems(waiting, errs, QueueFx.Ctl) })), Fx.actions(), Modifier)
+    }
+    @Test fun listWaiting() = shoot("list-waiting") {
+        val errs = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
+        val waiting = QueueFx.waiting()
+        ConversationPane(Fx.model(), Fx.actions(), Modifier)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        val chats = FixtureChatBackend.FIXTURE_CHATS
+        HistoryPane(HistoryState(items = chats), chats.first().id, "ERI Chat", false, Fx.historyActions, Modifier.width(300.dp).fillMaxHeight(),
+            waiting = { io.github.enricof64.eri.chatui.offline.PendingListSection(waiting, errs, QueueFx.Ctl) })
+    }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
         val chats = FixtureChatBackend.FIXTURE_CHATS
         HistoryPane(HistoryState(items = chats), chats.first().id, "ERI Chat", false, Fx.historyActions, Modifier.width(300.dp).fillMaxHeight())
     }
+}
+
+/** Invented waiting messages for the queue's states. */
+private object QueueFx {
+    object Ctl : io.github.enricof64.eri.chatui.offline.PendingController {
+        override fun retryPending(turnId: String) {}
+        override fun sendPendingNow() {}
+        override fun cancelPending(turnId: String) {}
+    }
+    fun waiting() = listOf(
+        io.github.enricof64.eri.chatui.offline.PendingMessage(turnId = "w1", conversationId = "fx-long", text = "Remind me to call the dentist tomorrow morning", createdAtMs = 1,
+            errorKind = "NETWORK"),
+        io.github.enricof64.eri.chatui.offline.PendingMessage(turnId = "w2", conversationId = "fx-long", text = "And book the car service for next week", createdAtMs = 2,
+            state = io.github.enricof64.eri.chatui.offline.PendingState.SENDING),
+        io.github.enricof64.eri.chatui.offline.PendingMessage(turnId = "w3", conversationId = "fx-long", text = "Thanks, that is all", createdAtMs = 3,
+            state = io.github.enricof64.eri.chatui.offline.PendingState.FAILED),
+    )
 }
 
 private object MailFx {
@@ -124,17 +159,17 @@ internal object Fx {
     private val chat = FixtureChatBackend.FIXTURE_CHATS.first()
 
     fun model(empty: Boolean = false, imageMode: Boolean = false, slots: io.github.enricof64.eri.chat.ui.ConversationSlots? = null,
-              extras: io.github.enricof64.eri.chat.ui.ConversationExtras? = null): ConversationPaneModel {
+              extras: io.github.enricof64.eri.chat.ui.ConversationExtras? = null, online: Boolean = true, queuesOffline: Boolean = false): ConversationPaneModel {
         val msgs = if (empty) emptyList() else listOf(
             UiMessage("u1", Role.USER, "Show me a small Kotlin example, a checklist and a comparison table."),
             UiMessage("a1", Role.ASSISTANT, FixtureChatBackend.FIXTURE_ANSWER),
         )
         val state = ConversationState(conversation = if (empty) null else HistoryConversation(chat.id, title = chat.title), messages = msgs)
         return ConversationPaneModel(
-            state, emptyList(), null, reasoning = false, reasoningModel = "eri-high", assistantName = "ERI", online = true, project = null,
+            state, emptyList(), null, reasoning = false, reasoningModel = "eri-high", assistantName = "ERI", online = online, project = null,
             agents = emptyList(), agent = null,
             modelChoice = ModelChoiceState(models = listOf(CodeModelInfo("eri", "ERI"), CodeModelInfo("eri-high", "ERI reasons"))),
-            voiceChatOffered = true, slots = slots, extras = extras,
+            voiceChatOffered = true, slots = slots, extras = extras, queuesOffline = queuesOffline,
             imageMode = if (!imageMode) io.github.enricof64.eri.chat.conversation.ImageModeUi() else io.github.enricof64.eri.chat.conversation.ImageModeUi(
                 offer = io.github.enricof64.eri.shared.history.ImageModelOffer(true, "local-image", listOf(
                     io.github.enricof64.eri.shared.history.ImageModelInfo("local-image", "local-image", isDefault = true),

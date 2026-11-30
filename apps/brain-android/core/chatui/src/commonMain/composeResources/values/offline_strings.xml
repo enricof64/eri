@@ -2,6 +2,7 @@
 <resources>
     <string name="offline_banner_list">Offline: these are your saved chats. New messages are sent when the connection is back.</string>
     <string name="offline_banner_chat">Offline: this is the saved copy of the chat. A message you write now is sent when the connection is back.</string>
+    <string name="offline_banner_queue">Offline: the messages you write are sent when the connection is back.</string>
     <string name="offline_composer_hint">Write a message: it is sent when the connection is back</string>
     <string name="offline_composer_queue">Offline · sent when back online</string>
     <string name="offline_attach_blocked">Files cannot wait to be sent. Remove them to write while offline, or wait until the connection is back and the waiting messages are sent.</string>

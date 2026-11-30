@@ -177,6 +177,11 @@ class ConversationPaneModel(
     val slots: ConversationSlots? = null,
     /** The composer's «Deep Search» chip is offered (false: a host with no composer controls, ERI Brain's chat tab on iOS). */
     val deepSearchOffered: Boolean = true,
+    /**
+     * The host keeps a message written without a connection and sends it when the server answers (SPEC §767: ERI Chat on Android, as on iOS):
+     * Send is not refused while [online] is false, and the banner promises what the queue does. False = as before.
+     */
+    val queuesOffline: Boolean = false,
 ) {
     /** Who answers: the agent's name, else the assistant's. */
     val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
@@ -432,8 +437,10 @@ fun ConversationPane(
             .takeIf { model.modelChoice.localModel != null && !s.local }
         model.slots?.banner?.invoke()
         if (!model.online || s.offlineCopy) {
+            // a chat that is open and loaded can still be written to: the queue sends it (not on a saved copy: its composer is not shown)
+            val queues = model.queuesOffline && !s.offlineCopy && !s.phonePick && s.offlineRoute != io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL
             OfflineBanner(if (s.phonePick) io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL else s.offlineRoute, model.assistantName,
-                onRetry = actions.onRetry, onUsePhone = usePhone)
+                onRetry = actions.onRetry, onUsePhone = usePhone, queues = queues)
         }
         // Code's header and live bars share the space left by the composer: the
         // Column measures the unweighted children first, so with these inside
@@ -589,9 +596,9 @@ fun ConversationPane(
                     onRemoveAttachment = actions.onRemoveAttachment,
                     onCancelEdit = actions.onCancelEdit,
                     onSend = { t ->
-                        if (!model.online && !s.local) {
-                            // no host queue (Android): say why nothing happened instead of staying silent
-                            if (model.slots == null) actions.onNotice(offlineSendBlocked)
+                        if (!model.online && !s.local && !model.queuesOffline) {
+                            // no host queue (a work space, ERI Brain): say why nothing happened instead of staying silent
+                            if (model.slots == null) actions.onNotice(offlineSendBlocked)   // iOS (slots set) never had it
                             false
                         } else actions.onSend(t)
                     },
@@ -790,7 +797,7 @@ private fun PopupRow(
 }
 
 @Composable
-private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?, assistantName: String, onRetry: () -> Unit, onUsePhone: (() -> Unit)? = null) {
+private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?, assistantName: String, onRetry: () -> Unit, onUsePhone: (() -> Unit)? = null, queues: Boolean = false) {
     val c = BrainTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(c.s2)
@@ -799,10 +806,13 @@ private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?
     ) {
         Icon(Icons.Rounded.CloudOff, null, Modifier.size(16.dp), tint = c.t2)
         Spacer(Modifier.width(Space.sm))
-        val text = when (route) {
+        val text = when {
+            queues -> Res.string.offline_banner_queue
+            else -> when (route) {
             io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL -> Res.string.offline_banner_local
             io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NOT_INSTALLED, io.github.enricof64.eri.chat.offline.ChatRoute.LOCAL_NO_MODEL -> Res.string.offline_unavailable
             else -> Res.string.offline_banner
+            }
         }
         Text(stringResource(text, assistantName), style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
         if (onUsePhone != null) {

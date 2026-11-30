@@ -38,9 +38,11 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     if (s.loading && s.conversation != null) return false
     // picked in the selector: the phone answers even with the server reachable (stored there right after)
     if (s.phonePick) return sendLocal(clean, files.isNotEmpty())
+    // SPEC §767: with a queue, no phone model to answer is no reason to refuse: the message waits for the server (below). The phone's model, when it is there, still answers.
+    val noPhoneModel = s.offlineRoute == ChatRoute.LOCAL_NOT_INSTALLED || s.offlineRoute == ChatRoute.LOCAL_NO_MODEL
     when (s.offlineRoute) {
-        ChatRoute.LOCAL_NOT_INSTALLED -> { offline?.let { _events.tryEmit(ConversationEvent.Notice(it.texts.notInstalled)) }; return false }
-        ChatRoute.LOCAL_NO_MODEL -> { offline?.let { _events.tryEmit(ConversationEvent.Notice(it.texts.noModel)) }; return false }
+        ChatRoute.LOCAL_NOT_INSTALLED -> if (offlineQueue?.accepts() != true) { offline?.let { _events.tryEmit(ConversationEvent.Notice(it.texts.notInstalled)) }; return false }
+        ChatRoute.LOCAL_NO_MODEL -> if (offlineQueue?.accepts() != true) { offline?.let { _events.tryEmit(ConversationEvent.Notice(it.texts.noModel)) }; return false }
         ChatRoute.LOCAL -> return sendLocal(clean, files.isNotEmpty())
         ChatRoute.SERVER, null -> Unit
     }
@@ -68,7 +70,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         reasoningLevel = tm.reasoningLevel, replyTo = replyId, afterSeq = ConversationReducer.shownSeq(s),
     ) else null
     if (record != null && queue != null &&
-        (s.offlineCopy || queue.reachable.value == false || queue.hasWaiting(s.conversation?.id, draftKey))) {
+        (s.offlineCopy || noPhoneModel || queue.reachable.value == false || queue.hasWaiting(s.conversation?.id, draftKey))) {
         // the server is known to be unreachable (or earlier messages of this chat still wait): to the back of the queue, no attempt
         queue.queue(record)
         if (deep) _deepSearch.value = false
@@ -130,7 +132,9 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
             outboxRemove(turnId)
             // with an offline queue the files stay in the composer: nothing else keeps them (SPEC §392.3)
             if (queue != null && files.isNotEmpty() && isUnreachable(e)) { queue.noteReachable(false); _attachments.value = files }
-            if (record != null && queue != null && isUnreachable(e)) {
+            // Android: when the phone's model can answer, it does (never on both, never also queued); only without it the text waits
+            val phone = offline != null && isUnreachable(e) && edit == null && files.isEmpty() && fallBackToLocal()
+            if (!phone && record != null && queue != null && isUnreachable(e)) {
                 // SPEC §392: the connection is gone. The text is kept and sent when it is back; if it may already have gone out, it is looked up first
                 queue.noteReachable(false)
                 queue.queue(record.copy(conversationId = chatId, draftKey = if (chatId == null) record.draftKey else null,
@@ -140,7 +144,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
             }
             queue?.settled(turnId)
             // The server cannot be reached: the same turn is answered on the phone (never on both).
-            if (offline != null && isUnreachable(e) && edit == null && files.isEmpty() && fallBackToLocal()) {
+            if (phone) {
                 localJob = currentCoroutineContext()[Job]
                 runLocal(turnId, clean)
             } else {
