@@ -6,7 +6,7 @@
  */
 import { fmtMoney } from '../chat/models.js';
 
-export const KINDS = ['anthropic', 'openai', 'gemini', 'openrouter'];
+export const KINDS = ['anthropic', 'openai', 'gemini', 'mistral', 'openrouter'];
 export const CURRENCIES = ['USD', 'EUR'];
 export const USES = ['chat', 'code'];
 

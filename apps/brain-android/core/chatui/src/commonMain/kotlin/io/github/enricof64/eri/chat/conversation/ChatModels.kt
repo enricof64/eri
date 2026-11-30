@@ -146,6 +146,7 @@ object ChatModels {
         "anthropic" -> "Anthropic"
         "openai" -> "OpenAI"
         "gemini" -> "Google Gemini"
+        "mistral" -> "Mistral"
         "openrouter" -> "OpenRouter"
         else -> null
     }

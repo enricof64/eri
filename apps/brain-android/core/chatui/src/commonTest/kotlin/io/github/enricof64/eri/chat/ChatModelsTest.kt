@@ -218,6 +218,7 @@ class ChatModelSelectionTest {
         assertEquals(true, ChatModels.isCloud(own))
         assertEquals(false, ChatModels.isCloud(local))
         assertEquals("Google Gemini", ChatModels.vendorName(own.vendor))
+        assertEquals("Mistral", ChatModels.vendorName("mistral"))
         assertEquals(null, ChatModels.vendorName("claude-max"))
         assertEquals(false, ChatModels.isSpaceKey(own))
         assertEquals(true, ChatModels.isSpaceKey(space))

@@ -96,6 +96,7 @@ test('keyScopes: Personal first, then only the work spaces the person manages', 
 
 test('Gemini is a provider kind, and the new error codes are translated', () => {
   assert.ok(P.KINDS.includes('gemini'));
+  assert.ok(P.KINDS.includes('mistral'));
   assert.equal(P.errorKey('models.space_manager'), 'tab.sistema.paid.err.space_manager');
   assert.equal(P.errorKey('models.too_many'), 'tab.sistema.paid.err.limit');
 });

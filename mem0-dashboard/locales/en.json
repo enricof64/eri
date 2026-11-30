@@ -906,7 +906,7 @@
       },
       "paid": {
         "title": "Cloud models with your own API key",
-        "intro": "Optional. Add your own Anthropic (Claude), Google Gemini, OpenAI or OpenRouter API key and choose which models to use in chat and ERI Code, with a monthly budget per key. API keys only: subscriptions (Claude Pro/Max, ChatGPT Plus…) cannot be connected. The key is sent once and never shown again.",
+        "intro": "Optional. Add your own Anthropic (Claude), Google Gemini, Mistral, OpenAI or OpenRouter API key and choose which models to use in chat and ERI Code, with a monthly budget per key. API keys only: subscriptions (Claude Pro/Max, ChatGPT Plus…) cannot be connected. The key is sent once and never shown again.",
         "litellm_problem": "LiteLLM cannot be managed: {problem}",
         "read_only": "Read-only: keys and models can be added only from the dashboard login.",
         "none": "No provider yet.",
@@ -916,7 +916,8 @@
           "anthropic": "Anthropic",
           "openai": "OpenAI",
           "openrouter": "OpenRouter",
-          "gemini": "Google Gemini"
+          "gemini": "Google Gemini",
+          "mistral": "Mistral"
         },
         "spent_of": "{spent} of {budget} this month",
         "spent": "{spent} this month",

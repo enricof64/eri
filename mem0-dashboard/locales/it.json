@@ -916,7 +916,7 @@
       },
       "paid": {
         "title": "Modelli cloud con la tua chiave API",
-        "intro": "Facoltativo. Aggiungi la tua chiave API di Anthropic (Claude), Google Gemini, OpenAI o OpenRouter e scegli quali modelli usare in chat ed ERI Code, con un budget mensile per chiave. Solo chiavi API: gli abbonamenti (Claude Pro/Max, ChatGPT Plus…) non si possono collegare. La chiave si invia una volta e non viene più mostrata.",
+        "intro": "Facoltativo. Aggiungi la tua chiave API di Anthropic (Claude), Google Gemini, Mistral, OpenAI o OpenRouter e scegli quali modelli usare in chat ed ERI Code, con un budget mensile per chiave. Solo chiavi API: gli abbonamenti (Claude Pro/Max, ChatGPT Plus…) non si possono collegare. La chiave si invia una volta e non viene più mostrata.",
         "litellm_problem": "LiteLLM non è gestibile: {problem}",
         "read_only": "Sola lettura: chiavi e modelli si aggiungono solo dall'accesso alla dashboard.",
         "none": "Ancora nessun fornitore.",
@@ -926,7 +926,8 @@
           "anthropic": "Anthropic",
           "openai": "OpenAI",
           "openrouter": "OpenRouter",
-          "gemini": "Google Gemini"
+          "gemini": "Google Gemini",
+          "mistral": "Mistral"
         },
         "spent_of": "{spent} su {budget} questo mese",
         "spent": "{spent} questo mese",

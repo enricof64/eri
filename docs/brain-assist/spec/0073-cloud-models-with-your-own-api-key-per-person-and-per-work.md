@@ -50,7 +50,7 @@ Nothing works until the operator configures LiteLLM for it (`LITELLM_ADMIN_KEY`,
   (`cost.hint: true`) for `claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5-5`,
   `claude-haiku-5-5`. A prefill of the form only: the person checks and saves it (the cost is
   still required, §25.15). OpenRouter keeps its own prices; others are typed by the person.
-- Base URLs: `PAID_ANTHROPIC_API`, `PAID_OPENAI_API`, `PAID_OPENROUTER_API`, `PAID_GEMINI_API`
+- Base URLs: `PAID_ANTHROPIC_API`, `PAID_OPENAI_API`, `PAID_OPENROUTER_API`, `PAID_GEMINI_API`, `PAID_MISTRAL_API`
   (tests and proxies only).
 
 ### 73.4 Routing: still LiteLLM deployments, not per-request keys

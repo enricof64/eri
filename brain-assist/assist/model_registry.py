@@ -145,7 +145,7 @@ class Model:
     # SPEC §73: the scope that owns a bring-your-own-key model (a person, or a
     # work space's scope); "" = a model of the registry file / built-in
     owner: str = ""
-    vendor: str = ""                  # anthropic | openai | gemini | openrouter (BYOK only)
+    vendor: str = ""                  # anthropic | openai | gemini | mistral | openrouter (BYOK only)
     vision: bool = False
     thinking: Dict[str, Any] = field(default_factory=dict)
     # SPEC §200: who else may use a PERSONAL bring-your-own-key model: ("*",) = every person, else user ids

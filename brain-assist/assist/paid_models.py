@@ -1,4 +1,4 @@
-"""Paid API models (Anthropic, OpenAI, OpenRouter) for ERI Chat and ERI Code.
+"""Paid API models (Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter) for ERI Chat and ERI Code.
 
 SPEC §25.15. Local models stay the default; nothing paid is used unless the
 person picks a paid model explicitly (chat selector, Code model picker), and
@@ -31,7 +31,7 @@ month's spend of the provider is checked against its `monthly_budget`
 
 **Bring your own key, per person and per space (SPEC §73).** Not only the
 owner: with `MODEL_BYOK=all` (the default) every person may add their OWN
-API keys (Anthropic, OpenAI, Google Gemini, OpenRouter) and their own models.
+API keys (Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter) and their own models.
 API keys only: subscription / OAuth credentials are never accepted. A
 provider and its models belong to the scope that created them — the person
 in Personal, the work scope in a work space (`X-Brain-Space`, added by an
@@ -81,6 +81,9 @@ KINDS: Dict[str, Dict[str, str]] = {
     "gemini": {"label": "Google Gemini", "env": "PAID_GEMINI_API",
                "base": "https://generativelanguage.googleapis.com", "litellm": "gemini/",
                "key_hint_url": "https://aistudio.google.com/apikey"},
+    # SPEC §773: La Plateforme. LiteLLM's `mistral/` prefix already points at https://api.mistral.ai
+    "mistral": {"label": "Mistral", "env": "PAID_MISTRAL_API", "base": "https://api.mistral.ai",
+                "litellm": "mistral/", "key_hint_url": "https://console.mistral.ai/api-keys"},
 }
 # Price hints (USD per million tokens) for the catalog of providers whose
 # model list carries no price (Anthropic). Only a PREFILL of the form: the
@@ -88,6 +91,13 @@ KINDS: Dict[str, Dict[str, str]] = {
 PRICE_HINTS: Dict[str, Tuple[float, float]] = {
     "claude-fable-5-1": (10.0, 50.0), "claude-opus-5-5": (4.0, 20.0),
     "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
+}
+# Mistral's /v1/models carries no price either. Hints from docs.mistral.ai/inference/pricing, read 2026-11-30
+# (standard tier, USD per million tokens: input, output). Keyed by the stable `-latest` aliases; the page names the
+# models without their API ids, so the id mapping is a best guess: the person checks the figure before saving.
+MISTRAL_PRICE_HINTS: Dict[str, Tuple[float, float]] = {
+    "mistral-large-latest": (0.70, 2.10), "mistral-small-latest": (0.15, 0.60), "codestral-latest": (0.30, 0.90),
+    "ministral-14b-latest": (0.20, 0.20), "ministral-8b-latest": (0.15, 0.15), "ministral-3b-latest": (0.10, 0.10),
 }
 # The models registered by themselves when a key is saved (the picker lists models, not keys: a
 # key alone showed nothing). Only models whose price is known, so the cost note is real; the person
@@ -417,7 +427,7 @@ def _auth_headers(kind: str, key: str) -> Dict[str, str]:
 async def check_key(kind: str, key: str) -> Dict[str, Any]:
     """Does the provider accept the key? Never returns or logs the key."""
     path = {"anthropic": "/v1/models?limit=1", "openai": "/v1/models", "openrouter": "/api/v1/key",
-            "gemini": "/v1beta/models?pageSize=1"}[kind]
+            "gemini": "/v1beta/models?pageSize=1", "mistral": "/v1/models"}[kind]
     try:
         r = await http.client().get(base_url(kind) + path, headers=_auth_headers(kind, key), timeout=15,
                                     follow_redirects=False)
@@ -442,7 +452,7 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The provider's model list; OpenRouter also gives prices."""
     kind, key = p["kind"], key_of(p)
     path = {"anthropic": "/v1/models?limit=100", "openai": "/v1/models", "openrouter": "/api/v1/models",
-            "gemini": "/v1beta/models?pageSize=1000"}[kind]
+            "gemini": "/v1beta/models?pageSize=1000", "mistral": "/v1/models"}[kind]
     try:
         r = await http.client().get(base_url(kind) + path, headers=_auth_headers(kind, key), timeout=20,
                                     follow_redirects=False)
@@ -452,7 +462,11 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         raise ApiError(502, "models.provider_error", f"provider HTTP {r.status_code}")
     out = []
     body = r.json() or {}
-    for m in body.get("data") or _gemini_rows(body.get("models")):
+    if kind == "mistral":
+        rows = _mistral_rows(body)
+    else:
+        rows = body.get("data") or _gemini_rows(body.get("models"))
+    for m in rows:
         mid = str(m.get("id") or "")
         if not UPSTREAM_RX.match(mid):
             continue
@@ -468,6 +482,9 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         elif kind == "anthropic" and mid in PRICE_HINTS:
             hi, ho = PRICE_HINTS[mid]
             row["cost"] = {"input_per_mtok": hi, "output_per_mtok": ho, "currency": "USD", "hint": True}
+        elif kind == "mistral" and mid in MISTRAL_PRICE_HINTS:
+            hi, ho = MISTRAL_PRICE_HINTS[mid]
+            row["cost"] = {"input_per_mtok": hi, "output_per_mtok": ho, "currency": "USD", "hint": True}
         # what a picker needs to choose well (SPEC §194): who makes it, how new, tools, free
         if "/" in mid:
             row["vendor"] = mid.split("/", 1)[0].lower()
@@ -476,6 +493,9 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         sp = m.get("supported_parameters")
         if isinstance(sp, list):
             row["tools"] = "tools" in sp
+        if kind == "mistral":
+            row["tools"] = bool(m.get("function_calling"))
+            sp = ["reasoning"] if m.get("reasoning") else ["tools"]     # a definite answer from the catalogue
         think = guess_reasoning(mid, sp if isinstance(sp, list) else None)
         if isinstance(sp, list) and sp:
             row["reasoning"], row["reasoning_source"] = think, "catalog"     # definite: stored with the model
@@ -507,6 +527,25 @@ def recommended_upstreams(kind: str, rows: List[Dict[str, Any]]) -> set:
                  and not _VARIANT.search(r["upstream"].split("/", 1)[-1]) and int(r.get("context_window") or 0) >= 32000]
         cands.sort(key=lambda r: r.get("created") or 0, reverse=True)
         out.update(r["upstream"] for r in cands[:n])
+    return out
+
+
+def _mistral_rows(body: Any) -> List[Dict[str, Any]]:
+    """Mistral's model list (`{"object": "list", "data": [...]}`, or a bare list) in the shape of the other
+    catalogs: chat models only (no embeddings, OCR, moderation, audio), no fine-tunes.
+    `capabilities.function_calling` / `.reasoning` are the catalogue's own answers (SPEC §773)."""
+    items = body if isinstance(body, list) else (body.get("data") if isinstance(body, dict) else None)
+    out = []
+    for m in items or []:
+        if not isinstance(m, dict):
+            continue
+        caps = m.get("capabilities") or {}
+        if not caps.get("completion_chat") or str(m.get("type") or m.get("TYPE") or "base").lower() != "base":
+            continue
+        if m.get("archived"):
+            continue
+        out.append({"id": m.get("id"), "display_name": m.get("name"), "max_input_tokens": m.get("max_context_length"),
+                    "function_calling": bool(caps.get("function_calling")), "reasoning": bool(caps.get("reasoning"))})
     return out
 
 
@@ -844,7 +883,7 @@ def month_start(now: Optional[float] = None) -> float:
 
 
 # Providers whose caching needs a marker from us (Anthropic; OpenRouter only for its `anthropic/` models). The
-# others cache by themselves (Gemini direct, OpenAI, DeepSeek/Google/xAI on OpenRouter): nothing to send, and
+# others cache by themselves (Gemini direct, OpenAI, Mistral (cached input is billed lower, no marker), DeepSeek/Google/xAI on OpenRouter): nothing to send, and
 # nothing to switch. Env kill switch for the whole feature: PAID_PROMPT_CACHE=off.
 CACHE_KINDS = ("anthropic", "openrouter")
 
@@ -1306,7 +1345,7 @@ async def _people(p: Principal) -> List[Dict[str, str]]:
 
 
 class ProviderIn(BaseModel):
-    kind: str = Field(pattern=r"^(anthropic|openai|openrouter|gemini)$")
+    kind: str = Field(pattern=r"^(anthropic|openai|openrouter|gemini|mistral)$")
     label: str = Field("", max_length=60)
     api_key: str = Field(min_length=8, max_length=400, repr=False)
     monthly_budget: float = Field(gt=0, le=100000)

@@ -592,7 +592,7 @@ data class CodeModelInfo(
     val cost: ModelCost? = null,
     /** SPEC §73: a cloud model — the turn leaves the server for the provider. */
     val cloud: Boolean = false,
-    /** `anthropic` | `openai` | `gemini` | `openrouter` (bring-your-own-key models). */
+    /** `anthropic` | `openai` | `gemini` | `mistral` | `openrouter` (bring-your-own-key models). */
     val vendor: String? = null,
     /** Whose key: `own` or `space` (a work space's key). */
     val key: String? = null,

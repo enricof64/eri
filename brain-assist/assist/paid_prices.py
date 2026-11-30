@@ -11,6 +11,7 @@ A worker now refreshes it from the providers' own figures, every `PAID_PRICES_RE
 | OpenRouter  | `https://openrouter.ai/api/v1/models` (`pricing`)         | the provider's own public catalogue     |
 | Anthropic   | LiteLLM's `model_prices_and_context_window.json` (GitHub) | a community-maintained file, NOT Anthropic's |
 | Gemini      | the same LiteLLM file (`gemini/<model>`)                  | same: not Google's                       |
+| Mistral     | the same LiteLLM file (`mistral/<model>`)                 | same: not Mistral's                      |
 | OpenAI      | the same LiteLLM file                                     | same: not OpenAI's                       |
 
 Anthropic and Google publish no price API. The LiteLLM file is the best public machine-readable source and is
@@ -131,7 +132,7 @@ async def fetch_sources(kinds: set) -> Tuple[Dict[str, Dict[str, Dict[str, Any]]
     plan = []
     if "openrouter" in kinds:
         plan.append(("openrouter", os.getenv("PAID_PRICES_OPENROUTER_URL", "") or OPENROUTER_URL, parse_openrouter))
-    if kinds & {"anthropic", "gemini", "openai"}:
+    if kinds & {"anthropic", "gemini", "openai", "mistral"}:
         plan.append(("litellm", os.getenv("PAID_PRICES_LITELLM_URL", "") or LITELLM_URL, parse_litellm))
     for name, url, parse in plan:
         try:
@@ -149,7 +150,7 @@ def lookup(kind: str, upstream: str, srcs: Dict[str, Dict[str, Dict[str, Any]]])
     if kind == "openrouter":
         row = (srcs.get("openrouter") or {}).get(upstream)
         return (row, "openrouter") if row else None
-    prefixes = {"anthropic": ("", "anthropic/"), "gemini": ("gemini/", ""), "openai": ("", "openai/")}.get(kind)
+    prefixes = {"anthropic": ("", "anthropic/"), "gemini": ("gemini/", ""), "openai": ("", "openai/"), "mistral": ("mistral/", "")}.get(kind)
     if prefixes is None:
         return None
     table = srcs.get("litellm") or {}

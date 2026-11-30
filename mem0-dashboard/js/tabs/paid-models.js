@@ -1,6 +1,6 @@
 /**
  * Impostazioni → I miei modelli: cloud models with the person's OWN API key
- * (P3 §5, SPEC §73) — Anthropic, OpenAI, Google Gemini, OpenRouter.
+ * (P3 §5, SPEC §73) — Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter.
  *
  * Every person allowed by `MODEL_BYOK` sees it (brain-assist answers 403
  * `models.forbidden` to anyone else and the page says so). A scope selector
