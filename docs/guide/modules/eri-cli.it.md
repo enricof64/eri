@@ -91,6 +91,40 @@ Il costo entra negli stessi budget mensili di ERI Chat ed ERI Code (compresa la 
 chiamata viene rifiutata con «budget esaurito». Una chiamata che finisce senza il dato d'uso (stream interrotto, timeout) è contata come
 stima, per eccesso.
 
+## Le tue chiavi API (portachiavi del sistema)
+
+Per OpenRouter, Anthropic (Claude), Google Gemini, Mistral e OpenAI salva la chiave con `eri key set PROVIDER` (`openrouter`, `anthropic`,
+`google`, `mistral`, `openai`): la chiave si digita senza eco (o arriva dallo stdin con `--stdin`), mai come argomento.
+
+- macOS: il Portachiavi di accesso. Linux: il Secret Service (GNOME Keyring, KWallet) se la sessione ne ha uno. Altrimenti (Termux, Windows, Linux senza keyring) un file con permessi 0600 nella cartella dell'agente: `eri` lo dice.
+- Pi legge la chiave dal portachiavi quando serve; non finisce in una variabile d'ambiente, in `eri.json` o in `models.json`, e una trascrizione non la contiene mai.
+- `eri key status` mostra quali provider hanno una chiave e dove, mai la chiave; `eri key rm PROVIDER` la dimentica; `eri doctor` segnala una chiave sparita.
+- Non esiste un comando che mostri una chiave, e la politica rifiuta al modello `security find-generic-password` / `secret-tool lookup`. Non usare l'opzione `--api-key` di Pi: mette la chiave nella riga di comando.
+- Poi scegli il modello con `/model`.
+
+## Il mio modello locale è adatto? (`eri model doctor`)
+
+`eri login --local` senza indirizzo cerca il server di modelli in esecuzione su questo computer (llama.cpp, MLX `mlx_lm.server`, Ollama, LM Studio, vLLM
+sulle porte 8080, 11434, 1234, 8000), ne elenca i modelli e salva il contesto che ha davvero. `eri model doctor` controlla le tre cose che servono a un agente e dice cosa cambiare nel server:
+
+- raggiungibile, e il modello è uno di quelli che il server elenca;
+- **contesto**: il prompt di eri e gli strumenti occupano circa 14000 token prima della tua prima domanda. Almeno 32768 va bene; sotto 16384 il server taglia il prompt senza errore (Ollama, per esempio, usa 4096 se non gli dici altro: `OLLAMA_CONTEXT_LENGTH=32768`; llama-server vuole `-c 32768`);
+- **chiamate agli strumenti**: il modello deve rispondere a una richiesta minima con una chiamata strutturata (llama-server vuole `--jinja`). È l'unico passo che fa generare al modello qualche token; `--no-tools` lo salta.
+
+Uscita 0 = adatto, 1 = c'è da sistemare. `eri model doctor --base-url http://192.0.2.20:8080/v1` controlla un server su un'altra macchina della tua rete.
+
+## Senza il server ERI (offline)
+
+`eri` parte e lavora con il server spento o irraggiungibile. Con un modello locale, un tuo endpoint o una chiave API impostati, non aspetta il server
+(al massimo 1,5 s; `ERI_OFFLINE=1` o `--offline` non gli chiedono nulla) e, finché non risponde, il Brain, lo specchio delle sessioni, il controllo remoto e
+l'avviso di aggiornamento restano spenti senza errori. `eri doctor` considera «non collegato a ERI» un'informazione quando c'è un'altra fonte pronta.
+
+Il consulente funziona anche senza il server e resta **spento** finché non lo accendi:
+
+1. `eri key set anthropic` (o un altro provider), poi in sessione `/advisor on anthropic/MODELLO`, con un id di modello preso da `/model`.
+2. L'esecutore può allora chiedergli un secondo parere; la prima volta in una sessione chiede a te (ogni consulto è a pagamento presso il tuo provider e manda il contesto della sessione fuori da questo computer). Spento, non si consulta da solo.
+3. `ERI_NO_ADVISOR=1` lo toglie.
+
 ## Limiti
 
 - Su macOS, la privacy «Rete locale» può bloccare `node` (`EHOSTUNREACH` verso un server in LAN). In Impostazioni

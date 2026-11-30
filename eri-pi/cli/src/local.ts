@@ -14,7 +14,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { join } from "node:path";
 import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi";
 import type { LoginArgs } from "./args.ts";
-import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
+import { EXIT_OK, EXIT_USAGE, prompt, type Io } from "./login.ts";
+import { CTX_MIN, contextOf, detectLocal, inspectEndpoint, type Found } from "./local-probe.ts";
 import { readConfig, writeConfig } from "./store.ts";
 
 /** Pi's provider id for the local endpoint. */
@@ -29,6 +30,10 @@ const M = {
     noModel: "Il server non elenca modelli: indica quale usare con --model ID.",
     unknownModel: "Il server non ha il modello «{model}». Disponibili: {ids}",
     done: "Modello locale pronto: {model} su {url}. Ora: eri  (o eri -p \"…\"), senza server ERI né token.",
+    found: "Trovato in ascolto su questo computer: {url} ({kind}).",
+    pick: "Quale modello? (numero, invio = 1): ",
+    ctx: "Contesto: {n} token ({src}).",
+    ctxSmall: "Attenzione: contesto di {n} token, troppo poco per un agente (servono almeno {min}). Controlla con: eri model doctor",
     doctor: "locale: {model} su {url}",
   },
   en: {
@@ -37,6 +42,10 @@ const M = {
     noModel: "The server lists no models: say which to use with --model ID.",
     unknownModel: "The server has no model «{model}». Available: {ids}",
     done: "Local model ready: {model} at {url}. Now: eri  (or eri -p \"…\"), no ERI server and no token.",
+    found: "Found listening on this computer: {url} ({kind}).",
+    pick: "Which model? (number, Enter = 1): ",
+    ctx: "Context: {n} tokens ({src}).",
+    ctxSmall: "Warning: a context of {n} tokens is too small for an agent (at least {min} needed). Check with: eri model doctor",
     doctor: "local: {model} at {url}",
   },
 } as const;
@@ -67,7 +76,7 @@ function readJsonObject(path: string): Record<string, unknown> {
 }
 
 /** Adds (or replaces) the `local` provider in Pi's models.json, keeping everything else the person has there. */
-export function writeLocalProvider(dir: string, baseUrl: string, model: string): void {
+export function writeLocalProvider(dir: string, baseUrl: string, model: string, contextWindow?: number): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "models.json");
   const cur = readJsonObject(path);
@@ -75,7 +84,7 @@ export function writeLocalProvider(dir: string, baseUrl: string, model: string):
   const prev = providers[LOCAL_PROVIDER] && typeof providers[LOCAL_PROVIDER] === "object" ? (providers[LOCAL_PROVIDER] as Record<string, unknown>) : {};
   const models = Array.isArray(prev.models) ? (prev.models as { id?: unknown }[]).filter((m) => m?.id !== model) : [];
   // the dummy key only makes the model available to Pi; a local server ignores it
-  providers[LOCAL_PROVIDER] = { ...prev, baseUrl, api: "openai-completions", apiKey: typeof prev.apiKey === "string" && prev.apiKey ? prev.apiKey : "local", models: [...models, { id: model }] };
+  providers[LOCAL_PROVIDER] = { ...prev, baseUrl, api: "openai-completions", apiKey: typeof prev.apiKey === "string" && prev.apiKey ? prev.apiKey : "local", models: [...models, { id: model, ...(contextWindow ? { contextWindow } : {}) }] };
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify({ ...cur, providers }, null, 2)}\n`, { mode: 0o600 });
   chmodSync(tmp, 0o600);
@@ -88,18 +97,45 @@ export async function localLogin(args: LoginArgs, dir: string, lang: Lang, io: I
     io.stderr.write(`eri: ${t}\n`);
     return EXIT_USAGE;
   };
-  const baseUrl = normalizeBaseUrl(args.baseUrl ?? io.env.ERI_LOCAL_URL ?? DEFAULT_LOCAL_URL);
+  // no address given: look at what is listening on this computer, instead of assuming llama-server's port
+  let found: Found | null = null;
+  let given = args.baseUrl ?? io.env.ERI_LOCAL_URL;
+  if (!given && args.verify) {
+    const all = await detectLocal(io.fetch);
+    found = all.find((d) => d.models.length) ?? all[0] ?? null;
+    if (found) {
+      given = found.baseUrl;
+      io.stdout.write(`${fill(s.found, { url: found.baseUrl, kind: found.kind })}\n`);
+    }
+  }
+  const baseUrl = normalizeBaseUrl(given ?? DEFAULT_LOCAL_URL);
   if (!/^https?:\/\/[^/\s]+/.test(baseUrl)) return fail(fill(s.badUrl, { url: baseUrl }));
   let model = args.model;
   if (args.verify) {
-    const ids = await listLocalModels(baseUrl, io.fetch);
+    const ids = found?.models ?? (await listLocalModels(baseUrl, io.fetch));
     if (ids === null) return fail(fill(s.unreachable, { url: baseUrl }));
     if (!model) {
+      if (!ids.length) return fail(s.noModel);
       model = ids[0];
-      if (!model) return fail(s.noModel);
+      if (ids.length > 1 && io.stdin.isTTY) {
+        ids.slice(0, 20).forEach((id, i) => io.stdout.write(`  ${i + 1}. ${id}\n`));
+        const n = Number((await prompt(io, s.pick, false)).trim() || "1");
+        if (!Number.isInteger(n) || n < 1 || n > Math.min(ids.length, 20)) return fail(fill(s.unknownModel, { model: String(n), ids: ids.slice(0, 12).join(", ") }));
+        model = ids[n - 1];
+      }
     } else if (ids.length && !ids.includes(model)) return fail(fill(s.unknownModel, { model, ids: ids.slice(0, 12).join(", ") }));
   } else if (!model) return fail(s.noModel);
-  writeLocalProvider(dir, baseUrl, model);
+  // the context the server really gives this model: Pi sizes its compaction on it, and a small one is the commonest silent failure
+  let ctx: number | undefined;
+  if (args.verify) {
+    const info = await inspectEndpoint(io.fetch ?? fetch, baseUrl).then((f2) => (f2 ? contextOf(io.fetch ?? fetch, f2, model!) : null));
+    if (info?.tokens) {
+      ctx = info.tokens;
+      io.stdout.write(`${fill(s.ctx, { n: String(info.tokens), src: info.source })}\n`);
+      if (info.tokens < CTX_MIN) io.stderr.write(`eri: ${fill(s.ctxSmall, { n: String(info.tokens), min: String(CTX_MIN) })}\n`);
+    }
+  }
+  writeLocalProvider(dir, baseUrl, model, ctx);
   writeConfig(dir, { local: { baseUrl, model } });
   io.stdout.write(`${fill(s.done, { model, url: baseUrl })}\n`);
   return EXIT_OK;

@@ -57,10 +57,36 @@ describe("the model list with roles and the server's price", () => {
 describe("planAdvisor", () => {
   const env = { ...process.env };
   const models = parseModelList(LIST);
-  it("offers nothing without an API model, and writes nothing", () => {
+  it("with no API model from a server the advisor is still there, OFF, and nothing is written (SPEC §782)", () => {
     const p = planAdvisor(dir, [models[0]], env);
-    assert.equal(p.extension, null);
+    assert.match(p.extension ?? "", /pi-advisor\/index\.ts$/);
+    assert.deepEqual([p.model, p.enabled, p.models], [null, false, []]);
     assert.equal(readAdvisorFile(dir), null);
+    assert.match(planAdvisor(dir, [], env).extension ?? "", /index\.ts$/, "no server at all: same");
+  });
+  it("a choice of the person's own API key is kept as it is, server or no server; without its key it is not", () => {
+    writeFileSync(join(dir, "advisor.json"), JSON.stringify({ enabled: true, provider: "anthropic", model: "some-model", reasoning: "low" }));
+    const keyed = (p: string) => p === "anthropic";
+    for (const m of [models, []]) {
+      const p = planAdvisor(dir, m, env, { keyed });
+      assert.deepEqual([p.model, p.enabled], ["some-model", true]);
+      assert.match(p.extension ?? "", /index\.ts$/);
+    }
+    assert.deepEqual(readAdvisorFile(dir), { enabled: true, provider: "anthropic", model: "some-model", reasoning: "low" });
+    // the key is gone: with a server it is repaired (as before); without one the file says «on» for nothing that works: the stub
+    assert.equal(planAdvisor(dir, [], env, { keyed: () => false }).extension, null);
+    assert.equal(planAdvisor(dir, models, env, { keyed: () => false }).model, "api");
+  });
+  it("an advisor.json that is OFF and unkeyed is left alone, the extension stays available", () => {
+    writeFileSync(join(dir, "advisor.json"), JSON.stringify({ enabled: false, provider: "anthropic", model: "x" }));
+    const p = planAdvisor(dir, [], env, { keyed: () => false });
+    assert.deepEqual([p.enabled, p.model], [false, null]);
+    assert.ok(p.extension);
+    assert.equal(readAdvisorFile(dir)?.provider, "anthropic");
+  });
+  it("a stale choice on the ERI server, with no server model left, gets the stub", () => {
+    writeFileSync(join(dir, "advisor.json"), JSON.stringify({ enabled: false, provider: "eri", model: "gone" }));
+    assert.equal(planAdvisor(dir, [], env).extension, null);
   });
   it("finds the vendored pi-advisor and seeds advisor.json OFF on the first advisor model", () => {
     assert.ok(advisorDir(env), "vendored copy found");

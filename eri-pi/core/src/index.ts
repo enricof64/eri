@@ -350,7 +350,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         drive: remoteQuestions ? { mode: approvals.mode, setMode: (m, ctx) => approvals.setMode(m, ctx, { confirmed: true }), questions: remoteQuestions } : undefined,
       }); // no mirror, nothing to watch: never without sync
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
-    else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
+    else if (o.endpoint || o.advisor) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
     installSessionCost(pi, { lang });
     installCommands(pi, {

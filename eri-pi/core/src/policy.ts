@@ -77,6 +77,11 @@ const deny = (reason: string): Decision => ({ action: "deny", reason, scope: "ex
 const ask = (reason: string, scope: Scope = "external", noAuto = false): Decision => ({ action: "ask", reason, scope, ...(noAuto ? { noAuto } : {}) });
 
 const GIT_REMOTE_RX = /\bgit\b[^;&|]*\b(push|pull|fetch|clone|remote|submodule)\b/;
+/**
+ * The system's secret store, read or written by the model: its output would land in the transcript (SPEC §777). Not in
+ * rules.json: only a local `eri` has a keychain, the runner's sandbox has none, so there is nothing to keep equal.
+ */
+const KEYCHAIN_RX = /\bsecurity\s+(?:-\S+\s+)*(?:find-(?:generic|internet)-password|dump-keychain|export|import|add-(?:generic|internet)-password|delete-(?:generic|internet)-password|unlock-keychain|-i|--interactive)\b|\bsecurity\s+-i\b|\bsecret-tool\s+(?:lookup|search|store|clear)\b|\bkwallet-query\b|\bgnome-keyring-query\b|\bcmdkey\b|\bCredentialManager\b/i;
 const GIT_STASH_PUSH_RX = /\bgit\s+stash\s+push\b/;
 const GIT_PUSH_RX = /\bgit\b[^;&|]*\bpush\b/;
 const RM_RX = /(?:^|[;&|(]\s*|\s)rm\s+([^;&|]*)/g;
@@ -429,6 +434,7 @@ export class Policy {
     const cmd = String(args.command ?? "");
     for (const [rx, why] of this.deny) if (rx.test(cmd)) return this.c.denyAsAsk ? ask(why, "external", true) : deny(why);
     if (this.agentDirRefRx.test(cmd)) return deny("protected agent configuration directory");
+    if (KEYCHAIN_RX.test(cmd)) return deny("system keychain (API keys)");
     if (this.rmOutside(cmd)) return ask("delete outside the workspace");
     if (this.c.fullAccess && GIT_PUSH_RX.test(cmd) && !GIT_STASH_PUSH_RX.test(cmd)) {
       return ask(this.c.writeOutside === "deny" ? "git push (performed by the runner)" : "git push");

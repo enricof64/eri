@@ -37,6 +37,10 @@ import { noticeOff, updateEnv, updateNotice } from "./update-notice.ts";
 import { localDoctorLines } from "./local.ts";
 import { chooseStart, expandSourceAlias, hasKey, listEndpoints, readSavedDefault } from "./model-sources.ts";
 import { modelCommand } from "./model-cmd.ts";
+import { keyCommand, keySummaryLines } from "./key-cmd.ts";
+import { KeyStore } from "./keystore.ts";
+import { modelDoctor } from "./model-doctor.ts";
+import { offlineRequested, otherSource } from "./offline.ts";
 import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
@@ -65,11 +69,18 @@ eri commands:
                           confirm in any browser), or paste the «Link the app» QR, its code, or a token
   eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
   eri login --local [--base-url URL] [--model ID]
-                          A model on this machine or network, no ERI server, no token: llama.cpp, Ollama,
-                          LM Studio, vLLM… (default http://127.0.0.1:8080/v1); then just eri or eri -p "…"
+                          A model on this machine or network, no ERI server, no token: llama.cpp, MLX, Ollama,
+                          LM Studio, vLLM… (without --base-url it looks for the one that is running and lists
+                          its models); then just eri or eri -p "…"
   eri model [status]|use server|local|PROVIDER[/MODEL]|add-endpoint NAME --base-url URL --model ID|rm-endpoint NAME
                           Where the model comes from, no ERI server needed: a local model, your own API key
                           (OpenRouter, Anthropic, Gemini, Mistral, OpenAI) or the server's. In a session: /model
+  eri key set PROVIDER [--stdin]|rm PROVIDER|status
+                          Your own API keys (openrouter, anthropic, google, mistral, openai) in the system keychain:
+                          typed without echo, never an argument, never shown again
+  eri model doctor [--base-url URL] [--model ID] [--no-tools]
+                          Is the local model fit to run an agent: reachable, real context size, tool calling
+                          (finds llama.cpp, MLX, Ollama, LM Studio, vLLM on this computer by itself)
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
   eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
@@ -151,7 +162,7 @@ function seedSettings(dir: string): void {
 
 /** `/doctor` lines only the CLI knows: where its state is, and how the token is kept. */
 function doctorLines(dir: string, fromEnv: boolean, lang: Lang = "en"): string[] {
-  const out = [`config: ${dir}`, ...localDoctorLines(dir, lang)];
+  const out = [`config: ${dir}`, ...localDoctorLines(dir, lang), ...keySummaryLines(new KeyStore({ dir }), lang)];
   const adv = readAdvisorFile(dir);
   if (adv?.provider === "eri" && adv.model) out.push(`advisor: ${adv.model} (${adv.enabled ? "on" : "off"})`);
   if (fromEnv) out.push("token: ERI_TOKEN");
@@ -269,8 +280,13 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
         version: ERI_VERSION,
         childArgs: [...(a.access ? ["--access", a.access] : []), ...(asked ? ["--profile", asked] : []), ...(a.lang ? ["--lang", a.lang] : []), ...a.piArgs],
       });
-    case "model":
-      return modelCommand(a.modelArgs ?? { words: [] }, dir, lang, io);
+    case "model": {
+      const m = a.modelArgs ?? { words: [] };
+      if (m.sub === "doctor" || m.sub === "detect") return modelDoctor({ baseUrl: m.baseUrl, model: m.model, noTools: m.noTools }, dir, lang, io);
+      return modelCommand(m, dir, lang, io);
+    }
+    case "key":
+      return keyCommand(a.keyArgs ?? {}, new KeyStore({ dir, env: io.env }), lang, io);
     case "brain":
       return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":
@@ -310,15 +326,20 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   let models: (ModelInfo | string)[] = [];
   // the server's models, only when it answered now (SPEC §776: a server that is off is not a source)
   let serverUp = false;
-  const offline = a.piArgs.includes("--offline") || ["1", "true", "yes"].includes((io.env.PI_OFFLINE ?? "").toLowerCase());
+  // no network towards the ERI server in this run (asked for, or it did not answer): the Brain, the mirror, remote control
+  // and the update notice are left out, so nothing waits and nothing prints an error (SPEC §782)
+  const offline = offlineRequested(a.piArgs, io.env);
+  let serverDown = offline;
   if (endpoint) {
-    const fetched = offline ? null : await fetchModels(endpoint, { fetch: io.fetch });
+    // a person who has another source ready does not wait five seconds for a server that may be off or behind a VPN
+    const fetched = offline ? null : await fetchModels(endpoint, { fetch: io.fetch, timeoutMs: otherSource(dir, io.env) ? 1500 : undefined });
     if (fetched === "unauthorized") {
       warn(msg(lang, "loginRejected"));
       if (headless) return EXIT_AUTH;
       endpoint = null;
     } else if (fetched === null || fetched === "not_found") {
       models = config.model ? [config.model] : [];
+      serverDown = true;
       // nothing saved to fall back on: say it (VPN), not Pi's «No API key» / «Connection error»
       if (!offline) warn(msg(lang, models.length ? "modelsUnreachable" : "noModelsOffline"));
     } else {
@@ -369,7 +390,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   // offer resources: pass their directory as Pi's own --theme
   if (!sub && !piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);
   // the advisor (SPEC §193, §480): ERI Code's vendored pi-advisor, when the server offers an API model of this person
-  const advisor = endpoint ? planAdvisor(dir, models, io.env) : null;
+  // also with no server: an advisor on the person's own API key (`/advisor on PROVIDER/MODEL`), OFF until they turn it on (SPEC §782)
+  const advisor = planAdvisor(dir, endpoint ? models : [], io.env, { keyed: (p) => hasKey(p, dir, io.env) });
   if (!sub && advisor?.extension) piArgs.unshift("-e", advisor.extension);
 
   // an open pipe that never sends anything must not hang `eri -p "prompt"`
@@ -393,15 +415,15 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           workTools: true,
           background: true,
           subagents: true,
-          startupNotice: noticeOff(io.env, headless, a.piArgs)
+          startupNotice: serverDown || noticeOff(io.env, headless, a.piArgs)
             ? undefined
             : () => updateNotice({ lang, current: ERI_VERSION, dir, server: io.env.ERI_SERVER ?? config.server, env: updateEnv(io.env, config), fetch: io.fetch }),
           hooks: true,
           advisor,
           env: io.env,
-          sync: syncOptions(dir, token, io, config.server, a.ticket),
+          sync: serverDown ? null : syncOptions(dir, token, io, config.server, a.ticket),
           // remote control: only a logged-in CLI session in a terminal (never CI / ERI_TOKEN), and only if this machine enabled it
-          remote: !headless && !io.envToken && token && (io.env.ERI_SERVER ?? config.server) && readRemoteState(dir).enabled
+          remote: !serverDown && !headless && !io.envToken && token && (io.env.ERI_SERVER ?? config.server) && readRemoteState(dir).enabled
             ? { server: (io.env.ERI_SERVER ?? config.server)!, token, dir, env: io.env, fetch: io.fetch }
             : null,
           // the Brain is optional: no server or no login = nothing happens. Personal data only when the person turned it
@@ -409,7 +431,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           profile: profile === DEFAULT_PROFILE ? undefined : profile,
           commitTrailers: config.commitTrailers,
           roles: config.roles ?? {},
-          brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
+          brain: endpoint && !serverDown ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
           doctor: () => doctorLines(dir, io.envToken !== null, lang),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
           refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),

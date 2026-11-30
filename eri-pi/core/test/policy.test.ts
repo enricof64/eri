@@ -161,3 +161,22 @@ describe("policy: read-only gh on a person's own machine", () => {
     assert.equal(bash("gh pr view 12", sandbox(true)).action, "ask");
   });
 });
+
+describe("the system keychain is not the model's to read (SPEC §777)", () => {
+  const local = new Policy({ workspace: "/work", writableExtra: [], agentDir: "/home/alice/.eri/agent", fullAccess: true, writeOutside: "ask", denyAsAsk: true });
+  it("refuses reading or writing the keychain from a command", () => {
+    for (const cmd of [
+      "security find-generic-password -s eri-pi -a anthropic -w",
+      "security  find-generic-password -ws eri-pi",
+      "security dump-keychain -d login.keychain",
+      "security -i",
+      "echo add-generic-password | security -i",
+      "secret-tool lookup service eri-pi account anthropic",
+      "secret-tool search --all service eri-pi",
+      "kwallet-query -r anthropic kdewallet",
+    ]) assert.equal(local.decide("bash", { command: cmd }).action, "deny", cmd);
+  });
+  it("leaves ordinary commands alone", () => {
+    for (const cmd of ["npm audit", "ls security/", "grep -rn security-policy docs", "git log --oneline"]) assert.notEqual(local.decide("bash", { command: cmd }).action, "deny", cmd);
+  });
+});

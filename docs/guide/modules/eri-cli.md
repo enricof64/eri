@@ -90,6 +90,40 @@ counted in the same monthly budgets as ERI Chat and ERI Code (including your sha
 used up the call is refused with a «budget used up» message. A call that ends without a usage figure (a cut stream, a timeout) is counted
 as an estimate, on the high side.
 
+## Your own API keys (system keychain)
+
+For OpenRouter, Anthropic (Claude), Google Gemini, Mistral and OpenAI, store the key with `eri key set PROVIDER` (`openrouter`, `anthropic`,
+`google`, `mistral`, `openai`): the key is typed without echo (or read from stdin with `--stdin`), never as an argument.
+
+- macOS: the login Keychain. Linux: the Secret Service (GNOME Keyring, KWallet) when the session has one. Otherwise (Termux, Windows, a Linux without a keyring) a file with mode 0600 in the agent folder: `eri` says so.
+- Pi reads the key from the store when it needs it; it is not put in an environment variable, in `eri.json` or in `models.json`, and a transcript never has it.
+- `eri key status` shows which providers have a key and where, never the key; `eri key rm PROVIDER` forgets it; `eri doctor` flags a key that vanished.
+- There is no command that shows a key, and the policy refuses the model's own `security find-generic-password` / `secret-tool lookup`. Do not use Pi's `--api-key` flag: it puts the key in the command line.
+- Then choose the model with `/model`.
+
+## Is my local model fit? (`eri model doctor`)
+
+`eri login --local` with no address looks for the model server running on this computer (llama.cpp, MLX `mlx_lm.server`, Ollama, LM Studio, vLLM on
+ports 8080, 11434, 1234, 8000), lists its models and saves the context it really has. `eri model doctor` checks the three things an agent needs and says what to change in the server:
+
+- reachable, and the model is one the server lists;
+- **context**: eri's prompt and tools take about 14000 tokens before your first question. At least 32768 is comfortable; under 16384 the server cuts the prompt without an error (Ollama, for one, runs 4096 unless told: `OLLAMA_CONTEXT_LENGTH=32768`; llama-server needs `-c 32768`);
+- **tool calling**: the model must answer a tiny request with a structured tool call (llama-server needs `--jinja`). This is the one step that makes the model generate a few tokens; `--no-tools` skips it.
+
+Exit 0 = fit, 1 = something to fix. `eri model doctor --base-url http://192.0.2.20:8080/v1` checks a server on another machine of your network.
+
+## Without the ERI server (offline)
+
+`eri` starts and works with the server off or out of reach. With a local model, an endpoint of yours or an API key set up, it does not wait for the server
+(1.5 s at most; `ERI_OFFLINE=1` or `--offline` asks it nothing), and while it does not answer the Brain, the session mirror, remote control and the update
+notice stay off with no error. `eri doctor` treats «not connected to ERI» as information when another source is ready.
+
+The advisor works without the server too, and stays **off** until you turn it on:
+
+1. `eri key set anthropic` (or another provider), then in a session `/advisor on anthropic/MODEL`, with a model id from `/model`.
+2. The executor may then ask it for a second opinion; the first time in a session it asks you (every consultation is paid at your provider and sends the session's context out of this computer). It never consults by itself while it is off.
+3. `ERI_NO_ADVISOR=1` removes it.
+
 ## Limits
 
 - On macOS, «Local Network» privacy can block `node` (`EHOSTUNREACH` to a LAN server). In System Settings →

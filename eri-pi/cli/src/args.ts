@@ -9,6 +9,7 @@
  *   eri [--color C] [--lang L] [Pi's options and messages]
  */
 import type { ModelArgs } from "./model-cmd.ts";
+import type { KeyArgs } from "./key-cmd.ts";
 
 export interface LoginArgs {
   /** The ERI server (brain-assist) URL: `eri login https://assist.example.com`. */
@@ -29,9 +30,11 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model";
+  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model" | "key";
   /** `eri model …` (SPEC §776): the sub-command words and its options. */
   modelArgs?: ModelArgs;
+  /** `eri key set|rm|status` (SPEC §777). */
+  keyArgs?: KeyArgs;
   /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
   profileName?: string;
   profileServer?: string;
@@ -92,8 +95,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp" || rest[0] === "model") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp" || rest[0] === "model" || rest[0] === "key") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model" | "key";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {
@@ -204,9 +207,20 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
         i += n;
         continue;
       }
-      if (a.startsWith("-")) out.error ??= a;
+      if (a === "--no-tools") m.noTools = true;
+      else if (a.startsWith("-")) out.error ??= a;
       else if (!m.sub) m.sub = a;
       else m.words.push(a);
+      i++;
+      continue;
+    }
+    if (out.command === "key") {
+      const k = (out.keyArgs ??= {});
+      if (a === "--stdin") k.stdin = true;
+      else if (a.startsWith("-")) out.error ??= a;
+      else if (!k.sub) k.sub = a;
+      else if (!k.provider) k.provider = a;
+      else out.error ??= "eri key takes the provider and nothing else: a key is never an argument";
       i++;
       continue;
     }

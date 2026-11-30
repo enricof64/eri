@@ -80,12 +80,22 @@ export interface AdvisorPlan {
  * `advisor.json` so that pi-advisor never points at a provider/model this login cannot use
  * (its own default is Anthropic's, which `eri` has no key for).
  */
-export function planAdvisor(dir: string, models: readonly (ModelInfo | string)[], env: NodeJS.ProcessEnv = process.env): AdvisorPlan {
+export function planAdvisor(dir: string, models: readonly (ModelInfo | string)[], env: NodeJS.ProcessEnv = process.env, o: { keyed?: (provider: string) => boolean } = {}): AdvisorPlan {
   const offered = models.filter((m): m is ModelInfo => typeof m !== "string" && isAdvisor(m));
   const ext = advisorDir(env);
   if (env.ERI_NO_ADVISOR === "1") return { extension: null, models: [], model: null, enabled: false };
-  if (!offered.length || !ext) return { extension: null, models: offered, model: null, enabled: false };
+  if (!ext) return { extension: null, models: offered, model: null, enabled: false };
   const cur = readAdvisorFile(dir);
+  // the person's own choice, a model of THEIR API key (SPEC §782): kept exactly as it is, server or no server. It counts
+  // only when that provider has a key here; a choice that cannot work is the pi-advisor default or a key that was removed.
+  const own = !!cur && typeof cur.provider === "string" && cur.provider !== PROVIDER_ID && typeof cur.model === "string" && cur.model !== "" && !!o.keyed?.(cur.provider);
+  if (own) return { extension: join(ext, "index.ts"), models: offered, model: cur!.model as string, enabled: cur!.enabled === true };
+  if (!offered.length) {
+    // no API model from a server: the advisor is still there, OFF, so `/advisor on PROVIDER/MODEL` can set one up;
+    // a file that says «on» for something that cannot work gets the explaining stub instead
+    if (cur?.provider === PROVIDER_ID || cur?.enabled === true) return { extension: null, models: [], model: null, enabled: false };
+    return { extension: join(ext, "index.ts"), models: [], model: null, enabled: false };
+  }
   const valid = !!cur && cur.provider === PROVIDER_ID && typeof cur.model === "string" && offered.some((m) => m.id === cur.model);
   let next: AdvisorFile;
   if (valid) next = cur!;
@@ -106,7 +116,7 @@ const S = {
     title: "Consulente a pagamento",
     consent: "Chiedere un secondo parere a {model}? Ogni consulto è a pagamento presso il provider e invia il contesto della sessione (messaggi, output degli strumenti, estratti di file) fuori da questo computer. Vale per questa sessione.",
     refused: "Consulto non autorizzato dalla persona. Prosegui senza consulente.",
-    noModel: "Nessun consulente: serve un tuo modello API (chiave in ERI > Modelli) che questo accesso possa usare.",
+    noModel: "Nessun consulente: serve un tuo modello API. Salva la chiave (eri key set anthropic), poi /advisor on PROVIDER/MODELLO (i modelli si vedono con /model). Resta spento finché non lo accendi.",
     noCopy: "Consulente non disponibile: manca la copia di pi-advisor in questa installazione (reinstalla eri).",
     cost: " Prezzo: {price} per milione di token (ingresso/uscita).",
     desc: "Consulente: un modello API più forte per un secondo parere",
@@ -115,7 +125,7 @@ const S = {
     title: "Paid advisor",
     consent: "Ask {model} for a second opinion? Every consultation is paid at the provider and sends the session's context (messages, tool output, file excerpts) off this computer. This applies to this session.",
     refused: "The person did not allow the consultation. Continue without an advisor.",
-    noModel: "No advisor: you need one of your own API models (a key under ERI > Models) that this login may use.",
+    noModel: "No advisor: you need one of your own API models. Save the key (eri key set anthropic), then /advisor on PROVIDER/MODEL (models are listed by /model). It stays off until you turn it on.",
     noCopy: "Advisor unavailable: this install lacks the bundled pi-advisor (reinstall eri).",
     cost: " Price: {price} per million tokens (in/out).",
     desc: "Advisor: a stronger API model for a second opinion",

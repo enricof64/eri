@@ -25,6 +25,7 @@ export interface ModelArgs {
   context?: string;
   priceIn?: string;
   priceOut?: string;
+  noTools?: boolean;
 }
 
 const M = {

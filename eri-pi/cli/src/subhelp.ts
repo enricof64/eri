@@ -41,14 +41,17 @@ const IT: Texts = {
   Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
   login: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
        eri login --local [--base-url URL] [--model ID]
-  Collega eri a un server ERI, o a un modello locale (--local: llama.cpp, Ollama… senza server né token). Vedi \`eri --help\`.`,
+  Collega eri a un server ERI, o a un modello locale (--local: llama.cpp, MLX, Ollama… senza server né token; senza --base-url cerca quello in esecuzione). Vedi \`eri --help\`.`,
   logout: `uso: eri logout
   Revoca l'accesso sul server e lo dimentica qui.`,
   update: `uso: eri update [--check]
   Installa l'ultima versione di eri pubblicata dal tuo server (--check: solo controlla).`,
-  model: `uso: eri model [status] | use server|local|PROVIDER[/MODELLO] | add-endpoint NOME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NOME
+  model: `uso: eri model [status] | use server|local|PROVIDER[/MODELLO] | add-endpoint NOME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NOME | doctor [--no-tools]
   Da dove viene il modello: il server ERI, un modello locale (llama.cpp, MLX, Ollama…) o una tua chiave API (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
-  In sessione si cambia con /model; all'avvio eri --model local|server|provider/id. Funziona anche con il server spento.`,
+  In sessione si cambia con /model; all'avvio eri --model local|server|provider/id. Funziona anche con il server spento. «doctor» controlla se il modello locale è adatto a un agente: raggiungibile, contesto reale, chiamate agli strumenti (--no-tools le salta).`,
+  key: `uso: eri key set PROVIDER [--stdin] | rm PROVIDER | status   (PROVIDER: openrouter, anthropic, google, mistral, openai)
+  Le tue chiavi API nel portachiavi del sistema (macOS Keychain, Secret Service su Linux; senza, un file 0600). La chiave si digita senza eco o arriva dallo stdin con --stdin, mai come argomento, e non si può rivedere.
+  Poi scegli il modello con /model.`,
   about: `uso: eri about [--license]
   Versione, crediti e licenze (compreso Pi, MIT).`,
 };
@@ -93,9 +96,12 @@ const EN: Texts = {
   Revoke the token on the server and forget it here.`,
   update: `usage: eri update [--check]
   Install the latest eri published by your ERI server (--check: only look).`,
-  model: `usage: eri model [status] | use server|local|PROVIDER[/MODEL] | add-endpoint NAME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NAME
+  model: `usage: eri model [status] | use server|local|PROVIDER[/MODEL] | add-endpoint NAME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NAME | doctor [--no-tools]
   Where the model comes from: the ERI server, a local model (llama.cpp, MLX, Ollama…) or your own API key (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
-  In a session use /model; at start eri --model local|server|provider/id. It also works with the server off.`,
+  In a session use /model; at start eri --model local|server|provider/id. It also works with the server off. «doctor» checks the local model is fit for an agent: reachable, real context, tool calling (--no-tools skips it).`,
+  key: `usage: eri key set PROVIDER [--stdin] | rm PROVIDER | status   (PROVIDER: openrouter, anthropic, google, mistral, openai)
+  Your own API keys in the system keychain (macOS Keychain, Secret Service on Linux; otherwise a 0600 file). The key is typed without echo or read from stdin with --stdin, never an argument, and cannot be shown again.
+  Then pick the model with /model.`,
   about: `usage: eri about [--license]
   Version, credits and licences (including Pi, MIT).`,
 };
