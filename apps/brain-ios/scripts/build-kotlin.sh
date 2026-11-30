@@ -10,4 +10,7 @@ if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
   elif /usr/libexec/java_home >/dev/null 2>&1; then export JAVA_HOME="$(/usr/libexec/java_home)"; fi
 fi
 if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/toolchains/android-sdk" ]; then export ANDROID_HOME="$HOME/toolchains/android-sdk"; fi
-./gradlew "${1:-:app-ios-chat}:embedAndSignAppleFrameworkForXcode"
+# ERI_GRADLE_ARGS (optional, word-split on purpose): extra Gradle arguments. A Release iosArm64 link needs more heap than the 3 GB of
+# gradle.properties (Kotlin/Native whole-program devirtualization: "OutOfMemoryError: Java heap space"); testflight.sh passes -Xmx10g.
+# shellcheck disable=SC2086
+./gradlew ${ERI_GRADLE_ARGS:-} "${1:-:app-ios-chat}:embedAndSignAppleFrameworkForXcode"

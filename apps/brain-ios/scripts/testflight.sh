@@ -1,0 +1,268 @@
+#!/bin/bash
+# Archive, check, validate (and, only on an explicit go, upload) an ERI iOS app for TestFlight. Runs on the Mac over SSH, no GUI.
+#   apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>
+# Details, prerequisites and the manual steps in the Apple portal: docs/dev/testflight.md.
+#
+# Configuration comes from the environment or from the file named by ERI_TF_ENV (default ~/.eri-testflight.env, NOT in the repo, 0600):
+#   ERI_APPLE_TEAM         10-character team id (never committed)
+#   ERI_SIGNING            manual (default): Apple Distribution certificate in a temporary keychain + App Store profiles; the archive is unsigned
+#                          and `export` signs it with codesign (xcodebuild's own manual signing rejects the push capabilities on Xcode 26.6)
+#                          none: unsigned archive (compile/link/privacy checks only, cannot be exported)
+#                          auto: Xcode cloud signing with the App Store Connect key (needs a key with the Admin or App Manager role)
+#   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password (deleted after the run if ERI_DIST_TEMP=1)
+#   ERI_PROFILES_DIR      manual: folder with the App Store .mobileprovision files, each NAMED as its bundle id in the portal
+#   ERI_ASC_KEY_FILE, ERI_ASC_KEY_ID, ERI_ASC_ISSUER   App Store Connect API key (.p8, key id, issuer id): auto signing, validate, upload
+#   ERI_MARKETING_VERSION  optional, default: the one in the generated project (0.1.0)
+#   ERI_BUILD_NUMBER       optional, default: minutes since 2026-01-01 UTC (always increasing, same value for the app and its extensions)
+#   ERI_UPLOAD_OK=1        required by `upload`: nothing is sent to App Store Connect without it
+# Output (never committed): $ERI_TF_OUT (default ~/eri-dev/tf/out)/<App>/<build>/{<App>.xcarchive,export/*.ipa,*.log}
+set -euo pipefail
+
+APP="${1:-}"; ACTION="${2:-archive}"
+case "$APP" in
+  brain) NAME=ERIBrain; BUNDLE=io.github.enricof64.eri.brain.ios; EXTRAS="" ;;
+  chat)  NAME=ERIChat;  BUNDLE=io.github.enricof64.eri.chat.ios;  EXTRAS="share widgets" ;;
+  note)  NAME=ERINote;  BUNDLE=io.github.enricof64.eri.notes.ios; EXTRAS="share widgets" ;;
+  task)  NAME=ERITask;  BUNDLE=io.github.enricof64.eri.tasks.ios; EXTRAS="share widgets" ;;
+  *) echo "usage: $0 <brain|chat|note|task> <archive|export|check|validate|upload>" >&2; exit 2 ;;
+esac
+
+ENV_FILE="${ERI_TF_ENV:-$HOME/.eri-testflight.env}"
+# shellcheck disable=SC1090
+[ -f "$ENV_FILE" ] && . "$ENV_FILE"
+: "${ERI_APPLE_TEAM:?ERI_APPLE_TEAM (10-character team id) is not set}"
+SIGNING="${ERI_SIGNING:-manual}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+IOS="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$IOS/../.." && pwd)"
+OUT="${ERI_TF_OUT:-$HOME/eri-dev/tf/out}"
+BUILD="${ERI_BUILD_NUMBER:-$(( ($(date -u +%s) - 1767225600) / 60 ))}"
+STAMP_DIR="$OUT/$NAME"
+# a later step (export, check, validate) works on the newest build of the app unless ERI_BUILD_NUMBER names one
+if [ "$ACTION" != archive ] && [ -z "${ERI_BUILD_NUMBER:-}" ]; then
+  BUILD="$(ls "$STAMP_DIR" 2>/dev/null | sort -n | tail -1)"; [ -n "$BUILD" ] || { echo "no archive of $NAME in $STAMP_DIR" >&2; exit 1; }
+fi
+WORK="$STAMP_DIR/$BUILD"
+ARCHIVE="$WORK/$NAME.xcarchive"
+EXPORT="$WORK/export"
+mkdir -p "$WORK"
+# the Kotlin/Native Release link runs out of the default 3 GB heap (observed 2026-11-30 on a 24 GB Mac)
+export ERI_GRADLE_ARGS="${ERI_GRADLE_ARGS:--Dorg.gradle.jvmargs=-Xmx10g -Dkotlin.daemon.jvm.options=-Xmx10g -Pkotlin.daemon.jvmargs=-Xmx10g}"
+
+LOCK="$HOME/eri-dev/.heavy.lock"
+KC=""; KC_DIR=""; OLD_KEYCHAINS=""; HAVE_LOCK=0
+cleanup() {
+  set +e
+  if [ -n "$KC" ]; then
+    # put the search list back as it was, then drop the temporary keychain (the login keychain is never unlocked or touched)
+    [ -n "$OLD_KEYCHAINS" ] && eval "security list-keychains -d user -s $OLD_KEYCHAINS" >/dev/null 2>&1
+    security delete-keychain "$KC" >/dev/null 2>&1
+    rm -rf "$KC_DIR"
+  fi
+  [ "${ERI_DIST_TEMP:-0}" = 1 ] && rm -f "${ERI_DIST_P12:-/nonexistent}" "${ERI_DIST_P12_PASS_FILE:-/nonexistent}"
+  [ -n "${ASC_P8_TMP:-}" ] && rm -f "$ASC_P8_TMP"
+  [ "$HAVE_LOCK" = 1 ] && rmdir "$LOCK" 2>/dev/null
+}
+trap cleanup EXIT
+
+take_lock() {   # one heavy job at a time on this Mac (shared with the other agents)
+  local waited=0
+  while ! mkdir "$LOCK" 2>/dev/null; do
+    [ "$waited" -ge 5400 ] && { echo "heavy lock still held after 90 min" >&2; exit 1; }
+    sleep 30; waited=$((waited + 30))
+  done
+  HAVE_LOCK=1
+}
+
+bundle_ids() { echo "$BUNDLE"; for e in $EXTRAS; do echo "$BUNDLE.$e"; done; }
+
+setup_manual_signing() {
+  : "${ERI_DIST_P12:?ERI_DIST_P12 not set}"; : "${ERI_DIST_P12_PASS_FILE:?ERI_DIST_P12_PASS_FILE not set}"; : "${ERI_PROFILES_DIR:?ERI_PROFILES_DIR not set}"
+  KC_DIR="$(mktemp -d "$HOME/eri-dev/tf/kc.XXXXXX")"; KC="$KC_DIR/eri-tf.keychain-db"
+  local pw; pw="$(openssl rand -hex 16)"
+  OLD_KEYCHAINS="$(security list-keychains -d user | sed 's/^ *//' | tr '\n' ' ')"
+  security create-keychain -p "$pw" "$KC"
+  security set-keychain-settings -lut 7200 "$KC"
+  security unlock-keychain -p "$pw" "$KC"
+  security import "$ERI_DIST_P12" -k "$KC" -P "$(cat "$ERI_DIST_P12_PASS_FILE")" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$KC" >/dev/null
+  eval "security list-keychains -d user -s \"$KC\" $OLD_KEYCHAINS"
+  security find-identity -v -p codesigning "$KC" | grep -q "Apple Distribution" || { echo "no Apple Distribution identity in the .p12" >&2; exit 1; }
+  # install the profiles; each must be named as its bundle id (that is what PROVISIONING_PROFILE_SPECIFIER uses below)
+  mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  for bid in $(bundle_ids); do
+    local found=""
+    for f in "$ERI_PROFILES_DIR"/*.mobileprovision; do
+      [ -f "$f" ] || continue
+      local plist; plist="$(security cms -D -i "$f" 2>/dev/null)"
+      [ "$(echo "$plist" | plutil -extract Name raw -o - - 2>/dev/null)" = "$bid" ] || continue
+      local uuid; uuid="$(echo "$plist" | plutil -extract UUID raw -o - -)"
+      # Xcode 16+ reads the profiles of ~/Library/Developer/Xcode/UserData (found 2026-11-30: with only the old MobileDevice folder it answered
+      # "Provisioning profile ... doesn't include the Push Notifications capability" for a profile that has it); the old folder is kept for altool and older tools
+      cp "$f" "$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+      cp "$f" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"; found=1
+    done
+    [ -n "$found" ] || { echo "no profile named '$bid' in $ERI_PROFILES_DIR (name it after the bundle id in the portal)" >&2; exit 1; }
+  done
+}
+
+write_export_options() {
+  local f="$WORK/ExportOptions.plist"
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    echo '<plist version="1.0"><dict>'
+    echo '<key>method</key><string>app-store-connect</string>'
+    echo "<key>teamID</key><string>$ERI_APPLE_TEAM</string>"
+    echo '<key>destination</key><string>export</string>'
+    echo '<key>manageAppVersionAndBuildNumber</key><false/>'
+    echo '<key>uploadSymbols</key><true/>'
+    echo '<key>stripSwiftSymbols</key><true/>'
+    if [ "$SIGNING" = manual ]; then
+      echo '<key>signingStyle</key><string>manual</string>'
+      echo '<key>signingCertificate</key><string>Apple Distribution</string>'
+      echo '<key>provisioningProfiles</key><dict>'
+      for bid in $(bundle_ids); do echo "<key>$bid</key><string>$bid</string>"; done
+      echo '</dict>'
+    else
+      echo '<key>signingStyle</key><string>automatic</string>'
+    fi
+    echo '</dict></plist>'
+  } > "$f"
+  plutil -lint "$f" >/dev/null
+  echo "$f"
+}
+
+auth_args() {
+  : "${ERI_ASC_KEY_FILE:?}"; : "${ERI_ASC_KEY_ID:?}"; : "${ERI_ASC_ISSUER:?ERI_ASC_ISSUER (issuer id) not set}"
+  echo "-authenticationKeyPath $ERI_ASC_KEY_FILE -authenticationKeyID $ERI_ASC_KEY_ID -authenticationKeyIssuerID $ERI_ASC_ISSUER"
+}
+
+do_archive() {
+  take_lock
+  cd "$IOS"
+  # the projects are generated (team, entitlements, icon, privacy manifest); ERIChat.xcodeproj is tracked, so it is put back afterwards
+  local aps=development; [ "$SIGNING" = manual ] && aps=production
+  ERI_APPLE_TEAM="$ERI_APPLE_TEAM" ERI_APS_ENV="$aps" ruby generate-xcodeproj.rb "$NAME" 2>&1 | tee "$WORK/generate.log"
+  local sign=()
+  if [ "$SIGNING" = none ] || [ "$SIGNING" = manual ]; then
+    # manual: the archive is NOT signed by xcodebuild; `export` signs it with codesign (see do_export_manual for why)
+    sign=(CODE_SIGNING_ALLOWED=NO)
+  else
+    # shellcheck disable=SC2046
+    sign=(-allowProvisioningUpdates $(auth_args))
+  fi
+  local version=(); [ -n "${ERI_MARKETING_VERSION:-}" ] && version=("MARKETING_VERSION=$ERI_MARKETING_VERSION")
+  set +e
+  xcodebuild archive -project "$NAME.xcodeproj" -scheme "$NAME" -configuration Release -destination 'generic/platform=iOS' \
+    -archivePath "$ARCHIVE" "CURRENT_PROJECT_VERSION=$BUILD" ${version[@]+"${version[@]}"} "${sign[@]}" > "$WORK/archive.log" 2>&1
+  local rc=$?
+  set -e
+  [ "$NAME" = ERIChat ] && git -C "$REPO" checkout -- apps/brain-ios/ERIChat.xcodeproj 2>/dev/null || true
+  if [ $rc -ne 0 ]; then echo "ARCHIVE FAILED (exit $rc); last lines of $WORK/archive.log:" >&2; tail -40 "$WORK/archive.log" >&2; exit $rc; fi
+  echo "archive: $ARCHIVE (build $BUILD)"
+}
+
+# Manual signing without xcodebuild's signer. Found 2026-11-30 on Xcode 26.6: `xcodebuild archive` with a manual App Store profile fails with
+# "Provisioning profile ... doesn't include the Push Notifications capability" (also for Time Sensitive) although the profile carries
+# aps-environment and the time-sensitive key (checked with `security cms -D`); with the entitlements file emptied the same command succeeds.
+# So the archive is unsigned and each bundle (extensions first, then the app) is signed here with the Apple Distribution identity,
+# its App Store profile embedded and the profile's own Entitlements dictionary as the entitlements: the same result Xcode's export produces.
+profile_file_for() {   # path of the installed profile named $1 (the bundle id)
+  local f
+  for f in "$ERI_PROFILES_DIR"/*.mobileprovision; do
+    [ -f "$f" ] || continue
+    [ "$(security cms -D -i "$f" 2>/dev/null | plutil -extract Name raw -o - - 2>/dev/null)" = "$1" ] && { echo "$f"; return 0; }
+  done
+  return 1
+}
+
+sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
+  local b="$1" id bid pf ent
+  bid="$(plutil -extract CFBundleIdentifier raw -o - "$b/Info.plist")"
+  pf="$(profile_file_for "$bid")" || { echo "no profile for $bid" >&2; exit 1; }
+  cp "$pf" "$b/embedded.mobileprovision"
+  ent="$WORK/ent-$bid.plist"
+  security cms -D -i "$pf" | plutil -extract Entitlements xml1 -o "$ent" -
+  codesign --force --sign "$2" --keychain "$KC" --entitlements "$ent" --generate-entitlement-der "$b"
+  echo "signed $bid"
+}
+
+do_export_manual() {
+  setup_manual_signing
+  local app idsha ipa name
+  app="$(echo "$ARCHIVE"/Products/Applications/*.app)"
+  [ -d "$app" ] || { echo "no .app in the archive" >&2; exit 1; }
+  idsha="$(security find-identity -v -p codesigning "$KC" | awk '/Apple Distribution/ {print $2; exit}')"
+  rm -rf "$EXPORT"; mkdir -p "$EXPORT/Payload"
+  cp -R "$app" "$EXPORT/Payload/"
+  app="$EXPORT/Payload/$(basename "$app")"
+  find "$app" -name _CodeSignature -prune -exec rm -rf {} + 2>/dev/null || true
+  for x in "$app"/PlugIns/*.appex; do [ -d "$x" ] && sign_bundle "$x" "$idsha"; done
+  for x in "$app"/Frameworks/*.framework "$app"/Frameworks/*.dylib; do [ -e "$x" ] && codesign --force --sign "$idsha" --keychain "$KC" "$x"; done
+  sign_bundle "$app" "$idsha"
+  codesign --verify --deep --strict "$app"
+  name="$(basename "$app" .app)"
+  ( cd "$EXPORT" && zip -qry "$name.ipa" Payload && rm -rf Payload )
+  ls "$EXPORT"/*.ipa
+}
+
+do_export() {
+  take_lock
+  [ -d "$ARCHIVE" ] || { echo "no archive: $ARCHIVE" >&2; exit 1; }
+  if [ "$SIGNING" = manual ]; then do_export_manual; return; fi
+  local opts; opts="$(write_export_options)"
+  local sign=()
+  if [ "$SIGNING" = manual ]; then setup_manual_signing; else
+    # shellcheck disable=SC2046
+    sign=(-allowProvisioningUpdates $(auth_args)); fi
+  rm -rf "$EXPORT"
+  xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$opts" -exportPath "$EXPORT" ${sign[@]+"${sign[@]}"} > "$WORK/export.log" 2>&1 \
+    || { echo "EXPORT FAILED; last lines of $WORK/export.log:" >&2; tail -40 "$WORK/export.log" >&2; exit 1; }
+  ls "$EXPORT"/*.ipa
+}
+
+do_check() {   # offline checks: what App Store processing rejects most often (on the signed .ipa when there is one, else on the archive)
+  local app ipa; app="$(echo "$ARCHIVE"/Products/Applications/*.app)"
+  ipa="$(echo "$EXPORT"/*.ipa)"
+  if [ -f "$ipa" ]; then rm -rf "$WORK/ipa-check"; mkdir -p "$WORK/ipa-check"; unzip -q "$ipa" -d "$WORK/ipa-check"; app="$(echo "$WORK/ipa-check"/Payload/*.app)"; fi
+  local plist="$app/Info.plist"
+  echo "== $app"
+  for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion ITSAppUsesNonExemptEncryption CFBundleIconName; do
+    printf '%-34s %s\n' "$k" "$(plutil -extract "$k" raw -o - "$plist" 2>/dev/null || echo MISSING)"
+  done
+  echo "== usage strings"; plutil -p "$plist" | grep "UsageDescription" || echo "(none)"
+  echo "== privacy manifest"; ls "$app"/PrivacyInfo.xcprivacy 2>&1 || true
+  echo "== icons"; ls "$app"/AppIcon*.png 2>&1 | head -3; xcrun assetutil --info "$app/Assets.car" 2>/dev/null | grep -c '"Name" : "AppIcon"' || true
+  local bin="$app/$(plutil -extract CFBundleExecutable raw -o - "$plist")"
+  echo "== privacy-sensitive frameworks linked (each needs a usage string, else ITMS-90683)"
+  otool -L "$bin" | grep -E "Photos\.framework|Contacts\.framework|EventKit|Speech\.framework|CoreBluetooth|CoreMotion|HealthKit|CoreLocation|AVFoundation|LocalAuthentication|UserNotifications" || true
+  echo "== required-reason API symbols in the binary (declare each category in Shared/PrivacyInfo.xcprivacy)"
+  nm -u "$bin" 2>/dev/null | grep -E "_mach_absolute_time|_stat$|_fstat|_lstat|_getattrlist|_statfs|_fstatfs|_systemUptime|_clock_gettime_nsec_np|volumeAvailableCapacity|_NSUserDefaults|systemUptime" || true
+  echo "== signature"; codesign -dvv "$app" 2>&1 | grep -E "Authority|TeamIdentifier|Identifier=" || true
+  echo "== entitlements of the signature"; codesign -d --entitlements :- "$app" 2>/dev/null | plutil -p - 2>/dev/null || true
+  for x in "$app"/PlugIns/*.appex; do [ -d "$x" ] && { echo "== extension $(basename "$x")"; codesign -d --entitlements :- "$x" 2>/dev/null | plutil -p - 2>/dev/null; }; done
+  echo "== embedded profile entitlements"; [ -f "$app/embedded.mobileprovision" ] && security cms -D -i "$app/embedded.mobileprovision" | plutil -extract Entitlements xml1 -o - - | head -30 || echo "(no profile: unsigned archive)"
+}
+
+do_validate() {
+  local ipa; ipa="$(echo "$EXPORT"/*.ipa)"; [ -f "$ipa" ] || { echo "no .ipa in $EXPORT: run export first" >&2; exit 1; }
+  : "${ERI_ASC_KEY_FILE:?}"; : "${ERI_ASC_KEY_ID:?}"; : "${ERI_ASC_ISSUER:?ERI_ASC_ISSUER (issuer id) not set}"
+  # altool looks for AuthKey_<id>.p8 in ~/.private_keys: a private temporary copy, removed on exit
+  mkdir -p "$HOME/.private_keys"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"
+  [ -e "$ASC_P8_TMP" ] && ASC_P8_TMP="" || { cp "$ERI_ASC_KEY_FILE" "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; chmod 600 "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; }
+  if [ "$ACTION" = upload ]; then
+    [ "${ERI_UPLOAD_OK:-}" = 1 ] || { echo "upload refused: set ERI_UPLOAD_OK=1 only after Enrico's explicit go for this upload" >&2; exit 1; }
+    xcrun altool --upload-app -f "$ipa" -t ios --apiKey "$ERI_ASC_KEY_ID" --apiIssuer "$ERI_ASC_ISSUER" 2>&1 | tee "$WORK/upload.log"
+  else
+    xcrun altool --validate-app -f "$ipa" -t ios --apiKey "$ERI_ASC_KEY_ID" --apiIssuer "$ERI_ASC_ISSUER" 2>&1 | tee "$WORK/validate.log"
+  fi
+}
+
+case "$ACTION" in
+  archive)  do_archive ;;
+  export)   do_export ;;
+  check)    do_check ;;
+  validate|upload) do_validate ;;
+  *) echo "unknown action $ACTION" >&2; exit 2 ;;
+esac

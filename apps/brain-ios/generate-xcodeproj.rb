@@ -17,6 +17,11 @@ shortcuts = ENV['ERI_SHORTCUTS'] != '0'
 team = ENV['ERI_APPLE_TEAM'].to_s.strip
 abort 'ERI_APPLE_TEAM must be the 10-character team id' unless team.empty? || team.match?(/\A[A-Z0-9]{10}\z/)
 push = ENV['ERI_PUSH'] == '1' || (ENV['ERI_PUSH'] != '0' && !team.empty?)
+# ERI_APS_ENV=production: the aps-environment of the entitlements. A manual App Store / TestFlight signing needs `production`
+# (an App Store profile carries it and the signature must match); the default `development` is for Xcode-signed device builds
+# (automatic signing rewrites it itself when it signs for distribution). docs/dev/testflight.md.
+aps_env = ENV['ERI_APS_ENV'].to_s.strip.empty? ? 'development' : ENV['ERI_APS_ENV'].strip
+abort 'ERI_APS_ENV must be development or production' unless %w[development production].include?(aps_env)
 
 # name/display/bundle/module/framework: one row per app. mic/camera: Info.plist usage texts (nil = the app never asks).
 # ldflags: SQLite, because the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
@@ -54,17 +59,18 @@ APP_GROUP = 'group.io.github.enricof64.eri'
 SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.freeze
 
 # What the apps and the extensions are entitled to. Add capabilities here (one key each): the entitlements files are written from it.
-def entitlements_hash
+# The App Group only for the apps that have extensions to share with (Brain has none: one capability less to register in the portal).
+def entitlements_hash(app_name)
   ent = {}
-  ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON
+  ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
   ent
 end
 
 # Merges into a file that is already there: the host app's file may already carry the push keys (SPEC 460, written above).
-def write_entitlements(path)
+def write_entitlements(path, app_name)
   FileUtils.mkdir_p(File.dirname(path))
   current = File.exist?(path) ? (Xcodeproj::Plist.read_from_path(path) || {}) : {}
-  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash), path)
+  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash(app_name)), path)
 end
 
 def sign_with_team(target, entitlements_rel)
@@ -73,6 +79,13 @@ def sign_with_team(target, entitlements_rel)
     c.build_settings['DEVELOPMENT_TEAM'] = TEAM
     c.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlements_rel
   end
+end
+
+# Shared/PrivacyInfo.xcprivacy as a resource of [target] (App Store privacy manifest; every bundle that ships code carries one).
+def add_privacy_manifest(project, target)
+  shared = project.main_group.children.find { |g| g.display_name == 'Shared' } || project.main_group.new_group('Shared', 'Shared')
+  ref = shared.files.find { |f| f.path == 'PrivacyInfo.xcprivacy' } || shared.new_file('PrivacyInfo.xcprivacy')
+  target.resources_build_phase.add_file_reference(ref)
 end
 
 # apps that have a widget (Widgets/<Name>Widget.swift is the @main of its extension) -> same names as SHARE_KINDS
@@ -99,6 +112,7 @@ def add_widget_extension(project, host, app, root)
     variants << ref
   end
   ext.resources_build_phase.add_file_reference(variants)
+  add_privacy_manifest(project, ext)
 
   ext.build_configurations.each do |c|
     s = c.build_settings
@@ -117,7 +131,7 @@ def add_widget_extension(project, host, app, root)
     s['CODE_SIGN_STYLE'] = 'Automatic'
   end
   sign_with_team(ext, "Widgets/#{name}.entitlements")
-  write_entitlements(File.join(root, 'Widgets', "#{name}.entitlements")) unless TEAM.empty?
+  write_entitlements(File.join(root, 'Widgets', "#{name}.entitlements"), app[:name]) unless TEAM.empty?
 
   host.add_dependency(ext)
   embed = host.copy_files_build_phases.find { |p| p.name == 'Embed Foundation Extensions' } || host.new_copy_files_build_phase('Embed Foundation Extensions').tap { |p| p.dst_subfolder_spec = '13' }
@@ -153,6 +167,7 @@ def add_share_extension(project, host, app, root)
     variants << ref
   end
   ext.resources_build_phase.add_file_reference(variants)
+  add_privacy_manifest(project, ext)
 
   ext.build_configurations.each do |c|
     s = c.build_settings
@@ -171,7 +186,7 @@ def add_share_extension(project, host, app, root)
     s['CODE_SIGN_STYLE'] = 'Automatic'
   end
   sign_with_team(ext, "ShareExtension/#{name}.entitlements")
-  write_entitlements(File.join(root, 'ShareExtension', "#{name}.entitlements")) unless TEAM.empty?
+  write_entitlements(File.join(root, 'ShareExtension', "#{name}.entitlements"), app[:name]) unless TEAM.empty?
 
   # the host embeds the extension (PlugIns) and builds it first
   host.add_dependency(ext)
@@ -198,6 +213,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   # Shared Swift (apps/brain-ios/Shared): the APNs delegate every app adapts into its SwiftUI App (SPEC §460)
   shared = project.main_group.new_group('Shared', 'Shared')
   target.add_file_references([shared.new_file('EriPush.swift')])
+  add_privacy_manifest(project, target)
   if push
     entitlements = File.join(root, app[:name], "#{app[:name]}.entitlements")
     File.write(entitlements, <<~PLIST)
@@ -206,7 +222,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
       <plist version="1.0">
       <dict>
       \t<key>aps-environment</key>
-      \t<string>development</string>
+      \t<string>#{aps_env}</string>
       \t<key>com.apple.developer.usernotifications.time-sensitive</key>
       \t<true/>
       </dict>
@@ -297,7 +313,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   end
   if APP_GROUP_ON
     sign_with_team(target, "#{app[:name]}/#{app[:name]}.entitlements")
-    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements")) unless TEAM.empty?
+    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements"), app[:name]) unless TEAM.empty?
     add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
   end
