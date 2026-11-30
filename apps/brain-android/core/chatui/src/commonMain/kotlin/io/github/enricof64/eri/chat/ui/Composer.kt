@@ -234,7 +234,7 @@ fun Composer(
 
     fun submit() {
         if (blocked) return
-        // an armed second opinion runs on send (the field's text is not part of it); the paid confirmation follows
+        // an armed second opinion runs on send (it works on the chat's last turns; the field's text stays as a draft); the paid confirmation follows
         if (secondArmed) { onSecondOpinion?.invoke(secondModel!!); secondModel = null; return }
         if (onSend(input)) input = ""
     }

@@ -406,6 +406,7 @@ fun ConversationPane(
     val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null ||
         (actions.onTemporaryChat != null && extras == null && model.online))
     val canSend = if (extras != null) extras.canSend else s.canSend
+    val offlineSendBlocked = stringResource(Res.string.offline_send_blocked)
     val orbLink = chatOrbLink(s, model.online)
     // SPEC §350.3: tap on a quote → scroll to the original (the list's first row may be the «loading older» spinner)
     val reduceMotion = rememberReplyReduceMotion(actions.message.animations)
@@ -587,7 +588,13 @@ fun ConversationPane(
                     onAttach = actions.onAttach,
                     onRemoveAttachment = actions.onRemoveAttachment,
                     onCancelEdit = actions.onCancelEdit,
-                    onSend = { t -> if (!model.online && !s.local) { false } else actions.onSend(t) },
+                    onSend = { t ->
+                        if (!model.online && !s.local) {
+                            // no host queue (Android): say why nothing happened instead of staying silent
+                            if (model.slots == null) actions.onNotice(offlineSendBlocked)
+                            false
+                        } else actions.onSend(t)
+                    },
                     offlineLabel = when {
                         s.phonePick -> stringResource(Res.string.model_phone_composer, model.modelChoice.localModel.orEmpty())
                         s.local -> stringResource(Res.string.offline_composer)

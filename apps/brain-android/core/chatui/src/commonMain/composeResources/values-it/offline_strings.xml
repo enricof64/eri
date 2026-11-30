@@ -17,4 +17,5 @@
     <string name="offline_failed_lead">Non inviato: %1$s</string>
     <string name="offline_last_try">Ultimo tentativo: %1$s</string>
     <string name="offline_list_more">+%1$d in attesa</string>
+    <string name="offline_send_blocked">Sei offline: il messaggio non è stato inviato. Riprova quando torna la connessione.</string>
 </resources>
