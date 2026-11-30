@@ -1,0 +1,13 @@
+# Example image of the docs-index query service (SPEC 781). Build context: the repository root.
+# Not in .github/images.json on purpose: add the catalogue entry (and the smoke test) when you want it published.
+# The dependencies are pinned in docs-index/requirements.lock (scripts/lock-requirements.sh docs-index).
+FROM python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+WORKDIR /app
+COPY docs-index/requirements.lock .
+# the build job also needs python-libzim (GPL-3.0-or-later), which the query service does not import: not here
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY docs-index/docs_index/ /app/docs_index/
+USER 10001:10001
+EXPOSE 8780
+ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+CMD ["python", "-m", "uvicorn", "docs_index.service:app", "--host", "0.0.0.0", "--port", "8780"]

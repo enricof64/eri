@@ -57,7 +57,8 @@ class LimitsMixin:
                 return {"ok": True, "output": f"1 repo (this session's): {default}"}
             if repo and graph_mod.repo_slug(repo) != default:
                 return {"ok": False, "error": f"this session can read only the graph of {default!r}"}
-        return await graph_mod.execute(req, default, sess.owner, self.s)
+        return await graph_mod.execute(req, default, sess.owner, self.s, session_id=str(sess.id),
+                                       turn_id=sess.meta.get("docs_turn"))
 
     def _auto_cap(self, sess: Session, wall: Optional[float] = None) -> Optional[str]:
         """Semi-auto / Full-auto per session (SPEC §25.22): the operator's caps

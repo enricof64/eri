@@ -1,0 +1,41 @@
+# =============================================================================
+#  docs-index: the local docs search service (SPEC 781). Example overlay, OFF unless you add it:
+#
+#      docker compose -f docker-compose.yml -f docs-index/deploy/docker-compose.docs.yml up -d docs-index
+#
+#  What is NOT done by this file: building the index. That is a batch job (`build-night.sh`, run by
+#  your own cron or by hand), because it needs the Kiwix ZIM files and a few hours of an embedding model.
+#  The service only reads the shards the job wrote, read-only, and starts (empty) without them.
+#
+#  Required in .env:  DOCS_INDEX_DIR  folder with the shards, on fast local storage (never a FUSE share)
+#  Optional:          DOCS_INDEX_TOKEN  bearer token (same value in eri-coding-mcp), RERANK_URL
+#  And in the environment of eri-coding-mcp: DOCS_INDEX_URL=http://docs-index:8780 (+ DOCS_INDEX_TOKEN).
+#
+#  Image: built from docs-index/deploy/Dockerfile.example (the catalogue entry, the hash lock and the
+#  smoke test of the image pipeline are the step that turns this into a published image).
+# =============================================================================
+services:
+  docs-index:
+    build:
+      context: ../..
+      dockerfile: docs-index/deploy/Dockerfile.example
+    restart: unless-stopped
+    environment:
+      DOCS_INDEX_DIR: /index
+      DOCS_INDEX_TOKEN: ${DOCS_INDEX_TOKEN:-}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-${LLM_BASE_URL:-}}
+      EMBED_API_KEY: ${EMBED_API_KEY:-${LLM_API_KEY:-none}}
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      RERANK_URL: ${RERANK_URL-}
+    volumes:
+      - ${DOCS_INDEX_DIR:?folder with the docs shards}:/index:ro
+    mem_limit: 4g
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8780/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

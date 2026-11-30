@@ -44,6 +44,8 @@ OPS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     # offline programming docs (Kiwix), only when eri-coding-mcp has KIWIX_URL
     "docs_search": ("search_offline_docs", ("query",)),
     "docs_read": ("read_offline_doc", ("path",)),
+    # SPEC 781: the local index's own open (ids returned by docs_search); docs_read stays for Kiwix paths
+    "docs_open": ("docs_open", ("id",)),
 }
 ARCH_LEVELS = ("services", "modules", "files")
 _SCOPE_RX = re.compile(r"^[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*(/[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*)*$")
@@ -79,7 +81,7 @@ def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str,
         raise GraphError(f"unknown graph operation {op!r}")
     tool, needed = OPS[op]
     repo = str(req.get("repo") or default_repo or "").strip()
-    if op not in ("repos", "search_sessions", "docs_search", "docs_read") and not repo:
+    if op not in ("repos", "search_sessions", "docs_search", "docs_read", "docs_open") and not repo:
         raise GraphError("no repository: pass `repo` (see graph_repos)")
     if repo and not REPO_RX.match(repo):
         raise GraphError("invalid repository name")
@@ -128,13 +130,27 @@ def build_call(req: Dict[str, Any], default_repo: str, owner: str) -> Tuple[str,
         return tool, args
     if op == "docs_search":
         try:
-            limit = int(req.get("limit") if req.get("limit") is not None else 5)
+            limit = int(req.get("limit") if req.get("limit") is not None else 3)
         except (TypeError, ValueError):
-            limit = 5
-        args = {"query": s("query", 300), "limit": max(1, min(limit, 10))}
+            limit = 3
+        args = {"query": s("query", 300), "limit": max(1, min(limit, 4))}   # SPEC 781.3: at most 4 results
         source = s("source", 100)
         if source:
             args["source"] = source
+        for extra in ("lang", "kind"):      # SPEC 781: optional, ignored by an older eri-coding MCP
+            v = s(extra, 30)
+            if v:
+                args[extra] = v
+        return tool, args
+    if op == "docs_open":
+        try:
+            max_chars = int(req.get("max_chars") if req.get("max_chars") is not None else 2000)
+        except (TypeError, ValueError):
+            max_chars = 2000
+        args = {"id": s("id", 300), "max_chars": max(500, min(max_chars, 4000))}
+        part = s("part", 20)
+        if part:
+            args["part"] = part
         return tool, args
     if op == "docs_read":
         path = s("path", 500)
@@ -180,11 +196,11 @@ def _parse(resp: httpx.Response, rid: int) -> Dict[str, Any]:
 
 
 async def _rpc(c: httpx.AsyncClient, s: Settings, method: str, params: Dict[str, Any], rid: Optional[int],
-               sid: Optional[str]) -> Tuple[Dict[str, Any], Optional[str]]:
+               sid: Optional[str], extra: Optional[Dict[str, str]] = None) -> Tuple[Dict[str, Any], Optional[str]]:
     body: Dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params}
     if rid is not None:
         body["id"] = rid
-    r = await c.post(s.graph_mcp_url, json=body, headers=_headers(s, sid))
+    r = await c.post(s.graph_mcp_url, json=body, headers={**_headers(s, sid), **(extra or {})})
     if r.status_code in (401, 403):
         raise GraphError("the code graph refused the runner's token (CODE_GRAPH_MCP_TOKEN_FILE)")
     if r.status_code == 404 and sid:
@@ -216,7 +232,8 @@ def _text(result: Dict[str, Any]) -> Tuple[str, bool]:
 
 
 async def call_tool(tool: str, args: Dict[str, Any], s: Optional[Settings] = None,
-                    transport: Optional[httpx.AsyncBaseTransport] = None) -> str:
+                    transport: Optional[httpx.AsyncBaseTransport] = None,
+                    session_id: Optional[str] = None, turn_id: Optional[str] = None) -> str:
     s = s or settings()
     if not s.graph_mcp_url:
         raise GraphError("the code graph is not configured on this server (CODE_GRAPH_MCP_URL)")
@@ -227,7 +244,10 @@ async def call_tool(tool: str, args: Dict[str, Any], s: Optional[Settings] = Non
         for attempt in (1, 2):
             try:
                 sid = await _session(c, s)
-                res, _ = await _rpc(c, s, "tools/call", {"name": tool, "arguments": args}, 2, sid)
+                # the MCP session is shared by every sandbox (cached 5 min): the docs budget (SPEC 781.3) needs
+                # the ERI Code session and the turn, or two sessions would spend one budget
+                extra = {k: v for k, v in (("X-Eri-Session", session_id), ("X-Eri-Turn", turn_id)) if v}
+                res, _ = await _rpc(c, s, "tools/call", {"name": tool, "arguments": args}, 2, sid, extra)
                 break
             except GraphError as e:
                 _SESSION.update(id=None, at=0.0)
@@ -243,20 +263,21 @@ async def call_tool(tool: str, args: Dict[str, Any], s: Optional[Settings] = Non
 
 
 async def execute(req: Dict[str, Any], default_repo: str, owner: str, s: Optional[Settings] = None,
-                  transport: Optional[httpx.AsyncBaseTransport] = None) -> Dict[str, Any]:
+                  transport: Optional[httpx.AsyncBaseTransport] = None,
+                  session_id: Optional[str] = None, turn_id: Optional[str] = None) -> Dict[str, Any]:
     """The sandbox's answer: {ok, output} or {ok: false, error}. Never raises."""
     s = s or settings()
     op = str(req.get("op") or "")
     try:
         tool, args = build_call(req, default_repo, owner)
-        out = await call_tool(tool, args, s, transport)
+        out = await call_tool(tool, args, s, transport, session_id, turn_id)
     except GraphError as e:
         err_text = str(e).lower()
         # Check if the error is about unknown tool for docs_search/docs_read
-        if op in ("docs_search", "docs_read"):
-            tool_name = "search_offline_docs" if op == "docs_search" else "read_offline_doc"
+        if op in ("docs_search", "docs_read", "docs_open"):
+            tool_name = {"docs_search": "search_offline_docs", "docs_read": "read_offline_doc", "docs_open": "docs_open"}[op]
             if tool_name in err_text or "unknown tool" in err_text:
-                return {"ok": False, "error": "offline docs are not enabled on this server (KIWIX_URL on eri-coding-mcp)"}
+                return {"ok": False, "error": "offline docs are not enabled on this server (DOCS_INDEX_URL or KIWIX_URL on eri-coding-mcp)"}
         return {"ok": False, "error": str(e)}
     except Exception as e:  # noqa: BLE001 - the agent gets a message, the run goes on
         log.warning("graph tool failed: %s", type(e).__name__)

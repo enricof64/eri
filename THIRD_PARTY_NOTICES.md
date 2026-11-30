@@ -232,6 +232,8 @@ this scan should be repeated before each release.
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
 | `openpyxl` | MIT | `playwright` | Apache-2.0 |
 | `pytest-xdist` | MIT | `execnet` (its dependency) | MIT |
+| `numpy` | BSD-3-Clause | `zstandard` | BSD-3-Clause |
+| `libzim` (python-libzim, docs-index build job only, not in an image) | GPL-3.0-or-later | `lxml` | BSD-3-Clause |
 
 `httpx[http2]` (brain-assist, SPEC §460: APNs speaks HTTP/2 only) adds `h2`, `hpack` and
 `hyperframe` (all MIT, python-hyper), as pure-Python dependencies.
@@ -388,6 +390,14 @@ licences bind whoever deploys them; read them before you do.
   dashboard takes it from `MAP_TILE_ATTRIBUTION`, which must be set when a tile
   server is configured. Public instances have usage policies (one request per
   second, a real User-Agent): `brain-assist/assist/osm.py` follows them.
+- **Offline docs index** (`docs-index/`, SPEC 781; the corpora are downloaded by the owner, never bundled
+  and never part of a release or of this repository): Stack Overflow and Stack Exchange posts (CC BY-SA 4.0
+  from 2018-05-02, CC BY-SA 3.0 before; attribution and `copy: no` for 3.0 posts are enforced by the tools),
+  DevDocs books (each keeps its upstream licence; unknown = `copy: no`), MDN Web Docs (text CC BY-SA 2.5,
+  code samples CC0), mankier man pages (per page), Python PEPs (public domain / CC0), tldr-pages (CC BY 4.0),
+  and the documentation of Kotlin, Kotlin Multiplatform, Compose Multiplatform, Ktor, kotlinx.coroutines,
+  Gradle, llama.cpp (Apache-2.0 / MIT), Tauri (MIT) and Swift (Apache-2.0), read from the official repositories.
+  The ZIM archives come from [Kiwix](https://www.kiwix.org/) (GPL-3.0 tools; content under the licences above).
 - **Weather**: [Open-Meteo](https://open-meteo.com/) (CC-BY-4.0 data).
 - **ERI Chef and ERI Health knowledge**: every source, its licence and how it
   is used are listed in [`chef-agent/docs/SOURCES.md`](chef-agent/docs/SOURCES.md)

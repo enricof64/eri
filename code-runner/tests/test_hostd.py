@@ -260,7 +260,7 @@ def test_work_space_session_has_no_host_tools_and_one_graph(env, host, monkeypat
     assert not res["ok"]
     seen = []
 
-    async def fake_execute(req, default, owner, settings=None):
+    async def fake_execute(req, default, owner, settings=None, **_kw):
         seen.append((req, default))
         return {"ok": True, "output": "graph"}
     monkeypatch.setattr(graph_mod, "execute", fake_execute)

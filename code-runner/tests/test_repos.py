@@ -267,7 +267,8 @@ def test_session_answers_graph_request(graph_env, monkeypatch):
     make_repo(str(graph_env["root"] / "demo-app"))
     seen = {}
 
-    async def fake_execute(req, default_repo, owner, s=None, transport=None):
+    async def fake_execute(req, default_repo, owner, s=None, transport=None, session_id=None, turn_id=None):
+        seen["sid"], seen["turn"] = session_id, turn_id
         seen.update(req=req, repo=default_repo, owner=owner)
         return {"ok": True, "output": "nodi: auth.py"}
     monkeypatch.setattr(graph, "execute", fake_execute)
@@ -281,7 +282,8 @@ def test_session_answers_graph_request(graph_env, monkeypatch):
         await finished_run(sess)
         return sess
     asyncio.run(go())
-    assert seen == {"req": {"op": "query", "question": "auth?"}, "repo": "demo-app", "owner": "alice"}
+    assert {k: seen[k] for k in ("req", "repo", "owner")} == {"req": {"op": "query", "question": "auth?"}, "repo": "demo-app", "owner": "alice"}
+    assert seen["sid"] and seen["turn"]          # SPEC 781.3: the docs budget follows the ERI Code session and prompt run
     assert pipe.answers[0] == {"ok": True, "output": "nodi: auth.py"}
 
 
@@ -300,16 +302,29 @@ def test_build_call_architecture():
 def test_build_call_docs_search():
     """Offline docs search (Kiwix): query required, source and limit optional."""
     assert graph.build_call({"op": "docs_search", "query": "docker basics"}, "", "alice") == (
-        "search_offline_docs", {"query": "docker basics", "limit": 5})
-    assert graph.build_call({"op": "docs_search", "query": "auth", "limit": 10}, "", "alice")[1]["limit"] == 10
-    assert graph.build_call({"op": "docs_search", "query": "q", "limit": 99}, "", "alice")[1]["limit"] == 10  # clamped
+        "search_offline_docs", {"query": "docker basics", "limit": 3})
+    assert graph.build_call({"op": "docs_search", "query": "auth", "limit": 4}, "", "alice")[1]["limit"] == 4
+    assert graph.build_call({"op": "docs_search", "query": "q", "limit": 99}, "", "alice")[1]["limit"] == 4  # clamped (SPEC 781.3)
     assert graph.build_call({"op": "docs_search", "query": "q", "limit": 0}, "", "alice")[1]["limit"] == 1  # clamped
     assert graph.build_call({"op": "docs_search", "query": "q", "source": "python"}, "", "alice")[1] == {
-        "query": "q", "source": "python", "limit": 5}
+        "query": "q", "source": "python", "limit": 3}
+    assert graph.build_call({"op": "docs_search", "query": "q", "lang": "kotlin", "kind": "qa"}, "", "alice")[1] == {
+        "query": "q", "limit": 3, "lang": "kotlin", "kind": "qa"}
     assert "source" not in graph.build_call({"op": "docs_search", "query": "q", "source": ""}, "", "alice")[1]
     for bad in ({"op": "docs_search"}, {"op": "docs_search", "query": ""}):
         with pytest.raises(graph.GraphError):
             graph.build_call(bad, "", "alice")
+
+
+def test_build_call_docs_open():
+    """Local docs index (SPEC 781): id required, part optional, max_chars clamped to 500-4000."""
+    assert graph.build_call({"op": "docs_open", "id": "so:69097765"}, "", "alice") == (
+        "docs_open", {"id": "so:69097765", "max_chars": 2000})
+    assert graph.build_call({"op": "docs_open", "id": "x", "part": "next", "max_chars": 99999}, "", "alice")[1] == {
+        "id": "x", "part": "next", "max_chars": 4000}
+    assert graph.build_call({"op": "docs_open", "id": "x", "max_chars": 3}, "", "alice")[1]["max_chars"] == 500
+    with pytest.raises(graph.GraphError):
+        graph.build_call({"op": "docs_open"}, "", "alice")
 
 
 def test_build_call_docs_read():
@@ -339,3 +354,44 @@ def test_plan_mode_allows_docs_tools():
     """Docs search and read are read-only, so allowed in Plan mode."""
     assert modes.plan_decide("docs_search", {"query": "x"}, "c") == (True, "")
     assert modes.plan_decide("docs_read", {"path": "x"}, "c") == (True, "")
+    assert modes.plan_decide("docs_open", {"id": "so:1"}, "c") == (True, "")
+
+
+def test_call_tool_sends_session_and_turn_headers(graph_env):
+    """The MCP session is shared by every sandbox; the docs budget keys come in headers (SPEC 781.3)."""
+    seen = []
+
+    def handler(req):
+        seen.append({k.lower(): v for k, v in req.headers.items()})
+        body = json.loads(req.content or b"{}")
+        if body.get("method") == "tools/call":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"content": [{"type": "text", "text": "ok"}]}},
+                                  headers={"mcp-session-id": "shared"})
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body.get("id"), "result": {}}, headers={"mcp-session-id": "shared"})
+    out = asyncio.run(graph.execute({"op": "docs_search", "query": "x"}, "", "alice", session_id="sess-A", turn_id="t1",
+                                    transport=httpx.MockTransport(handler)))
+    assert out == {"ok": True, "output": "ok"}
+    call = [h for h in seen if h.get("x-eri-session")][-1]
+    assert call["x-eri-session"] == "sess-A" and call["x-eri-turn"] == "t1" and call["mcp-session-id"] == "shared"
+
+
+def test_runner_appends_the_docs_sources_footer(graph_env):
+    """SPEC 781.7 end to end through the pump: a docs tool result in the run -> `Sources:` after the last text."""
+    from code_runner.docs_sources import DocsLedger  # noqa: F401  (module must import)
+    hit = ("docs_search \"cancel\" -> 1 result [mode: hybrid; budget: 1/4 searches]\n"
+           "1. id=so:5  Stack Overflow, qa, answer, accepted, +87, 2021, CC BY-SA 4.0, by Ann  [copy: ask (<=6 lines of code, say where it comes from)]\n"
+           "   https://stackoverflow.com/questions/5\n   Call ensureActive().")
+    make_repo(str(graph_env["root"] / "demo-app"))
+    pipe = ScriptPipe([[{"type": "tool_execution_start", "toolCallId": "c1", "toolName": "docs_search", "args": {"query": "cancel"}},
+                        {"type": "tool_execution_end", "toolCallId": "c1", "toolName": "docs_search",
+                         "result": {"content": [{"type": "text", "text": hit}]}, "isError": False},
+                        text("Use job.cancel()."), llm_end(), SETTLED]])
+
+    async def go():
+        m = manager_with([pipe])
+        sess = await m.create("alice", "worktree", "x", "eri-nothink", MODELS, path="demo-app")
+        await finished_run(sess)
+        return sess
+    sess = asyncio.run(go())
+    assert sess.last_text.startswith("Use job.cancel().")
+    assert "\n\nSources:\n- Stack Overflow, qa, answer, accepted, +87, 2021, CC BY-SA 4.0, by Ann (https://stackoverflow.com/questions/5)" in sess.last_text

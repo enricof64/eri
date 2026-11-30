@@ -114,6 +114,12 @@ jobs:
         working-directory: eri-rag-api
         run: python -m pytest . -q -ra --tb=short
 
+      # docs-index (SPEC 781): local docs search. Synthetic data only (a 200-page ZIM written on the fly when
+      # libzim is installed, else that file is skipped), a deterministic fake embedder, no network, no model.
+      - name: Test di docs-index
+        working-directory: docs-index
+        run: python -m pytest tests -q -ra --tb=short
+
       # Le tre suite grosse girano con `-n 3` (pytest-xdist; SPEC §703): numero FISSO e piccolo apposta, non `-n auto`,
       # perche' i runner sono sei container sullo stesso server e ogni worker pesa ~0,5 GB (brain-assist, misurato).
       # I test sono indipendenti (provato a ordine casuale e senza rete); se un giorno uno non lo e',

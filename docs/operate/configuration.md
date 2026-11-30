@@ -536,6 +536,21 @@ Off by default; see [image-generation.md](image-generation.md).
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
 | `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for `search_offline_docs` / `read_offline_doc` (Stack Exchange programming sites, Arch Wiki, DevDocs) and ERI Code's `docs_search` / `docs_read`; empty = tools not registered. Set it in the `environment` of the `eri-coding-mcp` service (e.g. a compose overlay): that service does not read `.env` wholesale |
+| `DOCS_INDEX_URL` | no | (empty) | The local docs index service (SPEC §781, e.g. `http://docs-index:8780`). When set, eri-coding-mcp registers `docs_search` / `docs_open` / `docs_sources` (and keeps `search_offline_docs` / `read_offline_doc` as deprecated aliases of them); `KIWIX_URL` then only serves old Kiwix paths. Budget per turn: 4 searches, 3 opens, ~4k tokens; 60 calls per session |
+| `DOCS_INDEX_TOKEN` | no | (empty) | Bearer token the docs-index service requires (`DOCS_INDEX_TOKEN` there too); empty = no token (private network only) |
+
+### docs-index service and nightly build (SPEC §781, optional, off unless you deploy it)
+
+Compose overlay: `docs-index/deploy/docker-compose.docs.yml`. Index files live in a folder on fast local storage, never on a FUSE share.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DOCS_INDEX_DIR` | `/index` | Folder with the shards (`*.sqlite`, `*.vec`, `*.scale`, `*.manifest.json`, `manifest.json`) |
+| `EMBED_BASE_URL` / `EMBED_MODEL` / `EMBED_API_KEY` | (empty) | OpenAI-compatible embeddings endpoint (bge-m3, 1024 dim). Empty = keyword-only search. The shard's manifest records the embedder: a different one disables the dense leg for that shard |
+| `RERANK_URL` / `RERANK_MODEL` | (empty) / `reranker` | Optional cross-encoder (Infinity `/rerank`); any failure silently keeps the fused order |
+| `DOCS_ZIM_DIR`, `DOCS_SRC_DIR` | (build only) | Folder with the Kiwix ZIM files, and with the downloaded source trees (`tldr.zip`, doc repositories) |
+
+Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir <sources> --shards devdocs,so --embed-url <url> --rate 90 --window-end 06:30`. It checkpoints every 2000 units and resumes where it stopped (exit 75 = stopped early, run again), re-embeds only units whose hash changed, and swaps the new shard in atomically keeping the old one as `.prev`. `docs-index/deploy/build-night.sh` is the cron wrapper (not installed by anything). The build host also needs `python-libzim` (GPL-3.0-or-later, so it is not in `docs-index/requirements.txt` nor in any image) to read the Kiwix archives of documentation.
 
 ## Install-specific hosts, names and paths
 

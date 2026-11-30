@@ -392,3 +392,30 @@ on Stack Overflow and on two DevDocs books; one Stack Overflow page's structure 
 repository licences and sizes of §781.2.E; the tldr-pages zip size. NOT verified: embedding speed, index sizes and unit counts (all estimates, marked), latency, FTS5 in Node, content licences of the
 docs folders in §781.2.E (repo licence only), RFC rsync size, whether the ZIM page markup exposes the author name on every post, the result quality of any of this. To write with the code, not now: golden tests for the
 budget counters, the `copy:` flags, the footer generator, the filter on a 200-page sample ZIM fixture, shard atomic swap, `local_only` exclusion from sync, the old tool names still working.
+
+### 781.12 Phase 0 measurements and phase 1 implementation (2026-11-30)
+
+Measured on the server under heavy load (load average 40-77), so every rate is a floor. Measurements replace the estimates above.
+
+| Item | Estimate in 781.4 | Measured |
+|---|---|---|
+| Stack Overflow filtered units (10 tag groups, accepted or score >= 5) | 1.5 M | **2.56 M** (sample of 4 000 of 24.1 M question pages; python 1.08 M, sql 0.88 M, swift 0.17 M, typescript 0.13 M, bash 0.10 M, git 0.08 M, docker/gradle 0.05 M each, kotlin 0.04 M, ktor 6 k) |
+| Hot tier (accepted and score >= 10) | 0.4-0.6 M | **0.14 M** |
+| Licence of the SO units | n/a | 51 % CC BY-SA 3.0 (`copy: no`), 49 % 4.0 (`copy: ask`) |
+| DevDocs (all 242 books), man, MDN, PEP, tldr, our repos, 4 SE sites | 0.2 M + 0.4 M | **1.3 M + 0.43 M + 0.05 M + 0.03 M + 0.01 M + 0.05 M + 0.17 M** |
+| Total units | 2.1 M | **about 4.6 M** |
+| Index size | 6.5 GB | **about 13 GB** (3.3 KB per SO unit, 2.1 KB per documentation unit, of which 1.03 KB the int8 vector) |
+| bge-m3 on GPU (resident, no model swap) | 150-300 units/s | **120-138 units/s** for 500-character units, **55-63 units/s** for 2 000-character units |
+| First build | 2-4 h | **about 13 h of GPU time**, three nights of 5 hours at `--rate 90` |
+| Dense brute force | 100-200 ms per query | 0.46 s per 2 M vectors with 4 threads (loaded host) |
+
+Finding that changes the builder: reading the Stack Overflow ZIM entry by entry (path order) decompresses a different cluster for almost
+every page (20 000 consecutive entries read 848 MB; a full pass would read terabytes). `docs_index/zimscan.py` reads the Stack Exchange ZIMs
+cluster by cluster in file order instead (400 clusters in 23 s with two processes; about 6 hours for the full file, limited by parsing).
+
+Implemented in phase 1: `docs-index/` (shard format with FTS5 and int8 vectors, checkpointed and incremental builder, hybrid search with
+RRF and a silent reranker fallback, keyword-only mode, HTTP service, `deploy/` with a build wrapper, a compose overlay and an example Dockerfile,
+all NOT activated), `docs_search` / `docs_open` / `docs_sources` in eri-coding-mcp with the per-turn budget (4 searches, 3 opens, 4 000 tokens,
+60 calls per session; keyed by `X-Eri-Session` and `X-Eri-Turn`), the `copy:` flag and licence in every result, the Sources footer appended by the
+ERI Code runner from the tool log, and rule 12 of the working principles. Not in phase 1: QuERI and direct MCP clients do not get the footer
+(nothing calls `docs_sources` for them yet), the laptop pack (PR 2), the ERI Chat wrappers (PR 3).

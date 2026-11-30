@@ -162,7 +162,7 @@ const ASK_TOOLS: Record<string, string> = {
   agent_send: "mesh message to another agent",
   agent_request: "mesh request to another agent",
 };
-export const GRAPH_TOOLS = ["graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report", "graph_repos", "coding_sessions", "graph_architecture", "docs_search", "docs_read"];
+export const GRAPH_TOOLS = ["graph_query", "graph_explain", "graph_affected", "graph_path", "graph_report", "graph_repos", "coding_sessions", "graph_architecture", "docs_search", "docs_read", "docs_open"];
 export const HOST_TOOLS = ["host_ls", "host_read", "host_write", "host_exec"];
 
 const MCP_GATEWAY = "mcp";

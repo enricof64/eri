@@ -8,6 +8,7 @@ import time
 from typing import Dict, Optional
 
 from . import modes, workspace
+from .docs_sources import DocsLedger
 from .session_common import (
     MODEL_ERROR_CODES,
     TERMINAL_CHARS,
@@ -36,6 +37,8 @@ class PumpMixin:
         text = ""
         starts: Dict[str, float] = {}
         last_term: Dict[str, float] = {}
+        docs_ledger = DocsLedger()      # SPEC 781.7: the Sources footer comes from the tool log
+        sess.meta["docs_turn"] = f"{time.time():.3f}"   # SPEC 781.3: one prompt run = one docs budget
         calls_this_prompt = 0
         outcome: Optional[str] = None
         abort_sent_at: Optional[float] = None
@@ -110,6 +113,8 @@ class PumpMixin:
                             per_a["llm_calls"] += 1
                             per_a["input"] += int(au.get("input") or 0)
                             per_a["output"] += int(au.get("output") or 0)
+                    if ev["ok"]:
+                        docs_ledger.add(str(ev.get("name") or ""), ev.get("text") or "")
                     args = sess.meta.get("args", {}).pop(ev["id"], {})
                     ms = round((time.monotonic() - starts.pop(ev["id"], time.monotonic())) * 1000)
                     # interrupted: tool failed during an abort (by user or timeout/stall)
@@ -231,6 +236,10 @@ class PumpMixin:
                     await self._on_compaction(sess, ev)
                     last = time.monotonic()
                 elif k == "run_end":
+                    foot = docs_ledger.footer() if text.strip() else ""
+                    if foot and foot not in text:
+                        text += "\n\n" + foot
+                        await self.emit(sess, {"type": "text_delta", "delta": "\n\n" + foot})
                     if text.strip():
                         # SPEC §146: only a NEW answer replaces the last one
                         sess.last_text = sess.meta["run_text"] = text.strip()
