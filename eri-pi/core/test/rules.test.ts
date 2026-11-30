@@ -23,6 +23,7 @@ describe("the person's own commit rules", () => {
   });
   it("the shared procedure never invents a git identity, and names no personal trailer", () => {
     assert.match(WORKING_PROMPT, /Never invent or set a git identity/);
+    assert.match(WORKING_PROMPT, /Never run `git commit` or `git push`[^.]*unless the person asked/);
     // the preference is the person's: nothing of it may be hardcoded in the repository's code or prompts
     const root = eriPiRoot();
     let hits = "";

@@ -27,7 +27,8 @@
     "policy",
     "prompts",
     "themes",
-    "agents"
+    "agents",
+    "templates"
   ],
   "pi": {
     "extensions": [

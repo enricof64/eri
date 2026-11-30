@@ -36,6 +36,7 @@ try {
   cpSync(join(root, "core/policy"), join(bundled, "policy"), { recursive: true, filter: (p) => !/\.(py|jsonl)$/.test(p) });
   cpSync(join(root, "core/prompts"), join(bundled, "prompts"), { recursive: true });
   cpSync(join(root, "core/agents"), join(bundled, "agents"), { recursive: true });
+  cpSync(join(root, "core/templates"), join(bundled, "templates"), { recursive: true });
   // The advisor (SPEC §193, §480): the same vendored pi-advisor ERI Code loads, with its MIT licence
   const advisorSrc = join(root, "../code-sandbox/pi-advisor");
   if (!existsSync(join(advisorSrc, "index.ts"))) throw new Error("code-sandbox/pi-advisor missing");

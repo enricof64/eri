@@ -23,7 +23,10 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isUnder, killTree } from "./proc.ts";
+import { killTree } from "./proc.ts";
+import { fireSubagentStop } from "./hooks.ts";
+import { trustedProjects, trustedRootsFor } from "./trust.ts";
+export { trustedProjects };
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
@@ -69,23 +72,13 @@ function readDir(dir: string, source: AgentDef["source"]): AgentDef[] {
   }
 }
 
-/** Folders whose `.eri/agents` the person trusts: `{"trustedProjects": ["/path/to/repo"]}` in `<agentDir>/subagents.json`. */
-export function trustedProjects(agentDir: string): string[] {
-  try {
-    const j = JSON.parse(readFileSync(join(agentDir, "subagents.json"), "utf8")) as { trustedProjects?: unknown };
-    return Array.isArray(j.trustedProjects) ? j.trustedProjects.filter((x): x is string => typeof x === "string").map((x) => resolve(x)) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Built-in agents, then the user's (same name replaces), then the project's only if trusted. */
 export function loadAgents(agentDir: string, cwd: string, builtin = BUILTIN_AGENTS_DIR): AgentDef[] {
   const by = new Map<string, AgentDef>();
   for (const a of readDir(builtin, "builtin")) by.set(a.name, a);
   for (const a of readDir(join(agentDir, "agents"), "user")) by.set(a.name, a);
   const here = resolve(cwd);
-  if (trustedProjects(agentDir).some((p) => isUnder(here, p))) {
+  if (trustedRootsFor(agentDir, here).length) {
     for (const a of readDir(join(here, ".eri", "agents"), "project")) by.set(a.name, a);
   }
   return [...by.values()];
@@ -339,6 +332,8 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
             show();
           },
         });
+        const stopWhy = await fireSubagentStop({ agent: agent.name, task: it.task, ok: r.ok, text: r.text });
+        if (stopWhy) r.text = `${r.text}\n[SubagentStop hook] ${stopWhy}`;
         const wtText = wt ? finishWorktree(wt, { task: it.task, trailers: o.commitTrailers, env }).text : "";
         return { tag, r, wtText };
       });

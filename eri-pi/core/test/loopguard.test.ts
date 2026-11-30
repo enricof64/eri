@@ -63,6 +63,36 @@ describe("the loop guard extension", () => {
   });
 });
 
+describe("the loop guard extension: more edges", () => {
+  it("a throwing fingerprint falls back to the edit counter alone", () => {
+    const t = setup({}, () => {
+      throw new Error("git gone");
+    });
+    const i = { command: "ls" };
+    assert.equal(t.call(i), undefined);
+    assert.equal(t.call(i), undefined);
+    assert.equal(t.call(i)?.block, true);
+  });
+  it("different arguments and different tools are counted apart", () => {
+    const t = setup({}, () => "same");
+    for (let k = 0; k < 6; k++) assert.equal(t.call({ command: `echo ${k}` }), undefined);
+    const other = (input: unknown) => t.handlers.get("tool_call")?.({ toolName: "grep", input }, t.ctx) as { block?: boolean } | undefined;
+    t.call({ command: "ls" });
+    t.call({ command: "ls" });
+    assert.equal(other({ command: "ls" }), undefined);
+  });
+  it("session_start forgets the counts; timeout is not part of the identity", () => {
+    const t = setup({}, () => "same");
+    const i = { command: "ls", timeout: 5 };
+    t.call(i);
+    t.call({ command: "ls", timeout: 90 });
+    t.handlers.get("session_start")!({}, t.ctx);
+    assert.equal(t.call(i), undefined);
+    assert.equal(t.call(i), undefined);
+    assert.equal(t.call(i)?.block, true);
+  });
+});
+
 describe("gitFingerprint", () => {
   it("changes with the tree and is empty outside git", () => {
     const d = mkdtempSync(join(tmpdir(), "eri-loop-"));

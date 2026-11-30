@@ -204,7 +204,7 @@ running ones (`/jobs kill ID`, `/jobs out ID`); they all end when the session do
 
 ## Hooks
 
-Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`. They live **only** in `~/.eri/agent/hooks.json` (never in the project folder: a cloned repo or the model must not be able to plant shell commands there, and eri's policy refuses any model write into that directory):
+Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`, `Stop`, `SubagentStop`, `PreCompact`. They live in `~/.eri/agent/hooks.json` (eri's policy refuses any model write into that directory) and, **only for a folder you have explicitly trusted**, in `<folder>/.eri/hooks.json` (same format, without `projects`):
 
 ```json
 {
@@ -212,13 +212,30 @@ Shell commands of yours that run on events, like Claude Code's: `PreToolUse`, `P
     "PreToolUse": [
       { "matcher": "bash", "if": "git push", "hooks": [{ "command": "echo 'ask me first' >&2; exit 2" }] }
     ],
-    "SessionStart": [{ "hooks": [{ "command": "git status --short | head -20" }] }]
+    "SessionStart": [{ "hooks": [{ "command": "git status --short | head -20" }] }],
+    "Stop": [{ "hooks": [{ "command": "node ~/.eri/agent/hooks/stop-verify-tests.mjs", "timeout": 120 }] }]
   },
   "projects": { "/home/me/work/app": { "hooks": { "PostToolUse": [{ "matcher": "write|edit", "hooks": [{ "command": "npx prettier --write ." }] }] } } }
 }
 ```
 
-The hook gets JSON on stdin (`event`, `tool`, `input`, `cwd`, `session`, `prompt`). `PreToolUse` blocks with exit 2 (stderr is the reason) or `{"decision":"block","reason":"…"}`; a hook can only tighten, never grant: the approvals still follow. `UserPromptSubmit` and `SessionStart` stdout is added to the conversation as context. Default timeout 10 s (`"timeout"`, max 120); a broken or slow hook is ignored unless `"failClosed": true`. `/hooks` lists them, `/hooks reload` rereads the file.
+The hook gets JSON on stdin (`event`, `tool`, `input`, `cwd`, `session`, `prompt`; `Stop` also `stop_hook_active`, `PreCompact` `trigger`, `SubagentStop` `agent`/`task`/`output`). A hook blocks with exit 2 (stderr is the reason) or `{"decision":"block","reason":"…"}`; it can only tighten, never grant: the approvals still follow.
+
+| Event | Exit 2 / block means |
+|---|---|
+| `PreToolUse` | the call does not run; the reason goes to the model |
+| `PostToolUse` | the reason is appended to the tool result the model reads |
+| `UserPromptSubmit` | the prompt is dropped (you see why) |
+| `Stop` | the agent keeps working with the reason as feedback; after 6 consecutive blocks eri lets the turn end |
+| `SubagentStop` | the reason is appended to the child's answer the parent reads |
+| `PreCompact` | the compaction is cancelled (never when it recovers from a context overflow) |
+
+`SessionStart`, `UserPromptSubmit` and `PostToolUse` can add context: print `{"additionalContext": "…"}` (or, for the first two, plain text). Default timeout 10 s (`"timeout"`, max 120); a broken or slow hook is ignored unless `"failClosed": true`.
+
+**Folder trust, pinned to the content.** A repo's `.eri/hooks.json` never runs until you run `/hooks trust` in that folder. The approval stores the SHA-256 of the file and of every file inside the folder that a hook command names (e.g. `sh scripts/check.sh`). If any of them changes (a `git pull`, a fork updated by someone else), the hooks stop running and eri says "Hooks changed: review with /hooks diff and approve again with /hooks trust"; `/hooks trust` stores the new hash. This trust is separate from the one for `.eri/agents` (`trustedProjects`): a folder trusted for agents does not run its hooks. `/hooks untrust` revokes; the trust covers subfolders; a missing file means nothing runs. The model cannot write `.eri/hooks.json`, and the trust record lives in the protected agent directory (`hook-trust.json`). Limits: scripts outside the folder and anything a script downloads are not covered; the script is hashed when the session loads the hooks, not at each run. `ERI_NO_REPO_HOOKS=1` turns repo hooks off altogether.
+
+`/hooks` lists them, `/hooks reload` rereads the files, `/hooks diff` shows what changed since you approved. A ready Stop hook, `core/templates/hooks/stop-verify-tests.mjs` (shipped as `templates/hooks/` in the package), runs the project's tests when the tree has changes and keeps the agent working while they fail (`ERI_VERIFY_CMD` points it at a fast subset: the hook timeout caps at 120 s).
+
 ## Plan mode with an approval (SPEC §616)
 
 `/plan` (or Shift+Tab, `--access plan`) puts the session in read-only Plan mode: the model investigates and ends with a plan.

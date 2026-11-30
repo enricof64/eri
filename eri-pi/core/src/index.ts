@@ -61,6 +61,7 @@ export { BG_OUTPUT_TOOL, BG_STOP_TOOL, BG_TOOL, BackgroundJobs, installBackgroun
 
 export { type AgentDef, childAccess, loadAgents, taskBlock, installSubagents, subagentsAvailable } from "./subagents.ts";
 import { installHooks } from "./hooks.ts";
+import { installToolfix } from "./toolfix.ts";
 export { HOOK_EVENTS, HOOKS_FILE, blockReason, loadHooks, runHook, type HookTable } from "./hooks.ts";
 
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
@@ -293,6 +294,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
     // before the approvals: a hook that blocks spares the question; it can never answer it
     if (o.hooks) installHooks(pi, { lang, agentDir, env });
+    installToolfix(pi);
     let onMode: ((next: PermissionMode, ctx: ExtensionContext) => void) | undefined;
     const approvals = installApprovals(pi, {
       lang,

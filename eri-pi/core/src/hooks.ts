@@ -4,9 +4,13 @@
  * SessionEnd). The idea is shared with the community's `pi-yaml-hooks` (MIT);
  * the code is ours so that hooks sit under ERI's policy.
  *
- * Where the config lives: ONLY in the user's agent directory, never in the
- * workspace. A project may be a fresh clone and the model may write inside it:
- * hooks read from the project would be arbitrary shell without an approval.
+ * Where the config lives: the user's agent directory, and `<folder>/.eri/hooks.json`
+ * ONLY for a folder the person approved with `/hooks trust`: the approval pins the SHA-256 of
+ * the file and of the scripts it names inside the folder (trust.ts), so a changed file stops
+ * running until it is reviewed (`/hooks diff`) and approved again. Separate from the agents' trust.
+ * A project may be a fresh clone and the model may write inside it: an untrusted
+ * folder's hooks are never executed (they are counted and reported), and the
+ * model cannot write `.eri/hooks.json` in a trusted one (guard in this file).
  *   <agentDir>/hooks.json
  *   { "hooks": { "PreToolUse": [ { "matcher": "bash", "if": "git push",
  *                                  "hooks": [ { "command": "…", "timeout": 10, "failClosed": false } ] } ] },
@@ -20,6 +24,19 @@
  * Broken hooks (crash, timeout, bad exit) are ignored (fail open) unless the
  * entry says `failClosed: true`. UserPromptSubmit and SessionStart: stdout is
  * added to the conversation as context. Never printed: the environment's secrets.
+ *
+ * More events (Claude Code's contract):
+ *  - Stop: the agent is about to finish; exit 2 / a block decision keeps it
+ *    working with the reason as feedback. `stop_hook_active` is true after the
+ *    first block; after STOP_MAX consecutive blocks the hook is let go (a loop
+ *    that never ends is worse than an unverified answer).
+ *  - SubagentStop: a `task` child finished; a block puts the reason in the
+ *    result the parent model reads.
+ *  - PreCompact: before a compaction; exit 2 cancels it (never on overflow recovery).
+ *  - `additionalContext` (JSON on stdout, top level or under hookSpecificOutput)
+ *    works for SessionStart, UserPromptSubmit and PostToolUse; PostToolUse
+ *    feedback (exit 2 / block, or additionalContext) is appended to the tool
+ *    result the model sees. UserPromptSubmit can block the prompt.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -27,10 +44,13 @@ import { join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 import { killTree } from "./proc.ts";
+import { hookTrustFor, hooksDiff, trustHooks, untrustHooks } from "./trust.ts";
 
 import { policyTool } from "./background.ts";
 
-export const HOOK_EVENTS = ["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "SessionEnd"] as const;
+export const HOOK_EVENTS = ["PreToolUse", "PostToolUse", "UserPromptSubmit", "SessionStart", "SessionEnd", "Stop", "SubagentStop", "PreCompact"] as const;
+/** Consecutive Stop blocks before the hook is let go. */
+export const STOP_MAX = 6;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
 export interface HookCommand {
@@ -50,6 +70,8 @@ export interface HookEntry {
 export type HookTable = Partial<Record<HookEvent, HookEntry[]>>;
 
 export const HOOKS_FILE = "hooks.json";
+/** The repo-level file, relative to a trusted folder. */
+export const REPO_HOOKS_FILE = join(".eri", "hooks.json");
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
@@ -77,25 +99,77 @@ function cleanTable(raw: unknown): HookTable {
   return out;
 }
 
-/** The hooks of this project: the user's global ones, then those keyed to the project's path. Never reads the workspace. */
-export function loadHooks(agentDir: string, cwd: string): { table: HookTable; error?: string } {
+function countHooks(t: HookTable): number {
+  let n = 0;
+  for (const ev of HOOK_EVENTS) for (const e of t[ev] ?? []) n += e.hooks.length;
+  return n;
+}
+
+function merge(into: HookTable, extra: HookTable): void {
+  for (const ev of HOOK_EVENTS) if (extra[ev]) into[ev] = [...(into[ev] ?? []), ...extra[ev]!];
+}
+
+export interface LoadedHooks {
+  table: HookTable;
+  error?: string;
+  /** Hooks found in `.eri/hooks.json` of a folder that is NOT trusted: not loaded. */
+  ignoredRepo?: number;
+  /** Trusted folders whose `.eri/hooks.json` (or a script it names) changed since the approval: not loaded. */
+  changedRepo?: string[];
+  /** Folders whose `.eri/hooks.json` was loaded. */
+  repoFrom?: string[];
+}
+
+/**
+ * The hooks of this project: the user's global ones, those keyed to the project's path, then (only if
+ * `repo` is not false) those of `.eri/hooks.json` in a trusted folder that contains `cwd`. An untrusted
+ * `.eri/hooks.json` (in cwd) is counted, never loaded.
+ */
+export function loadHooks(agentDir: string, cwd: string, opts: { repo?: boolean } = {}): LoadedHooks {
+  const out: LoadedHooks = { table: {} };
   const file = join(agentDir, HOOKS_FILE);
-  if (!existsSync(file)) return { table: {} };
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-  } catch (e) {
-    return { table: {}, error: `${HOOKS_FILE}: ${(e as Error).message}` };
+  if (existsSync(file)) {
+    let raw: Record<string, unknown> | undefined;
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    } catch (e) {
+      out.error = `${HOOKS_FILE}: ${(e as Error).message}`;
+    }
+    if (raw) {
+      out.table = cleanTable(raw.hooks);
+      const projects = (raw.projects && typeof raw.projects === "object" ? raw.projects : {}) as Record<string, { hooks?: unknown }>;
+      const here = resolve(cwd).replace(/\/+$/, "");
+      for (const [p, v] of Object.entries(projects)) {
+        if (resolve(p).replace(/\/+$/, "") !== here) continue;
+        merge(out.table, cleanTable(v?.hooks));
+      }
+    }
   }
-  const table = cleanTable(raw.hooks);
-  const projects = (raw.projects && typeof raw.projects === "object" ? raw.projects : {}) as Record<string, { hooks?: unknown }>;
-  const here = resolve(cwd).replace(/\/+$/, "");
-  for (const [p, v] of Object.entries(projects)) {
-    if (resolve(p).replace(/\/+$/, "") !== here) continue;
-    const extra = cleanTable(v?.hooks);
-    for (const ev of HOOK_EVENTS) if (extra[ev]) table[ev] = [...(table[ev] ?? []), ...extra[ev]!];
+  if (opts.repo === false) return out;
+  const t = hookTrustFor(agentDir, cwd);
+  if (t.state === "trusted") {
+    // the text that was hashed is the text that is parsed: no window between the check and the use
+    try {
+      merge(out.table, cleanTable((JSON.parse(t.text) as Record<string, unknown>).hooks));
+      out.repoFrom = [t.root];
+    } catch (e) {
+      out.error ??= `${REPO_HOOKS_FILE}: ${(e as Error).message}`;
+    }
+    return out;
   }
-  return { table };
+  if (t.state === "changed") {
+    out.changedRepo = [t.root];
+    return out;
+  }
+  const f = join(resolve(cwd), REPO_HOOKS_FILE);
+  if (existsSync(f)) {
+    try {
+      out.ignoredRepo = countHooks(cleanTable((JSON.parse(readFileSync(f, "utf8")) as Record<string, unknown>).hooks));
+    } catch {
+      out.ignoredRepo = 0;
+    }
+  }
+  return out;
 }
 
 function matches(e: HookEntry, tool: string, input: Record<string, unknown>): boolean {
@@ -187,23 +261,104 @@ export function blockReason(r: HookRun, failClosed: boolean): string | null {
   return null;
 }
 
+/** `additionalContext` of a hook that exited 0: JSON `{"additionalContext": "…"}` or under `hookSpecificOutput`. */
+export function additionalContext(r: HookRun): string | null {
+  if (!r.ok) return null;
+  const out = r.stdout.trim();
+  if (!out.startsWith("{")) return null;
+  try {
+    const j = JSON.parse(out) as { additionalContext?: unknown; hookSpecificOutput?: { additionalContext?: unknown } };
+    const v = j.additionalContext ?? j.hookSpecificOutput?.additionalContext;
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a hook adds as context: its `additionalContext`, else (plain stdout, not a JSON object) the stdout. */
+export function contextText(r: HookRun): string {
+  if (!r.ok) return "";
+  const ac = additionalContext(r);
+  if (ac) return ac;
+  const out = r.stdout.trim();
+  return out.startsWith("{") ? "" : out;
+}
+
+const STOP_EVENT_ENV = "ERI_SUBAGENT_DEPTH";
+
+let subagentStopHook: ((p: { agent: string; task: string; ok: boolean; text: string }) => Promise<string | null>) | null = null;
+/** Called by the `task` tool when a child finishes: the reason of a blocking SubagentStop hook, or null. */
+export async function fireSubagentStop(p: { agent: string; task: string; ok: boolean; text: string }): Promise<string | null> {
+  try {
+    return subagentStopHook ? await subagentStopHook(p) : null;
+  } catch {
+    return null;
+  }
+}
+
+const REPO_GUARD = /\.eri[\\/]+hooks\.json/i;
+/** The model must not plant hooks in a trusted folder: a write to `.eri/hooks.json` is refused. */
+export function repoHooksWriteGuard(tool: string, input: Record<string, unknown>): string | null {
+  const text = tool === "bash" ? String(input.command ?? "") : String(input.path ?? input.file_path ?? "");
+  if (!REPO_GUARD.test(text)) return null;
+  if (tool === "read" || tool === "grep" || tool === "find" || tool === "ls") return null;
+  return "`.eri/hooks.json` holds shell commands that run with the person's trust: only the person edits it (read it with the read tool)";
+}
+
 const T = {
-  it: { desc: "Hook: elenco (e /hooks reload)", none: "Nessun hook. Si configurano in {file} (vedi README).", header: "Hook attivi:", reloaded: "Hook ricaricati.", bad: "hooks.json non valido: {e}" },
-  en: { desc: "Hooks: list (and /hooks reload)", none: "No hooks. Configure them in {file} (see the README).", header: "Active hooks:", reloaded: "Hooks reloaded.", bad: "Invalid hooks.json: {e}" },
+  it: {
+    desc: "Hook: elenco, /hooks reload, /hooks diff, /hooks trust|untrust (cartella corrente)",
+    none: "Nessun hook. Si configurano in {file} (vedi README).",
+    header: "Hook attivi:",
+    reloaded: "Hook ricaricati.",
+    bad: "hooks.json non valido: {e}",
+    ignored: "{n} hook di .eri/hooks.json ignorati: cartella non fidata (/hooks trust per fidarti).",
+    changed: "Hook cambiati: rivedi con /hooks diff e riapprova con /hooks trust. Intanto non girano.",
+    noFile: "Nessun .eri/hooks.json in {dir}.",
+    noDiff: "Nessuna cartella fidata per gli hook qui.",
+    trusted: "Hook di {dir} approvati (contenuto fissato per hash). Attivi.",
+    untrusted: "Fiducia revocata per {dir}.",
+    unchanged: "Nessun cambiamento: {dir}.",
+    stopCap: "Hook Stop: {n} blocchi consecutivi, lo lascio andare.",
+    promptBlocked: "Prompt bloccato da un hook: {why}",
+  },
+  en: {
+    desc: "Hooks: list, /hooks reload, /hooks diff, /hooks trust|untrust (current folder)",
+    none: "No hooks. Configure them in {file} (see the README).",
+    header: "Active hooks:",
+    reloaded: "Hooks reloaded.",
+    bad: "Invalid hooks.json: {e}",
+    ignored: "{n} hook(s) in .eri/hooks.json ignored: folder not trusted (/hooks trust to trust it).",
+    changed: "Hooks changed: review with /hooks diff and approve again with /hooks trust. They do not run meanwhile.",
+    noFile: "No .eri/hooks.json in {dir}.",
+    noDiff: "No folder trusted for hooks here.",
+    trusted: "Hooks of {dir} approved (content pinned by hash). Active.",
+    untrusted: "Trust revoked for {dir}.",
+    unchanged: "No change: {dir}.",
+    stopCap: "Stop hook: {n} consecutive blocks, letting it go.",
+    promptBlocked: "Prompt blocked by a hook: {why}",
+  },
 } as const;
 
 export interface HooksOptions {
   lang: Lang;
   agentDir: string;
   env?: NodeJS.ProcessEnv;
+  /** Load `.eri/hooks.json` of trusted folders (default true; `ERI_NO_REPO_HOOKS=1` turns it off, e.g. a kit profile). */
+  repo?: boolean;
 }
 
 export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
   const s = T[o.lang];
   const env = o.env ?? process.env;
+  const repoOn = o.repo !== false && env.ERI_NO_REPO_HOOKS !== "1";
+  const isChild = (Number(env[STOP_EVENT_ENV]) || 0) >= 1;
   let table: HookTable = {};
   let cwd = process.cwd();
   let sessionId = "";
+  let stopBlocks = 0;
+  let promptRanFor: string | undefined;
+  const pendingContext: string[] = [];
   const sessionOf = (ctx: ExtensionContext) => {
     try {
       return ctx.sessionManager.getSessionId();
@@ -213,9 +368,11 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
   };
   const reload = (c: string, ctx?: ExtensionContext): string | undefined => {
     cwd = c;
-    const r = loadHooks(o.agentDir, c);
+    const r = loadHooks(o.agentDir, c, { repo: repoOn });
     table = r.table;
     if (r.error && ctx?.hasUI) ctx.ui.notify(s.bad.replace("{e}", r.error), "warning");
+    if (r.ignoredRepo && ctx?.hasUI) ctx.ui.notify(s.ignored.replace("{n}", String(r.ignoredRepo)), "warning");
+    if (r.changedRepo && ctx?.hasUI) ctx.ui.notify(s.changed, "warning");
     return r.error;
   };
   const runAll = async (ev: HookEvent, entries: HookEntry[], payload: Record<string, unknown>): Promise<HookRun[]> => {
@@ -223,8 +380,25 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     for (const e of entries) for (const h of e.hooks) runs.push(await runHook(h, { event: ev, cwd, ...payload }, cwd, env));
     return runs;
   };
+  /** The first blocking reason among the runs of one event (exit 2, block decision, failClosed). */
+  const firstBlock = async (ev: HookEvent, entries: HookEntry[], payload: Record<string, unknown>): Promise<string | null> => {
+    for (const e of entries) {
+      for (const h of e.hooks) {
+        const r = await runHook(h, { event: ev, cwd, ...payload }, cwd, env);
+        const why = blockReason(r, !!h.failClosed);
+        if (why) return why;
+      }
+    }
+    return null;
+  };
   const select = (ev: HookEvent, tool = "", input: Record<string, unknown> = {}) =>
     (table[ev] ?? []).filter((e) => (ev === "PreToolUse" || ev === "PostToolUse" ? matches(e, tool, input) : true));
+
+  subagentStopHook = async (p) => {
+    const entries = select("SubagentStop");
+    if (!entries.length) return null;
+    return firstBlock("SubagentStop", entries, { session: sessionId, agent: p.agent, task: p.task, ok: p.ok, output: p.text.slice(0, 8000) });
+  };
 
   // before the approvals: a hook that blocks spares the person the question; it never answers it
   pi.on("session_start", async (_e, ctx) => {
@@ -233,25 +407,60 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     const entries = select("SessionStart");
     if (!entries.length) return;
     const runs = await runAll("SessionStart", entries, { session: sessionId });
-    const text = runs.filter((r) => r.ok).map((r) => r.stdout.trim()).filter(Boolean).join("\n");
+    const text = runs.map(contextText).filter(Boolean).join("\n");
     if (text) pendingContext.push(text);
   });
-  const pendingContext: string[] = [];
+
+  /** UserPromptSubmit: runs once per prompt, in `input` (can block it) or, when Pi did not fire `input`, in before_agent_start. */
+  const promptHooks = async (prompt: string, ctx: ExtensionContext): Promise<{ block?: string; context: string[] }> => {
+    promptRanFor = prompt;
+    const entries = select("UserPromptSubmit");
+    const context: string[] = [];
+    for (const e of entries) {
+      for (const h of e.hooks) {
+        const r = await runHook(h, { event: "UserPromptSubmit", cwd, session: sessionOf(ctx), prompt }, cwd, env);
+        const why = blockReason(r, !!h.failClosed);
+        if (why) return { block: why, context };
+        const t = contextText(r);
+        if (t) context.push(t);
+      }
+    }
+    return { context };
+  };
+
+  pi.on("input", async (e, ctx) => {
+    const ev = e as { text?: string; source?: string };
+    if (ev.source === "extension" || typeof ev.text !== "string") return undefined;
+    stopBlocks = 0;
+    const r = await promptHooks(ev.text, ctx);
+    if (r.block) {
+      promptRanFor = undefined;
+      if (ctx.hasUI) ctx.ui.notify(s.promptBlocked.replace("{why}", r.block), "warning");
+      return { action: "handled" as const };
+    }
+    pendingContext.push(...r.context);
+    return undefined;
+  });
 
   pi.on("before_agent_start", async (e, ctx) => {
     const prompt = (e as { prompt?: string }).prompt;
-    const parts = pendingContext.splice(0);
-    const entries = prompt === undefined ? [] : select("UserPromptSubmit");
-    if (entries.length) {
-      const runs = await runAll("UserPromptSubmit", entries, { session: sessionOf(ctx), prompt });
-      for (const r of runs) if (r.ok && r.stdout.trim()) parts.push(r.stdout.trim());
+    if (prompt !== undefined && promptRanFor !== prompt) {
+      stopBlocks = 0;
+      const r = await promptHooks(prompt, ctx);
+      pendingContext.push(...r.context);
     }
+    promptRanFor = undefined;
+    const parts = pendingContext.splice(0);
     if (!parts.length) return undefined;
     return { message: { customType: "eri-hook", content: parts.join("\n\n"), display: false } };
   });
 
   pi.on("tool_call", async (e, ctx) => {
     const input = (e.input ?? {}) as Record<string, unknown>;
+    if (repoOn) {
+      const g = repoHooksWriteGuard(policyTool(e.toolName), input);
+      if (g) return { block: true, reason: g };
+    }
     const entries = select("PreToolUse", policyTool(e.toolName), input);
     for (const entry of entries) {
       for (const h of entry.hooks) {
@@ -269,8 +478,50 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     const entries = select("PostToolUse", toolName, input);
     if (!entries.length) return undefined;
     const text = (e.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("").slice(0, 8000);
-    await runAll("PostToolUse", entries, { session: sessionOf(ctx), tool: toolName, input, isError: e.isError, output: text });
-    return undefined;
+    const notes: string[] = [];
+    for (const entry of entries) {
+      for (const h of entry.hooks) {
+        const r = await runHook(h, { event: "PostToolUse", cwd, session: sessionOf(ctx), tool: toolName, input, isError: e.isError, output: text }, cwd, env);
+        const why = blockReason(r, !!h.failClosed);
+        if (why) notes.push(`[Hook PostToolUse: ${why}]`);
+        else {
+          const ac = additionalContext(r);
+          if (ac) notes.push(`[Hook PostToolUse: ${ac}]`);
+        }
+      }
+    }
+    if (!notes.length) return undefined;
+    return { content: [...(e.content ?? []), { type: "text" as const, text: `\n${notes.join("\n")}` }], structuredContent: (e as { structuredContent?: never }).structuredContent };
+  });
+
+  // Stop: the agent is about to settle. A blocking hook keeps it working with the reason as a message.
+  pi.on("agent_before_settle", async (e, ctx) => {
+    if (isChild || (e as { outcome?: string }).outcome !== "completed") return undefined;
+    const entries = select("Stop");
+    if (!entries.length) return undefined;
+    if (stopBlocks >= STOP_MAX) {
+      if (stopBlocks === STOP_MAX) {
+        stopBlocks++;
+        if (ctx.hasUI) ctx.ui.notify(s.stopCap.replace("{n}", String(STOP_MAX)), "warning");
+      }
+      return undefined;
+    }
+    const why = await firstBlock("Stop", entries, { session: sessionOf(ctx), stop_hook_active: stopBlocks > 0 });
+    if (!why) {
+      stopBlocks = 0;
+      return undefined;
+    }
+    stopBlocks++;
+    return { entries: [{ type: "custom_message" as const, customType: "eri-hook", content: `[Stop hook] ${why}`, display: true }], continue: true };
+  });
+
+  pi.on("session_before_compact", async (e, ctx) => {
+    const entries = select("PreCompact");
+    if (!entries.length) return undefined;
+    const reason = (e as { reason?: string }).reason ?? "manual";
+    const why = await firstBlock("PreCompact", entries, { session: sessionOf(ctx), trigger: reason });
+    // a compaction that recovers from an overflow cannot be refused: the next request would fail again
+    return why && reason !== "overflow" ? { cancel: true } : undefined;
   });
 
   pi.on("session_shutdown", async (_e, ctx) => {
@@ -281,9 +532,21 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
   pi.registerCommand("hooks", {
     description: s.desc,
     handler: async (args, ctx) => {
-      if (args.trim() === "reload") {
+      const a = args.trim();
+      if (a === "reload") {
         const err = reload(ctx.cwd, ctx);
         if (!err) ctx.ui.notify(s.reloaded, "info");
+        return;
+      }
+      if (a === "diff") {
+        const d = hooksDiff(o.agentDir, ctx.cwd);
+        ctx.ui.notify(d || s.noDiff, "info");
+        return;
+      }
+      if (a === "trust" || a === "untrust") {
+        const changed = a === "trust" ? trustHooks(o.agentDir, ctx.cwd) : untrustHooks(o.agentDir, ctx.cwd);
+        ctx.ui.notify((changed ? (a === "trust" ? s.trusted : s.untrusted) : a === "trust" ? s.noFile : s.unchanged).replace("{dir}", ctx.cwd), "info");
+        reload(ctx.cwd, ctx);
         return;
       }
       const lines: string[] = [];
