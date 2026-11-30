@@ -5,7 +5,7 @@ message, so the system prompt stays identical between turns and llama.cpp
 reuses it from the cache. Every block is constant for a profile + client +
 configuration; what changes most rarely comes first, the person's persona
 (regenerated at night) last. Model-facing text is English (fewer tokens);
-ERI still replies in the user's language, Italian by default.
+ERI still replies in the user's language; the default is the server's (`ASSIST_LANG`, English if unset).
 """
 from __future__ import annotations
 
@@ -15,12 +15,25 @@ from zoneinfo import ZoneInfo
 
 from . import brain, pill_profiles, skills
 from .auth import Principal
+from .lang import default_lang
 from .config import settings
 from .untrusted import PROMPT_RULE as DATA_RULE, wrap_untrusted
 
-LANGUAGE = ("Language: reply in the user's language (default Italian). Keep Italian for the "
-            "user-visible text you write (questions to the user, artifact content, the «Richieste "
-            "coperte» and «Rimosso (da approvare)» headings) unless the user writes in another language.")
+def _language_rule(lang: str) -> str:
+    """The language line of the prompt. Identical to the historical Italian text when the server
+    runs with `ASSIST_LANG=it`, so an Italian deployment does not change by a byte."""
+    if lang == "it":
+        return ("Language: reply in the user's language (default Italian). Keep Italian for the "
+                "user-visible text you write (questions to the user, artifact content, the «Richieste "
+                "coperte» and «Rimosso (da approvare)» headings) unless the user writes in another language.")
+    name = {"fr": "French"}.get(lang, "English")
+    return (f"Language: reply in the user's language (default {name}). Write the user-visible text you "
+            f"produce (questions to the user, artifact content) in the user's language, {name} unless they "
+            "write in another; keep the headings «Richieste coperte» and «Rimosso (da approvare)» exactly "
+            "as written, they are markers.")
+
+
+LANGUAGE = _language_rule(default_lang())
 
 IDENTITY = ("You are ERI, the personal assistant living on {name}'s home server. You know their life "
             "through ERI Brain: memories, journal, documents, calendar, tasks, contacts.\n"

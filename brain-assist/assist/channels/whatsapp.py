@@ -30,6 +30,7 @@ import httpx
 
 from .. import http, llm, orchestrator, vision, workers
 from ..errors import ApiError
+from ..lang import default_lang
 from ..router import think_command
 from ..untrusted import neutralise
 from . import identity, wa_mentions
@@ -299,7 +300,7 @@ class WhatsAppChannel:
                 await self._send(chat, "Non sono riuscito a scaricare la nota vocale, me la rimandi?")
                 return None
             try:
-                text = await llm.transcribe(raw, "voice.ogg", w.stt_language,
+                text = await llm.transcribe(raw, "voice.ogg", w.stt_language or default_lang(),
                                             (msg.get("media_mime") or "audio/ogg").split(";")[0])
             except ApiError as e:
                 log.warning("whatsapp: STT fallita: %s", e.code)

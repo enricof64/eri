@@ -106,7 +106,7 @@ test('ERI: a hidden mobile section; on desktop the dock, hidden on the Chat tab'
   const dock = readFileSync(new URL('../js/dock.js', import.meta.url), 'utf8');
   assert.match(dock, /const WIDTH = '380px'/);
   // «vede la pagina X» is true: the page name goes into the system prompt.
-  assert.match(dock, /La persona sta guardando la sezione/);
+  assert.match(dock, /The person is looking at the/);
 });
 
 test('no element outside a tab button carries data-tab (the click handler uses closest("[data-tab]"))', () => {

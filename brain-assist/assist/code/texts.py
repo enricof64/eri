@@ -1,7 +1,7 @@
 """User-facing strings of ERI Code (notifications, approval cards).
 
 Language as the rest of brain-assist: `ASSIST_LANG`, then `CHAT_HISTORY_LANG`,
-default `it`. Strings for the MODEL stay English (in code-runner).
+default `en` (set `ASSIST_LANG=it` for Italian). Strings for the MODEL stay English (in code-runner).
 """
 from __future__ import annotations
 

@@ -43,8 +43,7 @@ from .wealthfolio import Wealthfolio, WealthfolioError
 log = logging.getLogger("finance-agent")
 
 app = FastAPI(title="ERI Finance", version="1.0.0",
-              description="Analista finanziario di ERI: patrimonio e investimenti (Wealthfolio), "
-                          "flussi di cassa dai conti bancari, simulazioni.",
+              description="ERI's financial analyst: net worth and investments (Wealthfolio), cash flows from bank accounts, simulations.",
               docs_url=None, redoc_url=None)
 
 
@@ -269,7 +268,7 @@ def _wf_account(accs: List[Dict[str, Any]], conto: str) -> str:
 # ══ PATRIMONIO E PORTAFOGLIO (Wealthfolio) ════════════════════════════════════
 
 @app.get("/patrimonio", operation_id="patrimonio", **W,
-         summary="Patrimonio netto oggi: attività per categoria, passività, liquidità vs investito, valute")
+         summary="Net worth today: assets by category, liabilities, cash vs invested, currencies")
 async def patrimonio(w: Wealthfolio = Depends(wf_client)):
     nw = await w.net_worth()
     cur = (await w.current()).get("summary") or {}
@@ -302,10 +301,10 @@ async def patrimonio(w: Wealthfolio = Depends(wf_client)):
 
 
 @app.get("/patrimonio/storico", operation_id="storico_patrimonio", **W,
-         summary="Patrimonio netto nel tempo (per mese/trimestre/anno) con contributi netti e variazioni")
-async def storico_patrimonio(dal: str = Query("", description="AAAA-MM-GG o AAAA-MM; vuoto = 24 mesi fa"),
-                             al: str = Query("", description="vuoto = oggi"),
-                             passo: str = Query("mese", description="mese|trimestre|anno"),
+         summary="Net worth over time (by month/quarter/year) with net contributions and changes")
+async def storico_patrimonio(dal: str = Query("", description="YYYY-MM-DD or YYYY-MM; empty = 24 months ago"),
+                             al: str = Query("", description="empty = today"),
+                             passo: str = Query("mese", description="granularity: mese | trimestre | anno (month | quarter | year)"),
                              w: Wealthfolio = Depends(wf_client)):
     d, a = _period(dal, al, 24)
     hist = await w.net_worth_history(d.isoformat(), a.isoformat())
@@ -339,7 +338,7 @@ async def storico_patrimonio(dal: str = Query("", description="AAAA-MM-GG o AAAA
 
 
 @app.get("/conti", operation_id="conti", **W,
-         summary="Conti Wealthfolio con liquidità, investito, totale, contenitore fiscale e data dei dati")
+         summary="Wealthfolio accounts with cash, invested, total, tax wrapper and date of the data")
 async def conti(w: Wealthfolio = Depends(wf_client)):
     accs, _ = await _wf_accounts(w)
     cur = await w.current()
@@ -359,8 +358,8 @@ async def conti(w: Wealthfolio = Depends(wf_client)):
 
 
 @app.get("/portafoglio/posizioni", operation_id="posizioni", **W,
-         summary="Posizioni (titoli/ETF/fondi) con valore, peso, costo, plus/minus e concentrazione")
-async def posizioni(conto: str = Query("", description="nome o id del conto; vuoto = tutti"),
+         summary="Holdings (stocks/ETFs/funds) with value, weight, cost, gain/loss and concentration")
+async def posizioni(conto: str = Query("", description="name or id of the account; empty = all"),
                     limite: int = Query(25, ge=1, le=60), w: Wealthfolio = Depends(wf_client)):
     accs, names = await _wf_accounts(w)
     acc = _wf_account(accs, conto)
@@ -387,8 +386,8 @@ DIMENSIONI = {"classi": "assetClasses", "regioni": "regions", "settori": "sector
 
 
 @app.get("/portafoglio/allocazione", operation_id="allocazione", **W,
-         summary="Allocazione per classe, regione, settore, strumento, valuta e contenitore fiscale")
-async def allocazione(conto: str = Query("", description="nome o id; vuoto = tutti"),
+         summary="Allocation by class, region, sector, instrument, currency and tax wrapper")
+async def allocazione(conto: str = Query("", description="name or id; empty = all"),
                       dimensione: str = Query("tutte", description="tutte|classi|regioni|settori|strumenti|valute|contenitori"),
                       w: Wealthfolio = Depends(wf_client)):
     dim = dimensione.strip().lower()
@@ -427,10 +426,10 @@ async def allocazione(conto: str = Query("", description="nome o id; vuoto = tut
 
 
 @app.get("/portafoglio/rendimento", operation_id="rendimento", **W,
-         summary="Rendimento per conto: guadagno, semplice, TWR e MWR (IRR) annualizzati, con qualità dei dati")
-async def rendimento(conto: str = Query("", description="nome o id; vuoto = tutti i conti investimento"),
-                     dal: str = Query("", description="AAAA-MM-GG; vuoto = dall'inizio"),
-                     al: str = Query("", description="vuoto = oggi"), w: Wealthfolio = Depends(wf_client)):
+         summary="Return per account: gain, simple, annualised TWR and MWR (IRR), with data quality")
+async def rendimento(conto: str = Query("", description="name or id; empty = all investment accounts"),
+                     dal: str = Query("", description="YYYY-MM-DD; empty = from the start"),
+                     al: str = Query("", description="empty = today"), w: Wealthfolio = Depends(wf_client)):
     accs, names = await _wf_accounts(w)
     acc = _wf_account(accs, conto)
     cur = await w.current()
@@ -473,7 +472,7 @@ async def rendimento(conto: str = Query("", description="nome o id; vuoto = tutt
 
 
 @app.get("/portafoglio/redditi", operation_id="redditi_da_investimenti", **W,
-         summary="Dividendi e interessi per anno, per conto e per titolo")
+         summary="Dividends and interest per year, per account and per security")
 async def redditi(anni: int = Query(3, ge=1, le=15), w: Wealthfolio = Depends(wf_client)):
     accs, names = await _wf_accounts(w)
     dal = date(oggi().year - anni + 1, 1, 1).isoformat()
@@ -497,7 +496,7 @@ async def redditi(anni: int = Query(3, ge=1, le=15), w: Wealthfolio = Depends(wf
 
 
 @app.get("/portafoglio/costi", operation_id="costi_e_commissioni", **W,
-         summary="Commissioni e tasse pagate per anno e conto; elenco dei fondi/ETF di cui verificare il TER")
+         summary="Fees and taxes paid per year and account; list of the funds/ETFs whose TER should be checked")
 async def costi(anni: int = Query(3, ge=1, le=15), w: Wealthfolio = Depends(wf_client)):
     accs, names = await _wf_accounts(w)
     dal = date(oggi().year - anni + 1, 1, 1).isoformat()
@@ -522,7 +521,7 @@ async def costi(anni: int = Query(3, ge=1, le=15), w: Wealthfolio = Depends(wf_c
     return _text("\n\n".join(out))
 
 
-@app.get("/obiettivi", operation_id="obiettivi", **W, summary="Obiettivi finanziari e avanzamento")
+@app.get("/obiettivi", operation_id="obiettivi", **W, summary="Financial goals and progress")
 async def obiettivi(w: Wealthfolio = Depends(wf_client)):
     gs = await w.goals()
     if not gs:
@@ -534,9 +533,9 @@ async def obiettivi(w: Wealthfolio = Depends(wf_client)):
 
 @app.get("/operazioni", operation_id="cerca_operazioni", **W,
          summary="Cerca le operazioni registrate in Wealthfolio (acquisti, vendite, dividendi, versamenti…)")
-async def cerca_operazioni(conto: str = Query(""), tipo: str = Query("", description="es. BUY, SELL, DIVIDEND, DEPOSIT"),
+async def cerca_operazioni(conto: str = Query(""), tipo: str = Query("", description="e.g. BUY, SELL, DIVIDEND, DEPOSIT"),
                            dal: str = Query(""), al: str = Query(""),
-                           testo: str = Query("", description="simbolo o testo della nota"),
+                           testo: str = Query("", description="symbol or text of the note"),
                            limite: int = Query(30, ge=1, le=100), w: Wealthfolio = Depends(wf_client)):
     accs, names = await _wf_accounts(w)
     acc = _wf_account(accs, conto)
@@ -565,17 +564,17 @@ TIPI_OP = {"BUY": "BUY", "ACQUISTO": "BUY", "SELL": "SELL", "VENDITA": "SELL", "
 
 
 class OperazioneIn(BaseModel):
-    conto: str = Field(..., description="nome o id del conto Wealthfolio")
+    conto: str = Field(..., description="name or id of the Wealthfolio account")
     tipo: str = Field(..., description="BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX")
-    data: str = Field(..., description="AAAA-MM-GG")
-    simbolo: str = Field("", description="ticker come in Wealthfolio (es. CW8.PA); per BUY/SELL/DIVIDEND")
+    data: str = Field(..., description="YYYY-MM-DD")
+    simbolo: str = Field("", description="ticker as in Wealthfolio (e.g. CW8.PA); for BUY/SELL/DIVIDEND")
     quantita: Optional[float] = Field(None, gt=0)
-    prezzo: Optional[float] = Field(None, gt=0, description="prezzo unitario")
-    importo: Optional[float] = Field(None, gt=0, description="per DIVIDEND/DEPOSIT/WITHDRAWAL/INTEREST/FEE/TAX")
+    prezzo: Optional[float] = Field(None, gt=0, description="unit price")
+    importo: Optional[float] = Field(None, gt=0, description="for DIVIDEND/DEPOSIT/WITHDRAWAL/INTEREST/FEE/TAX")
     commissioni: float = Field(0, ge=0)
-    valuta: str = Field("", description="vuoto = valuta del conto")
+    valuta: str = Field("", description="empty = the account's currency")
     nota: str = Field("", max_length=300)
-    conferma: bool = Field(False, description="true SOLO dopo il sì esplicito dell'utente all'anteprima")
+    conferma: bool = Field(False, description="true ONLY after the user's explicit yes to the preview")
 
 
 def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dict[str, Any]:
@@ -617,8 +616,7 @@ def describe(act: Dict[str, Any], name: str) -> str:
 
 
 @app.post("/operazioni/registra", operation_id="registra_operazione", **W,
-          summary="Registra UNA operazione in Wealthfolio (acquisto, vendita, dividendo, versamento…). "
-                  "Senza conferma=true mostra solo l'anteprima e non scrive nulla")
+          summary="Record ONE transaction in Wealthfolio (buy, sell, dividend, deposit…). Without conferma=true it only shows the preview and writes nothing")
 async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_client)):
     accs, _ = await _wf_accounts(w)
     acc = next(a for a in accs if a["id"] == _wf_account(accs, body.conto)) if body.conto.strip() else None
@@ -653,7 +651,7 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
 # ══ FLUSSI DI CASSA (movimenti bancari, sola lettura) ═════════════════════════
 
 @app.get("/flussi/conti", operation_id="conti_bancari", **P,
-         summary="I conti bancari che puoi vedere, personali o cointestati, con la freschezza dei dati")
+         summary="The bank accounts you can see, personal or joint, with how fresh the data is")
 async def conti_bancari(request: Request, who: Caller = Depends(persona)):
     _, mine = _conti(who)
     fresh = await _source(request).freshness([c.id for c in mine])
@@ -681,9 +679,9 @@ def _ambito_txs(txs: List[Tx], ambito: str, conti: Dict[str, scopes.Conto], cont
 
 
 @app.get("/flussi/mensile", operation_id="flussi_mensili", **P,
-         summary="Entrate, uscite, netto, investito e tasso di risparmio mese per mese")
-async def flussi_mensili(request: Request, dal: str = Query("", description="AAAA-MM; vuoto = 12 mesi fa"),
-                         al: str = Query("", description="AAAA-MM; vuoto = mese corrente"),
+         summary="Income, spending, net, invested and savings rate month by month")
+async def flussi_mensili(request: Request, dal: str = Query("", description="YYYY-MM; empty = 12 months ago"),
+                         al: str = Query("", description="YYYY-MM; empty = current month"),
                          ambito: str = Query("tutti", description="tutti|personale|cointestato"),
                          conto: str = Query(""), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
@@ -713,8 +711,8 @@ async def flussi_mensili(request: Request, dal: str = Query("", description="AAA
 
 
 @app.get("/flussi/categorie", operation_id="spese_per_categoria", **P,
-         summary="Spese per categoria nel periodo, confrontate col periodo precedente di pari durata")
-async def spese_per_categoria(request: Request, dal: str = Query("", description="vuoto = 3 mesi fa"),
+         summary="Spending by category in the period, compared with the previous period of equal length")
+async def spese_per_categoria(request: Request, dal: str = Query("", description="empty = 3 months ago"),
                               al: str = Query(""), ambito: str = Query("tutti"), conto: str = Query(""),
                               who: Caller = Depends(persona)):
     d, a = _period(dal, al, 3)
@@ -737,9 +735,9 @@ async def spese_per_categoria(request: Request, dal: str = Query("", description
 
 
 @app.get("/flussi/esercenti", operation_id="top_esercenti", **P,
-         summary="Esercenti/controparti con più spesa (o più entrate) nel periodo")
-async def top_esercenti(request: Request, dal: str = Query("", description="vuoto = 12 mesi fa"), al: str = Query(""),
-                        ambito: str = Query("tutti"), entrate: bool = Query(False, description="true = da chi ricevi"),
+         summary="Merchants/counterparties with the most spending (or most income) in the period")
+async def top_esercenti(request: Request, dal: str = Query("", description="empty = 12 months ago"), al: str = Query(""),
+                        ambito: str = Query("tutti"), entrate: bool = Query(False, description="true = who you receive from"),
                         limite: int = Query(15, ge=1, le=40), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 12)
     txs, stats, conti_ = await _load_txs(request, who, d, a)
@@ -753,7 +751,7 @@ async def top_esercenti(request: Request, dal: str = Query("", description="vuot
 
 
 @app.get("/flussi/ricorrenti", operation_id="abbonamenti_ricorrenti", **P,
-         summary="Abbonamenti e pagamenti ricorrenti: frequenza, importo, costo annuo, prossimo addebito")
+         summary="Subscriptions and recurring payments: frequency, amount, yearly cost, next charge")
 async def abbonamenti_ricorrenti(request: Request, mesi: int = Query(13, ge=3, le=36),
                                  ambito: str = Query("tutti"), solo_attivi: bool = Query(True),
                                  who: Caller = Depends(persona)):
@@ -778,7 +776,7 @@ async def abbonamenti_ricorrenti(request: Request, mesi: int = Query(13, ge=3, l
 
 
 @app.get("/flussi/anomalie", operation_id="spese_anomale", **P,
-         summary="Spese insolite recenti rispetto alla storia della loro categoria")
+         summary="Recent unusual expenses compared with the history of their category")
 async def spese_anomale(request: Request, giorni: int = Query(60, ge=7, le=365),
                         soglia: float = Query(100, ge=0, description="importo minimo in €"),
                         ambito: str = Query("tutti"), who: Caller = Depends(persona)):
@@ -796,10 +794,10 @@ async def spese_anomale(request: Request, giorni: int = Query(60, ge=7, le=365),
 
 
 @app.get("/flussi/movimenti", operation_id="cerca_movimenti", **P,
-         summary="Cerca movimenti bancari per testo, categoria, importo, periodo, conto")
+         summary="Search bank transactions by text, category, amount, period, account")
 async def cerca_movimenti(request: Request, testo: str = Query(""), categoria: str = Query(""),
-                          dal: str = Query("", description="vuoto = 3 mesi fa"), al: str = Query(""),
-                          minimo: Optional[float] = Query(None, description="importo assoluto minimo"),
+                          dal: str = Query("", description="empty = 3 months ago"), al: str = Query(""),
+                          minimo: Optional[float] = Query(None, description="minimum absolute amount"),
                           massimo: Optional[float] = Query(None), ambito: str = Query("tutti"), conto: str = Query(""),
                           limite: int = Query(40, ge=1, le=100), who: Caller = Depends(persona)):
     d, a = _period(dal, al, 3)
@@ -827,12 +825,12 @@ def _frac(x: float) -> float:
 
 
 @app.get("/scenari/pac", operation_id="simula_pac", **P,
-         summary="Simula un piano di accumulo (PAC/DCA): versato, valore nominale e reale anno per anno")
+         summary="Simulate an accumulation plan (PAC/DCA): paid in, nominal and real value year by year")
 async def simula_pac(mensile: float = Query(..., ge=0), anni: int = Query(..., ge=1, le=60),
-                     rendimento: float = Query(..., description="% annuo lordo ipotizzato, es. 6"),
-                     capitale: float = Query(0, ge=0), costi: float = Query(0.2, description="% annuo (TER), es. 0.2"),
-                     inflazione: float = Query(2, description="% annua"),
-                     crescita_versamento: float = Query(0, description="% annua di aumento della rata"),
+                     rendimento: float = Query(..., description="assumed gross annual %, e.g. 6"),
+                     capitale: float = Query(0, ge=0), costi: float = Query(0.2, description="annual % (TER), e.g. 0.2"),
+                     inflazione: float = Query(2, description="annual %"),
+                     crescita_versamento: float = Query(0, description="annual % increase of the instalment"),
                      who: Caller = Depends(persona)):
     rows = scenari.pac(capitale, mensile, anni, _frac(rendimento), _frac(costi),
                        _frac(inflazione), _frac(crescita_versamento))
@@ -850,11 +848,11 @@ async def simula_pac(mensile: float = Query(..., ge=0), anni: int = Query(..., g
 
 
 @app.get("/scenari/fire", operation_id="simula_fire", **P,
-         summary="Anni all'indipendenza finanziaria (FIRE) con regola di prelievo, in euro di oggi")
-async def simula_fire(patrimonio: float = Query(..., ge=0, description="capitale investito oggi"),
+         summary="Years to financial independence (FIRE) with a withdrawal rule, in today's euros")
+async def simula_fire(patrimonio: float = Query(..., ge=0, description="capital invested today"),
                       risparmio_annuo: float = Query(..., ge=0), spesa_annua: float = Query(..., gt=0),
-                      rendimento_reale: float = Query(4, description="% annuo al netto di inflazione e costi"),
-                      prelievo: float = Query(3.5, description="% di prelievo sostenibile, es. 3.5"),
+                      rendimento_reale: float = Query(4, description="annual %, net of inflation and costs"),
+                      prelievo: float = Query(3.5, description="% sustainable withdrawal, e.g. 3.5"),
                       who: Caller = Depends(persona)):
     r = scenari.fire(patrimonio, risparmio_annuo, spesa_annua, _frac(rendimento_reale), _frac(prelievo))
     marks = [(i, v) for i, v in enumerate(r["path"]) if i % 5 == 0 or i == len(r["path"]) - 1]
@@ -885,11 +883,10 @@ def _kv(s: str, what: str) -> Dict[str, float]:
 
 
 @app.get("/scenari/ribilanciamento", operation_id="simula_ribilanciamento", **P,
-         summary="Operazioni per tornare a un'allocazione obiettivo (anche solo con nuovi versamenti)")
-async def simula_ribilanciamento(target: str = Query(..., description="es. Equity=70,Fixed Income=20,Cash=10"),
-                                 attuale: str = Query("", description="es. Equity=50000,Cash=20000; vuoto = "
-                                                                      "classi di attivo da Wealthfolio"),
-                                 nuovo: float = Query(0, ge=0, description="nuova liquidità da investire"),
+         summary="Trades to get back to a target allocation (also with new contributions only)")
+async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equity=70,Fixed Income=20,Cash=10"),
+                                 attuale: str = Query("", description="e.g. Equity=50000,Cash=20000; empty = asset classes from Wealthfolio"),
+                                 nuovo: float = Query(0, ge=0, description="new cash to invest"),
                                  solo_acquisti: bool = Query(False, description="true = niente vendite"),
                                  w: Optional[Wealthfolio] = Depends(wf_facoltativo)):
     tgt = _kv(target, "target")
@@ -917,9 +914,9 @@ async def simula_ribilanciamento(target: str = Query(..., description="es. Equit
 
 
 @app.get("/scenari/fondo-emergenza", operation_id="fondo_emergenza", **P,
-         summary="Quanti mesi di spese copre la liquidità, sulla spesa media reale degli ultimi 12 mesi")
+         summary="How many months of spending the cash covers, on the real average spending of the last 12 months")
 async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1, le=24),
-                          liquidita: Optional[float] = Query(None, description="vuoto = liquidità da Wealthfolio"),
+                          liquidita: Optional[float] = Query(None, description="empty = cash from Wealthfolio"),
                           ambito: str = Query("tutti"), who: Caller = Depends(persona),
                           w: Optional[Wealthfolio] = Depends(wf_facoltativo)):
     t = oggi()

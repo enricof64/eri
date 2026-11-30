@@ -21,6 +21,7 @@ from . import __version__, brain, brain_app, llm
 from .config import agent_user_ids
 from .auth import Principal, require_principal
 from .errors import ApiError
+from .lang import default_lang
 
 router = APIRouter(prefix="/v1/app")
 
@@ -156,7 +157,7 @@ async def app_transcribe(audio: UploadFile = File(...), lang: Optional[str] = Fo
         raise ApiError(422, "audio.empty", "empty audio")
     if len(raw) > DICTATION_MAX_BYTES:
         raise ApiError(413, "audio.too_large", "audio over 10 MB")
-    lg = (lang or "it").strip().lower()[:5]
+    lg = (lang or default_lang()).strip().lower()[:5]
     if lg == "auto" or not lg.replace("-", "").isalpha():
         lg = None
     text = await llm.transcribe_speech(raw, audio.filename or "dictation.wav", lang=lg,

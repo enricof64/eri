@@ -6477,6 +6477,120 @@
       "no_space": "No work space"
     }
   },
+  "connector": {
+    "paperless": {
+      "summary": "Scanned and archived documents, routed by tag.",
+      "unlocks": "Scanned documents, searchable and citable in chat.",
+      "field": {
+        "url": {
+          "label": "Instance URL"
+        }
+      },
+      "routing": {
+        "label": "Paperless tag",
+        "help": "A document tagged «maria» goes to the user maria."
+      }
+    },
+    "llm": {
+      "unlocks": "Turns your documents into memories, tags and summaries."
+    },
+    "embeddings": {
+      "unlocks": "Semantic search across your documents and memories."
+    },
+    "monica": {
+      "unlocks": "Contacts, birthdays and notes about people, in chat and in People."
+    },
+    "dawarich": {
+      "unlocks": "Questions like «where was I last Tuesday?» and the Map."
+    },
+    "immich": {
+      "unlocks": "Places, people and captions of your photos in search and in the journal."
+    },
+    "wearables": {
+      "unlocks": "Sleep, activity and vital signs in ERI Health and in the morning briefing."
+    },
+    "hinotes": {
+      "unlocks": "Your voice recordings, transcribed and searchable."
+    },
+    "wealthfolio": {
+      "unlocks": "Net worth, accounts and investments in ERI Finance."
+    },
+    "caldav": {
+      "unlocks": "Your calendar in chat and in Today: read, add and move events."
+    },
+    "hermes-push": {
+      "unlocks": "Proactive notifications (reminders, briefings) sent to your phone."
+    },
+    "nextcloud": {
+      "unlocks": "Your files in search, «save to my cloud» and notes; tasks and calendar reuse its access."
+    },
+    "siyuan": {
+      "unlocks": "Your SiYuan wiki in search and in memory."
+    },
+    "affine": {
+      "unlocks": "AFFiNE notes and whiteboards in search."
+    },
+    "linkding": {
+      "unlocks": "Your bookmarks in search and in chat."
+    },
+    "miniflux": {
+      "unlocks": "Articles from your feeds in search and in chat."
+    },
+    "karakeep": {
+      "unlocks": "Saved links, notes and highlights in search and in chat."
+    },
+    "mealie": {
+      "unlocks": "ERI Chef: recipes, menus and shopping list in chat."
+    },
+    "email": {
+      "unlocks": "ERI reads and sorts your mail and answers questions about it."
+    },
+    "home_assistant": {
+      "unlocks": "Lights, climate, sensors and cameras from chat and by voice."
+    },
+    "jellyfin": {
+      "unlocks": "Movies and series: ask what is new and what to watch (ERI media)."
+    },
+    "radarr": {
+      "unlocks": "Search and add movies from chat (ERI media)."
+    },
+    "sonarr": {
+      "unlocks": "Search and add series from chat (ERI media)."
+    },
+    "prowlarr": {
+      "unlocks": "Search releases across your indexers (ERI media)."
+    },
+    "sabnzbd": {
+      "unlocks": "The Usenet download queue in chat (ERI media)."
+    },
+    "deluge": {
+      "unlocks": "Torrent status and control in chat (ERI media)."
+    },
+    "aurral": {
+      "unlocks": "Search and download music from chat (ERI media)."
+    },
+    "slskd": {
+      "unlocks": "Download music from Soulseek from chat (ERI media)."
+    },
+    "navidrome": {
+      "unlocks": "Your music and playlists in chat."
+    },
+    "jellyseerr": {
+      "unlocks": "Request movies and series from chat."
+    },
+    "audiobookshelf": {
+      "unlocks": "Audiobooks and listening progress in chat."
+    },
+    "tasks": {
+      "unlocks": "Tasks and reminders: ERI Task, the task tools in chat and the morning briefing."
+    },
+    "freshrss": {
+      "unlocks": "ERI News: the filtered news feed and the curated newsletter."
+    },
+    "trip": {
+      "unlocks": "TRIP: your trips, places and itineraries in chat."
+    }
+  },
   "common": {
     "cancel": "Cancel",
     "close": "Close",

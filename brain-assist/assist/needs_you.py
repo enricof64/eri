@@ -22,6 +22,8 @@ import re
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .lang import default_lang
+
 log = logging.getLogger("assist.needs_you")
 
 KINDS = ("approval", "ask", "agent_proposal", "failed_run", "connector", "draft", "digest", "proposed_done")
@@ -61,7 +63,7 @@ TEXTS: Dict[str, Dict[str, str]] = {
 
 
 def lang(want: Optional[str] = None) -> str:
-    v = (want or os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    v = (want or default_lang()).strip().lower()[:2]
     return v if v in ("it", "en", "fr") else "en"
 
 

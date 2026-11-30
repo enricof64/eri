@@ -60,6 +60,7 @@ from . import himalaya, llm, mail_rules, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.mail-autoreply")
 _LOCK = asyncio.Lock()
@@ -205,7 +206,7 @@ SIGNATURES = {
 def _lang(text: str) -> str:
     n = {"fr": len(_FR.findall(text)), "en": len(_EN.findall(text)), "it": len(_IT.findall(text))}
     best = max(n, key=lambda k: n[k])
-    return best if n[best] else "it"
+    return best if n[best] else default_lang()
 
 
 def sign(reply: str, name: str) -> str:

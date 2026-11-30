@@ -17,6 +17,7 @@ from .. import llm
 from ..config import settings
 from ..dates import tz as home_tz
 from ..errors import ApiError
+from ..lang import default_lang
 from .model import clean_changes
 from .service import fold
 
@@ -47,8 +48,9 @@ def _extract(content: str) -> Dict[str, Any]:
     return d
 
 
-async def parse(text: str, *, lang: str = "it", now: Optional[str] = None,
+async def parse(text: str, *, lang: Optional[str] = None, now: Optional[str] = None,
                 lists: Optional[List[str]] = None, labels: Optional[List[str]] = None) -> Dict[str, Any]:
+    lang = lang or default_lang()
     tz = home_tz()
     try:
         ref = datetime.fromisoformat(str(now).replace("Z", "+00:00")) if now else datetime.now(tz)

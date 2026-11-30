@@ -46,6 +46,7 @@ from . import docstores, http, llm, notes_backend, notes_internal, notes_push, t
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.notes")
 
@@ -625,7 +626,7 @@ def _eri_model() -> str:
 
 
 def _eri_messages(req: EriIn) -> List[dict]:
-    lang = _ERI_LANG.get((req.lang or "it").strip().lower()[:2], "Italian")
+    lang = _ERI_LANG.get((req.lang or default_lang()).strip().lower()[:2], "Italian")
     body = req.content.strip()
     cut = len(body) > ERI_INPUT_MAX
     if cut:

@@ -2,6 +2,11 @@
 
 # Configuration reference
 
+> **Upgrading an Italian installation: set `ASSIST_LANG=it` first.** The server's
+> default language is now English. Without `ASSIST_LANG=it` in `brain-assist.env`
+> (see `ASSIST_LANG` below), notifications, briefings, the speech-to-text hint
+> and the default reply language switch to English after the update.
+
 **Source of truth: [`.env.example`](../../.env.example).** Every variable in this
 file is listed below, grouped by the section headers of `.env.example`. If this
 page and the file disagree, the file wins; fix this page.
@@ -438,7 +443,7 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `SCHEDULES_MIN_INTERVAL_S` | no | `900` | Minimum interval between runs (seconds) |
 | `SCHEDULES_MAX_PER_USER` | no | `20` | Max scheduled tasks per person |
 | `SCHEDULES_WORKER` | no | `1` | 0 = no scheduler loop (tests) |
-| `ASSIST_LANG` | no | (empty) | Language of notification texts: it, en or fr; empty = CHAT_HISTORY_LANG |
+| `ASSIST_LANG` | no | `en` | The server's default language: it, en or fr. Used for notifications, briefings, the speech-to-text hint, the title of the daily chat and the default of the system prompt. Empty = `CHAT_HISTORY_LANG`, then `en`. **An installation that was Italian before the default changed to English must set `ASSIST_LANG=it` in `brain-assist.env` before updating.** |
 
 ## brain-assist: follow-ups (SPEC §48)
 

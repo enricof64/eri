@@ -59,7 +59,14 @@ for (const lang of Object.keys(flat)) {
   let lastIdx = -1;
   const baseOrder = new Map([...baseKeys.keys()].map((k, i) => [k, i]));
   for (const [k] of flat[lang]) {
-    if (!baseKeys.has(k)) { problems.soft.extra++; continue; }
+    if (!baseKeys.has(k)) {
+      // A plural category the base language does not have (Italian `_many`, for
+      // very large counts) is not an orphan: the base has its `_other`.
+      const m = /^(.*)_(zero|one|two|few|many|other)$/.exec(k);
+      const plural = m && baseKeys.has(`${m[1]}_other`) && !pluralCategories(base).includes(m[2]);
+      if (!plural) problems.soft.extra++;
+      continue;
+    }
     const bi = baseOrder.get(k);
     if (bi < lastIdx) problems.soft.order++; else lastIdx = bi;
     const a = parsed[base].get(k), b = parsed[lang].get(k);

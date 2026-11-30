@@ -26,12 +26,12 @@
  */
 import { lookingAtNow, spaceHeader } from './space-state.js';
 import { escHtml, icon, orb, setEriMode, eriMode } from './ui.js';
-import { t } from './i18n.js';
+import { t, lang as UI_LANG } from './i18n.js';
 import { assistantName, dockSystemPrompt, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 
 // The system prompt names the assistant with the name decided by the server (assistant.js).
 let NAME = DEFAULT_ASSISTANT_NAME;
-let SYSTEM = dockSystemPrompt(NAME);
+let SYSTEM = dockSystemPrompt(NAME, UI_LANG);
 
 // Three generic triggers. The spec wants them generated from context
 // (`/v1/today` + insights): insights are an endpoint that doesn't exist yet
@@ -132,7 +132,7 @@ function setMode(mode) {
 
 function systemPrompt() {
   const where = page.label
-    ? `\n\nLa persona sta guardando la sezione «${page.label}» della dashboard.` : '';
+    ? `\n\nThe person is looking at the «${page.label}» section of the dashboard.` : '';
   return SYSTEM + where;
 }
 
@@ -150,7 +150,7 @@ function mountDock() {
   if (!el) return;
   assistantName().then(name => {
     NAME = name;
-    SYSTEM = dockSystemPrompt(name);
+    SYSTEM = dockSystemPrompt(name, UI_LANG);
     const b = document.getElementById('dock-name');
     if (b) b.textContent = name;
   });
@@ -214,7 +214,7 @@ function mountDock() {
  * while the field is empty (it opens the voice chat).
  */
 export function mountPage(el) {
-  assistantName().then(name => { NAME = name; SYSTEM = dockSystemPrompt(name); });
+  assistantName().then(name => { NAME = name; SYSTEM = dockSystemPrompt(name, UI_LANG); });
   el.innerHTML = `
     <section class="eri-page" aria-label="${escHtml(t('dock.conversation'))}">
       <div class="dock-log eri-page-log" role="log" aria-live="polite"></div>

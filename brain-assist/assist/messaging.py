@@ -157,6 +157,7 @@ from .errors import ApiError
 from .matrix import client as mx
 from .matrix import monica_sync as ms
 from .untrusted import wrap_untrusted
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.messaging")
 
@@ -287,7 +288,7 @@ def _mime_for(filename: str, content_type: Optional[str]) -> str:
 @router.post("/transcribe")
 async def messaging_transcribe(event_id: str = Query(..., min_length=1, max_length=512),
                                audio: UploadFile = File(...),
-                               lang: Optional[str] = Form("it"),
+                               lang: Optional[str] = Form(None),
                                p: Principal = Depends(require_principal)) -> Dict[str, str]:
     """Transcribe a voice-note bubble the app already has locally (the
     «Trascrivi» chip, roadmap item 5). `{"text": "..."}`. STT failures
@@ -299,7 +300,7 @@ async def messaging_transcribe(event_id: str = Query(..., min_length=1, max_leng
         raise ApiError(422, "audio.empty", "empty audio")
     if len(raw) > cfg["audio_max_bytes"]:
         raise ApiError(413, "audio.too_large", f"audio over {cfg['audio_max_bytes'] // (1024 * 1024)} MB")
-    lg = (lang or "it").strip().lower()[:5]
+    lg = (lang or default_lang()).strip().lower()[:5]
     if lg == "auto" or not lg.replace("-", "").isalpha():
         lg = None
     key = _content_key("transcribe", p.user_id, event_id, raw)

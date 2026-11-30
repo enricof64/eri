@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from . import http
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.osm")
 
@@ -61,7 +62,7 @@ def user_agent() -> str:
 
 def _headers() -> Dict[str, str]:
     return {"User-Agent": user_agent(), "Accept": "application/json",
-            "Accept-Language": os.getenv("OSM_LANGUAGE", "it,en")}
+            "Accept-Language": os.getenv("OSM_LANGUAGE") or f"{default_lang()},en"}
 
 
 # ── categories ─────────────────────────────────────────────────────────────

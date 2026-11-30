@@ -1,8 +1,10 @@
 """User-facing strings of the scheduled tasks (project name, notifications).
-Language as for the MCP texts: `ASSIST_LANG`, then `CHAT_HISTORY_LANG`, default `it`."""
+Language as for the MCP texts: `ASSIST_LANG`, then `CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian)."""
 from __future__ import annotations
 
 import os
+
+from ..lang import default_lang
 
 TEXTS = {
     "project": {"it": "Attività pianificate", "en": "Scheduled tasks", "fr": "Tâches planifiées"},
@@ -37,7 +39,7 @@ TEXTS = {
 
 
 def lang() -> str:
-    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    v = default_lang()
     return v if v in ("it", "en", "fr") else "en"
 
 

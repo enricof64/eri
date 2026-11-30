@@ -308,7 +308,8 @@ jobs:
       # regola nuova. L'aggiornamento deve essere una decisione, non un evento.
       # Model-facing text is English (prompts, tool descriptions, agent
       # instructions); replies and UI stay Italian. Fails on «Sei ERI…» /
-      # «Sei un assistente…» openings in brain-assist and the packaged agents.
+      # «Sei un assistente…» openings in brain-assist and the packaged agents, in the
+      # dashboard prompts and in the tool descriptions of the domain agents.
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
 

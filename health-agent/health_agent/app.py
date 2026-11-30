@@ -45,8 +45,7 @@ log = logging.getLogger("health-agent")
 MAX_CHARS = 3800
 
 app = FastAPI(title="ERI Health", version="1.0.0",
-              description="Assistente salute di ERI: dati dei dispositivi indossabili, esami del sangue, "
-                          "farmaci e integratori, interazioni, manuale di salute, triage dei sintomi.",
+              description="ERI's health assistant: wearable data, blood tests, medicines and supplements, interactions, health manual, symptom triage.",
               docs_url=None, redoc_url=None)
 
 
@@ -160,10 +159,8 @@ W = dict(dependencies=[Depends(persona)], response_class=PlainTextResponse)
 
 
 @app.get("/salute/stato", operation_id="stato_salute", **W,
-         summary="Stato di salute dai dispositivi indossabili (WHOOP/NOOP via Open Wearables): sonno, HRV, FC a "
-                 "riposo, recovery, strain, SpO₂, respiro, passi, allenamenti nel periodo, confrontati con la "
-                 "TUA norma dei 28 giorni prima, con i giorni anomali")
-async def stato_salute(giorni: int = Query(7, ge=1, le=30, description="ultimi N giorni (oggi incluso)"),
+         summary="Health status from wearables (WHOOP/NOOP via Open Wearables): sleep, HRV, resting HR, recovery, strain, SpO₂, breathing, steps, workouts in the period, compared with YOUR own norm of the previous 28 days, with the anomalous days")
+async def stato_salute(giorni: int = Query(7, ge=1, le=30, description="last N days (today included)"),
                        f: Fonti = Depends(indossabili)):
     today = oggi()
     start, _, bs, _ = metrics.period(today, giorni)
@@ -172,10 +169,8 @@ async def stato_salute(giorni: int = Query(7, ge=1, le=30, description="ultimi N
 
 
 @app.get("/salute/andamento", operation_id="andamento", **W,
-         summary="Andamento nel tempo (medie settimanali e tendenza) di una o più metriche: sonno, efficienza, "
-                 "profondo, rem, hrv, fc (a riposo), recovery, strain, spo2, respiro, temperatura, passi, calorie")
-async def andamento(metriche: str = Query("", description="separate da virgola, es. 'hrv, fc, sonno'; vuoto = le "
-                                                          "principali"),
+         summary="Trend over time (weekly averages and direction) of one or more metrics: sleep, efficiency, deep, rem, hrv, fc (resting HR), recovery, strain, spo2, respiro (breathing), temperatura, passi (steps), calorie")
+async def andamento(metriche: str = Query("", description="comma-separated, e.g. 'hrv, fc, sonno'; empty = the main ones"),
                     giorni: int = Query(90, ge=14, le=365), f: Fonti = Depends(indossabili)):
     today = oggi()
     ms = []
@@ -188,7 +183,7 @@ async def andamento(metriche: str = Query("", description="separate da virgola, 
 
 
 @app.get("/salute/allenamenti", operation_id="allenamenti", **W,
-         summary="Allenamenti registrati dal bracciale: tipo, durata, FC media/massima, calorie, distanza")
+         summary="Workouts recorded by the wristband: type, duration, average/maximum HR, calories, distance")
 async def allenamenti(giorni: int = Query(30, ge=1, le=180), f: Fonti = Depends(indossabili)):
     today = oggi()
     start = today - timedelta(days=giorni - 1)
@@ -231,7 +226,7 @@ def _profilo(st: store.UserStore) -> Dict[str, Any]:
 class SchedaIn(BaseModel):
     campo: str = Field(..., description="allergie | condizioni | note | sesso | anno_nascita")
     azione: str = Field("aggiungi", description="aggiungi | rimuovi | imposta")
-    valori: List[str] = Field(default_factory=list, description="es. ['penicillina'], ['M'], ['1990']")
+    valori: List[str] = Field(default_factory=list, description="e.g. ['penicillina'], ['M'], ['1990']")
     conferma: bool = False
     codice: str = ""
 
@@ -251,15 +246,13 @@ def _fmt_profilo(p: Dict[str, Any]) -> str:
 
 
 @app.get("/scheda", operation_id="scheda_salute", **P,
-         summary="La scheda salute della persona: sesso e anno di nascita (per i riferimenti), allergie, "
-                 "condizioni note, note")
+         summary="The person's health card: sex and year of birth (for the reference ranges), allergies, known conditions, notes")
 async def scheda_salute(st: store.UserStore = Depends(archivio)):
     return _text(_fmt_profilo(_profilo(st)))
 
 
 @app.post("/scheda/aggiorna", operation_id="aggiorna_scheda_salute", **P,
-          summary="Aggiorna la scheda salute (solo cose dette dalla persona). Due chiamate: anteprima, poi "
-                  "conferma=true + codice")
+          summary="Update the health card (only things said by the person). Two calls: preview, then conferma=true + code")
 async def aggiorna_scheda_salute(body: SchedaIn, who: Caller = Depends(persona),
                                  st: store.UserStore = Depends(archivio)):
     p = _profilo(st)
@@ -300,19 +293,19 @@ async def aggiorna_scheda_salute(body: SchedaIn, who: Caller = Depends(persona),
 # ── labs ─────────────────────────────────────────────────────────────────────
 
 class RisultatoIn(BaseModel):
-    nome: str = Field(..., description="come scritto sul referto, es. 'Colesterolo HDL', 'Ferritina', 'TSH'")
-    valore: Any = Field(..., description="numero (punto o virgola) o testo: '5,2', '<0,5', 'negativo'")
-    unita: str = Field("", description="come sul referto: mg/dL, mmol/L, g/L, µUI/mL, 10^9/L…")
-    rif_min: Optional[Any] = Field(None, description="limite inferiore del laboratorio, se c'è")
-    rif_max: Optional[Any] = Field(None, description="limite superiore del laboratorio, se c'è")
-    rif_testo: str = Field("", description="l'intervallo come scritto, es. '3,5 - 5,1' o '< 200'")
+    nome: str = Field(..., description="as written on the report, e.g. 'Colesterolo HDL', 'Ferritina', 'TSH'")
+    valore: Any = Field(..., description="number (dot or comma) or text: '5,2', '<0,5', 'negativo'")
+    unita: str = Field("", description="as on the report: mg/dL, mmol/L, g/L, µIU/mL, 10^9/L…")
+    rif_min: Optional[Any] = Field(None, description="laboratory lower limit, if any")
+    rif_max: Optional[Any] = Field(None, description="laboratory upper limit, if any")
+    rif_testo: str = Field("", description="the range as written, e.g. '3,5 - 5,1' or '< 200'")
     nota: str = ""
 
 
 class EsamiIn(BaseModel):
-    data: str = Field(..., description="data del prelievo YYYY-MM-DD")
+    data: str = Field(..., description="date of the sample YYYY-MM-DD")
     laboratorio: str = ""
-    risultati: List[RisultatoIn] = Field(..., description="TUTTE le righe del referto, valori copiati esattamente")
+    risultati: List[RisultatoIn] = Field(..., description="ALL the rows of the report, values copied exactly")
     conferma: bool = False
     codice: str = ""
 
@@ -324,9 +317,7 @@ def _esami(st: store.UserStore) -> List[Dict[str, Any]]:
 
 
 @app.post("/esami/registra", operation_id="registra_esami", **P,
-          summary="Salva nella cartella PERSONALE cifrata i risultati di un referto (foto o PDF letti da te): "
-                  "analita, valore, unità, intervallo del laboratorio, data, laboratorio. Normalizza le unità e "
-                  "segnala i valori fuori norma. Due chiamate: anteprima, poi conferma=true + codice")
+          summary="Save the results of a lab report (photo or PDF read by you) in the encrypted PERSONAL folder: analyte, value, unit, laboratory range, date, laboratory. Normalises the units and flags out-of-range values. Two calls: preview, then conferma=true + code")
 async def registra_esami(body: EsamiIn, who: Caller = Depends(persona), st: store.UserStore = Depends(archivio)):
     try:
         d = date.fromisoformat(body.data.strip()[:10])
@@ -368,9 +359,8 @@ async def registra_esami(body: EsamiIn, who: Caller = Depends(persona), st: stor
 
 
 @app.get("/esami", operation_id="esami", **P,
-         summary="Storico dei TUOI esami: l'ultimo valore di ogni analita con esito e tendenza, oppure la serie "
-                 "completa di un analita (es. ferritina, LDL, TSH, vitamina D), in unità uniformi")
-async def esami(analita: str = Query("", description="nome dell'esame; vuoto = quadro degli ultimi valori"),
+         summary="History of the person's OWN tests: the latest value of each analyte with outcome and trend, or the full series of one analyte (e.g. ferritin, LDL, TSH, vitamin D), in uniform units")
+async def esami(analita: str = Query("", description="name of the test; empty = overview of the latest values"),
                 solo_fuori_norma: bool = Query(False), st: store.UserStore = Depends(archivio)):
     rows = _esami(st)
     if not rows:
@@ -422,15 +412,14 @@ async def esami(analita: str = Query("", description="nome dell'esame; vuoto = q
 
 
 class EliminaIn(BaseModel):
-    data: str = Field("", description="elimina tutto il referto di questa data YYYY-MM-DD")
-    analita: str = Field("", description="con data: solo questo esame")
+    data: str = Field("", description="delete the whole report of this date YYYY-MM-DD")
+    analita: str = Field("", description="with date: only this test")
     conferma: bool = False
     codice: str = ""
 
 
 @app.post("/esami/elimina", operation_id="elimina_esami", **P,
-          summary="Elimina risultati salvati per errore (un referto intero per data, o un esame di quella data). "
-                  "Due chiamate: anteprima, poi conferma=true + codice")
+          summary="Delete results saved by mistake (a whole report by date, or one test of that date). Two calls: preview, then conferma=true + code")
 async def elimina_esami(body: EliminaIn, who: Caller = Depends(persona), st: store.UserStore = Depends(archivio)):
     if not body.data.strip():
         raise HTTPException(422, "serve la data del referto")
@@ -452,18 +441,18 @@ async def elimina_esami(body: EliminaIn, who: Caller = Depends(persona), st: sto
 # ── medicines and supplements ────────────────────────────────────────────────
 
 class VoceFarmaco(BaseModel):
-    nome: str = Field(..., description="come lo chiama la persona, es. 'Eutirox 75', 'Magnesio bisglicinato'")
-    tipo: str = Field("", description="farmaco | integratore (vuoto = lo deduco)")
-    dose: str = Field("", description="es. '75 mcg', '1 compressa da 1 g', '2000 UI'")
-    frequenza: str = Field("", description="es. '1 al mattino a digiuno', '2 volte al giorno'")
+    nome: str = Field(..., description="as the person calls it, e.g. 'Eutirox 75', 'Magnesio bisglicinato'")
+    tipo: str = Field("", description="farmaco (medicine) | integratore (supplement); empty = I infer it")
+    dose: str = Field("", description="e.g. '75 mcg', '1 compressa da 1 g', '2000 UI'")
+    frequenza: str = Field("", description="e.g. '1 al mattino a digiuno', '2 volte al giorno'")
     motivo: str = ""
-    prescritto: bool = Field(False, description="true se prescritto dal medico")
-    dal: str = Field("", description="YYYY-MM-DD, vuoto = oggi")
+    prescritto: bool = Field(False, description="true if prescribed by a doctor")
+    dal: str = Field("", description="YYYY-MM-DD, empty = today")
     nota: str = ""
 
 
 class FarmaciIn(BaseModel):
-    azione: str = Field("aggiungi", description="aggiungi | rimuovi (= smesso oggi)")
+    azione: str = Field("aggiungi", description="aggiungi (add) | rimuovi (remove = stopped today)")
     voci: List[VoceFarmaco]
     conferma: bool = False
     codice: str = ""
@@ -492,7 +481,7 @@ def _fmt_farmaco(r: Dict[str, Any]) -> str:
 
 
 @app.get("/farmaci", operation_id="farmaci_e_integratori", **P,
-         summary="I farmaci e gli integratori che la persona prende ora (e, con storico=true, quelli smessi)")
+         summary="The medicines and supplements the person takes now (and, with storico=true, those stopped)")
 async def farmaci_e_integratori(storico: bool = Query(False), st: store.UserStore = Depends(archivio)):
     rows = _farmaci(st, tutti=storico)
     if not rows:
@@ -507,8 +496,7 @@ async def farmaci_e_integratori(storico: bool = Query(False), st: store.UserStor
 
 
 @app.post("/farmaci/aggiorna", operation_id="aggiorna_farmaci_e_integratori", **P,
-          summary="Aggiunge o toglie farmaci/integratori dalla lista della persona (mai cambiare dosi prescritte). "
-                  "Due chiamate: anteprima, poi conferma=true + codice")
+          summary="Add or remove medicines/supplements on the person's list (never change prescribed doses). Two calls: preview, then conferma=true + code")
 async def aggiorna_farmaci_e_integratori(body: FarmaciIn, who: Caller = Depends(persona),
                                          st: store.UserStore = Depends(archivio)):
     azione = body.azione.strip().lower()
@@ -555,12 +543,9 @@ async def aggiorna_farmaci_e_integratori(body: FarmaciIn, who: Caller = Depends(
 
 
 @app.get("/farmaci/interazioni", operation_id="interazioni", **P,
-         summary="Controlla le interazioni fra i farmaci/integratori della persona (e quelli in 'anche', es. un "
-                 "integratore che vuole iniziare): tabella curata da fonti pubbliche (NIH ODS, NCCIH, FDA) + "
-                 "foglietto USA (openFDA)")
-async def interazioni_op(anche: str = Query("", description="altri nomi separati da virgola, es. 'magnesio, "
-                                                              "iperico'"),
-                         usa_lista: bool = Query(True, description="includi la lista salvata della persona"),
+         summary="Check the interactions between the person's medicines/supplements (and those in 'anche', e.g. a supplement they want to start): table curated from public sources (NIH ODS, NCCIH, FDA) + US label (openFDA)")
+async def interazioni_op(anche: str = Query("", description="other names separated by commas, e.g. 'magnesio, iperico'"),
+                         usa_lista: bool = Query(True, description="include the person's saved list"),
                          st: Optional[store.UserStore] = Depends(archivio_facoltativo)):
     nomi: List[str] = []
     if usa_lista and st is not None:
@@ -604,14 +589,13 @@ async def interazioni_op(anche: str = Query("", description="altri nomi separati
 # ── knowledge and triage ─────────────────────────────────────────────────────
 
 @app.get("/triage", operation_id="sintomi_triage", **P,
-         summary="Triage dei sintomi: segnali d'allarme (112/15, pronto soccorso, medico oggi), cause frequenti da "
-                 "discutere col medico, domande utili e cosa fare intanto. Prudente, non è una diagnosi")
-async def sintomi_triage(sintomi: str = Query(..., min_length=3, description="i sintomi con le parole della persona"),
-                         eta: Optional[int] = Query(None, ge=0, le=120, description="anni"),
-                         giorni: Optional[float] = Query(None, ge=0, le=3650, description="da quanti giorni"),
-                         febbre: Optional[float] = Query(None, ge=30, le=45, description="temperatura massima °C"),
+         summary="Symptom triage: red flags (112/15, emergency room, doctor today), common causes to discuss with the doctor, useful questions and what to do meanwhile. Cautious, not a diagnosis")
+async def sintomi_triage(sintomi: str = Query(..., min_length=3, description="the symptoms in the person's own words"),
+                         eta: Optional[int] = Query(None, ge=0, le=120, description="years"),
+                         giorni: Optional[float] = Query(None, ge=0, le=3650, description="for how many days"),
+                         febbre: Optional[float] = Query(None, ge=30, le=45, description="maximum temperature °C"),
                          gravidanza: bool = Query(False),
-                         paese: str = Query("FR", description="FR o IT: numeri di emergenza"),
+                         paese: str = Query("FR", description="FR or IT: emergency numbers"),
                          st: Optional[store.UserStore] = Depends(archivio_facoltativo)):
     cond = ""
     if st is not None:

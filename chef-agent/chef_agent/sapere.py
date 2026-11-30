@@ -657,8 +657,7 @@ router = APIRouter()
 
 
 @router.get("/manuale/cerca", operation_id="cerca_manuale", response_class=PlainTextResponse,
-            summary="Cerca nel manuale di cucina (tecniche, temperature al cuore e punti di cottura, "
-                    "sicurezza alimentare, sottovuoto, salse, basi italiane): passaggi con fonte da citare")
+            summary="Search the cooking manual (techniques, core temperatures and doneness points, food safety, sous-vide, sauces, Italian basics): passages with a source to cite")
 async def cerca_manuale(q: str = Query(..., min_length=2, description="domanda o parole chiave, in italiano"),
                         limite: int = Query(4, ge=1, le=8)):
     m = get()

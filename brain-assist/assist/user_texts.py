@@ -1,13 +1,15 @@
 """User-facing strings of the turn loop and of the converted files (SPEC §81).
 
 Language as for the other `texts` modules: `ASSIST_LANG`, then
-`CHAT_HISTORY_LANG`, default `it`. These strings reach a PERSON (the end of a
+`CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian). These strings reach a PERSON (the end of a
 turn stopped by the loop guard, the summary of a converted file shown in the
 artifact panel); what the MODEL reads stays in the tool results.
 """
 from __future__ import annotations
 
 import os
+
+from .lang import default_lang
 
 TEXTS = {
     # SPEC §73/§200: the model exists in the registry but LiteLLM refuses it (403/404). Never the provider's JSON.
@@ -143,7 +145,7 @@ TEXTS = {
 
 
 def lang() -> str:
-    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    v = default_lang()
     return v if v in ("it", "en", "fr") else "en"
 
 

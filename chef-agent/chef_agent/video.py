@@ -614,13 +614,11 @@ router = APIRouter()
 
 
 class VideoIn(BaseModel):
-    url: str = Field(..., description="link del video: reel Instagram, TikTok, YouTube/Shorts, Facebook")
+    url: str = Field(..., description="link of the video: Instagram reel, TikTok, YouTube/Shorts, Facebook")
 
 
 @router.post("/ricette/video", operation_id="leggi_ricetta_video", response_class=PlainTextResponse,
-             summary="Legge un video di cucina (reel Instagram, TikTok, YouTube/Shorts, Facebook) e restituisce "
-                     "didascalia, trascrizione dell'audio e testo a schermo per ricostruire la ricetta. "
-                     "Non salva nulla; può richiedere fino a un minuto e mezzo")
+             summary="Read a cooking video (Instagram reel, TikTok, YouTube/Shorts, Facebook) and return the caption, the audio transcript and the on-screen text to rebuild the recipe. Saves nothing; it can take up to a minute and a half")
 async def leggi_ricetta_video(body: VideoIn):
     try:
         text = await leggi(body.url)

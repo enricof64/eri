@@ -1,6 +1,6 @@
 """Strings a PERSON reads (approval cards, notifications, outcomes) for the
 browser (SPEC §157). Language as `user_texts`: `ASSIST_LANG`, then
-`CHAT_HISTORY_LANG`, default `it`. What the MODEL reads is English, in tools.py."""
+`CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian). What the MODEL reads is English, in tools.py."""
 from __future__ import annotations
 
 from ..user_texts import lang

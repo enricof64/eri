@@ -14,6 +14,7 @@ import logging
 from . import http, sampling, stt_filter, thinking, thinking_presets, toolcall_text
 from .config import settings
 from .errors import ApiError
+from .lang import SERVER_DEFAULT, resolve
 
 
 _DATA_URL = re.compile(r"data:image/[a-z]+;base64,[A-Za-z0-9+/=]*")
@@ -443,11 +444,12 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
             _release(priority)
 
 
-async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = "it",
+async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = SERVER_DEFAULT,
                      mime: str = "audio/wav", timeout: float = 60, prompt: Optional[str] = None) -> str:
     """`lang=None` leaves language recognition to Whisper (P7: calls
     are in Italian OR French)."""
     s = settings()
+    lang = resolve(lang)
     data = {"model": s.stt_model}
     if lang:
         data["language"] = lang
@@ -557,7 +559,7 @@ def _voice_ms(sp: Optional[int]) -> str:
     return f"{sp} ms" if sp is not None else "non misurata, testo lungo"
 
 
-async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = "it",
+async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Optional[str] = SERVER_DEFAULT,
                             mime: str = "audio/wav", timeout: float = 60) -> str:
     """Transcription of a sentence said to ERI (voice turn, dictation).
 
@@ -567,6 +569,7 @@ async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Opti
     (Silero, only for short texts) and no invented sentences on
     noise ("Grazie.", "Grazie a tutti.", see stt_filter)."""
     s = settings()
+    lang = resolve(lang)
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
     if s.stt_base:
         out = await _transcribe_speech_direct(audio, filename, lang, mime, prompt, timeout)
@@ -579,13 +582,14 @@ async def transcribe_speech(audio: bytes, filename: str = "turn.wav", lang: Opti
     return cleaned
 
 
-async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: Optional[str] = "it",
+async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: Optional[str] = SERVER_DEFAULT,
                              timeout: float = 8) -> str:
     """A TENTATIVE transcription while the person is still speaking (SPEC
     §91): the same model and Italian context as [transcribe_speech], but one
     request only (no speech evidence, no LiteLLM retry) and the text filter
     only. The final text always comes from [transcribe_speech]."""
     s = settings()
+    lang = resolve(lang)
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
     if s.stt_base:
         data = {"model": s.stt_direct_model, "response_format": "json", "temperature": "0"}

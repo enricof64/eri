@@ -26,7 +26,8 @@ export function micErrorKey(e) {
   return 'voice.err.generic';
 }
 
-let SYSTEM = voiceSystemPrompt(DEFAULT_ASSISTANT_NAME);
+let UI_LANG = '';
+let SYSTEM = voiceSystemPrompt(DEFAULT_ASSISTANT_NAME, UI_LANG);
 const TTS = voiceChatTts(typeof window !== 'undefined' ? window.SB_CONFIG : null);
 
 const VAD_SILENCE_MS = 800;    // silence that closes the turn
@@ -38,10 +39,10 @@ let overlay = null;
 
 export async function openVoiceChat() {
   if (overlay) return;
-  try { t = (await import('./i18n.js')).t; } catch { /* keys are shown as is */ }
+  try { const m = await import('./i18n.js'); t = m.t; UI_LANG = m.lang; } catch { /* keys are shown as is */ }
   if (overlay) return;
   assistantName().then(name => {
-    SYSTEM = voiceSystemPrompt(name);
+    SYSTEM = voiceSystemPrompt(name, UI_LANG);
     const h = document.getElementById('vc-title');
     if (h) h.textContent = `${name.toUpperCase()} — ${t('voice.title').toUpperCase()}`;
   });

@@ -39,22 +39,22 @@ def original_of(rec: Dict[str, Any]) -> str:
 
 
 class VarianteIn(BaseModel):
-    ricetta: str = Field(..., description="slug o nome della ricetta ORIGINALE (non viene modificata)")
-    cosa_cambia: str = Field(..., description="cosa cambia rispetto all'originale e perché, in breve")
-    etichetta: str = Field("versione gourmet", description="nome = '<originale> — <etichetta>'")
-    nome: str = Field("", description="nome completo; vuoto = dall'etichetta")
-    gourmet: bool = Field(True, description="aggiunge il tag Gourmet")
+    ricetta: str = Field(..., description="slug or name of the ORIGINAL recipe (it is not modified)")
+    cosa_cambia: str = Field(..., description="what changes compared with the original and why, briefly")
+    etichetta: str = Field("versione gourmet", description="name = '<original> — <label>'")
+    nome: str = Field("", description="full name; empty = from the label")
+    gourmet: bool = Field(True, description="adds the Gourmet tag")
     descrizione: str = ""
-    porzioni: Optional[float] = Field(None, description="vuoto = quelle dell'originale")
+    porzioni: Optional[float] = Field(None, description="empty = those of the original")
     tempo_preparazione: str = ""
     tempo_cottura: str = ""
     tempo_totale: str = ""
-    ingredienti: List[str] = Field(..., description="TUTTI gli ingredienti della variante. " + _ING)
-    passaggi: List[str] = Field(..., description="TUTTI i passaggi; '# Titolo' apre una fase")
-    note: List[str] = Field(default_factory=list, description="'Titolo: testo' (vino, impiattamento…)")
-    tag: List[str] = Field(default_factory=list, description="in più a quelli dell'originale")
-    strumenti: List[str] = Field(default_factory=list, description="vuoto = quelli dell'originale")
-    fonte: str = Field("", description="URL di ispirazione")
+    ingredienti: List[str] = Field(..., description="ALL the ingredients of the variant. " + _ING)
+    passaggi: List[str] = Field(..., description="ALL the steps; '# Title' opens a phase")
+    note: List[str] = Field(default_factory=list, description="'Title: text' (wine, plating…)")
+    tag: List[str] = Field(default_factory=list, description="in addition to those of the original")
+    strumenti: List[str] = Field(default_factory=list, description="empty = those of the original")
+    fonte: str = Field("", description="inspiration URL")
 
 
 def _merge_tags(*groups: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -70,8 +70,7 @@ def _merge_tags(*groups: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 @router.post("/ricette/variante", operation_id="crea_variante", **R,
-             summary="Salva una variante (es. gourmet) come NUOVA ricetta collegata all'originale, "
-                     "che resta intatta")
+             summary="Save a variant (e.g. gourmet) as a NEW recipe linked to the original, which stays untouched")
 async def crea_variante(body: VarianteIn, m: Mealie = Depends(mealie)):
     if not body.cosa_cambia.strip():
         raise HTTPException(422, "scrivi in breve cosa cambia e perché (cosa_cambia)")
@@ -115,8 +114,8 @@ async def crea_variante(body: VarianteIn, m: Mealie = Depends(mealie)):
 
 
 @router.get("/ricette/varianti", operation_id="varianti_ricetta", **R,
-            summary="Le varianti salvate di una ricetta (o, per una variante, la sua originale)")
-async def varianti_ricetta(ricetta: str = Query(..., description="slug o nome"),
+            summary="The saved variants of a recipe (or, for a variant, its original)")
+async def varianti_ricetta(ricetta: str = Query(..., description="slug or name"),
                            m: Mealie = Depends(mealie)):
     rec = await _resolve_recipe(m, ricetta)
     out: List[str] = []

@@ -2,6 +2,12 @@
 
 # Riferimento della configurazione
 
+> **Aggiornare un'installazione italiana: imposta PRIMA `ASSIST_LANG=it`.** La
+> lingua predefinita del server ora è l'inglese. Senza `ASSIST_LANG=it` in
+> `brain-assist.env` (vedi `ASSIST_LANG` più sotto), dopo l'aggiornamento
+> notifiche, riepiloghi, suggerimento al riconoscimento vocale e lingua di
+> risposta predefinita passano all'inglese.
+
 **Fonte di verità: [`.env.example`](../../.env.example).** Ogni variabile di quel
 file è elencata qui sotto, raggruppata per le intestazioni di sezione di
 `.env.example`. Se questa pagina e il file non coincidono, vale il file: correggi
@@ -438,7 +444,7 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `SCHEDULES_MIN_INTERVAL_S` | no | `900` | Intervallo minimo tra due esecuzioni (secondi) |
 | `SCHEDULES_MAX_PER_USER` | no | `20` | Attività pianificate massime per persona |
 | `SCHEDULES_WORKER` | no | `1` | 0 = nessun ciclo di pianificazione (test) |
-| `ASSIST_LANG` | no | (vuoto) | Lingua dei testi delle notifiche: it, en o fr; vuoto = CHAT_HISTORY_LANG |
+| `ASSIST_LANG` | no | `en` | Lingua predefinita del server: it, en o fr. Vale per notifiche, riepiloghi, suggerimento al riconoscimento vocale, titolo della chat giornaliera e default del prompt di sistema. Vuoto = `CHAT_HISTORY_LANG`, poi `en`. **Un'installazione che era italiana prima del cambio di default deve impostare `ASSIST_LANG=it` in `brain-assist.env` PRIMA di aggiornare.** |
 
 ## brain-assist: follow-ups, «ricontrolla tra 10 minuti» (SPEC §48)
 

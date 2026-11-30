@@ -113,7 +113,7 @@ async def _lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ERI Chef", version="1.0.0", lifespan=_lifespan,
-              description="Sous-chef di ERI: ricettario, utensili, menu e lista della spesa su Mealie.",
+              description="ERI's sous-chef: recipe book, tools, menus and shopping list on Mealie.",
               docs_url=None, redoc_url=None)
 
 
@@ -453,77 +453,77 @@ _ING = ("Righe come le scriveresti: '200 g farina 00', '2 uova', 'sale q.b.'. "
 
 
 class RecipeIn(BaseModel):
-    nome: str = Field(..., description="titolo della ricetta")
+    nome: str = Field(..., description="title of the recipe")
     descrizione: str = ""
-    porzioni: Optional[float] = Field(None, description="numero di porzioni base")
-    tempo_preparazione: str = Field("", description="es. '20 min'")
+    porzioni: Optional[float] = Field(None, description="base number of servings")
+    tempo_preparazione: str = Field("", description="e.g. '20 min'")
     tempo_cottura: str = ""
     tempo_totale: str = ""
     ingredienti: List[str] = Field(default_factory=list, description=_ING)
-    passaggi: List[str] = Field(default_factory=list, description="un passaggio per riga; '# Titolo' apre una fase")
-    note: List[str] = Field(default_factory=list, description="'Titolo: testo' (vino, varianti, conservazione)")
+    passaggi: List[str] = Field(default_factory=list, description="one step per line; '# Title' opens a phase")
+    note: List[str] = Field(default_factory=list, description="'Title: text' (wine, variations, storage)")
     tag: List[str] = Field(default_factory=list)
-    strumenti: List[str] = Field(default_factory=list, description="utensili necessari")
-    fonte: str = Field("", description="URL di ispirazione")
+    strumenti: List[str] = Field(default_factory=list, description="tools needed")
+    fonte: str = Field("", description="inspiration URL")
 
 
 class RecipePatch(BaseModel):
-    ricetta: str = Field(..., description="slug o nome della ricetta da modificare")
+    ricetta: str = Field(..., description="slug or name of the recipe to edit")
     nome: Optional[str] = None
     descrizione: Optional[str] = None
     porzioni: Optional[float] = None
     tempo_preparazione: Optional[str] = None
     tempo_cottura: Optional[str] = None
     tempo_totale: Optional[str] = None
-    ingredienti: Optional[List[str]] = Field(None, description="SOSTITUISCE tutti gli ingredienti. " + _ING)
-    passaggi: Optional[List[str]] = Field(None, description="SOSTITUISCE tutti i passaggi")
-    note: Optional[List[str]] = Field(None, description="SOSTITUISCE le note")
-    tag: Optional[List[str]] = Field(None, description="SOSTITUISCE i tag")
-    strumenti: Optional[List[str]] = Field(None, description="SOSTITUISCE gli utensili")
+    ingredienti: Optional[List[str]] = Field(None, description="REPLACES all the ingredients. " + _ING)
+    passaggi: Optional[List[str]] = Field(None, description="REPLACES all the steps")
+    note: Optional[List[str]] = Field(None, description="REPLACES the notes")
+    tag: Optional[List[str]] = Field(None, description="REPLACES the tags")
+    strumenti: Optional[List[str]] = Field(None, description="REPLACES the tools")
     fonte: Optional[str] = None
 
 
 class ImportIn(BaseModel):
-    url: str = Field(..., description="pagina della ricetta")
-    tag: List[str] = Field(default_factory=list, description="tag da aggiungere")
+    url: str = Field(..., description="recipe page")
+    tag: List[str] = Field(default_factory=list, description="tags to add")
 
 
 class ToolsIn(BaseModel):
-    nomi: List[str] = Field(..., description="utensili, es. ['Planetaria', 'Termometro a sonda']")
+    nomi: List[str] = Field(..., description="tools, e.g. ['Planetaria', 'Termometro a sonda']")
 
 
 class PlanIn(BaseModel):
     data: str = Field(..., description="YYYY-MM-DD")
     tipo: str = Field("cena", description="colazione|pranzo|cena|contorno|spuntino|bevanda|dolce")
-    ricetta: str = Field("", description="slug o nome di una ricetta del ricettario")
-    titolo: str = Field("", description="piatto libero se non è nel ricettario")
+    ricetta: str = Field("", description="slug or name of a recipe in the recipe book")
+    titolo: str = Field("", description="free dish if it is not in the recipe book")
     nota: str = ""
 
 
 class PlanDel(BaseModel):
-    id: int = Field(..., description="id della voce del menu (da menu)")
+    id: int = Field(..., description="id of the menu entry (from menu)")
 
 
 class ShopAdd(BaseModel):
-    voci: List[str] = Field(..., description="es. ['3 limoni', '200 g burro', 'basilico']")
-    lista: str = Field("", description="nome della lista; vuoto = quella predefinita")
+    voci: List[str] = Field(..., description="e.g. ['3 limoni', '200 g burro', 'basilico']")
+    lista: str = Field("", description="name of the list; empty = the default one")
 
 
 class ShopRecipe(BaseModel):
-    ricetta: str = Field(..., description="slug o nome")
-    porzioni: Optional[float] = Field(None, description="porzioni da comprare; vuoto = quelle della ricetta")
+    ricetta: str = Field(..., description="slug or name")
+    porzioni: Optional[float] = Field(None, description="servings to buy; empty = those of the recipe")
     lista: str = ""
 
 
 class ShopCheck(BaseModel):
-    voci: List[str] = Field(..., description="testo o codice [xxxxxxxx] delle voci")
-    spuntato: bool = Field(True, description="false = togli la spunta")
+    voci: List[str] = Field(..., description="text or code [xxxxxxxx] of the items")
+    spuntato: bool = Field(True, description="false = untick")
     lista: str = ""
 
 
 class ShopClear(BaseModel):
     lista: str = ""
-    solo_spuntati: bool = Field(True, description="false = svuota TUTTA la lista")
+    solo_spuntati: bool = Field(True, description="false = empty the WHOLE list")
 
 
 # ── recipes ──────────────────────────────────────────────────────────────────
@@ -534,10 +534,10 @@ K = dict(dependencies=[Depends(auth), Depends(persona)], response_class=PlainTex
 
 
 @app.get("/ricette", operation_id="cerca_ricette", **R,
-         summary="Cerca nel ricettario Mealie per testo, tag o utensile")
-async def cerca_ricette(q: str = Query("", description="testo libero; vuoto = le più recenti"),
-                        tag: str = Query("", description="slug di un tag"),
-                        strumento: str = Query("", description="slug di un utensile"),
+         summary="Search the Mealie recipe book by text, tag or tool")
+async def cerca_ricette(q: str = Query("", description="free text; empty = the most recent"),
+                        tag: str = Query("", description="slug of a tag"),
+                        strumento: str = Query("", description="slug of a tool"),
                         limite: int = Query(10, ge=1, le=30), m: Mealie = Depends(mealie)):
     d = await m.search_recipes(q.strip(), [tag] if tag else None, [strumento] if strumento else None, limite)
     items = d.get("items") or []
@@ -549,8 +549,8 @@ async def cerca_ricette(q: str = Query("", description="testo libero; vuoto = le
 
 
 @app.get("/ricette/leggi", operation_id="leggi_ricetta", **R,
-         summary="Legge una ricetta (ingredienti, passaggi, note), anche scalata a N porzioni")
-async def leggi_ricetta(ricetta: str = Query(..., description="slug o nome"),
+         summary="Read a recipe (ingredients, steps, notes), also scaled to N servings")
+async def leggi_ricetta(ricetta: str = Query(..., description="slug or name"),
                         porzioni: Optional[float] = Query(None, gt=0, description="riscala a queste porzioni"),
                         parte: str = Query("tutto", description="tutto|ingredienti|passaggi|note"),
                         m: Mealie = Depends(mealie)):
@@ -560,7 +560,7 @@ async def leggi_ricetta(ricetta: str = Query(..., description="slug o nome"),
 
 
 @app.get("/ricette/suggerimenti", operation_id="suggerisci_ricette", **R,
-         summary="Ricette del ricettario fattibili con gli utensili che ho in cucina")
+         summary="Recipes in the recipe book that can be made with the tools I have in my kitchen")
 async def suggerisci_ricette(limite: int = Query(8, ge=1, le=20), m: Mealie = Depends(mealie)):
     d = await m.suggestions(limite)
     rows = []
@@ -572,8 +572,8 @@ async def suggerisci_ricette(limite: int = Query(8, ge=1, le=20), m: Mealie = De
 
 
 @app.get("/ricette/anteprima", operation_id="anteprima_ricetta_url", **R,
-         summary="Legge una ricetta da un sito SENZA salvarla (scraper di Mealie)")
-async def anteprima_ricetta_url(url: str = Query(..., description="pagina della ricetta"),
+         summary="Read a recipe from a website WITHOUT saving it (Mealie's scraper)")
+async def anteprima_ricetta_url(url: str = Query(..., description="recipe page"),
                                 m: Mealie = Depends(mealie)):
     await _check_url(url)
     try:
@@ -666,7 +666,7 @@ async def _check_url(url: str) -> None:
 
 
 @app.post("/ricette/importa", operation_id="importa_ricetta_url", **R,
-          summary="Importa nel ricettario la ricetta di una pagina web")
+          summary="Import the recipe of a web page into the recipe book")
 async def importa_ricetta_url(body: ImportIn, m: Mealie = Depends(mealie)):
     await _check_url(body.url)
     try:
@@ -714,7 +714,7 @@ def _recipe_fields(b: Any, partial: bool) -> Dict[str, Any]:
 
 
 @app.post("/ricette/crea", operation_id="crea_ricetta", **R,
-          summary="Salva nel ricettario una ricetta pensata insieme")
+          summary="Save a recipe worked out together in the recipe book")
 async def crea_ricetta(body: RecipeIn, m: Mealie = Depends(mealie)):
     if not body.nome.strip():
         raise HTTPException(422, "la ricetta ha bisogno di un nome")
@@ -729,7 +729,7 @@ async def crea_ricetta(body: RecipeIn, m: Mealie = Depends(mealie)):
 
 
 @app.post("/ricette/aggiorna", operation_id="aggiorna_ricetta", **R,
-          summary="Modifica una ricetta: solo i campi indicati (le liste vengono sostituite)")
+          summary="Edit a recipe: only the given fields (lists are replaced)")
 async def aggiorna_ricetta(body: RecipePatch, m: Mealie = Depends(mealie)):
     rec = await _resolve_recipe(m, body.ricetta)
     data = _recipe_fields(body, partial=True)
@@ -752,11 +752,11 @@ async def aggiorna_ricetta(body: RecipePatch, m: Mealie = Depends(mealie)):
 # ── arithmetic ───────────────────────────────────────────────────────────────
 
 @app.get("/cucina/scala", operation_id="scala_porzioni", **K,
-         summary="Riscala gli ingredienti di una ricetta (o di righe libere) a N porzioni")
-async def scala_porzioni(a: float = Query(..., gt=0, description="porzioni volute"),
-                         ricetta: str = Query("", description="slug o nome (oppure usa 'ingredienti')"),
-                         ingredienti: str = Query("", description="righe separate da ';' o a capo"),
-                         da: Optional[float] = Query(None, gt=0, description="porzioni di partenza"),
+         summary="Rescale the ingredients of a recipe (or of free lines) to N servings")
+async def scala_porzioni(a: float = Query(..., gt=0, description="wanted servings"),
+                         ricetta: str = Query("", description="slug or name (or use 'ingredienti')"),
+                         ingredienti: str = Query("", description="lines separated by ';' or newline"),
+                         da: Optional[float] = Query(None, gt=0, description="starting servings"),
                          m: Optional[Mealie] = Depends(mealie_facoltativo)):
     if ricetta.strip():
         if m is None:
@@ -779,11 +779,11 @@ async def scala_porzioni(a: float = Query(..., gt=0, description="porzioni volut
 
 
 @app.get("/cucina/converti", operation_id="converti_unita", **K,
-         summary="Converte unità di cucina: peso, volume, tazze/cucchiai, °C/°F, e volume↔peso per ingrediente")
-async def converti_unita(quantita: float = Query(..., description="es. 1.5"),
-                         da: str = Query(..., description="es. cup, tazza, oz, °F, cucchiaio"),
-                         a: str = Query(..., description="es. g, ml, °C"),
-                         ingrediente: str = Query("", description="serve per volume↔peso (farina, burro…)")):
+         summary="Convert kitchen units: weight, volume, cups/spoons, °C/°F, and volume↔weight per ingredient")
+async def converti_unita(quantita: float = Query(..., description="e.g. 1.5"),
+                         da: str = Query(..., description="e.g. cup, tazza, oz, °F, cucchiaio"),
+                         a: str = Query(..., description="e.g. g, ml, °C"),
+                         ingrediente: str = Query("", description="needed for volume↔weight (flour, butter…)")):
     try:
         return _text(kitchen.convert(quantita, da, a, ingrediente))
     except ValueError as e:
@@ -793,19 +793,15 @@ async def converti_unita(quantita: float = Query(..., description="es. 1.5"),
 # ── cooking calculator (pure arithmetic, cottura.py) ─────────────────────────
 
 class CotturaIn(BaseModel):
-    alimento: str = Field(..., description="taglio o alimento: 'T-bone', 'costata', 'petto di pollo', 'pollo intero', "
-                                           "'lonza di maiale', 'salmone', 'orata', 'polpo', 'uova', 'patate'…")
-    peso_g: Optional[float] = Field(None, description="peso del pezzo in grammi")
-    spessore_cm: Optional[float] = Field(None, description="spessore (bistecche, filetti) o diametro (arrosti): "
-                                                           "più preciso del peso")
-    cottura: str = Field("", description="al sangue|media al sangue|media|ben cotta|rosa…; uova: alla coque|"
-                                         "barzotto|sodo|in camicia; vuoto = quella consigliata")
-    temperatura_cuore: Optional[float] = Field(None, ge=30, le=98, description="°C finali voluti, al posto di 'cottura'")
-    metodo: str = Field("", description="forno|ventilato|cottura inversa|padella|griglia|friggitrice ad aria|"
-                                        "sottovuoto|vapore|bollito|brasato; vuoto = il consigliato")
+    alimento: str = Field(..., description="cut or food: 'T-bone', 'costata', 'petto di pollo', 'pollo intero', 'lonza di maiale', 'salmone', 'orata', 'polpo', 'uova', 'patate'… (Italian names)")
+    peso_g: Optional[float] = Field(None, description="weight of the piece in grams")
+    spessore_cm: Optional[float] = Field(None, description="thickness (steaks, fillets) or diameter (roasts): more precise than weight")
+    cottura: str = Field("", description="al sangue|media al sangue|media|ben cotta|rosa…; eggs: alla coque|barzotto|sodo|in camicia; empty = the recommended one")
+    temperatura_cuore: Optional[float] = Field(None, ge=30, le=98, description="wanted final core °C, instead of 'cottura'")
+    metodo: str = Field("", description="forno|ventilato|cottura inversa|padella|griglia|friggitrice ad aria|sottovuoto|vapore|bollito|brasato; empty = the recommended one")
     partenza: str = Field("frigo", description="frigo|ambiente")
-    temperatura_forno: Optional[float] = Field(None, description="°C del forno se già decisa")
-    utensili: Optional[List[str]] = Field(None, description="vuoto = quelli registrati in cucina (Mealie, se collegato)")
+    temperatura_forno: Optional[float] = Field(None, description="oven °C if already decided")
+    utensili: Optional[List[str]] = Field(None, description="empty = those registered in the kitchen (Mealie, if connected)")
 
 
 async def _my_tools(m: Mealie) -> Optional[List[str]]:
@@ -818,10 +814,10 @@ async def _my_tools(m: Mealie) -> Optional[List[str]]:
 
 
 @app.post("/cucina/cottura", operation_id="calcola_cottura", **K,
-          summary="Piano di cottura calcolato: temperatura al cuore, tempi (intervalli), riposo, sicurezza alimentare")
+          summary="Calculated cooking plan: core temperature, times (ranges), resting, food safety")
 async def calcola_cottura(body: CotturaIn, m: Optional[Mealie] = Depends(mealie_facoltativo)):
-    """Calcolo deterministico (modello di conduzione del calore + tabelle USDA-FSIS): usalo PRIMA di dare
-    tempi o temperature per carne, pesce, uova o verdure, invece di stimarli. Riporta gli intervalli così come sono."""
+    """Deterministic calculation (heat-conduction model + USDA-FSIS tables): use it BEFORE giving
+    times or temperatures for meat, fish, eggs or vegetables, instead of estimating them. Report the ranges as they are."""
     # Senza Mealie collegato: nessun controllo degli utensili (None = non si sa).
     tools = body.utensili if body.utensili is not None else (await _my_tools(m) if m is not None else None)
     try:
@@ -833,8 +829,8 @@ async def calcola_cottura(body: CotturaIn, m: Optional[Mealie] = Depends(mealie_
 
 
 @app.get("/cucina/cottura/tabella", operation_id="tabella_cotture", **K,
-         summary="Tabella di riferimento: cotture → °C al cuore, minimi di sicurezza, tempi di sottovuoto per spessore")
-async def tabella_cotture(alimento: str = Query("", description="vuoto = elenco degli alimenti supportati")):
+         summary="Reference table: doneness → core °C, safety minimums, sous-vide times by thickness")
+async def tabella_cotture(alimento: str = Query("", description="empty = list of the supported foods")):
     try:
         return _text(cottura.tabella(alimento))
     except ValueError as e:
@@ -842,11 +838,11 @@ async def tabella_cotture(alimento: str = Query("", description="vuoto = elenco 
 
 
 @app.get("/cucina/cottura/forno", operation_id="converti_forno", **K,
-         summary="Converte temperatura e tempo fra forno statico, ventilato e friggitrice ad aria")
-async def converti_forno(temperatura: float = Query(..., ge=30, le=300, description="°C della ricetta"),
+         summary="Convert temperature and time between a static oven, a fan oven and an air fryer")
+async def converti_forno(temperatura: float = Query(..., ge=30, le=300, description="°C of the recipe"),
                          da: str = Query(..., description="statico|ventilato|friggitrice"),
                          a: str = Query(..., description="statico|ventilato|friggitrice"),
-                         tempo_min: Optional[float] = Query(None, gt=0, description="minuti della ricetta")):
+                         tempo_min: Optional[float] = Query(None, gt=0, description="minutes of the recipe")):
     try:
         return _text(cottura.converti_forno(temperatura, tempo_min, da, a))
     except ValueError as e:
@@ -856,7 +852,7 @@ async def converti_forno(temperatura: float = Query(..., ge=30, le=300, descript
 # ── kitchen tools ────────────────────────────────────────────────────────────
 
 @app.get("/strumenti", operation_id="strumenti_cucina", **R,
-         summary="Gli utensili che ho in cucina (e, con tutti=true, quelli solo citati dalle ricette)")
+         summary="The tools I have in my kitchen (and, with tutti=true, those only mentioned by recipes)")
 async def strumenti_cucina(tutti: bool = Query(False), m: Mealie = Depends(mealie)):
     hh = await m.household_slug()
     tools = await m.tools()
@@ -869,7 +865,7 @@ async def strumenti_cucina(tutti: bool = Query(False), m: Mealie = Depends(meali
 
 
 @app.post("/strumenti/aggiungi", operation_id="aggiungi_strumento", **R,
-          summary="Registra utensili che ho in cucina (crea quelli nuovi)")
+          summary="Register the tools I have in my kitchen (creates the new ones)")
 async def aggiungi_strumento(body: ToolsIn, m: Mealie = Depends(mealie)):
     hh = await m.household_slug()
     tools = await m.tools()
@@ -898,7 +894,7 @@ async def aggiungi_strumento(body: ToolsIn, m: Mealie = Depends(mealie)):
 
 
 @app.post("/strumenti/rimuovi", operation_id="rimuovi_strumento", **R,
-          summary="Toglie utensili dalla mia cucina (restano nel catalogo delle ricette)")
+          summary="Remove tools from my kitchen (they stay in the recipe catalogue)")
 async def rimuovi_strumento(body: ToolsIn, m: Mealie = Depends(mealie)):
     hh = await m.household_slug()
     tools = await m.tools()
@@ -931,9 +927,9 @@ def _date(s: str, default: date) -> date:
         raise HTTPException(422, f"data non valida: {s} (usa YYYY-MM-DD)")
 
 
-@app.get("/menu", operation_id="menu", **R, summary="Il piano pasti (menu) fra due date")
-async def menu(dal: str = Query("", description="YYYY-MM-DD; vuoto = oggi"),
-               al: str = Query("", description="YYYY-MM-DD; vuoto = dal + 6 giorni"),
+@app.get("/menu", operation_id="menu", **R, summary="The meal plan (menu) between two dates")
+async def menu(dal: str = Query("", description="YYYY-MM-DD; empty = today"),
+               al: str = Query("", description="YYYY-MM-DD; empty = from + 6 days"),
                m: Mealie = Depends(mealie)):
     a = _date(dal, _today())
     b = _date(al, a + timedelta(days=6))
@@ -964,7 +960,7 @@ async def menu(dal: str = Query("", description="YYYY-MM-DD; vuoto = oggi"),
 
 
 @app.post("/menu/aggiungi", operation_id="pianifica_pasto", **R,
-          summary="Mette un piatto nel menu di un giorno (ricetta del ricettario o titolo libero)")
+          summary="Put a dish on a day's menu (a recipe from the recipe book or a free title)")
 async def pianifica_pasto(body: PlanIn, m: Mealie = Depends(mealie)):
     d = _date(body.data, _today())
     kind = ENTRY_TYPES.get(_fold(body.tipo), body.tipo if body.tipo in ENTRY_LABEL else None)
@@ -984,7 +980,7 @@ async def pianifica_pasto(body: PlanIn, m: Mealie = Depends(mealie)):
     return _text(f"Nel menu: {WEEKDAYS[d.weekday()]} {d.isoformat()}, {ENTRY_LABEL[kind]}: {what} [id {e.get('id')}].")
 
 
-@app.post("/menu/rimuovi", operation_id="rimuovi_dal_menu", **R, summary="Toglie una voce dal menu")
+@app.post("/menu/rimuovi", operation_id="rimuovi_dal_menu", **R, summary="Remove an entry from the menu")
 async def rimuovi_dal_menu(body: PlanDel, m: Mealie = Depends(mealie)):
     e = await m.mealplan(body.id)
     what = (e.get("recipe") or {}).get("name") or e.get("title") or "?"
@@ -1034,9 +1030,9 @@ def _item_text(i: Dict[str, Any]) -> str:
     return " ".join(parts).strip() or (i.get("display") or "").strip()
 
 
-@app.get("/spesa", operation_id="lista_spesa", **R, summary="La lista della spesa di Mealie")
-async def lista_spesa(lista: str = Query("", description="nome; vuoto = predefinita"),
-                      spuntati: bool = Query(False, description="mostra anche le voci già prese"),
+@app.get("/spesa", operation_id="lista_spesa", **R, summary="The Mealie shopping list")
+async def lista_spesa(lista: str = Query("", description="name; empty = the default one"),
+                      spuntati: bool = Query(False, description="also show the items already taken"),
                       m: Mealie = Depends(mealie)):
     lst = await _pick_list(m, lista, create=False)
     if lst is None:
@@ -1096,7 +1092,7 @@ async def add_to_list(m: Mealie, list_id: str, items: List[Dict[str, Any]]) -> T
 
 
 @app.post("/spesa/aggiungi", operation_id="aggiungi_alla_spesa", **R,
-          summary="Aggiunge voci alla lista della spesa (somma le quantità delle voci uguali)")
+          summary="Add items to the shopping list (quantities of identical items are added up)")
 async def aggiungi_alla_spesa(body: ShopAdd, m: Mealie = Depends(mealie)):
     voci = [v for v in body.voci if str(v or "").strip()]
     if not voci:
@@ -1112,7 +1108,7 @@ async def aggiungi_alla_spesa(body: ShopAdd, m: Mealie = Depends(mealie)):
 
 
 @app.post("/spesa/ricetta", operation_id="aggiungi_ricetta_alla_spesa", **R,
-          summary="Mette in lista gli ingredienti di una ricetta, scalati alle porzioni")
+          summary="Put the ingredients of a recipe on the list, scaled to the servings")
 async def aggiungi_ricetta_alla_spesa(body: ShopRecipe, m: Mealie = Depends(mealie)):
     rec = await _resolve_recipe(m, body.ricetta)
     base = float(rec.get("recipeServings") or 0) or None
@@ -1125,7 +1121,7 @@ async def aggiungi_ricetta_alla_spesa(body: ShopRecipe, m: Mealie = Depends(meal
 
 
 @app.post("/spesa/spunta", operation_id="spunta_spesa", **R,
-          summary="Spunta (o toglie la spunta a) voci della lista della spesa")
+          summary="Tick (or untick) items of the shopping list")
 async def spunta_spesa(body: ShopCheck, m: Mealie = Depends(mealie)):
     lst = await _pick_list(m, body.lista, create=False)
     if lst is None:
@@ -1162,7 +1158,7 @@ async def spunta_spesa(body: ShopCheck, m: Mealie = Depends(mealie)):
 
 
 @app.post("/spesa/svuota", operation_id="svuota_spesa", **R,
-          summary="Elimina dalla lista le voci spuntate (o tutte, con solo_spuntati=false)")
+          summary="Delete the ticked items from the list (or all of them, with solo_spuntati=false)")
 async def svuota_spesa(body: ShopClear, m: Mealie = Depends(mealie)):
     lst = await _pick_list(m, body.lista, create=False)
     if lst is None:

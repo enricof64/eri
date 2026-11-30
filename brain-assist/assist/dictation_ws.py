@@ -30,6 +30,7 @@ from . import config, live_stt, llm
 from .auth import cross_site, principal_from_headers, verify_token
 from .errors import ApiError
 from .ws import _close, _proxied, pcm_to_wav
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.dictation_ws")
 
@@ -37,7 +38,7 @@ MAX_BYTES = 10 * 1024 * 1024        # like POST /v1/app/transcribe: ~5 min of PC
 
 
 def _lang(raw) -> Optional[str]:
-    lg = str(raw or "it").strip().lower()[:5]
+    lg = str(raw or default_lang()).strip().lower()[:5]
     return None if lg == "auto" or not lg.replace("-", "").isalpha() else lg
 
 

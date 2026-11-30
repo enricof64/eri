@@ -20,6 +20,7 @@ import array
 import math
 import re
 from typing import List, Optional, Sequence, Tuple
+from .lang import default_lang
 
 IN_RATE = 16000
 OUT_RATE = 24000
@@ -83,7 +84,7 @@ _WORD = re.compile(r"[\wàèéìòóù']+", re.IGNORECASE)
 COMPLETE_MIN_WORDS = 5     # a sentence ending in «.» reads finished from here
 
 
-def utterance_complete(text: str, lang: str = "it") -> Optional[bool]:
+def utterance_complete(text: str, lang: Optional[str] = None) -> Optional[bool]:
     """True = reads as a finished request, False = clearly unfinished, None =
     cannot tell (the phone keeps its normal silence). Conservative: cutting
     the user mid-sentence is worse than a little more wait."""
@@ -97,7 +98,7 @@ def utterance_complete(text: str, lang: str = "it") -> Optional[bool]:
         return None             # «Ehm.», «Allora.»: too little to judge
     if t[-1] in "?!":
         return True
-    if (lang or "it").lower().startswith("it") and words[-1] in _OPEN_WORDS:
+    if (lang or default_lang()).lower().startswith("it") and words[-1] in _OPEN_WORDS:
         return False
     if t[-1] == ".":
         # Whisper ends almost every transcript with a full stop, also a

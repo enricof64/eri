@@ -525,13 +525,10 @@ router = APIRouter()
 
 
 @router.get("/alimenti/info", operation_id="info_alimento", response_class=PlainTextResponse,
-            summary="Scheda di un alimento: valori nutrizionali per 100 g, allergeni, stagionalità in Italia, "
-                    "conservazione, usi. nome='stagione' = cosa è di stagione questo mese")
-async def info_alimento(nome: str = Query(..., min_length=2, description="es. zucca, branzino, ceci; "
-                                          "anche un prodotto confezionato o un codice a barre"),
-                        confezionato: bool = Query(False, description="cerca anche fra i prodotti "
-                                                   "confezionati (Open Food Facts)"),
-                        mese: Optional[int] = Query(None, ge=1, le=12, description="solo con nome='stagione'")):
+            summary="Profile of a food: nutrition per 100 g, allergens, seasonality in Italy, storage, uses. nome='stagione' = what is in season this month")
+async def info_alimento(nome: str = Query(..., min_length=2, description="e.g. pumpkin, sea bass, chickpeas; also a packaged product or a barcode"),
+                        confezionato: bool = Query(False, description="also search packaged products (Open Food Facts)"),
+                        mese: Optional[int] = Query(None, ge=1, le=12, description="only with nome='stagione'")):
     n = nome.strip()
     if re.search(r"\bstagione\b", fold(n)) and not resolve(n):
         return testo(stagione_text(mese or _month()))
@@ -539,8 +536,7 @@ async def info_alimento(nome: str = Query(..., min_length=2, description="es. zu
 
 
 @router.get("/alimenti/abbinamenti", operation_id="abbinamenti", response_class=PlainTextResponse,
-            summary="Con cosa sta bene un ingrediente: abbinamenti con il perché (classico, aromi in comune, "
-                    "contrasto, umami, stagione) e piatti classici italiani e internazionali")
-async def abbinamenti(ingrediente: str = Query(..., min_length=2, description="es. zucca, salmone, fragole"),
+            summary="What goes well with an ingredient: pairings with the reason why (classic, shared aromas, contrast, umami, season) and classic Italian and international dishes")
+async def abbinamenti(ingrediente: str = Query(..., min_length=2, description="e.g. zucca, salmone, fragole"),
                       limite: int = Query(10, ge=3, le=20)):
     return testo(abbinamenti_text(ingrediente.strip(), limite))

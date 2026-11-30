@@ -1,12 +1,14 @@
 """User-facing strings of the MCP client (notifications, approval texts).
 
-Language: `ASSIST_LANG`, falling back to `CHAT_HISTORY_LANG`, default `it`.
+Language: `ASSIST_LANG`, falling back to `CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian).
 Strings for the MODEL are English (the model answers in the user's language
 anyway); strings a PERSON reads are translated here.
 """
 from __future__ import annotations
 
 import os
+
+from ..lang import default_lang
 
 TEXTS = {
     "approval_label": {"it": "usare «{tool}» su {server}", "en": "use «{tool}» on {server}",
@@ -46,7 +48,7 @@ TEXTS = {
 
 
 def lang() -> str:
-    v = (os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    v = default_lang()
     return v if v in ("it", "en", "fr") else "en"
 
 

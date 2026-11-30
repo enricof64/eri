@@ -16,6 +16,7 @@ from .. import http, sources
 from ..untrusted import wrap_untrusted
 from ..mcp_client import netguard
 from ..config import settings
+from ..lang import default_lang
 from . import ServerTool, ToolContext, clip, register, report
 
 
@@ -50,7 +51,7 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return SEARCH_UNAVAILABLE
     try:
         r = await http.client().get(f"{base}/search", timeout=8, params={
-            "q": q, "format": "json", "language": args.get("language") or "it", "safesearch": 0})
+            "q": q, "format": "json", "language": args.get("language") or default_lang(), "safesearch": 0})
         r.raise_for_status()
         d = r.json()
         if not isinstance(d, dict):

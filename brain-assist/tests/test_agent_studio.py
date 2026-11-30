@@ -181,14 +181,16 @@ IDENT = __import__("re").compile(r"\b[a-z]+(?:_[a-z0-9]+)+\*?|\b(?:mcp|oapi)__[a
 
 
 @pytest.mark.parametrize("pid", sorted(PACKAGED))
-def test_packaged_presets_ship_italian_and_english(pid):
+def test_packaged_presets_ship_english_and_italian(pid):
+    # English is the base (rule of 2026-11-30); Italian is the `i18n.it` variant
     d = json.loads(PACKAGED[pid].read_text(encoding="utf-8"))
-    assert d["lang"] == "it" and set(d["i18n"]) == {"en"}
-    en = d["i18n"]["en"]
-    assert set(en) == {"name", "description", "instructions", "starters"}
-    assert len(en["starters"]) == len(d["starters"]) and en["instructions"] != d["instructions"]
-    # every tool and parameter name of the Italian text survives the translation
-    missing = sorted(set(IDENT.findall(d["instructions"])) - set(IDENT.findall(en["instructions"])))
+    assert d["lang"] == "en" and set(d["i18n"]) == {"it"}
+    it = d["i18n"]["it"]
+    assert set(it) == {"description", "instructions", "starters"}
+    assert len(it["starters"]) == len(d["starters"]) and it["instructions"] != d["instructions"]
+    assert it["description"] != d["description"]
+    # every tool and parameter name of the Italian text survives in the English base
+    missing = sorted(set(IDENT.findall(it["instructions"])) - set(IDENT.findall(d["instructions"])))
     assert not missing, missing
     assert len(PACKAGED[pid].read_bytes()) <= studio.MAX_PRESET_BYTES
 
@@ -230,9 +232,9 @@ def test_install_in_the_callers_language_then_switch(client, fam):
                       headers=A).json()["error"]["code"] == "agents.language_unknown"
     # only editors switch; bob cannot see alice's private agent at all
     assert client.put(f"/v1/agents/{a['id']}/language", json={"lang": "it"}, headers=B).status_code == 404
-    # no language asked (older apps): the preset's own, as before
+    # no language asked (older apps): the preset's own, which is English
     rb = client.post("/v1/agents/presets/eri-tarot/install", json={}, headers=B).json()
-    assert "(default Italian)" in rb["instructions"] and rb["lang"] == "it"
+    assert "(default Italian)" not in rb["instructions"] and rb["lang"] == "en"
 
 
 def test_import_falls_back_to_english_key_by_key(client, fam):

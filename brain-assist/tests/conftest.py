@@ -63,6 +63,9 @@ os.environ.update({
     "BRAIN_DEFAULT_USER": "erin", "BRAIN_OWNER_NAME": "Erin",
     "OPS_SSH_TARGET": "root@192.0.2.10",
     "WEATHER_HOME_NAME": "Springfield", "WEATHER_HOME_LAT": "48.90", "WEATHER_HOME_LON": "2.31",
+    # The suite was written against the Italian texts; the server default is English since
+    # 2026-11-30 (tests/test_lang_default.py covers the default itself).
+    "ASSIST_LANG": "it",
 })
 # P9: archivi su disco in una cartella temporanea (mai /data), worker dei
 # lavori in background spento (i test lo pilotano con process_next), posta e

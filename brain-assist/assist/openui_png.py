@@ -25,6 +25,7 @@ from typing import Any, Dict, Optional, Tuple
 import httpx
 
 from . import http
+from .lang import default_lang
 
 log = logging.getLogger("brain-assist.openui_png")
 
@@ -67,13 +68,13 @@ def _sem() -> asyncio.Semaphore:
     return _SEM
 
 
-async def render(art: Dict[str, Any], version: Dict[str, Any], lang: str = "it") -> Optional[bytes]:
+async def render(art: Dict[str, Any], version: Dict[str, Any], lang: Optional[str] = None) -> Optional[bytes]:
     """The card as PNG bytes, or None (the caller falls back to text)."""
     if not enabled():
         return None
     from .artifacts import render as viewer
     try:
-        doc, _ = viewer.document(art, version, theme="light", lang=lang, shot=True)
+        doc, _ = viewer.document(art, version, theme="light", lang=lang or default_lang(), shot=True)
     except Exception:  # noqa: BLE001 - a broken artifact is just «no image»
         log.exception("openui_png: documento non generato")
         return None

@@ -48,6 +48,7 @@ from .. import steps as _steps
 from .. import sources as _sources
 from ..config import settings
 from ..errors import ApiError
+from ..lang import default_lang
 from .store import CATEGORIES, HistoryStore, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
 
 log = logging.getLogger("brain-assist.history")
@@ -97,7 +98,7 @@ def cfg() -> Dict[str, Any]:
         "shared_delete": shared_delete if shared_delete in ("admins", "members", "none") else "admins",
         "daily": tuple(x.strip() for x in (e.get("CHAT_HISTORY_DAILY", "assistant") or "").split(",")
                        if x.strip() in ("assistant", "api")),
-        "lang": (e.get("CHAT_HISTORY_LANG", "it") or "it").strip().lower()[:2],
+        "lang": default_lang(),
     }
 
 

@@ -43,6 +43,7 @@ from .. import brain
 from .. import owner as _owner
 from ..auth import Principal, verify_token
 from ..errors import ApiError
+from ..lang import default_lang
 
 log = logging.getLogger("brain-assist.channels")
 
@@ -145,7 +146,7 @@ class WhatsAppConf:
     bridge_token_env: str = "WA_BRIDGE_TOKEN"
     session_ttl_s: float = 6 * 3600
     voice_reply: bool = True
-    stt_language: str = "it"
+    stt_language: str = ""
     # Words that count as a mention in groups in `mention` mode
     # (besides the real @mention and the reply to an ERI message).
     # Empty by default: "eri" in Italian is also the verb ("tu eri").
@@ -213,7 +214,7 @@ def parse(raw: Dict[str, Any]) -> ChannelsConf:
         bridge_token_env=wa.get("bridge_token_env") or "WA_BRIDGE_TOKEN",
         session_ttl_s=float(wa.get("session_ttl_s", 6 * 3600)),
         voice_reply=bool(wa.get("voice_reply", True)),
-        stt_language=wa.get("stt_language") or "it",
+        stt_language=wa.get("stt_language") or default_lang(),
         mention_names=[str(x).lower() for x in wa.get("mention_names") or [] if str(x).strip()],
         identities=ids, groups=groups, secretary=sconf,
         health_interval_s=float(wa.get("health_interval_s", 60)))

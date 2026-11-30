@@ -17,6 +17,7 @@ from .. import brain, warmcache
 from ..auth import Principal, require_principal
 from ..dates import tz as home_tz
 from ..errors import ApiError, body
+from ..lang import default_lang
 from . import nlparse, planner, resolve, service, shared, shopping
 from .backend import ConflictError
 
@@ -521,7 +522,7 @@ async def parse(request: Request, p: Principal = Depends(require_principal)):
     text = str(d.get("text") or "").strip()
     if not text or len(text) > 1000:
         raise ApiError(422, "tasks.invalid", "text must be 1–1000 characters")
-    return await nlparse.parse(text, lang=str(d.get("lang") or "it")[:5], now=d.get("now"),
+    return await nlparse.parse(text, lang=str(d.get("lang") or default_lang())[:5], now=d.get("now"),
                                lists=[str(x)[:100] for x in (d.get("lists") or [])][:50],
                                labels=[str(x)[:60] for x in (d.get("labels") or [])][:100])
 
@@ -545,7 +546,7 @@ async def plan_today(request: Request, p: Principal = Depends(require_principal)
         if now.tzinfo is None:
             now = now.replace(tzinfo=home_tz())
     ctx = await service.for_principal(p)
-    return await planner.plan(ctx, now=now, lang=str(d.get("lang") or "it")[:5])
+    return await planner.plan(ctx, now=now, lang=str(d.get("lang") or default_lang())[:5])
 
 
 @router.post("/breakdown")
@@ -561,7 +562,7 @@ async def breakdown(request: Request, p: Principal = Depends(require_principal))
     ctx = await service.for_principal(p)
     return await planner.breakdown(ctx, list_id=opt("list_id", 500), task_id=opt("task_id", 500), ref=opt("ref", 20),
                                    title=opt("title", 500), notes=str(d.get("notes") or "")[:2000],
-                                   create_subtasks=d.get("create") is True, lang=str(d.get("lang") or "it")[:5])
+                                   create_subtasks=d.get("create") is True, lang=str(d.get("lang") or default_lang())[:5])
 
 
 # ── the Mealie shopping list (§36.10): `/v1/tasks/shopping/*` ───────────────

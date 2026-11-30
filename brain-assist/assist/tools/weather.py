@@ -10,6 +10,7 @@ from typing import Any, Dict
 
 from .. import here as here_mod
 from .. import http, osm
+from ..lang import default_lang
 from ..config import settings
 from . import HERE_HINT, ServerTool, ToolContext, register, report
 
@@ -33,7 +34,7 @@ async def _geocode(place: str) -> dict:
     if key in _GEO:
         return _GEO[key]
     g = await http.client().get("https://geocoding-api.open-meteo.com/v1/search", timeout=5,
-                                params={"name": place, "count": 1, "language": "it"})
+                                params={"name": place, "count": 1, "language": default_lang()})
     g.raise_for_status()
     res = (g.json().get("results") or [])
     loc = res[0] if res else {}

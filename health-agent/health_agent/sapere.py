@@ -647,9 +647,7 @@ router = APIRouter()
 
 
 @router.get("/manuale/cerca", operation_id="cerca_manuale_salute", response_class=PlainTextResponse,
-            summary="Cerca nel manuale di salute (esami del sangue e valori, integratori con dosi, limiti e "
-                    "interazioni, sonno, HRV e recupero, allenamento, nutrizione, sintomi e segnali d'allarme, "
-                    "cure in Italia/Francia): passaggi con fonte e licenza da citare")
+            summary="Search the health manual (blood tests and values, supplements with doses, limits and interactions, sleep, HRV and recovery, training, nutrition, symptoms and red flags, care in Italy/France): passages with a source and licence to cite")
 async def cerca_manuale_salute(q: str = Query(..., min_length=2, description="domanda o parole chiave, in italiano"),
                                limite: int = Query(4, ge=1, le=8)):
     m = get()

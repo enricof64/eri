@@ -34,6 +34,7 @@ from .. import brain, llm
 from ..config import settings
 from ..dates import tz as home_tz
 from ..errors import ApiError
+from ..lang import default_lang
 from ..untrusted import wrap_untrusted
 from .model import Task, TaskList, parse_when
 from .service import Ctx, all_tasks, create, due_key, is_overdue, mine_to_do
@@ -199,10 +200,10 @@ def _item_json(i: _Item, at: Optional[str] = None, note: str = "") -> Dict[str, 
             "at": at or i.at, "note": note}
 
 
-async def plan(ctx: Ctx, *, now: Optional[datetime] = None, lang: str = "it") -> Dict[str, Any]:
+async def plan(ctx: Ctx, *, now: Optional[datetime] = None, lang: Optional[str] = None) -> Dict[str, Any]:
     tz = home_tz()
     now = (now or datetime.now(tz)).astimezone(tz)
-    lang = "en" if str(lang).lower().startswith("en") else "it"
+    lang = "it" if str(lang or default_lang()).lower().startswith("it") else "en"
     lists, tasks = await all_tasks(ctx)
     items = _candidates(lists, tasks, ctx.user_id, now, tz)
     adhd = adhd_on(ctx.user_id)
@@ -300,8 +301,8 @@ def _clean_steps(raw: Any, existing: List[str]) -> List[str]:
 
 async def breakdown(ctx: Ctx, *, list_id: Optional[str] = None, task_id: Optional[str] = None,
                     ref: Optional[str] = None, title: Optional[str] = None, notes: str = "",
-                    create_subtasks: bool = False, lang: str = "it") -> Dict[str, Any]:
-    lang = "en" if str(lang).lower().startswith("en") else "it"
+                    create_subtasks: bool = False, lang: Optional[str] = None) -> Dict[str, Any]:
+    lang = "it" if str(lang or default_lang()).lower().startswith("it") else "en"
     parent: Optional[Task] = None
     subs: List[Task] = []
     if (list_id and task_id) or ref:
