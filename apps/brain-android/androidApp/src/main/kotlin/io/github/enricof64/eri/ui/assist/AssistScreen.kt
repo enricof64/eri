@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.ui.assist
 
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import android.Manifest
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.app.Activity
@@ -117,10 +122,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.material.icons.rounded.ArrowUpward
 
 private val suggestions = listOf(
-    "Cosa ho in agenda oggi?",
-    "Cosa so di Anna?",
-    "Timer di 3 minuti",
-    "Ricordami di pagare il bollo",
+    Res.string.assist_sug_agenda,
+    Res.string.assist_sug_person,
+    Res.string.assist_sug_timer,
+    Res.string.assist_sug_remind,
 )
 
 /**
@@ -178,14 +183,16 @@ fun AssistScreen(vm: AssistViewModel, modifier: Modifier = Modifier) {
         val u = photoUri
         if (ok && u != null) vm.attach(u, ImageSource.CAMERA) else PhotoFiles.clear(ctx)
     }
+    val noCameraMsg = stringResource(Res.string.assist_no_camera)
+    val cameraPermMsg = stringResource(Res.string.assist_camera_permission)
     fun shoot() {
         val u = PhotoFiles.newUri(ctx).also { photoUri = it }
         runCatching { takePicture.launch(u) }.onFailure {
-            Toast.makeText(ctx, "Nessuna app fotocamera disponibile", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, noCameraMsg, Toast.LENGTH_SHORT).show()
         }
     }
     val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) shoot() else Toast.makeText(ctx, "Serve il permesso della fotocamera per scattare", Toast.LENGTH_LONG).show()
+        if (ok) shoot() else Toast.makeText(ctx, cameraPermMsg, Toast.LENGTH_LONG).show()
     }
 
     LaunchedEffect(ui.messages.size, ui.sending) {
@@ -264,10 +271,10 @@ fun AssistScreen(vm: AssistViewModel, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { vm.resolveVoiceConfirmation(false) },
             icon = { Icon(Icons.Rounded.WarningAmber, null) },
-            title = { Text("Confermi?") },
+            title = { Text(stringResource(Res.string.assist_confirm)) },
             text = { ConfirmBody(action, onEdit = vm::editVoiceConfirmation) },
-            confirmButton = { TextButton(onClick = { vm.resolveVoiceConfirmation(true) }) { Text("Esegui") } },
-            dismissButton = { TextButton(onClick = { vm.resolveVoiceConfirmation(false) }) { Text("Annulla") } },
+            confirmButton = { TextButton(onClick = { vm.resolveVoiceConfirmation(true) }) { Text(stringResource(Res.string.assist_run)) } },
+            dismissButton = { TextButton(onClick = { vm.resolveVoiceConfirmation(false) }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 
@@ -275,30 +282,30 @@ fun AssistScreen(vm: AssistViewModel, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { vm.resolveConfirmation(false) },
             icon = { Icon(Icons.Rounded.WarningAmber, null) },
-            title = { Text("Confermi?") },
+            title = { Text(stringResource(Res.string.assist_confirm)) },
             text = { ConfirmBody(action, onEdit = vm::editConfirmation) },
-            confirmButton = { TextButton(onClick = { vm.resolveConfirmation(true) }) { Text("Esegui") } },
-            dismissButton = { TextButton(onClick = { vm.resolveConfirmation(false) }) { Text("Annulla") } },
+            confirmButton = { TextButton(onClick = { vm.resolveConfirmation(true) }) { Text(stringResource(Res.string.assist_run)) } },
+            dismissButton = { TextButton(onClick = { vm.resolveConfirmation(false) }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 }
 
 /** The 5 labels of the header, one per orb mode (README «ERI»). */
-internal fun eriModeLabel(m: OrbMode): String = when (m) {
-    OrbMode.IDLE -> "PRONTA"
-    OrbMode.LISTENING -> "TI ASCOLTO"
-    OrbMode.THINKING -> "STO PENSANDO"
-    OrbMode.SPEAKING -> "STA PARLANDO"
-    OrbMode.ERROR -> "OFFLINE"
+internal fun eriModeLabel(m: OrbMode): StringResource = when (m) {
+    OrbMode.IDLE -> Res.string.assist_mode_idle
+    OrbMode.LISTENING -> Res.string.assist_mode_listening
+    OrbMode.THINKING -> Res.string.assist_mode_thinking
+    OrbMode.SPEAKING -> Res.string.assist_mode_speaking
+    OrbMode.ERROR -> Res.string.assist_mode_error
 }
 
 /** The empty state's title for each mode. */
-internal fun eriTitle(m: OrbMode): String = when (m) {
-    OrbMode.IDLE -> "Chiedi a ERI"
-    OrbMode.LISTENING -> "Ti ascolto…"
-    OrbMode.THINKING -> "Ci penso…"
-    OrbMode.SPEAKING -> "Ecco cosa ho trovato"
-    OrbMode.ERROR -> "ERI non è raggiungibile"
+internal fun eriTitle(m: OrbMode): StringResource = when (m) {
+    OrbMode.IDLE -> Res.string.assist_title_idle
+    OrbMode.LISTENING -> Res.string.assist_listening
+    OrbMode.THINKING -> Res.string.assist_thinking
+    OrbMode.SPEAKING -> Res.string.assist_title_speaking
+    OrbMode.ERROR -> Res.string.assist_title_error
 }
 
 /** ERI's state: the voice phase when a voice session is open, else «thinking» while a text turn runs. */
@@ -314,9 +321,9 @@ private fun EriHeader(mode: OrbMode, onNew: (() -> Unit)?, modifier: Modifier = 
     val c = BrainTheme.colors
     Row(modifier.fillMaxWidth().height(56.dp).padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("ERI", style = BrainType.cardTitle.copy(fontSize = 17.sp, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f))
-        Text(eriModeLabel(mode), style = BrainType.overline.copy(letterSpacing = 0.06.em), color = c.t3)
+        Text(stringResource(eriModeLabel(mode)), style = BrainType.overline.copy(letterSpacing = 0.06.em), color = c.t3)
         IconButton(onClick = { onNew?.invoke() }, enabled = onNew != null) {
-            Icon(Icons.Rounded.EditNote, "Nuova conversazione", tint = if (onNew != null) c.t1 else c.t3)
+            Icon(Icons.Rounded.EditNote, stringResource(Res.string.assist_new_chat), tint = if (onNew != null) c.t1 else c.t3)
         }
     }
 }
@@ -338,9 +345,9 @@ private fun EmptyAssist(visuals: io.github.enricof64.eri.ui.components.VoiceVisu
             visuals, size = orbSize,
             style = io.github.enricof64.eri.ui.components.OrbStyle.Hero.copy(bias = tod.bias),
         )
-        Text(eriTitle(mode), style = BrainType.screenTitle.copy(letterSpacing = (-1).sp), color = c.t1, textAlign = TextAlign.Center)
+        Text(stringResource(eriTitle(mode)), style = BrainType.screenTitle.copy(letterSpacing = (-1).sp), color = c.t1, textAlign = TextAlign.Center)
         Text(
-            "Memorie, agenda, task e contatti. ERI cerca nel tuo ERI Brain e agisce sul telefono.",
+            stringResource(Res.string.assist_intro),
             style = BrainType.bodySmall, color = c.t2, textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 290.dp),
         )
@@ -349,7 +356,7 @@ private fun EmptyAssist(visuals: io.github.enricof64.eri.ui.components.VoiceVisu
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            suggestions.forEach { sg -> io.github.enricof64.eri.ui.components.BrainButton(sg, { onSuggestion(sg) }, filled = false, height = 38.dp) }
+            suggestions.forEach { sg -> val sgText = stringResource(sg); io.github.enricof64.eri.ui.components.BrainButton(stringResource(sg), { onSuggestion(sgText) }, filled = false, height = 38.dp) }
         }
         Spacer(Modifier.height(Space.lg))
     }
@@ -369,7 +376,7 @@ private fun MessageRow(m: ChatMessage, live: Boolean = false) {
                 // P3: l'immagine mandata con la domanda, in miniatura
                 m.image?.let { img ->
                     Image(
-                        img.asImageBitmap(), "Immagine mandata",
+                        img.asImageBitmap(), stringResource(Res.string.assist_image_sent),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).size(width = 180.dp, height = 140.dp)
                             .clip(RoundedCornerShape(16.dp, 16.dp, 6.dp, 6.dp)),
@@ -442,10 +449,10 @@ private fun TimingsRow(timings: List<Timings>, clientMs: Long?, voiceMs: Long? =
     val t = timings.firstOrNull()
     val serverTotal = timings.mapNotNull { it.total }.takeIf { it.isNotEmpty() }?.sum()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        clientMs?.let { MetaChip("telefono ${ms(it.toDouble())}") }
-        voiceMs?.let { MetaChip("voce ${ms(it.toDouble())}") }
+        clientMs?.let { MetaChip(stringResource(Res.string.assist_t_phone, ms(it.toDouble()).orEmpty())) }
+        voiceMs?.let { MetaChip(stringResource(Res.string.assist_t_voice, ms(it.toDouble()).orEmpty())) }
         ms(serverTotal)?.let { MetaChip("server $it") }
-        ms(t?.llmFirstToken)?.let { MetaChip("1° token $it") }
+        ms(t?.llmFirstToken)?.let { MetaChip(stringResource(Res.string.assist_t_first_token, it)) }
         ms(t?.llmTotal)?.let { MetaChip("LLM $it") }
         timings.flatMap { it.tools }.forEach { tool ->
             MetaChip("${tool.label} ${ms(tool.ms) ?: "—"}", failed = tool.ok == false)
@@ -477,7 +484,7 @@ private fun ToolsUsedRow(tools: List<ToolTiming>) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(top = Space.xs)) {
         Text(
-            (if (open) "▾ " else "▸ ") + "Strumenti usati (${tools.size})",
+            (if (open) "▾ " else "▸ ") + stringResource(Res.string.assist_tools_used, tools.size),
             style = BrainType.mono.copy(fontSize = 11.sp), color = muted,
             modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = 2.dp),
         )
@@ -485,9 +492,9 @@ private fun ToolsUsedRow(tools: List<ToolTiming>) {
             val parts = listOfNotNull(
                 t.label,
                 t.source,
-                t.results?.let { "$it risultati" },
+                t.results?.let { pluralStringResource(Res.plurals.assist_results, it, it) },
                 ms(t.ms),
-                t.err?.let { "errore: ${ToolLog.shortErr(it)}" },
+                t.err?.let { stringResource(Res.string.assist_tool_error, ToolLog.shortErr(it)) },
             )
             Text(
                 parts.joinToString(" · "),
@@ -504,7 +511,7 @@ private fun Typing(reasoning: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         EriOrb(size = 28.dp, mode = OrbMode.THINKING, style = io.github.enricof64.eri.ui.components.OrbStyle.Avatar)
         Text(
-            if (reasoning) "Ci sto pensando bene…" else "Cerco nelle memorie…",
+            stringResource(if (reasoning) Res.string.assist_typing_reasoning else Res.string.assist_typing_search),
             style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = BrainTheme.colors.t3,
         )
     }
@@ -535,7 +542,7 @@ private fun Composer(
     val sendBg by animateColorAsState(if (canSend) c.t1 else c.s2, label = "send")
     val micBg by animateColorAsState(if (voiceOn) c.t1 else Color.Transparent, label = "mic")
     Column(modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        io.github.enricof64.eri.ui.components.BrainChip("Ragiona", reasoning, onToggleReasoning, icon = Icons.Rounded.Psychology)
+        io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.assist_reason), reasoning, onToggleReasoning, icon = Icons.Rounded.Psychology)
         val shape = RoundedCornerShape(27.dp)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 54.dp)
@@ -549,7 +556,7 @@ private fun Composer(
             AttachMenuButton(onGallery = onGallery, onPhoto = onPhoto)
             TextField(
                 value = value, onValueChange = onValueChange,
-                placeholder = { Text("Scrivi a ERI…", style = BrainType.body, color = c.t3) },
+                placeholder = { Text(stringResource(Res.string.assist_write), style = BrainType.body, color = c.t3) },
                 textStyle = BrainType.body.copy(color = c.t1),
                 maxLines = 5,
                 colors = TextFieldDefaults.colors(
@@ -573,7 +580,7 @@ private fun Composer(
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(micBg).clickable(onClick = onMic),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Mic, "Parla con ERI", tint = if (voiceOn) c.bg else c.t1, modifier = Modifier.size(21.dp)) }
+            ) { Icon(Icons.Rounded.Mic, stringResource(Res.string.nav_talk_eri), tint = if (voiceOn) c.bg else c.t1, modifier = Modifier.size(21.dp)) }
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(sendBg).clickable(enabled = canSend, onClick = onSend),
                 contentAlignment = Alignment.Center,
@@ -586,14 +593,14 @@ private fun Composer(
 @Composable
 private fun VoiceStrip(v: VoiceState, outputLevel: () -> Float, onStop: () -> Unit) {
     val line = when (v.phase) {
-        VoicePhase.CONNECTING -> "Mi collego…"
-        VoicePhase.LISTENING -> if (v.followup) "Ti ascolto ancora…" else "Ti ascolto…"
-        VoicePhase.HEARING -> "Ti ascolto…"
-        VoicePhase.THINKING -> v.status ?: v.transcript.takeIf { it.isNotBlank() }?.let { "«$it»" } ?: "Ci penso…"
+        VoicePhase.CONNECTING -> stringResource(Res.string.assist_connecting)
+        VoicePhase.LISTENING -> if (v.followup) stringResource(Res.string.assist_listening_again) else stringResource(Res.string.assist_listening)
+        VoicePhase.HEARING -> stringResource(Res.string.assist_listening)
+        VoicePhase.THINKING -> v.status ?: v.transcript.takeIf { it.isNotBlank() }?.let { "«$it»" } ?: stringResource(Res.string.assist_thinking)
         VoicePhase.SPEAKING -> v.answer.ifBlank { "…" }
-        VoicePhase.CONFIRMING -> "Serve la tua conferma"
-        VoicePhase.ERROR -> v.error ?: "Errore"
-        VoicePhase.IDLE -> v.error ?: if (!v.micAvailable) "Microfono non disponibile" else "Tocca il microfono per parlare"
+        VoicePhase.CONFIRMING -> stringResource(Res.string.assist_needs_confirm)
+        VoicePhase.ERROR -> v.error ?: androidx.compose.ui.res.stringResource(io.github.enricof64.eri.R.string.error_generic)
+        VoicePhase.IDLE -> v.error ?: if (!v.micAvailable) stringResource(Res.string.assist_mic_unavailable) else stringResource(Res.string.assist_tap_mic)
     }
     val input by rememberUpdatedState(v.inputLevel)
     val visuals = io.github.enricof64.eri.ui.components.rememberVoiceVisuals(
@@ -613,7 +620,7 @@ private fun VoiceStrip(v: VoiceState, outputLevel: () -> Float, onStop: () -> Un
                 io.github.enricof64.eri.ui.components.VoiceWaveform(visuals, Modifier.matchParentSize().alpha(0.3f))
                 Text(line, style = BrainType.bodySmall, color = BrainTheme.colors.t1, maxLines = 2)
             }
-            IconButton(onClick = onStop) { Icon(Icons.Rounded.Close, "Chiudi la voce") }
+            IconButton(onClick = onStop) { Icon(Icons.Rounded.Close, stringResource(Res.string.assist_close_voice)) }
         }
     }
 }
@@ -641,9 +648,9 @@ private fun PendingImageRow(
         Text(
             when {
                 error != null -> error
-                attaching -> "Preparo l'immagine…"
-                voiceOn -> "Parte con la prossima domanda, scritta o a voce"
-                else -> "Parte con il prossimo messaggio"
+                attaching -> stringResource(Res.string.assist_preparing_image)
+                voiceOn -> stringResource(Res.string.assist_goes_with_next_voice)
+                else -> stringResource(Res.string.assist_goes_with_next)
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (error != null) BrainTheme.colors.rose else MaterialTheme.colorScheme.onSurfaceVariant,

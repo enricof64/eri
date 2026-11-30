@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Assist screen (androidApp AssistScreen), moved out of Kotlin literals. -->
+    <string name="assist_camera_permission">Camera permission is needed to take a photo</string>
+    <string name="assist_close_voice">Close voice</string>
+    <string name="assist_confirm">Confirm?</string>
+    <string name="assist_connecting">Connecting…</string>
+    <string name="assist_goes_with_next">Goes with the next message</string>
+    <string name="assist_goes_with_next_voice">Goes with the next question, typed or spoken</string>
+    <string name="assist_image_sent">Image sent</string>
+    <string name="assist_intro">Memories, agenda, tasks and contacts. ERI searches your ERI Brain and acts on the phone.</string>
+    <string name="assist_listening">Listening…</string>
+    <string name="assist_listening_again">Still listening…</string>
+    <string name="assist_mic_unavailable">Microphone unavailable</string>
+    <string name="assist_mode_error">OFFLINE</string>
+    <string name="assist_mode_idle">READY</string>
+    <string name="assist_mode_listening">LISTENING</string>
+    <string name="assist_mode_speaking">SPEAKING</string>
+    <string name="assist_mode_thinking">THINKING</string>
+    <string name="assist_needs_confirm">Your confirmation is needed</string>
+    <string name="assist_new_chat">New conversation</string>
+    <string name="assist_no_camera">No camera app available</string>
+    <string name="assist_preparing_image">Preparing the image…</string>
+    <string name="assist_reason">Reason</string>
+    <plurals name="assist_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="assist_run">Run</string>
+    <string name="assist_sug_agenda">What is on my agenda today?</string>
+    <string name="assist_sug_person">What do I know about Anna?</string>
+    <string name="assist_sug_remind">Remind me to pay the road tax</string>
+    <string name="assist_sug_timer">3 minute timer</string>
+    <string name="assist_t_first_token">1st token %1$s</string>
+    <string name="assist_t_phone">phone %1$s</string>
+    <string name="assist_t_voice">voice %1$s</string>
+    <string name="assist_tap_mic">Tap the microphone to talk</string>
+    <string name="assist_thinking">Thinking…</string>
+    <string name="assist_title_error">ERI is unreachable</string>
+    <string name="assist_title_idle">Ask ERI</string>
+    <string name="assist_title_speaking">Here is what I found</string>
+    <string name="assist_tool_error">error: %1$s</string>
+    <string name="assist_tools_used">Tools used (%1$d)</string>
+    <string name="assist_typing_reasoning">Thinking it through…</string>
+    <string name="assist_typing_search">Searching the memories…</string>
+    <string name="assist_write">Write to ERI…</string>
+</resources>

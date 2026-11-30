@@ -2,7 +2,9 @@
 <resources>
     <string name="action_cancel">Annulla</string>
     <string name="action_clear">Cancella</string>
+    <string name="action_continue">Continua</string>
     <string name="action_delete">Elimina</string>
+    <string name="action_not_now">Non ora</string>
     <string name="action_ok">OK</string>
     <string name="action_open_named">Apri %1$s</string>
     <string name="action_save">Salva</string>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Agenda settings card (androidApp AgendaSettingsCard), moved out of Kotlin literals. -->
+    <string name="agenda_blurb">The morning brief: a short notification, the full text in the “ERI Agenda” conversation.</string>
+    <string name="agenda_calendars">Calendars: %1$s</string>
+    <string name="agenda_change">Change</string>
+    <string name="agenda_choose_between">Choose between %1$s and %2$s.</string>
+    <string name="agenda_days">Days</string>
+    <string name="agenda_include">What to include</string>
+    <string name="agenda_loading">Loading…</string>
+    <string name="agenda_morning">Morning brief</string>
+    <string name="agenda_morning_sub">Events, tasks, weather, dinner, mail: only what you choose</string>
+    <string name="agenda_no_days">No days: the brief will not run</string>
+    <string name="agenda_no_profile">no profile</string>
+    <string name="agenda_no_profile_cap">No profile</string>
+    <string name="agenda_no_send">Nothing sent yet</string>
+    <string name="agenda_none">none</string>
+    <string name="agenda_none_visible">No calendar visible on the phone.</string>
+    <plurals name="agenda_on_server">
+        <item quantity="one">On the server for the next brief: %1$d event</item>
+        <item quantity="other">On the server for the next brief: %1$d events</item>
+    </plurals>
+    <string name="agenda_only_these">Only these go in the brief, and they are the only ones ERI reads from the phone.</string>
+    <string name="agenda_phone_cal">Phone work calendar</string>
+    <string name="agenda_phone_cal_sub">For the brief: only title, time, place and calendar name, kept in memory by the server and deleted as soon as used</string>
+    <string name="agenda_phone_title">Phone calendar</string>
+    <string name="agenda_pick">Choose</string>
+    <string name="agenda_rationale">To put your work calendar events (Exchange, Outlook, work Google) in the brief, ERI Brain asks for “Calendar”. You choose which calendars to read: events stay on the phone; only title, time, place and calendar name go to the server for the brief, which keeps them in memory and deletes them as soon as the brief is ready. No descriptions, attendees or links.</string>
+    <string name="agenda_retry">Retry</string>
+    <string name="agenda_sec_dinner">Dinner</string>
+    <string name="agenda_sec_events">Events</string>
+    <string name="agenda_sec_mail">Mail</string>
+    <string name="agenda_sec_reminders">Reminders</string>
+    <string name="agenda_sec_shopping">Shopping</string>
+    <string name="agenda_sec_sleep">Sleep</string>
+    <string name="agenda_sec_tasks">Tasks</string>
+    <string name="agenda_sec_weather">Weather</string>
+    <string name="agenda_sec_work">Work (phone)</string>
+    <string name="agenda_send_brief">Send the brief now</string>
+    <string name="agenda_send_now">Send now</string>
+    <string name="agenda_sent">Brief sent: find it in the “ERI Agenda” conversation</string>
+    <string name="agenda_server_missing">The server does not have ERI Agenda yet</string>
+    <string name="agenda_time">Time: %1$s (between %2$s and %3$s)</string>
+    <string name="agenda_time_title">Brief time</string>
+    <string name="agenda_title">ERI Agenda</string>
+    <string name="agenda_which">Which calendars?</string>
+</resources>

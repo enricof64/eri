@@ -3,40 +3,7 @@ io/github/enricof64/eri/MainActivity.kt:ERI Brain
 io/github/enricof64/eri/MainActivity.kt:Il tuo archivio personale ed ERI, in tasca.\nCollega il primo profilo per iniziare.
 io/github/enricof64/eri/MainActivity.kt:Link non riconosciuto: apro Oggi.
 io/github/enricof64/eri/MainActivity.kt:Senza fotocamera: incolla nel campo token il contenuto del QR o il token.
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Briefing del mattino
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Briefing inviato: lo trovi nella conversazione «ERI Agenda»
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Calendario del telefono
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Calendario di lavoro del telefono
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Cosa includere
 io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:EEE d MMM HH:mm
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:ERI Agenda
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:ERI Brain chiede «Calendario». Scegli tu quali calendari leggere: gli eventi restano sul telefono; 
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Il briefing del mattino: notifica breve, testo completo nella conversazione «ERI Agenda».
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Il server non ha ancora ERI Agenda
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Impegni, task, meteo, cena, posta: solo ciò che scegli
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Invia il briefing ora
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Invia ora
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun calendario visibile sul telefono.
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun giorno: il briefing non parte
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun invio ancora
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun profilo
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Non ora
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Ora del briefing
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Ora: ${p.time} (fra le ${p.window.from} e le ${p.window.to})
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Per il briefing: solo titolo, orario, luogo e nome del calendario, tenuti in memoria dal server e cancellati appena usati
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Per mettere nel briefing gli impegni del calendario di lavoro (Exchange, Outlook, Google di lavoro), 
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Quali calendari?
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Scegli fra le ${p?.window?.from} e le ${p?.window?.to}.
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Solo questi entrano nel briefing, e sono anche gli unici che ERI legge dal telefono.
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Sul server per il prossimo briefing: ${p.phone.count} eventi
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:e cancella appena il briefing è pronto. Niente descrizioni, partecipanti o link.
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:giovedì
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:lunedì
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:martedì
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:mercoledì
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:nessun profilo
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:per il briefing partono solo titolo, orario, luogo e nome del calendario, che il server tiene in memoria 
-io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:venerdì
 io/github/enricof64/eri/agenda/AgendaWork.kt:${events.size} eventi inviati
 io/github/enricof64/eri/agenda/AgendaWork.kt:Nessun calendario scelto
 io/github/enricof64/eri/agenda/AgendaWork.kt:Nessun profilo legato a ERI Agenda
@@ -397,35 +364,6 @@ io/github/enricof64/eri/share/ShareActivity.kt:Niente da condividere: l'app non 
 io/github/enricof64/eri/share/ShareActivity.kt:Sì, procedi
 io/github/enricof64/eri/share/ShareActivity.kt:sì
 io/github/enricof64/eri/share/ShareActivity.kt:«${f.name}» non si apre
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:$it risultati
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cerco nelle memorie…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Chiudi la voce
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ci penso…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ci sto pensando bene…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cosa ho in agenda oggi?
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cosa so di Anna?
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:ERI non è raggiungibile
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ecco cosa ho trovato
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Immagine mandata
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Memorie, agenda, task e contatti. ERI cerca nel tuo ERI Brain e agisce sul telefono.
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Mi collego…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Microfono non disponibile
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Nessuna app fotocamera disponibile
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Nuova conversazione
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parla con ERI
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parte con il prossimo messaggio
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parte con la prossima domanda, scritta o a voce
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ricordami di pagare il bollo
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:STA PARLANDO
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:STO PENSANDO
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Serve il permesso della fotocamera per scattare
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Serve la tua conferma
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Strumenti usati (${tools.size})
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:TI ASCOLTO
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ti ascolto ancora…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ti ascolto…
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Timer di 3 minuti
-io/github/enricof64/eri/ui/assist/AssistScreen.kt:Tocca il microfono per parlare
 io/github/enricof64/eri/ui/notifications/NotificationsCard.kt: else st.distributor}.
 io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Android non permette ancora le notifiche a ERI Brain.
 io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Attive tramite ${if (st.distributor == PushManager.NTFY_PACKAGE) 

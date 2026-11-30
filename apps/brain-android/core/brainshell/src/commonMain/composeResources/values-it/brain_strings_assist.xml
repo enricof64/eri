@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Assist screen (androidApp AssistScreen), moved out of Kotlin literals. -->
+    <string name="assist_camera_permission">Serve il permesso della fotocamera per scattare</string>
+    <string name="assist_close_voice">Chiudi la voce</string>
+    <string name="assist_confirm">Confermi?</string>
+    <string name="assist_connecting">Mi collego…</string>
+    <string name="assist_goes_with_next">Parte con il prossimo messaggio</string>
+    <string name="assist_goes_with_next_voice">Parte con la prossima domanda, scritta o a voce</string>
+    <string name="assist_image_sent">Immagine mandata</string>
+    <string name="assist_intro">Memorie, agenda, task e contatti. ERI cerca nel tuo ERI Brain e agisce sul telefono.</string>
+    <string name="assist_listening">Ti ascolto…</string>
+    <string name="assist_listening_again">Ti ascolto ancora…</string>
+    <string name="assist_mic_unavailable">Microfono non disponibile</string>
+    <string name="assist_mode_error">OFFLINE</string>
+    <string name="assist_mode_idle">PRONTA</string>
+    <string name="assist_mode_listening">TI ASCOLTO</string>
+    <string name="assist_mode_speaking">STA PARLANDO</string>
+    <string name="assist_mode_thinking">STO PENSANDO</string>
+    <string name="assist_needs_confirm">Serve la tua conferma</string>
+    <string name="assist_new_chat">Nuova conversazione</string>
+    <string name="assist_no_camera">Nessuna app fotocamera disponibile</string>
+    <string name="assist_preparing_image">Preparo l'immagine…</string>
+    <string name="assist_reason">Ragiona</string>
+    <plurals name="assist_results">
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="other">%1$d risultati</item>
+    </plurals>
+    <string name="assist_run">Esegui</string>
+    <string name="assist_sug_agenda">Cosa ho in agenda oggi?</string>
+    <string name="assist_sug_person">Cosa so di Anna?</string>
+    <string name="assist_sug_remind">Ricordami di pagare il bollo</string>
+    <string name="assist_sug_timer">Timer di 3 minuti</string>
+    <string name="assist_t_first_token">1° token %1$s</string>
+    <string name="assist_t_phone">telefono %1$s</string>
+    <string name="assist_t_voice">voce %1$s</string>
+    <string name="assist_tap_mic">Tocca il microfono per parlare</string>
+    <string name="assist_thinking">Ci penso…</string>
+    <string name="assist_title_error">ERI non è raggiungibile</string>
+    <string name="assist_title_idle">Chiedi a ERI</string>
+    <string name="assist_title_speaking">Ecco cosa ho trovato</string>
+    <string name="assist_tool_error">errore: %1$s</string>
+    <string name="assist_tools_used">Strumenti usati (%1$d)</string>
+    <string name="assist_typing_reasoning">Ci sto pensando bene…</string>
+    <string name="assist_typing_search">Cerco nelle memorie…</string>
+    <string name="assist_write">Scrivi a ERI…</string>
+</resources>

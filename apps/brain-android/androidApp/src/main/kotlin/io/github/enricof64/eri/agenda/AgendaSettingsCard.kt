@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.agenda
 
+import io.github.enricof64.eri.brainshell.resources.Res
+import io.github.enricof64.eri.brainshell.resources.*
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import android.Manifest
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,11 +64,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val DAY_LABELS = listOf("L", "M", "M", "G", "V", "S", "D")
-private val DAY_NAMES = listOf("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
+// Monday-first, in the device locale
+private fun dayLabel(i: Int, loc: Locale): String = java.time.DayOfWeek.of(i + 1).getDisplayName(java.time.format.TextStyle.NARROW, loc).uppercase(loc)
+private fun dayName(i: Int, loc: Locale): String = java.time.DayOfWeek.of(i + 1).getDisplayName(java.time.format.TextStyle.FULL, loc)
 private val SECTION_LABELS = mapOf(
-    "events" to "Impegni", "work" to "Lavoro (telefono)", "tasks" to "Task", "weather" to "Meteo",
-    "dinner" to "Cena", "shopping" to "Spesa", "mail" to "Posta", "reminders" to "Promemoria", "sleep" to "Sonno",
+    "events" to Res.string.agenda_sec_events, "work" to Res.string.agenda_sec_work, "tasks" to Res.string.agenda_sec_tasks, "weather" to Res.string.agenda_sec_weather,
+    "dinner" to Res.string.agenda_sec_dinner, "shopping" to Res.string.agenda_sec_shopping, "mail" to Res.string.agenda_sec_mail, "reminders" to Res.string.agenda_sec_reminders, "sleep" to Res.string.agenda_sec_sleep,
 )
 
 /**
@@ -101,7 +107,7 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
         scope.launch {
             busy = true
             try {
-                val a = api() ?: throw BrainApiException(0, "profile", "nessun profilo")
+                val a = api() ?: throw BrainApiException(0, "profile", getString(Res.string.agenda_no_profile))
                 if (s.profileId == null) s.profileId = profile?.id
                 mirror(a.block())
                 problem = null
@@ -115,10 +121,10 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
         server = null
         problem = null
         try {
-            val a = api() ?: run { problem = "Nessun profilo"; return@LaunchedEffect }
+            val a = api() ?: run { problem = getString(Res.string.agenda_no_profile_cap); return@LaunchedEffect }
             mirror(a.prefs())
         } catch (e: BrainApiException) {
-            problem = if (e.status == 404) "Il server non ha ancora ERI Agenda" else e.message
+            problem = if (e.status == 404) getString(Res.string.agenda_server_missing) else e.message
         }
     }
 
@@ -135,9 +141,9 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.CalendarMonth, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("ERI Agenda", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(Res.string.agenda_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Il briefing del mattino: notifica breve, testo completo nella conversazione «ERI Agenda».",
+                        stringResource(Res.string.agenda_blurb),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -145,16 +151,17 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
             if (rev < 0) return@Column
             val p = server
             if (p == null) {
-                Status(problem ?: "Caricamento…", if (problem != null) ("Riprova" to { reload++ }) else null)
+                Status(problem ?: stringResource(Res.string.agenda_loading), if (problem != null) (stringResource(Res.string.agenda_retry) to { reload++ }) else null)
                 return@Column
             }
-            Toggle("Briefing del mattino", "Impegni, task, meteo, cena, posta: solo ciò che scegli", p.enabled == true, !busy) { on ->
+            Toggle(stringResource(Res.string.agenda_morning), stringResource(Res.string.agenda_morning_sub), p.enabled == true, !busy) { on ->
                 update { updatePrefs(enabled = on) }
             }
-            Status("Ora: ${p.time} (fra le ${p.window.from} e le ${p.window.to})", "Cambia" to { timing = true })
-            Text("Giorni", style = MaterialTheme.typography.bodyMedium)
+            Status(stringResource(Res.string.agenda_time, p.time, p.window.from, p.window.to), stringResource(Res.string.agenda_change) to { timing = true })
+            Text(stringResource(Res.string.agenda_days), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                DAY_LABELS.forEachIndexed { i, label ->
+                (0..6).forEach { i ->
+                    val label = dayLabel(i, androidx.compose.ui.text.intl.Locale.current.platformLocale)
                     val on = i in p.days
                     FilterChip(
                         selected = on, enabled = !busy,
@@ -164,24 +171,24 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                 }
             }
             Text(
-                p.days.joinToString(", ") { DAY_NAMES[it] }.ifBlank { "Nessun giorno: il briefing non parte" },
+                p.days.joinToString(", ") { dayName(it, androidx.compose.ui.text.intl.Locale.current.platformLocale) }.ifBlank { stringResource(Res.string.agenda_no_days) },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("Cosa includere", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(Res.string.agenda_include), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 p.allSections.forEach { sec ->
                     val on = sec in p.sections
                     FilterChip(
                         selected = on, enabled = !busy,
                         onClick = { update { updatePrefs(sections = if (on) p.sections - sec else p.allSections.filter { it in p.sections || it == sec }) } },
-                        label = { Text(SECTION_LABELS[sec] ?: sec) },
+                        label = { Text(SECTION_LABELS[sec]?.let { stringResource(it) } ?: sec) },
                     )
                 }
             }
             val phoneOn = s.phoneUpload && p.phoneCalendar
             Toggle(
-                "Calendario di lavoro del telefono",
-                "Per il briefing: solo titolo, orario, luogo e nome del calendario, tenuti in memoria dal server e cancellati appena usati",
+                stringResource(Res.string.agenda_phone_cal),
+                stringResource(Res.string.agenda_phone_cal_sub),
                 phoneOn, !busy,
             ) { on ->
                 if (on) {
@@ -193,13 +200,13 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
             }
             if (phoneOn) {
                 val names = remember(rev) { PhoneCalendars.list(ctx).filter { it.id in s.calendarIds }.map { it.name } }
-                Status("Calendari: " + names.joinToString(", ").ifBlank { "nessuno" }, "Scegli" to { picking = true })
+                Status(stringResource(Res.string.agenda_calendars, names.joinToString(", ").ifBlank { stringResource(Res.string.agenda_none) }), stringResource(Res.string.agenda_pick) to { picking = true })
                 val last = s.lastUploadAt.takeIf { it > 0 }?.let { SimpleDateFormat("EEE d MMM HH:mm", androidx.compose.ui.text.intl.Locale.current.platformLocale).format(Date(it)) }
                 Status(
-                    (s.lastUploadResult ?: "Nessun invio ancora") + (last?.let { " · $it" } ?: ""),
-                    "Invia ora" to { AgendaWork.uploadSoon(ctx) },
+                    (s.lastUploadResult ?: stringResource(Res.string.agenda_no_send)) + (last?.let { " · $it" } ?: ""),
+                    stringResource(Res.string.agenda_send_now) to { AgendaWork.uploadSoon(ctx) },
                 )
-                if (p.phone.present) Status("Sul server per il prossimo briefing: ${p.phone.count} eventi", null)
+                if (p.phone.present) Status(pluralStringResource(Res.plurals.agenda_on_server, p.phone.count, p.phone.count), null)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 OutlinedButton(enabled = !busy, onClick = {
@@ -207,10 +214,10 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                         busy = true
                         problem = try {
                             api()?.brief(send = true)
-                            "Briefing inviato: lo trovi nella conversazione «ERI Agenda»"
+                            getString(Res.string.agenda_sent)
                         } catch (e: BrainApiException) { e.message } finally { busy = false }
                     }
-                }) { Text("Invia il briefing ora") }
+                }) { Text(stringResource(Res.string.agenda_send_brief)) }
             }
             problem?.let { Status(it, null) }
         }
@@ -219,19 +226,16 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
     if (rationale) {
         AlertDialog(
             onDismissRequest = { rationale = false },
-            title = { Text("Calendario del telefono") },
+            title = { Text(stringResource(Res.string.agenda_phone_title)) },
             text = {
                 Text(
-                    "Per mettere nel briefing gli impegni del calendario di lavoro (Exchange, Outlook, Google di lavoro), " +
-                        "ERI Brain chiede «Calendario». Scegli tu quali calendari leggere: gli eventi restano sul telefono; " +
-                        "per il briefing partono solo titolo, orario, luogo e nome del calendario, che il server tiene in memoria " +
-                        "e cancella appena il briefing è pronto. Niente descrizioni, partecipanti o link.",
+                    stringResource(Res.string.agenda_rationale),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { rationale = false; askPerm.launch(Manifest.permission.READ_CALENDAR) }) { Text("Continua") }
+                TextButton(onClick = { rationale = false; askPerm.launch(Manifest.permission.READ_CALENDAR) }) { Text(stringResource(Res.string.action_continue)) }
             },
-            dismissButton = { TextButton(onClick = { rationale = false }) { Text("Non ora") } },
+            dismissButton = { TextButton(onClick = { rationale = false }) { Text(stringResource(Res.string.action_not_now)) } },
         )
     }
 
@@ -240,12 +244,12 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
         var chosen by remember { mutableStateOf(s.calendarIds) }
         AlertDialog(
             onDismissRequest = { picking = false },
-            title = { Text("Quali calendari?") },
+            title = { Text(stringResource(Res.string.agenda_which)) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    if (all.isEmpty()) Text("Nessun calendario visibile sul telefono.")
+                    if (all.isEmpty()) Text(stringResource(Res.string.agenda_none_visible))
                     Text(
-                        "Solo questi entrano nel briefing, e sono anche gli unici che ERI legge dal telefono.",
+                        stringResource(Res.string.agenda_only_these),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     all.forEach { c ->
@@ -272,9 +276,9 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                     s.phoneUpload = true
                     if (s.profileId == null) s.profileId = profile?.id
                     update { updatePrefs(phoneCalendar = true) }
-                }) { Text("Salva") }
+                }) { Text(stringResource(Res.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 
@@ -287,12 +291,12 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
         val pickedMin = st.hour * 60 + st.minute
         AlertDialog(
             onDismissRequest = { timing = false },
-            title = { Text("Ora del briefing") },
+            title = { Text(stringResource(Res.string.agenda_time_title)) },
             text = {
                 Column {
                     TimePicker(state = st)
                     if (pickedMin !in lo..hi) {
-                        Text("Scegli fra le ${p?.window?.from} e le ${p?.window?.to}.", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(Res.string.agenda_choose_between, p?.window?.from.orEmpty(), p?.window?.to.orEmpty()), color = MaterialTheme.colorScheme.error)
                     }
                 }
             },
@@ -301,9 +305,9 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
                     timing = false
                     val hhmm = "%02d:%02d".format(Locale.ROOT, st.hour, st.minute)
                     update { updatePrefs(time = hhmm) }
-                }) { Text("Salva") }
+                }) { Text(stringResource(Res.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { timing = false }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { timing = false }) { Text(stringResource(Res.string.action_cancel)) } },
         )
     }
 }

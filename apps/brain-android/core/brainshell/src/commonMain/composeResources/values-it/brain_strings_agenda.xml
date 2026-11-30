@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Agenda settings card (androidApp AgendaSettingsCard), moved out of Kotlin literals. -->
+    <string name="agenda_blurb">Il briefing del mattino: notifica breve, testo completo nella conversazione «ERI Agenda».</string>
+    <string name="agenda_calendars">Calendari: %1$s</string>
+    <string name="agenda_change">Cambia</string>
+    <string name="agenda_choose_between">Scegli fra le %1$s e le %2$s.</string>
+    <string name="agenda_days">Giorni</string>
+    <string name="agenda_include">Cosa includere</string>
+    <string name="agenda_loading">Caricamento…</string>
+    <string name="agenda_morning">Briefing del mattino</string>
+    <string name="agenda_morning_sub">Impegni, task, meteo, cena, posta: solo ciò che scegli</string>
+    <string name="agenda_no_days">Nessun giorno: il briefing non parte</string>
+    <string name="agenda_no_profile">nessun profilo</string>
+    <string name="agenda_no_profile_cap">Nessun profilo</string>
+    <string name="agenda_no_send">Nessun invio ancora</string>
+    <string name="agenda_none">nessuno</string>
+    <string name="agenda_none_visible">Nessun calendario visibile sul telefono.</string>
+    <plurals name="agenda_on_server">
+        <item quantity="one">Sul server per il prossimo briefing: %1$d evento</item>
+        <item quantity="other">Sul server per il prossimo briefing: %1$d eventi</item>
+    </plurals>
+    <string name="agenda_only_these">Solo questi entrano nel briefing, e sono anche gli unici che ERI legge dal telefono.</string>
+    <string name="agenda_phone_cal">Calendario di lavoro del telefono</string>
+    <string name="agenda_phone_cal_sub">Per il briefing: solo titolo, orario, luogo e nome del calendario, tenuti in memoria dal server e cancellati appena usati</string>
+    <string name="agenda_phone_title">Calendario del telefono</string>
+    <string name="agenda_pick">Scegli</string>
+    <string name="agenda_rationale">Per mettere nel briefing gli impegni del calendario di lavoro (Exchange, Outlook, Google di lavoro), ERI Brain chiede «Calendario». Scegli tu quali calendari leggere: gli eventi restano sul telefono; per il briefing partono solo titolo, orario, luogo e nome del calendario, che il server tiene in memoria e cancella appena il briefing è pronto. Niente descrizioni, partecipanti o link.</string>
+    <string name="agenda_retry">Riprova</string>
+    <string name="agenda_sec_dinner">Cena</string>
+    <string name="agenda_sec_events">Impegni</string>
+    <string name="agenda_sec_mail">Posta</string>
+    <string name="agenda_sec_reminders">Promemoria</string>
+    <string name="agenda_sec_shopping">Spesa</string>
+    <string name="agenda_sec_sleep">Sonno</string>
+    <string name="agenda_sec_tasks">Task</string>
+    <string name="agenda_sec_weather">Meteo</string>
+    <string name="agenda_sec_work">Lavoro (telefono)</string>
+    <string name="agenda_send_brief">Invia il briefing ora</string>
+    <string name="agenda_send_now">Invia ora</string>
+    <string name="agenda_sent">Briefing inviato: lo trovi nella conversazione «ERI Agenda»</string>
+    <string name="agenda_server_missing">Il server non ha ancora ERI Agenda</string>
+    <string name="agenda_time">Ora: %1$s (fra le %2$s e le %3$s)</string>
+    <string name="agenda_time_title">Ora del briefing</string>
+    <string name="agenda_title">ERI Agenda</string>
+    <string name="agenda_which">Quali calendari?</string>
+</resources>

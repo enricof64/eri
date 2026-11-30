@@ -2,7 +2,9 @@
 <resources>
     <string name="action_cancel">Cancel</string>
     <string name="action_clear">Clear</string>
+    <string name="action_continue">Continue</string>
     <string name="action_delete">Delete</string>
+    <string name="action_not_now">Not now</string>
     <string name="action_ok">OK</string>
     <string name="action_open_named">Open %1$s</string>
     <string name="action_save">Save</string>
