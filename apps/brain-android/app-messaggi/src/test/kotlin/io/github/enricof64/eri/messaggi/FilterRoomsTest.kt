@@ -103,7 +103,7 @@ class FilterRoomsTest {
     // Feature request ("se è silenziato vuol dire che non me ne frega niente"): muting only
     // excludes a room from AGGREGATE unread totals (see MessagingAppPresentationTest) — per
     // WhatsApp's own convention, the "Non lette" filter's own RESULTS must still include a
-    // muted-but-unread room when Enrico explicitly asks for unread chats.
+    // muted-but-unread room when the owner explicitly asks for unread chats.
     @Test fun unreadOnlyStillMatchesAMutedUnreadRoom() {
         val muted = rooms.map { if (it.roomId == "!1") it.copy(muted = true) else it }
         val result = filterRooms(muted, selectedCategory = null, unreadOnly = true, query = "")

@@ -1,7 +1,7 @@
 ## 706. ERI Message: suggestions from ERI wear an ERI identity (2026-11-27, branch `feat/messaggi-eri-card`)
 
 The cards that ERI puts in the app (the calendar suggestion at the top of a chat, «Sovrapposto con … Aggiungi
-all'agenda / Ignora», and the other ERI answers) were plain white cards, identical to the rest of the UI. Enrico: they
+all'agenda / Ignora», and the other ERI answers) were plain white cards, identical to the rest of the UI. The owner: they
 should stand out so it is clear it is ERI.
 
 ### 706.1 Contract

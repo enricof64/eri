@@ -49,7 +49,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
 class MainActivity : ComponentActivity() {
-    // No custom rationale screen (P3 punch list point 4): this is a personal app for Enrico
+    // No custom rationale screen (P3 punch list point 4): this is a personal app for the owner
     // only, the system prompt is enough, and the whole point of AndroidContactNameResolver is
     // that the app works fine — just with un-matched bridge names — if this is ever denied.
     // On a grant, warm the resolver's cache right away (off the sync loop's lock — see
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
     // LIST the active SIMs and tell which one is Italian — read-only and as low-stakes as
     // READ_CONTACTS, so it is requested the same way, upfront. SEND_SMS itself is NOT requested
     // here: that one is a real "send a text message" grant, asked for lazily the first time
-    // Enrico actually confirms a destination on the native-SMS chip (see `MessaggiApp`'s
+    // the owner actually confirms a destination on the native-SMS chip (see `MessaggiApp`'s
     // `ComposerHost`) — asking for it before the composer even opens would be asking before
     // there is anything to explain it with.
     //

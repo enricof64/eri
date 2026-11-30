@@ -1,6 +1,6 @@
 ## 560. ERI Chat desktop: the quick chat becomes a single bar (2026-11-26, branch `feat/desktop-pill-bar`)
 
-Follow-up of 518. The pill was the whole chat in a 440x640 window with a title bar: too intrusive for «ask one thing». Decision of Enrico («option A»): a launcher-style bar, in the spirit of Claude desktop's quick entry and Perplexity. The old look stays, behind a setting. Remote pages still have NO IPC: every signal goes through the document title, as in 518. Everything about the window system (transparency, blur, focus, drag, Spaces) is **written but not run**: no Mac here, see the checklist.
+Follow-up of 518. The pill was the whole chat in a 440x640 window with a title bar: too intrusive for «ask one thing». Decision of the owner («option A»): a launcher-style bar, in the spirit of Claude desktop's quick entry and Perplexity. The old look stays, behind a setting. Remote pages still have NO IPC: every signal goes through the document title, as in 518. Everything about the window system (transparency, blur, focus, drag, Spaces) is **written but not run**: no Mac here, see the checklist.
 
 ### 560.1 What the person sees
 

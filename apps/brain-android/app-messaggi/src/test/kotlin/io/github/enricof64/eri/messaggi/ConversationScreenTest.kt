@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  * parts: [io.github.enricof64.eri.messaggi.ui.ConversationScreen] used to show a name on EVERY
  * non-mine message regardless of this check at all (fixed separately, in the composable itself,
  * not testable here without Robolectric), and this function itself used to count ALL distinct
- * senders including Enrico's own account/ghost, which the "own-ghost" test below reproduces.
+ * senders including the owner's own account/ghost, which the "own-ghost" test below reproduces.
  */
 class ConversationScreenTest {
     private fun msg(sender: String, mine: Boolean, eventId: String = sender, msgtype: String = "m.text") =
@@ -40,7 +40,7 @@ class ConversationScreenTest {
 
     @Test fun ownGhostAttributionNeverMisclassifiesAOneOnOneAsAGroup() {
         // The live bug this guards against (see RoomAccumulator.isOwnGhost's own doc): a WhatsApp
-        // 1:1 can carry Enrico's OWN messages under a ghost MXID distinct from his real account,
+        // 1:1 can carry the owner's OWN messages under a ghost MXID distinct from his real account,
         // interleaved with correctly-attributed ones. `mine=true` on the ghost-attributed message
         // is what display already uses to put it on the right side (see ChatMessage's own doc) —
         // [isGroupConversation] must therefore key off `mine`, never off the raw sender set, or
@@ -128,7 +128,7 @@ class ConversationScreenTest {
     }
 
     // ── [activeMentions] (re-filters the composer's tracked selections against the FINAL draft
-    // right before sending — Enrico can select a suggestion then delete it before hitting send). ──
+    // right before sending — the owner can select a suggestion then delete it before hitting send). ──
 
     private val marco = RoomMention("@marco:example.org", "Marco")
     private val giulia = RoomMention("@giulia:example.org", "Giulia")

@@ -34,7 +34,7 @@ sealed interface StartChatResult {
     /** The bridge bot's reply named a room (new or pre-existing) — ready to open. */
     data class Opened(val roomId: String) : StartChatResult
     /** The bot replied, but with no room link in it — almost always a real error
-     * ("Failed to resolve identifier: ..."), shown to Enrico as-is. */
+     * ("Failed to resolve identifier: ..."), shown to the owner as-is. */
     data class Message(val text: String) : StartChatResult
     /** No reply from the bot within the poll window; the sync loop will still pick one up
      * whenever it arrives, the new chat just will not be auto-opened for this attempt. */
@@ -397,7 +397,7 @@ class MatrixSyncEngine(
         uploadAndSend(roomId, bytes, filename, mimeType, "m.audio", durationMillis = durationMillis, isVoice = isVoice, replyTo = replyTo)
 
     /** Uploads then sends an `m.file` (restyle stage 3, Part B: generic file/PDF attachment — the
-     * same "WhatsApp-like" send Enrico asked for). [mediaMessageContent] already builds this
+     * same "WhatsApp-like" send the owner asked for). [mediaMessageContent] already builds this
      * generically (it is not hardcoded to image/video/audio), so this is the same one-liner as
      * [sendImage]/[sendVideo]/[sendAudio]; the receiving side already parses `m.file` too (see
      * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.addOrEditMessage], which reads
@@ -430,7 +430,7 @@ class MatrixSyncEngine(
 
     /** Edits an already-sent message (P3 feedback point 4). The caller (see
      * `ConversationViewModel`/`ConversationScreen`) is responsible for only ever offering this on
-     * a message that is truly Enrico's own (`sender == account.userId`, never the display-only
+     * a message that is truly the owner's own (`sender == account.userId`, never the display-only
      * [io.github.enricof64.eri.messaggi.domain.ChatMessage.mine]), on a WhatsApp room, and inside
      * the bridge's own edit window — this just sends the event, same division of labour as
      * [send]; the edited echo arrives through the normal sync loop like any other event. */
@@ -608,7 +608,7 @@ class MatrixSyncEngine(
      * here would be the wrong layer for that call).
      *
      * Then waits for the bridge bot's own reply in the management room and tries to open the
-     * room it names. Verified live, 2026-11-09, with a real (and harmless: Enrico's own second
+     * room it names. Verified live, 2026-11-09, with a real (and harmless: the owner's own second
      * number messaging his first, an already-existing chat) `start-chat`: the bot's reply reads
      * `"You already have a direct chat with ... at ... (https://matrix.to/#/!roomid:server)"` —
      * [ROOM_LINK_REGEX] below pulls the room id straight out of that `matrix.to` link. A brand
@@ -651,7 +651,7 @@ class MatrixSyncEngine(
             // Token and generation are read together, under the same lock, because the network
             // call right after releases that lock for as long as it takes — if a `limited` sync
             // resets this room while this page is in flight (verified to actually happen live:
-            // gmessages re-pairing right now backfills up to 2000 messages per room while Enrico
+            // gmessages re-pairing right now backfills up to 2000 messages per room while the owner
             // can simultaneously be reading an old conversation), the page this fetch is about to
             // bring back belongs to a message list that no longer exists. `expectedGeneration`
             // below is what lets `prependHistory` recognize and drop exactly that stale page,
@@ -692,12 +692,12 @@ class MatrixSyncEngine(
      * local persist below.
      *
      * The receipt is not optional cosmetics — it is what this method used to get wrong. Before
-     * this fix, nothing here ever told the homeserver Enrico had read anything: this was a purely
+     * this fix, nothing here ever told the homeserver the owner had read anything: this was a purely
      * local flag, and [RoomAccumulator.applySync] unconditionally overwrote [ChatRoom.unreadCount]
      * from the server's own `unread_notifications.notification_count` on EVERY `/sync` response.
      * Since the server computes that count from real read receipts it had never received, the
      * very next sync tick after opening a chat reported the same stale pre-read count again and
-     * silently clobbered the local "0" right back — a chat Enrico had just opened and read came
+     * silently clobbered the local "0" right back — a chat the owner had just opened and read came
      * back marked unread on (almost) every sync poll, exactly the bug reported live. Sending the
      * receipt here is what keeps the server's own count honest going forward, so that overwrite
      * stops happening.
@@ -710,12 +710,12 @@ class MatrixSyncEngine(
      *
      * A failed send (offline, homeserver hiccup) is swallowed, never surfaced as a UI error — this
      * is best-effort, not a critical operation, and self-corrects the next time [markRead] succeeds
-     * for the same room (e.g. next time Enrico opens it); only logged for debuggability, same
+     * for the same room (e.g. next time the owner opens it); only logged for debuggability, same
      * convention as [io.github.enricof64.eri.messaggi.push.MessaggiPushManager].
      *
      * Also auto-clears a manual "mark as unread" (feature request: swipe-right — see
      * [setManuallyUnread]'s own doc) the SAME way, fired alongside the read receipt: opening a
-     * room is "I've now seen this" regardless of which signal (a real unread count, or Enrico's
+     * room is "I've now seen this" regardless of which signal (a real unread count, or the owner's
      * own manual flag) said it was unread, same as every other client that implements
      * `m.marked_unread` (WhatsApp included) auto-clears its own equivalent on open. Only fired when
      * [RoomAccumulator.markRead]'s return says the room actually HAD the flag set — no point PUTting

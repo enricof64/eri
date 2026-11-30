@@ -49,7 +49,7 @@ token of someone else, Matrix refusal without the text in response or log, statu
 No real send (it would text a third party). Not checked live: the owner token and its device, that the real portal
 rooms satisfy `_is_gmessages_portal` (`m.bridge.protocol.id`) and the 1:1 count, delivery of the SMS itself, the
 screen in a browser. By hand, once deployed: set the three env vars, open the tab, pick the conversation with the
-owner's OWN second number or a number Enrico controls, send, and check the phone's Google Messages shows it as SMS.
+owner's OWN second number or a number the owner controls, send, and check the phone's Google Messages shows it as SMS.
 
 ### 440.5 Deploy
 

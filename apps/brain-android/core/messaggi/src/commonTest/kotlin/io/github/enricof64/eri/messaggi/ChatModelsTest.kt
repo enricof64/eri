@@ -89,7 +89,7 @@ class ChatModelsTest {
 
     // ── [mentionHighlightRanges] (feature request: "@" mention support — visually recognizing a
     // received/sent mention). [RoomMention.displayName] here is, per its own doc, the EXACT
-    // literal text already present in the body — WITH a leading "@" for Enrico's own composed
+    // literal text already present in the body — WITH a leading "@" for the owner's own composed
     // messages (the composer never strips it), WITHOUT one for a real incoming WhatsApp mention
     // (mautrix-whatsapp's own bridge replaces the WhatsApp "@<number>" token with the bare
     // resolved name — verified in `pkg/msgconv/from-whatsapp.go`'s `addMentions`). ──

@@ -17,7 +17,7 @@ Third of six steps (see §682 for the inventory, §683 for the ephemeral-event p
 - **Illustrated empty state.** Gradient tile with an icon, the existing message
   («Nessuna chat ancora» / «Nessuna chat non letta») and a hint line.
 - **«Sta scrivendo».** `m.typing` is parsed from `/sync` (`ephemeral`) into `RoomState.typingUsers`; the engine
-  exposes `typingRooms` (rooms where somebody other than Enrico, his ghosts and the bridge bot types);
+  exposes `typingRooms` (rooms where somebody other than the owner, his ghosts and the bridge bot types);
   `ConversationViewModel.otherTyping` feeds a three-dot bubble under the last message. It exists only when
   the bridge forwards typing; when it does not, nothing is shown. Whether mautrix-whatsapp forwards it for
   every chat was not verified on the live homeserver.

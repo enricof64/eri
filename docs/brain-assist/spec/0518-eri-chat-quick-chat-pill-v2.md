@@ -1,6 +1,6 @@
 ## 518. ERI Chat quick chat («pill») v2: stays open while in use, remembers its place, optional context (2026-11-25, branch `feat/desktop-pill-v2`)
 
-Phase 1 of `design-desktop-computer-use-20261125` (decisions of Enrico: first release without screen control; the pill only in ERI Chat, launch at login
+Phase 1 of `design-desktop-computer-use-20261125` (decisions of the owner: first release without screen control; the pill only in ERI Chat, launch at login
 optional; the interface stays the web page in a webview; remote pages still have NO IPC). `apps/eri-desktop` only: no server change, no `computer.*`
 tool, nothing new for brain-assist. Everything about the OS (focus, Spaces, full screen, permissions) is **written but not run**: no Mac was available,
 see the checklist at the end.

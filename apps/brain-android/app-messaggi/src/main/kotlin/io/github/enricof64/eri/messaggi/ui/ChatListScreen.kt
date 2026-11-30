@@ -220,7 +220,7 @@ fun ChatListScreen(
      * [selectedCategory] (the caller, [MessaggiApp]), for the exact reason [listState] right above
      * this is: this whole screen unmounts every time a chat opens on the narrow layout
      * (`openRoomId` toggling null<->non-null — see [MessaggiApp]'s own doc), so a plain
-     * `remember`/`rememberSaveable` kept INSIDE this composable would reset the first time Enrico
+     * `remember`/`rememberSaveable` kept INSIDE this composable would reset the first time the owner
      * opened then closed a chat with the filter on — the same class of bug #216 fixed for the list
      * scroll position. Defaults to `false`/no-op so every preview below keeps working unchanged. */
     unreadOnly: Boolean = false,
@@ -228,7 +228,7 @@ fun ChatListScreen(
     /** Request B's manual "Sposta in Canali"/"Togli da Canali" override — see [isChannelRoom]'s
      * own doc. Hoisted the same way [unreadOnly] is (see that parameter's own doc): this screen
      * unmounts on every chat open/close on the narrow layout, so a `remember` kept inside it would
-     * lose a just-applied override the first time Enrico did exactly that. */
+     * lose a just-applied override the first time the owner did exactly that. */
     channelOverrides: Map<String, Boolean> = emptyMap(),
     onSetChannelOverride: (ChatRoom, Boolean?) -> Unit = { _, _ -> },
     /** Request A's "Archivia"/"Dearchivia" swipe action. */
@@ -295,7 +295,7 @@ fun ChatListScreen(
     // "unread count > 0" with no real content) — merged into this single real one on explicit
     // request ("fosse unire tutto in una sola roba molto condensata?"), now that real server data
     // exists to show instead of a placeholder. No unread-count condition here: a room can be
-    // awaiting a reply with its own unread count at zero (Enrico read it, just never answered).
+    // awaiting a reply with its own unread count at zero (the owner read it, just never answered).
     val resolvedPendingReplies = remember(pendingReplies, rooms) { resolvablePendingReplies(pendingReplies, rooms) }
     val showPendingReplies = selectedCategory == null && query.isBlank() && !archiveMode && !pendingRepliesDismissed &&
         (resolvedPendingReplies.isNotEmpty() || pendingRepliesUnavailable)
@@ -489,7 +489,7 @@ private fun MessaggiListHeader(
  * una sezione archivio" — see [ChatListScreen]'s own doc on [ChatListScreen.archiveMode] for why
  * this is a distinct destination rather than a 4th group card). Deliberately plain: a back arrow
  * + title, no ERI orb (nothing here for it to summarise — archived chats are, by definition, the
- * ones Enrico chose to stop seeing day to day), no `tune` menu (sign-out/settings already have a
+ * ones the owner chose to stop seeing day to day), no `tune` menu (sign-out/settings already have a
  * door on the normal Lista header this one replaces). */
 @Composable
 private fun ArchiveListHeader(onBack: () -> Unit) {
@@ -601,7 +601,7 @@ private fun PendingReplyRow(entry: PendingReply, onClick: () -> Unit) {
  * - **Suggerimenti**: [pendingRepliesUi]/[resolvedPendingReplies] AS-IS, the exact same
  *   `GET /v1/messaging/pending-replies` data [PendingRepliesCard] shows (never refetched here —
  *   [MessaggiApp] owns that call). This is the "I dismissed the list card but still want the
- *   suggestions" escape hatch Enrico explicitly asked for: dismissing that card only ever hides
+ *   suggestions" escape hatch the owner explicitly asked for: dismissing that card only ever hides
  *   IT ([ChatListScreen]'s own `showPendingReplies` condition, gated on
  *   `pendingRepliesDismissed`) — this sheet has no such gate, so the underlying data stays
  *   reachable from the orb no matter how many times the inline card was dismissed. [resolvedPendingReplies]
@@ -940,7 +940,7 @@ internal fun filterRooms(
  *
  * [overrides] is the manual "Sposta in Canali"/"Togli da Canali" override (feature request:
  * "posso farlo anche a mano io stesso dai settings della chat") — checked FIRST and, when present
- * for this room, wins outright over the automatic signal: Enrico himself said auto-detection alone
+ * for this room, wins outright over the automatic signal: the owner himself said auto-detection alone
  * would not be perfect, so a deliberate manual call must never be second-guessed by the power
  * level underneath it. */
 internal fun isChannelRoom(room: ChatRoom, overrides: Map<String, Boolean> = emptyMap()): Boolean =
@@ -959,7 +959,7 @@ private fun isMutedRoom(room: ChatRoom): Boolean = room.muted
  * harmless while [isChannelRoom] was a stub that always returned `false`, but a real crash
  * (`LazyColumn` throws on a duplicate `item` key — see [chatGroup]'s own `key` lambda) the moment
  * it stopped being one, which this round makes it. Pinned wins over channel (same precedence the
- * pre-existing code already implied): a pinned broadcast channel is still something Enrico chose
+ * pre-existing code already implied): a pinned broadcast channel is still something the owner chose
  * to keep at the top, not something to bury in Canali just because it happens to also be
  * read-only for him. */
 internal data class RoomGroups(val pinned: List<ChatRoom>, val chat: List<ChatRoom>, val channels: List<ChatRoom>)
@@ -996,7 +996,7 @@ private val otpKeywordPattern = Regex("""(?i)\b(code|codice|otp|verif\w*|passwor
 
 /** A deliberately narrow heuristic for "an OTP-looking message" (DESIGN.md §3): a short text with
  * both a 4-8 digit run (the code itself) AND a keyword a one-time-code SMS/WhatsApp message
- * typically carries (IT/EN/FR, this being Enrico's own three languages across his bridged
+ * typically carries (IT/EN/FR, this being the owner's own three languages across his bridged
  * accounts). Digits alone would also flag an ordinary message that happens to contain a date or a
  * price; the keyword cuts that down a lot. False negatives (a code with neither keyword) just show
  * no icon — never a wrong one. */
@@ -1130,7 +1130,7 @@ private const val SWIPE_ANIMATION_MS = 180
  * (really, manually, or both — [ChatRoom.showsAsUnread]) shows "Segna come letto" instead, which
  * calls the EXACT SAME flow opening the room would (a real read receipt AND clearing
  * `m.marked_unread`, see [MessaggiViewModel.markRead]'s own doc) — chosen over omitting the
- * reverse action entirely (Enrico can always just open the chat to mark it read) because it costs
+ * reverse action entirely (the owner can always just open the chat to mark it read) because it costs
  * a handful of lines and matches WhatsApp's own swipe-right behaviour exactly, which is the
  * explicit reference this feature request named.
  *
@@ -1283,7 +1283,7 @@ private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onCli
 /** The "Silenzia" duration picker (feature request: "per sempre, o per tipo 8 ore, 1 giorno, 1
  * settimana") — a plain `DropdownMenu` anchored on the action button, same reusable pattern
  * [MessaggiListHeader]'s own `tune` menu already uses, rather than a new sheet/dialog shape.
- * Order: forever first (the one Enrico said first — "per sempre, o..."), then shortest to longest
+ * Order: forever first (the one the owner said first — "per sempre, o..."), then shortest to longest
  * timed option, matching his own phrasing order ("8 ore, 1 giorno, 1 settimana").
  *
  * Internal (not `private`): "Info chat" (`InfoChatScreen.kt`) reuses this EXACT picker for its own

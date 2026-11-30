@@ -74,7 +74,7 @@ internal fun trailingMentionQuery(text: String): String? {
 /** The subset of [tracked] (every [RoomMention] the composer's autocomplete has inserted into the
  * draft SO FAR — see [ConversationScreen]'s own `selectedMentions` doc) whose own "@" text is
  * still actually present in [text] right now — called right before a send, never trusting
- * [tracked] blindly: Enrico can select a suggestion and then simply backspace over it (or the
+ * [tracked] blindly: the owner can select a suggestion and then simply backspace over it (or the
  * whole draft) before hitting send, and a stale mention must never reach
  * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.send] with nothing left in the body to
  * back it (an `m.mentions.user_ids` entry/pill for a name that is not actually in the message

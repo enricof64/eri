@@ -273,7 +273,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * applies to its own per-conversation question. A no-op on a blank question (nothing to
      * send). 403 `scope.primary_only` on a secondary profile surfaces as [ChatAssistState.Failed]
      * here — visibly, unlike [refreshPendingReplies]'s own fail-quiet card: this action is one
-     * Enrico explicitly took by tapping "Chiedi", not a background nag. */
+     * the owner explicitly took by tapping "Chiedi", not a background nag. */
     fun askInboxEri(question: String) {
         val q = question.trim()
         if (q.isBlank()) return

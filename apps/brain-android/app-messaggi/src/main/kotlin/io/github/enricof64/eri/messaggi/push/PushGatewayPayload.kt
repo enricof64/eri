@@ -11,11 +11,11 @@ import kotlinx.serialization.Serializable
  * {"unread":N},...}}`. Deliberately NOT the brain-assist family's `PushMessage`
  * (`{title, body, deep_link, ...}`, in `:core:model`'s `shared.push`) — Synapse's own payload has
  * neither field, by design: with `format: event_id_only`, no message text and no sender ever
- * leave the homeserver, so a WhatsApp/SMS message of Enrico's never sits in ntfy's own cache,
+ * leave the homeserver, so a WhatsApp/SMS message of the owner's never sits in ntfy's own cache,
  * which `:core:push`'s `AppPushService`/`PushMessage.parse` would otherwise require.
  *
  * Synapse also sends a *badge-only* push — the same envelope with neither [eventId] nor
- * [roomId] — whenever the unread count changes with no specific event to point at (e.g. Enrico
+ * [roomId] — whenever the unread count changes with no specific event to point at (e.g. the owner
  * reads a message on another client/device). [PushGatewayPayload.parse] drops those: showing
  * "Nuovo messaggio" on every such badge update would be a notification with nothing behind it.
  */

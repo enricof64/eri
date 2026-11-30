@@ -84,11 +84,11 @@ private fun dayLabel(day: java.time.LocalDate): String {
 /** Whether [messages] belong to a real group chat (DESIGN.md §3's own explicit bug report:
  * "today 'Edo' appears above every message" in a 1:1). Counts DISTINCT NON-MINE senders only
  * (`mine`, see [ChatMessage]'s own doc, and a bridge/system `m.notice` is never a "sender" in
- * this sense either) — the bug this fixes was counting ALL distinct senders including Enrico's
+ * this sense either) — the bug this fixes was counting ALL distinct senders including the owner's
  * own account/ghost: a 1:1 WhatsApp room with the live own-ghost-attribution quirk (see
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.isOwnGhost]'s doc) can carry THREE
  * distinct MXIDs — `@enrico`, one of his own ghosts, and the other party — for what is still, to
- * Enrico, a conversation with exactly one other person. `> 1`, not `> 2`: a true 1:1 has exactly
+ * the owner, a conversation with exactly one other person. `> 1`, not `> 2`: a true 1:1 has exactly
  * one non-mine sender; two or more means an actual group. */
 internal fun isGroupConversation(messages: List<ChatMessage>): Boolean =
     messages.asSequence().filter { !it.mine && it.msgtype != "m.notice" }.map { it.sender }.toSet().size > 1

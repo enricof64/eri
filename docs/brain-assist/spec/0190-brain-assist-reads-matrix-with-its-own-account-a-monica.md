@@ -120,7 +120,7 @@ as the others:
 
 **Dry-run reality check:** brain-assist's own account is joined to zero
 production rooms today (invited only into its own throw-away test room,
-since left) — Enrico inviting it into a real 1:1 chat is a deliberate later,
+since left) — the owner inviting it into a real 1:1 chat is a deliberate later,
 manual step, same as the brief asked. A live dry-run against the real
 homeserver therefore honestly reports `rooms_total: 0`; the allowlist,
 baseline, extraction, gating and idempotent-note logic are exercised by

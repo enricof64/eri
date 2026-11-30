@@ -8,9 +8,9 @@ import io.github.enricof64.eri.messaggi.domain.ComposerContact
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 
 /**
- * Resolves a bridge ghost's phone-shaped display name to Enrico's own Android contact name (P3
+ * Resolves a bridge ghost's phone-shaped display name to the owner's own Android contact name (P3
  * punch list point 4) — the same address book `app-phone` reads (synced from Nextcloud via
- * DAVx5, confirmed by Enrico), read the same way `PhoneProvider.contactsUnsafe()` does there, but
+ * DAVx5, confirmed by the owner), read the same way `PhoneProvider.contactsUnsafe()` does there, but
  * this module does not depend on `app-phone`: it is a small enough query to duplicate rather than
  * pull in a whole sibling app module for one lookup.
  *

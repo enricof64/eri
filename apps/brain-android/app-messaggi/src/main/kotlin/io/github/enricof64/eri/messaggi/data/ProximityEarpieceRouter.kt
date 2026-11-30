@@ -228,7 +228,7 @@ class ProximityEarpieceRouter(context: Context, private val onFarAfterNear: () -
         audioManager?.let {
             // Bug fix (real-device, post-MODIFY_AUDIO_SETTINGS-permission-fix follow-up): now that
             // setMode() actually takes effect, blindly forcing MODE_IN_COMMUNICATION would step on
-            // an ERI Telefono call already in MODE_IN_CALL/MODE_IN_COMMUNICATION if Enrico plays a
+            // an ERI Telefono call already in MODE_IN_CALL/MODE_IN_COMMUNICATION if the owner plays a
             // voice note mid-call — [stop] would then hand the call's own mode back to whatever
             // this router saved, not necessarily what the call itself needs. Leaving the mode alone
             // in that case means [previousAudioMode] stays null, so [stop] later correctly does

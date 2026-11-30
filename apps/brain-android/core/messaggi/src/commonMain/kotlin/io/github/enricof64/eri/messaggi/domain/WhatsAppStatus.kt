@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Recognises the room mautrix-whatsapp creates for WhatsApp *Status* (the contacts' stories): one
- * "WhatsApp Status Broadcast" room per login. Enrico does not want them in the chat list nor as
+ * "WhatsApp Status Broadcast" room per login. The owner does not want them in the chat list nor as
  * notifications, so both gates ask this one object.
  *
  * Two independent signals, either is enough (the name is user-editable and localisable, the

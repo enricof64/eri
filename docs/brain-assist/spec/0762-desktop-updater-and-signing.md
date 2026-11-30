@@ -56,7 +56,7 @@ OS (the copy step assumes `bundle/macos/<name>.app.tar.gz` and `bundle/msi/<name
 of the base config and adding `--options runtime` (the verify step is there to catch it), notarization and stapling, the plugin reading `pubkey` without `endpoints`
 in the config at start, a real update end to end, Windows signing (not done: no certificate).
 
-### 762.5 Manual steps for Enrico (nothing of this is in the repository)
+### 762.5 Manual steps for the owner (nothing of this is in the repository)
 
 1. **Updater key** (done, outside the repo): `/mnt/cache/appdata/eri-desktop-updater/eri-desktop-updater.key` (private, 0600), `.key.pub` (the one in `tauri.conf.json`),
    `key.password` (0600). In GitHub → Settings → Secrets and variables → Actions add `TAURI_SIGNING_PRIVATE_KEY` = the **content** of the `.key` file and

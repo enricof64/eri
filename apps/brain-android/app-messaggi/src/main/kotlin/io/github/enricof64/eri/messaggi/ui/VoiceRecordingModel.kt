@@ -1,6 +1,6 @@
 package io.github.enricof64.eri.messaggi.ui
 
-/** Below this much recorded time, the trash button discards at once; from it on, Enrico is asked
+/** Below this much recorded time, the trash button discards at once; from it on, the owner is asked
  * to confirm first (SPEC 430.2): a slip of the thumb must not destroy a note he spoke for a while. */
 internal const val DISCARD_CONFIRM_THRESHOLD_MILLIS = 2_000L
 

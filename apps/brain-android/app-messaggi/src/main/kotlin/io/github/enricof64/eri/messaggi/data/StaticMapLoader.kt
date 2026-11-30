@@ -10,7 +10,7 @@ import io.ktor.http.isSuccess
 /**
  * Fetches a public static-map PNG for [io.github.enricof64.eri.messaggi.ui.LocationBubble]'s map
  * thumbnail — a plain, unauthenticated `GET` of a third-party URL (feature request, 2026-11-11,
- * product owner Enrico, explicit and verbatim: "per vedere la mappa usa pure openstreetmap" — no
+ * the product owner, explicit and verbatim: "per vedere la mappa usa pure openstreetmap" — no
  * internal/private map server, public OpenStreetMap tiles/services are fine to call directly).
  *
  * Deliberately its OWN [brainHttpClient] instance, never [MessaggiContainer]'s Matrix `http` (nor

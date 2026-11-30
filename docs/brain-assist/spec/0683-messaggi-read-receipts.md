@@ -1,6 +1,6 @@
 ## 683. ERI Message design polish, step 2: «Letto» from real read receipts (2026-11-27, branch `feat/messaggi-design-2`)
 
-Second of six steps (see §682). The mockup shows send/read ticks and «Letto». The rule from Enrico: if the
+Second of six steps (see §682). The mockup shows send/read ticks and «Letto». The rule from the owner: if the
 data are not reliably there, do not invent them.
 
 ### 683.1 Feasibility, from the code (what the model carries today)

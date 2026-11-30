@@ -317,7 +317,7 @@ PERSONAL_ROUTES = [("post", "/v1/code/cli/brain/ask", {"query": "x"}), ("post", 
 
 
 def test_personal_data_is_off_by_default(client, brainw, writes):
-    """Enrico's directive: the CLI is about work. Memories, diary, tasks, notes, calendar and writes answer only when
+    """The owner's directive: the CLI is about work. Memories, diary, tasks, notes, calendar and writes answer only when
     the profile switched personal data on (the CLI sends the header); nothing reaches mem0 otherwise."""
     for method, path, body in PERSONAL_ROUTES:
         r = getattr(client, method)(path, headers=CLI, **({"json": body} if body else {}))

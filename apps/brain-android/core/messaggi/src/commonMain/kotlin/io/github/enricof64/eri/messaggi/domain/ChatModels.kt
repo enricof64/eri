@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  *    the `@` itself when inserting a selection into the draft.
  *  - from [ChatMessage.mentions] (an already-sent/received message): the EXACT literal text
  *    already present in that message's [ChatMessage.body] at the mention's spot — WITH a leading
- *    `@` for a message Enrico composed here (the composer never strips it), WITHOUT one for a
+ *    `@` for a message the owner composed here (the composer never strips it), WITHOUT one for a
  *    real incoming WhatsApp mention (mautrix-whatsapp's own bridge code drops the `@` when it
  *    substitutes the WhatsApp "@<number>" token for the resolved name — verified in
  *    `pkg/msgconv/from-whatsapp.go`'s `addMentions`). Never a raw MXID either way.
@@ -87,7 +87,7 @@ enum class RoomSource {
  * media rendering yet — a photo/file still shows as a line with its filename, picked by [msgtype]).
  *
  * [mine] is for DISPLAY only (which side of the conversation a bubble sits on) and is `true` for
- * `sender == <this account's own MXID>` **or** for one of Enrico's own WhatsApp-ghost ids — see
+ * `sender == <this account's own MXID>` **or** for one of the owner's own WhatsApp-ghost ids — see
  * [RoomAccumulator.isOwnGhost]'s doc, which supersedes the earlier assumption in this file (the
  * one that follows was checked, and does NOT hold): double-puppeting is NOT broadly disabled —
  * verified in Postgres, `@enrico` is the sender of ~99% of his own portal messages — but a small,
@@ -97,7 +97,7 @@ enum class RoomSource {
  * this is not stale pre-fix history). Matrix events are immutable, so this can only be corrected
  * for display, in the app; there is no bridge command that re-attributes a sender after the fact.
  *
- * For anything that actually needs Enrico's TRUE identity rather than the display fallback (e.g.
+ * For anything that actually needs the owner's TRUE identity rather than the display fallback (e.g.
  * whether a message can be edited — only one he, not a ghost, can ever have the credentials for),
  * compare `sender` to the account's own MXID directly instead of trusting [mine]. */
 @Serializable
@@ -218,7 +218,7 @@ val ChatMessage.fileDisplayName: String?
 /** One discovered account/bridge filter: a Matrix "personal filtering space" (one per bridged
  * login) — never a WhatsApp *community* space, those are excluded on purpose (see
  * [RoomAccumulator]). [id] is the stable key used for filtering ([ChatRoom.categories] and the
- * UI's `selectedCategory`); [label] is what Enrico sees. Both WhatsApp numbers keep their own
+ * UI's `selectedCategory`); [label] is what the owner sees. Both WhatsApp numbers keep their own
  * [id]/[label] (he wants to tell them apart), but every SMS/RCS login collapses onto one shared
  * id/label — splitting that by SIM would be a near-empty filter (verified: only 2 of 25 SMS/RCS
  * conversations use the IT number), so the UI only ever shows one unified "SMS/RCS" entry. */
@@ -228,7 +228,7 @@ data class ChatCategory(val id: String, val label: String, val source: RoomSourc
  * from — one per [ChatCategory]. [loginId] and [managementRoomId] are exactly what sending a
  * `start-chat` bot command needs (see [RoomAccumulator.accounts]): the bridge's own login id
  * (`fi.mau.receiver` in its `m.bridge` state event, omitted when the bridge has a single login)
- * and the bridge bot's 1:1 management room with Enrico. */
+ * and the bridge bot's 1:1 management room with the owner. */
 data class MessagingAccount(
     val categoryId: String,
     val label: String,

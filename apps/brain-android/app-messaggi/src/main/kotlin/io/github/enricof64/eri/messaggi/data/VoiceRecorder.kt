@@ -37,7 +37,7 @@ import java.io.File
 class VoiceRecorder(
     private val context: Context,
     /** Where segment files are written. Not the OS cache: a segment may be the only copy of what
-     * Enrico said (see [VoiceCaptureSession]), so it must not be evictable. */
+     * the owner said (see [VoiceCaptureSession]), so it must not be evictable. */
     private val cacheDir: File,
     /** Called (on whatever thread MediaRecorder reports from) when the platform recorder says it
      * stopped by itself: an error, or a duration/size limit. The session then keeps what exists. */
@@ -182,7 +182,7 @@ class VoiceRecorder(
         }
         // A recorder that died (stop() throwing) may still have left a usable file: the remux
         // below salvages whatever complete pages are on disk. Only a file that is empty or too
-        // short to matter is dropped; never audio Enrico may still want.
+        // short to matter is dropped; never audio the owner may still want.
         if (file == null || file.length() <= 0L || durationMillis < MIN_DURATION_MILLIS) {
             file?.delete()
             return null
@@ -201,7 +201,7 @@ class VoiceRecorder(
         }
     }
 
-    /** Discards an in-progress (or paused) recording (Enrico backed out) — same "stop can throw"
+    /** Discards an in-progress (or paused) recording (the owner backed out) — same "stop can throw"
      * guard as [stopAndFinish], but the result is thrown away either way. The recorder is always
      * released (the microphone is freed) and the temp file always deleted; the elapsed-time
      * bookkeeping is reset so a stale value can never leak into the next recording. Returns

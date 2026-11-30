@@ -1,6 +1,6 @@
 ## 682. ERI Message design polish, step 1: bubble groups, flat list rows, accessibility (2026-11-27, branch `feat/messaggi-design-1`)
 
-Enrico liked the HTML mockup of a refined Messaggi (light and dark, palette `BrainColors`) and asked
+The owner liked the HTML mockup of a refined Messaggi (light and dark, palette `BrainColors`) and asked
 for it **with every existing function and button kept**: the mockup is a visual direction, not a
 functional spec. This section is the first of six small PRs (1 polish, 2 send/read ticks, 3 loading and
 errors, 4 channel and SIM, 5 list and search, 6 visible rename to «ERI Message»). It holds the

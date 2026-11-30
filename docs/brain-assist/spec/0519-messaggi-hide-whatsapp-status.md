@@ -1,7 +1,7 @@
 ## 519. ERI Messaggi: WhatsApp statuses are hidden and silent (2026-11-25, branch `fix/messaggi-hide-whatsapp-status`)
 
 The bridge (mautrix-whatsapp, `enable_status_broadcast: true`) turns the contacts' WhatsApp Status (stories) into a room «WhatsApp Status Broadcast» per login,
-and each status raised a notification («Foto Foto Foto», with «Segna come letto» / «Rispondi»). Enrico does not want them. `apps/brain-android/app-messaggi` only.
+and each status raised a notification («Foto Foto Foto», with «Segna come letto» / «Rispondi»). The owner does not want them. `apps/brain-android/app-messaggi` only.
 
 ### 519.1 How a status room is recognised
 

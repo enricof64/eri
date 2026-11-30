@@ -62,7 +62,7 @@ data class ConversationUi(
      * field on tap) and calls [ConversationViewModel.consumeUnsentDraft]. */
     val unsentDraft: String? = null,
     /** True while a picked/recorded file is being read+uploaded (P1 points 4/5) — the composer
-     * shows an indeterminate progress indicator instead of letting Enrico fire a second send on
+     * shows an indeterminate progress indicator instead of letting the owner fire a second send on
      * top of one already in flight (same reasoning as [sending] for a plain text message, just
      * covering a step that can take a lot longer than one PUT). */
     val uploadingMedia: Boolean = false,
@@ -133,7 +133,7 @@ private const val CHAT_ASSIST_BODY_MAX_CHARS = 4_000
  * useful context for "Riassumi"/"Chiedi a ERI"/"Bozza di risposta" to read. A short, plain (no
  * [androidx.compose.ui.res.stringResource] — this runs outside Compose) English label stands in
  * instead, same branches [io.github.enricof64.eri.messaggi.ui.mediaPreviewText] already uses for
- * display, just not localized: this text is backend prompt input, never shown to Enrico. */
+ * display, just not localized: this text is backend prompt input, never shown to the owner. */
 internal fun chatAssistBody(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> "[photo]"
     "m.video" -> "[video]"
@@ -169,7 +169,7 @@ private const val VOICE_NOTE_FILENAME = "Voice message.ogg"
 private const val VOICE_NOTE_MIME_TYPE = "audio/ogg; codecs=opus"
 
 /** Obj 2's native-SMS bubble "disappears" once a real (bridge-synced) message with the same body
- * from Enrico lands in this room within this window — otherwise a pending bubble that the bridge
+ * from the owner lands in this room within this window — otherwise a pending bubble that the bridge
  * does end up echoing on its own (unverified either way on a real device, see the module
  * README's native-SMS section) would stay doubled forever. Generous on purpose: a slow
  * SMSC/bridge re-sync, not a tight race. */
@@ -248,7 +248,7 @@ class ConversationViewModel(
         audioController.release()
         // Deliberately NOT discarding a staged voice note here (it used to): leaving the chat, a
         // rotation of the whole screen or the process being cleaned up must never delete audio
-        // Enrico has not chosen to discard. The note lives on disk in [VoiceCaptureController]'s
+        // the owner has not chosen to discard. The note lives on disk in [VoiceCaptureController]'s
         // drafts folder and is staged again, from there, when this chat is opened next.
     }
 
@@ -276,7 +276,7 @@ class ConversationViewModel(
             if (pending.isEmpty()) real else (real + pending.map { it.toChatMessage(MY_SMS_SENDER_NAME) }).sortedBy { it.timestampMillis }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Enrico's TRUE Matrix identity — never the display-only [ChatMessage.mine] fallback (see
+    /** The owner's TRUE Matrix identity — never the display-only [ChatMessage.mine] fallback (see
      * its own doc). Used only to gate editing (P3 feedback point 4): a message a ghost actually
      * sent can never be edited from here, however it is displayed. */
     val myUserId: String? = app.session.current()?.userId
@@ -440,7 +440,7 @@ class ConversationViewModel(
      * (the mic used to call [sendAudio]-equivalent logic directly on stop). */
     fun stageVoiceNote(file: File, durationMillis: Long) = voiceNoteStaging.stage(file, durationMillis)
 
-    /** Enrico chose "Discard": the staged audio and its on-disk draft are both deleted. */
+    /** The owner chose "Discard": the staged audio and its on-disk draft are both deleted. */
     fun clearStagedVoiceNote() {
         voiceNoteStaging.discard()
         app.voiceCapture.session.draftConsumed(roomId)
@@ -1040,11 +1040,11 @@ class ConversationViewModel(
         }
     }
 
-    /** "Riassumi" on a long VOICE NOTE (roadmap item 5): if [msg] already has a transcript (Enrico
+    /** "Riassumi" on a long VOICE NOTE (roadmap item 5): if [msg] already has a transcript (the owner
      * tapped "Trascrivi" first), this just summarizes it. Otherwise — the "tap Riassumi directly
      * on a not-yet-transcribed long voice note" case the PR description calls out as an explicit
      * judgment call — it silently CHAINS transcribe then summarize under ONE [MessageAiState.Loading],
-     * rather than making Enrico tap twice: a voice note has no text to summarize until it has been
+     * rather than making the owner tap twice: a voice note has no text to summarize until it has been
      * transcribed anyway, so a single combined action reads as "Riassumi" doing the one sensible
      * thing, not two separate steps bolted together. */
     fun summarizeVoiceNote(msg: ChatMessage) {

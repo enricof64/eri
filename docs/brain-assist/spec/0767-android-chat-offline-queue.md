@@ -1,6 +1,6 @@
 ## 767. ERI Chat Android: the queue of messages written offline, from the iOS code (2026-11-29, branch `feat/android-offline-queue`)
 
-Enrico's decision: ERI Chat on Android keeps a message written without a connection and sends it when the server answers, exactly as ERI Chat on iOS does (SPEC §392, §678), and from the same code. Android had no queue: a send with no connection was refused («Offline: conversations are read only», then «install ERI Brain…» when no phone model was there), or, when the socket failed after Send, the text was handed back to the composer. Server side nothing changes.
+The owner's decision: ERI Chat on Android keeps a message written without a connection and sends it when the server answers, exactly as ERI Chat on iOS does (SPEC §392, §678), and from the same code. Android had no queue: a send with no connection was refused («Offline: conversations are read only», then «install ERI Brain…» when no phone model was there), or, when the socket failed after Send, the text was handed back to the composer. Server side nothing changes.
 
 ### 767.1 Contract
 

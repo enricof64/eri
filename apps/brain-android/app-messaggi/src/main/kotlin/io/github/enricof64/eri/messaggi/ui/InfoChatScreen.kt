@@ -52,7 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
 /**
- * "Info chat" (Enrico compared this app against Element's own group-info screen and asked which
+ * "Info chat" (the owner compared this app against Element's own group-info screen and asked which
  * of its rows we could realistically add here). This is the agreed subset, for BOTH a group and a
  * 1:1: Silenzia, Segna come non letto/letto, Media/link/documenti, and whichever of
  * Partecipanti/Scheda contatto fits the room kind. Invita/Condividi/Sondaggi/Messaggi fissati are
@@ -89,7 +89,7 @@ fun InfoChatScreen(
      * list, where the room is closed): [ConversationScreen]'s own dispose/`ON_STOP` handler
      * unconditionally re-marks the room read the moment it is actually left (documented there as
      * "opening a room is 'I've now seen this', same as WhatsApp auto-clearing its own equivalent
-     * on open") — so this row's effect is visible while Enrico stays here, but is undone by that
+     * on open") — so this row's effect is visible while the owner stays here, but is undone by that
      * same existing logic once he backs out of the chat, exactly as if he had reopened a
      * just-marked-unread room. Not fixed here: doing so would mean changing that dispose
      * behaviour's own documented contract, out of scope for this round. */

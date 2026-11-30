@@ -1,6 +1,6 @@
 ## 676. Desktop pill design (2026-11-27, branch `feat/desktop-pill-design`)
 
-Follow-up of 560. Enrico: the pill on the Mac was «really basics», he wanted it prettier and more scenic. This is a look-only change: the shortcut, sending, the answer, the hints to the shell and the window code are untouched (no Rust change at all). The bar page is `mem0-dashboard`, so the work is in `css/chat-quick.css`, `js/chat-quick.js` and `js/chat-quick-model.js`; the shell keeps drawing the system blur (Popover vibrancy, radius 18).
+Follow-up of 560. The owner: the pill on the Mac was «really basics», he wanted it prettier and more scenic. This is a look-only change: the shortcut, sending, the answer, the hints to the shell and the window code are untouched (no Rust change at all). The bar page is `mem0-dashboard`, so the work is in `css/chat-quick.css`, `js/chat-quick.js` and `js/chat-quick-model.js`; the shell keeps drawing the system blur (Popover vibrancy, radius 18).
 
 ### 676.1 What changes
 

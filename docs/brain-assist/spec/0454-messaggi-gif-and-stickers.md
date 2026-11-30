@@ -18,7 +18,7 @@ A new button (smiley) in the composer, on every Matrix chat (not on phone-only S
 
 **Provider choice (checked 2026-11-24, WebSearch/WebFetch).** *Klipy*: `https://api.klipy.com/api/v1/<KEY>/gifs/{search,trending}` (`q`, `per_page` 8-50, `page`, `rating`), key in the path, advertised «lifetime free», a test key limited to 100 calls/minute, then a production-access request form in the Publisher panel; results may contain **ads** in place of GIFs (the proxy drops them). *Giphy* was not chosen: its documentation requires search and trending to be called **from the client side**, which is incompatible with a server proxy. The exact layout of each item's `files` (field names for gif/mp4/webp and sizes) could **not** be confirmed from the public pages, so `pick_media` reads any `{size: {format: {url,width,height}}}` nesting; it is tested only against a layout I assumed. **To do on first use: look at one real answer and adjust if the card is empty.**
 
-**What Enrico must do:** create a Klipy account and an API key (free), put it in a root-only file, set `GIF_PROVIDER=klipy` and `GIF_API_KEY_FILE=/run/secrets/gif_key` in the brain-assist container, restart; read Klipy's terms (ads, attribution, production access) before leaving it on. Costs: none announced. Optional: `GIF_RATING` (default `pg-13`), `GIF_MEDIA_HOSTS`.
+**What the owner must do:** create a Klipy account and an API key (free), put it in a root-only file, set `GIF_PROVIDER=klipy` and `GIF_API_KEY_FILE=/run/secrets/gif_key` in the brain-assist container, restart; read Klipy's terms (ads, attribution, production access) before leaving it on. Costs: none announced. Optional: `GIF_RATING` (default `pg-13`), `GIF_MEDIA_HOSTS`.
 
 #### Stickers: built-in emoji pack, drawn on the phone
 

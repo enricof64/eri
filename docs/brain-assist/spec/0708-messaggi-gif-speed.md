@@ -1,6 +1,6 @@
 ## 708. ERI Message: faster GIF picker and send (2026-11-27, branch `perf/messaggi-gif-speed`)
 
-Enrico: GIFs work now but loading the picker and sending are very slow. Measured from the server: search 0.06 s,
+The owner: GIFs work now but loading the picker and sending are very slow. Measured from the server: search 0.06 s,
 provider download 10-30 ms, outgoing event in the WhatsApp bridge 2.7 s. The bottleneck is the phone's own round trip
 (mobile data / VPN) and how many bytes travel: 24 animated previews of 22-100 KB each (the app draws only the first
 frame), a GIF of 135 KB-2.7 MB downloaded to the phone and then uploaded again to the homeserver.
@@ -45,6 +45,6 @@ frame), a GIF of 135 KB-2.7 MB downloaded to the phone and then uploaded again t
 Server (`tests/test_gifs.py`): variants and static-preview choice, `urls` reach the client without a provider URL,
 upload off by default, upload happy path (type, name, size, no token or provider address in the reply), foreign path /
 expired link / no token / other user refused, hourly budget, homeserver 413 reported. App: `GifModelsTest` (optional
-fields decode), unit tests of core and app-messaggi, lint. NOT verified: the real speed gain on the phone (Enrico can
+fields decode), unit tests of core and app-messaggi, lint. NOT verified: the real speed gain on the phone (the owner can
 compare picker load and send time; asked: Wi-Fi or mobile data, VPN?), the bridge fetching a server-uploaded file, the
 disk cache trimming on a device.

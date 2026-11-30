@@ -392,7 +392,7 @@ class RoomAccumulatorTest {
     }
 
     @Test fun ownWhatsappGhostMessageIsDisplayedAsMine() {
-        // P3 feedback bug: a handful of portals still land Enrico's own WhatsApp-sent messages on
+        // P3 feedback bug: a handful of portals still land the owner's own WhatsApp-sent messages on
         // a ghost of his own number instead of double-puppeting them as `me` — see
         // RoomAccumulator.isOwnGhost's doc. The own number is discovered from the account space's
         // `fi.mau.receiver` (never hardcoded), never from the message/portal itself.
@@ -404,8 +404,8 @@ class RoomAccumulatorTest {
 
     @Test fun displayNameSkipsPastAnOwnGhostToTheGenuineOtherMember() {
         // The bug `isOwnGhost` also closes in displayNameFor: before this fix, an unnamed DM
-        // where Enrico's own ghost happens to be the first non-bot/non-`me` member could title
-        // the whole chat with Enrico's OWN number instead of the real contact's name.
+        // where the owner's own ghost happens to be the first non-bot/non-`me` member could title
+        // the whole chat with the owner's OWN number instead of the real contact's name.
         val acc = RoomAccumulator(me)
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_UNNAMED_DM_WITH_OWN_GHOST))
         val room = acc.rooms().first { it.roomId == "!ownghost-dm:example.org" }
@@ -485,7 +485,7 @@ class RoomAccumulatorTest {
     @Test fun markedUnreadThenAStaleRealZeroCountOnTheNextSyncDoesNotClearTheManualFlag() {
         // The regression this round must not reintroduce, in reverse: PR #223 fixed the server's
         // own `notification_count` silently clobbering a just-READ chat back to unread. The
-        // manual flag here is the opposite direction — Enrico asked for it on purpose — and must
+        // manual flag here is the opposite direction — the owner asked for it on purpose — and must
         // be equally immune to the server's real count doing the opposite (clearing it) on a sync
         // that has nothing to do with this flag at all. `m.marked_unread` and
         // `unread_notifications.notification_count` are independent signals on the wire; this
@@ -765,7 +765,7 @@ class RoomAccumulatorTest {
         val acc = RoomAccumulator(me)
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
         // A second incoming message (event "$2") brings the room to a real, nonzero unread count
-        // — the state Enrico's reported bug starts from: a chat he has genuinely not read yet.
+        // — the state the owner's reported bug starts from: a chat he has genuinely not read yet.
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_INCREMENTAL_NEW_MESSAGE))
         assertEquals(1, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
         acc.markRead("!portal:example.org")
@@ -1273,7 +1273,7 @@ class RoomAccumulatorTest {
         """.trimIndent()
 
         // Own-ghost fixtures (P3 feedback bug): the account space's `fi.mau.receiver` ("000111222",
-        // 9 digits — PhoneNumbers.matchKey needs at least 9 to produce a key at all) is Enrico's
+        // 9 digits — PhoneNumbers.matchKey needs at least 9 to produce a key at all) is the owner's
         // own WhatsApp login number, discovered purely from that field, never hardcoded. A ghost
         // whose displayname is that same number (bridge convention: "+<number> (WA)" when it has
         // no contact name) counts as `me` for display — see RoomAccumulator.isOwnGhost.
@@ -1351,7 +1351,7 @@ class RoomAccumulatorTest {
         }
         """.trimIndent()
 
-        // Bug fix: Enrico's screenshot showed the same person listed twice in the "@" mention
+        // Bug fix: the owner's screenshot showed the same person listed twice in the "@" mention
         // dropdown. Real cause (fictional stand-ins here, per this repo's privacy rules — see
         // RoomAccumulatorTest's own class doc): a contact registered on WhatsApp under TWO phone
         // numbers gets TWO separate mautrix-whatsapp ghost ids, and the injected contact resolver

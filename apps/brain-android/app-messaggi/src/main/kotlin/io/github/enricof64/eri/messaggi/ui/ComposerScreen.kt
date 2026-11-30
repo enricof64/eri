@@ -78,7 +78,7 @@ import io.github.enricof64.eri.messaggi.resources.*
  * the actual matching/send logic changed from before this stage — see [ComposerViewModel]: this
  * file only changes how all of that is drawn.
  *
- * [onResult] is called once Enrico actually confirms a destination (tap a contact row, or the
+ * [onResult] is called once the owner actually confirms a destination (tap a contact row, or the
  * "Invia a…" row) — see [ComposerResult] for what happens next; this screen itself never
  * navigates anywhere.
  *

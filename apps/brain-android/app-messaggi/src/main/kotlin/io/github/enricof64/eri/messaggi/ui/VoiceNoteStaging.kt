@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class StagedVoiceNote(
     val file: File,
     val durationMillis: Long,
-    /** `true` when the recording was cut short by something other than Enrico (call, audio focus
+    /** `true` when the recording was cut short by something other than the owner (call, audio focus
      * lost, headset change, recorder error, process death...): the review row then says so and
      * offers to resume, but the audio is exactly as safe and sendable as any other. */
     val interrupted: Boolean = false,
@@ -51,7 +51,7 @@ class VoiceNoteStaging {
         if (_staged.value != note) _staged.value = note
     }
 
-    /** Enrico tapped "Resume" on the staged note: hands the note back WITHOUT deleting its file
+    /** The owner tapped "Resume" on the staged note: hands the note back WITHOUT deleting its file
      * (the recording continues from it) and clears the review state. */
     fun takeForResume(): StagedVoiceNote? {
         val current = _staged.value ?: return null
@@ -59,7 +59,7 @@ class VoiceNoteStaging {
         return current
     }
 
-    /** Discards the staged recording (Enrico tapped "Elimina") — deletes the cache file, the same
+    /** Discards the staged recording (the owner tapped "Elimina") — deletes the cache file, the same
      * cleanup discipline [io.github.enricof64.eri.messaggi.data.MediaFileCache]'s own doc follows
      * for every other temp-file flow in this app: a cache file nobody is reviewing anymore is
      * never left behind. A no-op if nothing is staged. */

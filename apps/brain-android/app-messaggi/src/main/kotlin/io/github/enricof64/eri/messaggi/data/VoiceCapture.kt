@@ -25,7 +25,7 @@ interface SegmentRecorder {
     fun cancel(): Boolean
 }
 
-/** `IDLE`: nothing is being captured. `RECORDING`: the microphone is live. `PAUSED`: Enrico paused
+/** `IDLE`: nothing is being captured. `RECORDING`: the microphone is live. `PAUSED`: the owner paused
  * with the pause button (the segment is still open, resumable in place). An INTERRUPTION (focus
  * lost, call, headset change, recorder error, ...) is not a phase: it closes the segment, keeps
  * the audio as a draft flagged `interrupted` and returns to `IDLE` (see [VoiceCaptureSession]). */
@@ -130,7 +130,7 @@ class VoiceDraftStore(private val dir: File) {
  *  - [pause]/[resume]: the user's pause button, in place on the live segment.
  *  - [interrupt]: anything that takes the microphone away. The live segment is closed (never
  *    discarded), appended to the base, saved as a draft flagged `interrupted`, and the session goes
- *    idle. Enrico then picks Resume ([start] with that draft as `base`: a NEW segment, joined
+ *    idle. The owner then picks Resume ([start] with that draft as `base`: a NEW segment, joined
  *    to the base when it ends), listen, send, or discard.
  *  - [finish]: same as interrupt but the draft is not flagged.
  *  - [discard]: the ONLY path that deletes audio, called after an explicit choice.
@@ -221,7 +221,7 @@ class VoiceCaptureSession(
     @Synchronized
     fun interrupt(): StagedVoiceNote? = close(interrupted = true)
 
-    /** Enrico finished the recording. `null`: nothing worth keeping (a tap too short). */
+    /** The owner finished the recording. `null`: nothing worth keeping (a tap too short). */
     @Synchronized
     fun finish(): StagedVoiceNote? = close(interrupted = false)
 
@@ -253,7 +253,7 @@ class VoiceCaptureSession(
         return note
     }
 
-    /** Enrico chose "Discard": throws the live segment AND the base away. */
+    /** The owner chose "Discard": throws the live segment AND the base away. */
     @Synchronized
     fun discard() {
         val room = roomId

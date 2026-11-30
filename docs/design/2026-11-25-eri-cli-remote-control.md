@@ -6,7 +6,7 @@ reserve one per phase when started.
 
 ## Sintesi in italiano
 
-Pilotare `eri` dal telefono significa far **eseguire comandi sul computer di Enrico da un'app**: è la superficie più pericolosa
+Pilotare `eri` dal telefono significa far **eseguire comandi sul computer del proprietario da un'app**: è la superficie più pericolosa
 dell'intero progetto (un'injection in una chat, in una pagina web o in un file del repository diventa esecuzione di codice con i suoi permessi).
 Quindi: nessuna porta in ingresso sul computer (la CLI apre un canale **in uscita** verso il server), il telefono manda prompt e approvazioni
 **firmati con una chiave che il computer ha già fissato** (pinning fuori banda, non fidandosi del server), un turno remoto gira **sempre in Ask**

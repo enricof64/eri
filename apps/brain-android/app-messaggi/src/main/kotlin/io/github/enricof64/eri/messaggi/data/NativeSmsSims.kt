@@ -17,7 +17,7 @@ import io.github.enricof64.eri.messaggi.domain.ComposerChannel
  * `SmsManager.createForSubscriptionId(subId)` needs.
  *
  * [SubscriptionInfo.getCountryIso] is the SIM's own network/carrier-reported country — unlike
- * `app-phone` (which never needed this: it only lists SIMs for Enrico to pick from, it does not
+ * `app-phone` (which never needed this: it only lists SIMs for the owner to pick from, it does not
  * have to *guess* which one is "the Italian one"), the composer's "SMS IT (solo SMS)" chip needs
  * exactly this to find the right SIM without asking.
  */

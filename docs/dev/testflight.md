@@ -4,8 +4,8 @@
 Xcode (squadra, entitlement, icona, privacy manifest), fa l'archivio Release firmato per l'App Store, lo esporta in `.ipa`, lo controlla e lo
 valida, senza GUI e senza toccare il Portachiavi di login (usa un Portachiavi temporaneo con il certificato Apple Distribution). Il numero
 di build è automatico (minuti dal 2026-01-01 UTC). `upload` si rifiuta di partire senza `ERI_UPLOAD_OK=1`: lo si imposta solo dopo il via
-esplicito di Enrico per quel caricamento. Nel repo non c'è nessun segreto e nessun team id: stanno in `~/.eri-testflight.env` sul Mac (0600).
-I passi che solo Enrico può fare nel portale Apple sono in fondo (sezione 6).
+esplicito del proprietario per quel caricamento. Nel repo non c'è nessun segreto e nessun team id: stanno in `~/.eri-testflight.env` sul Mac (0600).
+I passi che solo il proprietario può fare nel portale Apple sono in fondo (sezione 6).
 
 Everything below is English.
 
@@ -17,7 +17,7 @@ Everything below is English.
 | `export` | `xcodebuild -exportArchive`, `method app-store-connect`, `destination export` (never uploads), manual or automatic signing | same |
 | `check` | offline report on the archive: Info.plist keys, usage strings, privacy manifest, icons in `Assets.car`, linked frameworks that need a usage string, required-reason API symbols, signed entitlements, embedded profile | none |
 | `validate` | `xcrun altool --validate-app` | ASC API key + issuer id + the app record exists in App Store Connect |
-| `upload` | `xcrun altool --upload-app` | same + `ERI_UPLOAD_OK=1` (Enrico's go, one per upload) |
+| `upload` | `xcrun altool --upload-app` | same + `ERI_UPLOAD_OK=1` (the owner's go, one per upload) |
 
 It takes `~/eri-dev/.heavy.lock` (`mkdir`) before any build and removes it at the end; if the lock exists it waits up to 90 minutes.
 Output goes to `~/eri-dev/tf/out/<App>/<build>/` (archive, `.ipa`, logs), nothing inside the repo.
@@ -101,7 +101,7 @@ pairing invitation or credentials in the "Review notes" and "Sign-in required" f
 down or the sandbox account is rejected; and a public endpoint to harden. A privacy-policy URL and test contact are also required for external testing.
 Do (b) only if someone outside the team must test.
 
-## 6. Manual steps in the Apple portal (Enrico)
+## 6. Manual steps in the Apple portal (the owner)
 
 See the report of the session that produced this page for the numbered list with times; summary: Issuer id → Apple Distribution certificate from the CSR → App Group →
 four App IDs → two app records in App Store Connect → four App Store profiles named as the bundle ids → Chiara as ASC user.

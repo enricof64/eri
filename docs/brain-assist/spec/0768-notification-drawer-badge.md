@@ -1,6 +1,6 @@
 ## 768. Read in the app means out of the drawer: launcher badges of ERI Brain and ERI Chat (2026-11-29, branch `fix/notification-badges`)
 
-Enrico's phone showed «5» on ERI Brain and «12» on ERI Chat while the apps showed nothing unread. The launcher badge (Samsung One UI)
+The owner's phone showed «5» on ERI Brain and «12» on ERI Chat while the apps showed nothing unread. The launcher badge (Samsung One UI)
 counts the system notifications still in the drawer, not the app's own unread numbers, and nothing took a notification out when the
 thing it announced was read in the app. Cause, per case:
 

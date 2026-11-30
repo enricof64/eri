@@ -335,7 +335,7 @@ class BrainApi(
     }, MessageSummaryResponse.serializer()).summary
 
     /**
-     * Roadmap item 7: rooms Enrico hasn't replied to, oldest-first, already capped at 5 server-
+     * Roadmap item 7: rooms the owner hasn't replied to, oldest-first, already capped at 5 server-
      * side — a plain JSON array, unlike every other list on this client (`extractList`/[getList]
      * exist because most brain-assist list endpoints wrap theirs in an object key; this one does
      * not). 403 `scope.primary_only` on a non-primary profile and 503

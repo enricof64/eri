@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 sealed interface ComposerResult {
     data class OpenRoom(val roomId: String) : ComposerResult
     /** Obj 2's native-SMS lane — [wasNewNumber] is whether *no* room existed for this number at
-     * the moment Enrico confirmed (decides whether the destination screen auto-opens a room that
+     * the moment the owner confirmed (decides whether the destination screen auto-opens a room that
      * appears later, see `PendingComposeHost`'s doc: a number that already had a room is left
      * alone on its own native-SMS lane even if one is found, since that lane was chosen on
      * purpose to bypass the bridge). */
@@ -75,7 +75,7 @@ class ComposerViewModel(
             // collected for as long as this screen is open, not just read once at startup: a
             // bridge login that finishes signing in WHILE the composer is already open (verified
             // live as a real sequence on 2026-11-09: gmessages pairing mid-session) must make its
-            // channel appear without Enrico having to close and reopen "Nuovo messaggio".
+            // channel appear without the owner having to close and reopen "Nuovo messaggio".
             val contacts = withContext(Dispatchers.IO) { app.contactResolver.contactsSnapshot() }
             val nativeSms = withContext(Dispatchers.IO) { NativeSmsSims.channel(app.appContext) }
             // Restyle stage 4: [app.engine.categories] joins [app.engine.accounts] here only so
@@ -85,7 +85,7 @@ class ComposerViewModel(
             combine(app.engine.accounts, app.engine.categories) { accounts, categories -> accounts to categories }
                 .collect { (accounts, categories) ->
                     val channels = accounts.map { ComposerChannel.Bridge(it) } + listOfNotNull(nativeSms)
-                    // Keep whatever Enrico already picked if it is still offered; only fall back to
+                    // Keep whatever the owner already picked if it is still offered; only fall back to
                     // the remembered default on the very first emission (nothing picked yet).
                     val currentlySelected = _ui.value.selectedChannelId
                     val lastId = app.composerPrefs.lastChannelId

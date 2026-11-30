@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Opens a downloaded `m.file` attachment (restyle stage 3, Part B point 2/3) with whatever app
- * Enrico's device offers via "Apri con…" — the OS picks the viewer (a PDF reader, etc.), this app
+ * the owner's device offers via "Apri con…" — the OS picks the viewer (a PDF reader, etc.), this app
  * never embeds one of its own.
  *
  * [sourceFile] is [MediaFileCache.fileFor]'s own cache file, named opaquely

@@ -498,7 +498,7 @@ object MessaggiNotifier {
      * after a quick reply is sent or fails — WhatsApp's own convention: update in place, don't
      * just clear it), so both ends agree on the content intent, the large icon and the two
      * actions. [onlyAlertOnce] is true ONLY for that reply-update repost: [show] must still alert
-     * for every genuinely new incoming message, but re-posting after Enrico's OWN reply should
+     * for every genuinely new incoming message, but re-posting after the owner's OWN reply should
      * not buzz the phone again. */
     internal fun buildNotification(
         context: Context,
@@ -690,7 +690,7 @@ object MessaggiNotifier {
      * ConversationViewModel.send] already uses via its own `ConversationUi.error` for an in-chat
      * failure, just surfaced on the notification instead of a Compose screen that is not on
      * screen right now. [text] is still shown (as the failed attempt), and the quick-reply action
-     * stays attached below so Enrico can just retype and retry from the same notification.
+     * stays attached below so the owner can just retype and retry from the same notification.
      * [fallbackEventId] — the latest INCOMING event id this notification already knew about
      * before the failed attempt (carried on the reply's own `PendingIntent`, see
      * [NotificationAction.QuickReply]'s doc) — is what "mark as read" on the re-posted

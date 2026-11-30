@@ -18,7 +18,7 @@ data class MessageSummaryRequest(val text: String)
 @Serializable
 data class MessageSummaryResponse(val summary: String = "")
 
-/** One row of `GET /v1/messaging/pending-replies` (roadmap item 7): a room Enrico hasn't replied
+/** One row of `GET /v1/messaging/pending-replies` (roadmap item 7): a room the owner hasn't replied
  * to, oldest-first, capped server-side at 5. Every field defaulted — same "an older/newer server
  * can add or omit a field without breaking an already-installed app" convention as the rest of
  * this file. */

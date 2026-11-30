@@ -55,7 +55,7 @@ class MessagingAppPresentationTest {
         assertEquals(0, messagingAppIndexFor(room(RoomSource.WHATSAPP), listOf(waFirst, waSecond)))
     }
 
-    // Regression for the real "Amore" group (both of Enrico's own WhatsApp numbers are members
+    // Regression for the real "Amore" group (both of the owner's own WhatsApp numbers are members
     // of the same bridged group, so the room is an `m.space.child` of BOTH account spaces — see
     // ChatCategory's and ChatRoom.categories's own docs). Before this fix,
     // `room.categories.firstOrNull { ... }` picked ONE of the two arbitrarily and asserted it as

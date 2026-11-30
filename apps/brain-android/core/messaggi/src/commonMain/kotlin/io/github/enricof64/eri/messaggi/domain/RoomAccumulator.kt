@@ -39,7 +39,7 @@ import kotlinx.serialization.json.JsonObject
  * Each bridged account also owns a Matrix *space* (one per login): "WhatsApp
  * (+33...)", "WhatsApp (+39...)". That space's own `m.bridge` event also
  * carries `protocol.id`, so by the rule above it would otherwise show up as a
- * *fake, empty, no-op chat row* too — verified live: all 4 of Enrico's spaces
+ * *fake, empty, no-op chat row* too — verified live: all 4 of the owner's spaces
  * (2 WhatsApp account spaces, 2 WhatsApp community spaces) passed the old
  * `isPortal` check before this fix. [rooms] now excludes every space,
  * account or community alike.
@@ -403,7 +403,7 @@ class RoomAccumulator(
      * rule whose own `actions` array is empty (see `MatrixApi.setRoomMuteRule`'s own doc on why
      * that specific shape IS "muted", not any override rule in general — a different override
      * with real `actions` set, e.g. a highlight rule, is not a mute and must not be read as one).
-     * This event always carries Enrico's FULL current ruleset (same "replaces, never merges"
+     * This event always carries the owner's FULL current ruleset (same "replaces, never merges"
      * convention [applyEvent]'s `m.tag` case already follows for room tags), so a room id simply
      * missing from the result really does mean "not muted", never "not known yet". */
     private fun extractMutedRoomIds(pushRulesContent: JsonObject): Set<String> {
@@ -603,15 +603,15 @@ class RoomAccumulator(
         return UNNAMED_CHAT_LABEL
     }
 
-    /** The one other (non-bot, non-Enrico, non-own-ghost) member of a 1:1 room — see [isOwnGhost]'s
-     * doc for why "non-Enrico" alone is not enough. Used by [displayNameFor] and
+    /** The one other (non-bot, non-owner, non-own-ghost) member of a 1:1 room — see [isOwnGhost]'s
+     * doc for why "non-owner" alone is not enough. Used by [displayNameFor] and
      * [otherPartyPhoneCandidate]; returns `null` for a group (ambiguous) or a room with no other
      * member yet. */
     private fun otherPartyId(st: RoomState): String? =
         st.members.firstOrNull { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) }
 
     /** Verified live, 2026-11-09 (see the P3 bug report this fixes): a handful of portals keep
-     * landing Enrico's own WhatsApp-sent messages on a *ghost* of his own number
+     * landing the owner's own WhatsApp-sent messages on a *ghost* of his own number
      * (`@whatsapp_lid-...`) instead of double-puppeting them as [myUserId] — double puppeting
      * itself works correctly for the vast majority of rooms/messages (verified in Postgres:
      * `@enrico` is the sender in ~99% of portals), so this is a narrow, still-active bridge gap
@@ -619,12 +619,12 @@ class RoomAccumulator(
      * events are immutable — no bridge command re-attributes a sender after the fact (checked:
      * `!wa help` lists no such command) — so this is the only way to display them correctly.
      *
-     * [uid] counts as "Enrico" when it IS [myUserId], or when its current display name in [st],
+     * [uid] counts as "the owner" when it IS [myUserId], or when its current display name in [st],
      * once the bridge's own "(WA)"/"(SMS)"/"(RCS)" suffix is stripped, is an EXACT (last-9-digit)
-     * match for one of [ownPhoneKeys] — Enrico's own WhatsApp login numbers, discovered the same
+     * match for one of [ownPhoneKeys] — the owner's own WhatsApp login numbers, discovered the same
      * way [RoomState.loginId] already is (from `m.bridge.content.channel["fi.mau.receiver"]`),
      * never hardcoded (personal data never belongs in this source). Deliberately NOT a name
-     * heuristic: a contact that merely happens to share Enrico's own full name is never caught by
+     * heuristic: a contact that merely happens to share the owner's own full name is never caught by
      * this, only an exact number. */
     private fun isOwnGhost(uid: String, st: RoomState): Boolean {
         if (uid == myUserId) return true
@@ -634,7 +634,7 @@ class RoomAccumulator(
         return key in ownPhoneKeys()
     }
 
-    /** Every WhatsApp login number of Enrico's own that has shown up anywhere in the synced
+    /** Every WhatsApp login number of the owner's own that has shown up anywhere in the synced
      * rooms so far (account spaces AND portals both carry `fi.mau.receiver` — verified live).
      * Recomputed from current state on every call (cheap: at most a handful of rooms care), never
      * cached, so a login discovered mid-session (e.g. right after signing into a second WhatsApp
@@ -689,7 +689,7 @@ class RoomAccumulator(
      * to the bridge's own name. If the name itself is not phone-shaped (a WhatsApp pushname like
      * "Mario", not a number), also tries the plain digits in [sender]'s own MXID as a second
      * candidate (`@whatsapp_393479752127:...` -> "393479752127") — covers a contact whose
-     * WhatsApp pushname differs from the name Enrico has for them. Never returns a raw MXID (P3
+     * WhatsApp pushname differs from the name the owner has for them. Never returns a raw MXID (P3
      * punch list point 7); a sender this room has no name for at all (a rare race between a
      * message and its own membership state) gets a neutral placeholder, never [sender] itself. */
     private fun resolvedMemberName(sender: String, st: RoomState): String {
@@ -845,10 +845,10 @@ class RoomAccumulator(
         return MessagingAccount(name, shortCategoryLabel(name), st.source, st.loginId, managementRoomId)
     }
 
-    /** The 1:1 room between Enrico and [bot] that is neither a portal nor a space: exactly a
+    /** The 1:1 room between the owner and [bot] that is neither a portal nor a space: exactly a
      * bridge's management room (verified live, 2026-11-09: that room has no `m.bridge` state and
      * no `m.room.name` at all, only two joined members — unlike, say, a renamed WhatsApp group
-     * where Enrico is the only Matrix-side member besides the bot: that one still has `m.bridge`
+     * where the owner is the only Matrix-side member besides the bot: that one still has `m.bridge`
      * and a name, so the checks below already exclude it; `st.name == null` is kept as a second,
      * independent check anyway rather than relying on `isPortal` alone). Found generically from
      * the bot's own MXID — discovered from any space/portal's `m.bridge.bridgebot` — never a
@@ -900,7 +900,7 @@ class RoomAccumulator(
         return result
     }
 
-    /** Rooms where somebody other than Enrico (his ghosts and the bridge bot excluded) is typing right now. */
+    /** Rooms where somebody other than the owner (his ghosts and the bridge bot excluded) is typing right now. */
     fun typingRoomIds(): Set<String> =
         rooms.filter { (_, st) -> st.typingUsers.any { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) } }.keys
 
@@ -930,10 +930,10 @@ class RoomAccumulator(
     }
 
     /** Every joined member of [roomId] eligible to be "@"-mentioned from the composer (feature
-     * request: typing "@" to autocomplete a group member) — the bridge bot and Enrico's own
+     * request: typing "@" to autocomplete a group member) — the bridge bot and the owner's own
      * account/ghosts excluded, the exact same filter [otherPartyId] already applies to a 1:1's
-     * "other member" (see [isOwnGhost]'s own doc on why "non-Enrico" alone is not enough there
-     * either: a handful of 1:1s still land Enrico's own messages on a ghost of his own number).
+     * "other member" (see [isOwnGhost]'s own doc on why "non-owner" alone is not enough there
+     * either: a handful of 1:1s still land the owner's own messages on a ghost of his own number).
      * Each name resolved through the exact same [resolvedMemberName] chain a message bubble's
      * sender name already goes through (contact match, bridge-name fallback, never a raw MXID —
      * see [RoomMention]'s own doc on why this differs from [ChatMessage.mentions], which is

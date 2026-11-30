@@ -60,7 +60,7 @@ class MatrixApi(private val client: HttpClient) {
     /** `timeoutMs` is the server's long-poll budget; a fresh account has no [since] (full sync).
      *
      * [SYNC_FILTER] is sent inline (`filter=<url-encoded JSON>`), never `POST /user/{id}/filter`
-     * (that creates a *persistent* filter object on Enrico's own account for no benefit here).
+     * (that creates a *persistent* filter object on the owner's own account for no benefit here).
      * Measured live against the real homeserver, 2026-11-10, 402 joined rooms: `lazy_load_members`
      * ALONE (default ~10-event timeline, unchanged) shrank a cold/initial sync from 8,025,756 to
      * 7,338,671 bytes (-8.6%), member events in it from 5,105 to 4,094 (-20%) — the win this filter
@@ -278,7 +278,7 @@ class MatrixApi(private val client: HttpClient) {
      * same reasoning as [setFavouriteTag] — visible from any other Matrix client, not a local-only
      * flag. [ARCHIVE_TAG] is namespaced under `u.` (a client-defined tag), not `m.lowpriority`:
      * that one already has a different, established meaning in other Matrix clients (sort low,
-     * still shown) and nothing here can tell whether Enrico already uses it for that elsewhere —
+     * still shown) and nothing here can tell whether the owner already uses it for that elsewhere —
      * reusing it for "hide from the list" would silently repurpose whatever it already means to
      * him. */
     suspend fun setArchivedTag(homeserverUrl: String, token: String, userId: String, roomId: String, archived: Boolean) =
@@ -325,11 +325,11 @@ class MatrixApi(private val client: HttpClient) {
         response.checkSuccess()
     }
 
-    /** Sends a read receipt (`m.read`) for [eventId] in [roomId] — tells the homeserver Enrico has
+    /** Sends a read receipt (`m.read`) for [eventId] in [roomId] — tells the homeserver the owner has
      * read up to that point, so the room's own `unread_notifications.notification_count` on the
      * NEXT `/sync` reflects that instead of re-reporting the stale pre-read count. This is exactly
      * the piece that was missing before this fix (see [MatrixSyncEngine.markRead]'s own doc for
-     * the full mechanism): without it, the server has no record Enrico ever read anything, and the
+     * the full mechanism): without it, the server has no record the owner ever read anything, and the
      * very next sync silently overwrites the local "unread = 0" right back with whatever stale
      * count it still has — a chat opened and read comes back marked unread. Empty JSON body per
      * the spec, same request shape as [setFavouriteTag]/[setArchivedTag]'s own `PUT` branch

@@ -1,6 +1,6 @@
 ## 681. ERI Work on iOS: the shared Lavoro shell hosted by ERI Brain, in slices (2026-11-27, branch `feat/ios-work`)
 
-Enrico's point 2: ERI Work (the Lavoro lens: Oggi, Progetti, ERI, Ticket, Altro over the person's work spaces; tickets, projects, ERI Code as on Android) on iOS, with the most shared KMP code and no visible change on Android. Orientation first, because most of it is already there.
+The owner's point 2: ERI Work (the Lavoro lens: Oggi, Progetti, ERI, Ticket, Altro over the person's work spaces; tickets, projects, ERI Code as on Android) on iOS, with the most shared KMP code and no visible change on Android. Orientation first, because most of it is already there.
 
 ### 681.1 What exists (read from the code, 2026-11-27)
 - **Android**: «ERI Work» is not a separate app. It is a lens of ERI Brain (SPEC §77, §131): «Modalità Lavoro» (per profile, per device, default from the web `work_mode`) swaps ERI Brain's personal shell for `WorkShell` when the person has at least one work space (`ShellKind.of`). The icon «ERI Work» (activity alias) only turns the lens on (`WorkLauncher`). `HomeScreen` does the swap.

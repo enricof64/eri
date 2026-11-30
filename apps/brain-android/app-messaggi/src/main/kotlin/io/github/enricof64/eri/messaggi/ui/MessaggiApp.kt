@@ -63,7 +63,7 @@ private val WIDE_LAYOUT_BREAKPOINT = 600.dp
 
 /** Fold (book-open) width class (redesign-handoff DESIGN.md §4) — wider than
  * [WIDE_LAYOUT_BREAKPOINT] alone, which also covers the 600-840dp "plain wide" band (an ordinary
- * tablet/desktop window; no evidence this app has ever had a real user there besides Enrico's own
+ * tablet/desktop window; no evidence this app has ever had a real user there besides the owner's own
  * Fold). Gates ONLY the things that genuinely need the extra width: the chat pane's auto-pick
  * ("Never 'Seleziona una chat'" — [WideLayout]'s own `foldRoom`), its 72dp [FoldChatHeader] instead
  * of [ChatHeader]'s, the 400dp (vs 360dp) Lista pane, and the 70% (vs 80%) bubble cap.
@@ -71,11 +71,11 @@ private val WIDE_LAYOUT_BREAKPOINT = 600.dp
  * PO bug report fix (real-device screenshot, Fold 8 unfolded): the rail complaint itself
  * ("numbers written out in full, where the status bar overlapped 'Tutte'" — DESIGN.md §4's own
  * description of the bug it replaces) is [CategoryList], which only rendered BELOW this breakpoint
- * — a Fold 8 held open the way Enrico actually holds it plausibly measures under 840dp, landing
+ * — a Fold 8 held open the way the owner actually holds it plausibly measures under 840dp, landing
  * him in exactly that band. The fix is NOT to lower this number (tried first, reverted: a Fold
  * right at the 600dp floor doesn't have the ~314dp [FoldChatHeader]'s own fixed avatar+5-buttons
  * chrome needs before the auto-pick can draw a real conversation into it — moving this breakpoint
- * down would have put a genuinely squeezed, overflowing header back on the FIRST screen Enrico
+ * down would have put a genuinely squeezed, overflowing header back on the FIRST screen the owner
  * sees, at the very width the bug report is about). Instead, [WideLayout] now renders [FoldRail]
  * (never [CategoryList]) and applies the Lista-pane-collapses-on-an-open-chat rule
  * ([foldLayoutMode]) unconditionally, regardless of this breakpoint — both are safe at any wide
@@ -124,7 +124,7 @@ internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?,
     val notArchived = rooms.filterNot { it.archived }
     // An archived chat (request A: "non la vedo in tutte") must never become the Fold pane's own
     // silent default — that would show it right back in the main flow it was deliberately taken
-    // out of, with no "Tutte"/Archivio distinction left for Enrico to even notice.
+    // out of, with no "Tutte"/Archivio distinction left for the owner to even notice.
     val candidates = notArchived.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     return candidates.maxByOrNull { it.sortTimestamp }?.roomId
 }
@@ -150,11 +150,11 @@ internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?,
  * without standing up Compose. */
 internal enum class FoldLayoutMode { RAIL_LIST_CHAT, RAIL_CHAT, CHAT_ONLY }
 
-/** [hasOpenChat] means "Enrico tapped a specific chat" ([MessaggiApp]'s own `openRoomId`, NOT
+/** [hasOpenChat] means "the owner tapped a specific chat" ([MessaggiApp]'s own `openRoomId`, NOT
  * [WideLayout]'s `foldDefaultRoomId`-backed auto-pick, which only exists at [FOLD_WIDTH_BREAKPOINT]
  * anyway — below it this is simply whether [MessaggiApp]'s `openRoom` is non-null): the auto-picked
  * "most recent" chat DESIGN.md §4's "Never 'Seleziona una chat'" rule always shows at Fold width is
- * not, itself, an "open chat" for this purpose — collapsing the list the instant Enrico lands on
+ * not, itself, an "open chat" for this purpose — collapsing the list the instant the owner lands on
  * the screen (before he has tapped anything) would leave him unable to ever see the chat list
  * again without first closing the very chat that got him there. Collapsing only on an EXPLICIT tap
  * keeps that rule and this one from fighting each other. */
@@ -238,7 +238,7 @@ fun MessaggiApp(
     // `selectedCategory` right above it, not kept local inside `ChatListScreen` — that screen
     // unmounts every time a chat opens on the narrow layout (`openRoomId` toggling
     // null<->non-null, see the `when` below), so a toggle kept inside it would silently reset to
-    // off the first time Enrico opened then closed a chat with the filter on — the exact class of
+    // off the first time the owner opened then closed a chat with the filter on — the exact class of
     // bug #216 just fixed for the list scroll position (see `chatListState`'s own comment).
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     // Roadmap item 7: the pending-replies card's own "altri N"/"mostra meno" toggle — hoisted at
@@ -259,7 +259,7 @@ fun MessaggiApp(
     // Request A's separate "Archivio" destination — hoisted at the SAME level as `unreadOnly`
     // right above, for the identical reason (see its own comment): `ChatListScreen` unmounts on
     // every chat open/close on the narrow layout, so a toggle kept inside it would silently reset
-    // to off the first time Enrico opened then closed an archived chat with Archivio open.
+    // to off the first time the owner opened then closed an archived chat with Archivio open.
     var archiveMode by rememberSaveable { mutableStateOf(false) }
     val channelOverrides by vm.channelOverrides.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
@@ -290,11 +290,11 @@ fun MessaggiApp(
     // DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own
     // default room, held SEPARATELY from [openRoomId] on purpose — seeding it straight into
     // `openRoomId` would (a) leak into the narrow/cover-screen layout, which must keep showing the
-    // plain chat list until Enrico actually taps something, and (b) fight `BackHandler` below,
+    // plain chat list until the owner actually taps something, and (b) fight `BackHandler` below,
     // which gates on `openRoomId` alone precisely so back always has a real list to fall back to.
     // Re-picked only when nothing is held yet or the held room drops out of the (possibly
     // category-filtered) list — NEVER on every `rooms` emission, or a message landing in some
-    // other chat while Enrico is mid-reply in this one would yank the pane out from under him and
+    // other chat while the owner is mid-reply in this one would yank the pane out from under him and
     // discard his draft.
     var foldDefaultRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(rooms, selectedCategory, channelOverrides) {
@@ -667,7 +667,7 @@ private fun WideLayout(
                 onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
                 bridgeDisconnected = bridgeDisconnected, onRelinkBridge = onRelinkBridge, bridges = bridges,
                 // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
-                // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
+                // to it is showing — `openRoom` when the owner tapped one explicitly, `foldRoom` (which
                 // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
                 // same as before this stage (foldRoom is always null there).
                 selectedRoomId = foldRoom?.roomId ?: openRoom?.roomId,
@@ -733,7 +733,7 @@ private fun WideLayout(
                 }
                 openRoom != null -> {
                     // `key()` here is load-bearing, not defensive: in this wide list-detail layout
-                    // this call site stays mounted continuously while Enrico clicks between chats
+                    // this call site stays mounted continuously while the owner clicks between chats
                     // (unlike the narrow layout, which unmounts the whole conversation screen on
                     // every back navigation) — without it, `ConversationScreen`'s own `remember`'d
                     // state (the draft text, scroll position, "scrolled once yet") kept leaking from
@@ -787,7 +787,7 @@ private fun ConversationHost(
     isFocusMode: Boolean = false,
     onToggleFocus: (() -> Unit)? = null,
 ) {
-    // Feature request, consolidated (Enrico compared this app to Element's own "group info"
+    // Feature request, consolidated (the owner compared this app to Element's own "group info"
     // screen): tapping EITHER a group's or a 1:1's title now opens "Info chat" — a LOCAL flag,
     // not a new `OverlayRoute` case, deliberately: `OverlayRoute` is driven from `MessaggiApp`'s
     // own top-level `overlay` state, and every existing case of it (Composer/PendingCompose/
@@ -1020,7 +1020,7 @@ private fun ConversationHost(
             // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
             // bug this fixes).
             audioController = vm.audioController,
-            // Consolidated (Enrico compared this app to Element's own "group info" screen, which
+            // Consolidated (the owner compared this app to Element's own "group info" screen, which
             // opens from the SAME tap regardless of room kind): the title tap now ALWAYS opens
             // "Info chat" ([showInfoChat] above), for both a group and a 1:1 — see this
             // function's own `showInfoChat` doc for why that screen then owns reaching
@@ -1102,7 +1102,7 @@ private fun ConversationHost(
  * snapshot for the life of this screen, same "plain-function read, not a reactive StateFlow"
  * limit [ConversationHost]'s own `roomMembers` doc already accepts for the identical underlying
  * calls ([MatrixSyncEngine.membersFor]/[MatrixSyncEngine.memberPhoneCandidate]): a membership
- * change while Enrico happens to be looking at this exact list is not picked up until he reopens
+ * change while the owner happens to be looking at this exact list is not picked up until he reopens
  * it, which is not worth a dedicated `StateFlow` for a screen this transient. */
 @Composable
 private fun ParticipantsHost(app: MessaggiContainer, room: ChatRoom, onBack: () -> Unit) {
@@ -1141,7 +1141,7 @@ private fun ComposerHost(
     val vm = viewModel(key = "composer-${prefillNumber ?: "manual"}-$autoConfirm") { ComposerViewModel(app, prefillNumber, autoConfirm) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // Obj 2: SEND_SMS is requested lazily, the first time Enrico actually confirms a
+    // Obj 2: SEND_SMS is requested lazily, the first time the owner actually confirms a
     // destination on the native-SMS chip — never at app startup (this is a secondary channel,
     // not core to the app opening at all, and asking every time would collide with every other
     // runtime prompt this app/the rest of the family can show). The identifier is held across

@@ -1,5 +1,5 @@
 // :app-messaggi — "ERI Message": a unified chat list and conversation over the
-// personal Matrix homeserver, bridging Enrico's two personal
+// personal Matrix homeserver, bridging the owner's two personal
 // WhatsApp accounts and his two SMS/RCS numbers (mautrix-whatsapp +
 // mautrix-gmessages, both LAN/Tailscale-only). Login to Matrix, a chronological
 // room list across both sources, and a conversation view with send + live sync.

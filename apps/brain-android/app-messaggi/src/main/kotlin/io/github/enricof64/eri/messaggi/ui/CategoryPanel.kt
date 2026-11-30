@@ -117,7 +117,7 @@ private fun CategoryRow(label: String, isSelected: Boolean, onClick: () -> Unit)
  * itself flags as the bug this one fixes), where this one uses the badge + [shortChipLabel] pair
  * instead. [CategoryList] was originally kept for a separate "600-840dp plain-wide/tablet, not
  * Fold" band DESIGN.md §4 never specified — PO bug fix round (real-device screenshot): that band
- * is plausibly where Enrico's own Fold 8 unfolded actually lands (below `FOLD_WIDTH_BREAKPOINT`),
+ * is plausibly where the owner's own Fold 8 unfolded actually lands (below `FOLD_WIDTH_BREAKPOINT`),
  * so [CategoryList] is likely what he actually saw. No evidence of a genuinely separate tablet
  * user of this app ever existing, so [MessaggiApp]'s own `WideLayout` now renders this rail
  * UNCONDITIONALLY — at every width it is composed at, not only `isFoldWidth` — rather than guess

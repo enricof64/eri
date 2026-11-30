@@ -63,7 +63,7 @@ at a budget of 2500 tokens that is 3 to 4 s, at 8000 about 10 s), and an immedia
 land on the other slot and lose the whole prompt (about 60 s on a 40k-token prompt). A wait for the
 slot is not something brain-assist can do through LiteLLM. With 2 slots and unrelated prompts in
 between the prompt itself stayed cached (cache_n 3968 after 1 and after 2 other 4000-token prompts:
-`--cache-ram 7168` holds them). **So the idea of Enrico does not hold as a client-side cut**; the
+`--cache-ram 7168` holds them). **So the idea of the owner does not hold as a client-side cut**; the
 saving is real only compared with #751 (partial prefill instead of a full prefill plus a redo).
 
 **(c) Quality and time of a closed reasoning** (4 questions: arithmetic, code, logic, planning; thinking

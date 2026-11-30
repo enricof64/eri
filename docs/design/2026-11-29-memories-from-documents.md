@@ -22,7 +22,7 @@ file or in the evaluation corpus: every text used for measuring is invented.
   sistematico; e il RICHIAMO sui documenti veri (buste paga, lettere, prestiti) e' basso, perche' il prompt restituisce `[]`
   troppo spesso. Quindi il criterio di successo di B1/B2 e' DOPPIO: zero fatti sbagliati sui negativi **e** nessuna perdita di
   richiamo sui positivi.
-- **Decisioni che spettano a Enrico**: sezione 12.
+- **Decisioni che spettano al proprietario**: sezione 12.
 
 ---
 
@@ -252,7 +252,7 @@ the notes lose 3 matches because more facts are phrased differently. One run eac
 Reading: the quiz, survey, interview, guide, persona, template, translation and secrets classes already produce nothing with
 today's prompt at T=0 (and at T=0.7), so the classifier must NOT claim credit for them on this model: its value there is
 defence in depth (a weaker or different model, a long messy scan) and it is measured against a weaker configuration only if
-Enrico allows a model swap (not verified). The class that leaks today is **application captures** (mock-ups and demo
+the owner allows a model swap (not verified). The class that leaks today is **application captures** (mock-ups and demo
 screens: invented balances, a demo family, intolerances and addresses become "facts about the owner"). The positives show a
 second problem: **recall is low**: payslips and some letters return `[]`. An experiment that removes the sentence "Return [] unless
 every fact is direct, durable and confidence >= 0.85" and says that an official document about the owner normally yields memories

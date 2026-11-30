@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ERI Message: a unified chat list + conversation over the personal Matrix
-     homeserver (LAN/Tailscale only), bridging Enrico's two
+     homeserver (LAN/Tailscale only), bridging the owner's two
      personal WhatsApp accounts and his two SMS/RCS numbers. P1 MVP: login,
      room list, conversation, send/receive while the app is open. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional (P3 punch list point 4): resolves a bridge ghost's phone-shaped name against
-         Enrico's own address book. The app degrades gracefully with no permission (keeps
+         the owner's own address book. The app degrades gracefully with no permission (keeps
          whatever name the bridge gave) — see AndroidContactNameResolver. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Real push notifications (Matrix pusher -> ntfy): required from Android 13 to show the
@@ -17,7 +17,7 @@
          still register and arrive, `AppNotifications.canNotify` just skips showing them. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Media round (P1): send a recorded voice note and the current location. Both are
-         requested at runtime, right when Enrico taps the record/location button, never at
+         requested at runtime, right when the owner taps the record/location button, never at
          startup — see ConversationScreen. Deliberately NOT declaring READ_MEDIA_IMAGES/
          READ_MEDIA_VIDEO: ActivityResultContracts.PickVisualMedia (the system Photo Picker) needs
          no storage permission at all, on any supported Android version — see MediaPicking.kt's
@@ -77,7 +77,7 @@
          Roadmap item 4 («Collega ERI»): this app DOES end up holding CAMERA from here on, merged
          in transitively from `:core:onboarding`'s QR scanner (zxing-android-embedded's own
          manifest) — same as app-phone/app-notes, no explicit declaration needed here. Requested
-         at runtime only when Enrico actually taps "scan a QR" in MainActivity's `EriOnboarding`;
+         at runtime only when the owner actually taps "scan a QR" in MainActivity's `EriOnboarding`;
          the paragraph above is still accurate for the unrelated TakePicture() flow. -->
 
     <!-- "Usa il profilo di ERI Brain" (EriOnboarding's extraAction): ImportSharedProfile needs

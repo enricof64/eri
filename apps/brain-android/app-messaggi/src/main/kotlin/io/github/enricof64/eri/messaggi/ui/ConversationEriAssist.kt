@@ -58,7 +58,7 @@ private const val ERI_CARD_LOOKBACK = 20
 internal const val ERI_CARD_LONG_MESSAGE_CHARS = 280
 
 /** DESIGN.md §4 (restyle stage 5), the Fold chat pane's own "ERI card": "Rispondi con ERI" — ERI
- * drafting a reply Enrico can edit before sending is a real-feature-shaped idea, but this restyle
+ * drafting a reply the owner can edit before sending is a real-feature-shaped idea, but this restyle
  * (same rule as every other ERI card in this app — [ChatListScreen]'s and this screen's own
  * [ChatEriSummaryCard]) makes no LLM/backend call. Deviation, noted in the PR: rather than
  * prefilling the composer with a generic placeholder draft (the other option DESIGN.md's own

@@ -64,7 +64,7 @@ Prompts and model answers are not stored unless you pass `--keep-text`, and `scr
 is git-ignored. The cases are invented (Alice, Bob, `example.com`, `.invalid`); keep it so: no real
 name, document or number in a case.
 
-## Overnight run (not installed: Enrico decides)
+## Overnight run (not installed: the owner decides)
 
 Nothing is scheduled by the repository. When the GPU is meant to be free, one line on the host, for
 example 02:30-04:30 with a hard stop:

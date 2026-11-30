@@ -16,7 +16,7 @@ import io.github.enricof64.eri.messaggi.domain.fileDisplayName
  * Scope, honestly: this only ever sees whatever [ChatMessage]s are ALREADY loaded/backfilled for
  * the room at the moment [ChatMediaGalleryDialog] opens — exactly the same list
  * [ConversationScreen] itself renders, via [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.messagesFor].
- * A photo sent before Enrico ever scrolled/backfilled that far back simply does not appear in any
+ * A photo sent before the owner ever scrolled/backfilled that far back simply does not appear in any
  * of the three lists below. A real "search the whole room history on the server" version is a
  * bigger feature (a new sync/search call, pagination of its own) and is explicitly out of scope
  * for this round — not a bug, just this version's known limit (see the PR description).

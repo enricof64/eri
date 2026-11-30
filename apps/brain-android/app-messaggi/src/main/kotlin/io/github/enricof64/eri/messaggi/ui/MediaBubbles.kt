@@ -591,7 +591,7 @@ internal fun WaveformBars(
 }
 
 /** A location message (P1 point 6, extended 2026-11-11 to show a map thumbnail — product owner
- * Enrico, explicit request, both directions: RECEIVED from someone else and SENT by Enrico
+ * himself, explicit request, both directions: RECEIVED from someone else and SENT by the owner
  * himself go through this SAME composable, reading [ChatMessage.geoUri] either way, no
  * special-casing — see that field's own doc).
  *
@@ -605,7 +605,7 @@ internal fun WaveformBars(
  * embedded per bubble would still be the thing to avoid, for the identical performance reason as
  * before — this round changes WHAT counts as "heavy", not the underlying rule.
  *
- * Enrico's own words on the data source (verbatim, feature request): "per vedere la mappa usa
+ * The owner's own words on the data source (verbatim, feature request): "per vedere la mappa usa
  * pure openstreetmap" — public OpenStreetMap tiles/services, no internal/private map-server
  * detour, no "outside coverage" limitation (works anywhere in the world, unlike an earlier,
  * abandoned Italy/France-only internal-server idea).
@@ -780,7 +780,7 @@ internal sealed interface PdfPreviewStatus {
  * icon ([fileKindFor]), a human-readable size, and a tap-to-download-then-open action. Does NOT
  * download eagerly on composition the way [AudioBubble] does — [AudioBubble]'s voice notes are
  * small and the whole point of that bubble is inline playback; a generic attachment can be a
- * 50 MB PDF, and downloading one just because Enrico scrolled past it would be exactly the kind
+ * 50 MB PDF, and downloading one just because the owner scrolled past it would be exactly the kind
  * of surprise data use this app otherwise avoids (see [MediaFileCache]'s own doc on why media
  * download is already opt-in everywhere else: tapping to open a video/image is the opt-in there
  * too, this just makes it explicit for a case where the file is also often much bigger).
@@ -802,7 +802,7 @@ internal sealed interface PdfPreviewStatus {
  * this class already avoids for the plain "tap to open" action, just worse (every PDF in a chat,
  * not just the one tapped). The chosen compromise:
  *   1. On first composition, check [MediaFileCache.cachedFileFor] — LOCAL ONLY, no network. If the
- *      file is already on disk (Enrico opened it earlier, or another bubble for the same event
+ *      file is already on disk (the owner opened it earlier, or another bubble for the same event
  *      already fetched it), render the preview for free: zero NEW bytes over the wire.
  *      ([PdfPreviewStatus.Unavailable] -> straight to [PdfPreviewStatus.Loading] without a tap.)
  *   2. Otherwise the preview box shows the SAME PDF glyph the icon already uses, enlarged, as an

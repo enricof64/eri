@@ -1,6 +1,6 @@
 # How this project is built
 
-ERI is built by one person, Enrico, working with AI coding agents. This page
+ERI is built by one person, the owner, working with AI coding agents. This page
 says so plainly, because anyone deciding whether to run this software in their
 home, or to send a patch, should know how it came to exist and what stands
 between a model's output and the `main` branch.

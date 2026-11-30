@@ -73,7 +73,7 @@ import io.github.enricof64.eri.messaggi.resources.*
  * the caller passed them in — never re-sorted here. The two real call sites feed different
  * orders on purpose ([ConversationScreen] its own chronological `messages`,
  * [ChatMediaGalleryDialog] its own newest-first `mediaMessages`) and each must page through
- * exactly what Enrico is looking at on screen before he taps, not a third order invented here. */
+ * exactly what the owner is looking at on screen before he taps, not a third order invented here. */
 fun imageViewerItems(messages: List<ChatMessage>): List<ChatMessage> =
     messages.filter { it.msgtype == "m.image" && it.mediaUrl != null }
 
@@ -101,7 +101,7 @@ private fun imageFileName(mxcUrl: String, mimeType: String?): String {
 /** Full-screen image viewer (P1 point 1; WhatsApp-parity restyle: pinch-zoom/pan, swipe between
  * photos, header with back/download/forward). [images] is every image message currently loaded
  * for whichever screen opened this ([imageViewerItems]' own doc on the two call sites' different
- * orders) and [initialIndex] ([initialPageIndexFor]) is which one Enrico actually tapped — this
+ * orders) and [initialIndex] ([initialPageIndexFor]) is which one the owner actually tapped — this
  * dialog never fetches a wider list itself. Each page downsamples to roughly the screen's own
  * pixel size ([decodeSampledBitmap]'s doc) rather than the full original resolution — a 12 MP
  * photo decoded at full size just to show it on a 1080p-ish screen is the textbook way to OOM

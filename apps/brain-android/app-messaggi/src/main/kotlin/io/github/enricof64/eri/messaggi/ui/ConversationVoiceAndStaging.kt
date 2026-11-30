@@ -211,7 +211,7 @@ internal fun VoiceNoteReviewRow(
 
     Column(modifier) {
     if (staged.interrupted) {
-        // SPEC 496: the recording was cut short by something other than Enrico; nothing was lost.
+        // SPEC 496: the recording was cut short by something other than the owner; nothing was lost.
         Text(
             stringResource(Res.string.voice_draft_interrupted),
             color = c.t2, style = BrainType.meta,

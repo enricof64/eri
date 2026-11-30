@@ -114,7 +114,7 @@ First run with no server: setup offers «Use a model on this computer» above «
 - No web version.
 - No change to the quick chat, the sibling-app links, the updater or the notification code in phase 1.
 
-### 789.11 Decisions (taken by Enrico, 2026-11-30)
+### 789.11 Decisions (taken by the owner, 2026-11-30)
 
 1. **A separate bundled window.** The server's pages get no IPC; a link from the web picker to the window comes in phase 3.
 2. **Spending caps: $2 per conversation and $20 per month per provider, a hard stop by default, editable BOTH in the app and from QuERI (`eri budget`)**: one shared file (§789.7).

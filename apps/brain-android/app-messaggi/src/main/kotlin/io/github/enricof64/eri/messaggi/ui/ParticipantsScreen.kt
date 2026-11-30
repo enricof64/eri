@@ -39,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
 /**
- * "Partecipanti" (feature request: tapping a GROUP room's title did nothing — Enrico wanted the
+ * "Partecipanti" (feature request: tapping a GROUP room's title did nothing — the owner wanted the
  * same thing WhatsApp itself offers, a plain member list). Full-screen, same visual shape as
  * [SettingsScreen] (back arrow + title row) — this app has no bottom-sheet/dialog convention for
  * a secondary screen that isn't tied to one specific message (unlike [ImageViewerDialog]/
@@ -55,7 +55,7 @@ import io.github.enricof64.eri.messaggi.resources.*
  * resolved for the room at the moment this screen opened — same plain-function, non-reactive read
  * the composer's own "@" mention dropdown already accepts as an honest limit (see
  * [ConversationHost]'s own doc on `roomMembers`): a membership change while this screen is open is
- * simply not picked up until it is reopened, not worth a dedicated `StateFlow` for a list Enrico
+ * simply not picked up until it is reopened, not worth a dedicated `StateFlow` for a list the owner
  * only glances at occasionally.
  *
  * [phoneCandidateFor] mirrors [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate]
@@ -105,7 +105,7 @@ fun ParticipantsScreen(
 /** One row: avatar (same [ChatAvatar] loader every person-row in this app already uses — see its
  * own doc), display name, and — unlike [MentionSuggestions]'s dense dropdown row, which
  * deliberately skips it (see that composable's own doc on why) — the Android-contacts-photo
- * fallback IS wanted here: a full-screen list Enrico actually looks at benefits from a real
+ * fallback IS wanted here: a full-screen list the owner actually looks at benefits from a real
  * photo, and there is no per-keystroke cost to worry about on a screen that loads its member list
  * once. */
 @Composable

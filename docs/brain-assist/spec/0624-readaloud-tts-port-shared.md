@@ -12,7 +12,7 @@ The move of the read-aloud into `:core:chatui` had stopped half-way (SPEC §375 
 ERI Chat's `ChatHomePlatform.rememberReadAloud` slot speaks `SpeechText.plain(text)` through the shared `SpeechOut`: tap = speak (and restart), no state, no stop icon, as before. ERI Brain's chat still has no read-aloud: Android's `rememberReadAloud()` actual stays `null`.
 
 ### 624.3 Differences, on purpose
-None visible on Android. Not unified on purpose: Android's restart-on-tap against iOS's tap-to-stop with the stop icon. Giving Android the toggle would show a Stop icon and change what a second tap does; it is one line (`ReadAloudController` in the slot) if Enrico wants it. Invisible: Android now also reports the end of an utterance (unused by the Android action).
+None visible on Android. Not unified on purpose: Android's restart-on-tap against iOS's tap-to-stop with the stop icon. Giving Android the toggle would show a Stop icon and change what a second tap does; it is one line (`ReadAloudController` in the slot) if the owner wants it. Invisible: Android now also reports the end of an utterance (unused by the Android action).
 
 ### 624.4 Not verified
 iOS: compiled to the klib on Linux, not run (silent switch, ducking, voice per language, §375.2 list still open). Android: compiled and the controller tested on the JVM; speech on a device not heard. No screenshot parity: no composable or resource changed.

@@ -32,7 +32,7 @@ showed a bare error.
   and a receiver of this app sees one. A forwarded GIF keeps the flags. `image/gif` and `image/webp` items still go as
   `m.image` (the bridge has no GIF flag for pictures). Whether WhatsApp shows a GIF to the real recipient was not
   verified.
-- **To pin the original failure down, from Enrico**: the chat (WhatsApp or SMS/RCS), which button (the GIF tab of the
+- **To pin the original failure down, from the owner**: the chat (WhatsApp or SMS/RCS), which button (the GIF tab of the
   «+» picker), the time, and the exact red text now shown under the message list.
 
 ### 707.3 Tests and what is verified

@@ -143,7 +143,7 @@ internal val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", 
 
 /** Debounce window for the "mark read again while the chat is already open" bug fix (see this
  * screen's own `LaunchedEffect` below) — long enough to coalesce a burst of several messages
- * arriving close together (a busy group) into one read receipt, short enough that Enrico reading
+ * arriving close together (a busy group) into one read receipt, short enough that the owner reading
  * a single new message does not sit "unread" server-side for long. */
 private const val MARK_READ_DEBOUNCE_MILLIS = 1_500L
 
@@ -167,7 +167,7 @@ internal const val RECORDING_POLL_INTERVAL_MILLIS = 120L
  * The list is laid out with `reverseLayout = true` (newest item at index 0, drawn at the
  * bottom) — the standard chat-UI layout, and not just a style choice: a normal top-to-bottom
  * `LazyColumn` keeps whatever is at index 0 pinned by its key, which here is the topmost day
- * separator whenever the conversation fits on screen or Enrico is scrolled to the top. Backfilled
+ * separator whenever the conversation fits on screen or the owner is scrolled to the top. Backfilled
  * pages from the *same calendar day* as the oldest known message get inserted *between* that
  * separator and the existing messages without moving it — so the view stayed pinned to the top
  * (verified against the actual bug: opening a long, busy group landed on the oldest *visible*
@@ -185,7 +185,7 @@ fun ConversationScreen(
     /** A failed send's text, to put back in the composer (the field is cleared on tap). */
     unsentDraft: String? = null,
     onUnsentDraftRestored: () -> Unit = {},
-    /** Enrico's TRUE Matrix identity (never [ChatMessage.mine]) — a message is only ever
+    /** The owner's TRUE Matrix identity (never [ChatMessage.mine]) — a message is only ever
      * offered for editing when `message.sender == myUserId`. */
     myUserId: String?,
     /** Whether this ROOM supports editing at all (P3 feedback point 4: WhatsApp only, never
@@ -396,7 +396,7 @@ fun ConversationScreen(
      * [FoldChatHeader] to skip the button entirely, rather than show one that visibly does
      * nothing. Backs the SAME button either header renders when non-null (expand when
      * [isFocusMode] is off, collapse when on) — one spot for both directions, not a separate
-     * "exit" affordance, so there is exactly one place on screen Enrico ever has to look for it. */
+     * "exit" affordance, so there is exactly one place on screen the owner ever has to look for it. */
     isFocusMode: Boolean = false,
     onToggleFocus: (() -> Unit)? = null,
     /** The current room's joined members eligible for the composer's "@" mention autocomplete
@@ -495,7 +495,7 @@ fun ConversationScreen(
     val locationPermissionDeniedMessage = stringResource(Res.string.location_permission_denied)
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
-    // Enrico can tell he is not about to post a brand new message.
+    // the owner can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     // Messages waiting in the «Inoltra a…» picker (null = picker closed).
     var forwardingBatch by remember { mutableStateOf<List<ChatMessage>?>(null) }
@@ -515,13 +515,13 @@ fun ConversationScreen(
     // actually inserted into [draft] so far, keyed by nothing more than this list — a plain
     // `remember`, not `rememberSaveable`, same precedent [editingMessage] right above already
     // sets for a type with no natural Saver (see [activeMentions]'s own doc on why a stale entry
-    // here, e.g. after a rotation loses it or after Enrico manually deletes the "@Name" text, is
+    // here, e.g. after a rotation loses it or after the owner manually deletes the "@Name" text, is
     // harmless: it is always re-filtered against the CURRENT [draft] right before sending, never
     // trusted blindly).
     var selectedMentions by remember { mutableStateOf<List<RoomMention>>(emptyList()) }
     // DESIGN.md §3's own explicit bug report: "today 'Edo' appears above every message" — fixed
     // by [isGroupConversation] below, which this used to get wrong too (counting ALL distinct
-    // senders, including Enrico's own account/ghost, misclassified a real 1:1 — see that
+    // senders, including the owner's own account/ghost, misclassified a real 1:1 — see that
     // function's own doc).
     val isGroup = remember(messages) { isGroupConversation(messages) }
     val timelineItems = remember(messages) { buildTimelineItems(messages) }
@@ -534,7 +534,7 @@ fun ConversationScreen(
     val reversedTimelineItems = remember(timelineItems) { timelineItems.asReversed() }
     val groupPositions = remember(timelineItems) { bubbleGroupPositions(timelineItems) }
 
-    // Scroll to the newest message (index 0, under `reverseLayout`) only when Enrico is already
+    // Scroll to the newest message (index 0, under `reverseLayout`) only when the owner is already
     // close to it (within 2 items) or the new message is his own — otherwise it is the whole
     // point of point 3 (scrolling up into old history) made unusable: any message from anyone,
     // anywhere in a busy group, would yank the view straight back down mid-read. No separate
@@ -583,7 +583,7 @@ fun ConversationScreen(
     // they stop) — no separate timer/job needed. Gated on the screen genuinely being RESUMED
     // (not merely STARTED): collecting+marking this straight from the ViewModel instead — whose
     // `viewModelScope` outlives the Activity — would receipt a message that arrived while the
-    // phone sits in a pocket, the opposite of "Enrico is looking at it".
+    // phone sits in a pocket, the opposite of "the owner is looking at it".
     val markRead = rememberUpdatedState(onMarkRead)
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(messages.lastOrNull()?.eventId) {
@@ -1391,7 +1391,7 @@ fun ConversationScreen(
                             nativeChannel != null && selectedSendChannelId == nativeChannel.id -> { onCancelReply(); onSendNative(nativeChannel, draft) }
                             // Re-filtered against the final [draft] right before sending (see
                             // [activeMentions]'s own doc) — never the raw [selectedMentions] list
-                            // as tracked: a mention Enrico manually deleted the "@Name" text for
+                            // as tracked: a mention the owner manually deleted the "@Name" text for
                             // must not reach the wire as a stale `m.mentions` entry with nothing
                             // in the body to back it.
                             else -> onSend(draft, activeMentions(draft, selectedMentions))

@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
  * 1. the WhatsApp/SMS avatar the bridge already carries ([avatarMxc], fetched over the
  *    authenticated Matrix media endpoint — see [AvatarLoader]'s own doc on why that needs a
  *    Bearer token and cannot be a plain image URL);
- * 2. Enrico's own Android address book photo for [phoneCandidate] — the very same source
+ * 2. The owner's own Android address book photo for [phoneCandidate] — the very same source
  *    (DAVx5-synced from Nextcloud) that contact *names* already come from, see
  *    `AndroidContactNameResolver` — whenever 1. is absent or fails to load;
  * 3. initials, exactly as before this existed.

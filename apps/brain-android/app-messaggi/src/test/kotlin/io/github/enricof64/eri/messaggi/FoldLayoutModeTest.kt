@@ -17,7 +17,7 @@ class FoldLayoutModeTest {
     @Test fun noExplicitlyOpenChatShowsAllThreePanes() {
         // DESIGN.md §4 "Never 'Seleziona una chat'" (only actually relevant at FOLD_WIDTH_BREAKPOINT
         // and above — below it the detail pane simply shows `select_chat_hint` instead): before
-        // Enrico has tapped anything, the chat pane may already show the most-recent auto-pick —
+        // the owner has tapped anything, the chat pane may already show the most-recent auto-pick —
         // that alone must never collapse the list, or he would land on the screen with no way to
         // ever see the list again.
         assertEquals(FoldLayoutMode.RAIL_LIST_CHAT, foldLayoutMode(hasOpenChat = false, isFocusMode = false))

@@ -188,7 +188,7 @@ internal fun ChatHeader(
  * as the media-gallery one right above it. One button, two icons: `Fullscreen` (expand) when
  * [isFocusMode] is off, `FullscreenExit` (collapse) when it's on — the single spot the task's own
  * "an obvious way back" requirement asks for, rather than a second button appearing only in focus
- * mode that Enrico would have to hunt for. */
+ * mode that the owner would have to hunt for. */
 @Composable
 internal fun FoldChatHeader(
     title: String,

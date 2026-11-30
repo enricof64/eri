@@ -73,7 +73,7 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
      * no cheap "peek at the first few KB" path), and the whole point of this class being "lazy, not
      * eager" (see its own doc) is that scrolling past a bubble must never trigger a NEW download on
      * its own. Checking here first lets a bubble light up its preview for free once the file is
-     * ALREADY local — e.g. Enrico tapped "apri" on it earlier this session — without ever deciding
+     * ALREADY local — e.g. the owner tapped "apri" on it earlier this session — without ever deciding
      * to call [fileFor] (and pay for a real fetch) just because the bubble recomposed. */
     fun cachedFileFor(mxcUrl: String, expectedSize: Long? = null): File? {
         val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null

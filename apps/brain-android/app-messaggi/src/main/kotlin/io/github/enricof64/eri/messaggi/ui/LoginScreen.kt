@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
 /**
- * Login to the homeserver with Enrico's own Matrix account. No invite/QR flow
+ * Login to the homeserver with the owner's own Matrix account. No invite/QR flow
  * here (unlike the Second Brain apps): this is a direct `m.login.password`
  * against the homeserver, so the only inputs are the three the Matrix
  * Client-Server API asks for.
