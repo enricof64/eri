@@ -209,10 +209,15 @@ def test_notifications_only_other_members_opted_in_batched(client, home, monkeyp
     assert client.put(f"/v1/tasks/lists/{bid}/notify", headers=B, json={"enabled": True}).json()["notify"]
     assert _lists(client, B)["Casa"]["notify"] is True and _lists(client, A)["Casa"]["notify"] is False
 
+    from assist import inbox
+    archived_before = len([r for r in inbox.list_for("bob")["results"] if r["source"] == "tasks:shared"])
     client.post(f"/v1/tasks/lists/{casa['id']}/tasks", headers=A, json={"title": "Latte"})
     assert len(home.pushes["bob"]) == 1
     p = home.pushes["bob"][0]
     assert p["title"] == "Lista «Casa»" and p["body"] == "Alice Rossi ha aggiunto «Latte»"
+    # SPEC §769: it goes out through notify(), so it is archived (once) like every other notification
+    arch = [r for r in inbox.list_for("bob")["results"] if r["source"] == "tasks:shared"]
+    assert len(arch) == archived_before + 1 and arch[0]["status"] == "delivered" and arch[0]["body"] == p["body"]
     # within 5 minutes: kept for the next batch
     t2 = client.post(f"/v1/tasks/lists/{casa['id']}/tasks", headers=A,
                      json={"title": "Pane", "assigned_to": "bob"}).json()

@@ -13,6 +13,10 @@ registration only replaces registrations of the same device **and app**.
 adds `push_apps: {app: devices}`. The push payload carries `app` (the app it was
 sent to).
 
+> **Partly superseded by §769 (2026-11-30):** the app is no longer guessed from the link but read
+> from a table (`notify_owner.py`), and **every approval is ERI Chat's**. The text below is how it
+> worked before; §769 says what holds now.
+
 `notify(..., app=)` chooses the app; without it the origin decides
 (`notify.target_app`): a conversation (`brain://chat/…`, source `chat_turn`) or
 an ERI Code session (`brain://code/…`, source `eri-code`) → **ERI Chat**;
@@ -23,6 +27,9 @@ registration (none, or all stale) the push goes to ERI Brain
 `app: notes` (no server notification uses it yet).
 
 ### 26.2 Which app an approval goes to
+
+> **Superseded by §769:** all approvals (server actions and MCP tools included) go to ERI Chat; the
+> approver-token rule below still decides whether Chat or Second Brain gets it.
 
 `approvals` stores the origin of each request (`app`, `conversation_id`,
 `agent`, `params`, push `title`/`body`, `inline`, `pushed`, human `summary`).

@@ -283,7 +283,7 @@ def due(uid: str, now: datetime, every_s: float) -> bool:
 
 async def watch(now: Optional[datetime] = None) -> int:
     """One pass for every person with a watched widget; returns pushes sent."""
-    from .. import brain, jobs, push
+    from .. import brain, jobs, notify
     from ..errors import ApiError
     now = now or jobs._now()
     every = watch_every_s()
@@ -302,8 +302,8 @@ async def watch(now: Optional[datetime] = None) -> int:
         fp = fingerprint(today_events(r.get("events"), day, now.tzinfo))
         targets = stale_devices(devs, day.isoformat(), fp, now.timestamp())
         for dev in targets:
-            res = await push.send_push(uid, {"type": "refresh", "title": "ERI Brain", "body": ""},
-                                       device_id=dev, app="brain", fallback=False)
+            res = await notify.send_data(uid, {"type": "refresh", "title": "ERI Brain", "body": ""},
+                                         device_id=dev, app="brain")
             if res.get("sent"):
                 sent += 1
             async with _LOCK:

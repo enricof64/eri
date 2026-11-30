@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Set
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from . import push, workers
+from . import notify, push, workers
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -82,8 +82,8 @@ async def send_refresh(user_id: str, origins: Set[str]) -> int:
         if dev == skip:
             continue
         try:
-            r = await push.send_push(user_id, {"type": "refresh", "title": "ERI Note", "body": ""},
-                                     device_id=dev, app=APP, fallback=False)
+            r = await notify.send_data(user_id, {"type": "refresh", "title": "ERI Note", "body": ""},
+                                       device_id=dev, app=APP)
             sent += int(r.get("sent") or 0)
         except Exception:  # noqa: BLE001 - a refresh is best effort
             log.exception("notes: refresh to a device of %s failed", user_id)
@@ -213,7 +213,6 @@ def message(r: Dict[str, Any]) -> Dict[str, Any]:
 async def sweep(now: Optional[float] = None) -> int:
     """Fire the reminders that are due: claimed (removed) first, then notified,
     so a crash in between never fires one twice."""
-    from . import notify
     now = time.time() if now is None else now
     async with _LOCK:
         rows = _load()

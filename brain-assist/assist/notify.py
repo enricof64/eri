@@ -20,14 +20,17 @@ Rules (from the house's lessons, P9 §3):
   with the full text and the outcome, EVEN if no channel delivered it:
   nothing is lost. `source` says who sent it (job, route, work...).
 
-**Which app** (2026-10-08): Second Brain, ERI Chat, ERI Note and ERI Task each have
-their own UnifiedPush endpoint. `notify(..., app=)` chooses the app; without it, it is
-inferred from the origin (`target_app`): a conversation (`brain://chat/...`) or a
-Code session (`brain://code/...`) go to ERI Chat, `brain://tasks...` to ERI
-Task (2026-10-13), everything else
-(assistant/voice, alarms, system, approvals of server actions) to Second
-Brain. If the chosen app has no registrations it falls back to Second Brain
-(`push.send_push`).
+**Which app** (2026-10-08, table since SPEC §769): Second Brain, ERI Chat, ERI Note and
+ERI Task each have their own UnifiedPush endpoint. `notify(..., app=)` chooses the app;
+without it the owner comes from the table in `notify_owner.py` (approvals always ERI
+Chat, the briefing and the newsletter where their chat is, a documented fallback from
+the deep link for a source with no row). If the chosen app has no registrations it falls
+back to Second Brain (`push.send_push`), and the outcome says so (`app_fallback`).
+
+**One exit** (§769): every push to a person leaves from here. `notify()` for what a person
+reads (archived, all channels); `send_data()` for the silent data pushes (widget/note
+refresh: not archived, no banner, UnifiedPush only). A test forbids `push.send_push`
+anywhere else.
 
 WhatsApp goes through an interface (`WhatsAppSender`): the real implementation is
 the client of the `wa-bridge` sidecar (channels branch), which registers it with
@@ -47,7 +50,7 @@ from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import apns, inbox, push, webpush
+from . import apns, inbox, notify_owner, push, webpush
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -73,25 +76,10 @@ PUSH_TYPE: Dict[str, str] = {"briefing": "briefing", "reminder": "reminder", "al
                              "message": "assist", "job": "system", "approval": "approval"}
 
 
-# Notification sources that belong to ERI Chat whatever their link.
-CHAT_SOURCES = ("chat_turn", "eri-code")
-
-
-def target_app(payload: Dict[str, Any], source: Optional[str] = None) -> str:
-    """The app a notification belongs to, from its origin (see module doc)."""
-    explicit = payload.get("app")
-    if explicit:
-        return push.norm_app(str(explicit))
-    link = str(payload.get("deep_link") or "")
-    if link.startswith(("brain://chat/", "brain://code/")):
-        return "chat"
-    if (source or "").split(":")[0] in CHAT_SOURCES:
-        return "chat"
-    if link.startswith("brain://notes"):
-        return "notes"
-    if link.startswith("brain://tasks"):
-        return "tasks"
-    return push.DEFAULT_APP
+def target_app(payload: Dict[str, Any], source: Optional[str] = None,
+               category: Optional[str] = None) -> str:
+    """The app that owns a notification: the table of `notify_owner` (SPEC §769)."""
+    return notify_owner.resolve(payload, source, category)[0]
 
 
 # ── WhatsApp (interfaccia) ──────────────────────────────────────────────────
@@ -267,7 +255,7 @@ class DeliveryResult:
 
 
 STATS: Dict[str, Any] = {"ok": 0, "failed": 0, "last_ok": None, "last_failed": None,
-                         "last_error": None, "per_channel": {}}
+                         "last_error": None, "per_channel": {}, "owner": {}}
 
 
 def _count(res: DeliveryResult) -> None:
@@ -292,7 +280,7 @@ def _count(res: DeliveryResult) -> None:
 
 def reset_stats() -> None:
     STATS.update({"ok": 0, "failed": 0, "last_ok": None, "last_failed": None,
-                  "last_error": None, "per_channel": {}})
+                  "last_error": None, "per_channel": {}, "owner": {}})
 
 
 # ── invio ───────────────────────────────────────────────────────────────────
@@ -399,7 +387,22 @@ def _clean_payload(payload: Dict[str, Any], category: str) -> Dict[str, Any]:
     # the archive records title, body and link.
     if isinstance(payload.get("approval"), dict):
         out["approval"] = payload["approval"]
+    # Check-in (checkins.py): id and quick replies; the app answers with POST /v1/checkins/{id}/answer.
+    if isinstance(payload.get("checkin"), dict):
+        out["checkin"] = payload["checkin"]
     return out
+
+
+# Sources whose text is shown in full on the lock screen whatever the default: a timer is a bell, not a secret.
+OPEN_LOCK_SOURCES = ("timer",)
+
+
+def lockscreen_mode() -> str:
+    """`generic` (default, SPEC §769): the Android apps show a generic text on the lock
+    screen and the full one once unlocked. `full`: the full text on the lock screen too
+    (what the apps did before §769). Env `NOTIFY_LOCKSCREEN`; a per-person preference can
+    replace the default later without touching the clients."""
+    return "full" if os.getenv("NOTIFY_LOCKSCREEN", "generic").strip().lower() == "full" else "generic"
 
 
 def _full_body(payload: Dict[str, Any]) -> str:
@@ -420,7 +423,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
                  *, category: Optional[str] = None, source: Optional[str] = None,
                  app: Optional[str] = None,
                  space: Optional[Dict[str, Any]] = None,
-                 notification_id: Optional[str] = None) -> DeliveryResult:
+                 notification_id: Optional[str] = None,
+                 fallback: bool = True) -> DeliveryResult:
     """Deliver `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
     to `user_id`.
 
@@ -434,6 +438,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     and never sent on WhatsApp (work stays off the personal channels).
     `notification_id`: retry of an already archived notification (the
     retried briefing): that one is updated, no copy in the archive.
+    `fallback=False`: do not try the other channel when the chosen one fails (a shared-list
+    event or a check-in is for the person's own device, never worth a WhatsApp).
     Does not raise: the outcome is always in the `DeliveryResult`."""
     cat = category or payload.get("category") or "job"
     if cat not in CATEGORIES:
@@ -442,8 +448,9 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     want = channel if channel in CHANNELS else user_prefs(uid)["categories"][cat]
     if space and space.get("id"):
         want = "push"                    # never WhatsApp for a work space
-    res = DeliveryResult(user_id=uid, category=cat, requested=want,
-                         app=push.norm_app(app) if app else target_app(payload, source))
+    owner, how = notify_owner.resolve(payload, source or payload.get("source"), cat, app)
+    STATS["owner"][how] = STATS["owner"].get(how, 0) + 1
+    res = DeliveryResult(user_id=uid, category=cat, requested=want, app=push.norm_app(owner))
     if not uid:
         res.error = "missing user_id"
         _count(res)
@@ -455,6 +462,11 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     if sp is not None:
         clean["deep_link"] = with_space(clean.get("deep_link"), sp)
         clean["space"] = sp
+    # What the lock screen may show (clients read `lock`; an old client ignores it and
+    # keeps its own default). A work space is never shown in full there.
+    # A timer that went off is not private and is time-sensitive: always readable on the lock screen.
+    if sp is None and (lockscreen_mode() == "full" or str(source or payload.get("source") or "") in OPEN_LOCK_SOURCES):
+        clean["lock"] = "public"
     if not clean["body"] and clean["title"] == "ERI":
         res.error = "empty message"
         _count(res)
@@ -482,7 +494,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
         first = want
         other = "whatsapp" if first == "push" else "push"
         res.channels[first] = await run(first)
-        if not res.channels[first].get("ok") and sp is None:
+        if not res.channels[first].get("ok") and sp is None and fallback:
             res.channels[other] = await run(other)
             res.fallback_used = True
     res.delivered = any(c.get("ok") for c in res.channels.values())
@@ -495,6 +507,19 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     inbox.set_delivery(res.notification_id, res.delivered, res.channels, res.error)
     _count(res)
     return res
+
+
+async def send_data(user_id: str, payload: Dict[str, Any], *, app: str, device_id: Optional[str] = None,
+                    fallback: bool = False) -> Dict[str, Any]:
+    """A silent data push (`type: refresh`: widget, note list): no archive row, no banner, no
+    WhatsApp, no APNs alert. UnifiedPush only, to `app` (and one `device_id`). The only
+    way to push data without telling the person anything, so that `notify()` and this are
+    the only exits (SPEC §769). Does not raise: `{"sent": 0, "error": ...}`."""
+    try:
+        return await push.send_push(user_id, payload, device_id=device_id, app=app, fallback=fallback)
+    except Exception as e:  # noqa: BLE001 — a refresh is best effort
+        log.exception("push dati verso %s fallito", user_id)
+        return {"sent": 0, "failed": 0, "results": [], "error": type(e).__name__}
 
 
 # Channel errors -> what to do, in one line for the ntfy notice (the technical

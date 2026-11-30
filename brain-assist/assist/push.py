@@ -281,6 +281,9 @@ class PushPayload(BaseModel):
     # Check-in (checkins.py): id and quick replies («Sì», «Rimanda»); the app
     # answers with POST /v1/checkins/{id}/answer.
     checkin: Optional[Dict[str, Any]] = None
+    # `public`: the lock screen may show the full text (NOTIFY_LOCKSCREEN=full, SPEC §769).
+    # Absent = the apps keep the text private until the phone is unlocked.
+    lock: Optional[str] = Field(None, max_length=8)
 
     def clean(self) -> Dict[str, Any]:
         t = self.type if self.type in PUSH_TYPES else "system"
@@ -297,6 +300,8 @@ class PushPayload(BaseModel):
         if self.approval:
             d["approval"] = {k: v for k, v in self.approval.items()
                              if isinstance(v, (str, int, float, bool)) and len(str(v)) <= 200}
+        if self.lock == "public":
+            d["lock"] = "public"
         if self.checkin and isinstance(self.checkin.get("id"), str):
             d["checkin"] = {"id": self.checkin["id"][:32],
                             "actions": [{"id": str(a.get("id"))[:16], "label": str(a.get("label"))[:40]}

@@ -1,0 +1,63 @@
+# Notifiche: quale app, cosa mostra il blocco schermo
+
+SPEC §769. Tutto ciò che il server manda a una persona passa da un'unica funzione
+(`notify()`); questa pagina dice dove arriva, cosa mostra a telefono bloccato e
+come tornare indietro su ogni cambio.
+
+## Quale app mostra cosa
+
+| Evento | App | Perché |
+|---|---|---|
+| **Approvazioni** (azioni sul server, strumenti MCP, ERI Code, qualunque) e il loro esito | **ERI Chat** | Un solo posto dove approvare. Se nessun telefono di Chat è registrato con un token *approvatore*, la richiesta va a Second Brain, perché «Approva» di Chat verrebbe rifiutato (403) |
+| Risposte di ERI, lavori in background finiti, follow-up, timer, sessioni ERI Code | ERI Chat | Sono conversazioni |
+| **Briefing del mattino** e **newsletter** | ERI Chat | Sono scritti in una chat («ERI Agenda», «ERI News») e la notifica la apre. Se la chat non si è potuta scrivere, il testo lo mostra Second Brain |
+| Promemoria delle note / modifiche alle liste condivise | ERI Note / ERI Task | |
+| Check-in (Sì / Rimanda), compleanni, chiamate, «serve te», avvisi proattivi e d'infrastruttura, posta | ERI Second Brain | |
+
+Se l'app proprietaria non ha telefoni registrati, la notifica va a Second Brain
+(l'esito dice `app_fallback`). Non si perde niente.
+
+I refresh silenziosi del widget e dell'elenco note non sono notifiche: usano
+`send_data()` e non vanno nell'archivio.
+
+## Cosa mostra il blocco schermo (Android)
+
+Di default le app mostrano **una riga generica** («Nuova notifica», «Serve la tua
+approvazione») a telefono bloccato, e titolo e testo veri dopo lo sblocco. Un timer
+si vede sempre per intero. Quale versione mostrare lo decide l'impostazione dell'utente
+(*Impostazioni → Notifiche → Notifiche nella schermata di blocco*):
+
+- «Mostra tutto il contenuto» → il testo intero si vede comunque, qualunque cosa chieda l'app;
+- «Nascondi contenuti sensibili» (o l'equivalente del profilo di lavoro) → la riga generica.
+
+Quindi un telefono che mostra tutto continua a mostrare tutto: si cambia
+l'impostazione sul telefono, non sul server. Su iPhone fa lo stesso lavoro
+*Anteprime* di iOS; il server non nasconde il testo da sé (lo nasconderebbe anche da sbloccato).
+
+## I tre interruttori
+
+In `brain-assist.env`, poi riavviare `brain-assist`. Nessuno richiede un aggiornamento delle app.
+
+| Variabile | Default | Per tornare indietro |
+|---|---|---|
+| `NOTIFY_APPROVALS_APP` | `chat` | `brain`: le approvazioni tornano a Second Brain |
+| `NOTIFY_OWNERSHIP` | `table` | `legacy`: la vecchia deduzione dal deep link, approvazioni comprese |
+| `NOTIFY_LOCKSCREEN` | `generic` | `full`: le app mostrano di nuovo il testo intero sul blocco schermo |
+
+## Prima di fidarsene
+
+1. **Le approvazioni in Chat richiedono che il token di Chat sia approvatore** (`OPS_APPROVER_TOKENS`
+   in `brain-assist.env` elenca i token). Finché non lo è, le approvazioni MCP e delle azioni
+   sul server continuano ad arrivare in Second Brain: è il ripiego che funziona, non un errore.
+   Si controlla con `GET /v1/app/notify/prefs` (`push_apps`) e chiedendo a ERI qualcosa che richieda approvazione.
+2. Il testo sul blocco schermo dipende dall'impostazione di ogni telefono (sopra): guardare un telefono vero, bloccato.
+3. iPhone: niente di tutto questo è stato provato su un dispositivo; APNs richiede la chiave `.p8`
+   ([apns-setup.it.md](apns-setup.it.md)).
+
+## Per guardare cosa succede
+
+L'archivio («Notifiche» nelle app) elenca ogni notifica con la sua origine; ora ci sono anche i
+check-in e le liste condivise. `GET /v1/internal/status` (stesso token interno delle altre chiamate
+`/v1/internal`) ha `notify.owner`: come ogni notifica dall'ultimo riavvio ha trovato la sua app.
+`source` e `category` sono la tabella; `link` e `default` sono il ripiego documentato, e un
+`default` che cresce vuol dire un mittente senza riga.

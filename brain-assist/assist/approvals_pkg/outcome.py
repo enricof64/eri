@@ -7,7 +7,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import notify, workers, approvals as _ap  # facade: tests patch seams there
+from .. import notify, notify_owner, workers, approvals as _ap  # facade: tests patch seams there
 from .rules import log
 
 
@@ -84,7 +84,7 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
         try:
             await notify.notify(_ap.target(r), payload, channel="push", category="approval",
                                 source="azione_server" if (r.get("kind") or "ops") == "ops" else str(r["kind"]),
-                                app=_ap._approver_app(_ap.target(r), r.get("app") or "brain"), **_ap._sp_kw(r))
+                                app=_ap._approver_app(_ap.target(r), r.get("app") or notify_owner.approvals_app()), **_ap._sp_kw(r))
         except Exception:  # noqa: BLE001 - a lost push must not lose the outcome below
             log.exception("APPROVAZIONE %s: outcome push failed", r["id"])
     handler = _ap.OUTCOME_HANDLERS.get(r.get("kind") or "ops")

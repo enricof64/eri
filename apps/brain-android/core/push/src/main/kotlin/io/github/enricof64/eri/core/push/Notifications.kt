@@ -93,4 +93,14 @@ object AppNotifications {
         list.forEach { nm.cancel(it.tag, it.id) }
         return list.size
     }
+
+    /**
+     * [post] for the notifications that carry the person's own content (answers, approvals, lists, notes):
+     * private on the lock screen with a generic public version ([LockScreen]), unless the server asked
+     * for the full text ([fullOnLock], `lock: "public"`).
+     */
+    fun postLocked(
+        context: Context, id: Int, b: NotificationCompat.Builder, logTag: String,
+        kind: LockScreen.Kind = LockScreen.Kind.GENERIC, fullOnLock: Boolean = false,
+    ) = post(context, id, LockScreen.apply(context, b, kind, fullOnLock), logTag)
 }

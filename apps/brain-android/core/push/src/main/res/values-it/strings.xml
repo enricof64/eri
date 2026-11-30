@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_public_generic">Nuova notifica</string>
+    <string name="notification_public_approval">Serve la tua approvazione</string>
+</resources>

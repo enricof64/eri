@@ -203,12 +203,8 @@ object Notifier {
             .also { b -> nav?.let { b.addAction(0, "Portami lì", pi) } }
             // what it stands for, so reading it in the app can take it out of the drawer (the launcher badge counts the drawer)
             .also { AppNotifications.stamp(it, NotificationGate.stampKey(msg), msg.notificationId) }
-            .build()
-        try {
-            NotificationManagerCompat.from(context).notify(id, n)
-        } catch (e: SecurityException) {
-            Log.w(TAG, "notify rifiutata: ${e.message}")
-        }
+        // generic on the lock screen, the real text once unlocked (SPEC §769)
+        AppNotifications.postLocked(context, id, n, TAG, fullOnLock = msg.fullOnLock)
     }
 
     /** Any maps app (`geo:`), no Google Maps required (same link as the `navigate` phone tool). */

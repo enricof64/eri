@@ -103,7 +103,7 @@ object ApprovalsCore {
             )
         }
         if (leftMs > 0) b.setTimeoutAfter(leftMs)
-        post(context, nid, b)
+        post(context, nid, b, io.github.enricof64.eri.core.push.LockScreen.Kind.APPROVAL)
     }
 
     /** Esito (dal server o locale): sostituisce la domanda, niente tasti. */
@@ -128,5 +128,6 @@ object ApprovalsCore {
         post(context, nid, b)
     }
 
-    private fun post(context: Context, id: Int, b: NotificationCompat.Builder) = AppNotifications.post(context, id, b, TAG)
+    private fun post(context: Context, id: Int, b: NotificationCompat.Builder, kind: io.github.enricof64.eri.core.push.LockScreen.Kind = io.github.enricof64.eri.core.push.LockScreen.Kind.GENERIC) =
+        AppNotifications.postLocked(context, id, b, TAG, kind)
 }

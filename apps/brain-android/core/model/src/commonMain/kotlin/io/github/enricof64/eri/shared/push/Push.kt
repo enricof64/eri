@@ -29,7 +29,15 @@ data class PushMessage(
      * o il suo esito (`approval_result`): id, nonce, verbo, argomento, scadenza.
      */
     val approval: ApprovalPush? = null,
+    /**
+     * What the lock screen may show (SPEC §769): `public` = the full text; absent = the apps keep the
+     * text private until the phone is unlocked and show a generic line meanwhile.
+     */
+    val lock: String? = null,
 ) {
+    /** The server allows the full text on the lock screen (never for a work space). */
+    val fullOnLock: Boolean get() = lock == "public"
+
     /** Domanda con i tasti Approva/Nega (dati completi e ben formati). */
     val isApprovalRequest: Boolean get() = type == "approval" && approval?.actionable == true
 

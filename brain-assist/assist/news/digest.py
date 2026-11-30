@@ -211,7 +211,7 @@ async def edition_for(uid: str, edition: str, now: datetime, dry_run: bool) -> D
         st.setdefault("news_last_at", {})[uid] = time.time()
         jobs._save_state(st)
     note = {"date": day, "title": d["title"], "body": d["short"],
-            "deep_link": f"brain://chat/{cid}" if cid else "brain://chat", "conversation_id": cid}
+            "deep_link": f"brain://chat/{cid}" if cid else "brain://news", "conversation_id": cid}
     return {"llm": d["llm"], "stories": len(d["stories"]), "conversation_id": cid,
             **await _deliver(uid, edition, note)}
 

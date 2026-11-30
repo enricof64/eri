@@ -106,8 +106,14 @@ def origin(ctx: Any) -> Dict[str, Any]:
 
 
 def origin_app(kind: str, channel: Dict[str, Any]) -> str:
-    """The app the request belongs to: server actions -> Second Brain; ERI
-    Code and anything asked from a chat -> ERI Chat; the rest -> Second Brain."""
+    """The app the request belongs to. Since SPEC §769 every approval is ERI Chat's
+    (`NOTIFY_APPROVALS_APP`), whatever asked it; delivery still falls back to Second Brain
+    when no Chat phone can approve (`delivery._approver_app`). With
+    `NOTIFY_OWNERSHIP=legacy`: server actions -> Second Brain; ERI Code and anything
+    asked from a chat -> ERI Chat; the rest -> Second Brain."""
+    from .. import notify_owner
+    if not notify_owner.legacy():
+        return notify_owner.approvals_app()
     if kind == "ops":
         return "brain"
     ch = str((channel or {}).get("channel") or "").lower()

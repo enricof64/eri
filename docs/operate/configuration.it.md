@@ -537,6 +537,7 @@ Spenta di default; vedi [image-generation.it.md](image-generation.it.md).
 |---|---|---|---|
 | `NTFY_PUBLIC_BASE` | no | `https://ntfy.example.com` | Server UnifiedPush/ntfy a cui si registrano le app; vuoto = push spente |
 | `PUSH_ALLOWED_PREFIXES` | no | (vuoto) | Prefissi ammessi per gli endpoint push; vuoto = NTFY_PUBLIC_BASE |
+| `NOTIFY_APPROVALS_APP` / `NOTIFY_OWNERSHIP` / `NOTIFY_LOCKSCREEN` | no | `chat` / `table` / `generic` | Quale app possiede le approvazioni (`chat` o `brain`); `legacy` ripristina l'instradamento precedente dal deep link; `full` mostra il testo intero sul blocco schermo Android (default: generico finché non sblocchi). SPEC §769, [notifications.it.md](notifications.it.md) |
 | `WEBPUSH_ENABLED` | no | `0` | Web Push per la chat web (browser, PWA su iPhone/iPad, Mac): spento salvo `1` (SPEC §434) |
 | `WEBPUSH_VAPID_PRIVATE_KEY_FILE` / `WEBPUSH_VAPID_PRIVATE_KEY` | con Web Push | (vuoto) | VAPID private key (file preferred, mounted read-only into `brain-assist`); generate with `python3 brain-assist/scripts/webpush_vapid.py --out <dir>`. Never commit it |
 | `WEBPUSH_VAPID_PUBLIC_KEY` | no | derivata | Public half; if set it must match the private key |

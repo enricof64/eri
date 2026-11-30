@@ -46,6 +46,6 @@ object NotesNotifier {
             .setSubText(profileName)
             .setContentIntent(pi)
             .setAutoCancel(true)
-        AppNotifications.post(context, id, b, TAG)
+        AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
     }
 }

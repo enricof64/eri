@@ -33,6 +33,15 @@ class PushTest {
         assertEquals("brain://eri?turn_id=7", m.deepLink); assertEquals("7", m.turnId)
     }
 
+    @Test fun lockScreenIsPrivateUnlessTheServerSaysPublic() {
+        val plain = PushMessage.parse("""{"type":"assist","title":"ERI","body":"Fatto."}""")!!
+        assertFalse(plain.fullOnLock)
+        val open = PushMessage.parse("""{"type":"reminder","title":"Timer","body":"Pasta","lock":"public"}""")!!
+        assertTrue(open.fullOnLock)
+        // anything else is not an invitation to show the text
+        assertFalse(PushMessage.parse("""{"type":"assist","title":"ERI","body":"x","lock":"full"}""")!!.fullOnLock)
+    }
+
     @Test fun channelsByType() {
         assertEquals(PushChannel.REMINDER, PushChannel.forType("reminder"))
         assertEquals(PushChannel.REMINDER, PushChannel.forType("briefing"))

@@ -139,7 +139,8 @@ object ChatNotifier {
         if (link.startsWith("brain://chat/")) b.addAction(0, context.getString(R.string.approval_open), pi)
         // what it stands for: opening or reading it elsewhere takes it out of the drawer (the launcher badge counts the drawer)
         AppNotifications.stamp(b, NotificationGate.stampKey(msg) ?: OTHER_KEY, msg.notificationId)
-        post(context, id, b)
+        // generic on the lock screen, the real text once unlocked (SPEC §769)
+        AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
     }
 
     /** ERI's answer as a conversation: the orb in colour as ERI's avatar. */
@@ -193,7 +194,7 @@ object ChatNotifier {
             .addAction(0, context.getString(R.string.code_approve), approve)
         open?.let { b.addAction(0, context.getString(R.string.approval_open), it) }
         if (leftMs > 0) b.setTimeoutAfter(leftMs)
-        post(context, nid, b)
+        AppNotifications.postLocked(context, nid, b, TAG, io.github.enricof64.eri.core.push.LockScreen.Kind.APPROVAL)
     }
 
     /** The outcome replaces the request (same id). [body] is the server's summary, never raw JSON. */
@@ -213,7 +214,7 @@ object ChatNotifier {
             // an outcome nobody taps used to stay in the drawer (and in the launcher badge) for ever
             .setTimeoutAfter(NotificationSweep.OUTCOME_TIMEOUT_MS)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        post(context, nid, b)
+        AppNotifications.postLocked(context, nid, b, TAG)
     }
 
     private fun timerReadyId(timerId: String) = ("clock-timer:" + timerId).hashCode()

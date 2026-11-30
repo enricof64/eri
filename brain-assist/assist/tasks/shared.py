@@ -41,7 +41,8 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .. import apns, brain, inbox, push, workers
+from .. import brain, workers
+from .. import notify as notify_mod
 from ..auth import Principal
 from ..errors import ApiError
 from . import resolve
@@ -578,25 +579,20 @@ async def flush(recipient: str, list_key: str, now: Optional[float] = None) -> D
     title = f"Lista «{rows[-1]['list_name']}»"
     body = await _text(rows, recipient)
     link = deep_link(list_key, rows)
-    nid = inbox.record(recipient, "message", title, body, link, "tasks:shared")
-    payload: Dict[str, Any] = {"type": "system", "title": title, "body": body[:1000], "deep_link": link}
-    if nid:
-        payload["notification_id"] = nid
+    # one exit (SPEC §769): archived, ERI Task's own registration (Second Brain when it has
+    # none), and the recipient's iPhone / browser too. No WhatsApp: the route is the
+    # person's own push device.
     ok = False
     used = None
     try:
-        # ERI Task's own registration; Second Brain when ERI Task has none
-        r = await push.send_push(route.target, payload, app=PUSH_APP)
-        ok = (r.get("sent") or 0) > 0
-        used = r.get("app")
+        res = await notify_mod.notify(route.target, {"type": "system", "title": title, "body": body[:1000],
+                                                  "deep_link": link},
+                                  channel="push", category="message", source="tasks:shared",
+                                  app=PUSH_APP, fallback=False)
+        ok = res.delivered
+        used = (res.channels.get("push") or {}).get("app") or res.app
     except Exception:  # noqa: BLE001
         log.exception("shared list push to %s", recipient)
-    # the recipient's iPhone (APNs, SPEC §460): off and silent unless the server has an Apple key
-    ios = await apns.safe_send(route.target, payload, category="message", source="tasks:shared", app=PUSH_APP)
-    if ios is not None and ios.get("ok"):
-        ok, used = True, used or "ios"
-    if nid:
-        inbox.set_delivery(nid, ok, {"push": {"ok": ok}}, None if ok else "push failed")
     _rows("INSERT INTO task_notify_sent (recipient, list_key, last_at, ok, channel) VALUES (?,?,?,?,?) "
           "ON CONFLICT(recipient, list_key) DO UPDATE SET last_at=excluded.last_at, ok=excluded.ok, "
           "channel=excluded.channel", (recipient, list_key, now, 1 if ok else 0, route.channel))

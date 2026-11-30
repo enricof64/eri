@@ -60,6 +60,6 @@ object TasksNotifier {
             .setAutoCancel(true)
             .setCategory(if (ch == TasksPushChannel.REMINDERS) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(if (ch.importance == ChannelImportance.HIGH) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-        AppNotifications.post(context, id, b, TAG)
+        AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
     }
 }

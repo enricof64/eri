@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lock-screen text of a notification whose content stays private until the phone is unlocked (SPEC §769). -->
+    <string name="notification_public_generic">New notification</string>
+    <string name="notification_public_approval">Approval needed</string>
+</resources>

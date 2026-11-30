@@ -57,7 +57,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import apns, brain, push, workers
+from . import apns, brain, notify, push, workers
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -343,14 +343,14 @@ async def _deliver(route: Route, row: Dict[str, Any], text: str) -> Dict[str, An
                "deep_link": f"brain://checkin/{row['id']}",
                "checkin": {"id": row["id"], "actions": [{"id": "yes", "label": "Sì"},
                                                         {"id": "snooze", "label": "Rimanda 15 min"}]}}
+    # one exit (SPEC §769): archived in the person's inbox, reaches APNs and Web Push too.
+    # No WhatsApp fallback: a check-in on the person's own phone stays there.
     try:
-        r = await push.send_push(route.target, payload, app="brain")
+        res = await notify.notify(route.target, payload, channel="push", category="reminder",
+                                  source="checkin", app="brain", fallback=False)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": type(e).__name__}
-    sent = (r.get("sent") or 0) > 0
-    # the recipient's iPhone too (APNs, SPEC §460); the Sì/Rimanda buttons are Android-only for now
-    ios = await apns.safe_send(route.target, payload, category="reminder", source="checkin", app="brain")
-    sent = sent or bool(ios and ios.get("ok"))
+    sent = res.delivered
     return {"ok": sent, "error": None if sent else "no device reached"}
 
 

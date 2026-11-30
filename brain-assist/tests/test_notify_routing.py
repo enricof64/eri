@@ -155,7 +155,6 @@ def test_registration_of_one_app_does_not_replace_another(client, fake, tmp_path
     ({"deep_link": "brain://code/s1"}, "eri-code", "chat"),
     ({"deep_link": "brain://today"}, "job:briefing", "brain"),
     ({}, "push:infra", "brain"),
-    ({"deep_link": "brain://approvals/x"}, "mcp", "brain"),
     ({"app": "notes"}, "server", "notes"),
 ])
 def test_target_app_from_origin(payload, source, app):
@@ -178,13 +177,27 @@ def test_notify_passes_the_app_to_push(monkeypatch):
 # ── approvals: which app ────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("kind,channel,app", [
+    # SPEC §769: every approval is ERI Chat's, server actions and MCP tools included
+    ("ops", {"client": "chat"}, "chat"),
+    ("ops", {"client": "assist"}, "chat"),
+    ("mcp", {"client": "chat"}, "chat"),
+    ("mcp", {"client": "assist"}, "chat"),
+    ("code", {"channel": "code"}, "chat"),
+    ("mcp", {"channel": "whatsapp"}, "chat"),
+])
+def test_origin_app(kind, channel, app):
+    assert approvals.origin_app(kind, channel) == app
+
+
+@pytest.mark.parametrize("kind,channel,app", [
     ("ops", {"client": "chat"}, "brain"),              # server actions: always Second Brain
     ("mcp", {"client": "chat"}, "chat"),
     ("mcp", {"client": "assist"}, "brain"),
     ("code", {"channel": "code"}, "chat"),
     ("mcp", {"channel": "whatsapp"}, "brain"),
 ])
-def test_origin_app(kind, channel, app):
+def test_origin_app_legacy_rollback(kind, channel, app, monkeypatch):
+    monkeypatch.setenv("NOTIFY_OWNERSHIP", "legacy")
     assert approvals.origin_app(kind, channel) == app
 
 
@@ -202,6 +215,22 @@ def test_chat_approval_goes_to_eri_chat_only_if_its_token_can_approve(env):
     res = run(approvals.create_custom(ALICE, {"client": "chat", "conversation_id": "c-9"}, "s-1",
                                       "demo", "demo", "y", "fare un'altra prova", {"n": 2},
                                       "ERI vuole fare un'altra prova", "Scade fra 2 min.", "mcp"))
+    assert res["status"] == "created" and env["notify"].sent[-1]["app"] == "chat"
+
+
+def test_mcp_approval_from_anywhere_goes_to_chat_when_a_chat_phone_can_approve(env):
+    """SPEC §769: an MCP approval asked from the assistant (not from a chat) used to land in Second
+    Brain. Now Chat owns every approval; the token check keeps Approva from answering 403."""
+    approvals.register_executor("demo", _demo_executor)
+    tmp = env["tmp"]
+    regs(tmp, reg(None, ep="upB"), reg("chat", ep="upC", device="phone-1", token="chat-alice"))
+    os.environ["OPS_APPROVER_TOKENS"] = "app-alice"            # Chat's token cannot approve: Second Brain
+    res = run(approvals.create_custom(ALICE, {"client": "assist"}, "s-1", "demo", "demo", "x",
+                                      "fare una prova", {"n": 1}, "ERI vuole fare una prova", "Scade fra 2 min.", "mcp"))
+    assert res["status"] == "created" and env["notify"].sent[-1]["app"] == "brain"
+    os.environ["OPS_APPROVER_TOKENS"] = "app-alice,chat-alice"  # now it can
+    res = run(approvals.create_custom(ALICE, {"client": "assist"}, "s-1", "demo", "demo", "y",
+                                      "fare un'altra prova", {"n": 2}, "ERI vuole fare un'altra prova", "Scade fra 2 min.", "mcp"))
     assert res["status"] == "created" and env["notify"].sent[-1]["app"] == "chat"
 
 

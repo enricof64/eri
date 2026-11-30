@@ -6,7 +6,7 @@ import json
 import time
 from typing import Any, Dict, Optional
 
-from .. import notify, approvals as _ap  # facade: tests patch seams there
+from .. import notify, notify_owner, approvals as _ap  # facade: tests patch seams there
 from ..auth import Principal
 from .rules import log
 
@@ -76,7 +76,7 @@ async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryRes
         # it next to Approva/Nega (SPEC §25.14)
         push["approval"]["open_link"] = meta["open_link"]
     push["approval"].update(_ap._extras(row, meta))
-    app = _approver_app(_ap.target(row), row.get("app") or "brain")
+    app = _approver_app(_ap.target(row), row.get("app") or notify_owner.approvals_app())
     res = await notify.notify(_ap.target(row), push, channel="push", category="approval",
                               source=source, app=app, **_ap._sp_kw(row))
     if res.delivered:
