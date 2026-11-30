@@ -456,7 +456,7 @@ mod tests {
         let dir = env!("CARGO_MANIFEST_DIR");
         let c: Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/capabilities/offline.json")).unwrap()).unwrap();
         assert_eq!(c["windows"], serde_json::json!(["offline"]));
-        assert_eq!(c["permissions"], serde_json::json!(["allow-offline-overview", "allow-offline-conversation", "allow-offline-note", "allow-offline-retry"]));
+        assert_eq!(c["permissions"], serde_json::json!(["allow-offline-overview", "allow-offline-conversation", "allow-offline-note", "allow-offline-retry", "allow-local-open"]));
         assert!(c.get("remote").is_none());
         // `app.security.capabilities` lists what is ENABLED: a file that is not named there grants nothing
         let conf: Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/tauri.conf.json")).unwrap()).unwrap();

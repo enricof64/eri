@@ -16,6 +16,8 @@ eri commands:
   eri key set PROVIDER [--stdin]|rm PROVIDER|status
                           Your own API keys (openrouter, anthropic, google, mistral, openai) in the system keychain:
                           typed without echo, never an argument, never shown again
+  eri budget [show]|set [--per-conversation N] [--per-month N] [--provider ID]
+                          Spending caps for your own API models, shared with the desktop apps (default $2 / $20; 0 = no cap)
   eri model doctor [--base-url URL] [--model ID] [--no-tools]
                           Is the local model fit to run an agent: reachable, real context size, tool calling
                           (finds llama.cpp, MLX, Ollama, LM Studio, vLLM on this computer by itself)

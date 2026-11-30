@@ -38,6 +38,7 @@ import { localDoctorLines } from "./local.ts";
 import { chooseStart, expandSourceAlias, hasKey, listEndpoints, readSavedDefault } from "./model-sources.ts";
 import { modelCommand } from "./model-cmd.ts";
 import { keyCommand, keySummaryLines } from "./key-cmd.ts";
+import { budgetCommand } from "./budget-cmd.ts";
 import { KeyStore } from "./keystore.ts";
 import { modelDoctor } from "./model-doctor.ts";
 import { offlineRequested, otherSource } from "./offline.ts";
@@ -79,6 +80,8 @@ eri commands:
   eri key set PROVIDER [--stdin]|rm PROVIDER|status
                           Your own API keys (openrouter, anthropic, google, mistral, openai) in the system keychain:
                           typed without echo, never an argument, never shown again
+  eri budget [show]|set [--per-conversation N] [--per-month N] [--provider ID]
+                          Spending caps for your own API models, shared with the desktop apps (default $2 / $20; 0 = no cap)
   eri model doctor [--base-url URL] [--model ID] [--no-tools]
                           Is the local model fit to run an agent: reachable, real context size, tool calling
                           (finds llama.cpp, MLX, Ollama, LM Studio, vLLM on this computer by itself)
@@ -287,6 +290,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       if (m.sub === "doctor" || m.sub === "detect") return modelDoctor({ baseUrl: m.baseUrl, model: m.model, noTools: m.noTools }, dir, lang, io);
       return modelCommand(m, dir, lang, io);
     }
+    case "budget":
+      return budgetCommand(a.budgetArgs ?? {}, dir, lang, io);
     case "key":
       return keyCommand(a.keyArgs ?? {}, new KeyStore({ dir, env: io.env }), lang, io);
     case "brain":

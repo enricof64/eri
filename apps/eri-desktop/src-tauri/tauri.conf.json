@@ -15,7 +15,8 @@
       "capabilities": [
         "setup",
         "approve",
-        "offline"
+        "offline",
+        "local"
       ]
     }
   },

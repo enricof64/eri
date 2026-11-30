@@ -61,6 +61,14 @@ Windows: run the `.msi`; SmartScreen → More info → Run anyway. Check the dow
 The app checks for a newer release a minute after start and daily, and asks «Update and restart» or «Later»; **ERI Chat/Brain → Check for Updates…** does it now.
 `"auto_update": false` in `config.json` stops the background checks. The feed and the maintainer's steps (keys, GitHub secrets, Apple account) are in SPEC §762.
 
+## A model of this computer, or your own API key (SPEC §789)
+
+With the server off, or simply not wanted: **menu View → «Chat with a Model on This Computer…»** (also in the tray, in the offline window and on the first-run page) opens a bundled window with a **plain chat**
+with a model you choose: llama.cpp, MLX, Ollama, LM Studio or vLLM on this computer (found by looking at `127.0.0.1` ports 8080, 8181, 11434, 1234, 8000; nothing is started or downloaded), or your own OpenRouter / OpenAI-compatible API key.
+It has **no Brain, no memories, no documents, no ERI tools or agents**: it only knows what you write. The header always says where the text goes («This computer» or «API · provider»). A server model is never replaced
+by a paid one by itself. Keys live in the macOS Keychain / Windows Credential Manager (a private 0600 file on Linux, said in the window), never in a log or the web view. API turns show their cost; a cap per conversation ($2) and per month ($20) stops them; the caps are the same file QuERI uses (`eri budget show|set`, `~/.eri/agent/eri-budget.json`), editable in the window or from the terminal.
+Suggested on a 24 GB Mac: Qwen3.6-35B-A3B UD-IQ3_XXS (about 15 GB free needed, start it when the Mac is idle). Code: `src-tauri/src/local_model/` (`probe.rs` detection and context as in QuERI §780, `sources.rs`, `keys.rs`, `chat.rs`), page `ui/local.*`.
+
 ## Server side
 
 The server must serve `chat.html` (dashboard image of this repo or later). Both windows use the server's existing login:

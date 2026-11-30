@@ -5,7 +5,7 @@ fn main() {
     // page loaded from the server gets no IPC at all.
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
-            tauri_build::AppManifest::new().commands(&["get_config", "save_config", "request_accessibility", "get_computer", "set_computer", "rearm_computer", "get_pending", "answer_approval", "offline_overview", "offline_conversation", "offline_note", "offline_retry"]),
+            tauri_build::AppManifest::new().commands(&["get_config", "save_config", "request_accessibility", "get_computer", "set_computer", "rearm_computer", "get_pending", "answer_approval", "offline_overview", "offline_conversation", "offline_note", "offline_retry", "local_state", "local_detect", "local_save_source", "local_remove_source", "local_consent", "local_set_last", "local_chat", "local_stop", "local_open_server", "local_open", "local_set_budget"]),
         ),
     )
     .expect("tauri build failed");

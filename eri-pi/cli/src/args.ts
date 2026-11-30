@@ -12,6 +12,7 @@ import "./commands.ts";
 import { commandSpec, globalFlagSpecs, isCommandName } from "./registry.ts";
 import type { ModelArgs } from "./model-cmd.ts";
 import type { KeyArgs } from "./key-cmd.ts";
+import type { BudgetArgs } from "./budget-cmd.ts";
 
 export interface LoginArgs {
   /** The ERI server (brain-assist) URL: `eri login https://assist.example.com`. */
@@ -38,6 +39,8 @@ export interface EriArgs {
   modelArgs?: ModelArgs;
   /** `eri key set|rm|status` (SPEC §777). */
   keyArgs?: KeyArgs;
+  /** `eri budget show|set` (SPEC §789.7). */
+  budgetArgs?: BudgetArgs;
   /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
   profileName?: string;
   profileServer?: string;

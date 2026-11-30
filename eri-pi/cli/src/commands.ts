@@ -5,6 +5,7 @@
 import "./about.ts";
 import "./acp.ts";
 import "./brain-cmd.ts";
+import "./budget-cmd.ts";
 import "./completion.ts";
 import "./key-cmd.ts";
 import "./login.ts";

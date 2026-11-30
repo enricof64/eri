@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model on this computer</title>
+<link rel="stylesheet" href="local.css">
+</head>
+<body>
+<header>
+  <span id="chip" class="chip" hidden></span>
+  <select id="picker" aria-label="Model"></select>
+  <span id="meta"></span>
+  <button type="button" id="server" hidden></button>
+  <button type="button" id="gear" aria-expanded="false"></button>
+</header>
+<p id="ctx-note" class="note" hidden></p>
+<p id="notice" class="note" hidden role="status"></p>
+<main id="log"></main>
+<section id="panel" hidden>
+  <fieldset><legend id="t-this"></legend>
+    <p class="mute" id="t-this-hint"></p>
+    <div class="row"><button type="button" id="detect"></button><span id="detect-state" class="mute"></span></div>
+    <ul id="found"></ul>
+  </fieldset>
+  <fieldset><legend id="t-api"></legend>
+    <p class="mute" id="t-api-hint"></p>
+    <label for="a-provider" id="t-a-provider"></label>
+    <select id="a-provider"><option value="openrouter">OpenRouter</option><option value="custom"></option></select>
+    <div id="a-custom" hidden>
+      <label for="a-name" id="t-a-name"></label><input id="a-name" maxlength="24" placeholder="my-provider">
+      <label for="a-url" id="t-a-url"></label><input id="a-url" placeholder="https://api.example.com/v1">
+    </div>
+    <label for="a-model" id="t-a-model"></label><input id="a-model" placeholder="anthropic/claude-sonnet-4.6" autocomplete="off">
+    <label for="a-key" id="t-a-key"></label><input id="a-key" type="password" autocomplete="off" spellcheck="false">
+    <p class="mute" id="a-store"></p>
+    <div class="row"><label for="a-pin" id="t-a-pin"></label><input id="a-pin" inputmode="decimal" style="max-width:90px"><label for="a-pout" id="t-a-pout"></label><input id="a-pout" inputmode="decimal" style="max-width:90px"></div>
+    <div class="row"><button type="button" id="a-save"></button><span id="a-error" class="mute"></span></div>
+  </fieldset>
+  <fieldset><legend id="t-caps"></legend>
+    <p class="mute" id="t-caps-hint"></p>
+    <div class="row"><label for="b-conv" id="t-b-conv"></label><input id="b-conv" inputmode="decimal" style="max-width:90px"><label for="b-month" id="t-b-month"></label><input id="b-month" inputmode="decimal" style="max-width:90px"><button type="button" id="b-save"></button><span id="b-state" class="mute"></span></div>
+    <p class="mute" id="b-file"></p>
+  </fieldset>
+  <fieldset><legend id="t-sys"></legend>
+    <textarea id="system" rows="3" style="width:100%;max-width:640px" maxlength="4000"></textarea>
+  </fieldset>
+  <fieldset><legend id="t-saved"></legend><ul id="saved"></ul></fieldset>
+</section>
+<form id="bar" autocomplete="off">
+  <textarea id="input" rows="1"></textarea>
+  <button type="submit" id="send"></button>
+  <button type="button" id="stop" hidden></button>
+</form>
+<script src="local.js"></script>
+</body>
+</html>

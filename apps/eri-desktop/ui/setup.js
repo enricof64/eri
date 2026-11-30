@@ -30,6 +30,9 @@ for (const [id, key] of [['t-title', 'title'], ['t-lead', 'lead'], ['t-url', 'ur
 
 const { invoke } = window.__TAURI__.core;
 const $ = id => document.getElementById(id);
+// SPEC §789.8: usable with no server at all
+$('t-local').textContent = (navigator.language || 'en').startsWith('it') ? 'Nessun server? Usa un modello su questo computer' : 'No server? Use a model on this computer';
+$('t-local').addEventListener('click', () => invoke('local_open'));
 
 invoke('get_config').then(c => {
   $('url').value = c.server_url || '';

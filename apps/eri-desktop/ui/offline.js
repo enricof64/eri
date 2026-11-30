@@ -2,14 +2,14 @@
 // Everything from the copy is put on the page with textContent: no markup of the server's data is ever interpreted.
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const TEXT = {
-  en: { banner: 'Offline, read only.', saved: 'Copy of', retry: 'Try again', convs: 'Conversations', notes: 'Notes', pick: 'Pick an item on the left.',
+  en: { banner: 'Offline, read only.', saved: 'Copy of', retry: 'Try again', local: 'Chat with a model on this computer', convs: 'Conversations', notes: 'Notes', pick: 'Pick an item on the left.',
         none: 'There is no saved copy yet. It is made while the app is online and signed in.', still: 'The server still does not answer.', you: 'You', eri: 'ERI', untitled: 'Untitled', msgs: 'messages' },
-  it: { banner: 'Offline, sola lettura.', saved: 'Copia del', retry: 'Riprova', convs: 'Conversazioni', notes: 'Note', pick: 'Scegli una voce a sinistra.',
+  it: { banner: 'Offline, sola lettura.', saved: 'Copia del', retry: 'Riprova', local: 'Chatta con un modello su questo computer', convs: 'Conversazioni', notes: 'Note', pick: 'Scegli una voce a sinistra.',
         none: 'Non c’è ancora una copia salvata. Si crea quando l’app è online e con l’accesso fatto.', still: 'Il server non risponde ancora.', you: 'Tu', eri: 'ERI', untitled: 'Senza titolo', msgs: 'messaggi' },
 };
 const L = TEXT[(navigator.language || 'en').slice(0, 2)] || TEXT.en;
 const $ = (id) => document.getElementById(id);
-$('t-banner').textContent = L.banner; $('retry').textContent = L.retry; $('tab-convs').textContent = L.convs; $('tab-notes').textContent = L.notes; $('t-pick').textContent = L.pick;
+$('t-banner').textContent = L.banner; $('retry').textContent = L.retry; $('local').textContent = L.local; $('local').addEventListener('click', () => invoke('local_open')); $('tab-convs').textContent = L.convs; $('tab-notes').textContent = L.notes; $('t-pick').textContent = L.pick;
 let overview = null, tab = 'convs';
 const when = (s) => (s ? new Date(s * 1000).toLocaleString() : '');
 

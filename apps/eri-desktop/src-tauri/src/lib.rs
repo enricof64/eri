@@ -31,6 +31,7 @@ mod mac;
 mod mac_notify;
 mod notifier;
 mod nativemenu;
+mod local_model;
 mod offline;
 mod pill;
 mod product;
@@ -805,6 +806,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "zoom_reset" => nativemenu::zoom(&h, 0),
         "help_site" | "help_issue" => nativemenu::open_help(&h, &id),
         "offline" => offline::show_window(&h),
+        "local" => local_model::show_window(&h),
         "reload" => auth::reload(&h),
         _ => {}
     });
@@ -860,6 +862,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
         &[
             &item("reload", "Reload", Some("CmdOrCtrl+R"))?,
             &item("offline", "Offline Copy (read-only)", None)?,
+            &item("local", "Chat with a Model on This Computer…", None)?,
             &sep()?,
             &item("zoom_in", "Zoom In", Some("CmdOrCtrl+="))?,
             &item("zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?,
@@ -932,6 +935,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("computer_stop", "STOP ERI NOW (computer use)")?)?;
+    menu.append(&item("local", "Model on this computer…")?)?;
     menu.append(&item("signin", "Sign in…")?)?;
     menu.append(&item("read_all", "Mark all notifications as read")?)?;
     menu.append(&item("signout", "Sign out")?)?;
@@ -983,7 +987,7 @@ pub fn run() {
         // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
         // an app started that way gets `--autostart` and stays in the tray
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry, local_model::local_state, local_model::local_detect, local_model::local_save_source, local_model::local_remove_source, local_model::local_consent, local_model::local_set_last, local_model::local_chat, local_model::local_stop, local_model::local_open_server, local_model::local_open, local_model::local_set_budget])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);

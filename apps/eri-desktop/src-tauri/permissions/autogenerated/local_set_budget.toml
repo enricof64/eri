@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-local-set-budget"
+description = "Enables the local_set_budget command without any pre-configured scope."
+commands.allow = ["local_set_budget"]
+
+[[permission]]
+identifier = "deny-local-set-budget"
+description = "Denies the local_set_budget command without any pre-configured scope."
+commands.deny = ["local_set_budget"]

@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local",
+  "description": "The bundled page for a model of this computer or the person's own API account (SPEC 789): its own commands, nothing else. The key can be written and its presence asked, never read. Never add `remote.urls`.",
+  "windows": [
+    "local"
+  ],
+  "permissions": [
+    "allow-local-state",
+    "allow-local-detect",
+    "allow-local-save-source",
+    "allow-local-remove-source",
+    "allow-local-consent",
+    "allow-local-set-last",
+    "allow-local-chat",
+    "allow-local-stop",
+    "allow-local-open-server",
+    "allow-local-set-budget"
+  ]
+}

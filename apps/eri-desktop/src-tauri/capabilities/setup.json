@@ -2,6 +2,16 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "setup",
   "description": "The bundled first-run page, and nothing else. Remote windows (chat, dashboard, quick chat) have NO capability on purpose: never add `remote.urls` here, or an XSS on the server would get IPC.",
-  "windows": ["setup"],
-  "permissions": ["allow-get-config", "allow-save-config", "allow-request-accessibility", "allow-get-computer", "allow-set-computer", "allow-rearm-computer"]
+  "windows": [
+    "setup"
+  ],
+  "permissions": [
+    "allow-get-config",
+    "allow-save-config",
+    "allow-request-accessibility",
+    "allow-get-computer",
+    "allow-set-computer",
+    "allow-rearm-computer",
+    "allow-local-open"
+  ]
 }
