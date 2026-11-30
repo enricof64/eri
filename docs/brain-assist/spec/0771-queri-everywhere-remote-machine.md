@@ -67,3 +67,12 @@ Total **about 7 agent-days**, two PRs, each from `main`.
 ### 771.5 Not verified
 
 Nothing here was run. The names of `policy.ts` functions, the approval card component and the runner's tool names must be re-read at implementation time.
+
+### 771.6 Implementation log
+
+**Phase 1, PR (a) server (`assist/code/cli_remote.py`):** SSE `GET /v1/code/cli/sessions/{id}/stream` (`mirror` with `id:` = `seq`, resumes from `Last-Event-ID` or `?after=`; `state`, `request`, `ack` as snapshot-then-changes; heartbeat comment; ends after `CODE_CLI_STREAM_MAX_S`, 300 s, and the client reconnects; 4 streams per person).
+Messages `POST …/machines/{id}/message` with `kind` = `prompt|interrupt|mode|answer` (default `prompt`, so §580 clients keep working), `extra=forbid`, `mode` and `answer` need a machine that speaks protocol 2 (`proto=2` on the poll; older machines answer 409 `remote.unsupported`).
+Who drives: `driver()` = the browser with a real login or a token ERI Code accepts for the owner; not `lan:`, not unrestricted, not a CLI machine token, not an agent token. `restore` stays web-login only; `revoke` («Scollega») is open to the apps.
+`mode` to Semi-auto / Full-auto needs `auto_confirmed: true` (422 `remote.auto_confirm`), as in ERI Code. Machine side: `POST /v1/code/cli/remote/requests` (`{kind, command, cwd}`, secret masked, expires in `CODE_CLI_REMOTE_Q_TTL`, 10..120, default 45) and `…/requests/{id}/resolve` (the terminal answered first); the phone answers with `answer {request_id, decision, remember}`, checked atomically for «still open and not expired» (409 `remote.question_closed`). A push of category `approval` goes to the owner (best effort, no command text; `CODE_CLI_REMOTE_NOTIFY=0` turns it off).
+The poll answers `{messages, watch, flush_s}` (2 s while a stream is open, else 10) and takes `state=running|idle|waiting`, `mode`, `proto`; the state is `offline` after 120 s without a poll, `waiting` while a request is open. Rate: 10 prompts/min and 30 control messages/min per person. Audit adds `request`, `answer`, `interrupt`, `mode`, `expire` (ids and lengths only). Revoke expires open requests and waiting messages.
+Not verified: a real device and a real phone; the push delivery of the `approval` category (only unit-tested off); the web proxy allowlist for the new routes (PR c).

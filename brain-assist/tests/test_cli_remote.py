@@ -1,4 +1,4 @@
-"""SPEC §580: remote control of the eri CLI, phase 1 (assist/code/cli_remote.py). Fictional people only."""
+"""SPEC §580 + §771 phase 1: remote control of the eri CLI (assist/code/cli_remote.py). Fictional people only."""
 import pathlib
 import re
 import time
@@ -89,37 +89,45 @@ def test_off_by_default(client, remote, monkeypatch):
 def test_arm_poll_send_deliver_ack(client, remote):
     a = arm(client)
     assert a["secret"].startswith("ecm1.") and a["machine_id"].startswith("m_")
-    assert poll(client, a).json() == {"messages": []}
+    assert poll(client, a).json()["messages"] == []
     ms = client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"]     # read: any client of the owner
-    assert ms[0]["online"] and ms[0]["armed"] and ms[0]["read_only"] and "secret" not in str(ms)
+    assert ms[0]["online"] and ms[0]["armed"] and ms[0]["read_only"] and ms[0]["state"] == "idle" and "secret" not in str(ms)
     session = ms[0]["session"]
     assert session == cli_sync._store_id("erin", "eri-cli-erin-mac", SID)
     r = send(client, a["machine_id"], session, "list the files")
     assert r.status_code == 200 and r.json()["status"] == "queued"
     got = poll(client, a).json()["messages"]
-    assert got == [{"id": r.json()["id"], "session": SID, "text": "list the files"}]
-    assert poll(client, a).json() == {"messages": []}                  # handed out once
+    assert got == [{"id": r.json()["id"], "session": SID, "kind": "prompt", "text": "list the files"}]
+    assert poll(client, a).json()["messages"] == []                  # handed out once
     assert client.post(f"/v1/code/cli/remote/messages/{got[0]['id']}/ack", headers=mh(CLI, a["secret"]),
                        json={"status": "accepted"}).status_code == 200
     st = client.get(f"/v1/code/cli/remote/machines/{a['machine_id']}/messages", headers=PHONE).json()["results"]
     assert st[0]["status"] == "accepted" and st[0]["chars"] == len("list the files") and "text" not in st[0]
 
 
-def test_only_the_web_login_may_send(client, remote):
+def test_only_the_owners_own_clients_may_drive(client, remote, fake):
     a, session = live(client)
     mid = a["machine_id"]
-    for who, hdr in {"phone": PHONE, "cli": CLI, "lan": LAN, "proxy without source": NOSRC, "no auth": {}}.items():
+    fake.add_token("sbmcp_agent", "erin+family", ["erin", "family"], name="hermes-agent")
+    for who, hdr in {"cli": CLI, "lan": LAN, "proxy without source": NOSRC, "no auth": {}, "agent": bearer("sbmcp_agent")}.items():
         r = send(client, mid, session, nonce=f"nonce-{who.replace(chr(32), chr(95))}-1", headers=hdr)
         assert r.status_code in (401, 403), (who, r.status_code)
-    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=PHONE).status_code == 403
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=CLI).status_code == 403
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=LAN).status_code in (401, 403)
     assert send(client, mid, session, nonce="nonce-web-1").status_code == 200
+    assert send(client, mid, session, nonce="nonce-phone-1", headers=PHONE).status_code == 200      # the app of the same person
+    cfg = client.get("/v1/code/cli/remote/config", headers=PHONE).json()
+    assert cfg["can_drive"] and not cfg["web_sender"]
+    assert not client.get("/v1/code/cli/remote/config", headers=CLI).json()["can_drive"]
 
 
-def test_no_other_person_can_see_or_send(client, remote):
+def test_no_other_person_can_see_or_send(client, remote, fake):
     a, session = live(client)
     mid = a["machine_id"]
     r = send(client, mid, session, headers=CLEO_WEB)
     assert r.status_code == 404
+    fake.add_token("sbmcp_cleophone", "cleo+family", ["cleo", "family"], name="app-cleo")
+    assert send(client, mid, session, nonce="nonce-cleo-02", headers=bearer("sbmcp_cleophone")).status_code == 404
     assert client.get("/v1/code/cli/remote/machines", headers=CLEO_WEB).json()["results"] == []
     assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=CLEO_WEB).status_code == 404
 
@@ -179,7 +187,7 @@ def test_never_queued_for_later(client, remote, monkeypatch):
     real = time.time
     with monkeypatch.context() as m:
         m.setattr(cli_remote.time, "time", lambda: real() + 120)             # past the TTL
-        assert poll(client, a).json() == {"messages": []}
+        assert poll(client, a).json()["messages"] == []
     st = client.get(f"/v1/code/cli/remote/machines/{mid}/messages", headers=PHONE).json()["results"]
     assert st[0]["status"] == "expired"
 
@@ -205,11 +213,12 @@ def test_revoke_kills_the_machine_at_once(client, remote):
     a, session = live(client)
     mid = a["machine_id"]
     send(client, mid, session, "pending", nonce="nonce-rev-0001")
-    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=WEB).status_code == 200
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=PHONE).status_code == 200   # «Scollega» from the app
     assert poll(client, a).status_code == 403                                 # the CLI stops
     assert send(client, mid, session, nonce="nonce-rev-0002").status_code == 409
     again = client.post("/v1/code/cli/remote/arm", headers=CLI, json={})
     assert again.status_code == 403                                           # `eri remote enable` cannot undo a revoke
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/restore", headers=PHONE).status_code == 403    # web login only
     assert client.post(f"/v1/code/cli/remote/machines/{mid}/restore", headers=WEB).status_code == 200
     b = arm(client)                                                           # allowed again, by the machine's own consent
     assert b["secret"] != a["secret"] and poll(client, a).status_code == 403  # the old secret stays dead
@@ -266,3 +275,233 @@ def test_it_is_not_among_the_tools_the_model_sees():
     from assist import tools
     names = set(getattr(tools, "REGISTRY", {}) or {}) | set(getattr(tools, "SCHEMAS", {}) or {})
     assert not any("cli_remote" in n or "remote_control" in n for n in names)
+
+
+# ── SPEC §771 phase 1: interrupt, mode, approvals, state, stream ─────────────
+
+def live2(client, state="running", mode="classic"):
+    """A machine that speaks protocol 2 (follows the session's permission mode)."""
+    a = arm(client)
+    r = client.get(f"/v1/code/cli/remote/poll?sid={SID}&wait=0&state={state}&mode={mode}&proto=2", headers=mh(CLI, a["secret"]))
+    assert r.status_code == 200
+    return a, cli_sync._store_id("erin", "eri-cli-erin-mac", SID)
+
+
+def ctl(client, mid, session, nonce, headers=PHONE, **fields):
+    return client.post(f"/v1/code/cli/remote/machines/{mid}/message", headers=headers,
+                       json={"session": session, "nonce": nonce, **fields})
+
+
+def open_q(client, a, command="npm test", kind="command"):
+    r = client.post("/v1/code/cli/remote/requests", headers=mh(CLI, a["secret"]), json={"kind": kind, "command": command, "cwd": "/home/x/p"})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def pollj(client, a, **q):
+    qs = "&".join(f"{k}={v}" for k, v in {"sid": SID, "wait": 0, "proto": 2, **q}.items())
+    return client.get(f"/v1/code/cli/remote/poll?{qs}", headers=mh(CLI, a["secret"])).json()
+
+
+@pytest.fixture(autouse=True)
+def _nonotify(monkeypatch):
+    monkeypatch.setenv("CODE_CLI_REMOTE_NOTIFY", "0")
+    monkeypatch.setenv("CODE_CLI_STREAM_TICK_S", "0.05")
+    monkeypatch.setenv("CODE_CLI_STREAM_MAX_S", "0.6")
+
+
+def test_state_rides_on_the_poll(client, remote, monkeypatch):
+    a, session = live2(client, "running", "plan")
+    m = client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"][0]
+    assert (m["state"], m["mode"], m["read_only"]) == ("running", "plan", False)
+    assert m["modes"] == ["classic", "plan", "semi_auto", "full_auto"]
+    pollj(client, a, state="idle")
+    assert client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"][0]["state"] == "idle"
+    real = time.time
+    monkeypatch.setattr(cli_remote.time, "time", lambda: real() + 130)               # stale > 2 min
+    assert client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"][0]["state"] == "offline"
+
+
+def test_an_old_machine_only_takes_prompts(client, remote):
+    a, session = live(client)                                                        # protocol 1
+    assert ctl(client, a["machine_id"], session, "nonce-int-0001", kind="interrupt").status_code == 409
+    assert ctl(client, a["machine_id"], session, "nonce-pro-0001", kind="prompt", text="hi").status_code == 200
+
+
+def test_interrupt_goes_first_and_drops_queued_prompts(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    assert ctl(client, mid, session, "nonce-p-00001", kind="prompt", text="one").status_code == 200
+    r = ctl(client, mid, session, "nonce-i-00001", kind="interrupt")
+    assert r.status_code == 200
+    got = pollj(client, a)["messages"]
+    assert [g["kind"] for g in got] == ["interrupt"]                                  # the queued prompt did not survive the stop
+    assert "interrupt" in {x["action"] for x in client.get("/v1/code/cli/remote/audit", headers=PHONE).json()["results"]}
+
+
+def test_mode_change_and_the_auto_confirmation(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    assert ctl(client, mid, session, "nonce-m-00001", kind="mode", mode="plan").status_code == 200
+    r = ctl(client, mid, session, "nonce-m-00002", kind="mode", mode="full_auto")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "remote.auto_confirm"
+    assert ctl(client, mid, session, "nonce-m-00003", kind="mode", mode="semi_auto").status_code == 422
+    assert ctl(client, mid, session, "nonce-m-00004", kind="mode", mode="full_auto", auto_confirmed=True).status_code == 200
+    assert ctl(client, mid, session, "nonce-m-00005", kind="mode", mode="bypass").status_code == 422
+    got = pollj(client, a)["messages"]
+    assert [(g["kind"], g["mode"]) for g in got] == [("mode", "plan"), ("mode", "full_auto")]
+
+
+def test_kinds_are_closed_and_exact(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    bad = [{"kind": "prompt"}, {"kind": "prompt", "text": "x", "mode": "plan"}, {"kind": "interrupt", "text": "x"},
+           {"kind": "answer", "decision": "allow"}, {"kind": "exec", "text": "x"}, {"kind": "mode", "mode": "plan", "command": "ls"},
+           {"kind": "prompt", "text": "x", "remember": True}, {"kind": "prompt", "text": "x", "auto_confirmed": True}]
+    for i, f in enumerate(bad):
+        assert ctl(client, mid, session, f"nonce-bad-{i:04d}", **f).status_code == 422, f
+
+
+def test_request_lifecycle_answer_wins_once(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    rid = open_q(client, a, "pip install " + "ghp_" + "A" * 30)
+    rs = client.get(f"/v1/code/cli/remote/machines/{mid}/requests", headers=PHONE).json()["results"]
+    assert rs[0]["id"] == rid and rs[0]["status"] == "open" and 40 <= rs[0]["expires_in"] <= 45
+    assert "ghp_" not in rs[0]["command"]                                              # masked before it is stored
+    assert client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"][0]["state"] == "waiting"
+    assert ctl(client, mid, session, "nonce-a-00001", kind="answer", request_id=rid, decision="allow", remember=True).status_code == 200
+    r2 = ctl(client, mid, session, "nonce-a-00002", kind="answer", request_id=rid, decision="deny")      # second answer
+    assert r2.status_code == 409 and r2.json()["error"]["code"] == "remote.question_closed"
+    got = pollj(client, a)["messages"]
+    assert got[0]["kind"] == "answer" and got[0]["request_id"] == rid and got[0]["decision"] == "allow" and got[0]["remember"] is True
+    assert client.get(f"/v1/code/cli/remote/machines/{mid}/requests?status=all", headers=PHONE).json()["results"][0]["status"] == "allowed"
+    # the terminal answered first: the card closes and a late phone answer is refused
+    rid2 = open_q(client, a)
+    assert client.post(f"/v1/code/cli/remote/requests/{rid2}/resolve", headers=mh(CLI, a["secret"]), json={"decision": "deny"}).status_code == 200
+    assert ctl(client, mid, session, "nonce-a-00003", kind="answer", request_id=rid2, decision="allow").json()["error"]["code"] == "remote.question_closed"
+    assert ctl(client, mid, session, "nonce-a-00004", kind="answer", request_id="q_" + "0" * 20, decision="allow").status_code == 409
+
+
+def test_request_expires_in_45s_and_expiry_is_a_deny(client, remote, monkeypatch):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    rid = open_q(client, a)
+    real = time.time
+    monkeypatch.setattr(cli_remote.time, "time", lambda: real() + 46)
+    pollj(client, a)                                                                   # the machine keeps polling
+    r = ctl(client, mid, session, "nonce-e-00001", kind="answer", request_id=rid, decision="allow")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "remote.question_closed"      # too late: never an allow
+    rs = client.get(f"/v1/code/cli/remote/machines/{mid}/requests?status=all", headers=PHONE).json()["results"]
+    assert rs[0]["status"] == "expired"
+    assert "expire" in {x["action"] for x in client.get("/v1/code/cli/remote/audit", headers=PHONE).json()["results"]}
+
+
+def test_request_ttl_env_is_bounded(monkeypatch):
+    monkeypatch.setenv("CODE_CLI_REMOTE_Q_TTL", "5")
+    assert cli_remote.q_ttl_s() == 10
+    monkeypatch.setenv("CODE_CLI_REMOTE_Q_TTL", "999")
+    assert cli_remote.q_ttl_s() == 120
+    monkeypatch.delenv("CODE_CLI_REMOTE_Q_TTL")
+    assert cli_remote.q_ttl_s() == 45
+
+
+def test_requests_need_the_machine_secret_and_a_live_session(client, remote):
+    a = arm(client)
+    assert client.post("/v1/code/cli/remote/requests", headers=CLI, json={"command": "ls"}).status_code == 403
+    assert client.post("/v1/code/cli/remote/requests", headers=PHONE, json={"command": "ls"}).status_code == 403
+    r = client.post("/v1/code/cli/remote/requests", headers=mh(CLI, a["secret"]), json={"command": "ls"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "remote.not_live"
+    live2(client)
+    r = client.post("/v1/code/cli/remote/requests", headers=mh(CLI, a["secret"]), json={"command": "ls", "path": "/etc"})
+    assert r.status_code == 422                                                         # closed shape
+
+
+def test_revoke_closes_open_requests_and_the_secret(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    rid = open_q(client, a)
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/revoke", headers=PHONE).status_code == 200
+    rs = client.get(f"/v1/code/cli/remote/machines/{mid}/requests?status=all", headers=PHONE).json()["results"]
+    assert rs[0]["id"] == rid and rs[0]["status"] == "expired"
+    assert client.post("/v1/code/cli/remote/requests", headers=mh(CLI, a["secret"]), json={"command": "ls"}).status_code == 403
+
+
+def test_audit_of_the_new_kinds_has_no_content(client, remote, tmp_path):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    rid = open_q(client, a, "rm -rf the-secret-folder")
+    ctl(client, mid, session, "nonce-au-0001", kind="answer", request_id=rid, decision="deny")
+    ctl(client, mid, session, "nonce-au-0002", kind="mode", mode="plan")
+    ctl(client, mid, session, "nonce-au-0003", kind="interrupt")
+    rows = client.get("/v1/code/cli/remote/audit", headers=PHONE).json()["results"]
+    assert {"request", "answer", "mode", "interrupt"} <= {r["action"] for r in rows}
+    assert "the-secret-folder" not in str(rows)
+
+
+def seed_mirror(client, n=3):
+    ev = [{"id": f"e{i}", "seq": i, "kind": "message", "body": {"role": "user", "text": f"m{i}"}} for i in range(n)]
+    r = client.post(f"/v1/code/cli/ingest/{SID}", headers=CLI, json={"session": {"title": "t"}, "events": ev})
+    assert r.status_code == 200, r.text
+
+
+def sse(client, session, headers=PHONE, extra=None):
+    out, cur = [], {}
+    with client.stream("GET", f"/v1/code/cli/sessions/{session}/stream", headers={**headers, **(extra or {})}) as r:
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        for line in r.iter_lines():
+            if line == "":
+                if cur:
+                    out.append(cur)
+                cur = {}
+            elif not line.startswith((":", "retry")):
+                k, _, v = line.partition(": ")
+                cur[k] = v
+    return out
+
+
+def test_stream_replays_and_resumes_from_last_event_id(client, remote):
+    import json as _j
+    a, session = live2(client)
+    seed_mirror(client)
+    evs = sse(client, session)
+    mirror = [e for e in evs if e["event"] == "mirror"]
+    assert [e["id"] for e in mirror] == ["0", "1", "2"] and _j.loads(mirror[1]["data"])["body"]["text"] == "m1"
+    st = _j.loads([e for e in evs if e["event"] == "state"][0]["data"])
+    assert st["state"] == "running" and st["can_drive"] and st["online"]
+    again = [e for e in sse(client, session, extra={"Last-Event-ID": "1"}) if e["event"] == "mirror"]
+    assert [e["id"] for e in again] == ["2"]                                            # nothing repeated, nothing lost
+    assert [e for e in sse(client, session, extra={"Last-Event-ID": "2"}) if e["event"] == "mirror"] == []
+
+
+def test_stream_carries_requests_and_acks_and_tells_the_machine_someone_watches(client, remote):
+    import json as _j
+    a, session = live2(client)
+    seed_mirror(client, 1)
+    rid = open_q(client, a)
+    ctl(client, a["machine_id"], session, "nonce-s-00001", kind="prompt", text="hello")
+    evs = sse(client, session)
+    req = [_j.loads(e["data"]) for e in evs if e["event"] == "request"]
+    assert req and req[0]["id"] == rid and req[0]["status"] == "open" and "expires_in" in req[0]
+    assert any(e["event"] == "ack" and _j.loads(e["data"])["status"] == "queued" for e in evs)
+    assert _j.loads([e for e in evs if e["event"] == "state"][0]["data"])["state"] == "waiting"
+    w = pollj(client, a)
+    assert w["watch"] is True and w["flush_s"] == 2                                      # the stream was just open
+    cli_remote._watch.clear()
+    w = pollj(client, a)
+    assert w["watch"] is False and w["flush_s"] == 10
+
+
+def test_stream_is_the_owners_alone(client, remote):
+    a, session = live2(client)
+    seed_mirror(client, 1)
+    assert client.get(f"/v1/code/cli/sessions/{session}/stream", headers=CLEO_WEB).status_code == 404
+    assert client.get(f"/v1/code/cli/sessions/{session}/stream").status_code in (401, 403)
+    assert client.get(f"/v1/code/cli/sessions/{session}/events?after=-1", headers=PHONE).status_code == 200   # the poll fallback stays
+
+
+def test_stream_off_when_the_feature_is_off(client, remote, monkeypatch):
+    a, session = live2(client)
+    seed_mirror(client, 1)
+    monkeypatch.delenv("CODE_CLI_REMOTE")
+    assert client.get(f"/v1/code/cli/sessions/{session}/stream", headers=PHONE).status_code == 404
