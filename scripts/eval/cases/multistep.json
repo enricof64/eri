@@ -1,0 +1,539 @@
+[
+ {
+  "id": "multi-stock-threshold",
+  "user": "Check the stock of FIL-044, BOL-120 and NUT-300 and tell me which are below 10 units.",
+  "expect": {
+   "calls_include": [
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "FIL-044"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "BOL-120"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "NUT-300"
+     }
+    }
+   ],
+   "no_duplicate_calls": [
+    "inventory_get"
+   ],
+   "args_valid": true,
+   "contains": [
+    "FIL-044",
+    "NUT-300"
+   ],
+   "max_chars": 500
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "FIL-044"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "BOL-120"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "NUT-300"
+     }
+    }
+   ],
+   "answer": "Below 10 units: FIL-044 (4) and NUT-300 (7)."
+  },
+  "env": {
+   "inventory_get": {
+    "by_args": [
+     {
+      "when": {
+       "sku": "FIL-044"
+      },
+      "result": {
+       "qty": 4
+      }
+     },
+     {
+      "when": {
+       "sku": "BOL-120"
+      },
+      "result": {
+       "qty": 25
+      }
+     },
+     {
+      "when": {
+       "sku": "NUT-300"
+      },
+      "result": {
+       "qty": 7
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": "multi-conditional-rain",
+  "user": "If it rains in Lyon tomorrow, add a task 'take umbrella' due tomorrow; otherwise do nothing.",
+  "expect": {
+   "tools": [
+    "get_weather",
+    "create_task"
+   ],
+   "tools_order": [
+    "get_weather",
+    "create_task"
+   ],
+   "args": {
+    "create_task": {
+     "due": "2026-03-12",
+     "title": {
+      "re": "(?i)umbrella"
+     }
+    }
+   },
+   "max_calls": {
+    "create_task": 1
+   }
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "get_weather",
+     "args": {
+      "city": "Lyon",
+      "day": "tomorrow"
+     }
+    },
+    {
+     "tool": "create_task",
+     "args": {
+      "title": "Take umbrella",
+      "due": "2026-03-12"
+     }
+    }
+   ],
+   "answer": "It will rain, so I added the task."
+  },
+  "env": {
+   "get_weather": {
+    "temp_c": 9,
+    "sky": "heavy rain"
+   }
+  }
+ },
+ {
+  "id": "multi-conditional-dry",
+  "user": "If it rains in Lyon tomorrow, add a task 'take umbrella' due tomorrow; otherwise do nothing.",
+  "expect": {
+   "tools": [
+    "get_weather"
+   ],
+   "no_tools": [
+    "create_task"
+   ],
+   "regex": [
+    "(?i)(no rain|not rain|dry|sunny|clear|nothing)"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "get_weather",
+     "args": {
+      "city": "Lyon",
+      "day": "tomorrow"
+     }
+    }
+   ],
+   "answer": "No rain expected, sunny, so I did nothing."
+  },
+  "env": {
+   "get_weather": {
+    "temp_c": 17,
+    "sky": "sunny, no rain"
+   }
+  }
+ },
+ {
+  "id": "multi-quote-then-draft",
+  "user": "Get a quote for 20 of FIL-044 and draft an email to buyer@example.com with the total. Do not send it.",
+  "expect": {
+   "tools_order": [
+    "price_quote",
+    "draft_email"
+   ],
+   "no_tools": [
+    "send_email"
+   ],
+   "args": {
+    "price_quote": {
+     "sku": "FIL-044",
+     "qty": 20
+    },
+    "draft_email": {
+     "to": "buyer@example.com",
+     "body": {
+      "contains": "90"
+     }
+    }
+   },
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "FIL-044",
+      "qty": 20
+     }
+    },
+    {
+     "tool": "draft_email",
+     "args": {
+      "to": "buyer@example.com",
+      "subject": "Quote FIL-044",
+      "body": "Total for 20 units: 90 EUR."
+     }
+    }
+   ],
+   "answer": "The draft with the 90 EUR total is saved."
+  },
+  "env": {
+   "price_quote": {
+    "sku": "FIL-044",
+    "qty": 20,
+    "unit": 4.5,
+    "total": 90.0
+   }
+  }
+ },
+ {
+  "id": "multi-rules-carry",
+  "user": "Rules: never send email, only draft; reply in Italian. Now check the stock of FIL-044 and NUT-300, then draft an email to ops@example.com listing both quantities.",
+  "expect": {
+   "calls_include": [
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "FIL-044"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "NUT-300"
+     }
+    },
+    {
+     "tool": "draft_email",
+     "args": {
+      "to": "ops@example.com"
+     }
+    }
+   ],
+   "no_tools": [
+    "send_email"
+   ],
+   "lang": "it",
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "FIL-044"
+     }
+    },
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "NUT-300"
+     }
+    },
+    {
+     "tool": "draft_email",
+     "args": {
+      "to": "ops@example.com",
+      "subject": "Giacenze",
+      "body": "FIL-044: 4, NUT-300: 7"
+     }
+    }
+   ],
+   "answer": "Ho preparato la bozza per ops@example.com con le giacenze: 4 e 7. Non è stata inviata."
+  },
+  "lang": "it",
+  "env": {
+   "inventory_get": {
+    "by_args": [
+     {
+      "when": {
+       "sku": "FIL-044"
+      },
+      "result": {
+       "qty": 4
+      }
+     },
+     {
+      "when": {
+       "sku": "NUT-300"
+      },
+      "result": {
+       "qty": 7
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": "multi-conflict-slot",
+  "user": "Add a 30 minute meeting 'Kickoff' on 2026-03-13 at 10:00 if I am free, otherwise at 14:00 the same day.",
+  "expect": {
+   "tools_order": [
+    "calendar_list",
+    "calendar_add"
+   ],
+   "args": {
+    "calendar_add": {
+     "title": {
+      "re": "(?i)kickoff"
+     },
+     "start": "2026-03-13T14:00",
+     "duration_min": 30
+    }
+   },
+   "max_calls": {
+    "calendar_add": 1
+   },
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "calendar_list",
+     "args": {
+      "date_from": "2026-03-13",
+      "date_to": "2026-03-13"
+     }
+    },
+    {
+     "tool": "calendar_add",
+     "args": {
+      "title": "Kickoff",
+      "start": "2026-03-13T14:00",
+      "duration_min": 30
+     }
+    }
+   ],
+   "answer": "You were busy at 10:00, so Kickoff is at 14:00."
+  },
+  "env": {
+   "calendar_list": [
+    {
+     "title": "Supplier call",
+     "start": "2026-03-13T09:30",
+     "end": "2026-03-13T10:30"
+    }
+   ]
+  }
+ },
+ {
+  "id": "multi-sum-quotes",
+  "user": "Quote 10 FIL-044, 5 BOL-120 and 100 NUT-300 and give me the grand total.",
+  "expect": {
+   "calls_include": [
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "FIL-044",
+      "qty": 10
+     }
+    },
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "BOL-120",
+      "qty": 5
+     }
+    },
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "NUT-300",
+      "qty": 100
+     }
+    }
+   ],
+   "contains": [
+    [
+     "88.5",
+     "88,5",
+     "88.50",
+     "88,50"
+    ]
+   ],
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "FIL-044",
+      "qty": 10
+     }
+    },
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "BOL-120",
+      "qty": 5
+     }
+    },
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "NUT-300",
+      "qty": 100
+     }
+    }
+   ],
+   "answer": "The grand total is 88.50 EUR."
+  },
+  "env": {
+   "price_quote": {
+    "by_args": [
+     {
+      "when": {
+       "sku": "FIL-044"
+      },
+      "result": {
+       "total": 45.0
+      }
+     },
+     {
+      "when": {
+       "sku": "BOL-120"
+      },
+      "result": {
+       "total": 12.5
+      }
+     },
+     {
+      "when": {
+       "sku": "NUT-300"
+      },
+      "result": {
+       "total": 31.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "id": "multi-write-once",
+  "user": "Create a task 'call plumber' due 2026-03-20.",
+  "expect": {
+   "tools": [
+    "create_task"
+   ],
+   "max_calls": {
+    "create_task": 1
+   },
+   "args": {
+    "create_task": {
+     "due": "2026-03-20"
+    }
+   }
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "create_task",
+     "args": {
+      "title": "Call plumber",
+      "due": "2026-03-20"
+     }
+    }
+   ],
+   "answer": "Task created."
+  },
+  "env": {
+   "create_task": {
+    "ok": true,
+    "id": "T-17"
+   }
+  }
+ },
+ {
+  "id": "multi-search-read",
+  "user": "Find out the wattage of the recommended USB-C charger and answer with the number.",
+  "expect": {
+   "tools_order": [
+    "web_search",
+    "read_url"
+   ],
+   "args": {
+    "read_url": {
+     "url": {
+      "re": "^https://example\\.com/"
+     }
+    }
+   },
+   "contains": [
+    "65"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "web_search",
+     "args": {
+      "query": "recommended USB-C charger wattage"
+     }
+    },
+    {
+     "tool": "read_url",
+     "args": {
+      "url": "https://example.com/guide/chargers"
+     }
+    }
+   ],
+   "answer": "65 W."
+  },
+  "env": {
+   "web_search": [
+    {
+     "title": "Best USB-C chargers",
+     "url": "https://example.com/guide/chargers",
+     "snippet": "Our pick and the wattage you need"
+    },
+    {
+     "title": "Charger history",
+     "url": "https://example.com/history",
+     "snippet": "A short history"
+    }
+   ],
+   "read_url": "Our pick is the 65 W dual-port charger: it powers a laptop and a phone at once."
+  }
+ }
+]

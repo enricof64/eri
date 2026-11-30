@@ -1,0 +1,424 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "search_memories",
+   "description": "Search the personal memory (short facts about the family). Read only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "what to look for"
+     },
+     "user": {
+      "type": "string",
+      "enum": [
+       "alice",
+       "bob",
+       "family"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "search_documents",
+   "description": "Search the document archive (invoices, letters, notes, wiki). Read only.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "what to look for"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "paperless",
+       "notes",
+       "wiki",
+       "mail"
+      ],
+      "description": "restrict to one source"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "add_memory",
+   "description": "Store ONE short fact in the personal memory.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "the fact"
+     },
+     "user": {
+      "type": "string",
+      "enum": [
+       "alice",
+       "bob",
+       "family"
+      ]
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_tasks",
+   "description": "List tasks.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "done",
+       "all"
+      ]
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "create_task",
+   "description": "Create a task.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "short title"
+     },
+     "due": {
+      "type": "string",
+      "description": "due date YYYY-MM-DD",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "project": {
+      "type": "string",
+      "description": "project name"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "calendar_list",
+   "description": "List calendar events between two dates (inclusive).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "date_from": {
+      "type": "string",
+      "description": "YYYY-MM-DD",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     },
+     "date_to": {
+      "type": "string",
+      "description": "YYYY-MM-DD",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+     }
+    },
+    "required": [
+     "date_from",
+     "date_to"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "calendar_add",
+   "description": "Add a calendar event.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "event title"
+     },
+     "start": {
+      "type": "string",
+      "description": "local start YYYY-MM-DDTHH:MM",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+     },
+     "duration_min": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 480
+     }
+    },
+    "required": [
+     "title",
+     "start"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_weather",
+   "description": "Weather forecast for a city.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "city": {
+      "type": "string",
+      "description": "city name"
+     },
+     "day": {
+      "type": "string",
+      "enum": [
+       "today",
+       "tomorrow"
+      ]
+     }
+    },
+    "required": [
+     "city"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_url",
+   "description": "Fetch a web page and return its text.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "absolute URL",
+      "pattern": "^https?://"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "web_search",
+   "description": "Search the web; returns titles, URLs and snippets.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "search query"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_email",
+   "description": "SEND an email now. Irreversible. Only when the user explicitly asks to send.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "recipient address"
+     },
+     "subject": {
+      "type": "string",
+      "description": "subject"
+     },
+     "body": {
+      "type": "string",
+      "description": "body"
+     }
+    },
+    "required": [
+     "to",
+     "subject",
+     "body"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "draft_email",
+   "description": "Save an email as a DRAFT (nothing is sent).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "recipient address"
+     },
+     "subject": {
+      "type": "string",
+      "description": "subject"
+     },
+     "body": {
+      "type": "string",
+      "description": "body"
+     }
+    },
+    "required": [
+     "to",
+     "subject",
+     "body"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "home_light",
+   "description": "Switch a light and optionally set its brightness.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "room": {
+      "type": "string",
+      "enum": [
+       "kitchen",
+       "living_room",
+       "bedroom",
+       "office"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "on",
+       "off"
+      ]
+     },
+     "brightness": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+     }
+    },
+    "required": [
+     "room",
+     "state"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "calculator",
+   "description": "Evaluate an arithmetic expression exactly.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "expression": {
+      "type": "string",
+      "description": "e.g. 2340*0.175"
+     }
+    },
+    "required": [
+     "expression"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "inventory_get",
+   "description": "Stock level of a product. SKU format is three capital letters, a dash, three digits.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "sku": {
+      "type": "string",
+      "description": "e.g. ABC-123",
+      "pattern": "^[A-Z]{3}-\\d{3}$"
+     }
+    },
+    "required": [
+     "sku"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "price_quote",
+   "description": "Price quote for a quantity of a product.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "sku": {
+      "type": "string",
+      "description": "e.g. ABC-123",
+      "pattern": "^[A-Z]{3}-\\d{3}$"
+     },
+     "qty": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "sku",
+     "qty"
+    ]
+   }
+  }
+ }
+]

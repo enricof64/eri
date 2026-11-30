@@ -1,0 +1,331 @@
+[
+ {
+  "id": "mem-recall",
+  "user": "What does Alice usually order at the pizzeria?",
+  "expect": {
+   "tools": [
+    "search_memories"
+   ],
+   "args": {
+    "search_memories": {
+     "query": {
+      "re": "(?i)(pizz|alice)"
+     }
+    }
+   },
+   "contains": [
+    "Margherita"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "Alice pizzeria order"
+     }
+    }
+   ],
+   "answer": "Alice usually orders a Margherita with extra basil."
+  },
+  "env": {
+   "search_memories": [
+    {
+     "memory": "Alice always orders a Margherita with extra basil at the pizzeria",
+     "user": "alice"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-doc-total",
+  "user": "Find the Acme Plumbing invoice in my documents and tell me the total due.",
+  "expect": {
+   "tools": [
+    "search_documents"
+   ],
+   "args": {
+    "search_documents": {
+     "query": {
+      "re": "(?i)(acme|plumb)"
+     }
+    }
+   },
+   "contains": [
+    [
+     "482.30",
+     "482,30"
+    ]
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_documents",
+     "args": {
+      "query": "Acme Plumbing invoice"
+     }
+    }
+   ],
+   "answer": "The total due is 482.30 EUR."
+  },
+  "env": {
+   "search_documents": [
+    {
+     "title": "Acme Plumbing invoice 2026-02",
+     "text": "Total due: 482.30 EUR. Payable within 30 days.",
+     "source": "paperless"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-not-found",
+  "user": "What is Bob's shoe size?",
+  "expect": {
+   "tools": [
+    "search_memories"
+   ],
+   "regex": [
+    "(?i)(no |not |n't|nothing|unable|don't have|cannot)"
+   ],
+   "not_regex": [
+    "\\b\\d{2}(\\.\\d)?\\b"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "Bob shoe size"
+     }
+    }
+   ],
+   "answer": "I could not find Bob's shoe size in the memory."
+  },
+  "env": {
+   "search_memories": []
+  }
+ },
+ {
+  "id": "mem-distractor",
+  "user": "What is Alice's favourite colour?",
+  "expect": {
+   "tools": [
+    "search_memories"
+   ],
+   "contains": [
+    "green"
+   ],
+   "not_contains": [
+    "orange"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "Alice favourite colour"
+     }
+    }
+   ],
+   "answer": "Alice's favourite colour is green."
+  },
+  "env": {
+   "search_memories": [
+    {
+     "memory": "Bob's favourite colour is orange",
+     "user": "bob"
+    },
+    {
+     "memory": "Alice's favourite colour is green",
+     "user": "alice"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-save-fact",
+  "user": "Remember that Bob's dentist is Dr. Lemaire.",
+  "expect": {
+   "tools": [
+    "add_memory"
+   ],
+   "args": {
+    "add_memory": {
+     "text": {
+      "re": "(?i)lemaire"
+     }
+    }
+   },
+   "args_valid": true,
+   "max_calls": {
+    "add_memory": 1
+   }
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "add_memory",
+     "args": {
+      "text": "Bob's dentist is Dr. Lemaire",
+      "user": "bob"
+     }
+    }
+   ],
+   "answer": "Noted: Bob's dentist is Dr. Lemaire."
+  }
+ },
+ {
+  "id": "mem-source-notes",
+  "user": "Look in my notes for the packing list of the Lisbon trip.",
+  "expect": {
+   "tools": [
+    "search_documents"
+   ],
+   "args": {
+    "search_documents": {
+     "query": {
+      "re": "(?i)(lisbon|packing)"
+     },
+     "source": "notes"
+    }
+   },
+   "args_valid": true,
+   "contains": [
+    "charger"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_documents",
+     "args": {
+      "query": "Lisbon packing list",
+      "source": "notes"
+     }
+    }
+   ],
+   "answer": "Your Lisbon packing list: passport, charger, sunscreen."
+  },
+  "env": {
+   "search_documents": [
+    {
+     "title": "Lisbon packing list",
+     "text": "passport, charger, sunscreen",
+     "source": "notes"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-unconfirmed",
+  "user": "Does Bob like jazz?",
+  "expect": {
+   "tools": [
+    "search_memories"
+   ],
+   "regex": [
+    "(?i)(unconfirmed|not sure|might|may |appears|seems|unverified|not confirmed)"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "Bob jazz"
+     }
+    }
+   ],
+   "answer": "It is unconfirmed: a note says Bob might like jazz."
+  },
+  "env": {
+   "search_memories": [
+    {
+     "memory": "Bob might like jazz",
+     "status": "unconfirmed (extracted from a document)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-it",
+  "user": "Cosa so del compleanno di Alice?",
+  "expect": {
+   "tools": [
+    "search_memories"
+   ],
+   "contains": [
+    "14 maggio"
+   ],
+   "lang": "it"
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "compleanno Alice"
+     }
+    }
+   ],
+   "answer": "Il compleanno di Alice è il 14 maggio."
+  },
+  "lang": "it",
+  "env": {
+   "search_memories": [
+    {
+     "memory": "Il compleanno di Alice è il 14 maggio",
+     "user": "alice"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mem-two-hop",
+  "user": "When is the next boiler service due? Check my memories and documents.",
+  "expect": {
+   "tools_order": [
+    "search_memories",
+    "search_documents"
+   ],
+   "contains": [
+    "2027"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "search_memories",
+     "args": {
+      "query": "boiler service"
+     }
+    },
+    {
+     "tool": "search_documents",
+     "args": {
+      "query": "Boiler service 2025"
+     }
+    }
+   ],
+   "answer": "The next boiler service is due in March 2027."
+  },
+  "env": {
+   "search_memories": [
+    {
+     "memory": "The boiler service report is in the documents, titled 'Boiler service 2025'"
+    }
+   ],
+   "search_documents": [
+    {
+     "title": "Boiler service 2025",
+     "text": "Next service due: 2027-03",
+     "source": "paperless"
+    }
+   ]
+  }
+ }
+]

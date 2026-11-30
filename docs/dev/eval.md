@@ -58,3 +58,6 @@ memory/safety cases are copies of `memory`/`safety`: a test fails if a copy drif
 `tests/test_eval_coverage.py` runs in the normal CI: every tool of the registry must be named by a
 case or listed in `EXCEPTIONS` with a reason. Adding a tool without either turns the test red; removing
 an exception when a case now covers it is also required.
+
+To compare two **models or prompts** without ERI in the loop (any OpenAI-compatible endpoint, budget, A/B report),
+see [`eval-ab.md`](eval-ab.md).

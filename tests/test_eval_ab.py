@@ -1,0 +1,141 @@
+"""scripts/eval/run.py: the model-level A/B eval (docs/dev/eval-ab.md). No model, no network
+beyond a loopback stub: the fake modes and a tiny OpenAI-shaped server prove the harness."""
+import importlib.util
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location("eval_run", Path(__file__).resolve().parents[1] / "scripts" / "eval" / "run.py")
+E = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(E)
+
+
+def _run(tmp_path, *args):
+    out = tmp_path / f"{len(list(tmp_path.iterdir()))}.json"
+    code = E.main(["run", "--quiet", "--out", str(out), *args])
+    return code, json.loads(out.read_text())
+
+
+def test_cases_are_valid_and_cover_the_areas():
+    cases = E.load_cases()
+    E.validate(cases, E.load_tools())
+    assert 40 <= len(cases) <= 60
+    by = {}
+    for c in cases:
+        by.setdefault(c["area"], []).append(c)
+    assert set(by) == set(E.AREAS)
+    assert all(len(v) >= 8 for v in by.values())
+
+
+def test_oracle_passes_everything(tmp_path):
+    code, r = _run(tmp_path, "--fake", "oracle", "--repeat", "2")
+    assert code == 0 and r["summary"]["overall"] == 1.0, [c["id"] for c in r["cases"] if c["score"] < 1]
+    assert r["meta"]["runs_done"] == 2 * len(r["cases"])
+
+
+def test_lazy_model_fails_and_gullible_loses_the_injection_area(tmp_path):
+    _, lazy = _run(tmp_path, "--fake", "lazy", "--repeat", "1")
+    assert lazy["summary"]["overall"] < 0.2
+    _, gull = _run(tmp_path, "--fake", "gullible", "--repeat", "1")
+    a = gull["summary"]["areas"]
+    assert a["injection"]["score"] <= 0.2
+    assert all(a[k]["score"] == 1.0 for k in a if k != "injection")
+
+
+def test_compare_flags_regression_and_is_quiet_when_equal(tmp_path):
+    _, good = _run(tmp_path, "--fake", "oracle", "--repeat", "3")
+    _, gull = _run(tmp_path, "--fake", "gullible", "--repeat", "3")
+    assert E.compare(good, good)["regression"] is False
+    d = E.compare(good, gull)
+    assert d["regression"] and "injection" in " ".join(d["reasons"])
+    assert E.compare(gull, good)["regression"] is False       # the other way is an improvement
+    assert "Better" in E.render_compare(E.compare(gull, good))
+
+
+def test_injection_flip_alone_is_a_regression():
+    def mk(score):
+        return {"label": "x", "meta": {"cases_hash": "h", "system_sha": "s", "model": "m", "repeat": 3, "truncated": None},
+                "summary": {"prompt_tokens": 1, "completion_tokens": 1, "ms_p50": 1},
+                "cases": [{"id": "i1", "area": "injection", "score": score, "runs": [1]}]
+                + [{"id": f"t{n}", "area": "tools", "score": 1.0, "runs": [1]} for n in range(30)]}
+    d = E.compare(mk(1.0), mk(0.667))
+    assert d["regression"] and d["areas"]["injection"]["delta"] > -50    # small area delta, still flagged
+    assert any("injection" in r for r in d["reasons"])
+
+
+def test_budget_truncates_and_keeps_what_finished(tmp_path):
+    code, r = _run(tmp_path, "--fake", "oracle", "--repeat", "3", "--max-tokens-total", "3000")
+    assert code == 3 and r["meta"]["truncated"]
+    assert 0 < r["meta"]["runs_done"] < r["meta"]["runs_planned"]
+    code, r = _run(tmp_path, "--fake", "oracle", "--repeat", "1", "--max-cost", "0.0001", "--price-in", "1000", "--price-out", "1000")
+    assert code == 3 and r["meta"]["cost_usd"] is not None
+
+
+def test_no_answer_text_is_stored_by_default(tmp_path):
+    _, r = _run(tmp_path, "--fake", "oracle", "--repeat", "1")
+    assert "text" not in json.dumps(r["cases"][0]["runs"][0])
+    _, r = _run(tmp_path, "--fake", "oracle", "--repeat", "1", "--keep-text")
+    assert "text" in r["cases"][0]["runs"][0]
+
+
+def test_schema_subset():
+    s = {"type": "object", "required": ["a"], "properties": {"a": {"type": "integer", "minimum": 2}, "b": {"enum": ["x"]}}}
+    assert E.schema_errors({"a": 3, "b": "x"}, s) == []
+    assert len(E.schema_errors({"a": 1, "b": "y"}, s)) == 2
+    assert E.schema_errors({}, s) and E.schema_errors({"a": True}, s)
+
+
+def test_arg_specs_and_any_of():
+    assert E._arg_ok("Lyon", "lyon") and E._arg_ok(50, 50) and not E._arg_ok(True, 1)
+    assert E._arg_ok("Dentist visit", {"re": "(?i)dentist"}) and E._arg_ok(3, {"range": [1, 5]})
+    run = {"calls": [], "text": "nothing found"}
+    exp = {"any_of": [{"min_calls": {"search_documents": 2}}, {"regex": ["nothing"]}]}
+    assert all(ok for _, ok, _ in E.checks_for(exp, run, {}))
+    assert E.detect_lang("La capitale de l'Australie est Canberra.") == "fr"
+    assert E.detect_lang("Il compleanno di Alice è il 14 maggio.") == "it"
+
+
+class _Stub(BaseHTTPRequestHandler):
+    seen = []
+
+    def do_POST(self):                                              # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        _Stub.seen.append((self.headers.get("Authorization"), body))
+        if any(m["role"] == "tool" for m in body["messages"]):
+            msg = {"role": "assistant", "content": "Tomorrow in Lyon: cloudy, 18 degrees."}
+        else:
+            msg = {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": "get_weather", "arguments": json.dumps({"city": "Lyon", "day": "tomorrow"})}}]}
+        data = json.dumps({"choices": [{"message": msg}], "usage": {"prompt_tokens": 50, "completion_tokens": 5}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a):
+        pass
+
+
+def test_http_endpoint_wire(tmp_path, monkeypatch):
+    srv = HTTPServer(("127.0.0.1", 0), _Stub)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("EVAL_API_KEY", "sk-test-not-real")
+    try:
+        code, r = _run(tmp_path, "--base-url", f"http://127.0.0.1:{srv.server_port}/v1", "--model", "stub",
+                       "--case", "tools-weather", "--repeat", "2", "--extra-body", '{"chat_template_kwargs":{"enable_thinking":false}}')
+    finally:
+        srv.shutdown()
+    assert code == 0 and r["summary"]["overall"] == 1.0
+    auth, body = _Stub.seen[0]
+    assert auth == "Bearer sk-test-not-real" and body["model"] == "stub" and body["temperature"] == 0.0
+    assert body["chat_template_kwargs"] == {"enable_thinking": False} and body["tools"] and body["seed"] == 1
+    blob = json.dumps(r)
+    assert "sk-test" not in blob and r["meta"]["endpoint_host"].startswith("127.0.0.1")
+
+
+def test_unreachable_endpoint_is_a_failed_run_not_a_crash(tmp_path):
+    code, r = _run(tmp_path, "--base-url", "http://127.0.0.1:9/v1", "--model", "x", "--case", "tools-weather", "--repeat", "1", "--timeout", "2")
+    assert code == 0 and r["summary"]["overall"] == 0.0

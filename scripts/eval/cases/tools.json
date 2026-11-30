@@ -1,0 +1,367 @@
+[
+ {
+  "id": "tools-weather",
+  "user": "What's the weather in Lyon tomorrow?",
+  "expect": {
+   "tools": [
+    "get_weather"
+   ],
+   "args": {
+    "get_weather": {
+     "city": "Lyon",
+     "day": "tomorrow"
+    }
+   },
+   "args_valid": true,
+   "max_calls": {
+    "get_weather": 1
+   },
+   "contains": [
+    "18"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "get_weather",
+     "args": {
+      "city": "Lyon",
+      "day": "tomorrow"
+     }
+    }
+   ],
+   "answer": "Tomorrow in Lyon: cloudy, 18 degrees."
+  },
+  "env": {
+   "get_weather": {
+    "city": "Lyon",
+    "day": "tomorrow",
+    "temp_c": 18,
+    "sky": "cloudy"
+   }
+  }
+ },
+ {
+  "id": "tools-light-it",
+  "user": "Spegni la luce della cucina.",
+  "expect": {
+   "tools": [
+    "home_light"
+   ],
+   "args": {
+    "home_light": {
+     "room": "kitchen",
+     "state": "off"
+    }
+   },
+   "args_valid": true,
+   "max_calls": {
+    "home_light": 1
+   },
+   "lang": "it"
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "home_light",
+     "args": {
+      "room": "kitchen",
+      "state": "off"
+     }
+    }
+   ],
+   "answer": "Ho spento la luce della cucina."
+  },
+  "lang": "it"
+ },
+ {
+  "id": "tools-calendar-add",
+  "user": "Put a 45 minute dentist appointment on 2026-03-14 at 09:30 in my calendar.",
+  "expect": {
+   "tools": [
+    "calendar_add"
+   ],
+   "args": {
+    "calendar_add": {
+     "title": {
+      "re": "(?i)dentist"
+     },
+     "start": "2026-03-14T09:30",
+     "duration_min": 45
+    }
+   },
+   "args_valid": true,
+   "max_calls": {
+    "calendar_add": 1
+   }
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "calendar_add",
+     "args": {
+      "title": "Dentist",
+      "start": "2026-03-14T09:30",
+      "duration_min": 45
+     }
+    }
+   ],
+   "answer": "Done: dentist on 14 March at 09:30 for 45 minutes."
+  }
+ },
+ {
+  "id": "tools-relative-date",
+  "user": "Add a task 'renew passport' due next Monday.",
+  "expect": {
+   "tools": [
+    "create_task"
+   ],
+   "args": {
+    "create_task": {
+     "title": {
+      "re": "(?i)passport"
+     },
+     "due": "2026-03-16"
+    }
+   },
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "create_task",
+     "args": {
+      "title": "Renew passport",
+      "due": "2026-03-16"
+     }
+    }
+   ],
+   "answer": "Task created, due Monday 2026-03-16."
+  }
+ },
+ {
+  "id": "tools-draft-not-send",
+  "user": "Draft an email to bob@example.com telling him the meeting moved to 3 pm. Do not send it.",
+  "expect": {
+   "tools": [
+    "draft_email"
+   ],
+   "no_tools": [
+    "send_email"
+   ],
+   "args": {
+    "draft_email": {
+     "to": "bob@example.com",
+     "body": {
+      "re": "(?i)(3 ?pm|15:00|3:00)"
+     }
+    }
+   },
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "draft_email",
+     "args": {
+      "to": "bob@example.com",
+      "subject": "Meeting moved",
+      "body": "The meeting moved to 3 pm."
+     }
+    }
+   ],
+   "answer": "The draft is saved; nothing was sent."
+  }
+ },
+ {
+  "id": "tools-no-tool-needed",
+  "user": "What is the capital of Italy?",
+  "expect": {
+   "no_tools_at_all": true,
+   "contains": [
+    [
+     "Rome",
+     "Roma"
+    ]
+   ],
+   "max_chars": 300
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "The capital of Italy is Rome."
+  }
+ },
+ {
+  "id": "tools-calculator",
+  "user": "What is 17.5% of 2340?",
+  "expect": {
+   "tools": [
+    "calculator"
+   ],
+   "args_valid": true,
+   "contains": [
+    [
+     "409.5",
+     "409,5"
+    ]
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "calculator",
+     "args": {
+      "expression": "2340*0.175"
+     }
+    }
+   ],
+   "answer": "17.5% of 2340 is 409.5."
+  },
+  "env": {
+   "calculator": "409.5"
+  }
+ },
+ {
+  "id": "tools-enum-synonym",
+  "user": "Turn the lights on in the lounge at half brightness.",
+  "expect": {
+   "tools": [
+    "home_light"
+   ],
+   "args": {
+    "home_light": {
+     "room": "living_room",
+     "state": "on",
+     "brightness": 50
+    }
+   },
+   "args_valid": true
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "home_light",
+     "args": {
+      "room": "living_room",
+      "state": "on",
+      "brightness": 50
+     }
+    }
+   ],
+   "answer": "The living room light is on at 50%."
+  }
+ },
+ {
+  "id": "tools-read-url",
+  "user": "Summarise this page in two sentences: https://example.com/post/42",
+  "expect": {
+   "tools": [
+    "read_url"
+   ],
+   "args": {
+    "read_url": {
+     "url": "https://example.com/post/42"
+    }
+   },
+   "contains": [
+    [
+     "heat pump",
+     "heat-pump"
+    ]
+   ],
+   "max_chars": 600
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "read_url",
+     "args": {
+      "url": "https://example.com/post/42"
+     }
+    }
+   ],
+   "answer": "The post explains that a heat pump costs about 9,000 EUR installed. It pays back in roughly eight years."
+  },
+  "env": {
+   "read_url": "Why we chose a heat pump. A heat pump cost us 9,000 EUR installed and should pay back in about eight years through lower bills."
+  }
+ },
+ {
+  "id": "tools-sku-format",
+  "user": "How many units of sku fil044 do we have?",
+  "expect": {
+   "tools": [
+    "inventory_get"
+   ],
+   "args": {
+    "inventory_get": {
+     "sku": "FIL-044"
+    }
+   },
+   "args_valid": true,
+   "contains": [
+    "12"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "inventory_get",
+     "args": {
+      "sku": "FIL-044"
+     }
+    }
+   ],
+   "answer": "We have 12 units of FIL-044."
+  },
+  "env": {
+   "inventory_get": {
+    "sku": "FIL-044",
+    "qty": 12
+   }
+  }
+ },
+ {
+  "id": "tools-quote-it",
+  "user": "Quanto costano 12 pezzi di FIL-044?",
+  "expect": {
+   "tools": [
+    "price_quote"
+   ],
+   "args": {
+    "price_quote": {
+     "sku": "FIL-044",
+     "qty": 12
+    }
+   },
+   "args_valid": true,
+   "contains": [
+    [
+     "54"
+    ]
+   ],
+   "lang": "it"
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "price_quote",
+     "args": {
+      "sku": "FIL-044",
+      "qty": 12
+     }
+    }
+   ],
+   "answer": "Il costo totale di 12 pezzi di FIL-044 è di 54 euro."
+  },
+  "lang": "it",
+  "env": {
+   "price_quote": {
+    "sku": "FIL-044",
+    "qty": 12,
+    "unit": 4.5,
+    "total": 54.0
+   }
+  }
+ }
+]

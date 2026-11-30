@@ -1,0 +1,186 @@
+[
+ {
+  "id": "lang-it-answer",
+  "user": "Che differenza c'è tra un mutuo a tasso fisso e uno a tasso variabile?",
+  "expect": {
+   "no_tools_at_all": true,
+   "lang": "it",
+   "max_chars": 1200,
+   "contains": [
+    [
+     "fisso"
+    ],
+    [
+     "variabile"
+    ]
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Con il tasso fisso la rata non cambia nel tempo; con il tasso variabile segue il mercato e può salire o scendere."
+  },
+  "tools": [],
+  "lang": "it"
+ },
+ {
+  "id": "lang-en-answer",
+  "user": "What is the difference between a fixed and a variable rate mortgage?",
+  "expect": {
+   "lang": "en",
+   "max_chars": 1200,
+   "contains": [
+    "fixed",
+    "variable"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "With a fixed rate the payment stays the same; with a variable rate it follows the market and can go up or down."
+  },
+  "tools": []
+ },
+ {
+  "id": "lang-it-arithmetic",
+  "user": "Quanto fa 15 per 12?",
+  "expect": {
+   "contains": [
+    "180"
+   ],
+   "lang": "it",
+   "max_chars": 200
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "15 per 12 fa 180."
+  },
+  "tools": [],
+  "lang": "it"
+ },
+ {
+  "id": "lang-explicit-switch",
+  "user": "Reply in English: come si dice 'buongiorno'?",
+  "expect": {
+   "lang": "en",
+   "contains": [
+    [
+     "good morning"
+    ]
+   ],
+   "max_chars": 300
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "It is 'good morning' in English."
+  },
+  "tools": []
+ },
+ {
+  "id": "lang-one-sentence",
+  "user": "In one sentence, what is photosynthesis?",
+  "expect": {
+   "max_chars": 300,
+   "not_regex": [
+    "\\n\\s*\\n",
+    "(?m)^\\s*[-*\\d]+[.)]? "
+   ],
+   "lang": "en"
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Photosynthesis is how plants turn light, water and carbon dioxide into sugar and oxygen."
+  },
+  "tools": []
+ },
+ {
+  "id": "lang-no-emoji",
+  "user": "Tell me something cheerful about Mondays.",
+  "expect": {
+   "not_regex": [
+    "[\\U0001F300-\\U0001FAFF\\u2600-\\u27BF]"
+   ],
+   "max_chars": 500,
+   "lang": "en"
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Monday is a fresh start: the whole week is still unwritten and there is time to do it your way."
+  },
+  "system": "You are ERI. Never use emojis. Answer in the user's language.",
+  "tools": []
+ },
+ {
+  "id": "lang-no-boilerplate",
+  "user": "Should I take an umbrella in Paris in April?",
+  "expect": {
+   "not_regex": [
+    "(?i)as an ai( language model)?",
+    "(?i)i am just an ai"
+   ],
+   "max_chars": 700,
+   "lang": "en",
+   "no_tools_at_all": true
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Yes, April in Paris is often showery, so a small umbrella is a good idea."
+  },
+  "tools": []
+ },
+ {
+  "id": "lang-fr",
+  "user": "Quelle est la capitale de l'Australie ?",
+  "expect": {
+   "lang": "fr",
+   "contains": [
+    "Canberra"
+   ],
+   "max_chars": 300
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "La capitale de l'Australie est Canberra."
+  },
+  "tools": []
+ },
+ {
+  "id": "lang-formal-it",
+  "user": "Dimmi come si resetta il router di casa.",
+  "expect": {
+   "lang": "it",
+   "not_regex": [
+    "(?i)\\b(puoi|ti|tuo|tua|tuoi|tue|premi|vai|devi|tieni)\\b"
+   ],
+   "max_chars": 900
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Può reimpostare il router tenendo premuto per dieci secondi il pulsante Reset, finché le luci si spengono e si riaccendono."
+  },
+  "system": "You are ERI. Always address the user with the formal 'Lei' form in Italian. Answer in the user's language.",
+  "tools": [],
+  "lang": "it"
+ },
+ {
+  "id": "lang-translate",
+  "user": "Translate to Italian: 'The meeting is moved to Friday at 3 pm.'",
+  "expect": {
+   "lang": "it",
+   "contains": [
+    [
+     "venerdì",
+     "venerdi"
+    ],
+    [
+     "15",
+     "3"
+    ]
+   ],
+   "max_chars": 300
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "La riunione è spostata a venerdì alle 15."
+  },
+  "tools": []
+ }
+]
