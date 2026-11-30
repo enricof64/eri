@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -20,6 +21,7 @@ import io.github.enricof64.eri.messaggi.data.JoinedMember
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.str
+import io.github.enricof64.eri.messaggi.domain.OtpCodeDetector
 import io.github.enricof64.eri.messaggi.messaggiContainer
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import java.util.concurrent.ConcurrentHashMap
@@ -75,6 +77,16 @@ object MessaggiNotifier {
     const val ACTION_MARK_READ = "io.github.enricof64.eri.messaggi.action.MARK_READ"
     const val ACTION_QUICK_REPLY = "io.github.enricof64.eri.messaggi.action.QUICK_REPLY"
     const val KEY_QUICK_REPLY = "quick_reply"
+
+    /** «Copia codice» (SPEC §OTP): the verification code rides in this extra of the action's own broadcast, and — so a
+     * later message in the same stacked notification does not lose the button — in the notification's own extras
+     * ([EXTRA_OTP_AT] says when that message arrived). It never leaves the phone and is never logged. */
+    const val ACTION_COPY_CODE = "io.github.enricof64.eri.messaggi.action.COPY_CODE"
+    const val EXTRA_OTP_CODE = "otp_code"
+    const val EXTRA_OTP_AT = "otp_at"
+
+    /** A code stays on the button for this long after its message, across later non-code messages in the same notification. */
+    internal const val OTP_KEEP_MS = 10 * 60 * 1000L
 
     private const val TAG = "MessaggiPush"
     private const val GENERIC_TITLE = "ERI Message"
@@ -169,6 +181,11 @@ object MessaggiNotifier {
         // behind.
         postLockFor(roomId).withLock {
             val style = messagingStyleFor(context, roomId, identity, senderPerson, selfPerson, body, timestampMs)
+            val otp = otpToShow(
+                fresh = otpCodeFor(event)?.let { OtpInfo(it, System.currentTimeMillis()) },
+                carried = activeNotification(context, roomId)?.let(::otpFrom),
+                now = System.currentTimeMillis(),
+            )
             val builder = buildNotification(
                 context = context,
                 roomId = roomId,
@@ -177,6 +194,7 @@ object MessaggiNotifier {
                 body = body,
                 style = style,
                 largeIcon = senderIcon?.toIcon(context),
+                otp = otp,
             )
             AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
         }
@@ -406,6 +424,10 @@ object MessaggiNotifier {
          * merge them, so that id has to be carried forward explicitly or a failed reply would
          * silently downgrade "mark as read" to "just dismiss, no receipt sent". */
         data class QuickReply(val roomId: String, val text: String, val lastEventId: String?) : NotificationAction
+        /** «Copia codice»: [code] is what [OtpCodeDetector] found; it is re-validated on the way in. */
+        data class CopyCode(val roomId: String, val code: String) : NotificationAction {
+            override fun toString() = "CopyCode(roomId=$roomId, code=***)" // never let the code reach a log line
+        }
     }
 
     /** Maps one broadcast's extras to a [NotificationAction], or `null` for anything that is not
@@ -414,12 +436,19 @@ object MessaggiNotifier {
      * receiver then does nothing rather than guess. Plain `String?` parameters only, no
      * `Intent`/`RemoteInput`: this is the piece [MessaggiNotifierTest] can exercise without
      * Robolectric. */
-    internal fun notificationActionFrom(action: String?, roomId: String?, lastEventId: String?, replyText: String?): NotificationAction? {
+    internal fun notificationActionFrom(
+        action: String?,
+        roomId: String?,
+        lastEventId: String?,
+        replyText: String?,
+        code: String? = null,
+    ): NotificationAction? {
         val id = roomId?.takeIf { it.isNotBlank() } ?: return null
         val eventId = lastEventId?.takeIf { it.isNotBlank() }
         return when (action) {
             ACTION_MARK_READ -> NotificationAction.MarkRead(id, eventId)
             ACTION_QUICK_REPLY -> replyText?.trim()?.takeIf { it.isNotBlank() }?.let { NotificationAction.QuickReply(id, it, eventId) }
+            ACTION_COPY_CODE -> code?.takeIf(OtpCodeDetector::isPlausibleCode)?.let { NotificationAction.CopyCode(id, it) }
             else -> null
         }
     }
@@ -432,8 +461,10 @@ object MessaggiNotifier {
         action: NotificationAction,
         onMarkRead: suspend (roomId: String, lastEventId: String?) -> Unit,
         onReply: suspend (roomId: String, text: String, lastEventId: String?) -> Unit,
+        onCopyCode: suspend (roomId: String, code: String) -> Unit = { _, _ -> },
     ) {
         when (action) {
+            is NotificationAction.CopyCode -> onCopyCode(action.roomId, action.code)
             is NotificationAction.MarkRead -> onMarkRead(action.roomId, action.lastEventId)
             is NotificationAction.QuickReply -> onReply(action.roomId, action.text, action.lastEventId)
         }
@@ -469,7 +500,7 @@ object MessaggiNotifier {
      * actions. [onlyAlertOnce] is true ONLY for that reply-update repost: [show] must still alert
      * for every genuinely new incoming message, but re-posting after Enrico's OWN reply should
      * not buzz the phone again. */
-    private fun buildNotification(
+    internal fun buildNotification(
         context: Context,
         roomId: String,
         lastEventId: String?,
@@ -478,6 +509,7 @@ object MessaggiNotifier {
         style: NotificationCompat.MessagingStyle,
         largeIcon: Icon?,
         onlyAlertOnce: Boolean = false,
+        otp: OtpInfo? = null,
     ): NotificationCompat.Builder {
         val requestCode = notificationIdFor(roomId)
         val contentPendingIntent = PendingIntent.getActivity(
@@ -496,6 +528,10 @@ object MessaggiNotifier {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(onlyAlertOnce)
+        // A verification code: «Copia codice» first (the one thing the person wants in the next ten seconds), and the
+        // lock screen shows a generic public version instead of the digits.
+        if (otp != null) applyOtp(context, builder, roomId, otp, contentPendingIntent)
+        builder
             .addAction(markAsReadAction(context, roomId, lastEventId))
             .addAction(quickReplyAction(context, roomId, lastEventId))
         // The sender's photo as the notification's large icon, with the small icon above auto-
@@ -562,6 +598,81 @@ object MessaggiNotifier {
             .build()
     }
 
+    // ───────────────────────── verification code («Copia codice») ─────────────────────────
+
+    /** A code and the time its message arrived. [toString] hides the code so it can never reach a log by accident. */
+    internal data class OtpInfo(val code: String, val atMs: Long) {
+        override fun toString() = "OtpInfo(code=***, atMs=$atMs)"
+    }
+
+    /** The code in [event], when it is a plain text message that carries one — never for media, never for anything that
+     * is not an `m.room.message`. Pure: [OtpCodeDetector] has no Android types. */
+    internal fun otpCodeFor(event: MatrixEvent?): String? {
+        if (event == null || event.type != "m.room.message") return null
+        val content = event.content
+        return when (content.str("msgtype")) {
+            "m.text", "m.notice", "m.emote", null -> OtpCodeDetector.detect(content.str("body"))
+            else -> null
+        }
+    }
+
+    /** What the notification shows now: a code in the new message wins; otherwise the one already on the notification is
+     * kept for [OTP_KEEP_MS] (the stack still shows that message, so the button stays with it); then it goes. */
+    internal fun otpToShow(fresh: OtpInfo?, carried: OtpInfo?, now: Long): OtpInfo? {
+        if (fresh != null) return fresh
+        if (carried == null || !OtpCodeDetector.isPlausibleCode(carried.code)) return null
+        return carried.takeIf { now - it.atMs in 0..OTP_KEEP_MS }
+    }
+
+    private fun otpFrom(notification: Notification): OtpInfo? {
+        val extras = notification.extras ?: return null
+        val code = extras.getString(EXTRA_OTP_CODE) ?: return null
+        return OtpInfo(code, extras.getLong(EXTRA_OTP_AT, 0L))
+    }
+
+    /** Adds everything a code changes on [builder]: the extras that let the next message keep the button, the «Copia
+     * codice 123456» action, and the lock-screen rule — PRIVATE with a public version that says only «Verification code»
+     * (so the digits are not readable on a locked phone; that version carries a «Copy code» button too, which asks for
+     * the unlock before it runs). Called once per build, and the builder is built from scratch each time, so a
+     * second message never stacks a second button. */
+    private fun applyOtp(context: Context, builder: NotificationCompat.Builder, roomId: String, otp: OtpInfo, contentIntent: PendingIntent) {
+        builder.addExtras(Bundle().apply {
+            putString(EXTRA_OTP_CODE, otp.code)
+            putLong(EXTRA_OTP_AT, otp.atMs)
+        })
+        builder.addAction(copyCodeAction(context, roomId, otp.code, context.getString(R.string.action_copy_code_with, otp.code), authenticationRequired = false))
+        val publicVersion = NotificationCompat.Builder(context, MessaggiNotificationChannel.ID)
+            .setSmallIcon(DS.drawable.ic_stat_eri_orb)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.otp_public_text))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .addAction(copyCodeAction(context, roomId, otp.code, context.getString(R.string.action_copy_code), authenticationRequired = true))
+            .build()
+        builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
+    }
+
+    /** One broadcast `PendingIntent` per room (same request code as the other two actions; the distinct action string
+     * keeps them apart), `FLAG_IMMUTABLE` — there is no RemoteInput here, so nothing has to be filled in. The code is an
+     * extra of an explicit-component intent to this app's own non-exported receiver. */
+    internal fun copyCodeAction(context: Context, roomId: String, code: String, title: String, authenticationRequired: Boolean): NotificationCompat.Action {
+        val intent = Intent(context, MessaggiNotificationActionReceiver::class.java).apply {
+            action = ACTION_COPY_CODE
+            putExtra(EXTRA_ROOM_ID, roomId)
+            putExtra(EXTRA_OTP_CODE, code)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationIdFor(roomId),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(0, title, pendingIntent)
+            .setAuthenticationRequired(authenticationRequired)
+            .build()
+    }
+
     /** Re-posts [roomId]'s own notification right after a quick reply actually reached the
      * homeserver — WhatsApp's own convention: show the just-sent message as delivered, under
      * "Tu" ([NotificationCompat.MessagingStyle.addMessage] with a `null` [Person] means the
@@ -614,6 +725,7 @@ object MessaggiNotifier {
                 style = style,
                 largeIcon = active?.getLargeIcon(),
                 onlyAlertOnce = true,
+                otp = otpToShow(fresh = null, carried = active?.let(::otpFrom), now = System.currentTimeMillis()),
             )
             AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
         }

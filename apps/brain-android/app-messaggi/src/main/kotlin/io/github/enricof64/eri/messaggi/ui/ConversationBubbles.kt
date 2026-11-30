@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.domain.OtpCodeDetector
+import io.github.enricof64.eri.messaggi.push.OtpClipboard
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -274,6 +277,21 @@ internal fun MessageBubble(
                             // media bubble would need its own span-aware renderer, out of scope
                             // this round.
                             Text(mentionHighlightedText(bodyText, msg.mentions), color = fg, style = BrainType.body)
+                        }
+                        // A verification code in a message from someone else: «Copia codice» under the text. Computed
+                        // locally (OtpCodeDetector), nothing leaves the phone; the clipboard copy is cleared after a minute.
+                        if (!msg.mine && (msg.msgtype == "m.text" || msg.msgtype == "m.notice")) {
+                            val otpCode = remember(bodyText) { OtpCodeDetector.detect(bodyText) }
+                            if (otpCode != null) {
+                                Row(Modifier.padding(top = 4.dp)) {
+                                    val copyLabel = androidx.compose.ui.res.stringResource(R.string.action_copy_code)
+                                    AiChip(
+                                        label = copyLabel, loadingLabel = copyLabel, failedLabel = copyLabel,
+                                        state = MessageAiState.Idle, forTranscript = false, fg = fg,
+                                        onClick = { OtpClipboard.copy(menuContext, otpCode) },
+                                    )
+                                }
+                            }
                         }
                         val embedded = msg.sharedLink
                         if (embedded != null && msg.msgtype == "m.text") {

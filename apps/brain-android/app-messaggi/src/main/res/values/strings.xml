@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- values-fr holds only the verification-code strings for now (the rest falls back to English), so MissingTranslation is off here. -->
     <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.messaggi.appName). -->
     <string name="categories_open">Categories</string>
+    <!-- Verification codes (OTP): the notification action, the chip under the message, the lock-screen text. -->
+    <string name="action_copy_code_with">Copy code %1$s</string>
+    <string name="action_copy_code">Copy code</string>
+    <string name="otp_public_text">Verification code</string>
+    <string name="otp_copied_toast">Code copied</string>
     <string name="action_mark_read">Mark as read</string>
     <!-- Notification-only (round-avatar/history/actions round): the quick-reply action's own
          button label + RemoteInput inline hint, and the re-posted notification's "didn't go

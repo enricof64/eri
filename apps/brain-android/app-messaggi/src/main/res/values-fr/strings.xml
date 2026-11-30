@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Codes de vérification (OTP) : action de la notification, puce sous le message, texte de l'écran verrouillé. -->
+    <string name="action_copy_code_with">Copier le code %1$s</string>
+    <string name="action_copy_code">Copier le code</string>
+    <string name="otp_public_text">Code de vérification</string>
+    <string name="otp_copied_toast">Code copié</string>
+</resources>

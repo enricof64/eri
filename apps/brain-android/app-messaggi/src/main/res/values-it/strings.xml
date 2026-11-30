@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="categories_open">Categorie</string>
+    <!-- Codici di verifica (OTP): azione della notifica, chip sotto il messaggio, testo in schermata di blocco. -->
+    <string name="action_copy_code_with">Copia codice %1$s</string>
+    <string name="action_copy_code">Copia codice</string>
+    <string name="otp_public_text">Codice di verifica</string>
+    <string name="otp_copied_toast">Codice copiato</string>
     <string name="action_mark_read">Segna come letto</string>
     <string name="action_quick_reply">Rispondi</string>
     <string name="quick_reply_hint">Scrivi una risposta…</string>

@@ -33,6 +33,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class MessaggiNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // «Copia codice»: a clipboard write needs no network and no coroutine, so it skips `goAsync()` altogether.
+        if (intent.action == MessaggiNotifier.ACTION_COPY_CODE) {
+            val copy = MessaggiNotifier.notificationActionFrom(
+                action = intent.action,
+                roomId = intent.getStringExtra(MessaggiNotifier.EXTRA_ROOM_ID),
+                lastEventId = null,
+                replyText = null,
+                code = intent.getStringExtra(MessaggiNotifier.EXTRA_OTP_CODE),
+            ) as? MessaggiNotifier.NotificationAction.CopyCode ?: return
+            OtpClipboard.copy(context, copy.code)
+            return
+        }
         val replyText = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessaggiNotifier.KEY_QUICK_REPLY)?.toString()
         val action = MessaggiNotifier.notificationActionFrom(
             action = intent.action,
