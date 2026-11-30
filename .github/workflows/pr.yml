@@ -61,6 +61,7 @@ jobs:
     outputs:
       completo: ${{ steps.m.outputs.completo }}
       rilevante: ${{ steps.m.outputs.rilevante }}
+      android: ${{ steps.m.outputs.android }}
     steps:
       - name: Light or full run
         id: m
@@ -77,13 +78,23 @@ jobs:
           # `rilevante`: il pesante serve? No se la PR tocca solo documentazione
           # (.md, docs/, LICENSE, template GitHub). API in errore → serve.
           rilevante=true
-          if files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMERO}/files" --jq '.[].filename' 2>/dev/null) && [ -n "$files" ]; then
+          android=true
+          if files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMERO}/files" --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null) && [ -n "$files" ]; then
             if ! grep -qvE '(\.md$|^docs/|^LICENSE|^\.github/(ISSUE_TEMPLATE/|PULL_REQUEST_TEMPLATE))' <<<"$files"; then
               rilevante=false
+            fi
+            # `android`: can the Android job have anything to build? A SUPERSET of
+            # what _android-app.yml's «Quali app» step selects (every app path lives
+            # under apps/brain-android, the shared bits are the files below), so
+            # `false` is only said when that step would pick no app. Saves a runner
+            # slot (and its queue wait) for a job that used to end in ~10 s.
+            if ! grep -qE '^(apps/brain-android/|\.github/(workflows/(_android-app|android-[a-z-]*apk)\.yml$|android-apps\.json$|gradle/|actions/build-una-volta/|scripts/build-una-volta\.sh$))' <<<"$files"; then
+              android=false
             fi
           fi
           echo "completo=$completo" >> "$GITHUB_OUTPUT"
           echo "rilevante=$rilevante" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "Run: completo=$completo (etichetta ci:full=$ETICHETTA, azione=$AZIONE), pesante necessario=$rilevante" >> "$GITHUB_STEP_SUMMARY"
 
   # ── I cancelli: secondi, al massimo un minuto ────────────────────────────
@@ -142,7 +153,8 @@ jobs:
   android:
     name: Android
     needs: [checks, modo]
-    if: needs.modo.outputs.completo == 'true'
+    # Skipped (= ok for «Checks result») when the PR touches nothing Android: see `modo`.
+    if: needs.modo.outputs.completo == 'true' && needs.modo.outputs.android == 'true'
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
     permissions:

@@ -32,6 +32,11 @@ name: 🍎 iOS compile (Linux, optional)
 on:
   pull_request:
     branches: [main]
+    # Since 2026-11-30 it runs ONLY on a PR that carries the `ci:full` label
+    # (the same «heavy, once» rule as Tests/Images/Android, see
+    # docs/dev/ci-policy.md): `labeled` starts it, every later push re-runs it
+    # while the label stays. Measured before: one run per push, 3.6 min median.
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
     paths:
       - 'apps/brain-android/core/**'
       - 'apps/brain-android/app-ios-*/**'
@@ -42,6 +47,10 @@ on:
       - 'apps/brain-android/gradle/**'
       - '.github/workflows/ios-compile-linux.yml'
       - '!apps/brain-android/**/*.md'
+      # Android-only source sets never reach an iOS klib.
+      - '!apps/brain-android/core/**/src/androidMain/**'
+      - '!apps/brain-android/core/**/src/androidUnitTest/**'
+      - '!apps/brain-android/core/**/src/androidInstrumentedTest/**'
   workflow_dispatch:
 
 permissions:
@@ -55,6 +64,11 @@ concurrency:
 jobs:
   ios-klib:
     name: iOS klib compile (Linux)
+    # PR: only with the `ci:full` label (or at ready_for_review). Manual runs always.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action == 'ready_for_review' ||
+      contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     env:

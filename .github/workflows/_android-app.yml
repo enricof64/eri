@@ -110,7 +110,6 @@ jobs:
       # Test names with accents need a UTF-8 locale.
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
-      GRADLE_CMD: ./gradlew
       # Deployment settings: repository variables, never values in the code.
       BRAIN_DEFAULT_SERVER_URL: ${{ vars.BRAIN_DEFAULT_SERVER_URL }}
       BRAIN_ASSISTANT_NAME: ${{ vars.BRAIN_ASSISTANT_NAME }}
@@ -172,11 +171,23 @@ jobs:
                 (.tests[], .lint[], ":\(.module):assembleDebug",
                  (if .release then ":\(.module):assembleRelease" else empty end)) ]
               | unique | join(" ")' "$CAT")
+          # The same apps with ONLY their debug APK (no tests, lint, R8 release):
+          # what main builds when the PR already ran the rest on the same files
+          # (step «Già verificato sulla PR?»).
+          tasks_apk=$(jq -r --argjson s "$app_json" '
+              [ .[] | select(.app as $a | $s | index($a)) | ":\(.module):assembleDebug" ]
+              | unique | join(" ")' "$CAT")
           {
             echo "apps=${scelte[*]}"
             echo "n=${#scelte[@]}"
             echo "tasks=$tasks"
+            echo "tasks_apk=$tasks_apk"
             echo "app_json=$app_json"
+            # Every Android path, for the «already verified» comparison.
+            echo "percorsi_tutti<<EOF_TUTTI"
+            echo apps/brain-android
+            printf '%s\n' "${COMUNI[@]}"
+            echo "EOF_TUTTI"
           } >> "$GITHUB_OUTPUT"
           # A single app (main callers): its paths and artifact, for the promotion.
           if [ "${#scelte[@]}" -eq 1 ]; then
@@ -203,6 +214,32 @@ jobs:
           # two «Prendi/Scarica» steps and «Verifica l'APK promosso», which fall
           # back to a normal build.
           percorsi: ${{ steps.piano.outputs.percorsi }}
+
+      # Push on main, any number of apps (since 2026-11-30): was this exact
+      # Android tree already tested and linted by the PR's FULL CI? Same
+      # contract as the promotion above (merge of a PR, `Full CI` = «completo»
+      # on its head, successful pr.yml run, and every Android path IDENTICAL
+      # between the PR head and main), but it does not need the APK: the
+      # versionCode of a squash merge rarely fits the promotion rule and a core
+      # change touches every app, so measured on 13 main runs the promotion NEVER
+      # applied and each merge re-ran the whole PR job. When this says yes, the
+      # Gradle step below builds only the debug APKs. Any doubt (API error, PR
+      # behind main, light run) leaves `promuovibile` false = full task set.
+      - name: Già verificato sulla PR?
+        id: verificato
+        if: github.event_name == 'push' && steps.piano.outputs.n != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PERCORSI: ${{ steps.piano.outputs.percorsi_tutti }}
+          ESITO_PROMOZIONE: tests, lint and R8 already ran on the PR for these exact files; main builds only the debug APKs.
+        run: |
+          mapfile -t P < <(printf '%s\n' "$PERCORSI" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d')
+          out=$(.github/scripts/build-una-volta.sh promozione pr.yml - "${P[@]}") || out="promuovibile=false"
+          if printf '%s\n' "$out" | grep -qx 'promuovibile=true'; then
+            echo "promuovibile=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "promuovibile=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # versionCode must ALWAYS go up across the APKs published from main. An
       # APK built on main has versionCode = count(main), which rises by itself.
@@ -410,9 +447,19 @@ jobs:
       # a second pending job. It also coordinates manual builds on ERI.
       - name: Shared ERI Android build lock
         if: (steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false') && runner.environment == 'self-hosted'
+        env:
+          # Repository variable: how many Android builds may run at once on the
+          # host (default 1 = exactly the old single lock). Waiting for the lock
+          # held a runner slot idle (measured: ~half of all Android job minutes),
+          # but each extra slot is one more Gradle JVM in RAM: raise it only
+          # after checking `free -g` on the host.
+          SLOTS: ${{ vars.ANDROID_BUILD_SLOTS || '1' }}
         run: |
           test -f /apk-drop/emulator.lock || { echo '::error::Missing shared ERI emulator.lock'; exit 1; }
-          echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV"
+          case "$SLOTS" in ''|*[!0-9]*|0) SLOTS=1 ;; esac
+          [ "$SLOTS" -le 3 ] || SLOTS=3
+          echo "BUILD_SLOTS=$SLOTS" >> "$GITHUB_ENV"
+          echo "- Android build slots on the host: $SLOTS" >> "$GITHUB_STEP_SUMMARY"
 
       # ONE Gradle invocation for tests, lint, debug APKs and the R8 release
       # checks of every chosen app: one JVM start and one configuration
@@ -425,7 +472,9 @@ jobs:
         if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         working-directory: apps/brain-android
         env:
-          TASKS: ${{ steps.piano.outputs.tasks }}
+          # Main, and the PR already ran tests + lint + R8 on these same files
+          # (step «Già verificato sulla PR?»): only the debug APKs are built.
+          TASKS: ${{ steps.verificato.outputs.promuovibile == 'true' && steps.piano.outputs.tasks_apk || steps.piano.outputs.tasks }}
           APPS: ${{ steps.piano.outputs.apps }}
           CODICE: ${{ steps.versione.outputs.codice }}
           NOME: ${{ steps.versione.outputs.nome }}
@@ -442,8 +491,10 @@ jobs:
           # 8 workers ran out of heap in dex merging; 4 was also the fastest
           # (cold, no build cache: 4m26s for all four apps) and keeps the job
           # inside the runner's 7 GB like the old single-app builds.
+          # android-gradle.sh: host lock (BUILD_SLOTS) + one visible retry when the
+          # Gradle daemon is killed from outside (see the script).
           # shellcheck disable=SC2086  # list of Gradle tasks, split on purpose
-          $GRADLE_CMD $TASKS "${INIT[@]}" --no-daemon --continue --stacktrace --max-workers=4 \
+          "$GITHUB_WORKSPACE/.github/scripts/android-gradle.sh" $TASKS "${INIT[@]}" --no-daemon --continue --stacktrace --max-workers=4 \
             -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
           for a in $APPS; do
             mod=$(jq -r --arg a "$a" '.[] | select(.app == $a) | .module' "$GITHUB_WORKSPACE/.github/android-apps.json")

@@ -208,7 +208,7 @@ cmd_promozione() {
 
   local verifica=""
   [ "$workflow" != "-" ] && verifica=" e run ${workflow} riuscita"
-  riepilogo "PR #${pr}: percorsi identici alla testa ${testa:0:7}${verifica}: si PROMUOVE, niente build."
+  riepilogo "PR #${pr}: percorsi identici alla testa ${testa:0:7}${verifica}: ${ESITO_PROMOZIONE:-si PROMUOVE, niente build.}"
   echo "promuovibile=true"
 }
 
