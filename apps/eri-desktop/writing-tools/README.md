@@ -11,7 +11,7 @@ action: the selection is replaced by the result.
 | ERI - Summarize | the key points, same language | same |
 | ERI - Translate to English / Italian | translation | same |
 
-Server side: `POST /v1/text/transform` in brain-assist (SPEC section 785). The reply is only the new text,
+Server side: `POST /v1/text/transform` in brain-assist (SPEC section 797). The reply is only the new text,
 in the same language (except Translate), with the formatting kept. The selected text is treated as data:
 instructions inside it are transformed, never obeyed, and the model has no tools.
 
@@ -71,6 +71,8 @@ limited by the Services API.
 
 Names and messages follow the system language (English or Italian): the Services menu entries are localized with
 `ServicesMenu.strings`, and `eri-text` picks Italian from `defaults read -g AppleLanguages` or `LANG`.
+
+Level 2, a native app with a panel and a before/after preview: [app/README.md](app/README.md).
 
 ## Files
 

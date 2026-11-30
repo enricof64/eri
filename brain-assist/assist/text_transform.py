@@ -89,6 +89,23 @@ def shell_prompts() -> str:
     return "\n".join(lines) + "\n"
 
 
+def swift_prompts() -> str:
+    """The same prompts as a Swift file for the native app's offline path (`Prompts.swift`, kept equal by a test)."""
+    def raw(v: str) -> str:
+        assert '"""#' not in v
+        return '#"""\n' + v + '\n"""#'
+    out = ["// GENERATED from brain-assist/assist/text_transform.py (SPEC §785): do not edit by hand.",
+           "// Regenerate: UPDATE_PROMPTS=1 python3 -m pytest brain-assist/tests/test_text_transform.py",
+           "public enum Prompts {",
+           f"    public static let common = {raw(_COMMON)}",
+           f"    public static let langRuleSame = {raw(LANG_RULE_SAME)}",
+           f"    public static let langRuleTranslate = {raw(LANG_RULE_TRANSLATE)}",
+           "    public static let operations: [String: String] = ["]
+    out += [f"        \"{a}\": {raw(op)}," for a, op in ACTIONS.items()]
+    out += ["    ]", "}"]
+    return "\n".join(out) + "\n"
+
+
 class TextIn(BaseModel):
     action: str
     text: str

@@ -43,10 +43,20 @@ not answer (connection error/timeout, not an HTTP refusal) it uses an OpenAI-com
 `install.sh` copies them to `~/Library/Services`. A failure shows a notification and leaves the selection
 untouched. Limits (apps with partial Services support: some Chrome fields, Electron apps) are in the README.
 
-### 797.3 Tests and what is verified
+### 797.3 Level-2 app (`apps/eri-desktop/writing-tools/app/`)
+
+A separate Swift/SwiftUI app (SwiftPM, menu bar, `LSUIElement`), NOT inside the Tauri project: the tool is a
+menu-bar agent with a global hotkey, a non-activating panel, `NSServices`, CGEvent and Accessibility, all AppKit;
+the Tauri apps are web UIs. Own release tag `writing-tools-v*` (so the `desktop-v*` update feed never announces
+it), same Apple secrets as `desktop-release.yml`. Same API and same Keychain item as level 1. The selection comes
+from Cmd+C posted to the frontmost app (Accessibility) or from the Services entry; Accept pastes with Cmd+V and
+restores the whole previous clipboard; without Accessibility the result is left on the clipboard. The panel shows a
+word-level before/after diff. The offline prompts are `Prompts.swift`, generated from this module like `prompts.sh`.
+
+### 797.4 Tests and what is verified
 
 `brain-assist/tests/test_text_transform.py` (fake model): auth, routing per action, translate language,
 validation, size limit, per-person rate limit, injection stays in the envelope with no tools, no text in
 logs/errors. `eri-text` is tested by `writing-tools/test/test-eri-text.sh` against a local fake server (on
-Linux: the JSON helper has a `python3` path for tests). NOT verified: the workflows inside macOS
-(Services menu, shortcuts) and the real model's output quality; done by hand on the Mac.
+Linux: the JSON helper has a `python3` path for tests). Level 2: `swift test` (client, offline fallback with the same prompt, no local retry of a refusal, diff). NOT verified: the workflows inside macOS
+(Services menu, shortcuts), the panel's look and the Cmd+C/Cmd+V round trip in real apps (the Accessibility permission has to be granted by hand), notarization (no Developer ID here), and the real model's output quality; to be done by hand on the Mac.

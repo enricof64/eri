@@ -203,3 +203,13 @@ def test_eri_text_script_against_fake_servers():
     r = subprocess.run(["bash", str(_wt() / "test/test-eri-text.sh")], capture_output=True, text=True, timeout=120,
                        env={**os.environ, "ERI_TEXT_JSON": "python"})
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_swift_prompts_file_matches_the_server():
+    import os
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[2] / "apps/eri-desktop/writing-tools/app/Sources/WritingToolsCore/Prompts.swift"
+    if os.environ.get("UPDATE_PROMPTS"):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text_transform.swift_prompts())
+    assert f.read_text() == text_transform.swift_prompts(), "run: UPDATE_PROMPTS=1 python3 -m pytest brain-assist/tests/test_text_transform.py"
