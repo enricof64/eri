@@ -36,7 +36,7 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "update", desc: "install the latest eri", flags: [{ name: "--check" }] },
   { name: "doctor", desc: "check server, token, models, spend and the mirror" },
   { name: "sync", desc: "the read-only mirror of this terminal's sessions", subs: ["status", "pause", "resume", "enable", "disable", "purge"], flags: [{ name: "--here" }, { name: "--ci" }] },
-  { name: "remote", desc: "let a signed-in web session message this terminal (read-only)", subs: ["enable", "disable", "status"] },
+  { name: "remote", desc: "see and drive this terminal session from ERI Chat and the web", subs: ["enable", "disable", "status", "log"] },
   { name: "about", desc: "what eri is built on", flags: [{ name: "--license" }] },
   { name: "ask", desc: "one answer on stdout", flags: SHARED },
   { name: "task", desc: "tasks: add, list, done", subs: ["add", "list", "done"], flags: [...SHARED, { name: "--due", value: true }, { name: "--when", value: ["today", "overdue", "week"] }, { name: "--all" }] },

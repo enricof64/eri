@@ -31,8 +31,9 @@ const IT: Texts = {
   Accende o spegne i dati personali (task, note, agenda, memorie) per questo profilo. Spento di default.`,
   sync: `uso: eri sync status|pause|resume|enable|disable|purge  (--here per questa cartella, enable --ci per CI)
   Lo specchio in sola lettura delle sessioni di questo terminale verso il tuo server ERI.`,
-  remote: `uso: eri remote enable|disable|status
-  Controllo remoto di questa macchina dal web (SPEC §580): spento di default, conferma digitata, turni in SOLA LETTURA.`,
+  remote: `uso: eri remote enable|disable|status|log
+  Una sessione eri si vede e si guida da ERI Chat e dal web (SPEC §771): spento di default, conferma digitata, permessi della sessione,
+  approvazioni da telefono (45 s, poi no). \`log\` mostra i comandi arrivati.`,
   acp: `uso: eri acp [--access ask|auto|plan] [--profile NOME]
   eri come agente per gli editor che parlano l'Agent Client Protocol (Zed, JetBrains…): lo avvia l'editor, non si lancia a mano.
   Le richieste di permesso compaiono come finestra dell'editor. Serve prima \`eri login\`.`,
@@ -74,8 +75,9 @@ const EN: Texts = {
   Turns personal data (tasks, notes, agenda, memories) on or off for this profile. Off by default.`,
   sync: `usage: eri sync status|pause|resume|enable|disable|purge  (--here for this folder, enable --ci for CI)
   The read-only mirror of this terminal's sessions to your ERI server.`,
-  remote: `usage: eri remote enable|disable|status
-  Remote control of this machine from the web (SPEC §580): off by default, typed confirmation, READ-ONLY turns.`,
+  remote: `usage: eri remote enable|disable|status|log
+  An eri session is seen and driven from ERI Chat and the web (SPEC §771): off by default, typed confirmation, the session's permissions,
+  approvals from the phone (45 s, then no). \`log\` shows the commands that arrived.`,
   acp: `usage: eri acp [--access ask|auto|plan] [--profile NAME]
   eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains…): the editor starts it, you do not run it by hand.
   Permission questions appear as the editor's own dialog. Needs \`eri login\` first.`,

@@ -45,6 +45,8 @@ import { withCommitTrailers, withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
 import { RemoteClient, RemoteGate, installRemote, readRemoteState, type RemoteOptions } from "./remote/remote.ts";
 import { RemoteApprovals, readPinned, remoteApprovalsOn } from "./remote/approval.ts";
+import { RemoteQuestions } from "./remote/questions.ts";
+import { Redactor } from "./sync/redact.ts";
 export { MAX_TTL_S, RemoteApprovals, commandHash, fingerprintOf, frameText, parseFrame, pinKey, readPinned, remoteApprovalsOn, unpinKey, validPublicKey, type ApprovalFrame, type PinnedKey, type Question } from "./remote/approval.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import { installCheckpoints } from "./checkpoints.ts";
@@ -65,7 +67,9 @@ export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, install
 export { browserCommand, isUnder, killPlan, killTree } from "./proc.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
-export { RemoteClient, RemoteGate, cleanMessage, installRemote, readRemoteState, writeRemoteState, type RemoteOptions, type RemoteState } from "./remote/remote.ts";
+export { CODE_MODE_TO_TERMINAL, RemoteClient, RemoteGate, TERMINAL_MODE_TO_CODE, cleanMessage, installRemote, readRemoteState, writeRemoteState, type PollMeta, type RemoteDrive, type RemoteKind, type RemoteMessage, type RemoteOptions, type RemoteState } from "./remote/remote.ts";
+export { QUESTION_TTL_S, RemoteQuestions, type QuestionInfo, type QuestionTransport, type RemoteAnswer, type RemoteQuestion } from "./remote/questions.ts";
+export { appendRemoteLog, readRemoteLog, type RemoteLogEntry } from "./remote/log.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
 
 export { Checkpoints, installCheckpoints } from "./checkpoints.ts";
@@ -267,6 +271,23 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         },
       });
     }
+    // SPEC §771: a session driven from the phone/web follows its permission mode and sends its questions to the phone.
+    // `ERI_REMOTE_READONLY=1` keeps the read-only turns of §580; the signed approvals of §677 (both switches) win over it.
+    const driven = !!(o.remote && o.sync) && env.ERI_REMOTE_READONLY !== "1" && !remoteApprovals;
+    let remoteQuestions: RemoteQuestions | undefined;
+    const flushHint = { ms: undefined as number | undefined };
+    if (driven && o.remote) {
+      const rc = new RemoteClient({ server: o.remote.server, token: o.remote.token, fetch: o.remote.fetch });
+      const dir = o.remote.dir;
+      const token = o.remote.token;
+      remoteQuestions = new RemoteQuestions(
+        rc.questionTransport(
+          () => readRemoteState(dir).secret,
+          // the command leaves this machine: mask what the mirror would mask
+          (text, cwd) => new Redactor({ cwd: cwd || process.cwd(), env, secrets: [token], agentDir: dir, home }).text(text),
+        ),
+      );
+    }
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
     // before the approvals: a hook that blocks spares the question; it can never answer it
     if (o.hooks) installHooks(pi, { lang, agentDir, env });
@@ -274,7 +295,9 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const approvals = installApprovals(pi, {
       lang,
       onMode: (n, c) => onMode?.(n, c),
-      remoteTurn: () => remoteGate.active,
+      remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven),
+      remoteStarted: () => remoteGate.active,
+      remoteAsk: remoteQuestions && o.remote ? (info) => (remoteGate.driven && readRemoteState(o.remote!.dir).enabled ? remoteQuestions!.open(info) : null) : undefined,
       remoteApprove: remoteApprovals ? (t, i, summary, reason, signal) => remoteApprovals!.ask(t, i, summary, reason, signal) : undefined,
       startsPrivate: () => brainState.recalled || env.ERI_STARTS_PRIVATE === "1",
       taskGate: (i, cwd) => (taskGate ? taskGate(i, cwd) : "task: not available"),
@@ -299,7 +322,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     }
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
-    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active });
+    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven) });
     if (o.background && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBackground(pi, { lang });
     if (o.startupNotice) {
       const notice = o.startupNotice;
@@ -315,8 +338,15 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         if (ctx.mode === "tui") ctx.ui.setStatus("eri.profile", label);
       });
     }
-    if (o.sync) installSync(pi, { ...o.sync, lang });
-    if (o.remote && o.sync) installRemote(pi, { ...o.remote, lang, gate: remoteGate, approvals: remoteApprovals }); // no mirror, nothing to watch: never without sync
+    if (o.sync) installSync(pi, { ...o.sync, lang, gapMs: () => flushHint.ms });
+    if (o.remote && o.sync) installRemote(pi, {
+        ...o.remote,
+        lang,
+        gate: remoteGate,
+        approvals: remoteApprovals,
+        onMeta: (m) => (flushHint.ms = m.watch ? m.flushS * 1000 : undefined),
+        drive: remoteQuestions ? { mode: approvals.mode, setMode: (m, ctx) => approvals.setMode(m, ctx, { confirmed: true }), questions: remoteQuestions } : undefined,
+      }); // no mirror, nothing to watch: never without sync
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
     else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });

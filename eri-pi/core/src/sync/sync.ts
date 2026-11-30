@@ -85,6 +85,8 @@ export interface SyncOptions {
   shutdownMs?: number;
   /** Least gap between flushes at a turn's end (default 10 s); the end of the run and the shutdown always flush. */
   minIntervalMs?: number;
+  /** SPEC §771: asked at every turn's end; a number (ms) overrides `minIntervalMs`, `undefined` leaves it. Remote control shortens it while someone watches. */
+  gapMs?: () => number | undefined;
 }
 
 const BATCH = 100;
@@ -184,7 +186,7 @@ const NOTICE = {
 export function installSync(pi: ExtensionAPI, o: SyncOptions): { idle: () => Promise<void> } {
   const client = new SyncClient(o);
   const home = o.env.HOME || "";
-  const minGap = o.minIntervalMs ?? 10_000;
+  const minGap = () => o.gapMs?.() ?? o.minIntervalMs ?? 10_000;
   let serverOn: boolean | null | undefined;
   let busy: Promise<void> = Promise.resolve();
   let sid = "";
@@ -302,7 +304,7 @@ export function installSync(pi: ExtensionAPI, o: SyncOptions): { idle: () => Pro
   });
   // debounced: not on every tool round; the end of the run and the shutdown always flush
   pi.on("turn_end", (_e, ctx) => {
-    if (Date.now() - lastAt >= minGap) void run(ctx);
+    if (Date.now() - lastAt >= minGap()) void run(ctx);
   });
   pi.on("agent_end", (_e, ctx) => void run(ctx));
   pi.on("session_shutdown", async (_e, ctx) => {

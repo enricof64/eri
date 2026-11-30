@@ -4,13 +4,15 @@
  * environment, and always asks the person to type a confirmation: there is no `--yes`.
  */
 import { createInterface } from "node:readline/promises";
-import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi";
+import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteLog, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, readToken } from "./store.ts";
 
 const T = {
   it: {
-    usage: "uso: eri remote enable|disable|status|pair CHIAVE|unpair",
+    usage: "uso: eri remote enable|disable|status|log|pair CHIAVE|unpair",
+    logNone: "Nessun comando remoto registrato su questa macchina.",
+    logHead: "Ultimi comandi arrivati da telefono/web (tempo · sessione · comando · decisione · esito):",
     pairUsage: "uso: eri remote pair CHIAVE_PUBBLICA_BASE64 (la chiave che l'app mostra, 32 byte Ed25519)",
     pairShow: "Chiave del telefono. Impronta:\n  {fp}\nConfrontala CON QUELLA MOSTRATA SULL'APP (non su questo schermo soltanto).",
     pairAsk: "Le impronte coincidono? Scrivi «sì»: ",
@@ -18,7 +20,7 @@ const T = {
     pairedOff: "Chiave fissata, ma le approvazioni remote sono SPENTE: servono anche ERI_REMOTE_APPROVALS=1 nell'ambiente. Finché non ci sono, un turno remoto resta in sola lettura.",
     unpaired: "Chiave del telefono rimossa: i turni remoti tornano in sola lettura.",
     pinned: "Approvazioni dal telefono: chiave {fp} ({on})",
-    notPinned: "Approvazioni dal telefono: nessuna chiave fissata (`eri remote pair`): i turni remoti sono in sola lettura.",
+    notPinned: "Approvazioni firmate (modalità §677): nessuna chiave fissata. Le richieste normali arrivano comunque sul telefono (SPEC §771).",
     approvalsOn: "attive",
     approvalsOff: "spente: manca ERI_REMOTE_APPROVALS=1",
     needLogin: "Non collegato: esegui `eri login`.",
@@ -28,16 +30,19 @@ const T = {
     revoked: "Questa macchina e' stata revocata dal web: riammettila da ERI Code e riprova.",
     fail: "Non riesco a contattare il server (VPN?): riprova.",
     notice:
-      "Controllo remoto di QUESTA macchina dal web (ERI Chat/Code):\n" +
-      "  - la connessione e' in uscita verso il tuo server; non si apre nessuna porta;\n" +
-      "  - una persona collegata al web con il suo login puo' scrivere un messaggio a una sessione di eri aperta qui;\n" +
-      "  - quel messaggio avvia un turno in SOLA LETTURA: nessun comando, nessuna modifica, nessuna approvazione da remoto\n" +
-      "    (puo' leggere file del progetto; la risposta finisce nel mirror, gia' oscurato);\n" +
-      "  - spegni con `eri remote disable`, o dal web con «Revoca la macchina».",
+      "Controllo remoto di QUESTA macchina da ERI Chat e dal web:\n" +
+      "  - la connessione e' in uscita verso il tuo server (dietro VPN); non si apre nessuna porta;\n" +
+      "  - solo i tuoi dispositivi (login Pocket ID o app dello stesso utente) vedono la sessione e possono scrivere,\n" +
+      "    interrompere, cambiare i permessi e rispondere alle richieste di approvazione;\n" +
+      "  - un messaggio avvia un turno con i permessi della sessione (Plan = sola lettura; Full-auto dal telefono solo con conferma);\n" +
+      "  - le richieste arrivano qui e sul telefono: vale la prima risposta, 45 s senza risposta = no;\n" +
+      "  - la VPN non protegge da un errore del modello o da un testo ostile letto da un file: per questo le approvazioni restano;\n" +
+      "  - ogni comando e' registrato qui (`eri remote log`) e sul server (senza contenuto);\n" +
+      "  - spegni con `eri remote disable`, o da ERI Chat/web con «Scollega».",
     ask: "Scrivi «si» per attivare: ",
     yes: ["si", "sì", "yes", "y", "s"],
     aborted: "Non attivato.",
-    done: "Controllo remoto ATTIVO per questa macchina (`eri remote disable` per spegnerlo). Vale per le sessioni eri in un terminale.",
+    done: "Controllo remoto ATTIVO per questa macchina (`eri remote disable` per spegnerlo, `eri remote log` per vedere cosa e' arrivato). Vale per le sessioni eri in un terminale.",
     off: "Controllo remoto: spento (`eri remote enable`).",
     on: "Controllo remoto: ATTIVO su questa macchina (id {id}).",
     server: "Server: {x}",
@@ -47,7 +52,9 @@ const T = {
     disabled: "Controllo remoto spento.",
   },
   en: {
-    usage: "usage: eri remote enable|disable|status|pair KEY|unpair",
+    usage: "usage: eri remote enable|disable|status|log|pair KEY|unpair",
+    logNone: "No remote command logged on this machine.",
+    logHead: "Last commands from the phone/web (time · session · command · decision · result):",
     pairUsage: "usage: eri remote pair PUBLIC_KEY_BASE64 (the key the app shows, 32-byte Ed25519)",
     pairShow: "The phone's key. Fingerprint:\n  {fp}\nCompare it WITH THE ONE THE APP SHOWS (not only on this screen).",
     pairAsk: "Do the fingerprints match? Type «yes»: ",
@@ -55,7 +62,7 @@ const T = {
     pairedOff: "Key pinned, but remote approvals are OFF: they also need ERI_REMOTE_APPROVALS=1 in the environment. Until then a remote turn stays read-only.",
     unpaired: "Phone key removed: remote turns are read-only again.",
     pinned: "Approvals from the phone: key {fp} ({on})",
-    notPinned: "Approvals from the phone: no key pinned (`eri remote pair`): remote turns are read-only.",
+    notPinned: "Signed approvals (the §677 mode): no key pinned. Ordinary requests still reach the phone (SPEC §771).",
     approvalsOn: "on",
     approvalsOff: "off: ERI_REMOTE_APPROVALS=1 is missing",
     needLogin: "Not logged in: run `eri login`.",
@@ -65,12 +72,15 @@ const T = {
     revoked: "This machine was revoked from the web: allow it again in ERI Code, then retry.",
     fail: "Cannot reach the server (VPN?): try again.",
     notice:
-      "Remote control of THIS machine from the web (ERI Chat/Code):\n" +
-      "  - the connection is outbound to your own server; no port is opened;\n" +
-      "  - a person signed in on the web with their own login can type a message to an eri session open here;\n" +
-      "  - that message starts a READ-ONLY turn: no command, no edit, no approvals from remote\n" +
-      "    (it can read files of the project; the answer goes to the mirror, already masked);\n" +
-      "  - turn it off with `eri remote disable`, or from the web with «Revoke the machine».",
+      "Remote control of THIS machine from ERI Chat and the web:\n" +
+      "  - the connection is outbound to your own server (behind the VPN); no port is opened;\n" +
+      "  - only your own devices (Pocket ID sign-in, or an app of the same user) see the session and may write,\n" +
+      "    interrupt, change the permissions and answer approval requests;\n" +
+      "  - a message starts a turn with the session's permissions (Plan = read-only; Full-auto from the phone only with a confirmation);\n" +
+      "  - requests arrive here and on the phone: the first answer wins, 45 s with none = no;\n" +
+      "  - the VPN does not protect from a model's mistake or from hostile text read from a file: that is why approvals stay;\n" +
+      "  - every command is logged here (`eri remote log`) and on the server (without content);\n" +
+      "  - turn it off with `eri remote disable`, or from ERI Chat/web with «Disconnect».",
     ask: "Type «yes» to turn it on: ",
     yes: ["yes", "y"],
     aborted: "Not enabled.",
@@ -86,7 +96,7 @@ const T = {
 } as const;
 const fill = (s: string, p: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => p[k] ?? "");
 
-export const REMOTE_SUBS: readonly string[] = ["enable", "disable", "status", "pair", "unpair"];
+export const REMOTE_SUBS: readonly string[] = ["enable", "disable", "status", "log", "pair", "unpair"];
 
 export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io & { envToken?: string | null }, ask?: (q: string) => Promise<string>, arg?: string): Promise<number> {
   const s = T[lang];
@@ -101,6 +111,19 @@ export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io
   const client = server && token ? new RemoteClient({ server, token, fetch: io.fetch }) : null;
   const st = readRemoteState(dir);
 
+  if (sub === "log") {
+    const rows = readRemoteLog(dir, 50);
+    if (!rows.length) {
+      out(s.logNone);
+      return EXIT_OK;
+    }
+    out(s.logHead);
+    for (const r of rows) {
+      const t = new Date(r.ts * 1000).toISOString().replace("T", " ").slice(0, 19);
+      out([t, (r.session || "-").slice(0, 8), r.cmd + (r.detail ? ` ${JSON.stringify(r.detail.slice(0, 120))}` : ""), r.decision ?? "-", r.result ?? "-"].join(" · "));
+    }
+    return EXIT_OK;
+  }
   if (sub === "pair" || sub === "unpair") {
     if (sub === "unpair") {
       unpinKey(dir);

@@ -68,7 +68,7 @@ describe("eri remote", () => {
     assert.equal(st.secret, SECRET);
     assert.equal(statSync(join(dir, "remote.json")).mode & 0o777, 0o600);
     assert.ok(!t.out().includes(SECRET) && !t.err().includes(SECRET));
-    assert.match(t.out(), /READ-ONLY/);
+    assert.match(t.out(), /first answer wins|prima risposta/);
     assert.ok(calls.includes("POST /v1/code/cli/remote/arm"));
   });
 
@@ -130,5 +130,20 @@ describe("eri remote pair (SPEC §677)", () => {
     viaEnv.x.envToken = "x";
     assert.equal(await remoteCommand("pair", dir, "en", viaEnv.x, yes, KEY), 1);
     assert.equal(parseEriArgs(["remote", "pair", KEY]).words?.[0], KEY);
+  });
+});
+
+describe("eri remote log", () => {
+  it("says so when empty, then lists what arrived, newest last", async () => {
+    const dir = agent();
+    const t = io(server([]));
+    assert.equal(await remoteCommand("log", dir, "en", t.x), 0);
+    assert.match(t.out(), /No remote command logged/);
+    const { appendRemoteLog } = await import("@enricof64/eri-pi");
+    appendRemoteLog(dir, { ts: 1_800_000_000, session: "sess-12345678", cmd: "answer", detail: "q_x", decision: "allow", result: "done" });
+    const t2 = io(server([]));
+    assert.equal(await remoteCommand("log", dir, "en", t2.x), 0);
+    assert.match(t2.out(), /answer "q_x" · allow · done/);
+    assert.match(t2.out(), /sess-123/);
   });
 });

@@ -24,6 +24,7 @@ import { readonlyCommand } from "./readonly.ts";
 import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 import { BG_OUTPUT_TOOL, BG_STOP_TOOL, policyTool } from "./background.ts";
+import type { QuestionInfo, RemoteQuestion } from "./remote/questions.ts";
 
 /** The web's labels and confirmations (`tab.chat.code.perm.*`; a test compares). */
 export const PERM_STRINGS: Record<Lang, Record<string, string>> = {
@@ -135,6 +136,15 @@ export function approvalKey(reason: string, tool: string, input: Record<string, 
   return `${reason}\0${tool}\0${stableJson(input)}`;
 }
 
+/** What the phone's card says it is: a command, a write, an edit, the web or another tool. */
+function questionKind(tool: string): QuestionInfo["kind"] {
+  if (tool === "bash") return "command";
+  if (tool === "write") return "write";
+  if (tool === "edit") return "edit";
+  if (tool.startsWith("web")) return "web";
+  return "tool";
+}
+
 /** The tools a signed phone approval can let through in a remote turn. */
 const REMOTE_APPROVABLE: readonly string[] = ["bash", "write", "edit"];
 
@@ -158,6 +168,15 @@ export interface ApprovalOptions {
    * exactly that call. Unset = a remote turn is read-only, as in phase 1.
    */
   remoteApprove?: (tool: string, input: Record<string, unknown>, summary: string, reason: string, signal?: AbortSignal) => Promise<boolean>;
+  /**
+   * SPEC §771: while this machine is driven from the phone/web, every question the terminal would ask is also posted
+   * to the person's server (`null` = remote control is off, ask only here). The FIRST answer wins: the terminal's dialog
+   * closes when the phone answers, the card on the phone closes when the terminal does. `remoteStarted` tells a turn
+   * that a phone message started (nobody may be at the keyboard): there, 45 s without an answer is a No. A turn typed at
+   * the keyboard keeps its dialog open as always; only the phone's card expires.
+   */
+  remoteAsk?: (info: QuestionInfo) => RemoteQuestion | null;
+  remoteStarted?: () => boolean;
   /** The `task` tool (sub-agents): null = allowed (a child never gets more than this session has), else why it is blocked. */
   taskGate?: (input: Record<string, unknown>, cwd: string) => string | null;
   /** Called after the mode changed (Plan <-> the others picks the model of the role, roles.ts). */
@@ -273,12 +292,37 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     let choice: string | undefined;
     const suggestion = rules ? suggestRule(tool, input, d, { workspace: o.policy.workspace || ctx.cwd, home: o.home ?? defaultHome(process.env) }) : null;
     const alwaysLabel = suggestion ? fill(s.always, { rule: suggestion }) : null;
+    const options = [s.yes, s.session, ...(alwaysLabel ? [alwaysLabel] : []), s.no];
+    const question = `⚠ ${s.asks}: ${callSummary(tool, input, true)}\n  ${s.rule}: ${d.reason} · ${s.scope[d.scope]}`;
+    const ask = o.remoteAsk?.({ kind: questionKind(tool), command: callSummary(tool, input, true), cwd: ctx.cwd }) ?? null;
     try {
-      choice = await ctx.ui.select(
-        `⚠ ${s.asks}: ${callSummary(tool, input, true)}\n  ${s.rule}: ${d.reason} · ${s.scope[d.scope]}`,
-        [s.yes, s.session, ...(alwaysLabel ? [alwaysLabel] : []), s.no],
-        { signal: ctx.signal },
-      );
+      if (!ask) {
+        choice = await ctx.ui.select(question, options, { signal: ctx.signal });
+      } else {
+        // the terminal's dialog and the phone's card, first answer wins
+        const own = new AbortController();
+        const sig = ctx.signal ? AbortSignal.any([ctx.signal, own.signal]) : own.signal;
+        const here = ctx.ui.select(question, options, { signal: sig }).then(
+          (c) => ({ from: "here" as const, c }),
+          () => ({ from: "here" as const, c: undefined }),
+        );
+        const there = ask.result.then((a) => ({ from: "phone" as const, a }));
+        let first = await Promise.race([here, there]);
+        // the phone never took the question, or its card ran out while somebody is typing at the keyboard: keep the dialog
+        // (a turn the phone started has nobody at the keyboard: there «none» and an expired card are a No, never a wait)
+        while (first.from === "phone" && (first.a.decision === "none" || first.a.decision === "expired") && o.remoteStarted?.() !== true) {
+          first = await here;
+        }
+        if (first.from === "here") {
+          choice = first.c;
+          ask.close(choice === s.yes || choice === s.session || (alwaysLabel !== null && choice === alwaysLabel) ? "allow" : "deny");
+        } else {
+          own.abort(); // closes the dialog at the terminal
+          const a = first.a;
+          if (a.decision === "allow") choice = a.remember ? s.session : s.yes;
+          else choice = undefined; // deny, expired or refused by the server in a remote-started turn, or the turn was cancelled: a No
+        }
+      }
     } catch {
       choice = undefined;
     } finally {
