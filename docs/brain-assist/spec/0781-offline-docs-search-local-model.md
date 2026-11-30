@@ -329,7 +329,7 @@ Stated in days of agent work, not calibrated. Fewest PRs, big and coherent (the 
 | Phase | Content | PR | Days |
 |---|---|---|---|
 | 0 Download and measure (no PR) | download A, B, C-first-wave, D, E (about 5 GB total, out of the 5.3 TB free) in the nightly window; tag scan of the SO ZIM (count by tag, how many pass the filter); micro-benchmark of the 3 embedders on 1000 units (CPU only: bge-m3 CPU copy, bge-small if available) and brute-force search latency | none | 1.5 |
-| PR 1: index and service | `docs-index` container + compose block, shard builder with filter/chunker/resume/increments, FTS5 + vectors + RRF + sb-reranker, manifest, cron wrapper with cgroup cap, `docs_search`/`docs_open` in eri-coding MCP with aliases, bridge ops and `gate.ts` names, budget + attribution footer code and tests (golden for the budget, for `copy:` flags, for the footer), config docs (`configuration.md/.it.md`), THIRD_PARTY_NOTICES, SPEC text | 1 | 7 |
+| PR 1: index and service | `docs-index` container + compose block, shard builder with filter/chunker/resume/increments, FTS5 + vectors + RRF + sb-reranker, manifest, cron wrapper with cgroup cap, `docs_search`/`docs_open` in eri-coding MCP with aliases, bridge ops and `gate.ts` names, budget + attribution footer code and tests (golden for the budget, for `copy:` flags, for the footer), config docs (`configuration.md`), THIRD_PARTY_NOTICES, SPEC text | 1 | 7 |
 | First build (no PR) | bge-m3 on GPU in one maintenance night (option b) or CPU nights; then verify `docs_search` returns on 10 hand questions | none | 0.5 + wall time |
 | PR 2: laptop pack | `eri-pi/core/src/docs.ts` (SQLite + int8 brute force + optional embedder), `eri docs sync`, profiles, `local_only` shard for Xcode docs, offline test with the server unreachable | 1 | 5 |
 | PR 3: Chat wrappers + prompt | thin `cerca_wiki` programming path, one-sentence prompt rule, deprecation of the old tool names, docs | 1 | 1.5 |
@@ -345,7 +345,7 @@ tool registry file.
 
 Files in conflict: `eri-pi/core/src/runner/gate.ts` and `eri-pi/core/src/policy.ts:160` (tool names; one-line changes, plan fase F also edits this runner area: rebase right before merge),
 `eri-pi/core/src/index.ts` (one `installDocs` line at the end, shared hot spot of the plan), `code-runner/code_runner/graph.py` and `engine.py` (op names `docs_search`/`docs_read`: keep old names working),
-`eri-coding-mcp/server.py` (the tool block at `:798`), `docker-compose.yml` of `second_brain` on the server (only an environment line), `docs/operate/configuration.md/.it.md`.
+`eri-coding-mcp/server.py` (the tool block at `:798`), `docker-compose.yml` of `second_brain` on the server (only an environment line), `docs/operate/configuration.md`.
 Not touched: remote control (§771), `/model` provider code, recovery kit core, Kanban, notifications.
 
 Risks:

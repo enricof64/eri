@@ -30,7 +30,8 @@ def test_a_bare_core_gives_chat_and_memory_and_names_what_the_rest_needs():
 def test_without_nextcloud_the_calendar_comes_from_the_bundled_server():
     r = by_id(Facts(connected=frozenset({"caldav"}), task_backend="caldav"))
     assert r["calendar"]["state"] == READY and r["tasks"]["state"] == READY
-    assert r["files"]["state"] == MISSING and r["notes"]["state"] == MISSING   # still Nextcloud-only
+    assert r["files"]["state"] == MISSING                      # files are still Nextcloud-only
+    assert r["notes"]["state"] == MISSING                      # ... and notes only when the store is known
 
 
 def test_nextcloud_unlocks_files_notes_and_calendar():
@@ -100,3 +101,27 @@ def test_gather_survives_a_dead_registry(fake, monkeypatch):
     f = asyncio.run(features.gather(p))
     assert isinstance(f, Facts) and f.flags["searxng"] is False
     assert f.task_backend in ("", "caldav", "vikunja")
+
+
+def test_notes_are_ready_on_the_internal_store_without_nextcloud():
+    r = by_id(Facts(flags={"notes_internal": True}))
+    assert r["notes"]["state"] == READY and r["files"]["state"] == MISSING
+
+
+def test_gather_reads_the_notes_backend(fake, monkeypatch):
+    import asyncio
+    from assist import notes_backend
+    from assist.auth import Principal
+    p = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice", display_name="A")
+
+    async def internal(uid, fresh=False):
+        return {"backend": "internal", "personal": True}
+
+    async def nextcloud(uid, fresh=False):
+        return {"backend": "nextcloud", "personal": True}
+
+    async def none(uid, fresh=False):
+        return None
+    for fn, want in ((internal, True), (nextcloud, False), (none, False)):
+        monkeypatch.setattr(notes_backend, "choice", fn)
+        assert asyncio.run(features.gather(p)).flags["notes_internal"] is want

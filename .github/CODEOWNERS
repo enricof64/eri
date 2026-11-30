@@ -1,0 +1,7 @@
+# Default reviewers. The last matching pattern wins.
+*                      @enricof64
+/.github/              @enricof64
+/docs/brain-assist/    @enricof64
+/SECURITY.md           @enricof64
+/LICENSE               @enricof64
+/NOTICE                @enricof64

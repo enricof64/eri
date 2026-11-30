@@ -1,7 +1,5 @@
 # Home Assistant
 
-Italiano: [home-assistant.it.md](home-assistant.it.md)
-
 Each person links **their own** Home Assistant account. ERI sees and controls only what that
 account can see and control. Access is decided by Home Assistant, not by ERI.
 

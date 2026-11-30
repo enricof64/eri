@@ -15,7 +15,7 @@
   fact reloads the memories. No change to the existing «Da rivedere». The Android apps have no hook for it yet (they read the same API).
 - **`nodistill`** (`ingest_core/files.py`, `distill.py`, sources): the Nextcloud system tag `nodistill` on a folder (covers its subtree) or a file, the Paperless tag `nodistill`, and
   `DISTILL_EXCLUDE_PATHS` (substrings of the Nextcloud path). Such a document is indexed as usual and never queued; a candidate queued earlier under an excluded PATH is completed unread
-  (`classification.source = nodistill`). `nobrain` is unchanged (it prunes the walk). Operator guide: `docs/operate/memories-from-documents.md` (+ `.it.md`).
+  (`classification.source = nodistill`). `nobrain` is unchanged (it prunes the walk). Operator guide: `docs/operate/memories-from-documents.md`.
 - Not changed: no memory is removed or archived by `nodistill`; a tag added later does not close an already queued candidate (only a path does).
 
 ### 732.2 Tests and what is verified

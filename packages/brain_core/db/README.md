@@ -1,350 +1,344 @@
-# brain_core/db — migrazioni versionate
+# brain_core/db: versioned migrations
 
-Prima di questo modulo lo schema di ERI si costruiva a colpi di
-`CREATE TABLE IF NOT EXISTS` e `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
-sparsi dentro le funzioni `_ensure_*` di `mem0-api/server.py` e
-`_ensure_schema()` di `eri-rag-api/server.py`, rieseguite a ogni avvio.
-Funziona su una macchina sola, ma non c'è modo di sapere a che punto sia
-un'installazione: nessun numero di versione, nessuna storia, nessun modo di
-dire "questo database è alla 0007 e gli mancano la 0008 e la 0009".
+Before this module ERI's schema was built with `CREATE TABLE IF NOT EXISTS` and
+`ALTER TABLE ... ADD COLUMN IF NOT EXISTS` scattered inside the `_ensure_*`
+functions of `mem0-api/server.py` and `_ensure_schema()` of `eri-rag-api/server.py`,
+re-run at every start. It works on a single machine, but there is no way to know
+where an installation stands: no version number, no history, no way to
+say "this database is at 0007 and is missing 0008 and 0009".
 
-Qui c'è la sostituzione: file SQL numerati, applicati una volta sola e
-registrati in una tabella `schema_migrations`.
+Here is the replacement: numbered SQL files, applied once and
+recorded in a `schema_migrations` table.
 
 ```
 db/
-├── migrate.py                        il runner
-├── test_migrate.py                   test, non richiedono un database
+├── migrate.py                        the runner
+├── test_migrate.py                   tests, they do not require a database
 ├── migrations/
-│   ├── 0001_baseline.sql             lo schema di produzione al 2026-07-28
-│   ├── 0002_example.sql.template     esempio commentato, NON eseguito
-│   ├── 0003…0005                     grant, insight, proprietari degli agenti
-│   └── 0006_spaces.sql               spazi (design spaces-and-work §2.3)
+│   ├── 0001_baseline.sql             the production schema at 2026-07-28
+│   ├── 0002_example.sql.template     commented example, NOT executed
+│   ├── 0003…0005                     grants, insights, agent owners
+│   └── 0006_spaces.sql               spaces (spaces-and-work design §2.3)
 ├── rollback/
-│   ├── NNNN_nome.sql                 il «down» della migrazione NNNN, solo a mano
-│   └── IRREVERSIBLE                  le migrazioni vecchie dichiarate irreversibili
+│   ├── NNNN_name.sql                 the "down" of migration NNNN, by hand only
+│   └── IRREVERSIBLE                  the old migrations declared irreversible
 └── README.md
 ```
 
 ---
 
-## Convenzione di denominazione
+## Naming convention
 
 ```
-NNNN_descrizione_breve.sql
+NNNN_short_description.sql
 ```
 
-* `NNNN` — quattro cifre, zero-padded, progressive. È l'ordine di
-  applicazione. Il runner ordina per **numero**, non alfabeticamente, quindi
-  la `0010` viene dopo la `0009` e non fra la `0001` e la `0002`.
-* `descrizione_breve` — snake_case, in italiano o inglese, deve dire cosa fa:
-  `0004_aggiunge_expires_at_ai_token.sql`, non `0004_fix.sql`.
-* Estensione **`.sql`**. Il runner ignora qualunque altra estensione: è così
-  che `0002_example.sql.template` resta un esempio e non viene mai eseguito.
-* La `version` scritta in `schema_migrations` è il nome del file senza `.sql`.
+* `NNNN`: four digits, zero-padded, progressive. It is the order of
+  application. The runner sorts by **number**, not alphabetically, so
+  `0010` comes after `0009` and not between `0001` and `0002`.
+* `short_description`: snake_case, in Italian or English, it must say what it does:
+  `0004_adds_expires_at_to_tokens.sql`, not `0004_fix.sql`.
+* Extension **`.sql`**. The runner ignores any other extension: this is how
+  `0002_example.sql.template` stays an example and is never executed.
+* The `version` written to `schema_migrations` is the file name without `.sql`.
 
-Due file con lo stesso numero sono un errore fatale: l'ordine sarebbe
-ambiguo e il runner si rifiuta di partire.
+Two files with the same number are a fatal error: the order would be
+ambiguous and the runner refuses to start.
 
 ---
 
-## Come si aggiunge una migrazione
+## How to add a migration
 
-1. Guarda qual è l'ultimo numero in `migrations/` e prendi il successivo.
-2. Copia il template:
+1. Look at the last number in `migrations/` and take the next one.
+2. Copy the template:
    ```sh
-   cp migrations/0002_example.sql.template migrations/0002_aggiunge_tag_progetti.sql
+   cp migrations/0002_example.sql.template migrations/0002_adds_project_tags.sql
    ```
-3. Scrivi SQL puro. **Niente `BEGIN` / `COMMIT`**: il runner avvolge già ogni
-   file in una singola transazione.
-   **Ogni migrazione nuova ha il suo down oppure dichiara di non averlo**
-   (vedi «Reversibili o irreversibili» sotto): senza uno dei due la CI è rossa.
-4. Prova a vuoto:
+3. Write plain SQL. **No `BEGIN` / `COMMIT`**: the runner already wraps every
+   file in a single transaction.
+   **Every new migration has its down or declares it has none**
+   (see "Reversible or irreversible" below): without one of the two CI is red.
+4. Dry run:
    ```sh
    python3 migrate.py --dry-run
    ```
-5. Applica:
+5. Apply:
    ```sh
    python3 migrate.py
    ```
-6. Rilancia il dry-run: deve dire *"database allineato, niente da applicare"*.
-   Se dice ancora che c'è qualcosa da fare, la migrazione non è idempotente.
+6. Re-run the dry run: it must say *"database aligned, nothing to apply"*.
+   If it still says there is something to do, the migration is not idempotent.
 
-### Consigli di scrittura
+### Writing tips
 
-* Usa `IF NOT EXISTS` ovunque il dialetto lo permetta. Costa nulla e rende
-  sicuro il rerun dopo un'interruzione a metà.
-* `ADD COLUMN` su una tabella popolata: sempre `NULL`-abile oppure con un
-  `DEFAULT`. Una colonna `NOT NULL` senza default fallisce.
-* `ADD CONSTRAINT` non supporta `IF NOT EXISTS`: si controlla `pg_constraint`
-  dentro un blocco `DO $$ ... $$` (vedi il template, esempio 4).
-* `CREATE INDEX CONCURRENTLY`, `VACUUM` e simili **non** funzionano dentro una
-  transazione. Su tabelle grandi (`jarvis_rag` ha decine di migliaia di chunk)
-  crea l'indice a mano fuori migrazione e lascia nel file un
-  `CREATE INDEX IF NOT EXISTS` che sarà un no-op.
-* Backfill di dati: va bene nello stesso file *se è piccolo*. Un `UPDATE` su
-  centinaia di migliaia di righe tiene aperta la transazione e con essa
-  l'advisory lock, bloccando tutti gli altri container.
+* Use `IF NOT EXISTS` wherever the dialect allows. It costs nothing and makes a
+  rerun safe after a mid-way interruption.
+* `ADD COLUMN` on a populated table: always nullable or with a
+  `DEFAULT`. A `NOT NULL` column without a default fails.
+* `ADD CONSTRAINT` does not support `IF NOT EXISTS`: check `pg_constraint`
+  inside a `DO $$ ... $$` block (see the template, example 4).
+* `CREATE INDEX CONCURRENTLY`, `VACUUM` and the like do **not** work inside a
+  transaction. On large tables (`jarvis_rag` has tens of thousands of chunks)
+  create the index by hand outside the migration and leave in the file a
+  `CREATE INDEX IF NOT EXISTS` that will be a no-op.
+* Data backfill: fine in the same file *if it is small*. An `UPDATE` on
+  hundreds of thousands of rows keeps the transaction open, and with it
+  the advisory lock, blocking all the other containers.
 
 ---
 
-## Come si esegue
+## How to run
 
 ```sh
-python3 migrate.py --dry-run          # elenca, non scrive niente
-python3 migrate.py                    # applica il pendente
+python3 migrate.py --dry-run          # lists, writes nothing
+python3 migrate.py                    # applies what is pending
 python3 migrate.py --database-url postgresql://mem0:...@postgresql16-mem0:5432/mem0
 ```
 
-La connessione si risolve in quest'ordine: `--database-url`, poi
-`DATABASE_URL`, poi le `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_USER` /
-`POSTGRES_PASSWORD` / `POSTGRES_DB` già usate dal resto dello stack.
+The connection is resolved in this order: `--database-url`, then
+`DATABASE_URL`, then the `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_USER` /
+`POSTGRES_PASSWORD` / `POSTGRES_DB` already used by the rest of the stack.
 
-Codici di uscita: `0` tutto a posto, `1` checksum incoerente o migrazione
-fallita, `2` errore d'uso o di connessione.
+Exit codes: `0` all fine, `1` inconsistent checksum or failed migration,
+`2` usage or connection error.
 
-### Cosa fa, in ordine
+### What it does, in order
 
-1. Legge i `.sql` da `migrations/` e li ordina per numero.
-2. Prende `pg_advisory_lock()` su una chiave fissa. Più container partono
-   insieme; il lock fa sì che solo uno migri e gli altri aspettino invece di
-   applicare la stessa migrazione in parallelo.
-3. Crea `schema_migrations(version, applied_at, checksum)` se non c'è.
-4. Confronta i file su disco con le righe registrate.
-5. Applica i mancanti, **uno per transazione**. L'`INSERT` in
-   `schema_migrations` sta nella stessa transazione del corpo SQL: se la
-   migrazione fallisce si annulla anche la registrazione, quindi non esistono
-   stati "applicata a metà".
-6. Rilascia il lock, sempre, anche in caso di errore.
+1. Reads the `.sql` files from `migrations/` and sorts them by number.
+2. Takes `pg_advisory_lock()` on a fixed key. Several containers start
+   together; the lock makes only one migrate while the others wait instead of
+   applying the same migration in parallel.
+3. Creates `schema_migrations(version, applied_at, checksum)` if missing.
+4. Compares the files on disk with the recorded rows.
+5. Applies the missing ones, **one per transaction**. The `INSERT` into
+   `schema_migrations` is in the same transaction as the SQL body: if the
+   migration fails the registration is rolled back too, so there are no
+   "half-applied" states.
+6. Releases the lock, always, even on error.
 
-`--dry-run` è **sola lettura pura**: non prende il lock, non crea
-`schema_migrations` (se manca legge zero migrazioni applicate) e non scrive
-una riga. Si può lanciare contro la produzione senza pensarci.
+`--dry-run` is **purely read-only**: it does not take the lock, does not create
+`schema_migrations` (if missing it reads zero applied migrations) and does not write
+a row. It can be run against production without a second thought.
 
-### Verifica dei checksum
+### Checksum verification
 
-Di ogni migrazione applicata si salva lo SHA-256 del file (con line ending
-normalizzati, così un checkout CRLF non sembra una manomissione). A ogni
-esecuzione i checksum vengono riconfrontati: se qualcuno ha modificato una
-migrazione **già applicata**, il runner lo segnala e si ferma con exit 1.
+For every applied migration the SHA-256 of the file is saved (with line endings
+normalised, so a CRLF checkout does not look like tampering). At every
+run the checksums are compared again: if someone modified a migration
+**already applied**, the runner reports it and stops with exit 1.
 
 ```
-!! CHECKSUM DIVERSO: queste migrazioni sono state modificate
-!! dopo essere state applicate. Non vanno mai toccate.
-  [drift]   0003_qualcosa: nel DB a1b2c3d4e5f6, su disco 998877665544
+!! CHECKSUM DIFFERENT: these migrations were modified
+!! after being applied. They must never be touched.
+  [drift]   0003_something: in DB a1b2c3d4e5f6, on disk 998877665544
 ```
 
-`--allow-checksum-drift` prosegue lo stesso. Serve solo per rimettere in riga
-un ambiente già rotto, non è una scorciatoia.
+`--allow-checksum-drift` proceeds anyway. It is only meant to bring an
+already broken environment back in line, it is not a shortcut.
 
-**Eccezione unica: modifiche ai soli commenti.** `ACCEPTED_CHECKSUMS` in
-`migrate.py` elenca, per versione, i checksum precedenti che restano validi
-perché il file è cambiato solo nei commenti (l'SQL eseguito è identico). Oggi
-riguarda `0001_baseline` e `0003_scope_grants`, ripuliti dai nomi d'esempio
-prima della pubblicazione: un database che li ha registrati con il checksum
-vecchio non segnala deriva. `test_migrate.py` fissa l'hash dell'SQL senza
-commenti, così una modifica vera all'SQL fa fallire i test invece di passare
-inosservata. Per qualunque altra correzione serve una migrazione nuova.
+**Single exception: comment-only edits.** `ACCEPTED_CHECKSUMS` in
+`migrate.py` lists, per version, the earlier checksums that stay valid
+because the file changed only in comments (the executed SQL is identical). Today
+this covers `0001_baseline` and `0003_scope_grants`, cleaned of example names
+before publication: a database that recorded them with the old checksum
+reports no drift. `test_migrate.py` pins the hash of the comment-free SQL,
+so a real change to the SQL makes the tests fail instead of going
+unnoticed. Any other correction needs a new migration.
 
-*Only exception: comment-only edits.* `ACCEPTED_CHECKSUMS` lists earlier
-checksums that stay valid because only comments changed; a test pins the hash
-of the comment-free SQL.
-
-Il runner segnala anche il caso inverso: una versione registrata nel database
-di cui su disco non c'è più il file (`[missing]`), sintomo tipico di un
-downgrade del codice.
+The runner also reports the opposite case: a version recorded in the database
+whose file is no longer on disk (`[missing]`), a typical symptom of a code
+downgrade.
 
 ---
 
-## Cosa NON fare
+## What NOT to do
 
-**Mai modificare una migrazione già rilasciata.** Nemmeno per un typo,
-nemmeno per aggiungere un commento. Sul tuo database è già passata: la tua
-correzione non verrà mai eseguita lì, mentre su un'installazione nuova sì.
-Da quel momento i due database hanno schemi diversi pur dichiarando la stessa
-versione — ed è esattamente il problema che questo sistema esiste per
-eliminare. Il controllo dei checksum è lì per accorgersene, non per essere
-aggirato.
+**Never modify an already released migration.** Not even for a typo,
+not even to add a comment. On your database it has already run: your
+fix will never be executed there, while on a new installation it will.
+From that moment the two databases have different schemas while declaring the same
+version, which is exactly the problem this system exists to
+eliminate. The checksum check is there to notice it, not to be
+bypassed.
 
-"Già rilasciata" significa: è uscita da questa macchina. Finché la migrazione
-è solo tua e non l'hai ancora condivisa, correggerla e rilanciare va bene
-(cancella la riga in `schema_migrations` e riparti da un database pulito).
+"Already released" means: it has left this machine. As long as the migration
+is only yours and you have not shared it yet, fixing it and re-running is fine
+(delete the row in `schema_migrations` and start from a clean database).
 
-**Mai riusare un numero.** Se due branch aggiungono entrambi la `0005`, chi
-fa il merge per secondo rinumera la propria alla `0006`.
+**Never reuse a number.** If two branches both add `0005`, whoever
+merges second renumbers theirs to `0006`.
 
-**Mai mettere `BEGIN` / `COMMIT` in un file.** Ci pensa il runner; un commit
-esplicito a metà file spezza l'atomicità.
+**Never put `BEGIN` / `COMMIT` in a file.** The runner takes care of it; an explicit commit
+mid-file breaks atomicity.
 
-**Mai fare `DROP TABLE` o `DROP COLUMN` con leggerezza.** Qui dentro ci sono
-dati personali di due persone e non c'è un ambiente di staging. Se una colonna
-va tolta, prima smetti di leggerla nel codice, rilascia, e solo in una
-migrazione successiva la elimini.
+**Never do `DROP TABLE` or `DROP COLUMN` lightly.** In here there is
+personal data of two people and no staging environment. If a column
+has to go, first stop reading it in the code, release, and only in a later
+migration drop it.
 
-**Mai eliminare righe da `schema_migrations` in produzione** per "far
-rigirare" una migrazione. Il modo giusto è sotto.
+**Never delete rows from `schema_migrations` in production** to "re-run"
+a migration. The right way is below.
 
 ---
 
-## Reversibili o irreversibili (dal 2026-11-16)
+## Reversible or irreversible (since 2026-11-16)
 
-Ogni migrazione ha **uno** di questi due:
+Every migration has **one** of these two:
 
-* `rollback/NNNN_nome.sql`: il suo down. Annulla esattamente ciò che l'up ha
-  aggiunto e, **per ultima istruzione**, fa
-  `DELETE FROM schema_migrations WHERE version = 'NNNN_nome';` (altrimenti al
-  riavvio l'up risulterebbe già applicato e verrebbe saltato). L'intestazione
-  dice che cosa si perde (le righe delle tabelle tolte). Un down non inventa
-  niente di distruttivo: se per tornare indietro bisognerebbe buttare dati che
-  non si possono rigenerare, la migrazione è irreversibile.
-* una riga di commento `-- irreversible: <motivo, almeno 10 caratteri>` dentro
-  la migrazione stessa (la strada indietro è il ripristino del backup).
+* `rollback/NNNN_name.sql`: its down. It undoes exactly what the up
+  added and, **as its last statement**, does
+  `DELETE FROM schema_migrations WHERE version = 'NNNN_name';` (otherwise on
+  restart the up would appear already applied and be skipped). The header
+  says what is lost (the rows of the dropped tables). A down invents
+  nothing destructive: if going back would require throwing away data that
+  cannot be regenerated, the migration is irreversible.
+* a comment line `-- irreversible: <reason, at least 10 characters>` inside
+  the migration itself (the way back is restoring the backup).
 
-Le migrazioni uscite prima della convenzione (fino alla 0005) non si toccano
-(cambierebbe il checksum): le irreversibili stanno elencate in
-`rollback/IRREVERSIBLE`, `versione: motivo`. Sono `0001_baseline` e
-`0003_scope_grants`; la tabella aggiornata è in `docs/operate/upgrade.md` §5 e si
-rigenera con `python3 scripts/migrations_gate.py --table`.
+Migrations released before the convention (up to 0005) are not touched
+(the checksum would change): the irreversible ones are listed in
+`rollback/IRREVERSIBLE`, `version: reason`. They are `0001_baseline` and
+`0003_scope_grants`; the updated table is in `docs/operate/upgrade.md` §5 and is
+regenerated with `python3 scripts/migrations_gate.py --table`.
 
-Due prove, entrambe in CI:
+Two checks, both in CI:
 
-* **cancello** (`scripts/migrations_gate.py`, nel job Gates di `checks.yml`):
-  fallisce se una migrazione non ha né il down né il marcatore, se ne ha tutti e
-  due, se il down non cancella la propria riga di `schema_migrations` o non ha la
-  migrazione corrispondente. Con `--base origin/main` indica quali migrazioni
-  aggiunge il ramo. Test: `tests/test_migrations_gate.py`.
-* **andata e ritorno su un Postgres vero** (`scripts/migrations_roundtrip.py`,
-  workflow `migrations.yml`): applica tutte le migrazioni (e la seconda volta
-  ciascuna, per l'idempotenza), poi i down dal più recente fermandosi alla
-  prima irreversibile, confrontando a ogni passo lo schema (`pg_dump
-  --schema-only`) con quello di prima di quella migrazione, e infine riapplica
-  gli up. Si lancia anche a mano: serve solo Docker.
+* **gate** (`scripts/migrations_gate.py`, in the Gates job of `checks.yml`):
+  fails if a migration has neither the down nor the marker, if it has both,
+  if the down does not delete its own `schema_migrations` row or has no
+  matching migration. With `--base origin/main` it indicates which migrations
+  the branch adds. Test: `tests/test_migrations_gate.py`.
+* **round trip on a real Postgres** (`scripts/migrations_roundtrip.py`,
+  workflow `migrations.yml`): applies all the migrations (and the second time
+  each one, for idempotence), then the downs from the most recent, stopping at
+  the first irreversible one, comparing the schema at each step (`pg_dump
+  --schema-only`) with that before the migration, and finally re-applies
+  the ups. It can also be run by hand: only Docker is needed.
 
-Per tornare indietro su un'installazione: `scripts/migrate-down.sh` (vedi
-`docs/operate/upgrade.md` §5): pretende un backup fresco, ferma mem0-api e
-applica i down uno per transazione.
+To go back on an installation: `scripts/migrate-down.sh` (see
+`docs/operate/upgrade.md` §5): it demands a fresh backup, stops mem0-api and
+applies the downs one per transaction.
 
-*Prima della convenzione* qui c'era scritto «non ci sono i `down`, si corregge in
-avanti». Resta vero per i dati: un down non riporta indietro ciò che l'up ha
-buttato. Ma una migrazione che aggiunge soltanto si può togliere, e saperlo con
-una prova vale più di una frase.
+*Before the convention* this said "there are no `down`s, fix forward". It remains true for
+data: a down does not bring back what the up discarded. But a migration that only adds can
+be removed, and knowing it through a test is worth more than a sentence.
 
-## Correggere in avanti
+## Fixing forward
 
-Quando il down non basta (o la migrazione è irreversibile) si corregge **in
-avanti**, con una migrazione nuova.
+When the down is not enough (or the migration is irreversible) you fix **forward**,
+with a new migration.
 
-Se la `0005` ha aggiunto una colonna sbagliata:
+If `0005` added a wrong column:
 
 ```sql
--- 0006_annulla_colonna_sbagliata.sql
--- La 0005 aveva aggiunto projects.owner con il tipo sbagliato (integer
--- invece di text, che è il tipo di brain_users.user_id). Si rimedia qui,
--- la 0005 resta com'è.
+-- 0006_undo_wrong_column.sql
+-- 0005 had added projects.owner with the wrong type (integer
+-- instead of text, which is the type of brain_users.user_id). It is fixed here,
+-- 0005 stays as it is.
 
 ALTER TABLE projects DROP COLUMN IF EXISTS owner;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner text;
 ```
 
-Il commento che spiega *perché* è parte della migrazione: fra sei mesi la
-`0005` e la `0006` sembreranno una contraddizione senza quella riga.
+The comment explaining *why* is part of the migration: six months from now
+`0005` and `0006` will look like a contradiction without that line.
 
-Se una migrazione è fallita a metà non serve fare nulla di speciale: la
-transazione è già stata annullata e la versione non risulta applicata.
-Correggi il file (non è ancora "rilasciata", visto che non è passata) e
-rilancia.
+If a migration failed half way there is nothing special to do: the
+transaction has already been rolled back and the version is not recorded as applied.
+Fix the file (it is not yet "released", since it did not pass) and
+re-run.
 
-Se invece il database è finito davvero fuori sincrono, il ripristino è quello
-di sempre: si riparte dal backup restic notturno. Non si aggiusta lo schema a
-mano sperando che combaci.
+If instead the database has really gone out of sync, the restore is the usual
+one: start again from the nightly restic backup. The schema is not fixed
+by hand hoping it will match.
 
-### Rollback di 0006 (spazi)
+### Rollback of 0006 (spaces)
 
-La regola sopra resta: si corregge in avanti. La 0006 però apre una
-funzione nuova a fasi (docs/design/spaces-and-work.md §9.1) e il design chiede
-che ogni passo sia **reversibile**, quindi accanto c'è `rollback/0006_spaces.sql`:
+The rule above stands: fix forward. But 0006 opens a new
+feature in phases (docs/design/spaces-and-work.md §9.1) and the design asks
+every step to be **reversible**, so next to it there is `rollback/0006_spaces.sql`:
 
-* `migrate.py` legge solo `migrations/*.sql`, quindi `rollback/` non viene mai
-  applicata per sbaglio;
-* toglie esattamente ciò che la 0006 aggiunge (le sei tabelle `brain_space*` /
-  `brain_project*`, `mcp_tokens.space_id`, `brain_users.account_type`, le righe
-  `spaces.*` di `brain_settings`) e per ultima la riga `0006_spaces` di
-  `schema_migrations`, così la 0006 si può riapplicare;
-* tornare all'immagine precedente **non** la richiede: le immagini vecchie
-  ignorano tabelle e colonne nuove. Serve solo se lo schema stesso va tolto.
+* `migrate.py` reads only `migrations/*.sql`, so `rollback/` is never
+  applied by mistake;
+* it removes exactly what 0006 adds (the six `brain_space*` /
+  `brain_project*` tables, `mcp_tokens.space_id`, `brain_users.account_type`, the
+  `spaces.*` rows of `brain_settings`) and last the `0006_spaces` row of
+  `schema_migrations`, so 0006 can be applied again;
+* going back to the previous image does **not** require it: old images
+  ignore new tables and columns. It is needed only if the schema itself has to be removed.
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
      -f packages/brain_core/db/rollback/0006_spaces.sql
 ```
 
-Da SPEC §49 mem0-api applica da sé la 0006 all'avvio (`spaces.ensure_spaces_tables`),
-**eseguendo questo stesso file** solo se lo schema non c'è ancora, e la registra in
-`schema_migrations` con lo stesso checksum di `migrate.py`.
+Per SPEC §49 mem0-api applies 0006 by itself at start (`spaces.ensure_spaces_tables`),
+**executing this very file** only if the schema is not there yet, and records it in
+`schema_migrations` with the same checksum as `migrate.py`.
 
-### Prova generale su una copia dello schema di produzione
+### Rehearsal on a copy of the production schema
 
-`scripts/db-migration-rehearsal.sh 0006_spaces` legge lo schema vivo in sola
-lettura (`pg_dump --schema-only` + le righe di `schema_migrations`), lo ripristina
-in un container usa e getta con la stessa immagine e un limite di memoria, ci
-mette un registro fittizio, applica, controlla l'idempotenza e le query delle
-immagini vecchie, fa il rollback e confronta lo schema con quello di partenza.
+`scripts/db-migration-rehearsal.sh 0006_spaces` reads the live schema read-only
+(`pg_dump --schema-only` + the rows of `schema_migrations`), restores it
+in a throwaway container with the same image and a memory limit, puts a dummy
+registry in it, applies, checks idempotence and the old images' queries, does the
+rollback and compares the schema with the starting one.
 
-Sull'installazione di riferimento il `0001_baseline` registrato aveva un checksum
-diverso dal file su disco (il file è stato depersonalizzato dopo l'applicazione,
-commit `13ec7c55`, solo commenti). Il 2026-10-14 è stato riallineato con un `UPDATE`
-protetto dal vecchio checksum prima di applicare 0005 e 0006; un'installazione nella
-stessa situazione fa lo stesso (o usa `--allow-checksum-drift`, che però nasconde anche
-un'eventuale deriva vera futura). Oggi entrambi i checksum di `0001` sono
-accettati da `ACCEPTED_CHECKSUMS`, quindi questo riallineamento non serve più.
+On the reference installation the recorded `0001_baseline` had a checksum
+different from the file on disk (the file was depersonalised after being applied,
+commit `13ec7c55`, comments only). On 2026-10-14 it was realigned with an `UPDATE`
+guarded by the old checksum before applying 0005 and 0006; an installation in the
+same situation does the same (or uses `--allow-checksum-drift`, which however also hides
+any real future drift). Today both checksums of `0001` are
+accepted by `ACCEPTED_CHECKSUMS`, so this realignment is no longer needed.
 
-Se la migrazione è già applicata sulla sorgente la prova generale lo dice ed esegue
-solo i controlli aggiuntivi (`REHEARSAL_CHECK`, per esempio
-`mem0-api/tests/pg_spaces_check.py`) sulla copia dello schema di oggi.
+If the migration is already applied on the source the rehearsal says so and runs
+only the additional checks (`REHEARSAL_CHECK`, for example
+`mem0-api/tests/pg_spaces_check.py`) on the copy of today's schema.
 
-### Applicarla in produzione
+### Applying it in production
 
-1. **Dump diretto** del database `mem0` (`docker exec <postgres> pg_dump -U mem0 mem0 |
-   gzip > …`), verificato (`gzip -t`, dimensione, presenza di `mem0_memories`). Non
-   affidarsi allo script di backup dell'installazione: può non includere più `mem0`.
-2. Prova generale sulla copia dello schema (sopra).
-3. Deriva di checksum nota e solo nei commenti: riallineamento con `UPDATE` protetto.
-4. `migrate.py --dry-run` (nessuna deriva, pendenti solo quelle attese), poi senza
-   `--dry-run`, poi di nuovo `--dry-run` (allineato).
+1. **Direct dump** of the `mem0` database (`docker exec <postgres> pg_dump -U mem0 mem0 |
+   gzip > …`), verified (`gzip -t`, size, presence of `mem0_memories`). Do not
+   rely on the installation's backup script: it may no longer include `mem0`.
+2. Rehearsal on the schema copy (above).
+3. Known checksum drift in comments only: realignment with a guarded `UPDATE`.
+4. `migrate.py --dry-run` (no drift, only the expected pending ones), then without
+   `--dry-run`, then `--dry-run` again (aligned).
 
 ---
 
-## Test
+## Tests
 
 ```sh
-python3 test_migrate.py            # oppure: python3 -m pytest test_migrate.py
+python3 test_migrate.py            # or: python3 -m pytest test_migrate.py
 ```
 
-28 test, **nessun database richiesto**: la connessione psycopg2 è sostituita
-da un doppio che registra l'SQL ricevuto. Coprono ordinamento numerico,
-esclusione dei `.template`, rifiuto dei nomi malformati e dei numeri
-duplicati, stabilità dei checksum, pianificazione, idempotenza del secondo
-giro, rilevamento del drift, rollback su errore, presa e rilascio
-dell'advisory lock, e il fatto che `--dry-run` non emetta nessuna scrittura.
-Ci sono anche controlli sul `0001_baseline.sql` reale: che sia interamente
-idempotente, che non contenga istruzioni distruttive e che copra tutte e 18 le
-tabelle di produzione.
+28 tests, **no database required**: the psycopg2 connection is replaced
+by a double that records the SQL received. They cover numeric ordering,
+exclusion of `.template` files, rejection of malformed names and duplicate numbers,
+checksum stability, planning, idempotence of the second
+round, drift detection, rollback on error, taking and releasing the
+advisory lock, and the fact that `--dry-run` emits no writes.
+There are also checks on the real `0001_baseline.sql`: that it is entirely
+idempotent, that it contains no destructive statements and that it covers all 18
+production tables.
 
 ---
 
-## Nota sul baseline
+## Note on the baseline
 
-`0001_baseline.sql` è la fotografia dello schema di produzione al 2026-07-28,
-ricavata dal database vivo e incrociata con le `_ensure_*`. È stata verificata
-applicandola a un Postgres vuoto e identico (`pgvector/pgvector:pg16`) e
-confrontando il `pg_dump --schema-only` risultante con quello della
-produzione: **output identico, riga per riga**.
+`0001_baseline.sql` is the snapshot of the production schema at 2026-07-28,
+taken from the live database and cross-checked with the `_ensure_*`. It was verified
+by applying it to an empty, identical Postgres (`pgvector/pgvector:pg16`) and
+comparing the resulting `pg_dump --schema-only` with that of
+production: **identical output, line by line**.
 
-Su un database esistente non cambia nulla, per costruzione: tutte le
-`CREATE TABLE` sono `IF NOT EXISTS` con i vincoli dichiarati inline, quindi
-una tabella già presente viene saltata in blocco senza che si tenti di
-riaggiungerne i vincoli.
+On an existing database it changes nothing, by construction: all the
+`CREATE TABLE` are `IF NOT EXISTS` with the constraints declared inline, so
+an already present table is skipped as a whole without trying to re-add
+its constraints.
 
-Le `_ensure_*` nei server **non sono ancora state rimosse**: finché ci sono,
-loro e il baseline dicono la stessa cosa e non danno fastidio. La rimozione è
-un passo successivo, da fare quando `migrate.py` gira all'avvio dei container.
+The `_ensure_*` in the servers have **not yet been removed**: as long as they are there,
+they and the baseline say the same thing and do no harm. Removal is
+a later step, to be done when `migrate.py` runs at container start.

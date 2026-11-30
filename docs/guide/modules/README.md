@@ -20,4 +20,3 @@ For the other services (Jellyfin, Mealie and others), see [moduli-collegati.md](
 The packaged Chef (Mealie), Finance (Wealthfolio) and Health (Open Wearables) agents are
 **experimental**: see [Stable and experimental](../../../README.md#stable-and-experimental).
 
-Italiano: [README.it.md](README.it.md)

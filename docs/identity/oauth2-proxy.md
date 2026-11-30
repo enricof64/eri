@@ -1,6 +1,6 @@
-# brain-auth (oauth2-proxy v7.7.1) — cosa passa già, cosa aggiungere
+# brain-auth (oauth2-proxy v7.7.1): what already passes, what to add
 
-Configurazione di riferimento di un'istanza `brain-auth` (valori inventati), come la mostra `docker inspect`:
+Reference configuration of a `brain-auth` instance (invented values), as shown by `docker inspect`:
 
 ```
 --http-address=0.0.0.0:4180   --reverse-proxy=true
@@ -14,13 +14,13 @@ Configurazione di riferimento di un'istanza `brain-auth` (valori inventati), com
 --code-challenge-method=S256  --insecure-oidc-allow-unverified-email=true
 ```
 
-## 1. Correzione a una premessa: l'identità la passa già
+## 1. Correction to a premise: the identity is already passed
 
-L'ipotesi di partenza («oauth2-proxy oggi non passa l'identità all'upstream»)
-non regge alla documentazione. In oauth2-proxy v7 **due flag sono `true` per
-default** e nessuna delle due è disattivata qui:
+The starting hypothesis ("oauth2-proxy does not pass the identity to the upstream today")
+does not hold against the documentation. In oauth2-proxy v7 **two flags are `true` by
+default** and neither is turned off here:
 
-| Flag | Default | Descrizione ufficiale |
+| Flag | Default | Official description |
 |---|---|---|
 | `--pass-basic-auth` | `true` | "pass HTTP Basic Auth, X-Forwarded-User, X-Forwarded-Email and X-Forwarded-Preferred-Username information to upstream" |
 | `--pass-user-headers` | `true` | "pass X-Forwarded-User, X-Forwarded-Groups, X-Forwarded-Email and X-Forwarded-Preferred-Username information to upstream" |
@@ -28,68 +28,68 @@ default** e nessuna delle due è disattivata qui:
 | `--pass-access-token` | `false` | "pass OAuth access_token to upstream via X-Forwarded-Access-Token header" |
 | `--skip-auth-strip-headers` | `true` | "strips `X-Forwarded-*` style authentication headers & `Authorization` header if they would be set by oauth2-proxy" |
 
-Quindi `X-Forwarded-Email` **arriva già** a mem0-dashboard su ogni richiesta
-autenticata. Il pezzo mancante non è oauth2-proxy: è che nginx lo ricopia
-indistintamente da chiunque (vedi `mem0-dashboard/nginx.conf`, che oggi lo sovrascrive) e che mem0-api ha
-`BRAIN_TRUST_IDENTITY_HEADER=0`, quindi `ActorResolver._from_identity()` non lo
-legge nemmeno.
+So `X-Forwarded-Email` **already arrives** at mem0-dashboard on every authenticated
+request. The missing piece is not oauth2-proxy: it is that nginx copies it
+indiscriminately from anyone (see `mem0-dashboard/nginx.conf`, which currently overwrites it) and that mem0-api has
+`BRAIN_TRUST_IDENTITY_HEADER=0`, so `ActorResolver._from_identity()` does not
+even read it.
 
-**Non verificato direttamente.** Non ho potuto osservare l'header sul filo:
-servirebbe un upstream che lo rispecchi (nuovo container) o un `docker logs`
-del dashboard con `log_format` esteso — entrambi comportano una modifica.
-Quanto sopra viene dalla documentazione 7.7.x, non da una misura.
-Va misurato prima di fidarsene (`docs/deploy/oidc.md` §6.3).
+**Not verified directly.** I could not observe the header on the wire:
+that would need an upstream that mirrors it (a new container) or a `docker logs`
+of the dashboard with an extended `log_format`; both involve a change.
+The above comes from the 7.7.x documentation, not from a measurement.
+It must be measured before relying on it (`docs/deploy/oidc.md` §6.3).
 
-## 2. Flag da aggiungere
+## 2. Flags to add
 
-Nessuna è indispensabile al funzionamento; servono a **non dipendere dai
-default** e a rendere il contratto leggibile nel compose.
+None is indispensable for it to work; they serve to **not depend on the
+defaults** and to make the contract readable in the compose file.
 
 ```yaml
-      # Identità verso l'upstream: esplicita, non ereditata dai default.
+      # Identity towards the upstream: explicit, not inherited from the defaults.
       - --pass-user-headers=true      # X-Forwarded-User/-Email/-Groups/-Preferred-Username
-      - --pass-basic-auth=false       # niente Authorization: Basic — il campo Authorization
-                                      # sulla rotta /api/ lo usa già il token di servizio
-      - --skip-auth-strip-headers=true  # cancella gli X-Forwarded-* del client (default, esplicitato)
-      - --prefer-email-to-user=true   # X-Forwarded-User = email invece dell'opaque subject di Pocket ID
-      - --set-xauthrequest=true       # opzionale: aggiunge X-Auth-Request-Email come riscontro incrociato
+      - --pass-basic-auth=false       # no Authorization: Basic — the Authorization field
+                                      # on the /api/ route is already used by the service token
+      - --skip-auth-strip-headers=true  # deletes the client's X-Forwarded-* (default, made explicit)
+      - --prefer-email-to-user=true   # X-Forwarded-User = email instead of Pocket ID's opaque subject
+      - --set-xauthrequest=true       # optional: adds X-Auth-Request-Email as a cross-check
 ```
 
-Attenzione a `--pass-basic-auth`: lasciarlo a `true` fa impostare a
-oauth2-proxy un header `Authorization: Basic …`. Sulla location `/api/` nginx
-lo sovrascrive comunque con `Bearer ${BRAIN_REST_TOKEN}`, ma su qualunque
-rotta che non lo sovrascriva quel Basic arriverebbe all'upstream. Metterlo a
-`false` toglie il caso limite.
+Beware of `--pass-basic-auth`: leaving it `true` makes
+oauth2-proxy set an `Authorization: Basic …` header. On the `/api/` location nginx
+overwrites it anyway with `Bearer ${BRAIN_REST_TOKEN}`, but on any route that does not
+overwrite it that Basic would reach the upstream. Setting it to
+`false` removes the edge case.
 
-`--prefer-email-to-user=true` è cosmetico per noi: `brain_core.auth` lega
-l'utente tramite `Registry.by_email()`, cioè `X-Forwarded-Email`. Serve solo a
-non ritrovarsi un UUID di Pocket ID nei log.
+`--prefer-email-to-user=true` is cosmetic for us: `brain_core.auth` binds the
+user through `Registry.by_email()`, that is `X-Forwarded-Email`. It only serves to
+avoid finding a Pocket ID UUID in the logs.
 
-## 3. Il cambio che conta davvero: l'upstream
+## 3. The change that really matters: the upstream
 
 ```yaml
-      - --upstream=http://mem0-dashboard:8770   # era :8769
+      - --upstream=http://mem0-dashboard:8770   # was :8769
 ```
 
-È questa riga a dare senso a tutto lo schema: la 8770 non è pubblicata
-sull'host, quindi nginx sa che ciò che arriva lì è passato dall'autenticazione.
-Confine di fiducia residuo: qualunque container sulla rete
-`second_brain_second-brain-internal` può parlare con la 8770 e falsificare
-l'identità. È lo stesso livello di fiducia che oggi hanno `BRAIN_ADMIN_TOKEN` e
-`BRAIN_REST_TOKEN`, che stanno nell'ambiente di quei container — quindi non
-peggiora nulla, ma va saputo.
+This line is what makes the whole scheme meaningful: 8770 is not published
+on the host, so nginx knows that whatever arrives there went through authentication.
+Residual trust boundary: any container on the network
+`second_brain_second-brain-internal` can talk to 8770 and forge the
+identity. It is the same level of trust that `BRAIN_ADMIN_TOKEN` and
+`BRAIN_REST_TOKEN` have today, which live in the environment of those containers, so it does not
+make anything worse, but it must be known.
 
-## 4. GHSA-7x63-xv5r-3p2x — con questa configurazione è attivo, non teorico
+## 4. GHSA-7x63-xv5r-3p2x: with this configuration it is active, not theoretical
 
-L'advisory riguarda versioni **7.5.0 – 7.15.1** con `--reverse-proxy` **e**
-regole di skip-auth. `brain-auth` è 7.7.1, ha `--reverse-proxy=true` e ha
-`--skip-auth-route=^/sw\.js$`: tutte e tre le condizioni.
+The advisory concerns versions **7.5.0 – 7.15.1** with `--reverse-proxy` **and**
+skip-auth rules. `brain-auth` is 7.7.1, has `--reverse-proxy=true` and has
+`--skip-auth-route=^/sw\.js$`: all three conditions.
 
-Riproducibile su un'istanza di prova con questa configurazione, con due GET di sola lettura:
+Reproducible on a test instance with this configuration, with two read-only GETs:
 
 ```
 $ curl -o /dev/null -w '%{http_code}\n' http://192.0.2.10:4180/api/v1/me
-302                       # → login, corretto
+302                       # → login, correct
 
 $ curl -H 'X-Forwarded-Uri: /sw.js' http://192.0.2.10:4180/api/v1/me
 200 {"user_id":"alice","is_admin":true,"via":"admin-token",…}
@@ -98,21 +98,21 @@ $ curl -H 'X-Forwarded-Uri: /sw.js' https://brain.example.org/api/v1/me
 200 {"user_id":"alice","is_admin":true,"via":"admin-token",…}
 ```
 
-La seconda riga è la parte grave: **da Internet, senza credenziali**, con un
-solo header si ottiene l'API del Second Brain come amministratore, perché
-nginx dietro inietta comunque `X-Admin-Token`. Non c'entra
-`BRAIN_TRUST_IDENTITY_HEADER`: passa dalla porta del token, non da quella
-dell'identità. Non è un effetto collaterale del lavoro sull'identità — esiste
-adesso, ed è il motivo per cui va chiuso per primo.
+The second line is the serious part: **from the Internet, without credentials**, with a
+single header you get the Second Brain API as administrator, because the
+nginx behind it injects `X-Admin-Token` anyway. It has nothing to do with
+`BRAIN_TRUST_IDENTITY_HEADER`: it goes through the token door, not the identity
+one. It is not a side effect of the identity work: it exists
+now, and that is why it must be closed first.
 
-Rimedi, in ordine di preferenza:
+Remedies, in order of preference:
 
-1. **Aggiornare oauth2-proxy a ≥ 7.15.2** e impostare `--trusted-proxy-ip`
-   sull'IP di Caddy. Nota: dalla 7.15.2 il default resta permissivo per
-   retrocompatibilità, quindi l'aggiornamento **da solo non basta**.
-2. **Ripulire l'header al bordo (Caddy).** `brain.example.org` è servito da
-   `/srv/appdata/caddy/Caddyfile` (riga ~630) con un `reverse_proxy
-   192.0.2.10:4180` nudo. Basta:
+1. **Update oauth2-proxy to ≥ 7.15.2** and set `--trusted-proxy-ip`
+   to Caddy's IP. Note: since 7.15.2 the default remains permissive for
+   backward compatibility, so the update **alone is not enough**.
+2. **Clean the header at the edge (Caddy).** `brain.example.org` is served from
+   `/srv/appdata/caddy/Caddyfile` (line ~630) with a bare `reverse_proxy
+   192.0.2.10:4180`. It is enough to use:
    ```caddyfile
    brain.example.org {
        log
@@ -128,42 +128,42 @@ Rimedi, in ordine di preferenza:
        }
    }
    ```
-   (Caddy imposta di suo `X-Forwarded-For/-Proto/-Host`; è `X-Forwarded-Uri`
-   che passa intatto dal client.)
-3. **Togliere `--skip-auth-route=^/sw\.js$`.** Chiude la vulnerabilità perché
-   ne rimuove il presupposto, ma riporta il deadlock del service worker
-   descritto nel commento del compose: `/sw.js` tornerebbe un 302 di login e il
-   browser non potrebbe più sostituire un service worker vecchio. Da usare solo
-   come tampone d'emergenza.
+   (Caddy sets `X-Forwarded-For/-Proto/-Host` itself; it is `X-Forwarded-Uri`
+   that passes through intact from the client.)
+3. **Remove `--skip-auth-route=^/sw\.js$`.** It closes the vulnerability because
+   it removes its precondition, but it brings back the service-worker deadlock
+   described in the compose comment: `/sw.js` would return a login 302 and the
+   browser could no longer replace an old service worker. Use only
+   as an emergency stopgap.
 
-Il rimedio 2 è indipendente da tutto il resto di questo lavoro e si applica in
-30 secondi con un `caddy reload`.
+Remedy 2 is independent of everything else in this work and applies in
+30 seconds with a `caddy reload`.
 
-## 5. Come si verifica che l'header arrivi davvero
+## 5. How to verify that the header really arrives
 
-Nessuno dei tre metodi richiede di fidarsi della documentazione.
+None of the three methods requires trusting the documentation.
 
-**a. Dall'attore stesso, a valle (il più semplice, funziona solo a
-`BRAIN_TRUST_IDENTITY_HEADER=1`).** Da browser autenticato su
-`https://brain.example.org/api/v1/me`: se `via` vale `oidc` ed `email` è
-l'indirizzo Pocket ID, la catena è completa. Se `via` vale `admin-token`
-l'header non è arrivato (o non è creduto).
+**a. From the actor itself, downstream (the simplest, works only with
+`BRAIN_TRUST_IDENTITY_HEADER=1`).** From an authenticated browser on
+`https://brain.example.org/api/v1/me`: if `via` is `oidc` and `email` is
+the Pocket ID address, the chain is complete. If `via` is `admin-token`
+the header did not arrive (or is not believed).
 
-**b. Dai log di nginx, senza toccare l'applicazione.** Aggiungere un
-`log_format` che stampi la variabile e guardare `docker logs mem0-dashboard`:
+**b. From the nginx logs, without touching the application.** Add a
+`log_format` that prints the variable and look at `docker logs mem0-dashboard`:
 ```nginx
 log_format ident '$remote_addr $server_port "$request" '
                  'fwd-email="$http_x_forwarded_email" -> "$brain_identity_email"';
 access_log /var/log/nginx/access.log ident;
 ```
-Mostra insieme cosa è entrato e cosa esce, cioè esattamente il punto della
-sovrascrittura. Richiede un `docker restart mem0-dashboard`.
+It shows together what came in and what goes out, i.e. exactly the point of the
+overwrite. It requires a `docker restart mem0-dashboard`.
 
-**c. Rispecchiando la richiesta.** Puntare temporaneamente
-`--upstream=http://<echo>:8080` su un container che rispecchia gli header
-(`mendhak/http-https-echo`) e caricare `https://brain.example.org/`: si legge
-l'elenco completo di ciò che oauth2-proxy emette. È il metodo definitivo ma
-stacca la dashboard per il tempo della prova — da fare fuori orario.
+**c. By mirroring the request.** Temporarily point
+`--upstream=http://<echo>:8080` at a container that mirrors the headers
+(`mendhak/http-https-echo`) and load `https://brain.example.org/`: you read
+the full list of what oauth2-proxy emits. It is the definitive method but
+takes the dashboard offline for the duration of the test, so do it outside working hours.
 
-Il controllo (a) è già automatizzato in `verify.sh`, che stampa `via` prima e
-dopo l'attivazione e prova anche a falsificare l'header.
+Check (a) is already automated in `verify.sh`, which prints `via` before and
+after activation and also tries to forge the header.

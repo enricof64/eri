@@ -80,11 +80,11 @@ a side service).
 | Weather, reading a web page | core | Open-Meteo (no key) |
 | Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), any CalDAV server, or Vikunja |
 | Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
-| Files, «save this to my cloud» | Nextcloud | **today: Nextcloud only** |
-| Notes (ERI Note) | Nextcloud Notes | **today: Nextcloud only** |
+| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only.** A generic WebDAV server and a local folder are planned, not available yet ([SPEC §784](docs/brain-assist/spec/0784-standard-providers-without-nextcloud.md)); attachments in chat work without it |
+| Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it | works without Nextcloud (SPEC §246) |
 | Scanned documents | Paperless-ngx | — |
 | Photos | Immich | — |
-| Contacts | Monica | — |
+| Contacts | Monica | **today: Monica is the only CRM.** CardDAV is planned, not available yet (SPEC §784) |
 | E-mail | IMAP + SMTP | any mail provider |
 | WhatsApp | `whatsapp` profile (`wa-bridge`) | — |
 | Home (lights, climate, cameras) | Home Assistant | — |
@@ -517,25 +517,6 @@ next. Not yet run on a physical iPhone, no store build, no push notifications
 (the plan, pull-first and then direct APNs, is in
 [`docs/design/2026-11-15-ios-push-and-background-sync.md`](docs/design/2026-11-15-ios-push-and-background-sync.md)).
 
-<details>
-<summary>Installa le app (italiano)</summary>
-
-Non c'è ancora uno store. Le app si installano e si aggiornano dalle GitHub
-Releases con [Obtainium](https://github.com/ImranR98/Obtainium):
-
-1. In Obtainium, *Aggiungi app* → URL `https://github.com/enricof64/eri`.
-2. In *Filtra APK con espressione regolare* scrivi l'app che vuoi:
-   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-`, `^eri-task-`,
-   `^eri-messaggi-` o `^eri-phone-`.
-3. Ripeti per ogni app. Da lì Obtainium installa ogni nuova release.
-
-Ogni Release elenca gli SHA-256 degli APK in `SHA256SUMS`; le quattro app hanno
-lo stesso certificato di release. Serve un tuo server ERI: al primo avvio l'app
-ne chiede l'indirizzo (o il QR della dashboard).
-**F-Droid:** in arrivo.
-
-</details>
-
 ---
 
 ## Connectors
@@ -745,8 +726,7 @@ size: **core** (default: ERI Brain alone, seven containers), **full**
 server, file conversion: nothing of yours behind them) or **custom**. Add
 the rest piece by piece; *Settings → Features* shows what each row of the table
 above still needs. The step-by-step guide is
-[`docs/install/quickstart.md`](docs/install/quickstart.md)
-([italiano](docs/install/quickstart.it.md)). Platform notes (Linux, macOS, Unraid) and the ERI_HOST_PLATFORM profile: [`docs/install/README.md`](docs/install/README.md). The manual path follows.
+[`docs/install/quickstart.md`](docs/install/quickstart.md). Platform notes (Linux, macOS, Unraid) and the ERI_HOST_PLATFORM profile: [`docs/install/README.md`](docs/install/README.md). The manual path follows.
 
 > [!IMPORTANT]
 > **One from-scratch install so far.** On 2026-10-21 the guided install ran on
@@ -878,8 +858,8 @@ Concretely, in rough order of usefulness:
    Italian, with a linter in CI that fails on a missing key. Adding a language
    is a JSON file and an entry in the picker; [`docs/i18n.md`](docs/i18n.md) §4
    is the procedure. What is *not* localised, deliberately, is API error text:
-   it is diagnostics, and it is English. The agents' own answers are Italian
-   for now.
+   it is diagnostics, and it is English. The agents answer in the language
+   of the person (English unless `ASSIST_LANG` says otherwise).
 5. **Tests.** Offline suites — no network, no database, no containers — cover
    the auth and scope resolvers, the connector registry, the ingest pipeline,
    the RAG search path, brain-assist and every agent. Still bare: most

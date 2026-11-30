@@ -39,5 +39,5 @@ Tests: `eri-pi/core/test/branding.test.ts` (no `/\bPi\b/` outside the `/doctor` 
 provider's display name, `/whoami` and `/doctor`'s descriptions and non-version-line output, every `i18n.ts`
 string), `eri-pi/cli/test/oauth-login.test.ts` (the device grant and the pasted-token fallback through fake Pi
 login callbacks, `refreshModels`), `eri-pi/core/test/header.test.ts`, `eri-pi/core/test/extension.test.ts`
-(updated: the splash no longer carries `(Pi …)`). Docs: `docs/guide/modules/eri-cli.md`, `eri-cli.it.md`.
+(updated: the splash no longer carries `(Pi …)`). Docs: `docs/guide/modules/eri-cli.md`.
 

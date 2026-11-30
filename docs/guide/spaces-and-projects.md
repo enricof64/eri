@@ -1,7 +1,5 @@
 # Spaces and projects
 
-*Italiano: [spaces-and-projects.it.md](spaces-and-projects.it.md)*
-
 A **project** is where work happens: its repository, folder, chats, ERI Code sessions, tickets and CI.
 A **space** is who a project is shared with. You do not «enter» a space: open a project and ERI uses
 its space. The decision is [ADR 0008](../adr/0008-the-project-is-the-unit.md).

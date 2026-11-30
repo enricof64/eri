@@ -1,7 +1,5 @@
 # WhatsApp (wa-bridge)
 
-Italiano: [whatsapp.it.md](whatsapp.it.md)
-
 ERI can answer on WhatsApp from its own phone number. This is **not** a card in
 «I miei collegamenti»: it is a server sidecar that the administrator sets up. The full
 runbook (in Italian) is [`docs/brain-assist/whatsapp-pairing.md`](../../brain-assist/whatsapp-pairing.md).

@@ -1,5 +1,7 @@
 ## 11. Archivio delle notifiche — sezione «Notifiche» (2026-10-07, ramo `feat/notifiche-archivio`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Prima, una notifica viveva solo nel cassetto di Android: il briefing del mattino
 o il resoconto di un lavoro sparivano appena scorsi via, e se nessun canale
 consegnava non restava traccia. Ora **ogni** `notify()` (§7.1) archivia.

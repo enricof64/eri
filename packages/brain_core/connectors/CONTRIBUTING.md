@@ -1,39 +1,39 @@
-# Aggiungere un connettore
+# Adding a connector
 
-Un connettore è **un solo file** in questa cartella. Nessun elenco da
-aggiornare, nessun compose da toccare, nessun file della UI da modificare: il
-registry scopre da solo i moduli fratelli e indicizza le sottoclassi di
-`Connector`. Una pull request che aggiunge un servizio è un file nuovo più, se
-serve, un test.
+A connector is **a single file** in this folder. No list to
+update, no compose file to touch, no UI file to modify: the
+registry discovers the sibling modules by itself and indexes the subclasses of
+`Connector`. A pull request that adds a service is one new file plus, if
+needed, a test.
 
 ```
 packages/brain_core/connectors/
 ├── base.py            Connector, DocRef, Document, Connection, field()
-├── registry.py        scoperta automatica + catalog/validate/mask/…
+├── registry.py        auto-discovery + catalog/validate/mask/…
 ├── nextcloud.py       ┐
-├── paperless.py       ├─ un file per servizio esterno
+├── paperless.py       ├─ one file per external service
 ├── …                  ┘
-├── test_registry.py   test offline (niente rete, niente database)
-└── CONTRIBUTING.md    questo file
+├── test_registry.py   offline tests (no network, no database)
+└── CONTRIBUTING.md    this file
 ```
 
-## In tre passi
+## In three steps
 
-1. Copia il modello qui sotto in `<servizio>.py`.
-2. Compila i metadati e implementa `list()`, `fetch()`, e `owner()` se il
-   servizio è condiviso.
-3. Esegui i test:
+1. Copy the template below into `<service>.py`.
+2. Fill in the metadata and implement `list()`, `fetch()`, and `owner()` if the
+   service is shared.
+3. Run the tests:
    ```bash
    python3 packages/brain_core/connectors/test_registry.py
    ```
 
-Il connettore compare nelle impostazioni al riavvio del servizio. Non serve una
-migrazione: le credenziali sono righe con la chiave del connettore.
+The connector appears in the settings when the service restarts. No
+migration is needed: the credentials are rows keyed by the connector's key.
 
-## Esempio completo e commentato
+## Complete, commented example
 
 ```python
-"""Readeck — articoli salvati per la lettura differita."""
+"""Readeck: saved articles for deferred reading."""
 
 import hashlib
 
@@ -43,63 +43,63 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 
 class Readeck(Connector):
-    # ── identità ────────────────────────────────────────────────────────────
-    # `key` finisce nel database e negli URL dell'API: sceglila una volta e non
-    # cambiarla più. Minuscola, senza spazi. Il nome del file può differire
-    # (hermes_push.py → chiave "hermes-push"): comanda `key`.
+    # ── identity ────────────────────────────────────────────────────────────
+    # `key` ends up in the database and in the API URLs: choose it once and
+    # never change it. Lowercase, no spaces. The file name may differ
+    # (hermes_push.py → key "hermes-push"): `key` rules.
     key = "readeck"
-    label = "Readeck"           # come appare nelle impostazioni
-    icon = "🔖"                  # un carattere, non un'immagine: niente asset
-    category = "note"           # raggruppa le schede nella UI
-    summary = "Articoli salvati e loro contenuto testuale."
-    docs = "https://readeck.org/"        # link al servizio, opzionale
-    order = 130                 # posizione nel catalogo; omettila e finisci in fondo
+    label = "Readeck"           # how it appears in the settings
+    icon = "🔖"                  # one character, not an image: no assets
+    category = "note"           # groups the cards in the UI
+    summary = "Saved articles and their text content."
+    docs = "https://readeck.org/"        # link to the service, optional
+    order = 130                 # position in the catalogue; omit it and you end up last
 
-    # per_user  = ognuno ha il proprio account, e possiede ciò che importa
-    # shared    = un'istanza per tutti, e l'attribuzione avviene per regola
+    # per_user  = everyone has their own account, and owns what they import
+    # shared    = one instance for everyone, and attribution happens by rule
     scope = SCOPE_PER_USER
 
-    # ── configurazione ──────────────────────────────────────────────────────
-    # L'ordine dei campi è l'ordine del form. Tipi: text · url · secret · int · bool.
-    # `secret` non torna mai in chiaro dall'API: viene mascherato in lettura.
-    # Metti `required=True` solo su ciò senza cui il connettore non può girare:
-    # è quello che lo fa apparire «incompleto» all'utente.
+    # ── configuration ───────────────────────────────────────────────────────
+    # The order of the fields is the order of the form. Types: text · url · secret · int · bool.
+    # `secret` never comes back in clear from the API: it is masked on read.
+    # Put `required=True` only on what the connector cannot run without:
+    # it is what makes it look "incomplete" to the user.
     fields = [
-        field("url", "URL istanza", "url", required=True,
+        field("url", "Instance URL", "url", required=True,
               placeholder="http://readeck:8000"),
         field("token", "API token", "secret", required=True,
-              help="Readeck → Profilo → Token API."),
-        field("days", "Giorni da importare", "int", default="90"),
+              help="Readeck → Profile → API tokens."),
+        field("days", "Days to import", "int", default="90"),
     ]
 
-    # Mappa campo → variabile d'ambiente storica. Serve solo a chi migra da una
-    # configurazione via compose: il registry vince, l'ambiente è il ripiego.
-    # Un connettore nuovo può lasciarla vuota.
+    # Map field → historical environment variable. It only serves those migrating from a
+    # compose-based configuration: the registry wins, the environment is the fallback.
+    # A new connector can leave it empty.
     env = {"url": "READECK_URL", "token": "READECK_TOKEN"}
 
-    # Chi legge questo connettore. Puramente informativo (documenta il catalogo).
+    # Who reads this connector. Purely informative (documents the catalogue).
     consumers = ["mem0-ingest"]
 
-    # Solo se la sorgente registrata differisce dalla chiave, come `caldav` che
-    # scrive `calendar`. Nel dubbio, non metterlo.
+    # Only if the recorded source differs from the key, like `caldav` which
+    # writes `calendar`. When in doubt, leave it out.
     # source = "readeck"
 
-    # ── esecuzione ──────────────────────────────────────────────────────────
+    # ── execution ───────────────────────────────────────────────────────────
     async def list(self, conn: Connection) -> list:
-        """Cosa esiste alla sorgente, nel modo più economico possibile.
+        """What exists at the source, in the cheapest possible way.
 
-        Regole che pagano:
-        - `ref_id` STABILE fra un giro e l'altro: diventa il doc_id nel RAG, e
-          un id che cambia produce duplicati invece di aggiornamenti.
-        - riempi `version` con qualunque cosa la sorgente offra per accorgersi
-          di un cambiamento senza scaricare (ETag, updated_at, hash). È ciò che
-          rende il ciclo incrementale: senza, si riscarica tutto ogni volta.
-        - `source_date` è la data DEL DOCUMENTO, non di oggi. Il distillatore la
-          usa per `valid_from`: senza, un contratto del 2019 risulta valido da
-          oggi.
-        - una chiamata paginata, non una per elemento.
+        Rules that pay off:
+        - STABLE `ref_id` from one round to the next: it becomes the doc_id in the RAG, and
+          an id that changes produces duplicates instead of updates.
+        - fill `version` with whatever the source offers to notice a change
+          without downloading (ETag, updated_at, hash). It is what makes the
+          cycle incremental: without it, everything is downloaded again every time.
+        - `source_date` is the date OF THE DOCUMENT, not today's. The distiller
+          uses it for `valid_from`: without it, a 2019 contract appears valid from
+          today.
+        - one paginated call, not one per item.
         """
-        days = conn.int_("days", 90)      # int_ non esplode su un valore sporco
+        days = conn.int_("days", 90)      # int_ does not blow up on a dirty value
         async with httpx.AsyncClient(
                 base_url=conn.get("url"), timeout=60,
                 headers={"Authorization": f"Bearer {conn.get('token')}"}) as c:
@@ -113,12 +113,12 @@ class Readeck(Connector):
                     for b in r.json().get("items", [])]
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        """Il contenuto di UN riferimento. È l'unico passo caro, e viene chiamato
-        solo per ciò che è davvero cambiato.
+        """The content of ONE reference. It is the only expensive step, and it is called
+        only for what has really changed.
 
-        Restituire `text=""` è legittimo — una nota vuota, un'immagine senza
-        testo — e significa «niente da indicizzare»: la pipeline registra
-        comunque la versione, così il file non viene riscaricato al giro dopo.
+        Returning `text=""` is legitimate (an empty note, an image without
+        text) and means "nothing to index": the pipeline records the version
+        anyway, so the file is not downloaded again in the next round.
         """
         async with httpx.AsyncClient(
                 base_url=conn.get("url"), timeout=60,
@@ -131,47 +131,47 @@ class Readeck(Connector):
                         content_hash=hashlib.md5(text.encode()).hexdigest(),
                         metadata={"url": ref.url})
 
-    # `owner()` va sovrascritto SOLO nei connettori shared, per applicare la
-    # regola di instradamento (cartella, tag, workspace, taccuino). In un
-    # connettore per-utente il default è già giusto: chi possiede le credenziali
-    # possiede i documenti.
+    # `owner()` must be overridden ONLY in shared connectors, to apply the
+    # routing rule (folder, tag, workspace, notebook). In a per-user
+    # connector the default is already right: whoever owns the credentials
+    # owns the documents.
 ```
 
-## Cosa NON va nel connettore
+## What does NOT belong in the connector
 
-La tentazione è di scriverci dentro tutto il ciclo, come faceva `ingest.py`. Il
-motivo per cui questa cartella esiste è che quella pipeline sia scritta una
-volta sola. Restano **fuori** dal connettore:
+The temptation is to write the whole cycle inside it, as `ingest.py` used to. The
+reason this folder exists is that this pipeline is written
+once. These stay **outside** the connector:
 
-- finestra incrementale e `full scan` periodico;
-- confronto con l'indice esistente e salto di ciò che non è cambiato;
-- rilevamento degli obsoleti e cancellazione;
-- specchio markdown, accodamento al RAG, auto-tag, distillazione in memorie;
-- retry, logging, cache delle connessioni.
+- incremental window and periodic `full scan`;
+- comparison with the existing index and skipping what has not changed;
+- detection of stale items and deletion;
+- markdown mirror, queueing to the RAG, auto-tag, distillation into memories;
+- retry, logging, connection cache.
 
-Il connettore risponde a tre domande — *cosa c'è*, *cos'è*, *di chi è* — e a
-nient'altro.
+The connector answers three questions (*what is there*, *what is it*, *whose is it*) and
+nothing else.
 
-## Condivisione fra utenti
+## Sharing between users
 
-Una connessione ha un proprietario e una lista `shared_with`: un Nextcloud di
-famiglia si configura una volta e si condivide, invece di far incollare la
-stessa password a tutti. Usa `conn.readers` (proprietario per primo, minuscoli,
-deduplicati) quando devi sapere chi può leggere; `conn.owner` resta il
-proprietario di ciò che viene importato.
+A connection has an owner and a `shared_with` list: a family Nextcloud is configured
+once and shared, instead of making everyone paste the same password. Use
+`conn.readers` (owner first, lowercase, deduplicated) when you need to know who can
+read; `conn.owner` remains the owner of what is imported.
 
-## Regole della casa
+## House rules
 
-- **Nessuna dipendenza nuova.** Libreria standard più `httpx`, che c'è già.
-  Un SDK ufficiale in più per un connettore è un aggiornamento in più che può
-  rompere l'intero ingest.
-- **Commenti in italiano, docstring in inglese.**
-- Commenta il *perché*, non il *cosa*. Le trappole vinte a caro prezzo — un
-  parametro che l'API omette se non lo chiedi, un `Depth: infinity` che i server
-  WebDAV troncano — vanno scritte accanto al codice che le evita, altrimenti
-  qualcuno le «semplificherà» via.
-- **Niente segreti nei log**, e niente `print`.
-- **Nessun import dai servizi.** Questa è una libreria: se ti serve qualcosa da
-  `server.py` o `ingest.py`, va spostato in `brain_core`, non importato.
-- I test devono girare **senza rete e senza database**. Se il tuo connettore
-  merita un test suo, chiamalo `test_<servizio>.py` e passa risposte finte.
+- **No new dependencies.** Standard library plus `httpx`, which is already there.
+  One more official SDK for a connector is one more update that can
+  break the whole ingest.
+- **Comments in Italian, docstrings in English** (historical rule of this folder; new
+  files may use English for both, see AGENTS.md).
+- Comment the *why*, not the *what*. Traps won at a high price (a
+  parameter that the API omits if you do not ask for it, a `Depth: infinity` that WebDAV
+  servers truncate) go next to the code that avoids them, otherwise
+  someone will "simplify" them away.
+- **No secrets in logs**, and no `print`.
+- **No imports from the services.** This is a library: if you need something from
+  `server.py` or `ingest.py`, it must be moved to `brain_core`, not imported.
+- Tests must run **without network and without database**. If your connector
+  deserves a test of its own, call it `test_<service>.py` and pass fake replies.

@@ -1,5 +1,7 @@
 ## 15. P9 «Ops» — `azione_server` con approvazione dal telefono (2026-10-07, ramo `feat/ops-approvazione`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte **retro-compatibili** a §12. Richiesta del proprietario: ERI può fare azioni di
 scrittura sul server (riavviare un container…) **solo dopo che lui approva sul
 telefono**, con una notifica «Approva» / «Nega» come i permessi di Claude.

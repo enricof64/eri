@@ -1,4 +1,4 @@
-[Italiano](configuration.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Configuration reference
 
@@ -24,7 +24,7 @@ page and the file disagree, the file wins; fix this page.
   listed here as *no* is optional: an empty value means the feature is skipped
   or off.
 
-Italian version: [configuration.it.md](configuration.it.md). Column *Default / example*
+Column *Default / example*
 shows the value in `.env.example`; `(empty)` means the file leaves it blank.
 Descriptions are one line each; the comments in `.env.example` have the detail.
 

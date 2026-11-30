@@ -1,5 +1,7 @@
 ## 6. P6 «ERI in auto» — cosa manda l'app (2026-10-06, ramo `feat/p6-android-auto`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte **retro-compatibili**, dal lato app; nessuna modifica al server.
 - `hello.mode = "car"` quando la conversazione parte dallo schermo di Android Auto.
 - `context.mode = "car"` (campo nuovo di `context`, mandato a ogni turno).

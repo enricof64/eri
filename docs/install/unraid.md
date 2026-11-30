@@ -1,7 +1,5 @@
 # Install on Unraid
 
-*Italiano: [unraid.it.md](unraid.it.md)*
-
 Unraid 7.x, with the **Docker Compose Manager** plugin (Community
 Applications). Same images and same `docker-compose.yml` as every other
 platform.

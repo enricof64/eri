@@ -1,177 +1,177 @@
-# Modelli locali nell'app desktop e nella CLI: motore, catalogo, esposizione, strade A/B
+# Local models in the desktop app and the CLI: engine, catalogue, exposure, routes A/B
 
-Stato: **proposta di progetto, 2026-11-24**. Solo documento: nessun codice, nessun cambio di comportamento.
-Radicato in `main` a `06f57a06`. Ogni affermazione è marcata: **[codice]** letto in questo repository, **[rete]** letto in rete il 2026-11-24, **[ipotesi]** non verificato (e da provare nella Fase 0).
-I nomi sono generici (la persona, il titolare); nessun host, indirizzo o dato personale.
-
----
-
-## 0. Sintesi (10 righe)
-
-1. **Obiettivo:** nell'app desktop (ERI Chat / ERI Brain, Tauri) la persona installa un modello locale scelto da un catalogo nostro; l'app guarda il computer e **propone** solo quelli che ci stanno; lo stesso modello è usabile dalla CLI `eri` come provider «locale».
-2. **Motore: `llama.cpp` (`llama-server`)**, scaricato a richiesta e fissato a una build, come processo figlio. Licenza MIT [rete], è già il motore di produzione di ERI [codice: CLAUDE.md], binari ufficiali per macOS arm64 e Windows CPU/Vulkan/CUDA/ROCm [rete]. Ollama, MLX, mistral.rs sono scartati per la v1 (§2).
-3. **Hardware in Rust** (RAM totale e libera, chip/GPU, VRAM, disco, batteria); la regola è un **budget di memoria** (Apple ≈ 2/3 della RAM, GPU dedicata ≈ VRAM − 1 GiB) contro `pesi + mmproj + KV(contesto) + margine`. Con 24 GB: **Gemma 4 26B-A4B (IQ4_XS, 12,7 GiB)** come scelta ambiziosa, **Gemma 4 12B QAT (6,5 GiB)** come comoda (§3).
-4. **Catalogo JSON firmato (Ed25519) servito dal server**, con revisione Hugging Face fissata e sha256 per file; l'app verifica firma e hash prima di usare qualsiasi cosa. Primo elenco verificato: **7 modelli**, tutti Apache-2.0 (§4).
-5. **Esposizione:** un *gateway* su `127.0.0.1` con porta casuale e token locale davanti al motore; file condiviso `~/.eri/local/local-models.json`; la CLI lo legge e registra il provider `eri-local`. Dalla WebView (pagina https del server) si parla al gateway con `fetch` + CORS stretto, **non** con IPC: le pagine remote restano senza capability (§6).
-6. **Strada B (modello locale con soli strumenti del computer, senza Brain)** è la fase 1: costa poco, è offline, non apre nulla. Nella CLI c'è già il ciclo agente di Pi; nell'app desktop la fase 1 è chat/visione **senza strumenti**.
-7. **Strada A (il server chiama il modello sul computer)** è fattibile ma costosa: raccomando la variante **A2, canale in uscita dal computer** (WebSocket verso brain-assist, come già previsto per `eri remote`), non Tailscale diretto. Il computer è spento → modello «non disponibile», mai un ripiego silenzioso.
-8. **Terza via, che non avevi chiesto: C.** Il ciclo agente gira sul client e **chiama i soli strumenti di lettura del Brain sul server come MCP** (client → server, in uscita). Niente tunnel, niente porta aperta, il modello resta locale. Raccomando **B → C → A**, A solo se serve davvero (§7).
-9. **UI:** il pannello «Modelli locali» è una finestra **del desktop** (impostazione legata al dispositivo, §182.1 della SPEC: quelle restano sul dispositivo); il sito web le mostra in sola lettura; il selettore di chat è già pronto (`ModelLocation.LOCAL`, SPEC §115).
-10. **Stima:** Fase 0 (prove) 3 gg, Fase 1 (core + CLI) ~8 gg, Fase 1b (UI desktop) ~6 gg, Fase 2 (C) ~5 gg, Fase 3 (A2) ~11 gg. Serve: una serata di prove sul Mac M3 24 GB, un PC Windows, la chiave di firma del catalogo e 6 decisioni (§11).
+Status: **design proposal, 2026-11-24**. Document only: no code, no behaviour change.
+Rooted in `main` at `06f57a06`. Every statement is marked: **[code]** read in this repository, **[web]** read online on 2026-11-24, **[hypothesis]** not verified (and to be tried in Phase 0).
+Names are generic (the person, the owner); no host, address or personal data.
 
 ---
 
-## 1. Obiettivi, non-obiettivi, privacy
+## 0. Summary (10 lines)
 
-### Obiettivi
+1. **Goal:** in the desktop app (ERI Chat / ERI Brain, Tauri) the person installs a local model chosen from a catalogue of ours; the app looks at the computer and **proposes** only those that fit; the same model is usable from the `eri` CLI as a "local" provider.
+2. **Engine: `llama.cpp` (`llama-server`)**, downloaded on request and pinned to a build, as a child process. MIT licence [web], it is already ERI's production engine [code: CLAUDE.md], official binaries for macOS arm64 and Windows CPU/Vulkan/CUDA/ROCm [web]. Ollama, MLX, mistral.rs are discarded for v1 (§2).
+3. **Hardware in Rust** (total and free RAM, chip/GPU, VRAM, disk, battery); the rule is a **memory budget** (Apple ≈ 2/3 of RAM, dedicated GPU ≈ VRAM − 1 GiB) against `weights + mmproj + KV(context) + margin`. With 24 GB: **Gemma 4 26B-A4B (IQ4_XS, 12.7 GiB)** as the ambitious choice, **Gemma 4 12B QAT (6.5 GiB)** as the comfortable one (§3).
+4. **Signed JSON catalogue (Ed25519) served by the server**, with a pinned Hugging Face revision and sha256 per file; the app verifies signature and hash before using anything. First verified list: **7 models**, all Apache-2.0 (§4).
+5. **Exposure:** a *gateway* on `127.0.0.1` with a random port and a local token in front of the engine; shared file `~/.eri/local/local-models.json`; the CLI reads it and registers the `eri-local` provider. From the WebView (an https page of the server) the gateway is spoken to with `fetch` + strict CORS, **not** with IPC: remote pages stay without capabilities (§6).
+6. **Route B (local model with only the computer's tools, without Brain)** is phase 1: cheap, offline, opens nothing. In the CLI the agent loop of Pi already exists; in the desktop app phase 1 is chat/vision **without tools**.
+7. **Route A (the server calls the model on the computer)** is feasible but expensive: I recommend variant **A2, an outgoing channel from the computer** (WebSocket to brain-assist, as already planned for `eri remote`), not direct Tailscale. Computer off → model "not available", never a silent fallback.
+8. **A third way, which you had not asked for: C.** The agent loop runs on the client and **calls the Brain's read-only tools on the server as MCP** (client → server, outgoing). No tunnel, no open port, the model stays local. I recommend **B → C → A**, A only if really needed (§7).
+9. **UI:** the "Local models" panel is a window **of the desktop** (a device-bound setting, SPEC §182.1: those stay on the device); the website shows them read-only; the chat selector is already ready (`ModelLocation.LOCAL`, SPEC §115).
+10. **Estimate:** Phase 0 (trials) 3 days, Phase 1 (core + CLI) ~8 days, Phase 1b (desktop UI) ~6 days, Phase 2 (C) ~5 days, Phase 3 (A2) ~11 days. Needed: an evening of trials on the M3 Mac 24 GB, a Windows PC, the catalogue signing key and 6 decisions (§11).
 
-- Installare e usare un modello locale **senza terminale**: scegli, scarichi, chatti. Offline compreso.
-- Proposta **automatica e onesta**: l'app non offre ciò che non ci sta, e dice perché.
-- **Un solo modello scaricato, due usi**: desktop e CLI leggono gli stessi file e lo stesso gateway.
-- Niente nuove dipendenze di rete per usarlo: dopo il download funziona senza server.
-- Nessuna regressione di sicurezza dell'app: le pagine del server restano senza IPC [codice: `capabilities/setup.json`, README «Security model»].
+---
 
-### Non-obiettivi (v1)
+## 1. Goals, non-goals, privacy
 
-- Non sostituire il modello del server: il modello locale è **in più**, con il badge «Locale» [codice: SPEC §115].
-- Non addestrare, non fare fine-tuning, non servire il modello ad altre persone di casa.
-- Nessun supporto Linux desktop (l'app desktop esiste solo per macOS arm64 e Windows x64 [codice: `desktop-release.yml`]).
-- Nessuna Intel Mac (la build desktop è `aarch64` [codice: README, nomi degli installer]).
-- Nessun modello a pagamento/API in questo flusso: quelli restano BYOK sul server (SPEC §73).
+### Goals
+
+- Install and use a local model **without a terminal**: choose, download, chat. Offline included.
+- **Automatic and honest** proposal: the app does not offer what does not fit, and says why.
+- **One model downloaded, two uses**: desktop and CLI read the same files and the same gateway.
+- No new network dependencies to use it: after the download it works without a server.
+- No security regression of the app: the server's pages stay without IPC [code: `capabilities/setup.json`, README "Security model"].
+
+### Non-goals (v1)
+
+- Not replacing the server's model: the local model is **in addition**, with the "Local" badge [code: SPEC §115].
+- No training, no fine-tuning, no serving the model to other people at home.
+- No Linux desktop support (the desktop app exists only for macOS arm64 and Windows x64 [code: `desktop-release.yml`]).
+- No Intel Mac (the desktop build is `aarch64` [code: README, installer names]).
+- No paid/API model in this flow: those stay BYOK on the server (SPEC §73).
 
 ### Privacy
 
-La regola di ERI (dichiarata dal titolare) è che i dati personali non escono verso modelli di terzi: il modello locale **è** il percorso che la rispetta meglio. Conseguenze di progetto:
+ERI's rule (declared by the owner) is that personal data does not go out to third-party models: the local model **is** the path that respects it best. Design consequences:
 
-- Un turno locale **non** passa dal server e **non** viene salvato lì per impostazione predefinita (§8.4, domanda 3).
-- Il download parla solo con l'host del catalogo (Hugging Face, file non «gated» [rete]) e con il server ERI; nessuna telemetria. Il server non sa quali modelli la persona ha, a meno che l'app glielo dica (opzionale, §8.3: stato per dispositivo, già previsto da SPEC §182.2).
-- Il token del gateway locale non lascia il computer (file 0600 / ACL utente) e non finisce mai in argv o in variabili d'ambiente [codice: stesso criterio di `eri-credentials.json`, SPEC §93.2].
+- A local turn does **not** go through the server and is **not** saved there by default (§8.4, question 3).
+- The download talks only to the catalogue host (Hugging Face, non-"gated" files [web]) and to the ERI server; no telemetry. The server does not know which models the person has, unless the app tells it (optional, §8.3: per-device state, already foreseen by SPEC §182.2).
+- The local gateway's token does not leave the computer (0600 file / user ACL) and never ends up in argv or in environment variables [code: same criterion as `eri-credentials.json`, SPEC §93.2].
 
 ---
 
-## 2. Motore
+## 2. Engine
 
-### 2.1 Cosa c'è già nel repository [codice]
+### 2.1 What is already in the repository [code]
 
-- La CLI è Pi (MIT, fissato) con `eri-pi/core` in-process; il provider `eri` è `openai-completions` e **`checkBaseUrl` accetta già `http` verso loopback** (`eri-pi/core/src/provider.ts`). Un secondo provider locale è quindi un'aggiunta, non una riscrittura.
-- Il server esegue già `llama-server` (mainline per Gemma, ik/beellama per Qwen) con `--jinja`, MTP, mmproj [codice: CLAUDE.md]. Conosciamo il motore, le sue trappole (KV V=q5_x che ripiega su CPU, `--parallel` che divide il contesto, buffer lazy) e il suo formato (GGUF).
-- Android ha già un catalogo locale **con URL fissati a una revisione e sha256**, e un avviso di licenza prima del download (`LocalModelCatalog.kt`, SPEC §4.C/§16.9). Il desktop deve fare lo stesso, non peggio.
+- The CLI is Pi (MIT, pinned) with `eri-pi/core` in-process; the `eri` provider is `openai-completions` and **`checkBaseUrl` already accepts `http` towards loopback** (`eri-pi/core/src/provider.ts`). A second local provider is therefore an addition, not a rewrite.
+- The server already runs `llama-server` (mainline for Gemma, ik/beellama for Qwen) with `--jinja`, MTP, mmproj [code: CLAUDE.md]. We know the engine, its traps (KV V=q5_x that falls back to CPU, `--parallel` that divides the context, lazy buffers) and its format (GGUF).
+- Android already has a local catalogue **with URLs pinned to a revision and sha256**, and a licence notice before download (`LocalModelCatalog.kt`, SPEC §4.C/§16.9). The desktop must do the same, not worse.
 
-### 2.2 Confronto
+### 2.2 Comparison
 
 | | **llama.cpp `llama-server`** | **Ollama** | **MLX (`mlx-lm`)** | **mistral.rs / candle** |
 |---|---|---|---|---|
-| Licenza | **MIT** [rete: LICENSE di master, «The ggml authors»] | MIT per il core [rete, fonti secondarie] | MIT [ipotesi: non riletto oggi] | MIT / Apache-2.0 [ipotesi] |
-| Compatibile con AGPL-3.0 del repo | Sì: processo separato; MIT sarebbe compatibile anche linkato. Va in `THIRD_PARTY_NOTICES.md` (già citato) | Sì (processo separato) | Sì | Sì (anche linkabile in-process) |
-| Formato modelli | **GGUF**, lo stesso del server e di Android-LiteRT no (quello è `.litertlm`) | GGUF ma in un proprio deposito a blob (`~/.ollama`): file non condivisibili in chiaro con la CLI | safetensors MLX: **un secondo catalogo**, nessun Windows | GGUF (mistral.rs) / safetensors; copertura architetture da verificare |
-| Piattaforme | macOS arm64 (Metal), Windows CPU/Vulkan/CUDA/ROCm [rete: asset della build b12676] | macOS, Windows | solo Apple Silicon | tutte, ma build GPU più delicate |
-| Modelli che ci servono (Gemma 4, Qwen3.8 ibrido) | Sì: già in produzione da noi | Sì ma dietro la loro integrazione | Copertura da verificare | **[ipotesi]** Qwen3.8 (architettura `qwen3_5`, ibrida) e Gemma 4 + MTP potrebbero non esserci o essere indietro |
-| MTP (speculative) | `--spec-type draft-mtp` in mainline dal 16/5/2026 [rete: PR #22673, letta solo nei risultati di ricerca] e usato da noi [codice] | non esposto in modo controllabile [ipotesi] | non applicabile | [ipotesi] no |
-| Peso | Pochi binari + DLL; **nessun demone di sistema**; backend scelto per piattaforma | App + demone con avvio automatico, porta 11434 fissa: **un secondo prodotto installato dalla nostra app** | Runtime Python (o Swift) | In-process: niente sidecar |
-| Aggiornamenti | Build numerate `b####`, molto frequenti (b12676 è del giorno stesso, pre-release [rete]) → **si fissa una build** e si aggiorna a mano | Li fa l'app Ollama da sola (fuori dal nostro controllo) | pip | cargo |
-| Installazione silenziosa | Scaricare un archivio e estrarlo in una cartella utente: **nessun installer, nessun admin** | Installer con privilegi | pip + Python | Nulla (in-binario) |
-| Firma/notarizzazione macOS | Un binario scaricato da noi **senza** `com.apple.quarantine` parte senza Gatekeeper; su arm64 serve almeno la firma ad-hoc: la facciamo noi dopo il download (`codesign -s -`) [ipotesi, da provare in Fase 0] | Firmato da loro | n/a | n/a |
-| Windows / antivirus | `.exe` non firmato in `%LOCALAPPDATA%`: rischio di falso positivo euristico (Defender) [ipotesi]; l'MSI di ERI è già non firmato [codice: README] | Firmato da loro | n/a | Un solo `.exe` nostro, non firmato |
+| Licence | **MIT** [web: master's LICENSE, "The ggml authors"] | MIT for the core [web, secondary sources] | MIT [hypothesis: not re-read today] | MIT / Apache-2.0 [hypothesis] |
+| Compatible with the repo's AGPL-3.0 | Yes: separate process; MIT would be compatible even if linked. Goes in `THIRD_PARTY_NOTICES.md` (already cited) | Yes (separate process) | Yes | Yes (also linkable in-process) |
+| Model format | **GGUF**, the same as the server's and not Android-LiteRT's (that is `.litertlm`) | GGUF but in its own blob store (`~/.ollama`): files not shareable in clear with the CLI | MLX safetensors: **a second catalogue**, no Windows | GGUF (mistral.rs) / safetensors; architecture coverage to be verified |
+| Platforms | macOS arm64 (Metal), Windows CPU/Vulkan/CUDA/ROCm [web: assets of build b12676] | macOS, Windows | Apple Silicon only | all, but GPU builds more delicate |
+| Models we need (Gemma 4, hybrid Qwen3.8) | Yes: already in production here | Yes but behind their integration | Coverage to be verified | **[hypothesis]** Qwen3.8 (architecture `qwen3_5`, hybrid) and Gemma 4 + MTP might be missing or behind |
+| MTP (speculative) | `--spec-type draft-mtp` in mainline since 2026-05-16 [web: PR #22673, read only in search results] and used by us [code] | not exposed in a controllable way [hypothesis] | not applicable | [hypothesis] no |
+| Weight | A few binaries + DLLs; **no system daemon**; backend chosen per platform | App + daemon with auto-start, fixed port 11434: **a second product installed by our app** | Python (or Swift) runtime | In-process: no sidecar |
+| Updates | Numbered builds `b####`, very frequent (b12676 is from the same day, pre-release [web]) → **a build is pinned** and updated by hand | Done by the Ollama app itself (outside our control) | pip | cargo |
+| Silent install | Download an archive and extract it into a user folder: **no installer, no admin** | Installer with privileges | pip + Python | Nothing (in-binary) |
+| macOS signing/notarisation | A binary downloaded by us **without** `com.apple.quarantine` starts without Gatekeeper; on arm64 at least an ad-hoc signature is needed: we do it after the download (`codesign -s -`) [hypothesis, to be tried in Phase 0] | Signed by them | n/a | n/a |
+| Windows / antivirus | Unsigned `.exe` in `%LOCALAPPDATA%`: risk of heuristic false positive (Defender) [hypothesis]; ERI's MSI is already unsigned [code: README] | Signed by them | n/a | A single unsigned `.exe` of ours |
 
-### 2.3 Raccomandazione: UNO, `llama.cpp`
+### 2.3 Recommendation: ONE, `llama.cpp`
 
-- **È già il nostro motore**: stessi flag, stesso formato, stessa competenza, e le correzioni di bug arrivano da dove arrivano ai server.
-- **Un solo catalogo** GGUF per desktop, CLI e (in futuro) server.
-- **Come sidecar scaricato**, non incorporato nell'installer: l'MSI/DMG restano piccoli (oggi nessun motore dentro), e la build del motore si aggiorna senza rifare i due prodotti desktop. La build è nel catalogo (§4) con sha256 per piattaforma, nella **stessa busta firmata**.
-- **Ollama** resta utile in un solo modo: se la persona ce l'ha già, la CLI può trattarlo come un endpoint OpenAI qualunque (`~/.eri` → provider con `baseUrl`, già possibile oggi con `eri login --base-url`). Non lo installiamo noi.
-- **Rivalutare** MLX (velocità su Apple Silicon [ipotesi: non misurata]) e mistral.rs (zero sidecar) quando la Fase 0 avrà numeri su llama.cpp e se mancheranno prestazioni o copertura.
+- **It is already our engine**: same flags, same format, same expertise, and bug fixes arrive from where they arrive for the servers.
+- **One GGUF catalogue** for desktop, CLI and (in future) server.
+- **As a downloaded sidecar**, not embedded in the installer: the MSI/DMG stay small (today no engine inside), and the engine build is updated without redoing the two desktop products. The build is in the catalogue (§4) with sha256 per platform, in the **same signed envelope**.
+- **Ollama** stays useful in one way only: if the person already has it, the CLI can treat it as any OpenAI endpoint (`~/.eri` → provider with `baseUrl`, already possible today with `eri login --base-url`). We do not install it.
+- **Re-evaluate** MLX (speed on Apple Silicon [hypothesis: not measured]) and mistral.rs (zero sidecars) once Phase 0 has numbers on llama.cpp and if performance or coverage is lacking.
 
-### 2.4 Backend per piattaforma
+### 2.4 Backend per platform
 
-| Piattaforma | Archivio (nome della build b12676 [rete]) | Note |
+| Platform | Archive (name of build b12676 [web]) | Notes |
 |---|---|---|
-| macOS arm64 | `llama-<b>-bin-macos-arm64.tar.gz` | Metal incluso; nessuna scelta da fare |
-| Windows x64, GPU qualsiasi | `llama-<b>-bin-win-vulkan-x64.zip` | **Predefinito**: un solo archivio per NVIDIA, AMD e Intel, niente runtime CUDA da scaricare |
-| Windows x64, NVIDIA (opzione) | `llama-<b>-bin-win-cuda-12.4-x64.zip` o `…-13.5-…` + archivio `cudart` | Più veloce [ipotesi: non misurato] ma pesante (le DLL CUDA sono centinaia di MB [ipotesi: non rilette]) e dipende dal driver; solo come «avanzato» |
-| Windows x64, solo CPU | `llama-<b>-bin-win-cpu-x64.zip` | Per PC senza GPU o con GPU sotto 4 GiB |
-| Windows AMD (opzione) | `…-win-rocm-10.0-x64.zip` | Ignorato in v1: Vulkan basta [ipotesi] |
+| macOS arm64 | `llama-<b>-bin-macos-arm64.tar.gz` | Metal included; no choice to make |
+| Windows x64, any GPU | `llama-<b>-bin-win-vulkan-x64.zip` | **Default**: one archive for NVIDIA, AMD and Intel, no CUDA runtime to download |
+| Windows x64, NVIDIA (option) | `llama-<b>-bin-win-cuda-12.4-x64.zip` or `…-13.5-…` + `cudart` archive | Faster [hypothesis: not measured] but heavy (the CUDA DLLs are hundreds of MB [hypothesis: not re-read]) and driver-dependent; only as "advanced" |
+| Windows x64, CPU only | `llama-<b>-bin-win-cpu-x64.zip` | For PCs without a GPU or with a GPU under 4 GiB |
+| Windows AMD (option) | `…-win-rocm-10.0-x64.zip` | Ignored in v1: Vulkan is enough [hypothesis] |
 
-La dimensione degli archivi **non** compare nella pagina letta (`[rete]: «sizes not shown»`): da misurare in Fase 0.
+The archives' size does **not** appear in the page read (`[web]: "sizes not shown"`): to be measured in Phase 0.
 
 ---
 
-## 3. Rilevamento hardware e regole di raccomandazione
+## 3. Hardware detection and recommendation rules
 
-### 3.1 Cosa serve e come lo si legge (Rust, nel crate `eri-local-core`)
+### 3.1 What is needed and how it is read (Rust, in the `eri-local-core` crate)
 
-| Dato | macOS | Windows | Crate/chiamata |
+| Datum | macOS | Windows | Crate/call |
 |---|---|---|---|
-| RAM totale | `hw.memsize` | `GlobalMemoryStatusEx` | `sysinfo` (MIT/Apache) |
-| RAM libera/disponibile | `host_statistics64` (free + inactive + purgeable) | `ullAvailPhys` | `sysinfo::available_memory()` |
-| Chip / CPU | `machdep.cpu.brand_string` (es. «Apple M3»), `hw.perflevel*` per P/E core | CPUID / `sysinfo` | `sysinfo` + `sysctl` |
-| GPU e VRAM | Apple Silicon: **memoria unificata**, nessuna VRAM separata; core GPU da `system_profiler SPDisplaysDataType -json` (lento, ~1 s, una volta) | DXGI: `DedicatedVideoMemory` e `VendorId` (0x10DE NVIDIA, 0x1002 AMD, 0x8086 Intel) | `windows` (MIT) |
-| Conferma «dal motore» | `llama-server --list-devices` dopo il download: il numero che **conta davvero** è quello che il motore vede | idem | processo figlio |
-| Spazio su disco | volume della cartella modelli | idem | `sysinfo::Disks` |
-| Batteria / rete elettrica | `pmset -g batt` o IOKit | `GetSystemPowerStatus` | `starship-battery` o chiamata nativa [ipotesi: scegliere in Fase 0] |
+| Total RAM | `hw.memsize` | `GlobalMemoryStatusEx` | `sysinfo` (MIT/Apache) |
+| Free/available RAM | `host_statistics64` (free + inactive + purgeable) | `ullAvailPhys` | `sysinfo::available_memory()` |
+| Chip / CPU | `machdep.cpu.brand_string` (e.g. "Apple M3"), `hw.perflevel*` for P/E cores | CPUID / `sysinfo` | `sysinfo` + `sysctl` |
+| GPU and VRAM | Apple Silicon: **unified memory**, no separate VRAM; GPU cores from `system_profiler SPDisplaysDataType -json` (slow, ~1 s, once) | DXGI: `DedicatedVideoMemory` and `VendorId` (0x10DE NVIDIA, 0x1002 AMD, 0x8086 Intel) | `windows` (MIT) |
+| Confirmation "from the engine" | `llama-server --list-devices` after the download: the number that **really counts** is the one the engine sees | same | child process |
+| Disk space | the models folder's volume | same | `sysinfo::Disks` |
+| Battery / mains | `pmset -g batt` or IOKit | `GetSystemPowerStatus` | `starship-battery` or a native call [hypothesis: choose in Phase 0] |
 
-Tutto in funzioni pure su una struct `Hardware` serializzabile, con **fixture JSON** per i test (§9): la logica di raccomandazione non tocca mai il sistema.
+All in pure functions on a serialisable `Hardware` struct, with **JSON fixtures** for the tests (§9): the recommendation logic never touches the system.
 
-### 3.2 Il budget di memoria
+### 3.2 The memory budget
 
 ```
 budget_gpu_mib =
-  Apple Silicon : ram_totale * f        con f = 0,66 se ram_totale <= 36 GiB, 0,75 oltre   [ipotesi]
-  GPU dedicata  : vram - 1024
-  solo CPU/iGPU : min(ram_disponibile - 4096, ram_totale * 0,5)
+  Apple Silicon : total_ram * f        with f = 0.66 if total_ram <= 36 GiB, 0.75 above   [hypothesis]
+  dedicated GPU : vram - 1024
+  CPU only/iGPU : min(available_ram - 4096, total_ram * 0.5)
 ```
 
-Il fattore Apple viene dal limite di memoria «cablata» che macOS concede alla GPU (`recommendedMaxWorkingSetSize`): è nell'ordine di due terzi della RAM su macchine fino a 36 GB, di tre quarti oltre **[ipotesi: da leggere in Fase 0 con `llama-server --list-devices` su un Mac reale; si può alzare con `sysctl iogpu.wired_limit_mb`, ma non lo facciamo da un'app]**.
+The Apple factor comes from the "wired" memory limit that macOS grants the GPU (`recommendedMaxWorkingSetSize`): it is in the order of two thirds of RAM on machines up to 36 GB, three quarters above **[hypothesis: to be read in Phase 0 with `llama-server --list-devices` on a real Mac; it can be raised with `sysctl iogpu.wired_limit_mb`, but we do not do it from an app]**.
 
 ```
-richiesto_mib = pesi + mmproj_se_visione + kv_per_1k_token * (contesto/1000) + margine_motore
-margine_motore = 768 MiB (buffer di calcolo, grafi CUDA/Metal lazy [codice: CLAUDE.md, «buffer lazy»])
+required_mib = weights + mmproj_if_vision + kv_per_1k_tokens * (context/1000) + engine_margin
+engine_margin = 768 MiB (compute buffers, lazy CUDA/Metal graphs [code: CLAUDE.md, "lazy buffers"])
 ```
 
-Regole:
+Rules:
 
-1. **Entra** se `richiesto_mib <= budget_gpu_mib` al contesto di default del modello; se non entra, l'app prova a **ridurre il contesto** fino al minimo del modello (8k) prima di scartarlo.
-2. **Raccomandato** = il più capace tra quelli che entrano con **almeno 20% di margine** sul budget, e `ram_libera` ≥ `richiesto_mib` (se no: «chiudi qualche app» invece di nascondere il modello).
-3. **MoE su GPU insufficiente (Windows):** un MoE con pochi parametri attivi gira accettabile anche con esperti su RAM di sistema (`--n-cpu-moe`) [ipotesi: flag da verificare nella build fissata]; il catalogo dichiara `moe: true` e la regola ammette `vram >= pesi_attivi_e_kv` + RAM sufficiente per il resto, marcandolo «più lento».
-4. **Velocità stimata** = `banda_memoria / byte_attivi_per_token` (indicativa; la banda è nella tabella dei chip dell'app). Sotto 5 tok/s previsti il modello è «troppo lento per chattare». La stima viene **sostituita da una misura** dopo la prima prova del modello (5 s di benchmark, salvati in `local-models.json`). Es.: un M3 base ha circa 100 GB/s di banda [ipotesi: conoscenza generale, non riletto oggi] → 26B-A4B (≈ 4 B attivi, ~2 GiB a 4 bit) sulla carta ~ decine di tok/s, 27B denso a 3 bit (~11 GiB) sulla carta ~ 8 tok/s: per questo con 24 GB si propone il MoE.
-5. **Batteria:** a batteria sotto il 30% senza alimentatore l'app non avvia un modello da più di ~10 GiB senza chiedere; avviso, non divieto.
-6. **Disco:** richiesto `dimensione + 20%` liberi sul volume della cartella modelli (il file `.part` più il finale non coesistono: si rinomina).
-7. **Un solo modello caricato per volta** (§5), quindi il budget è per un modello, non per la somma.
+1. **Fits** if `required_mib <= budget_gpu_mib` at the model's default context; if it does not fit, the app tries to **reduce the context** down to the model's minimum (8k) before discarding it.
+2. **Recommended** = the most capable among those that fit with **at least 20% margin** on the budget, and `free_ram` ≥ `required_mib` (otherwise: "close some apps" instead of hiding the model).
+3. **MoE on insufficient GPU (Windows):** a MoE with few active parameters runs acceptably even with experts in system RAM (`--n-cpu-moe`) [hypothesis: flag to be verified in the pinned build]; the catalogue declares `moe: true` and the rule admits `vram >= active_weights_and_kv` + enough RAM for the rest, marking it "slower".
+4. **Estimated speed** = `memory_bandwidth / active_bytes_per_token` (indicative; the bandwidth is in the app's chip table). Under 5 expected tok/s the model is "too slow to chat". The estimate is **replaced by a measurement** after the model's first trial (5 s benchmark, saved in `local-models.json`). E.g.: a base M3 has about 100 GB/s of bandwidth [hypothesis: general knowledge, not re-read today] → 26B-A4B (≈ 4 B active, ~2 GiB at 4 bit) on paper ~ tens of tok/s, 27B dense at 3 bit (~11 GiB) on paper ~ 8 tok/s: this is why with 24 GB the MoE is proposed.
+5. **Battery:** on battery under 30% without a charger the app does not start a model over ~10 GiB without asking; warning, not prohibition.
+6. **Disk:** required `size + 20%` free on the models folder's volume (the `.part` file and the final one do not coexist: it is renamed).
+7. **Only one model loaded at a time** (§5), so the budget is per model, not for the sum.
 
-### 3.3 Proposta per fascia di RAM (file **verificati**, §4.3)
+### 3.3 Proposal by RAM band (**verified** files, §4.3)
 
-Dimensioni in GiB = byte / 2³⁰. «Budget» usa il fattore 0,66 (macOS ≤ 36 GB) [ipotesi].
+Sizes in GiB = bytes / 2³⁰. "Budget" uses the 0.66 factor (macOS ≤ 36 GB) [hypothesis].
 
-| RAM | Budget GPU ≈ | Comoda (entra con ampio margine) | Ambiziosa (entra stretta o più lenta) | Non propone |
+| RAM | Budget GPU ≈ | Comfortable (fits with ample margin) | Ambitious (fits tight or slower) | Does not propose |
 |---|---|---|---|---|
-| **8 GB** | 5,2 GiB | Gemma 4 **E2B** Q4_K_M (2,9 GiB), contesto 8k | E4B QAT q4_0 (4,8 GiB) solo senza visione e contesto 4k | tutto il resto |
-| **16 GB** | 10,5 GiB | Gemma 4 **E4B** QAT (4,8 GiB) o **12B** QAT q4_0 (6,5 GiB), ctx fino a 32k | 12B Q8_0 (11,8 GiB) **no**: sopra il budget | 26B e oltre |
-| **24 GB** | 15,8 GiB | **12B** QAT (6,5 GiB) | **Gemma 4 26B-A4B UD-IQ4_XS (12,7 GiB)**, ctx ~16k | 27B a ≥ Q4 (15,4 GiB + KV non entra) |
-| **32 GB** | 21 GiB | 26B-A4B IQ4_XS | **Qwen3.8 27B UD-Q4_K_M (15,4 GiB)**, Gemma 4 31B Q4_K_M (17,1 GiB) | Q8 |
-| **64 GB** | 48 GiB | Qwen3.8 27B Q4_K_M | **Qwen3.8 27B Q8_0 (27,1 GiB)**, 31B Q8 | modelli > 100 GB (vedi nota) |
+| **8 GB** | 5.2 GiB | Gemma 4 **E2B** Q4_K_M (2.9 GiB), context 8k | E4B QAT q4_0 (4.8 GiB) only without vision and context 4k | everything else |
+| **16 GB** | 10.5 GiB | Gemma 4 **E4B** QAT (4.8 GiB) or **12B** QAT q4_0 (6.5 GiB), ctx up to 32k | 12B Q8_0 (11.8 GiB) **no**: above the budget | 26B and beyond |
+| **24 GB** | 15.8 GiB | **12B** QAT (6.5 GiB) | **Gemma 4 26B-A4B UD-IQ4_XS (12.7 GiB)**, ctx ~16k | 27B at ≥ Q4 (15.4 GiB + KV does not fit) |
+| **32 GB** | 21 GiB | 26B-A4B IQ4_XS | **Qwen3.8 27B UD-Q4_K_M (15.4 GiB)**, Gemma 4 31B Q4_K_M (17.1 GiB) | Q8 |
+| **64 GB** | 48 GiB | Qwen3.8 27B Q4_K_M | **Qwen3.8 27B Q8_0 (27.1 GiB)**, 31B Q8 | models > 100 GB (see note) |
 
-Windows con **NVIDIA/AMD**: stesse taglie, con `budget = VRAM − 1 GiB`: 8 GiB di VRAM → 12B QAT (6,5 GiB) entra solo con ctx basso; 12 GiB → 12B comodo, 26B-A4B IQ4_XS con esperti su CPU; 16 GiB → 26B-A4B IQ4_XS; 24 GiB → Qwen3.8 27B Q4_K_M. **Solo CPU:** E2B o E4B; il 12B solo se ≥ 5 tok/s previsti (di solito no).
+Windows with **NVIDIA/AMD**: same sizes, with `budget = VRAM − 1 GiB`: 8 GiB of VRAM → 12B QAT (6.5 GiB) fits only with a low ctx; 12 GiB → comfortable 12B, 26B-A4B IQ4_XS with experts on CPU; 16 GiB → 26B-A4B IQ4_XS; 24 GiB → Qwen3.8 27B Q4_K_M. **CPU only:** E2B or E4B; the 12B only if ≥ 5 tok/s expected (usually not).
 
-Nota: Qwen3.8 «Flash-Next» ha licenza `qwen-community-1.0` e il Q4 pesa 111 GB [rete]: **escluso**.
+Note: Qwen3.8 "Flash-Next" has the `qwen-community-1.0` licence and the Q4 weighs 111 GB [web]: **excluded**.
 
 ---
 
-## 4. Catalogo
+## 4. Catalogue
 
-### 4.1 Formato (JSON, servito dal server, firmato)
+### 4.1 Format (JSON, served by the server, signed)
 
-Endpoint nuovo, solo lettura: `GET /v1/local-models/catalog` → `{ "catalog": {...}, "signature": "<base64 Ed25519>", "key_id": "k1" }`; il file sorgente vive nel repo (`brain-assist/data/local-models-catalog.json`) e si cambia **con una PR**. Il server lo serve senza interpretarlo.
+New read-only endpoint: `GET /v1/local-models/catalog` → `{ "catalog": {...}, "signature": "<base64 Ed25519>", "key_id": "k1" }`; the source file lives in the repo (`brain-assist/data/local-models-catalog.json`) and is changed **with a PR**. The server serves it without interpreting it.
 
 ```jsonc
 {
   "schema": 1,
-  "version": "2026-11-24.1",            // monotona: l'app rifiuta una versione più vecchia di quella già vista
-  "valid_until": "2027-02-24",           // dopo, l'app usa l'ultima copia e avvisa («catalogo scaduto»)
+  "version": "2026-11-24.1",            // monotonic: the app rejects a version older than the one already seen
+  "valid_until": "2027-02-24",           // afterwards, the app uses the last copy and warns ("catalogue expired")
   "engines": [
-    { "id": "llama.cpp", "build": "b<FISSATA-IN-FASE-0>", "license": "MIT",
+    { "id": "llama.cpp", "build": "b<PINNED-IN-PHASE-0>", "license": "MIT",
       "assets": [
-        { "platform": "macos-arm64",  "backend": "metal",  "url": "https://github.com/ggml-org/llama.cpp/releases/download/<b>/llama-<b>-bin-macos-arm64.tar.gz",    "sha256": "<da misurare>", "size": 0 },
-        { "platform": "windows-x64",  "backend": "vulkan", "url": ".../llama-<b>-bin-win-vulkan-x64.zip", "sha256": "<da misurare>", "size": 0 },
-        { "platform": "windows-x64",  "backend": "cpu",    "url": ".../llama-<b>-bin-win-cpu-x64.zip",    "sha256": "<da misurare>", "size": 0 }
+        { "platform": "macos-arm64",  "backend": "metal",  "url": "https://github.com/ggml-org/llama.cpp/releases/download/<b>/llama-<b>-bin-macos-arm64.tar.gz",    "sha256": "<to be measured>", "size": 0 },
+        { "platform": "windows-x64",  "backend": "vulkan", "url": ".../llama-<b>-bin-win-vulkan-x64.zip", "sha256": "<to be measured>", "size": 0 },
+        { "platform": "windows-x64",  "backend": "cpu",    "url": ".../llama-<b>-bin-win-cpu-x64.zip",    "sha256": "<to be measured>", "size": 0 }
       ] }
   ],
   "models": [
@@ -187,10 +187,10 @@ Endpoint nuovo, solo lettura: `GET /v1/local-models/catalog` → `{ "catalog": {
         { "role": "mtp",     "url": ".../mtp-gemma-4-26B-A4B-it.gguf", "size": 461766816, "sha256": "6326fb9f5e487aa8dcdd313a091e3c67724cb2a666ec3b7d2895b5b26d93ed1b", "optional": true }
       ],
       "context": { "default": 16384, "max": 131072, "min": 8192 },
-      "kv_mib_per_1k_tokens": null,        // da MISURARE in Fase 0 (a ctx 16k/32k, KV q8_0); fino ad allora l'app usa una stima prudente
-      "min_memory_mib": 14500,             // pesi + margine al ctx minimo
+      "kv_mib_per_1k_tokens": null,        // to be MEASURED in Phase 0 (at ctx 16k/32k, KV q8_0); until then the app uses a prudent estimate
+      "min_memory_mib": 14500,             // weights + margin at the minimum ctx
       "vision": true, "tools": true, "reasoning": "optional",
-      "languages": ["it", "en", "fr", "de", "es"],   // [ipotesi]: da verificare sul modello, non dalla scheda
+      "languages": ["it", "en", "fr", "de", "es"],   // [hypothesis]: to be verified on the model, not from the card
       "requirements": { "macos": ">=13", "gpu_backends": ["metal", "vulkan", "cuda"], "min_ram_gib": 16 },
       "launch": { "ngl": 99, "flash_attn": true, "cache_type_k": "q8_0", "cache_type_v": "q8_0", "jinja": true, "extra": [] },
       "tier": "ambitious", "recommended_for_ram_gib": [24, 32]
@@ -199,78 +199,78 @@ Endpoint nuovo, solo lettura: `GET /v1/local-models/catalog` → `{ "catalog": {
 }
 ```
 
-Regole del formato:
+Rules of the format:
 
-- **URL fissati a una revisione** (hash di commit di Hugging Face), mai `main`: lo sha256 vale per quella revisione. È lo stesso criterio di `LocalModelCatalog.kt` [codice]. Il campo `size` serve per spazio disco e ripresa.
-- **`launch`** contiene solo flag da una **lista consentita** (`ngl`, `ctx`, `flash_attn`, `cache_type_k/v`, `jinja`, `spec_type`, `n_cpu_moe`…): l'app **non** esegue stringhe arbitrarie del catalogo. V per KV solo `f16` o `q8_0` [codice: CLAUDE.md, V q5_x ripiega su CPU senza avvisare].
-- **`tools: true`** è una dichiarazione di catalogo, non una prova: ogni modello entra solo dopo un test di tool-calling con la CLI (§9, scheda di ingresso).
-- Lingue e qualità in italiano: **non** dalle schede dei modelli; dal nostro test di ingresso.
+- **URLs pinned to a revision** (Hugging Face commit hash), never `main`: the sha256 holds for that revision. It is the same criterion as `LocalModelCatalog.kt` [code]. The `size` field is for disk space and resume.
+- **`launch`** contains only flags from an **allow list** (`ngl`, `ctx`, `flash_attn`, `cache_type_k/v`, `jinja`, `spec_type`, `n_cpu_moe`…): the app does **not** run arbitrary strings from the catalogue. V for KV only `f16` or `q8_0` [code: CLAUDE.md, V q5_x falls back to CPU without warning].
+- **`tools: true`** is a catalogue declaration, not a proof: every model enters only after a tool-calling test with the CLI (§9, entry card).
+- Languages and quality in Italian: **not** from the model cards; from our entry test.
 
-### 4.2 Firma e verifica
+### 4.2 Signing and verification
 
-- **Firma Ed25519** sul JSON canonico (chiavi ordinate, nessuno spazio). Chiave pubblica **compilata nell'app** (due chiavi accettate, `k1`/`k2`, per la rotazione). Il server può essere compromesso; una firma sola nell'app no: **nel catalogo c'è anche il motore, cioè un eseguibile**, e questo è il motivo per cui la firma non è opzionale.
-- Alternativa scartata: solo sha256 nel catalogo servito dal server. Protegge da download corrotti, non dal server compromesso.
-- Copia di scorta del catalogo **incorporata nell'app**, per il primo avvio offline; l'app rifiuta versioni più vecchie di quella già vista.
-- Download: sha256 in streaming mentre si scrive; a fine file confronto con il catalogo; mismatch → il `.part` si cancella, errore chiaro. Un file già presente si rivalida all'avvio (stat + mtime; sha256 completo solo su richiesta o dopo un errore del motore).
+- **Ed25519 signature** on the canonical JSON (sorted keys, no spaces). Public key **compiled into the app** (two accepted keys, `k1`/`k2`, for rotation). The server can be compromised; a single signature in the app cannot: **the catalogue also contains the engine, i.e. an executable**, and that is why the signature is not optional.
+- Discarded alternative: only sha256 in the catalogue served by the server. It protects against corrupted downloads, not against a compromised server.
+- Backup copy of the catalogue **embedded in the app**, for the first offline start; the app rejects versions older than the one already seen.
+- Download: sha256 in streaming while writing; at the end of the file comparison with the catalogue; mismatch → the `.part` is deleted, clear error. A file already present is revalidated at start (stat + mtime; full sha256 only on request or after an engine error).
 
-### 4.3 Come l'admin lo cura
+### 4.3 How the admin curates it
 
-1. Script `scripts/local_catalog.py` (nuovo): dato `repo@revisione` e nome file, interroga l'API di Hugging Face (`/api/models/<repo>/tree/<rev>` dà dimensione e `lfs.oid` = sha256 [rete: usato per questa scheda]) e **riscrive** `size`/`sha256` nel JSON. Nessun hash scritto a mano.
-2. Controlla la licenza dal tag del repo (`license:apache-2.0`) e fallisce se non è in una lista consentita (`Apache-2.0`, `MIT`).
-3. Il titolare **prova** il modello sul proprio Mac (scheda di ingresso §9) e la PR lo include.
-4. La firma si fa **fuori dalla CI** (chiave offline del titolare, `eri-catalog sign`), perché la CI non deve poter pubblicare un eseguibile firmato. Il server serve il file firmato.
+1. Script `scripts/local_catalog.py` (new): given `repo@revision` and file name, it queries the Hugging Face API (`/api/models/<repo>/tree/<rev>` gives size and `lfs.oid` = sha256 [web: used for this card]) and **rewrites** `size`/`sha256` in the JSON. No hash written by hand.
+2. It checks the licence from the repo's tag (`license:apache-2.0`) and fails if it is not in an allow list (`Apache-2.0`, `MIT`).
+3. The owner **tries** the model on their own Mac (entry card §9) and the PR includes it.
+4. Signing is done **outside CI** (the owner's offline key, `eri-catalog sign`), because CI must not be able to publish a signed executable. The server serves the signed file.
 
-### 4.4 Primo elenco concreto (verificato il 2026-11-24 su Hugging Face)
+### 4.4 First concrete list (verified on 2026-11-24 on Hugging Face)
 
-Verificato [rete]: repo, **revisione corrente** (campo `sha` dell'API), nome file, byte, sha256 (`lfs.oid`), licenza Apache-2.0 dai tag, `gated: false`. **Non** verificato: velocità, qualità in italiano, tool-calling alla quantizzazione indicata, KV per token, funzionamento di mmproj/MTP sulla build che fisseremo.
+Verified [web]: repo, **current revision** (the API's `sha` field), file name, bytes, sha256 (`lfs.oid`), Apache-2.0 licence from the tags, `gated: false`. **Not** verified: speed, quality in Italian, tool-calling at the indicated quantisation, KV per token, mmproj/MTP working on the build we will pin.
 
-| # | id | Fascia | File (revisione) | GiB | Visione | MTP in repo | Licenza |
+| # | id | Band | File (revision) | GiB | Vision | MTP in repo | Licence |
 |---|---|---|---|---|---|---|---|
-| 1 | `gemma-4-e2b-q4km` | 8 GB | `unsloth/gemma-4-E2B-it-GGUF@0314792d7f1f7e229411f620751375812bb9faf2` · `gemma-4-E2B-it-Q4_K_M.gguf` (3106738272, `740185b21d22…`) + `mmproj-F16.gguf` (985654080) | 2,9 + 0,9 | sì | no | Apache-2.0 |
-| 2 | `gemma-4-e4b-qat` | 8-16 GB | `google/gemma-4-E4B-it-qat-q4_0-gguf@4b4a2c1d584be7264f87aac328a1bc739ce81b6c` · `gemma-4-E4B_q4_0-it.gguf` (5154941280, `676c35070db6…`) + `gemma-4-E4B-it-mmproj.gguf` (991552256) | 4,8 + 0,9 | sì | no | Apache-2.0 |
-| 3 | `gemma-4-12b-qat` | 16 GB | `google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537` · `gemma-4-12b-it-qat-q4_0.gguf` (6975879296, `93567e57a8fe…`) + `mmproj-…gguf` (175115616) | 6,5 + 0,2 | sì | no | Apache-2.0 |
-| 4 | `gemma-4-26b-a4b-iq4xs` | 24-32 GB | `unsloth/gemma-4-26B-A4B-it-GGUF@c099eb48e663fd284577b04978a94ffccb261841` · `…UD-IQ4_XS.gguf` (13597177568, `babd1e389d38…`) | 12,7 + 1,1 | sì | sì (462 MB) | Apache-2.0 |
-| 5 | `qwen3.8-27b-q4km` | 32 GB | `unsloth/Qwen3.8-27B-GGUF@4af51b3542f775b0a8e4b310bfb3f17e01c306c9` · `Qwen3.8-27B-UD-Q4_K_M.gguf` (16564259744, `1bce504dfecd…`) + `mmproj-F16.gguf` (927607488) | 15,4 + 0,9 | sì | cartella `MTP/` presente, contenuto non letto | Apache-2.0 |
-| 6 | `gemma-4-31b-q4km` | 32 GB | `unsloth/gemma-4-31B-it-GGUF@c1ac76e99d5513b141e8adde7288b85c3f9c32ec` · `gemma-4-31B-it-Q4_K_M.gguf` (18323733440, `38bd64c852c4…`) | 17,1 + 1,1 | sì | sì (515 MB) | Apache-2.0 |
-| 7 | `qwen3.8-27b-q8` | 64 GB | `unsloth/Qwen3.8-27B-GGUF@4af51b35…` · `Qwen3.8-27B-Q8_0.gguf` (29047086048, `a680f44a0692…`) | 27,1 + 0,9 | sì | come #5 | Apache-2.0 |
+| 1 | `gemma-4-e2b-q4km` | 8 GB | `unsloth/gemma-4-E2B-it-GGUF@0314792d7f1f7e229411f620751375812bb9faf2` · `gemma-4-E2B-it-Q4_K_M.gguf` (3106738272, `740185b21d22…`) + `mmproj-F16.gguf` (985654080) | 2.9 + 0.9 | yes | no | Apache-2.0 |
+| 2 | `gemma-4-e4b-qat` | 8-16 GB | `google/gemma-4-E4B-it-qat-q4_0-gguf@4b4a2c1d584be7264f87aac328a1bc739ce81b6c` · `gemma-4-E4B_q4_0-it.gguf` (5154941280, `676c35070db6…`) + `gemma-4-E4B-it-mmproj.gguf` (991552256) | 4.8 + 0.9 | yes | no | Apache-2.0 |
+| 3 | `gemma-4-12b-qat` | 16 GB | `google/gemma-4-12B-it-qat-q4_0-gguf@29d097773436b69ff9feafd636ab4cf873786537` · `gemma-4-12b-it-qat-q4_0.gguf` (6975879296, `93567e57a8fe…`) + `mmproj-…gguf` (175115616) | 6.5 + 0.2 | yes | no | Apache-2.0 |
+| 4 | `gemma-4-26b-a4b-iq4xs` | 24-32 GB | `unsloth/gemma-4-26B-A4B-it-GGUF@c099eb48e663fd284577b04978a94ffccb261841` · `…UD-IQ4_XS.gguf` (13597177568, `babd1e389d38…`) | 12.7 + 1.1 | yes | yes (462 MB) | Apache-2.0 |
+| 5 | `qwen3.8-27b-q4km` | 32 GB | `unsloth/Qwen3.8-27B-GGUF@4af51b3542f775b0a8e4b310bfb3f17e01c306c9` · `Qwen3.8-27B-UD-Q4_K_M.gguf` (16564259744, `1bce504dfecd…`) + `mmproj-F16.gguf` (927607488) | 15.4 + 0.9 | yes | `MTP/` folder present, content not read | Apache-2.0 |
+| 6 | `gemma-4-31b-q4km` | 32 GB | `unsloth/gemma-4-31B-it-GGUF@c1ac76e99d5513b141e8adde7288b85c3f9c32ec` · `gemma-4-31B-it-Q4_K_M.gguf` (18323733440, `38bd64c852c4…`) | 17.1 + 1.1 | yes | yes (515 MB) | Apache-2.0 |
+| 7 | `qwen3.8-27b-q8` | 64 GB | `unsloth/Qwen3.8-27B-GGUF@4af51b35…` · `Qwen3.8-27B-Q8_0.gguf` (29047086048, `a680f44a0692…`) | 27.1 + 0.9 | yes | as #5 | Apache-2.0 |
 
-Note: (a) le revisioni sono quelle lette oggi; il repo Qwen è stato modificato il 12/11, per questo **si fissa la revisione e non il nome**. (b) Gli hash completi (64 caratteri) vanno nel JSON generato dallo script del §4.3; qui sono abbreviati, i byte sono esatti. (c) I modelli 2 e 3 sono i «QAT q4_0» pubblicati da Google (addestrati per la quantizzazione 4 bit), cioè la sorgente ufficiale, non una conversione di terzi. (d) Qwen3.8 27B è lo stesso modello che il server usa tutti i giorni (in quantizzazione diversa [codice: CLAUDE.md]): il comportamento è noto.
+Notes: (a) the revisions are those read today; the Qwen repo was modified on 12/11, which is why **the revision is pinned and not the name**. (b) The full hashes (64 characters) go in the JSON generated by the §4.3 script; here they are abbreviated, the bytes are exact. (c) Models 2 and 3 are the "QAT q4_0" published by Google (trained for 4-bit quantisation), i.e. the official source, not a third-party conversion. (d) Qwen3.8 27B is the same model the server uses every day (in a different quantisation [code: CLAUDE.md]): the behaviour is known.
 
-**Considerati e non inclusi:** Mistral Small 4 (119B/6B attivi, Apache-2.0 [rete]) è troppo grande; Ministral 3 (Apache-2.0 [rete]) senza GGUF ufficiale verificato; **Llama e Phi: non verificati** (le ricerche di oggi sul Hub non hanno restituito versioni attuali verificabili), e le licenze «community» di Llama hanno limiti d'uso che non vogliamo ereditare [ipotesi: da rileggere al momento]. Qwen3.8 Flash-Next: licenza `qwen-community-1.0`, 111 GB. **Il cutoff conta:** la scelta invecchia in pochi mesi; per questo il catalogo è dati, non codice.
-
----
-
-## 5. Download e gestione
-
-- **Cartella:** `~/.eri/local/` (macOS e Windows: `%USERPROFILE%\.eri\local`), la stessa della CLI. Sotto: `models/<id>/<file>`, `engine/<build>/`, `run/`, `local-models.json`. Spostabile da impostazione (disco esterno): il percorso è nel manifest.
-- **Download:** una connessione HTTP con `Range` e `If-Range`; `.part` + file `.part.json` con offset, ETag e sha256 parziale; ripresa dopo chiusura dell'app o caduta della rete; **un download alla volta** per modello; limite di banda opzionale; «solo Wi-Fi» come su Android (§4.C) quando la rete è a consumo [ipotesi: Windows espone `NetworkCostType`; macOS no].
-- **Verifica prima dell'uso** (§4.2). Un modello è `installed` solo con tutti i file obbligatori verificati.
-- **Spazio:** controllo prima di iniziare (`dimensione × 1,2`) e durante (disco pieno = pausa, non errore fatale).
-- **Aggiornamento:** una nuova versione del catalogo con una `revision` diversa per lo stesso `id` mostra «aggiornamento disponibile» con dimensione e motivo; non scarica da sola. Il vecchio modello resta finché il nuovo non è verificato (poi si cancella). Aggiornamento del **motore**: stessa logica, in una cartella `engine/<build>/` affiancata; il passaggio è atomico (symlink/puntatore nel manifest) e il precedente resta come rollback fino al riavvio riuscito.
-- **Rimozione:** per modello (cancella i file e le voci del manifest) e «Libera spazio» (motore vecchio, `.part` orfani). Mai cancellare ciò che non è nel manifest.
-- **Un solo modello caricato alla volta.** Il gateway tiene un solo processo `llama-server`; scegliere un altro modello lo ferma e avvia il nuovo (messaggio «Cambio modello…»). Il carico di Gemma/Qwen da disco caldo impiega secondi, a freddo decine [codice: CLAUDE.md, ~7 s con cache di pagina contro 60-90 s].
-- **Scarico dopo inattività:** il gateway vede **tutte** le richieste (è l'unica porta, §6) e ferma il motore dopo `idle_minutes` (predefinito 10; 0 = mai). L'avvio successivo è trasparente: la prima richiesta attende il carico («Sto riaprendo il modello…»). `llama-server` ha una propria modalità di sleep nelle build recenti [ipotesi: non verificata], ma non ci si affida: è il gateway a decidere.
-- **Memoria bassa:** se il sistema segnala pressione di memoria (macOS `kern.memorystatus`, Windows `LowMemoryResourceNotification`), il gateway scarica prima di essere ucciso [ipotesi, Fase 1].
-- **Licenza:** la scheda di installazione mostra licenza e link e chiede accettazione **una volta per modello e dispositivo**, come su Android [codice].
+**Considered and not included:** Mistral Small 4 (119B/6B active, Apache-2.0 [web]) is too large; Ministral 3 (Apache-2.0 [web]) without a verified official GGUF; **Llama and Phi: not verified** (today's Hub searches returned no verifiable current versions), and Llama's "community" licences have usage limits that we do not want to inherit [hypothesis: to be re-read at the time]. Qwen3.8 Flash-Next: `qwen-community-1.0` licence, 111 GB. **The cutoff matters:** the choice ages in a few months; that is why the catalogue is data, not code.
 
 ---
 
-## 6. Esposizione: gateway, manifest, WebView
+## 5. Download and management
 
-### 6.1 Un gateway davanti al motore
+- **Folder:** `~/.eri/local/` (macOS and Windows: `%USERPROFILE%\.eri\local`), the same as the CLI's. Below: `models/<id>/<file>`, `engine/<build>/`, `run/`, `local-models.json`. Movable via a setting (external disk): the path is in the manifest.
+- **Download:** a single HTTP connection with `Range` and `If-Range`; `.part` + a `.part.json` file with offset, ETag and partial sha256; resume after closing the app or a network drop; **one download at a time** per model; optional bandwidth limit; "Wi-Fi only" as on Android (§4.C) when the network is metered [hypothesis: Windows exposes `NetworkCostType`; macOS does not].
+- **Verification before use** (§4.2). A model is `installed` only with all the mandatory files verified.
+- **Space:** check before starting (`size × 1.2`) and during (disk full = pause, not a fatal error).
+- **Update:** a new catalogue version with a different `revision` for the same `id` shows "update available" with size and reason; it does not download by itself. The old model stays until the new one is verified (then it is deleted). **Engine** update: same logic, in a side-by-side `engine/<build>/` folder; the switch is atomic (symlink/pointer in the manifest) and the previous one stays as rollback until a successful restart.
+- **Removal:** per model (deletes the files and the manifest entries) and "Free up space" (old engine, orphan `.part`). Never delete what is not in the manifest.
+- **Only one model loaded at a time.** The gateway keeps a single `llama-server` process; choosing another model stops it and starts the new one ("Switching model…" message). Loading Gemma/Qwen from a warm disk takes seconds, from cold tens [code: CLAUDE.md, ~7 s with page cache against 60-90 s].
+- **Unload after inactivity:** the gateway sees **all** requests (it is the only door, §6) and stops the engine after `idle_minutes` (default 10; 0 = never). The next start is transparent: the first request waits for the load ("Reopening the model…"). `llama-server` has its own sleep mode in recent builds [hypothesis: not verified], but it is not relied upon: the gateway decides.
+- **Low memory:** if the system signals memory pressure (macOS `kern.memorystatus`, Windows `LowMemoryResourceNotification`), the gateway unloads before being killed [hypothesis, Phase 1].
+- **Licence:** the install card shows the licence and link and asks for acceptance **once per model and device**, as on Android [code].
+
+---
+
+## 6. Exposure: gateway, manifest, WebView
+
+### 6.1 A gateway in front of the engine
 
 ```
- WebView (pagina https del server) ─fetch─┐
- CLI `eri` (Pi, provider eri-local) ──────┼─► gateway 127.0.0.1:<porta casuale>  ──► llama-server 127.0.0.1:<altra porta>
- (altre app locali: rifiutate senza token)┘     token Bearer, Host/Origin, CORS,         (--api-key diversa, mai
-                                               timeout, idle, un solo modello            distribuita ad altri)
+ WebView (https page of the server) ─fetch─┐
+ CLI `eri` (Pi, provider eri-local) ───────┼─► gateway 127.0.0.1:<random port>  ──► llama-server 127.0.0.1:<other port>
+ (other local apps: rejected without token)┘     Bearer token, Host/Origin, CORS,         (different --api-key, never
+                                                timeout, idle, a single model             handed to others)
 ```
 
-- Il **gateway è una piccola libreria Rust** (`eri-local-core`, circa 300-400 righe con `hyper`/`axum`), usata dall'app Tauri e da un binario sottile `eri-local` (per la CLI, §6.3). Fa: avvio/arresto/idle del motore, autenticazione, controllo `Host`, `Origin`, CORS e PNA, limite di richieste concorrenti, **inoltro in streaming** (SSE) di `/v1/chat/completions`, `/v1/models`, `/health`.
-- **Perché non esporre `llama-server` direttamente:** non conosciamo la sua politica CORS/PNA [ipotesi], non vede l'«inattività» in modo affidabile, e una sola porta con un solo controllo di accesso è più facile da difendere.
-- Ascolta **solo su `127.0.0.1`** (mai `0.0.0.0`); porta casuale a ogni avvio; `Host: 127.0.0.1:<porta>` obbligatorio (difesa da DNS rebinding); token da 256 bit nel file `run/token` (0600; su Windows ACL solo utente). Stesso schema, e stessa cura, dell'ascoltatore del login [codice: `docs/deploy/desktop-login.md`, «Threat model», punto 3].
+- The **gateway is a small Rust library** (`eri-local-core`, about 300-400 lines with `hyper`/`axum`), used by the Tauri app and by a thin `eri-local` binary (for the CLI, §6.3). It does: engine start/stop/idle, authentication, `Host`, `Origin`, CORS and PNA checks, a limit on concurrent requests, **streaming forwarding** (SSE) of `/v1/chat/completions`, `/v1/models`, `/health`.
+- **Why not expose `llama-server` directly:** we do not know its CORS/PNA policy [hypothesis], it does not see "inactivity" reliably, and a single port with a single access control is easier to defend.
+- It listens **only on `127.0.0.1`** (never `0.0.0.0`); random port at every start; `Host: 127.0.0.1:<port>` mandatory (defence against DNS rebinding); 256-bit token in the `run/token` file (0600; on Windows user-only ACL). Same scheme, and same care, as the login listener [code: `docs/deploy/desktop-login.md`, "Threat model", point 3].
 
-### 6.2 File condiviso `~/.eri/local/local-models.json`
+### 6.2 Shared file `~/.eri/local/local-models.json`
 
 ```json
 {
@@ -288,220 +288,220 @@ Note: (a) le revisioni sono quelle lette oggi; il repo Qwen è stato modificato 
 }
 ```
 
-`run/server.json` (scritto dal gateway quando è su, cancellato all'uscita) contiene `{pid, port, started, model, owner: "chat"|"brain"|"cli"}`; il **token non è nel manifest**, ha il proprio file. Chiunque lo avvii (app o CLI) prende un lock (`run/lock`); gli altri si agganciano. Il manifest è l'**unico** contratto tra app e CLI: versione di schema, campi solo aggiunti.
+`run/server.json` (written by the gateway when it is up, deleted on exit) contains `{pid, port, started, model, owner: "chat"|"brain"|"cli"}`; the **token is not in the manifest**, it has its own file. Whoever starts it (app or CLI) takes a lock (`run/lock`); the others attach. The manifest is the **only** contract between app and CLI: schema version, fields only added.
 
-### 6.3 La CLI
+### 6.3 The CLI
 
-- All'avvio `eri` legge `local-models.json`. Se c'è un modello installato registra un secondo provider **`eri-local`** accanto a `eri` (`pi.registerProvider`, API `openai-completions`) con `baseUrl: http://127.0.0.1:<porta>/v1` e il token del file. **`checkBaseUrl` lo accetta già** (loopback), il token passa `isValidToken` (token68) [codice]. Modello `input: ["text","image"]` se `vision`, `contextWindow` = contesto caricato **meno il margine** (`effectiveWindow`) [codice], `maxTokens` più basso del server, `reasoning` dal catalogo, `cost: 0`.
-- Se il gateway non è su: `eri` lo avvia con `eri-local ensure-running --json` (processo staccato), poi attende `/health`. Se `eri-local` non c'è: messaggio chiaro («apri ERI Chat una volta» o `eri local install`, Fase 1: scarica il binario dalle release `desktop-v*`).
-- Comandi nuovi (Fase 1): `eri local status|list|use <id>|stop`. Selezione in sessione: `/model` di Pi mostra «eri-local/<modello>» con il badge.
-- **Gli strumenti sono quelli di Pi** (file, shell, web) con i **suoi cancelli di approvazione** [codice: SPEC §93, `eri-pi/core/policy`]: nulla di nuovo da progettare per la strada B nella CLI.
-- Il server non è coinvolto: `eri` funziona anche senza login se c'è un modello locale (oggi senza login in modalità non interattiva esce con codice 4 [codice: `run.ts`]; con `eri-local` il codice 4 non scatta).
+- At start `eri` reads `local-models.json`. If a model is installed it registers a second provider **`eri-local`** next to `eri` (`pi.registerProvider`, API `openai-completions`) with `baseUrl: http://127.0.0.1:<port>/v1` and the file's token. **`checkBaseUrl` already accepts it** (loopback), the token passes `isValidToken` (token68) [code]. Model `input: ["text","image"]` if `vision`, `contextWindow` = loaded context **minus the margin** (`effectiveWindow`) [code], `maxTokens` lower than the server's, `reasoning` from the catalogue, `cost: 0`.
+- If the gateway is not up: `eri` starts it with `eri-local ensure-running --json` (detached process), then waits for `/health`. If `eri-local` is not there: clear message ("open ERI Chat once" or `eri local install`, Phase 1: downloads the binary from the `desktop-v*` releases).
+- New commands (Phase 1): `eri local status|list|use <id>|stop`. In-session selection: Pi's `/model` shows "eri-local/<model>" with the badge.
+- **The tools are Pi's** (file, shell, web) with **its approval gates** [code: SPEC §93, `eri-pi/core/policy`]: nothing new to design for route B in the CLI.
+- The server is not involved: `eri` also works without login if there is a local model (today without login in non-interactive mode it exits with code 4 [code: `run.ts`]; with `eri-local` code 4 does not trigger).
 
-### 6.4 La WebView che parla a `http://127.0.0.1`
+### 6.4 The WebView that talks to `http://127.0.0.1`
 
-Il problema: la pagina è `https://<server>/chat.html`; il gateway è `http://127.0.0.1:<porta>`. Tre ostacoli: **contenuto misto**, **CORS**, **Private Network Access** (le richieste da un'origine pubblica verso una rete privata/loopback richiedono un preflight e, da Chrome 142 in poi [ipotesi: da riverificare], un permesso dell'utente).
+The problem: the page is `https://<server>/chat.html`; the gateway is `http://127.0.0.1:<port>`. Three obstacles: **mixed content**, **CORS**, **Private Network Access** (requests from a public origin to a private/loopback network require a preflight and, from Chrome 142 on [hypothesis: to be re-verified], a user permission).
 
-| Opzione | Come | Pro | Contro |
+| Option | How | Pros | Cons |
 |---|---|---|---|
-| **1. `fetch` verso il gateway** (+ CORS stretto e token iniettato) | `initialization_script` (lo usiamo già per `not_found_guard` [codice: `lib.rs`]) mette `window.__ERI_LOCAL__ = {base, token}` **solo** nelle finestre del server; il gateway risponde al preflight con `Access-Control-Allow-Origin: <origine del server configurato>` (mai `*`), `Access-Control-Allow-Private-Network: true`, `Vary: Origin` | Nessuna capability, nessun IPC; streaming SSE nativo; stesso codice del client web per ogni modello OpenAI-compatibile | Contenuto misto/PNA **da verificare** su WKWebView e WebView2; il token è visibile al JS della pagina (è la fiducia che abbiamo nella pagina del server) |
-| 2. Comandi Tauri (IPC) | `invoke('local_chat_stream')` con `Channel` | Il token non esce da Rust | **Richiede una capability per le pagine remote** — la regola esplicita del repo è il contrario («never add `remote.urls`», un XSS sul server otterrebbe IPC) [codice: `capabilities/setup.json`, README]. La capability dinamica a runtime (`add_capability`) esiste in Tauri 2 [ipotesi: non riletta]; comunque riapre la porta che abbiamo chiuso |
-| 3. Schema URI personalizzato (`eri-local://`) | `register_asynchronous_uri_scheme_protocol` | Nessuna porta TCP | Risposte **non in streaming** (corpo intero) [ipotesi: da verificare]: la chat non scorrerebbe; su WebView2 diventa `http://eri-local.localhost`, di nuovo contenuto misto/CORS |
-| 4. Il server fa da ponte (la pagina chiama il server, il server chiama il computer) | = Strada A | — | È un'altra architettura (§7), con tutti i suoi costi |
+| **1. `fetch` to the gateway** (+ strict CORS and injected token) | `initialization_script` (we already use it for `not_found_guard` [code: `lib.rs`]) sets `window.__ERI_LOCAL__ = {base, token}` **only** in the server's windows; the gateway answers the preflight with `Access-Control-Allow-Origin: <configured server's origin>` (never `*`), `Access-Control-Allow-Private-Network: true`, `Vary: Origin` | No capability, no IPC; native SSE streaming; same code as the web client for any OpenAI-compatible model | Mixed content/PNA **to be verified** on WKWebView and WebView2; the token is visible to the page's JS (it is the trust we have in the server's page) |
+| 2. Tauri commands (IPC) | `invoke('local_chat_stream')` with `Channel` | The token does not leave Rust | **Requires a capability for remote pages**: the repo's explicit rule is the opposite ("never add `remote.urls`", an XSS on the server would get IPC) [code: `capabilities/setup.json`, README]. The runtime dynamic capability (`add_capability`) exists in Tauri 2 [hypothesis: not re-read]; anyway it reopens the door we closed |
+| 3. Custom URI scheme (`eri-local://`) | `register_asynchronous_uri_scheme_protocol` | No TCP port | **Non-streaming** responses (whole body) [hypothesis: to be verified]: the chat would not scroll; on WebView2 it becomes `http://eri-local.localhost`, again mixed content/CORS |
+| 4. The server acts as a bridge (the page calls the server, the server calls the computer) | = Route A | — | It is another architecture (§7), with all its costs |
 
-**Raccomandazione: opzione 1**, con una **prova obbligatoria in Fase 0** su un Mac e un PC Windows reali (non si può provare in CI). Cosa si sa e cosa no:
+**Recommendation: option 1**, with a **mandatory trial in Phase 0** on a real Mac and a real Windows PC (it cannot be tried in CI). What is known and what is not:
 
-- **WebView2 (Chromium)**: `http://127.0.0.1` è «potenzialmente affidabile», quindi il contenuto misto non lo blocca [ipotesi, comportamento noto di Chromium]; PNA: il preflight sì, il prompt di permesso è la variabile [ipotesi].
-- **WKWebView (WebKit)**: trattamento di `127.0.0.1` da `https` **non verificato**; WebKit è stato storicamente più rigido sul contenuto misto. Se blocca, il piano B è l'opzione 2 limitata a **un solo comando** `local_fetch` con capability **scoped all'origine del server** e **solo inferenza**; richiede una decisione del titolare perché cambia il modello di sicurezza (domanda 5).
-- In ogni caso, il gateway **non fa nulla oltre l'inferenza**: nessuno strumento, nessun file. Il rischio residuo di un XSS sul server che «usa il modello locale» è quindi consumo di CPU e lettura dei prompt che esso stesso invia; non di dati del computer.
+- **WebView2 (Chromium)**: `http://127.0.0.1` is "potentially trustworthy", so mixed content does not block it [hypothesis, known Chromium behaviour]; PNA: the preflight yes, the permission prompt is the variable [hypothesis].
+- **WKWebView (WebKit)**: treatment of `127.0.0.1` from `https` **not verified**; WebKit has historically been stricter on mixed content. If it blocks, plan B is option 2 limited to **a single command** `local_fetch` with a capability **scoped to the server's origin** and **inference only**; it requires a decision of the owner because it changes the security model (question 5).
+- In any case, the gateway **does nothing beyond inference**: no tools, no files. The residual risk of an XSS on the server that "uses the local model" is therefore CPU consumption and reading the prompts it itself sends; not the computer's data.
 
 ---
 
-## 7. Strada A, strada B e la strada C
+## 7. Route A, route B and route C
 
-### 7.0 Quello che c'è oggi [codice]
+### 7.0 What exists today [code]
 
-- Il ciclo agente di ERI (orchestratore) gira **sul server** (`brain-assist/assist/orchestrator.py`). Gli strumenti del Brain (memorie, documenti, journal, CRM, task, casa) stanno lì; il client manda il testo e vede lo stream.
-- Esiste già il meccanismo «**device_action**»: il server può chiedere al telefono di eseguire uno strumento *sul telefono* (timer, posizione) e **sospendere il turno finché non risponde** (`orchestrator.py`, SPEC §400). È il precedente della direzione server → client, ma per **strumenti**, non per il modello.
-- Il registry dei modelli sa servire solo modelli **LiteLLM** (`WIRED = {"chat": ("litellm",), "code": ("litellm",)}` in `model_registry.py`): un modello che vive su un computer non è rappresentabile oggi.
-- La CLI ha **già** un ciclo agente completo (Pi) con strumenti locali e approvazioni, e parla al server solo per il modello [codice: SPEC §93].
-- Il piano di CLI remota (`2026-11-16-eri-cli-sync-remote-and-integration.md`, §2) prevede già un **WebSocket in uscita** della macchina verso brain-assist, token legato alla macchina, revocabile, opt-in. Lo stesso canale si riusa.
+- ERI's agent loop (orchestrator) runs **on the server** (`brain-assist/assist/orchestrator.py`). The Brain's tools (memories, documents, journal, CRM, tasks, home) are there; the client sends the text and sees the stream.
+- The "**device_action**" mechanism already exists: the server can ask the phone to run a tool *on the phone* (timer, location) and **suspend the turn until it answers** (`orchestrator.py`, SPEC §400). It is the precedent for the server → client direction, but for **tools**, not for the model.
+- The model registry can serve only **LiteLLM** models (`WIRED = {"chat": ("litellm",), "code": ("litellm",)}` in `model_registry.py`): a model living on a computer is not representable today.
+- The CLI **already** has a complete agent loop (Pi) with local tools and approvals, and talks to the server only for the model [code: SPEC §93].
+- The remote CLI plan (`2026-11-16-eri-cli-sync-remote-and-integration.md`, §2) already foresees an **outgoing WebSocket** from the machine to brain-assist, token bound to the machine, revocable, opt-in. The same channel is reused.
 
-### 7.1 Strada B: modello locale, strumenti solo del computer
+### 7.1 Route B: local model, only the computer's tools
 
-Cosa vede il modello: file, shell, web **del computer**; **niente Brain**.
+What the model sees: files, shell, web **of the computer**; **no Brain**.
 
-- **CLI:** è già fatta nel senso importante: Pi con provider `eri-local` ha i suoi strumenti e i cancelli. Costo: il provider (§6.3). **Per questo la fase 1 parte dalla CLI.**
-- **App desktop:** la pagina chat è del server e non ha IPC, quindi **non può** eseguire strumenti sul computer. In fase 1 la chat locale è **solo conversazione e visione** (testo, immagini incollate, allegati letti dal browser), senza strumenti. Chi vuole file e shell con il modello locale usa la CLI. È una limitazione onesta, non un dettaglio: la «B» completa nell'app richiederebbe un ciclo agente nel client con strumenti privilegiati, cioè esattamente la capability remota che il repo vieta.
-- **Privacy:** massima. Nessuna richiesta lascia il computer; nessun token del server serve.
-- **Limiti:** nessuna memoria personale, nessun documento, nessun task. Contesto 16-32k contro 122k del server.
+- **CLI:** it is already done in the important sense: Pi with the `eri-local` provider has its tools and gates. Cost: the provider (§6.3). **That is why phase 1 starts from the CLI.**
+- **Desktop app:** the chat page belongs to the server and has no IPC, so it **cannot** run tools on the computer. In phase 1 the local chat is **conversation and vision only** (text, pasted images, attachments read by the browser), without tools. Whoever wants files and shell with the local model uses the CLI. It is an honest limitation, not a detail: the complete "B" in the app would require an agent loop in the client with privileged tools, i.e. exactly the remote capability the repo forbids.
+- **Privacy:** maximum. No request leaves the computer; no server token is needed.
+- **Limits:** no personal memory, no documents, no tasks. Context 16-32k against the server's 122k.
 
-### 7.2 Strada A: il server chiama il modello sul computer
+### 7.2 Route A: the server calls the model on the computer
 
-Obiettivo: usare il Brain **completo** (tutti gli strumenti, cron, WhatsApp, app telefono) con il modello che gira sul Mac.
+Goal: use the **complete** Brain (all tools, cron, WhatsApp, phone apps) with the model running on the Mac.
 
-**A1: diretto via Tailscale.** Il server apre `https://<nome-macchina>.<tailnet>:<porta>` verso il gateway.
-- Serve che il gateway ascolti su un'interfaccia tailnet (non loopback): **abbassa** la sicurezza del §6.1 (porta raggiungibile da tutta la rete privata), richiede TLS (certificato Tailscale) e un secondo token per dispositivo.
-- Il server gira in un container Docker: la raggiungibilità dell'IP tailnet dal container **non è verificata** [ipotesi: il traffico esce via host, ma serve provarlo].
-- Scoperta: ogni app comunica al server nome e porta alla registrazione; se il nome cambia, si rompe.
-- Dipende dal fatto che *ogni* computer sia in Tailscale (nel nostro caso lo sono i Mac della seconda persona e del titolare; **Windows non verificato**).
+**A1: direct via Tailscale.** The server opens `https://<machine-name>.<tailnet>:<port>` towards the gateway.
+- It requires the gateway to listen on a tailnet interface (not loopback): it **lowers** the security of §6.1 (port reachable from the whole private network), requires TLS (Tailscale certificate) and a second token per device.
+- The server runs in a Docker container: the reachability of the tailnet IP from the container is **not verified** [hypothesis: traffic goes out via the host, but it must be tried].
+- Discovery: every app tells the server name and port at registration; if the name changes, it breaks.
+- It depends on *every* computer being in Tailscale (in our case the Macs of the second person and the owner are; **Windows not verified**).
 
-**A2: canale in uscita dal computer (raccomandato per A).** L'app (o `eri-local`) apre un **WebSocket verso brain-assist**, autenticato con un **token di dispositivo** (lo stesso schema `app-<user>-eri-cli-<host>` già in uso [codice: SPEC §93.2, §94]), e annuncia `{device_id, label, models:[{id, context, vision, tools}]}`; heartbeat ogni 20 s.
-- Il server **non apre nessuna connessione verso il computer**: niente porte, niente Tailscale richiesto, funziona dietro qualsiasi NAT, dalla rete di casa e fuori. Le uniche cose sulla rete sono quelle che l'app già fa (HTTPS in uscita verso il server).
-- Il server tratta il computer come un **backend d'inferenza**: invia `{type:"infer", id, request}` (una richiesta `chat/completions` con messaggi, definizioni di strumenti e parametri), il computer risponde con chunk `delta` e un `done`. Le definizioni di strumento sono **dati** passati al modello; se il modello chiede una chiamata, torna al server come `tool_calls` e **la esegue il server**. **Il computer non esegue nulla che arrivi dal server**: l'app accetta solo il tipo `infer`, con schema validato (nessun URL, nessun percorso, nessuna stringa che diventa argv), limite di dimensione e di durata. Il server non può far eseguire comandi: ha un canale in cui entrano solo token.
-- **Integrazione:** brain-assist espone un endpoint interno `/v1/internal/device-llm/<device_id>/v1/chat/completions` (che tiene il WebSocket e traduce), e **LiteLLM lo vede come un normale `openai/…` con `api_base` interno**. Così budget, alias, thinking-presets e registry restano com'erano; il registry guadagna un campo `device: <id>` e `available` calcolato dall'heartbeat (oggi il campo `available` esiste già per i modelli non cablati [codice: `model_registry.py`]).
-- **Chi lo può usare:** il modello è visibile **solo al proprietario del dispositivo** (stesso criterio di BYOK: «un altro scope → 404» [codice: SPEC §73.2]). La seconda persona non vede il Mac del titolare e viceversa.
+**A2: outgoing channel from the computer (recommended for A).** The app (or `eri-local`) opens a **WebSocket to brain-assist**, authenticated with a **device token** (the same `app-<user>-eri-cli-<host>` scheme already in use [code: SPEC §93.2, §94]), and announces `{device_id, label, models:[{id, context, vision, tools}]}`; heartbeat every 20 s.
+- The server **opens no connection towards the computer**: no ports, no Tailscale required, works behind any NAT, from the home network and outside. The only things on the network are those the app already does (outgoing HTTPS to the server).
+- The server treats the computer as an **inference backend**: it sends `{type:"infer", id, request}` (a `chat/completions` request with messages, tool definitions and parameters), the computer answers with `delta` chunks and a `done`. The tool definitions are **data** passed to the model; if the model asks for a call, it goes back to the server as `tool_calls` and **the server executes it**. **The computer executes nothing that comes from the server**: the app accepts only the `infer` type, with a validated schema (no URL, no path, no string that becomes argv), size and duration limit. The server cannot make it run commands: it has a channel into which only tokens enter.
+- **Integration:** brain-assist exposes an internal endpoint `/v1/internal/device-llm/<device_id>/v1/chat/completions` (which holds the WebSocket and translates), and **LiteLLM sees it as a normal `openai/…` with an internal `api_base`**. So budget, aliases, thinking presets and registry stay as they were; the registry gains a `device: <id>` field and an `available` computed from the heartbeat (today the `available` field already exists for unwired models [code: `model_registry.py`]).
+- **Who can use it:** the model is visible **only to the device's owner** (same criterion as BYOK: "another scope → 404" [code: SPEC §73.2]). The second person does not see the owner's Mac and vice versa.
 
-**Computer spento, in sospensione, offline.**
-- Heartbeat assente per > 45 s → il modello passa a `available: false`, con motivo «Computer non raggiungibile» (nel selettore: voce grigia e badge «Locale · spento», come oggi per i modelli non disponibili [codice: SPEC §115.2]).
-- Un turno già avviato su quel modello che perde il canale: **errore chiaro** («Il computer si è disconnesso a metà risposta»), con il testo parziale conservato e il pulsante «Riprova con il modello del server». **Nessun ripiego silenzioso:** una chat scelta come «solo locale» non deve finire sul modello del server di nascosto (violerebbe la promessa di privacy); un ripiego è una **scelta per modello** (`fallback: "ask"|"server"|"none"`, predefinito `ask`).
-- Sospensione del Mac: il WebSocket cade; al risveglio l'app si ricollega con backoff. I processi pianificati del server (promemoria, briefing) **non** usano mai un modello da dispositivo (restano su modelli del server): un cron non può dipendere da un portatile.
+**Computer off, asleep, offline.**
+- Heartbeat missing for > 45 s → the model goes to `available: false`, with reason "Computer not reachable" (in the selector: grey entry and "Local · off" badge, as today for unavailable models [code: SPEC §115.2]).
+- A turn already started on that model that loses the channel: **clear error** ("The computer disconnected mid-answer"), with the partial text kept and a "Retry with the server's model" button. **No silent fallback:** a chat chosen as "local only" must not end up on the server's model in secret (it would violate the privacy promise); a fallback is a **per-model choice** (`fallback: "ask"|"server"|"none"`, default `ask`).
+- Mac sleep: the WebSocket drops; on wake the app reconnects with backoff. The server's scheduled processes (reminders, briefings) **never** use a device model (they stay on server models): a cron cannot depend on a laptop.
 
-**Latenza del tool-calling [ipotesi, da misurare].** Il cammino è server ↔ computer per ogni passo del ciclo. La rete è trascurabile; il costo vero è il **prefill**: gli schemi degli strumenti del server sono grandi (su Hermes erano ~14k token [codice: CLAUDE.md]; quelli di brain-assist non sono stati misurati qui). Un Mac con 12B-26B fa prefill nell'ordine di centinaia di tok/s [ipotesi] → **decine di secondi al primo messaggio**, poi `cache_prompt` rende i passi successivi economici *se il prefisso resta identico* (la stessa trappola di `reasoning_effort` descritta per il server [codice: CLAUDE.md]). Servono: set di strumenti ridotto per modelli locali, contesto massimo del dispositivo dichiarato nel registry (la logica `effectiveWindow` c'è già per la CLI [codice]), e condensazione automatica già esistente [codice: «condense»].
+**Tool-calling latency [hypothesis, to be measured].** The path is server ↔ computer for every step of the loop. The network is negligible; the real cost is the **prefill**: the server's tool schemas are large (on Hermes they were ~14k tokens [code: CLAUDE.md]; brain-assist's have not been measured here). A Mac with 12B-26B does prefill in the order of hundreds of tok/s [hypothesis] → **tens of seconds at the first message**, then `cache_prompt` makes the following steps cheap *if the prefix stays identical* (the same trap as `reasoning_effort` described for the server [code: CLAUDE.md]). Needed: a reduced tool set for local models, the device's maximum context declared in the registry (the `effectiveWindow` logic already exists for the CLI [code]), and the already existing automatic condensation [code: "condense"].
 
-**Costo di A:** nuovo tipo di provider nel registry, endpoint relay, protocollo WebSocket con versioni, riconnessione, flusso di cancellazione, quota per dispositivo, UI di gestione dispositivi, test di integrazione che richiedono due peer. Stima 10-12 giorni, e *manutenzione permanente*.
+**Cost of A:** new provider type in the registry, relay endpoint, versioned WebSocket protocol, reconnection, cancellation flow, per-device quota, device management UI, integration tests that require two peers. Estimate 10-12 days, and *permanent maintenance*.
 
-### 7.3 Strada C (non richiesta, consigliata): ciclo sul client, strumenti del Brain da remoto
+### 7.3 Route C (not requested, recommended): loop on the client, Brain tools remote
 
-Il ciclo agente gira **sul computer** (nella CLI è Pi, già pronto); gli strumenti del Brain sono chiamati **come MCP sul server**, in uscita dal computer, con il token del dispositivo: il server espone già `mem0-mcp` (:8767) e `eri-coding-mcp` (:8768) con Bearer [codice: CLAUDE.md], e la CLI ha già login e token di dispositivo [codice: SPEC §94].
+The agent loop runs **on the computer** (in the CLI it is Pi, already ready); the Brain's tools are called **as MCP on the server**, outgoing from the computer, with the device token: the server already exposes `mem0-mcp` (:8767) and `eri-coding-mcp` (:8768) with Bearer [code: CLAUDE.md], and the CLI already has login and device token [code: SPEC §94].
 
-- Il **modello resta locale**; i dati del Brain che il modello vede vanno dal server al computer (come qualsiasi chat già fa) e **non** vanno a terzi.
-- **Nessun canale in ingresso sul computer, nessun tunnel, nessun problema di sospensione**: se il computer dorme, nessuno lo cerca.
-- Il server **non può** far eseguire nulla al computer, perché non lo chiama mai.
-- Scelta degli strumenti: solo **lettura** all'inizio (`search_memories`, `search_documents`, `ask_brain`, `get_journal`, `list_tasks`…); scrittura con approvazione.
-- Limite: non serve all'app desktop in fase 1 (la pagina web non ha il ciclo client-side), né a WhatsApp/telefono/cron. Per quelli, A.
+- The **model stays local**; the Brain data the model sees goes from the server to the computer (as any chat already does) and does **not** go to third parties.
+- **No incoming channel on the computer, no tunnel, no sleep problem**: if the computer sleeps, nobody looks for it.
+- The server **cannot** make the computer execute anything, because it never calls it.
+- Choice of tools: **read-only** at first (`search_memories`, `search_documents`, `ask_brain`, `get_journal`, `list_tasks`…); writing with approval.
+- Limit: it does not serve the desktop app in phase 1 (the web page has no client-side loop), nor WhatsApp/phone/cron. For those, A.
 
-### 7.4 Confronto e raccomandazione a fasi
+### 7.4 Comparison and phased recommendation
 
 | | **B** | **C** | **A1** | **A2** |
 |---|---|---|---|---|
-| Brain completo | no | sola lettura (poi scrittura) | sì | sì |
-| Privacy del modello | locale | locale | locale; traffico server→computer | locale; canale in uscita |
-| Porte aperte sul computer | nessuna (loopback) | nessuna | **sì, sulla rete privata** | nessuna |
-| Funziona a computer spento | no (è il computer) | no | no | no (indisponibile, chiaro) |
-| Funziona da telefono/WhatsApp/cron | no | no | sì (se acceso) | sì (se acceso) |
-| Rischio sicurezza | minimo | basso | medio | basso |
-| Stima | in Fase 1 | ~5 gg | ~8 gg | ~11 gg |
-| Dipendenze nuove | nessuna | login CLI | Tailscale su tutti | WS + registry device |
+| Complete Brain | no | read-only (then write) | yes | yes |
+| Model privacy | local | local | local; server→computer traffic | local; outgoing channel |
+| Open ports on the computer | none (loopback) | none | **yes, on the private network** | none |
+| Works with the computer off | no (it is the computer) | no | no | no (unavailable, clear) |
+| Works from phone/WhatsApp/cron | no | no | yes (if on) | yes (if on) |
+| Security risk | minimal | low | medium | low |
+| Estimate | in Phase 1 | ~5 days | ~8 days | ~11 days |
+| New dependencies | none | CLI login | Tailscale on all | WS + device registry |
 
-**Percorso raccomandato:**
-1. **Fase 1: B.** CLI con provider `eri-local` + app con chat locale senza strumenti. Zero rischio nuovo, valore subito, offline.
-2. **Fase 2: C** nella CLI (Brain in lettura da un ciclo locale). Costo basso, grande valore per «modello locale con la mia memoria».
-3. **Fase 3: A2**, solo se emerge la necessità di usare il modello del Mac da telefono/WhatsApp/web o di far lavorare gli agenti del server su di esso. Fino ad allora il costo di manutenzione non è giustificato. **A1 non si fa** (porta aperta, dipendenza da Tailscale ovunque).
-
----
-
-## 8. Integrazione UI
-
-### 8.1 Dove stanno le impostazioni (regola di ERI)
-
-La regola del titolare del 27/10 (SPEC §182.1) è: *le impostazioni che sono una scelta della persona stanno sul server e si modificano sul web; **ma quelle legate al dispositivo restano sul dispositivo** e il web le può elencare in sola lettura per dispositivo*. I modelli locali sono per definizione **legati al computer** (file, RAM, disco, motore): per questo il pannello **non** è una pagina del sito. Ma non si scrive «solo nell'app» in silenzio:
-
-- **Pannello «Modelli locali»** = finestra del **desktop**, pagina HTML inclusa nell'app (`ui/`, accanto a `setup`), con **capability propria e stretta** (`models`: `local_hardware`, `local_catalog`, `local_install`, `local_remove`, `local_use`, `local_status`), come `setup.json` [codice]. Aperta da: menu dell'app («Modelli locali…», ⌘⇧M), icona nel tray, e dal selettore di chat («Gestisci modelli locali»).
-- **Sito web, Impostazioni → Chat e modelli** (IA a 6 pagine [codice: `2026-11-18-settings-information-architecture.md`]): una riga «Sui tuoi computer» in **sola lettura**, che riusa `PUT /v1/app/settings/devices/{device_id}` (campi `local` scalari, già previsto per ogni app [codice: SPEC §182.2]): `local_models_installed: 2`, `local_model_active: …`, `local_model_ready: true`. Con «Dimentica» come per i telefoni. Così il titolare vede da dove arriva un badge «Locale» senza che il server sappia altro.
-- **Non** si cambia il testo di sistema o i prompt: restano in inglese [codice: SPEC §182.1].
-
-### 8.2 Contenuto del pannello
-
-1. **Il tuo computer**: «Mac con chip Apple M3, 24 GB, 41 GB liberi, a rete elettrica». Se la rilevazione è incerta (§3.2) lo dice e mostra il valore usato.
-2. **Consigliati per te** (max 3, con una sola «scelta consigliata»): nome, dimensione, «circa N token/s» (dichiarata come stima fino alla prima misura), capacità (visione, strumenti, lingue), licenza. Un modello che non entra compare in «Altri» **con il motivo** («servono 17 GB, ne hai 15,8 disponibili per la GPU»).
-3. **Installati**: stato, «Usa», «Rimuovi», «Prova» (una domanda con misura di velocità).
-4. **Avanzate**: cartella, minuti di inattività, contesto, «Vulkan/CUDA» (Windows), «Esporta registro».
-5. **Avviso di licenza** prima di ogni primo download; **riepilogo di ciò che si scarica** (dimensione, host).
-
-### 8.3 Selettore di modello in chat
-
-`ModelLocation.LOCAL` esiste già come valore («`local` (on-device) is not derived from a registry row … a future desktop app has its own on-device models») [codice: SPEC §115.1, `mem0-dashboard/js/chat/models.js`]. La pagina, se trova `window.__ERI_LOCAL__`, **aggiunge** una riga «Gemma 4 26B-A4B · Locale» costruita dal gateway (`/v1/models`), con il badge colore già previsto, e un indicatore «si sta caricando» quando il motore è spento. Nessun testo descrittivo, in linea con la regola «una riga, un'etichetta» (§115). Le strutture Android (`CodeModelInfo.location()`) e web (`modelLocation()`) non cambiano.
-
-### 8.4 Dove finiscono le conversazioni locali
-
-Una chat con il modello locale ha un vincolo: **non** deve toccare il server a meno che la persona lo chieda. Due scelte:
-- (predefinita) **solo sul dispositivo**: nella WebView, `IndexedDB` della pagina (l'archivio dati della WebView è già condiviso fra le finestre dell'app [codice: README]); non compare nella cronologia delle altre app.
-- opzionale **«Sincronizza con la cronologia»**: pubblica i turni con l'endpoint esistente `offline-turns` (`POST /v1/history/conversations/{cid}/offline-turns`, «salvati così come sono, mai rieseguiti» [codice: SPEC §16.9]) già fatto per la chat offline del telefono.
-È una decisione di prodotto (domanda 3).
+**Recommended path:**
+1. **Phase 1: B.** CLI with `eri-local` provider + app with local chat without tools. Zero new risk, immediate value, offline.
+2. **Phase 2: C** in the CLI (Brain read-only from a local loop). Low cost, great value for "local model with my memory".
+3. **Phase 3: A2**, only if the need emerges to use the Mac's model from phone/WhatsApp/web or to make the server's agents work on it. Until then the maintenance cost is not justified. **A1 is not done** (open port, Tailscale dependency everywhere).
 
 ---
 
-## 9. Costi, rischi, test
+## 8. UI integration
 
-### 9.1 Cosa si prova in CI (Linux, `cargo test --locked`, `node --test`)
+### 8.1 Where the settings live (ERI's rule)
 
-- Funzioni pure: `recommend(Hardware, Catalog)`, la formula del budget, la riduzione del contesto, il confronto di versioni del catalogo — con **fixture** (Mac 8/16/24/32/64 GB, PC con 8/12/16/24 GiB di VRAM, solo CPU, disco pieno, batteria).
-- Verifica firma Ed25519 e rifiuto di: firma errata, catalogo scaduto, versione più vecchia, URL fuori dall'elenco, `launch` con flag non consentiti, sha256 diverso.
-- Downloader contro un server HTTP locale finto: ripresa (`Range`), ETag cambiato, disco pieno, hash errato, interruzione a metà.
-- **Gateway** contro un motore finto (un piccolo server che risponde in SSE): token mancante, `Host` sbagliato, `Origin` estraneo, preflight CORS/PNA, streaming, idle, un solo modello, ripartenza dopo un crash.
-- Provider della CLI (`eri-pi/core`): registrazione di `eri-local`, contesto effettivo, assenza di login, URL loopback.
-- Il manifest: lettura da parte di CLI e app, migrazione, scrittura atomica, lock.
-- Il test di **tool-calling d'ingresso** (§4.3) è una suite dati (prompt → chiamata attesa) che si lancia sul Mac del titolare, non in CI.
+The owner's rule of 27/10 (SPEC §182.1) is: *settings that are a person's choice live on the server and are edited on the web; **but those bound to the device stay on the device** and the web can list them read-only per device*. Local models are by definition **bound to the computer** (files, RAM, disk, engine): that is why the panel is **not** a page of the site. But "only in the app" is not written silently:
 
-### 9.2 Cosa serve macchina reale (solo Mac/Windows)
+- **"Local models" panel** = a window of the **desktop**, an HTML page included in the app (`ui/`, next to `setup`), with its **own strict capability** (`models`: `local_hardware`, `local_catalog`, `local_install`, `local_remove`, `local_use`, `local_status`), like `setup.json` [code]. Opened from: the app menu ("Local models…", ⌘⇧M), the tray icon, and the chat selector ("Manage local models").
+- **Website, Settings → Chat and models** (6-page IA [code: `2026-11-18-settings-information-architecture.md`]): a **read-only** "On your computers" row, reusing `PUT /v1/app/settings/devices/{device_id}` (scalar `local` fields, already foreseen for every app [code: SPEC §182.2]): `local_models_installed: 2`, `local_model_active: …`, `local_model_ready: true`. With "Forget" as for phones. So the owner sees where a "Local" badge comes from without the server knowing anything else.
+- The system text or prompts are **not** changed: they stay in English [code: SPEC §182.1].
 
-- Metal/Vulkan/CUDA: caricamento, velocità, memoria reale, `--list-devices`.
-- **WKWebView e WebView2**: contenuto misto, CORS/PNA, streaming (§6.4). È **il** rischio principale della Fase 1b.
-- Firma ad-hoc del motore su macOS arm64, esecuzione senza quarantena; Defender/SmartScreen su Windows con un `llama-server.exe` scaricato.
-- Sospensione/risveglio, batteria, disco quasi pieno, rete a consumo.
-- Il flusso di installazione con 8 GB di RAM (macchina vera o con un limite simulato).
-- Il sistema di rilascio dei desktop esiste solo manuale/tag [codice: `desktop-release.yml`: «CI is for producing installers»]: i test Rust dell'app si lanciano in locale (`cargo test --locked`, README). Il nuovo crate `eri-local-core` **non** dipende da Tauri, così i suoi test girano in CI Linux normale.
+### 8.2 Content of the panel
 
-### 9.3 Dimensione degli installer e licenze
+1. **Your computer**: "Mac with Apple M3 chip, 24 GB, 41 GB free, on mains power". If the detection is uncertain (§3.2) it says so and shows the value used.
+2. **Recommended for you** (max 3, with a single "recommended choice"): name, size, "about N tokens/s" (declared as an estimate until the first measurement), capabilities (vision, tools, languages), licence. A model that does not fit appears in "Others" **with the reason** ("17 GB needed, you have 15.8 available for the GPU").
+3. **Installed**: state, "Use", "Remove", "Try" (one question with a speed measurement).
+4. **Advanced**: folder, idle minutes, context, "Vulkan/CUDA" (Windows), "Export log".
+5. **Licence notice** before every first download; **summary of what is downloaded** (size, host).
 
-- **Installer desktop:** invariati (il motore e i modelli si scaricano a richiesta). La cartella dati cresce di 3-30 GB per modello.
-- Aggiunte al binario: `hyper`/`axum`, `ed25519-dalek`, `sysinfo`, `windows` — qualche MB in più [ipotesi]; `ureq` c'è già [codice].
-- **Licenze:** il motore è MIT [rete]; i sette modelli sono Apache-2.0 [rete] e **non sono ridistribuiti da noi** (li scarica la persona da Hugging Face), come per Gemma su Android [codice: `docs/legal/licensing-notes.md`, riga «Gemma 4 on-device»]. Va aggiornato `THIRD_PARTY_NOTICES.md` (motore, e le righe dei modelli). Il repo è AGPL-3.0-only [codice]: nessun conflitto, perché il motore è un processo separato e la sua licenza è permissiva. **Da rileggere la scheda di ogni modello prima di ogni uscita**, come si fa già per Gemma [codice: stessa nota].
+### 8.3 Model selector in chat
 
-### 9.4 Rischi principali
+`ModelLocation.LOCAL` already exists as a value ("`local` (on-device) is not derived from a registry row … a future desktop app has its own on-device models") [code: SPEC §115.1, `mem0-dashboard/js/chat/models.js`]. The page, if it finds `window.__ERI_LOCAL__`, **adds** a "Gemma 4 26B-A4B · Local" row built from the gateway (`/v1/models`), with the already foreseen colour badge, and a "loading" indicator when the engine is off. No descriptive text, in line with the rule "one row, one label" (§115). The Android structures (`CodeModelInfo.location()`) and web (`modelLocation()`) do not change.
 
-| Rischio | Impatto | Mitigazione |
+### 8.4 Where local conversations end up
+
+A chat with the local model has a constraint: it must **not** touch the server unless the person asks. Two choices:
+- (default) **on the device only**: in the WebView, the page's `IndexedDB` (the WebView's data store is already shared between the app's windows [code: README]); it does not appear in the history of the other apps.
+- optional **"Sync with history"**: publishes the turns with the existing `offline-turns` endpoint (`POST /v1/history/conversations/{cid}/offline-turns`, "saved as they are, never re-run" [code: SPEC §16.9]) already made for the phone's offline chat.
+It is a product decision (question 3).
+
+---
+
+## 9. Costs, risks, tests
+
+### 9.1 What is tried in CI (Linux, `cargo test --locked`, `node --test`)
+
+- Pure functions: `recommend(Hardware, Catalog)`, the budget formula, context reduction, catalogue version comparison, with **fixtures** (Mac 8/16/24/32/64 GB, PCs with 8/12/16/24 GiB of VRAM, CPU only, full disk, battery).
+- Ed25519 signature verification and rejection of: wrong signature, expired catalogue, older version, URL outside the list, `launch` with disallowed flags, different sha256.
+- Downloader against a fake local HTTP server: resume (`Range`), changed ETag, full disk, wrong hash, interruption midway.
+- **Gateway** against a fake engine (a small server that answers in SSE): missing token, wrong `Host`, foreign `Origin`, CORS/PNA preflight, streaming, idle, single model, restart after a crash.
+- CLI provider (`eri-pi/core`): registration of `eri-local`, effective context, absence of login, loopback URL.
+- The manifest: reading by CLI and app, migration, atomic write, lock.
+- The entry **tool-calling** test (§4.3) is a data suite (prompt → expected call) run on the owner's Mac, not in CI.
+
+### 9.2 What needs a real machine (Mac/Windows only)
+
+- Metal/Vulkan/CUDA: loading, speed, real memory, `--list-devices`.
+- **WKWebView and WebView2**: mixed content, CORS/PNA, streaming (§6.4). It is **the** main risk of Phase 1b.
+- Ad-hoc signing of the engine on macOS arm64, execution without quarantine; Defender/SmartScreen on Windows with a downloaded `llama-server.exe`.
+- Sleep/wake, battery, almost full disk, metered network.
+- The install flow with 8 GB of RAM (real machine or with a simulated limit).
+- The desktops' release system exists only manual/tag [code: `desktop-release.yml`: "CI is for producing installers"]: the app's Rust tests are run locally (`cargo test --locked`, README). The new `eri-local-core` crate does **not** depend on Tauri, so its tests run in normal Linux CI.
+
+### 9.3 Installer size and licences
+
+- **Desktop installers:** unchanged (the engine and models are downloaded on request). The data folder grows by 3-30 GB per model.
+- Additions to the binary: `hyper`/`axum`, `ed25519-dalek`, `sysinfo`, `windows`: a few MB more [hypothesis]; `ureq` is already there [code].
+- **Licences:** the engine is MIT [web]; the seven models are Apache-2.0 [web] and are **not redistributed by us** (the person downloads them from Hugging Face), as for Gemma on Android [code: `docs/legal/licensing-notes.md`, row "Gemma 4 on-device"]. `THIRD_PARTY_NOTICES.md` must be updated (engine, and the model rows). The repo is AGPL-3.0-only [code]: no conflict, because the engine is a separate process and its licence is permissive. **Re-read each model's card before every release**, as is already done for Gemma [code: same note].
+
+### 9.4 Main risks
+
+| Risk | Impact | Mitigation |
 |---|---|---|
-| WKWebView blocca `fetch` verso loopback | Chat locale da pagina web non funziona su macOS | Prova in Fase 0; piano B: comando IPC unico e scoped (domanda 5) |
-| Binario non firmato bloccato (Gatekeeper arm64 / Defender) | Il motore non parte | Firma ad-hoc dopo il download; nessuna quarantena; documentazione; eventuale firma vera = costo |
-| Stime di velocità/memoria sbagliate | Si propone un modello che non regge | Budget prudente, margine 20%, misura alla prima prova, «Prova» prima di «Usa» |
-| Compromissione del server → eseguibile malevolo | Esecuzione di codice sul computer | **Catalogo firmato con chiave offline**, chiave pubblica nell'app, lista consentita di flag/host |
-| Una build di llama.cpp regredisce | Modelli che non partono | Build **fissata** nel catalogo, rollback alla precedente |
-| Altri processi sul computer usano il gateway | Consumo di risorse/lettura prompt | Token 256 bit, `Host`/`Origin`, 127.0.0.1, porta casuale |
-| Il contesto locale (16-32k) rompe i prompt del server (122k) | Risposte troncate | Contesto effettivo nel manifest/registry, condensazione automatica |
-| Qualità del modello in italiano non adeguata | Delusione | Scheda di ingresso con domande reali; etichetta onesta «piccolo, può sbagliare» sui modelli 1-3 |
-| Costi di banda/spazio | Download di 20+ GB | Avviso prima, ripresa, «solo Wi-Fi» |
+| WKWebView blocks `fetch` to loopback | Local chat from the web page does not work on macOS | Trial in Phase 0; plan B: single scoped IPC command (question 5) |
+| Unsigned binary blocked (Gatekeeper arm64 / Defender) | The engine does not start | Ad-hoc signing after download; no quarantine; documentation; possibly real signing = cost |
+| Wrong speed/memory estimates | A model is proposed that does not hold up | Prudent budget, 20% margin, measurement at first trial, "Try" before "Use" |
+| Server compromise → malicious executable | Code execution on the computer | **Catalogue signed with an offline key**, public key in the app, allow list of flags/hosts |
+| A llama.cpp build regresses | Models that do not start | **Pinned** build in the catalogue, rollback to the previous |
+| Other processes on the computer use the gateway | Resource consumption/reading prompts | 256-bit token, `Host`/`Origin`, 127.0.0.1, random port |
+| Local context (16-32k) breaks the server's prompts (122k) | Truncated answers | Effective context in manifest/registry, automatic condensation |
+| Model quality in Italian not adequate | Disappointment | Entry card with real questions; honest label "small, may make mistakes" on models 1-3 |
+| Bandwidth/space costs | Downloads of 20+ GB | Notice beforehand, resume, "Wi-Fi only" |
 
 ---
 
-## 10. Piano a fasi
+## 10. Phased plan
 
-Giorni di lavoro di una persona (o di un agente con revisione), **stime**, senza attese di revisione e senza il tempo per i rilasci.
+Working days of one person (or an agent with review), **estimates**, without review waits and without time for releases.
 
-| Fase | Contenuto | Giorni |
+| Phase | Content | Days |
 |---|---|---|
-| **0. Prove** | Su un Mac M3 24 GB: `llama-server` pinnato, i modelli 3-5 (tok/s, prefill, memoria, `--list-devices`, KV per 1k token, tool-calling con `eri`); firma ad-hoc/quarantena; `fetch` da pagina https a loopback in WKWebView; stessa cosa su un PC Windows (WebView2, Defender, Vulkan). Risultato: numeri reali per il catalogo e la decisione sul §6.4. Nessun codice di prodotto | **3** |
-| **1. Core + CLI (strada B)** | Crate `eri-local-core` (hardware, raccomandazione, catalogo+firma, downloader, supervisore, gateway), binario `eri-local`, manifest condiviso, script `local_catalog.py`, provider `eri-local` nella CLI + `eri local …`, test CI. Doc e nota licenze | **8** |
-| **1b. Desktop** | Finestra «Modelli locali» con capability stretta, iniezione `__ERI_LOCAL__`, riga nel selettore (web), chat locale senza strumenti, storia locale/sincronizzazione, report stato a SPEC §182 (sola lettura nel sito), stringhe it/en | **6** |
-| **2. Strada C** | Nella CLI: strumenti del Brain in lettura via MCP verso il server con token di dispositivo; approvazioni per la scrittura; regole per il set ridotto di strumenti | **5** |
-| **3. Strada A2** | Canale WebSocket, relay `/v1/internal/device-llm`, registry `device`, disponibilità/heartbeat, errori, UI dispositivi, test d'integrazione, quote | **11** |
+| **0. Trials** | On an M3 Mac 24 GB: pinned `llama-server`, models 3-5 (tok/s, prefill, memory, `--list-devices`, KV per 1k tokens, tool-calling with `eri`); ad-hoc signing/quarantine; `fetch` from an https page to loopback in WKWebView; the same on a Windows PC (WebView2, Defender, Vulkan). Result: real numbers for the catalogue and the decision on §6.4. No product code | **3** |
+| **1. Core + CLI (route B)** | `eri-local-core` crate (hardware, recommendation, catalogue+signature, downloader, supervisor, gateway), `eri-local` binary, shared manifest, `local_catalog.py` script, `eri-local` provider in the CLI + `eri local …`, CI tests. Docs and licence note | **8** |
+| **1b. Desktop** | "Local models" window with strict capability, `__ERI_LOCAL__` injection, row in the selector (web), local chat without tools, local history/sync, state report to SPEC §182 (read-only on the site), it/en strings | **6** |
+| **2. Route C** | In the CLI: Brain tools read-only via MCP to the server with a device token; approvals for writing; rules for the reduced tool set | **5** |
+| **3. Route A2** | WebSocket channel, `/v1/internal/device-llm` relay, registry `device`, availability/heartbeat, errors, devices UI, integration tests, quotas | **11** |
 
-Totale fino alla 1b: **~17 giorni**; con C: ~22; con A2: ~33. **Servono dal titolare:**
+Total up to 1b: **~17 days**; with C: ~22; with A2: ~33. **Needed from the owner:**
 
-- una serata sul Mac M3 per la Fase 0 e un PC Windows per i test (e la seconda persona, con il suo Mac, per un collaudo vero);
-- la **chiave di firma del catalogo** (generata sul suo computer, la pubblica va nell'app);
-- le decisioni della §11;
-- nessun account Hugging Face né chiavi API (i file sono pubblici [rete]);
-- la scelta su una eventuale firma vera di macOS/Windows (costi, §11 domanda 4).
-
----
-
-## 11. Domande aperte (6)
-
-1. **Firma e chiave del catalogo.** *Raccomando:* firma Ed25519 con chiave offline del titolare, due chiavi accettate, motore **dentro** la busta firmata; senza questo non si scarica un eseguibile. Alternativa (solo sha256 dal server) rifiutata.
-2. **Quando fare A.** *Raccomando:* B adesso, C subito dopo, **A2 solo su un bisogno concreto** (usare il modello del Mac da telefono/WhatsApp/cron). A1 mai.
-3. **Le chat locali restano sul computer o si sincronizzano?** *Raccomando:* **solo sul computer** per impostazione predefinita (coerente con la privacy), con interruttore «sincronizza con la cronologia» per chi lo vuole, riusando `offline-turns`.
-4. **Firma vera dei binari (Apple Developer ID, certificato Windows)?** *Raccomando:* non ora. Firma ad-hoc e nessuna quarantena sul motore; rivalutare se la Fase 0 mostra blocchi di Defender o se il prodotto esce dalla cerchia di casa. È un costo ricorrente e un'identità legale, quindi decide il titolare.
-5. **Se WKWebView blocca `fetch` verso loopback, accettiamo un comando IPC unico per le pagine del server?** *Raccomando:* sì, **solo** se la prova lo rende inevitabile, con una capability a un solo comando (`local_fetch`), limitata all'origine configurata e **solo inferenza**; altrimenti si rinuncia alla chat locale sulla WebView di macOS e si dice chiaramente.
-6. **Vulkan o CUDA di serie su Windows NVIDIA?** *Raccomando:* **Vulkan** (un archivio, nessun runtime, nessuna dipendenza di driver) e CUDA come opzione avanzata; decisione definitiva dopo il confronto in Fase 0 (se CUDA fosse molto più veloce, si propone nel pannello, non si impone).
+- an evening on the M3 Mac for Phase 0 and a Windows PC for the tests (and the second person, with their Mac, for a real trial);
+- the **catalogue signing key** (generated on their computer, the public one goes in the app);
+- the decisions of §11;
+- no Hugging Face account nor API keys (the files are public [web]);
+- the choice on a possible real macOS/Windows signing (costs, §11 question 4).
 
 ---
 
-## Appendice. Cosa è stato verificato, e come
+## 11. Open questions (6)
 
-**Nel codice (lettura di `main` a `06f57a06`):** `apps/eri-desktop` (`lib.rs`, `config.rs`, `README.md`, capability `setup.json`, `Cargo.toml`, `tauri.conf.json`, `entitlements.plist`, workflow di rilascio); `eri-pi/core/src/provider.ts` e `eri-pi/cli/src/{run,store}.ts`; `brain-assist/assist/model_registry.py`; SPEC §73, §93, §115, §182, §200 e §16.9; `docs/design/` (CLI remota, IA delle impostazioni, parità iOS/Android); `docs/legal/licensing-notes.md`; il catalogo locale Android (`LocalModelCatalog.kt`); il piano `_plans/ios-android-parity-20261124.md` (dove il modello on-device è «n/a su iOS»).
+1. **Catalogue signing and key.** *I recommend:* Ed25519 signature with the owner's offline key, two accepted keys, engine **inside** the signed envelope; without this an executable is not downloaded. Alternative (only sha256 from the server) rejected.
+2. **When to do A.** *I recommend:* B now, C right after, **A2 only on a concrete need** (using the Mac's model from phone/WhatsApp/cron). A1 never.
+3. **Do local chats stay on the computer or sync?** *I recommend:* **only on the computer** by default (consistent with privacy), with a "sync with history" switch for those who want it, reusing `offline-turns`.
+4. **Real binary signing (Apple Developer ID, Windows certificate)?** *I recommend:* not now. Ad-hoc signing and no quarantine on the engine; re-evaluate if Phase 0 shows Defender blocks or if the product leaves the home circle. It is a recurring cost and a legal identity, so the owner decides.
+5. **If WKWebView blocks `fetch` to loopback, do we accept a single IPC command for the server's pages?** *I recommend:* yes, **only** if the trial makes it unavoidable, with a one-command capability (`local_fetch`), limited to the configured origin and **inference only**; otherwise local chat on macOS's WebView is given up and this is said clearly.
+6. **Vulkan or CUDA as standard on Windows NVIDIA?** *I recommend:* **Vulkan** (one archive, no runtime, no driver dependency) and CUDA as an advanced option; final decision after the Phase 0 comparison (if CUDA were much faster, it is proposed in the panel, not imposed).
 
-**In rete il 2026-11-24:** Hugging Face (elenco file con byte e `lfs.oid`, revisione `sha`, licenza e `gated` dei repo elencati al §4.4; elenco dei modelli Qwen3.8 e Gemma 4; licenza e dimensione di Flash-Next); `ggml-org/llama.cpp` (licenza MIT del file `LICENSE`; ultima build `b12676`, pre-release del giorno, e nomi degli archivi per macOS/Windows); ricerche web per MTP in llama.cpp (PR #22673, solo dai risultati), Ollama, Mistral.
+---
 
-**Non verificato:** velocità, qualità in italiano, memoria reale, KV per token; dimensione degli archivi del motore; esecuzione del binario senza firma su macOS/Windows; comportamento di WKWebView/WebView2 su loopback e PNA; limite di memoria GPU di macOS per 24 GB; raggiungibilità dell'IP tailnet dal container del server; licenze/GGUF attuali di Llama, Phi, Ministral; scelta del crate per la batteria; schema del WebSocket (A2). Tutto questo è scritto come **[ipotesi]** e la Fase 0 è fatta per scioglierlo.
+## Appendix. What was verified, and how
+
+**In the code (reading of `main` at `06f57a06`):** `apps/eri-desktop` (`lib.rs`, `config.rs`, `README.md`, capability `setup.json`, `Cargo.toml`, `tauri.conf.json`, `entitlements.plist`, release workflow); `eri-pi/core/src/provider.ts` and `eri-pi/cli/src/{run,store}.ts`; `brain-assist/assist/model_registry.py`; SPEC §73, §93, §115, §182, §200 and §16.9; `docs/design/` (remote CLI, settings IA, iOS/Android parity); `docs/legal/licensing-notes.md`; the Android local catalogue (`LocalModelCatalog.kt`); the plan `_plans/ios-android-parity-20261124.md` (where the on-device model is "n/a on iOS").
+
+**Online on 2026-11-24:** Hugging Face (file list with bytes and `lfs.oid`, revision `sha`, licence and `gated` of the repos listed in §4.4; list of Qwen3.8 and Gemma 4 models; licence and size of Flash-Next); `ggml-org/llama.cpp` (MIT licence of the `LICENSE` file; latest build `b12676`, pre-release of the day, and archive names for macOS/Windows); web searches for MTP in llama.cpp (PR #22673, from the results only), Ollama, Mistral.
+
+**Not verified:** speed, quality in Italian, real memory, KV per token; size of the engine archives; execution of the unsigned binary on macOS/Windows; behaviour of WKWebView/WebView2 on loopback and PNA; macOS GPU memory limit for 24 GB; reachability of the tailnet IP from the server's container; current licences/GGUF of Llama, Phi, Ministral; choice of the crate for the battery; WebSocket schema (A2). All of this is written as **[hypothesis]** and Phase 0 exists to resolve it.

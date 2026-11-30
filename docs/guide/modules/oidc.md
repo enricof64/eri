@@ -1,7 +1,5 @@
 # Sign-in with OIDC (dashboard, apps and CLI)
 
-Italiano: [oidc.it.md](oidc.it.md)
-
 ERI does not implement login. A proxy in front of the dashboard (oauth2-proxy) signs you in with
 your identity provider, and ERI looks up the e-mail address it receives in its user registry.
 This page is only a summary: the full guides are [`docs/deploy/oidc.md`](../../deploy/oidc.md)

@@ -1,0 +1,21 @@
+name: Question
+description: Ask how something works or how to set it up.
+title: "Question: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read the [documentation index](https://github.com/enricof64/eri/blob/main/docs/README.md) first. This is a public issue: do not paste tokens, passwords or personal data.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you are trying to do and where you got stuck.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup (optional)
+      description: Platform, install profile, relevant versions.

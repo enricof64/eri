@@ -1,7 +1,5 @@
 # Paperless-ngx (shared documents)
 
-Italiano: [paperless.it.md](paperless.it.md)
-
 Paperless is a **shared** connector: one instance and one token for the whole installation.
 Only an administrator can change it.
 

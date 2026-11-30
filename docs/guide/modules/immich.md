@@ -1,7 +1,5 @@
 # Immich (photo metadata)
 
-Italiano: [immich.it.md](immich.it.md)
-
 ERI reads the **metadata** of your Immich photos, day by day. The photos themselves are not indexed.
 
 ## What ERI does with it

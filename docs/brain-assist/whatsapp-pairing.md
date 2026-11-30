@@ -1,138 +1,138 @@
-# WhatsApp di ERI — scelta della libreria e associazione (P9)
+# ERI's WhatsApp: library choice and pairing (P9)
 
-ERI ha il **suo numero** (una SIM dedicata). Il telefono **primario** è
-l'app WhatsApp su un telefono o un emulatore Android che resta acceso;
-`wa-bridge` è un **dispositivo associato** di quel numero, come WhatsApp Web.
-brain-assist parla solo con `wa-bridge` (HTTP sulla rete docker).
+ERI has **its own number** (a dedicated SIM). The **primary** phone is
+the WhatsApp app on a phone or an Android emulator that stays on;
+`wa-bridge` is a **linked device** of that number, like WhatsApp Web.
+brain-assist talks only to `wa-bridge` (HTTP on the docker network).
 
 ```
-telefono primario (telefono o emulatore Android)
-        │  «Dispositivi collegati»
+primary phone (phone or Android emulator)
+        │  "Linked devices"
         ▼
 wa-bridge (whatsmeow, /data/session.db)  ──HTTP──  brain-assist (channels/whatsapp.py)
 ```
 
 ---
 
-## 1. Perché whatsmeow
+## 1. Why whatsmeow
 
 | | **whatsmeow** (Go) | Baileys (Node) | neonize (Python) |
 |---|---|---|---|
-| Cos'è | libreria di riferimento di mautrix-whatsapp (bridge Matrix molto usato) | libreria TypeScript | binding Python **di whatsmeow** (libreria Go compilata + ctypes) |
-| Stabilità della sessione multi-dispositivo | la più provata: gestisce LID, retry receipt, riconnessione automatica (`EnableAutoReconnect`), stato su sqlite | richiede spesso patch locali che un `npm install` cancella | eredita whatsmeow, ma con un livello in più (FFI) che può restare indietro rispetto a upstream |
-| Note vocali, gruppi, menzioni | sì (`AudioMessage` PTT, `ContextInfo.MentionedJID`, `Participant` per le risposte) | sì | sì (via whatsmeow) |
-| Licenza | MPL-2.0 (va bene: non modifichiamo la libreria, la usiamo) | MIT | Apache-2.0 (+ MPL-2.0 di whatsmeow dentro) |
-| Immagine | binario statico (CGO off, sqlite in Go puro) + ffmpeg | Node + `node_modules` | Python + `.so` Go precompilato per architettura |
+| What it is | reference library of mautrix-whatsapp (a widely used Matrix bridge) | TypeScript library | Python binding **of whatsmeow** (compiled Go library + ctypes) |
+| Multi-device session stability | the most proven: handles LID, retry receipts, automatic reconnection (`EnableAutoReconnect`), state on sqlite | often needs local patches that an `npm install` wipes | inherits whatsmeow, but with one more layer (FFI) that can lag behind upstream |
+| Voice notes, groups, mentions | yes (`AudioMessage` PTT, `ContextInfo.MentionedJID`, `Participant` for replies) | yes | yes (via whatsmeow) |
+| Licence | MPL-2.0 (fine: we do not modify the library, we use it) | MIT | Apache-2.0 (+ whatsmeow's MPL-2.0 inside) |
+| Image | static binary (CGO off, pure-Go sqlite) + ffmpeg | Node + `node_modules` | Python + a precompiled Go `.so` per architecture |
 
-**Scelta: whatsmeow in un sidecar Go.** È la base più stabile e più mantenuta,
-e neonize sarebbe whatsmeow con un intermediario. Il costo — un servizio in Go
-in un repo Python — è piccolo: il bridge sono ~1.000 righe (più ~300 di test) che non contengono
-logica di ERI (ruoli, prompt, strumenti stanno tutti in brain-assist) e sono
-coperte da `go test` in CI (`checks.yml`, job «wa-bridge tests (Go)»).
+**Choice: whatsmeow in a Go sidecar.** It is the most stable and most maintained base,
+and neonize would be whatsmeow with a middleman. The cost, a Go service
+in a Python repo, is small: the bridge is ~1,000 lines (plus ~300 of tests) that contain no
+ERI logic (roles, prompts, tools all live in brain-assist) and are
+covered by `go test` in CI (`checks.yml`, job "wa-bridge tests (Go)").
 
-Rischi che restano, qualunque libreria:
-- il protocollo non è ufficiale: ban possibile se il numero manda messaggi in
-  massa (ERI risponde e basta; il segretario ha un limite per mittente);
-- **il primario deve restare vivo**: un dispositivo associato senza primario
-  acceso viene scollegato dopo circa 14 giorni. Lo stato `logged_out` produce
-  un allarme (bridge → ntfy e brain-assist → `notify`).
+Risks that remain, whatever the library:
+- the protocol is unofficial: a ban is possible if the number sends messages
+  in bulk (ERI only replies; the secretary has a per-sender limit);
+- **the primary must stay alive**: a linked device without a powered-on
+  primary is unlinked after about 14 days. The `logged_out` state raises
+  an alarm (bridge → ntfy and brain-assist → `notify`).
 
 ---
 
-## 2. Prerequisiti
+## 2. Prerequisites
 
-1. **Immagine**: `ghcr.io/<owner>/second-brain/wa-bridge:<tag>`.
-2. **Cartella dati** (l'utente del container è uid 10001):
+1. **Image**: `ghcr.io/<owner>/second-brain/wa-bridge:<tag>`.
+2. **Data folder** (the container user is uid 10001):
 
        mkdir -p /srv/second-brain/wa-bridge && chown 10001:10001 /srv/second-brain/wa-bridge && chmod 700 /srv/second-brain/wa-bridge
 
-   `session.db` contiene le chiavi del dispositivo associato: va nel backup,
-   e chi lo legge può impersonare il numero di ERI.
-3. **Segreto condiviso** `WA_BRIDGE_TOKEN` (≥ 16 caratteri casuali, es.
-   `openssl rand -hex 24`) nell'`.env` dello stack e in quello di brain-assist
-   (stessa stringa). Facoltativi per l'allarme diretto: `WA_ALERT_NTFY_URL`
-   (es. `http://ntfy.example.com/second-brain`) e `WA_ALERT_NTFY_TOKEN`.
-4. **Servizio**: `wa-bridge` è nel `docker-compose.yml` principale, profilo
-   `whatsapp` (stessa rete di brain-assist, volume `wa-bridge-data`):
-   `docker compose --profile whatsapp up -d wa-bridge`. Senza
-   sessione il bridge **non si collega** a WhatsApp: resta `logged_out` e lo
-   dice (allarme compreso) finché non si fa l'associazione.
-5. **brain-assist**: `data/channels.json` (formato in SPEC §8.2,
-   `enabled: false` finché il pairing non è fatto) e un token per identità,
-   per esempio `WA_TOKEN_ALICE` (`alice+family`), `WA_TOKEN_BOB`
-   (`bob+family`), `WA_TOKEN_FAMIGLIA` (`family`), creati dalla dashboard e
-   messi nell'`.env` di brain-assist. Per consegnare notifiche su WhatsApp
-   anche a un altro utente, aggiungere `"user_id": "bob"` alla sua identità.
-   Poi ricreare brain-assist.
+   `session.db` holds the linked device's keys: it goes in the backup,
+   and whoever reads it can impersonate ERI's number.
+3. **Shared secret** `WA_BRIDGE_TOKEN` (≥ 16 random characters, e.g.
+   `openssl rand -hex 24`) in the stack's `.env` and in brain-assist's
+   (same string). Optional for the direct alarm: `WA_ALERT_NTFY_URL`
+   (e.g. `http://ntfy.example.com/second-brain`) and `WA_ALERT_NTFY_TOKEN`.
+4. **Service**: `wa-bridge` is in the main `docker-compose.yml`, profile
+   `whatsapp` (same network as brain-assist, volume `wa-bridge-data`):
+   `docker compose --profile whatsapp up -d wa-bridge`. Without a
+   session the bridge **does not connect** to WhatsApp: it stays `logged_out` and
+   says so (alarm included) until pairing is done.
+5. **brain-assist**: `data/channels.json` (format in SPEC §8.2,
+   `enabled: false` until pairing is done) and one token per identity,
+   for example `WA_TOKEN_ALICE` (`alice+family`), `WA_TOKEN_BOB`
+   (`bob+family`), `WA_TOKEN_FAMIGLIA` (`family`), created from the dashboard and
+   put in brain-assist's `.env`. To deliver notifications on WhatsApp
+   to another user too, add `"user_id": "bob"` to their identity.
+   Then recreate brain-assist.
 
 ---
 
-## 3. Associazione
+## 3. Pairing
 
-### 3.1 Telefono primario
+### 3.1 Primary phone
 
-1. Accendere il telefono (o l'emulatore) con WhatsApp registrato sul numero
-   di ERI. Se chiede di nuovo la verifica: serve l'SMS sulla SIM di ERI.
-2. **Togliere i dispositivi collegati vecchi** (Impostazioni → Dispositivi
-   collegati) che non servono più, così nessun altro client risponde due volte.
+1. Turn on the phone (or emulator) with WhatsApp registered on ERI's
+   number. If it asks for verification again: you need the SMS on ERI's SIM.
+2. **Remove old linked devices** (Settings → Linked
+   devices) that are no longer needed, so no other client replies twice.
 
-### 3.2 Collegare wa-bridge — con codice (consigliato se il primario non ha una fotocamera)
+### 3.2 Link wa-bridge with a code (recommended if the primary has no camera)
 
-    docker exec -it wa-bridge wa-bridge pair-code +<numero di ERI>
+    docker exec -it wa-bridge wa-bridge pair-code +<ERI's number>
 
-Stampa un codice di 8 caratteri. Sul primario arriva anche una notifica
-«Inserisci il codice…»; altrimenti: WhatsApp → **Dispositivi collegati** →
-**Collega un dispositivo** → **Collega con numero di telefono** → digitare il
-codice. C'è una finestra di **circa 2 minuti e mezzo** (limite di WhatsApp);
-scaduta, si rilancia il comando.
+It prints an 8-character code. The primary also gets a notification
+"Enter the code…"; otherwise: WhatsApp → **Linked devices** →
+**Link a device** → **Link with phone number** → type the
+code. There is a window of **about 2.5 minutes** (a WhatsApp limit);
+once expired, run the command again.
 
-### 3.3 In alternativa — con QR
+### 3.3 Alternatively, with a QR
 
     docker exec -it wa-bridge wa-bridge qr
 
-Disegna il QR nel terminale (si aggiorna da solo) finché il collegamento non
-riesce. Serve un primario con fotocamera.
+It draws the QR in the terminal (it refreshes itself) until linking
+succeeds. It needs a primary with a camera.
 
-### 3.4 Verifica
+### 3.4 Check
 
     docker exec wa-bridge wget -qO- 127.0.0.1:3000/health
 
-Deve dire `"state":"connected"`. Poi, in brain-assist, `"enabled": true` in
-`channels.json`, ricreare brain-assist, e controllare:
+It must say `"state":"connected"`. Then, in brain-assist, `"enabled": true` in
+`channels.json`, recreate brain-assist, and check:
 
     curl -s localhost:8790/v1/channels/whatsapp/health -H "Authorization: Bearer $TOKEN"
 
-Prove di accettazione (P9 §4.2): DM del proprietario → risposta; DM di un
-secondo utente (non vede le memorie del primo); gruppo: niente risposta senza
-menzione, risposta con @ERI; nota vocale → testo + nota vocale; un numero
-sconosciuto → risposta del segretario e messaggio in
-`GET /v1/channels/messages` + notifica al proprietario.
+Acceptance tests (P9 §4.2): owner's DM → reply; a
+second user's DM (does not see the first one's memories); group: no reply without a
+mention, reply with @ERI; voice note → text + voice note; an unknown
+number → the secretary's reply and a message in
+`GET /v1/channels/messages` + notification to the owner.
 
 ---
 
-## 4. Quando si scollega
+## 4. When it gets unlinked
 
-- Arriva un avviso «WhatsApp di ERI scollegato» (ntfy dal bridge, notifica
-  dell'app da brain-assist). Ripetuto ogni 6 h finché non si risolve.
-- Cause tipiche: primario spento da giorni; dispositivo rimosso dal primario;
-  un secondo processo con la stessa `session.db` (`StreamReplaced`); versione
-  di whatsmeow troppo vecchia (`ClientOutdated` → aggiornare l'immagine).
-- Rimedio: rifare §3.2. Il bridge, alla nuova associazione, parte da un
-  dispositivo nuovo (le chiavi vecchie non valgono più).
-- **Rollback del canale**: `"enabled": false` in `channels.json` e ricreare
-  brain-assist; `docker stop wa-bridge`. Nessun dato del Brain dipende dal bridge.
+- A "ERI's WhatsApp unlinked" warning arrives (ntfy from the bridge, app
+  notification from brain-assist). Repeated every 6 h until resolved.
+- Typical causes: primary off for days; device removed from the primary;
+  a second process with the same `session.db` (`StreamReplaced`); whatsmeow
+  version too old (`ClientOutdated` → update the image).
+- Remedy: redo §3.2. On the new pairing the bridge starts as a
+  new device (the old keys are no longer valid).
+- **Channel rollback**: `"enabled": false` in `channels.json` and recreate
+  brain-assist; `docker stop wa-bridge`. No Brain data depends on the bridge.
 
 ---
 
-## 5. Cosa non fa (ancora)
+## 5. What it does not do (yet)
 
-- Messaggi in uscita non richiesti (compleanni, briefing, push degli script):
-  li manda `notify()`; su WhatsApp escono solo per gli utenti con `user_id`
-  nella mappa delle identità (l'owner per default) e solo se l'utente ha
-  scelto WhatsApp per quella categoria nell'app. Gli allarmi sullo stato di
-  WhatsApp vanno **solo** su push.
-- La coda in entrata del bridge è in memoria (500 messaggi): se il bridge si
-  riavvia mentre brain-assist è giù, i messaggi non letti si perdono (contati
-  in `dropped` finché il processo vive). WhatsApp non li riconsegna.
-- Le sessioni di conversazione di brain-assist sono in memoria: un deploy di
-  brain-assist azzera il contesto delle chat WhatsApp in corso (TTL 6 h).
+- Unsolicited outgoing messages (birthdays, briefings, script pushes):
+  sent by `notify()`; on WhatsApp they go out only for users with a `user_id`
+  in the identity map (the owner by default) and only if the user
+  chose WhatsApp for that category in the app. Alarms about WhatsApp's
+  state go **only** by push.
+- The bridge's incoming queue is in memory (500 messages): if the bridge
+  restarts while brain-assist is down, unread messages are lost (counted
+  in `dropped` while the process lives). WhatsApp does not redeliver them.
+- brain-assist's conversation sessions are in memory: a brain-assist deploy
+  resets the context of ongoing WhatsApp chats (TTL 6 h).

@@ -1,14 +1,12 @@
 # Documentation map
 
-*Italiano: [README.it.md](README.it.md)*
-
 Find the page by what you need to do. Each link opens the document that
 answers it.
 
 | I need to… | Read |
 |---|---|
-| Install ERI Brain on my computer | [Quickstart](install/quickstart.md) ([it](install/quickstart.it.md)) |
-| Install on Linux, macOS or Unraid (platform notes) | [Install by platform](install/README.md) ([it](install/README.it.md)) |
+| Install ERI Brain on my computer | [Quickstart](install/quickstart.md) |
+| Install on Linux, macOS or Unraid (platform notes) | [Install by platform](install/README.md) |
 | Know what hardware it needs | [Hardware requirements](#hardware-requirements) below |
 | Learn to use it | [Using ERI](guide/using-eri.md) |
 | Share projects with other people | [Spaces and projects](guide/spaces-and-projects.md) |

@@ -1,4 +1,4 @@
-[Italiano](troubleshooting.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Troubleshooting
 

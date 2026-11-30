@@ -1,4 +1,4 @@
-[Italiano](upgrade.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Upgrades and rollback
 

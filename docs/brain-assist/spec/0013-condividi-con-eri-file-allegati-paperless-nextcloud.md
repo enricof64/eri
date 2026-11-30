@@ -1,5 +1,7 @@
 ## 13. «Condividi con ERI» — file allegati, Paperless, Nextcloud (2026-10-07, ramo `feat/condividi-con-brain`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte **retro-compatibili**. Richiesta del proprietario: «gli condivido un file e gli dico
 aggiungilo a Paperless, oppure mettilo in Nextcloud nella cartella Lavoro».
 

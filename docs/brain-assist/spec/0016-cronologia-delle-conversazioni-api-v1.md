@@ -1,5 +1,7 @@
 ## 16. Cronologia delle conversazioni — API v1 (2026-10-07, ramo `feat/chat-history`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Un archivio unico, lato server, di **tutte** le conversazioni di tutti i canali (app, Assist,
 voce, WhatsApp, API OpenAI): una conversazione iniziata ovunque si ritrova nell'app di chat.
 Codice: `assist/history/` (`store.py` SQLite + FTS5, `migrations.py`, `service.py`,

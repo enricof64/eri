@@ -1,5 +1,7 @@
 ## 9. P9 «Posta» via himalaya (2026-10-06, ramo `feat/p9-mail-himalaya`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte retro-compatibili. Decisioni del proprietario (06/10): posta con la CLI **himalaya**
 (come Hermes: caselle aggiunte una alla volta); ERI legge **tutte** le caselle di Alice e le
 **smista**; sulla **sua** casella `assistant@example.com` risponde da sola; dalle caselle di Alice

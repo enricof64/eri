@@ -1,24 +1,24 @@
 # packages/brain_core
 
-Libreria condivisa dei servizi di ERI. **Non è un pacchetto pip e non è un
-volume**: ogni immagine la copia al build (il contesto di build è la radice del
-repo) e la importa da lì. Chi la cambia cambia tutte le immagini qui sotto.
+Shared library of the ERI services. **It is not a pip package and not a
+volume**: each image copies it at build time (the build context is the repo
+root) and imports it from there. Whoever changes it changes all the images below.
 
-| Immagine | Cosa copia (Dockerfile) | Come la importa |
+| Image | What it copies (Dockerfile) | How it imports it |
 |---|---|---|
-| `mem0-api` | `packages/` intero → `/app/packages/` | `mem0api/__init__.py`: `sys.path.insert(0, "/app/packages")` |
-| `mem0-ingest` | `packages/` intero → `/app/packages/` | `ingest.py`: stesso `sys.path` |
-| `eri-rag-api` | `packages/` intero → `/app/packages/` | `server.py`: stesso `sys.path`, poi `brain_core.auth`, `brain_core.scopes` |
-| `brain-assist` | solo `brain_core/instance.py` → `/app/brain_core/` | `assist/instance.py`: `from brain_core import instance` |
-| `health-agent`, `finance-agent` | `__init__.py` e `broker.py` → `/app/brain_core/` | broker delle credenziali |
+| `mem0-api` | the whole `packages/` → `/app/packages/` | `mem0api/__init__.py`: `sys.path.insert(0, "/app/packages")` |
+| `mem0-ingest` | the whole `packages/` → `/app/packages/` | `ingest.py`: same `sys.path` |
+| `eri-rag-api` | the whole `packages/` → `/app/packages/` | `server.py`: same `sys.path`, then `brain_core.auth`, `brain_core.scopes` |
+| `brain-assist` | only `brain_core/instance.py` → `/app/brain_core/` | `assist/instance.py`: `from brain_core import instance` |
+| `health-agent`, `finance-agent` | `__init__.py` and `broker.py` → `/app/brain_core/` | credentials broker |
 
-Gli altri servizi (dashboard, MCP, code-runner…) non la usano.
+The other services (dashboard, MCP, code-runner…) do not use it.
 
-- `auth/`        risoluzione dell'attore e dipendenze di autorizzazione
-- `db/`          migrazioni versionate e accesso ai dati
-- `connectors/`  un file per servizio esterno + registry a scoperta automatica
-- `broker.py`, `connector_crypto.py`  broker delle credenziali dei connettori (SPEC §32)
-- `instance.py`  impostazioni dell'installazione (nome dell'assistente, voce, modelli, fuso)
-- `facts/`, `retrieval/`, `scopes/`  fatti a chiave unica, recupero, regole degli scope
+- `auth/`        actor resolution and authorisation dependencies
+- `db/`          versioned migrations and data access
+- `connectors/`  one file per external service + auto-discovery registry
+- `broker.py`, `connector_crypto.py`  connector credentials broker (SPEC §32)
+- `instance.py`  installation settings (assistant name, voice, models, timezone)
+- `facts/`, `retrieval/`, `scopes/`  single-key facts, retrieval, scope rules
 
-Test (come in CI, `tests.yml`): `cd packages && python -m pytest brain_core -q`.
+Tests (as in CI, `tests.yml`): `cd packages && python -m pytest brain_core -q`.

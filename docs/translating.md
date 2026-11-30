@@ -1,7 +1,5 @@
 # Translating ERI
 
-*Italiano: [translating.it.md](translating.it.md)*
-
 Rules and process are in [CONTRIBUTING.md](../CONTRIBUTING.md#translations);
 file format, keys and domains in [`i18n/README.md`](../i18n/README.md). This page
 is the walk-through.

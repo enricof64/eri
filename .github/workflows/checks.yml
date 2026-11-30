@@ -313,6 +313,14 @@ jobs:
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
 
+      # English-only docs and catalogues: no .it.md twins, no Italian .md outside the
+      # allow-list, no Italian string in an English catalogue; the baseline only shrinks.
+      - name: docs-language-check
+        run: python3 scripts/docs-language-check.py
+
+      - name: docs-link-check
+        run: python3 scripts/docs-link-check.py
+
       - name: Installa ruff
         run: pip install --disable-pip-version-check ruff==0.14.2
 

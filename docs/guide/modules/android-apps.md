@@ -1,7 +1,5 @@
 # Android apps
 
-Italiano: [android-apps.it.md](android-apps.it.md)
-
 | App | What it is |
 |---|---|
 | **ERI Brain** | The full app, plus the **Assist** voice pill over the current app, with phone tools |

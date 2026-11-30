@@ -1,5 +1,7 @@
 ## 7. P9 «Job e notifiche» (2026-10-06, ramo `feat/p9-jobs-notify`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte retro-compatibili; nulla di esistente cambia forma. Progetto completo nelle note di progetto P9 (private) §4.4, §4.8, §11.
 
 ### 7.1 `notify()` — un solo punto d'uscita (`assist/notify.py`)

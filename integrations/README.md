@@ -1,35 +1,34 @@
 # integrations/
 
-Codice che ERI **non esegue**: lo esegue un altro programma.
+Code that ERI does **not run**: another program runs it.
 
-Le directory di primo livello (`mem0-api/`, `mem0-mcp/`, `mem0-dashboard/`,
-`mem0-ingest/`, `eri-rag-api/`) sono servizi di questo progetto — hanno un
-`Dockerfile`, un'immagine, una voce nel compose. Quello che sta qui sotto no: è
-un innesto in un host di terze parti, che ne detta il ciclo di vita, il formato
-del manifesto e il modo in cui viene distribuito.
+The top-level directories (`mem0-api/`, `mem0-mcp/`, `mem0-dashboard/`,
+`mem0-ingest/`, `eri-rag-api/`) are services of this project: they have a
+`Dockerfile`, an image, an entry in the compose file. What lives below does not: it is
+a graft into a third-party host, which dictates its lifecycle, its manifest format
+and how it is distributed.
 
-Un livello per host:
+One level per host:
 
 ```
 integrations/
-├── hermes/            add-on facoltativo: ERI come memoria di Hermes
-│   ├── second-brain/  il plugin (esattamente ciò che si installa in Hermes)
+├── hermes/            optional add-on: ERI as Hermes' memory
+│   ├── second-brain/  the plugin (exactly what gets installed into Hermes)
 │   ├── tests/
-│   ├── sync.sh        installa / controlla la deriva della copia installata
-│   └── README.md      cosa fa, installazione, configurazione, token
-└── broker-example/    tool server minimo (contratto del broker, SPEC §32)
+│   ├── sync.sh        installs / checks drift of the installed copy
+│   └── README.md      what it does, installation, configuration, token
+└── broker-example/    minimal tool server (broker contract, SPEC §32)
 ```
 
-Sono tutti **facoltativi**: nessun servizio di ERI ne dipende e il
-compose non li avvia. [`hermes/`](hermes/README.md) serve a chi usa
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) e vuole che legga e
-scriva nel proprio ERI. Non è l'assistente predefinito di ERI: quello è
-brain-assist, che fa già da sé memoria di fine conversazione, notifiche e canali
-(SPEC §14); Hermes resta un'opzione per chi lo preferisce.
+All of them are **optional**: no ERI service depends on them and the
+compose file does not start them. [`hermes/`](hermes/README.md) is for people who use
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) and want it to read and
+write in their own ERI. It is not ERI's default assistant: that is
+brain-assist, which already provides end-of-conversation memory, notifications and channels
+(SPEC §14); Hermes remains an option for those who prefer it.
 
-Il criterio è che il prossimo innesto — per esempio il plugin di
-un agente — entri aggiungendo una directory e nient'altro,
-senza riorganizzare quelle esistenti. Ogni host porta con sé il proprio modo di
-distribuire (qui un bind-mount, altrove un pacchetto o un'estensione firmata):
-la procedura sta nel README dell'host, non in uno comune che non potrebbe essere
-vero per tutti.
+The aim is that the next graft, for example an agent's plugin, comes in by adding one directory and nothing else,
+without reorganising the existing ones. Each host brings its own way of
+distributing (here a bind mount, elsewhere a package or a signed extension):
+the procedure lives in the host's README, not in a shared one that could not be
+true for all of them.

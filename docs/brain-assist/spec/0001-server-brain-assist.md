@@ -1,5 +1,7 @@
 ## 1. Server `brain-assist`
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Servizio FastAPI nuovo nello stack `second_brain`, cartella `brain-assist/`
 alla radice del repo, immagine `ghcr.io/enricof64/eri/brain-assist` (nel matrix di
 `.github/workflows/images.yml`; contesto di build alla radice come gli altri

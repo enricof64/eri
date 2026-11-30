@@ -1,45 +1,45 @@
-# ERI Chef — fonti del sapere di cucina e licenze
+# ERI Chef: sources of cooking knowledge and licences
 
-Gli strumenti `cerca_manuale`, `info_alimento` e `abbinamenti` rispondono con
-dati che hanno sempre una fonte dichiarata, ripetuta in ogni risposta perché il
-modello la possa citare. Questa pagina elenca le fonti, la licenza e l'uso che
-ne facciamo.
+The tools `cerca_manuale`, `info_alimento` and `abbinamenti` answer with
+data that always has a declared source, repeated in every answer so that the
+model can cite it. This page lists the sources, the licence and how we
+use them. Note: the curated manual notes are data for the assistant and are in Italian on purpose.
 
-| Fonte | Cosa ci prendiamo | Licenza | Dove sta | Come arriva |
+| Source | What we take | Licence | Where it lives | How it arrives |
 |---|---|---|---|---|
-| Note curate ERI Chef (`chef_agent/data/manuale/*.md`) | Testi originali in italiano: punti di cottura, cottura inversa, riposo, Maillard, brasature, frittura, sottovuoto, salse ed emulsioni, salamoie, basi italiane, conservazione, pasticceria | MIT (come il repository) | nel pacchetto (seme) | ingerito al primo uso se il DB manca o il seme è cambiato |
-| USDA FSIS (temperature minime, zona di pericolo, scongelamento, congelatore, Appendix A) | numeri riassunti e arrotondati per eccesso nelle note curate, con link | pubblico dominio (opera del governo USA) | nel seme | idem |
-| FDA Food Code 2022 (raffreddamento) | regola 57→21 °C in 2 h, →5 °C in 6 h | pubblico dominio | nel seme | idem |
-| Reg. (UE) 1169/2011, Reg. (CE) 853/2004 e (UE) 1276/2011, Ministero della Salute, ISS/EpiCentro, EFSA | allergeni, Anisakis, botulino: riassunti nostri con link | atti normativi / informazione pubblica, citati non copiati | nel seme | idem |
-| D. Baldwin, *A Practical Guide to Sous Vide Cooking* | **solo link** e riferimenti puntuali (es. 54,4 °C / 4 h; uova pastorizzate 57,5 °C × 75 min). Le tabelle sottovuoto sono nostre. Il testo della guida è CC BY-NC-SA: non lo copiamo | — | link nel seme | — |
-| Wikibooks Cookbook (en) — pagine di tecnica scelte a mano | testo semplice per sezioni, con titolo e URL della pagina | CC BY-SA 4.0 (autori: cronologia della pagina) | DB in `CHEF_DATA_DIR` | `build_manuale` |
-| Wikipedia in italiano — voci di tecnica e cucina scelte a mano | idem | CC BY-SA 4.0 | DB | `build_manuale` |
-| Tabella alimenti (`chef_agent/data/alimenti.json`) | stagionalità in Italia, allergeni UE, conservazione, usi, nomi inglesi per USDA | MIT | pacchetto | — |
-| USDA FoodData Central (Foundation, SR Legacy) | valori nutrizionali per 100 g | pubblico dominio (CC0) | cache su disco `CHEF_DATA_DIR/cache/fdc` (180 giorni) | API a richiesta (`FDC_API_KEY`, altrimenti `DEMO_KEY`) |
-| Open Food Facts | prodotti confezionati e codici a barre: allergeni, tracce, valori, Nutri-Score | ODbL (banca dati), DbCL (contenuti); attribuzione «© contributori Open Food Facts» in ogni risposta | cache `CHEF_DATA_DIR/cache/off` (14 giorni) | API a richiesta, User-Agent dichiarato |
-| Tabella abbinamenti (`chef_agent/data/abbinamenti.json`) | abbinamenti con il perché e piatti classici | MIT | pacchetto | — |
-| FlavorGraph (Park et al., *Scientific Reports* 2021, github.com/lamypark/FlavorGraph) | coppie di ingredienti per co-occorrenza nelle ricette e composti aromatici in comune | Apache-2.0 (repository) | tabella `fg_pairs` nel DB | `build_manuale` scarica `nodes_191120.csv` e `edges_191120.csv` |
+| ERI Chef curated notes (`chef_agent/data/manuale/*.md`) | Original texts in Italian: cooking points, reverse sear, resting, Maillard, braising, frying, sous vide, sauces and emulsions, brines, Italian bases, preservation, pastry | MIT (like the repository) | in the package (seed) | ingested on first use if the DB is missing or the seed changed |
+| USDA FSIS (minimum temperatures, danger zone, thawing, freezer, Appendix A) | numbers summarised and rounded up in the curated notes, with links | public domain (US government work) | in the seed | same |
+| FDA Food Code 2022 (cooling) | rule 57→21 °C in 2 h, →5 °C in 6 h | public domain | in the seed | same |
+| Reg. (EU) 1169/2011, Reg. (EC) 853/2004 and (EU) 1276/2011, Italian Ministry of Health, ISS/EpiCentro, EFSA | allergens, Anisakis, botulism: our own summaries with links | legislative acts / public information, cited not copied | in the seed | same |
+| D. Baldwin, *A Practical Guide to Sous Vide Cooking* | **link only** and specific references (e.g. 54.4 °C / 4 h; pasteurised eggs 57.5 °C × 75 min). The sous vide tables are ours. The guide's text is CC BY-NC-SA: we do not copy it | — | link in the seed | — |
+| Wikibooks Cookbook (en), hand-picked technique pages | plain text by section, with the page's title and URL | CC BY-SA 4.0 (authors: page history) | DB in `CHEF_DATA_DIR` | `build_manuale` |
+| Italian Wikipedia, hand-picked technique and cooking entries | same | CC BY-SA 4.0 | DB | `build_manuale` |
+| Foods table (`chef_agent/data/alimenti.json`) | seasonality in Italy, EU allergens, preservation, uses, English names for USDA | MIT | package | — |
+| USDA FoodData Central (Foundation, SR Legacy) | nutritional values per 100 g | public domain (CC0) | disk cache `CHEF_DATA_DIR/cache/fdc` (180 days) | API on request (`FDC_API_KEY`, otherwise `DEMO_KEY`) |
+| Open Food Facts | packaged products and barcodes: allergens, traces, values, Nutri-Score | ODbL (database), DbCL (contents); attribution "© Open Food Facts contributors" in every answer | cache `CHEF_DATA_DIR/cache/off` (14 days) | API on request, declared User-Agent |
+| Pairings table (`chef_agent/data/abbinamenti.json`) | pairings with the why and classic dishes | MIT | package | — |
+| FlavorGraph (Park et al., *Scientific Reports* 2021, github.com/lamypark/FlavorGraph) | ingredient pairs by co-occurrence in recipes and shared aroma compounds | Apache-2.0 (repository) | table `fg_pairs` in the DB | `build_manuale` downloads `nodes_191120.csv` and `edges_191120.csv` |
 
-Fonti valutate e **non** usate:
+Sources evaluated and **not** used:
 
-- *The Flavor Bible* e libri simili: testo protetto, non si copia.
-- Ahn et al. 2011 (*Flavor network and the principles of food pairing*): articolo
-  e dati supplementari CC BY-NC-SA, non compatibili con un rilascio pubblico
-  senza vincoli; citato solo come idea (nota «Principi di abbinamento»).
-- Testo della guida di D. Baldwin (CC BY-NC-SA): solo link.
+- *The Flavor Bible* and similar books: protected text, not copied.
+- Ahn et al. 2011 (*Flavor network and the principles of food pairing*): article
+  and supplementary data CC BY-NC-SA, not compatible with a public release
+  without constraints; cited only as an idea (note "Pairing principles").
+- The text of D. Baldwin's guide (CC BY-NC-SA): link only.
 
-Nota su FlavorGraph: il repository è Apache-2.0; i dati derivano da ricette
-pubbliche (Recipe1M) e da FlavorDB. Usiamo solo la struttura del grafo
-(coppie, punteggi, numero di composti in comune), non testi di ricette. Se
-serve una distribuzione senza alcun dubbio, si costruisce con
-`--no-flavorgraph` e restano gli abbinamenti curati.
+Note on FlavorGraph: the repository is Apache-2.0; the data derive from public
+recipes (Recipe1M) and from FlavorDB. We use only the graph's structure
+(pairs, scores, number of shared compounds), not recipe texts. If
+a distribution with no doubt at all is needed, build with
+`--no-flavorgraph` and the curated pairings remain.
 
-## Ricostruire
+## Rebuilding
 
 ```sh
-docker exec chef-agent python -m chef_agent.build_manuale          # tutto
+docker exec chef-agent python -m chef_agent.build_manuale          # everything
 docker exec chef-agent python -m chef_agent.build_manuale --solo-seme
 ```
 
-Ogni fonte viene sostituita in blocco: rieseguire non duplica. Senza rete
-il servizio funziona comunque con il seme.
+Each source is replaced as a whole: re-running does not duplicate. Without a network
+the service works anyway with the seed.

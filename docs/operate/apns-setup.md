@@ -1,4 +1,4 @@
-[Italiano](apns-setup.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Push notifications on iPhone (APNs)
 

@@ -1,6 +1,5 @@
 # Quickstart: ERI Brain on your computer (minimal profile)
 
-*Italiano: [quickstart.it.md](quickstart.it.md)*  
 *Platform-specific notes: [Install by platform](README.md)*
 
 This guide installs the **core** (the minimal profile) of ERI Brain on one machine (a Mac
@@ -24,7 +23,7 @@ shortcut that adds every piece needing nothing of yours.
 
 Not in `full`, on purpose: login with your identity provider (`auth`, needs
 an OIDC provider), the reranker (about 5 GB), and everything that is **your**
-service: files and notes (Nextcloud only today), scanned documents (Paperless),
+service: files (Nextcloud only today; notes work without it), scanned documents (Paperless),
 photos (Immich), contacts (Monica), e-mail, Home Assistant, WhatsApp, the
 recipe / finance / health agents, ERI Code. Link them under *Settings →
 Connected modules*. **Settings → Features** lists every row of the table below
@@ -49,8 +48,10 @@ person under *Settings → Connected modules*) or an optional **module**.
 | MCP server for AI clients | core | — |
 | Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), any CalDAV server, Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
-| Files, notes (ERI Note) | Nextcloud | **today: Nextcloud only** |
-| Scanned documents / photos / contacts | Paperless-ngx / Immich / Monica | — |
+| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only**; a generic WebDAV server and a local folder are planned, not available yet (SPEC §784) |
+| Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
+| Scanned documents / photos | Paperless-ngx / Immich | — |
+| Contacts | Monica | **today: Monica is the only CRM**; CardDAV is planned, not available yet (SPEC §784) |
 | E-mail | IMAP + SMTP | any mail provider |
 | WhatsApp | `wa-bridge` | — |
 | Home | Home Assistant | — |

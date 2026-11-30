@@ -2,8 +2,7 @@
 
 The decision behind §126–§131 is [ADR 0008](../../adr/0008-the-project-is-the-unit.md); the person-facing
 explanation, including installations with several people, is
-[`docs/guide/spaces-and-projects.md`](../../guide/spaces-and-projects.md) (Italian:
-`spaces-and-projects.it.md`). In short:
+[`docs/guide/spaces-and-projects.md`](../../guide/spaces-and-projects.md). In short:
 
 | Rule | Where |
 |---|---|

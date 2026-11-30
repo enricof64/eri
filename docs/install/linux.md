@@ -1,7 +1,5 @@
 # Install on Linux
 
-*Italiano: [linux.it.md](linux.it.md)*
-
 Any distribution with Docker Engine works (amd64 or arm64).
 
 ## What you need

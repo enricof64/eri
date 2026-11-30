@@ -1,0 +1,2 @@
+# Known Italian leftovers (ratchet: this list may only shrink).
+# Fix the file or string, then delete its line. See scripts/docs-language-check.py.

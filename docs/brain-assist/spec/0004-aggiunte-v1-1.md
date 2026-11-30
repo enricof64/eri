@@ -1,5 +1,7 @@
 ## 4. Aggiunte v1.1 (2026-10-06)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Decisioni di progetto della v1.1.
 
 ### 4.A Notifiche: UnifiedPush (niente Firebase/FCM)

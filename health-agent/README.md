@@ -1,108 +1,110 @@
-# health-agent — ERI Health
+# health-agent: ERI Health
 
-> **Sperimentale.** API, nomi degli strumenti e formato dei dati possono
-> cambiare fra un rilascio e l'altro senza migrazione; nessuna garanzia di
-> correttezza, non sostituisce un medico. Vedi
+> **Experimental.** APIs, tool names and the data format may
+> change between releases without migration; no guarantee of
+> correctness, it does not replace a doctor. See
 > [Stable and experimental](../README.md#stable-and-experimental).
 
-Tool server OpenAPI dell'agente **ERI Health 🩺**: salute personale (dati del
-bracciale, esami del sangue, farmaci e integratori, scheda salute) più
-sapere generale citato (manuale di salute, interazioni, triage dei sintomi).
-Le terapie da ricetta (promemoria con conferma, calendario, task) sono
-strumenti di brain-assist (`terapia_*`, `assist/checkins.py`), perché vivono
-dove stanno canali, calendario e scheduler.
+OpenAPI tool server of the **ERI Health 🩺** agent: personal health (wristband
+data, blood tests, medicines and supplements, health sheet) plus
+cited general knowledge (health manual, interactions, symptom triage).
+Prescription therapies (reminders with confirmation, calendar, tasks) are
+brain-assist tools (`terapia_*`, `assist/checkins.py`), because they live
+where channels, calendar and scheduler live.
 
 ```
-ERI Chat ──(agente «ERI Health»)──▶ brain-assist ──broker: X-Brain-Identity firmata
-                                        │             + connettore «wearables» di CHI PARLA
+ERI Chat ──(agent "ERI Health")──▶ brain-assist ──broker: signed X-Brain-Identity
+                                        │             + the "wearables" connector of WHOEVER IS SPEAKING
                                         ▼
-                                   health-agent ──▶ Open Wearables (API key della persona)
-                                        │      └──▶ noop_sync della persona (/noop/<utente>, sola lettura)
-                                        │      └──▶ openFDA (solo nomi generici, cache 30 gg)
-                                        └── /data/persone/<utente>.sqlite (AES-256-GCM) · /data/manuale.sqlite
+                                   health-agent ──▶ Open Wearables (the person's API key)
+                                        │      └──▶ the person's noop_sync (/noop/<user>, read-only)
+                                        │      └──▶ openFDA (generic names only, 30-day cache)
+                                        └── /data/persone/<user>.sqlite (AES-256-GCM) · /data/manuale.sqlite
 ```
 
-## Strumenti (`oapi__health__*`)
+## Tools (`oapi__health__*`)
 
-| Operazione | Cosa fa | Scrive |
+Tool names are stable Italian identifiers and are not translated.
+
+| Operation | What it does | Writes |
 |---|---|---|
-| `stato_salute` | sonno, HRV, FC a riposo, recovery, strain, SpO₂, respiro, passi, allenamenti nel periodo vs la norma personale dei 28 giorni prima; giorni anomali; segnale «FC su + HRV giù» | — |
-| `andamento` | medie settimanali e pendenza di una o più metriche (fino a 365 giorni) | — |
-| `allenamenti` | allenamenti dal bracciale | — |
-| `registra_esami` | salva un referto letto dal modello (foto/PDF): riconosce l'analita (IT/FR/EN), converte le unità, confronta con l'intervallo del laboratorio (o uno indicativo) | sì, due passi |
-| `esami` | quadro degli ultimi valori o serie di un analita, tendenza | — |
-| `elimina_esami` | correzioni | sì, due passi |
-| `farmaci_e_integratori` / `aggiorna_farmaci_e_integratori` | la lista attuale (e lo storico) | sì, due passi |
-| `interazioni` | tabella curata (NIH ODS, NCCIH, FDA) + foglietto USA (openFDA) | — |
-| `scheda_salute` / `aggiorna_scheda_salute` | sesso e anno di nascita (per i riferimenti), allergie, condizioni | sì, due passi |
-| `cerca_manuale_salute` | manuale con fonte e licenza per passaggio | — |
-| `sintomi_triage` | segnali d'allarme deterministici prima di tutto, ipotesi da discutere col medico, domande, cosa fare | — |
+| `stato_salute` | sleep, HRV, resting HR, recovery, strain, SpO₂, breathing, steps, workouts in the period vs the personal norm of the previous 28 days; anomalous days; the "HR up + HRV down" signal | — |
+| `andamento` | weekly averages and slope of one or more metrics (up to 365 days) | — |
+| `allenamenti` | workouts from the wristband | — |
+| `registra_esami` | saves a report read by the model (photo/PDF): recognises the analyte (IT/FR/EN), converts units, compares with the laboratory's range (or an indicative one) | yes, two steps |
+| `esami` | overview of the latest values or the series of an analyte, trend | — |
+| `elimina_esami` | corrections | yes, two steps |
+| `farmaci_e_integratori` / `aggiorna_farmaci_e_integratori` | the current list (and history) | yes, two steps |
+| `interazioni` | curated table (NIH ODS, NCCIH, FDA) + US label (openFDA) | — |
+| `scheda_salute` / `aggiorna_scheda_salute` | sex and year of birth (for references), allergies, conditions | yes, two steps |
+| `cerca_manuale_salute` | manual with source and licence per passage | — |
+| `sintomi_triage` | deterministic red flags first, hypotheses to discuss with the doctor, questions, what to do | — |
 
-Scritture «due passi»: `conferma=false` → anteprima + `codice` (hash dei dati
-e della persona); solo `conferma=true` con lo stesso codice scrive. Il preset
-chiede il sì con `ask_user` in mezzo; register.py tiene in più l'approvazione
-dal telefono (`HEALTH_TRUST_WRITES=1` per toglierla).
+"Two-step" writes: `conferma=false` → preview + `codice` (hash of the data
+and the person); only `conferma=true` with the same code writes. The preset
+asks for the yes with `ask_user` in between; register.py additionally keeps the approval
+from the phone (`HEALTH_TRUST_WRITES=1` to remove it).
 
 ## Privacy
 
-- **Solo chi parla.** Nessun parametro di nessuno strumento nomina una persona.
-  L'utente arriva dall'identità firmata del broker (`HEALTH_BROKER_JWKS`
-  obbligatoria in produzione); il bracciale dal SUO connettore «wearables»
-  (URL ammessi: `WEARABLES_URL` + `WEARABLES_ALLOWED_URLS`); NOOP dal SUO file,
-  scelto dall'operatore (cartella = utente, come noop-bridge). Mai una
-  scope «famiglia». Senza `HEALTH_BROKER_JWKS` il servizio rifiuta le richieste
-  (503) a meno che `HEALTH_ALLOW_UNSIGNED_IDENTITY=1` (solo sviluppo locale).
-- **Cifrato a riposo.** Esami, farmaci e scheda: un SQLite per persona
-  (dir 0700, file 0600), ogni record sigillato con AES-256-GCM; chiave per
-  persona derivata (HKDF) dalla chiave madre in `HEALTH_MASTER_KEY_FILE`; i
-  dati associati legano ogni record a (persona, tipo, id), quindi un record
-  copiato nel file di un altro non si decifra. Senza chiave: 503, niente in
-  chiaro. Cancellazioni con `secure_delete` + `VACUUM`.
-- **Backup**: il volume `health-agent-data` SOLO nei repository restic
-  cifrati; la chiave madre in un posto diverso (es. il gestore di password).
-  Un backup dei dati senza chiave è illeggibile per costruzione; perdere la
-  chiave = perdere i dati.
-- **Log**: `--no-access-log` (i sintomi viaggiano nelle query string);
-  nessun dato personale nei log del servizio.
-- **Modelli cloud**: health-agent non chiama nessun LLM. I risultati degli
-  strumenti vanno al modello scelto per la conversazione: il preset ha
-  `model: null` (il modello predefinito dell'utente, locale su ERI). Se
-  l'utente sceglie un modello a pagamento/cloud per ERI Health, i suoi dati
-  sanitari di QUEL turno vanno a quel fornitore: è una sua scelta esplicita.
-  Gli embeddings del manuale vanno solo a un modello locale (`eri-embed`,
-  bge-m3 su llama-swap).
-- **Memoria di fine conversazione**: le conversazioni con ERI Health (agente
-  con strumenti `oapi__health__*`/`terapia_*`) o che hanno usato uno di quegli
-  strumenti NON producono journal né fatti (`memory_end.sensitive_episode`,
-  motivo `sensitive_health`). Nel Brain finisce solo ciò che la persona chiede
-  esplicitamente di ricordare.
-- **Promemoria di terapia**: solo al proprietario, sul SUO canale (vedi
-  `brain-assist/assist/checkins.py`): nessun destinatario nei parametri,
-  canale risolto a ogni invio dalla mappa delle identità, rifiuto se manca o
-  è ambiguo, registro degli invii col destinatario mascherato.
+- **Only whoever is speaking.** No parameter of any tool names a person.
+  The user comes from the broker's signed identity (`HEALTH_BROKER_JWKS`
+  mandatory in production); the wristband from THEIR "wearables" connector
+  (allowed URLs: `WEARABLES_URL` + `WEARABLES_ALLOWED_URLS`); NOOP from THEIR file,
+  chosen by the operator (folder = user, as in noop-bridge). Never a
+  "family" scope. Without `HEALTH_BROKER_JWKS` the service rejects requests
+  (503) unless `HEALTH_ALLOW_UNSIGNED_IDENTITY=1` (local development only).
+- **Encrypted at rest.** Tests, medicines and sheet: one SQLite per person
+  (dir 0700, file 0600), each record sealed with AES-256-GCM; per-person key
+  derived (HKDF) from the master key in `HEALTH_MASTER_KEY_FILE`; the
+  associated data binds each record to (person, type, id), so a record
+  copied into another's file cannot be decrypted. Without a key: 503, nothing in
+  clear. Deletions with `secure_delete` + `VACUUM`.
+- **Backup**: the `health-agent-data` volume ONLY in the encrypted restic
+  repositories; the master key somewhere else (e.g. the password manager).
+  A backup of the data without the key is unreadable by construction; losing the
+  key = losing the data.
+- **Logs**: `--no-access-log` (symptoms travel in query strings);
+  no personal data in the service's logs.
+- **Cloud models**: health-agent calls no LLM. Tool results
+  go to the model chosen for the conversation: the preset has
+  `model: null` (the user's default model, local on ERI). If
+  the user picks a paid/cloud model for ERI Health, their health data
+  for THAT turn goes to that provider: it is their explicit choice.
+  The manual's embeddings go only to a local model (`eri-embed`,
+  bge-m3 on llama-swap).
+- **End-of-conversation memory**: conversations with ERI Health (an agent
+  with `oapi__health__*`/`terapia_*` tools) or that used one of those
+  tools produce NO journal or facts (`memory_end.sensitive_episode`,
+  reason `sensitive_health`). Only what the person explicitly asks
+  to remember ends up in the Brain.
+- **Therapy reminders**: only to the owner, on THEIR channel (see
+  `brain-assist/assist/checkins.py`): no recipient in the parameters,
+  channel resolved at every send from the identity map, refusal if missing or
+  ambiguous, send log with the recipient masked.
 
-## Messa in opera
+## Deployment
 
-1. **Segreti** (sul server, fuori dal repository):
+1. **Secrets** (on the server, outside the repository):
    ```sh
    install -d -m 700 secrets/health
    python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > secrets/health/api_key
    python3 -c 'import os,base64; print(base64.urlsafe_b64encode(os.urandom(32)).decode())' > secrets/health/master_key
    chown 10001:10001 secrets/health/*; chmod 400 secrets/health/*
    ```
-   Copia della `master_key` nel gestore di password.
-2. **Compose**: `docker compose --profile health up -d health-agent` con
-   `HEALTH_NOOP_DIR=/srv/second-brain/noop` (contiene `<utente>/noop_sync.sqlite3`)
-   e `HEALTH_WEARABLES_URL` = l'URL che i connettori «wearables» usano già
-   (es. `http://192.0.2.10:8010`; metti anche l'URL interno in
-   `HEALTH_WEARABLES_ALLOWED_URLS` se diverso).
-3. **brain-assist**: aggiungi `http://health-agent:8000` a `MCP_BROKER_TRUSTED`
-   (riceve il connettore «wearables» di chi parla); niente in `MCP_USER_CONNECTORS`.
-4. **Manuale**: `docker exec health-agent python -m health_agent.build_manuale`
-   (MedlinePlus; con `NHS_API_KEY` anche NHS; con `HEALTH_EMBED_*` gli embeddings).
-5. **Registrazione**: `ERI_URL=… ERI_TOKEN_FILE=… HEALTH_URL=http://health-agent:8000
+   Copy the `master_key` into the password manager.
+2. **Compose**: `docker compose --profile health up -d health-agent` with
+   `HEALTH_NOOP_DIR=/srv/second-brain/noop` (contains `<user>/noop_sync.sqlite3`)
+   and `HEALTH_WEARABLES_URL` = the URL the "wearables" connectors already use
+   (e.g. `http://192.0.2.10:8010`; also put the internal URL in
+   `HEALTH_WEARABLES_ALLOWED_URLS` if different).
+3. **brain-assist**: add `http://health-agent:8000` to `MCP_BROKER_TRUSTED`
+   (it receives the "wearables" connector of whoever is speaking); nothing in `MCP_USER_CONNECTORS`.
+4. **Manual**: `docker exec health-agent python -m health_agent.build_manuale`
+   (MedlinePlus; with `NHS_API_KEY` also NHS; with `HEALTH_EMBED_*` the embeddings).
+5. **Registration**: `ERI_URL=… ERI_TOKEN_FILE=… HEALTH_URL=http://health-agent:8000
    HEALTH_API_KEY_FILE=secrets/health/api_key python3 health-agent/scripts/register.py --commit`.
-   Serve anche il server ERI Chef registrato per `oapi__chef__info_alimento`.
-6. **Promemoria**: `CHECKINS_MODE=dry_run` (default) finché `GET
-   /v1/checkins/preview` con il token del proprietario non mostra il SUO numero
-   mascherato; poi `CHECKINS_MODE=live` su brain-assist.
+   The ERI Chef server must also be registered for `oapi__chef__info_alimento`.
+6. **Reminders**: `CHECKINS_MODE=dry_run` (default) until `GET
+   /v1/checkins/preview` with the owner's token shows THEIR masked
+   number; then `CHECKINS_MODE=live` on brain-assist.

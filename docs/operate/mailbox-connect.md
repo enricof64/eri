@@ -1,4 +1,4 @@
-[Italiano](mailbox-connect.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Connecting a mailbox (Gmail first)
 

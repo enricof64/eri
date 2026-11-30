@@ -107,16 +107,18 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
 
 ## Conventions
 
-- **Language.** The codebase is bilingual.
-  - Older code (most of brain-assist up to SPEC §15, the dashboard, Android READMEs, workflow comments) is commented in **Italian**. Newer modules are in **English**.
-  - Match the file you are editing. A new module gets English docstrings and comments.
-  - `brain_core/connectors/` asks for comments in Italian and docstrings in English.
-  - Do not translate existing comments in a PR that does something else.
+- **Language.** English first.
+  - **Specs, docs, UI strings, prompts and tool descriptions are written in English.** A person-facing text is a key in a translation catalogue (the dashboard's `locales/*.json`, `i18n/src/`, `texts.py` dictionaries in brain-assist, Android string resources) with an `en` value; Italian (`it`) is a translation, never the only version.
+  - **Docs, specs, READMEs, new comments, commit messages and PR descriptions are written in English only.** Italian stays ONLY in the interface translations (`it` catalogues) and in data (e.g. the agents' manuals). There are no `.it.md` twins: do not add them. `scripts/docs-language-check.py` (CI) fails on any `.md` in Italian outside the allow-list, and on a new Italian string in an English catalogue; its baseline only shrinks.
+  - **Historical exceptions are allowed and stay as they are:** Italian comments in older code (most of brain-assist up to SPEC §15, the dashboard, workflow comments), Italian identifiers (`operation_id` such as `cerca_ricette`, tab and module names such as `Messaggi`, test names), the Italian historical SPEC sections 0000-0016 (they carry a banner) and the data manuals of the chef and health agents (content for the assistant, not documentation).
+  - Match the file you are editing for comments; a new module gets English docstrings and comments. `brain_core/connectors/` keeps comments in Italian and docstrings in English.
+  - Do not translate existing comments or rename existing identifiers in a PR that does something else.
+  - The server's default language is English (`ASSIST_LANG`); an installation that wants Italian sets `ASSIST_LANG=it`.
 - **Comment the *why*, not the *what*.** Hard-won traps (an API quirk, a header that must be overwritten) stay next to the code that avoids them.
 - **Text for the model is product surface.**
   - Tool descriptions, OpenAPI `summary`/`description`, `Field(description=…)` and parameter descriptions are what the LLM reads. Make them short and imperative: say when to use the tool and what it returns.
   - Tools return compact **text** (lines or markdown tables), not raw JSON, under 4000 characters (`tools.clip`).
-  - Generic tools speak English to the model. Domain tools for Italian-speaking users (the agents) use Italian. Strings shown to a *person* go through translations: the dashboard's `locales/*.json`, or `texts.py` dictionaries in brain-assist.
+  - Everything the model reads is English, domain tools included; the reply language comes from the user's locale. Strings shown to a *person* go through translations: the dashboard's `locales/*.json`, or `texts.py` dictionaries in brain-assist.
 - **operation_id.** Every tool-server endpoint sets an explicit `operation_id` in snake_case, as a verb or noun (`cerca_ricette`, `registra_operazione`). It becomes the tool name `oapi__<slug>__<operation_id>`, at most 64 characters, so do not rename it casually: agent presets reference it.
 - **Dashboard.** No bundler, no `package.json`, no CDN; libraries are vendored in `mem0-dashboard/vendor/`.
   - `js/i18n.js` must not import anything.

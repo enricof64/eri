@@ -1,4 +1,4 @@
-[Italiano](publish-eri-cli.it.md) · [Index](README.md)
+[Index](README.md)
 
 # Publishing a release of the `eri` CLI
 

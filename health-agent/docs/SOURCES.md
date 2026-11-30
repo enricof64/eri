@@ -1,40 +1,40 @@
-# ERI Health — fonti del sapere e licenze
+# ERI Health: sources of knowledge and licences
 
-Ogni risposta di `cerca_manuale_salute`, `interazioni` e `sintomi_triage`
-porta la sua fonte, perché il modello la possa citare. Nessun testo protetto
-da copyright è copiato: dove la fonte non è riutilizzabile la riassumiamo con
-parole nostre e mettiamo solo il link.
+Every answer of `cerca_manuale_salute`, `interazioni` and `sintomi_triage`
+carries its source, so that the model can cite it. No copyrighted text
+is copied: where the source cannot be reused we summarise it in
+our own words and put only the link. The curated manual notes are data for the assistant and are in Italian on purpose.
 
-| Fonte | Cosa ci prendiamo | Licenza | Dove sta | Come arriva |
+| Source | What we take | Licence | Where it lives | How it arrives |
 |---|---|---|---|---|
-| Note curate ERI Health (`health_agent/data/manuale/*.md`) | Testi originali in italiano: lettura degli esami del sangue, integratori (evidenza, dosi, limiti EFSA, interazioni), sonno, HRV e recupero, allenamento e nutrizione, sintomi e segnali d'allarme, farmaci da banco e accesso alle cure in Italia e Francia | MIT (come il repository) | nel pacchetto (seme) | ingerito al primo uso se il DB manca o il seme è cambiato |
-| NIH Office of Dietary Supplements, fact sheets | dosi, interazioni con farmaci, carenze: **riassunti nostri** con link alla scheda | pubblico dominio (governo USA) | seme e tabella delle interazioni | — (il sito e l'API sono dietro una verifica Cloudflare: 403 il 2026-10-13, quindi niente download) |
-| NCCIH (NIH), schede su erbe e integratori | iperico, ginkgo, curcuma, melatonina, ashwagandha, lievito di riso rosso, berberina: riassunti nostri | pubblico dominio | tabella delle interazioni, seme | — |
-| FDA (safety communication biotina 2017/2019; ibuprofene e aspirina 2006; pompelmo) | riassunti nostri | pubblico dominio | tabella e seme | — |
-| EFSA (livelli massimi tollerabili, DRV, caffeina) | numeri riassunti con link | riuso consentito con citazione della fonte | seme | — |
-| Linee guida ESC/EAS 2019, ADA, KDIGO, Endocrine Society 2024, OMS 2020, AASM 2015, CREA 2018, ISSN | soglie e raccomandazioni **citate**, non copiate | — | seme (`labs.py` per gli intervalli indicativi) | — |
-| MedlinePlus Health Topics (NLM) | riassunti in inglese dei temi di salute (~1.000), uno o più passaggi per tema, con titolo e URL | pubblico dominio (NLM); citiamo MedlinePlus come fonte. L'enciclopedia A.D.A.M. (protetta) NON è nel file e non è usata | DB in `HEALTH_DATA_DIR` | `build_manuale` scarica l'ultimo `mplus_topics_AAAA-MM-GG.xml` da medlineplus.gov/xml.html |
-| NHS website content API | pagine «conditions» scelte a mano (influenza, mal di gola, febbre, sepsi, ictus…) | Open Government Licence v3.0 («Contains public sector information licensed under the OGL v3.0»); immagini e contenuti di terzi esclusi | DB | `build_manuale`, SOLO con `NHS_API_KEY` (gratuita, developer.api.service.nhs.uk) |
-| openFDA drug labels | la sezione «Drug interactions» del foglietto USA di un principio attivo, cercata per i nomi inglesi dell'altro prodotto | pubblico dominio / CC0 (open.fda.gov/license) | cache su disco `HEALTH_DATA_DIR/cache/openfda` (30 giorni) | API a richiesta, solo il **nome generico** (mai chi chiede); `HEALTH_OPENFDA=off` la spegne |
-| Triage (`health_agent/triage.py`) | segnali d'allarme e consigli: riassunti nostri da NHS 111 / NHS inform (OGL v3), MedlinePlus, CDC (BE-FAST, sepsi), NICE NG51/NG143, punteggio McIsaac | MIT (testo nostro) | pacchetto | — |
+| ERI Health curated notes (`health_agent/data/manuale/*.md`) | Original texts in Italian: reading blood tests, supplements (evidence, doses, EFSA limits, interactions), sleep, HRV and recovery, training and nutrition, symptoms and red flags, over-the-counter medicines and access to care in Italy and France | MIT (like the repository) | in the package (seed) | ingested on first use if the DB is missing or the seed changed |
+| NIH Office of Dietary Supplements, fact sheets | doses, drug interactions, deficiencies: **our own summaries** with a link to the sheet | public domain (US government) | seed and interactions table | — (the site and API are behind a Cloudflare check: 403 on 2026-10-13, so no download) |
+| NCCIH (NIH), herb and supplement sheets | St John's wort, ginkgo, turmeric, melatonin, ashwagandha, red yeast rice, berberine: our own summaries | public domain | interactions table, seed | — |
+| FDA (biotin safety communication 2017/2019; ibuprofen and aspirin 2006; grapefruit) | our own summaries | public domain | table and seed | — |
+| EFSA (tolerable upper levels, DRV, caffeine) | numbers summarised with a link | reuse allowed with citation of the source | seed | — |
+| ESC/EAS 2019, ADA, KDIGO, Endocrine Society 2024, WHO 2020, AASM 2015, CREA 2018, ISSN guidelines | thresholds and recommendations **cited**, not copied | — | seed (`labs.py` for the indicative ranges) | — |
+| MedlinePlus Health Topics (NLM) | English summaries of health topics (~1,000), one or more passages per topic, with title and URL | public domain (NLM); we cite MedlinePlus as the source. The A.D.A.M. encyclopedia (protected) is NOT in the file and is not used | DB in `HEALTH_DATA_DIR` | `build_manuale` downloads the latest `mplus_topics_YYYY-MM-DD.xml` from medlineplus.gov/xml.html |
+| NHS website content API | hand-picked "conditions" pages (flu, sore throat, fever, sepsis, stroke…) | Open Government Licence v3.0 ("Contains public sector information licensed under the OGL v3.0"); third-party images and content excluded | DB | `build_manuale`, ONLY with `NHS_API_KEY` (free, developer.api.service.nhs.uk) |
+| openFDA drug labels | the "Drug interactions" section of the US label of an active ingredient, searched by the other product's English names | public domain / CC0 (open.fda.gov/license) | disk cache `HEALTH_DATA_DIR/cache/openfda` (30 days) | API on request, only the **generic name** (never who asks); `HEALTH_OPENFDA=off` turns it off |
+| Triage (`health_agent/triage.py`) | red flags and advice: our own summaries from NHS 111 / NHS inform (OGL v3), MedlinePlus, CDC (BE-FAST, sepsis), NICE NG51/NG143, McIsaac score | MIT (our text) | package | — |
 
-Fonti valutate e **non** usate:
+Sources evaluated and **not** used:
 
-- Examine.com, UpToDate, Medscape, MSD Manuals, Natural Medicines (anche le
-  pagine «Herbs and Supplements» di MedlinePlus, che sono loro): contenuti
-  protetti. Non si copiano.
-- NLM RxNav Drug Interaction API: ritirata da NLM il 2 gennaio 2024.
-- Wikipedia: utile ma non necessaria qui; si può aggiungere come in ERI Chef
-  (CC BY-SA, attribuzione per pagina) se servisse più italiano.
+- Examine.com, UpToDate, Medscape, MSD Manuals, Natural Medicines (also
+  MedlinePlus's "Herbs and Supplements" pages, which belong to them): protected
+  contents. Not copied.
+- NLM RxNav Drug Interaction API: withdrawn by NLM on 2 January 2024.
+- Wikipedia: useful but not needed here; it can be added as in ERI Chef
+  (CC BY-SA, per-page attribution) if more Italian is needed.
 
-## Ricostruire
+## Rebuilding
 
 ```sh
-docker exec health-agent python -m health_agent.build_manuale              # seme + MedlinePlus (+ NHS con la chiave)
+docker exec health-agent python -m health_agent.build_manuale              # seed + MedlinePlus (+ NHS with the key)
 docker exec health-agent python -m health_agent.build_manuale --solo-seme  # offline
 ```
 
-Ogni fonte è sostituita in blocco: rieseguire non duplica. Senza rete il
-servizio funziona con il seme. Gli embeddings (`HEALTH_EMBED_URL`,
-`HEALTH_EMBED_MODEL`) vanno puntati SOLO a un modello locale (es. LiteLLM
-`eri-embed` servito in casa): le domande dell'utente passano di lì.
+Each source is replaced as a whole: re-running does not duplicate. Without a network the
+service works with the seed. The embeddings (`HEALTH_EMBED_URL`,
+`HEALTH_EMBED_MODEL`) must point ONLY at a local model (e.g. LiteLLM
+`eri-embed` served at home): the user's questions pass through there.

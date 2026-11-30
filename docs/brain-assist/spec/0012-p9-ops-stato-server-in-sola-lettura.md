@@ -1,5 +1,7 @@
 ## 12. P9 «Ops» — `stato_server` in sola lettura (2026-10-07, ramo `feat/p9-ops`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Richiesta del proprietario: «Fai comandi operativi in sola lettura». Progetto:
 `P9-harness-unico.md` §4.5. brain-assist **non** ha shell sull'host: chiede al
 broker `hermes-ops` (lo stesso di Hermes) via SSH, con una chiave dedicata.

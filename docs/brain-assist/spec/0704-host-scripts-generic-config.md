@@ -67,4 +67,4 @@ installed and repository copies are byte-identical.
   `docker` calls).
 - Not verified: a night of real jobs on the host, the real push of `wealth-snapshot.py`
   and `health_insights.py`, the real `docker image` lookup in `update-graphs.sh`.
-- Operator guide: `docs/operate/host-scripts.md` (and `.it.md`).
+- Operator guide: `docs/operate/host-scripts.md`.

@@ -1,5 +1,7 @@
 ## 10-bis. Posizione — strumento `location` (2026-10-07, ramo `feat/posizione`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 > Numerazione (2026-11-08): questa sezione era un secondo «§10», nato in parallelo
 > con §10 «Chiamate». Rinominata §10-bis per togliere il doppione; i riferimenti
 > alla posizione nel repo sono stati aggiornati.

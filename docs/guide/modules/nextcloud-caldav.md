@@ -1,7 +1,5 @@
 # Nextcloud, calendar and tasks
 
-Italiano: [nextcloud-caldav.it.md](nextcloud-caldav.it.md)
-
 Connect your own Nextcloud account. Each person links their own account, so ERI
 uses only that person's files, calendar and tasks.
 

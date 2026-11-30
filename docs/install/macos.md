@@ -1,7 +1,5 @@
 # Install on macOS
 
-*Italiano: [macos.it.md](macos.it.md)*
-
 Apple Silicon and Intel Macs, with Docker Desktop or OrbStack.
 
 ## What you need

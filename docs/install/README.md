@@ -1,7 +1,5 @@
 # Install by platform
 
-*Italiano: [README.it.md](README.it.md)*
-
 The install steps are the same everywhere: [Quickstart](quickstart.md). These
 pages only add what differs per platform.
 

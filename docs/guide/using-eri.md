@@ -1,7 +1,5 @@
 # Using ERI
 
-*Italiano: [using-eri.it.md](using-eri.it.md)*
-
 This page is the tour of what you use every day. Install first with the
 [quickstart](../install/quickstart.md). Then open the dashboard at
 http://localhost:8769. The names below are the ones in the dashboard menu.

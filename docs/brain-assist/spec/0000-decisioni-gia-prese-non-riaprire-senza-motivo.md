@@ -1,5 +1,7 @@
 ## 0. Decisioni già prese (non riaprire senza motivo)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 | Tema | Decisione |
 |---|---|
 | App | ~~**Una sola APK** "Second Brain" con due facce: app completa (launcher) + **Assist** (overlay col tasto laterale).~~ **Superato da §2 (2026-10-07) e §36 (2026-10-13):** oggi sono quattro app sullo stesso core — **ERI Brain** (`androidApp`, con l'Assist sul tasto laterale), **ERI Chat** (`app-chat`), **ERI Note** (`app-notes`), **ERI Task** (`app-tasks`). |

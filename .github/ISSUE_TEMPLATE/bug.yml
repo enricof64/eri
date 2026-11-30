@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as documented.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. This is a public issue: **do not paste tokens, passwords, personal data or private addresses**. Redact logs before sending them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that triggers it.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - Web dashboard
+        - Android app
+        - iOS app
+        - Desktop app
+        - CLI (eri)
+        - Server (brain-assist, mem0-api, ingest, ...)
+        - Install or update
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: App version or image tag (Settings → About, or `docker compose images`).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (redacted)
+      render: shell

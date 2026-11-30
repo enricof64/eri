@@ -1,5 +1,7 @@
 ## 5. P3 «Occhi» — cosa manda l'app (2026-10-06, ramo `feat/p3-occhi-app`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Aggiunte **retro-compatibili** a §1.2/§1.3, scritte dal lato app. Il lato
 server è nelle «Precisazioni del 2026-10-06 (server P3)» di §1.3 (PR #19):
 campi e ordine coincidono (`screenshot.source`, multipart `image` + `source` +

@@ -97,7 +97,10 @@ def rows(f: Facts) -> List[Dict[str, Any]]:
                     full=True))
     nc = _conn(f, "nextcloud")
     out.append(_row("files", nc, _settings("collegamenti", "nextcloud"), needs="nextcloud"))
-    out.append(_row("notes", nc, _settings("collegamenti", "nextcloud"), needs="nextcloud"))
+    # ERI Note works without Nextcloud on the internal store (SPEC §246, §784.1): the row follows
+    # the person's notes backend, not the connector.
+    out.append(_row("notes", READY if nc == READY or flag("notes_internal") else nc,
+                    _settings("collegamenti", "nextcloud"), needs="nextcloud"))
     out.append(_row("scans", _conn(f, "paperless"), _settings("collegamenti", "paperless"),
                     needs="paperless"))
     out.append(_row("photos", _conn(f, "immich"), _settings("collegamenti", "immich"), needs="immich"))
@@ -175,7 +178,15 @@ async def gather(p: Principal) -> Facts:
         ha = await home.available(p)
     except Exception:  # noqa: BLE001
         ha = False
+    notes_internal = False
+    try:
+        from . import notes_backend
+        ch = await notes_backend.choice(uid)       # None: mem0-api without the notes routes
+        notes_internal = ch is not None and ch.get("personal", True) and ch.get("backend") in (None, "internal")
+    except Exception:  # noqa: BLE001
+        log.warning("features: notes backend not readable")
     flags = {
+        "notes_internal": notes_internal,
         "document_sources": sources,
         "weather": bool(s.weather_enabled),
         "searxng": bool(s.searxng_url),

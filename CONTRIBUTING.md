@@ -1,7 +1,5 @@
 # Contributing
 
-*Italiano: [CONTRIBUTING.it.md](CONTRIBUTING.it.md)*
-
 Thanks for looking. This project is a working personal system being extracted
 into something installable by anyone, so the most valuable contributions right
 now are the ones that make it work on a machine that is not the author's.
@@ -24,8 +22,8 @@ dashboard, testing, security — are in [`docs/dev/`](docs/dev/README.md).
   [`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md)
   first — it has a fully commented template and the traps that are worth knowing
   before you start.
-- **Translation and i18n.** Much of the UI and the inline documentation is in
-  Italian. New languages are welcome: see [Translations](#translations).
+- **Translation and i18n.** Docs, specs and commit messages are English only;
+  the interface is translated. New languages are welcome: see [Translations](#translations).
 - **Tests.** See below.
 
 ## Translations

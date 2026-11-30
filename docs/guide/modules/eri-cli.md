@@ -1,7 +1,5 @@
 # ERI CLI (`eri`)
 
-Italiano: [eri-cli.it.md](eri-cli.it.md)
-
 `eri` brings ERI Code to your terminal. It is [Pi](https://github.com/earendil-works/pi) (MIT) with
 the ERI layer on top: QuERI, ERI's models, the approval policy of ERI Code, and the activity line.
 QuERI is the duck in its header. The same engine and rules as ERI Code in the app. Pi stays an unmodified dependency and

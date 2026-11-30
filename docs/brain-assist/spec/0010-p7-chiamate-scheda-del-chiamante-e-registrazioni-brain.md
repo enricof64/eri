@@ -1,5 +1,7 @@
 ## 10. P7 «Chiamate» — scheda del chiamante e registrazioni → Brain (2026-10-07, ramo `feat/p7-chiamate`)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 Decisioni (requisiti del 06/10, linee guida §5.7): numero da PHONE_STATE +
 READ_CALL_LOG, **non** CallScreeningService (ruolo unico, lo usa SpamBlocker);
 l'app **non registra**: registra ShizuCallRecorder (GPL-3, nessun suo codice

@@ -1,74 +1,74 @@
-# Moduli collegati: come collegare Home Assistant, Jellyfin e gli altri servizi
+# Connected modules: how to connect Home Assistant, Jellyfin and the other services
 
-Quando chiedi qualcosa a ERI («accendi la luce in cucina», «cosa c'è di nuovo su Jellyfin?»,
-«aggiungi questo film»), ERI usa **il tuo account** di quel servizio, non quello dell'amministratore. Così
-vedi e puoi fare esattamente quello che il tuo account permette, niente di più e niente di meno.
+When you ask ERI something ("turn on the kitchen light", "what's new on Jellyfin?",
+"add this movie"), ERI uses **your own account** on that service, not the administrator's. So you
+see and can do exactly what your account allows, nothing more and nothing less.
 
-Se un servizio non è collegato, ERI te lo dice («collega il tuo account … nei moduli collegati»)
-e non fa nulla al posto tuo.
+If a service is not connected, ERI tells you ("connect your account … in connected modules")
+and does nothing on your behalf.
 
-## Dove si fa
+## Where to do it
 
-1. Apri la dashboard di ERI e accedi con il tuo account.
-2. **Impostazioni → I miei collegamenti** (sono i «moduli collegati»).
-3. Trova la scheda del servizio, compila i campi e premi **Salva**.
-4. Se c'è il pulsante **Prova**, premilo: ti dice se URL e chiave funzionano.
+1. Open the ERI dashboard and sign in with your account.
+2. **Settings → My connections** (these are the "connected modules").
+3. Find the service's card, fill in the fields and press **Save**.
+4. If there is a **Test** button, press it: it tells you whether the URL and key work.
 
-I segreti (token, chiavi, password) non vengono mai mostrati di nuovo: dopo il salvataggio vedi
-al massimo le prime 4 lettere (nessuna, se il segreto è corto). Per cambiarli scrivi il valore
-nuovo e salva; per toglierli usa **Scollega**. Se l'amministratore ha configurato la chiave dei
-connettori, nel database sono salvati **cifrati** (AES-256-GCM), legati alla tua utenza: nemmeno
-un backup del database li contiene in chiaro (dettagli: `docs/deploy/backup-restore.md` §6).
+Secrets (tokens, keys, passwords) are never shown again: after saving you see at
+most the first 4 letters (none, if the secret is short). To change one, type the new value
+and save; to remove it, use **Disconnect**. If the administrator has configured the connector
+key, they are stored **encrypted** in the database (AES-256-GCM), bound to your user: not even
+a database backup contains them in clear (details: `docs/deploy/backup-restore.md` §6).
 
-> **URL**: di solito lascialo **vuoto**, così ERI usa il servizio di casa. Mettilo solo se usi
-> un'altra istanza: funziona solo se l'amministratore l'ha autorizzata.
+> **URL**: usually leave it **empty**, so ERI uses the service at home. Fill it in only if you use
+> a different instance: it works only if the administrator has authorised it.
 
-## Home Assistant (luci, clima, sensori, telecamere)
+## Home Assistant (lights, climate, sensors, cameras)
 
-Ti serve un **token di accesso a lunga durata** del tuo utente Home Assistant:
+You need a **long-lived access token** for your Home Assistant user:
 
-1. Apri Home Assistant con il **tuo** utente (non quello dell'amministratore).
-2. In basso a sinistra clicca sul tuo nome (profilo) → scheda **Sicurezza**.
-3. In fondo, **Token di accesso a lunga durata** → **Crea token** → dagli un nome, ad esempio
-   «ERI».
-4. Copia il token (lo vedi una volta sola) e incollalo in *Moduli collegati → Home Assistant →
-   Token di accesso a lunga durata*. URL vuoto. **Salva**, poi **Prova**.
+1. Open Home Assistant with **your** user (not the administrator's).
+2. Bottom left, click your name (profile) → **Security** tab.
+3. At the bottom, **Long-lived access tokens** → **Create token** → give it a name, for example
+   "ERI".
+4. Copy the token (you see it only once) and paste it into *Connected modules → Home Assistant →
+   Long-lived access token*. Leave the URL empty. **Save**, then **Test**.
 
-Cosa vedi da ERI dipende da cosa vede il tuo utente in Home Assistant: se l'amministratore ha limitato il
-tuo utente ad alcune stanze o dispositivi, ERI vedrà solo quelli.
+What you see from ERI depends on what your user sees in Home Assistant: if the administrator has limited
+your user to some rooms or devices, ERI will see only those.
 
-## Jellyfin (film e serie)
+## Jellyfin (movies and series)
 
-Il modo consigliato è con **utente e password** del tuo account Jellyfin:
-*Moduli collegati → Jellyfin → Utente* e *Password*, URL vuoto, **Salva**, **Prova**.
-ERI accede come te: vede le tue librerie e ha i tuoi permessi.
+The recommended way is your Jellyfin account's **user name and password**:
+*Connected modules → Jellyfin → User* and *Password*, URL empty, **Save**, **Test**.
+ERI signs in as you: it sees your libraries and has your permissions.
 
-In alternativa puoi incollare un **token**. Le «Chiavi API» del pannello di Jellyfin
-(Dashboard → Chiavi API) valgono per tutto il server: usale solo se sei amministratrice di
-Jellyfin.
+Alternatively you can paste a **token**. The "API keys" in Jellyfin's panel
+(Dashboard → API keys) are valid for the whole server: use them only if you are a Jellyfin
+administrator.
 
 ## Radarr, Sonarr, SABnzbd, Prowlarr, Deluge, Aurral, slskd, Jellyseerr
 
-Questi servizi non hanno un account per persona: hanno una sola chiave per tutto il servizio.
-**Te la deve dare l'amministratore** se vuoi che ERI li usi per te (cercare e aggiungere film o serie,
-vedere i download, i torrent…). Incolla la chiave nella scheda del servizio (*Chiave API*, per
-Deluge la *Password della web UI*), URL vuoto, **Salva**, **Prova**.
+These services have no per-person account: they have a single key for the whole service.
+**The administrator has to give it to you** if you want ERI to use them for you (search and add movies or series,
+see downloads, torrents…). Paste the key into the service's card (*API key*, for
+Deluge the *web UI password*), URL empty, **Save**, **Test**.
 
-Senza la chiave, gli strumenti di quel servizio semplicemente non sono disponibili per te.
+Without the key, that service's tools are simply not available to you.
 
-## Navidrome e Audiobookshelf
+## Navidrome and Audiobookshelf
 
-- **Navidrome** (musica): il tuo utente e la tua password di Navidrome.
-- **Audiobookshelf** (audiolibri): Audiobookshelf → Impostazioni → Utenti → il tuo utente →
-  copia il **token API**.
+- **Navidrome** (music): your Navidrome user and password.
+- **Audiobookshelf** (audiobooks): Audiobookshelf → Settings → Users → your user →
+  copy the **API token**.
 
-## Domande frequenti
+## Frequently asked questions
 
-- **ERI dice che il servizio ha rifiutato le credenziali.** Il token è scaduto o è stato
-  cancellato: creane uno nuovo e aggiornalo nei Moduli collegati.
-- **ERI dice «non è fra i dispositivi» o non trova una luce.** Il tuo utente Home Assistant non
-  la vede: chiedi all'amministratore di dartene l'accesso in Home Assistant.
-- **Nella chat di famiglia di chi sono le credenziali?** Di chi scrive: se scrivi tu, ERI usa i
-  tuoi moduli collegati; se scrive un altro membro, i suoi.
-- **L'amministratore vede i miei token?** Nella dashboard no: nessuno li rivede in chiaro, nemmeno
-  l'amministratore (si vedono solo le prime lettere).
+- **ERI says the service rejected the credentials.** The token has expired or was
+  deleted: create a new one and update it in Connected modules.
+- **ERI says "not among the devices" or cannot find a light.** Your Home Assistant user does not
+  see it: ask the administrator to give you access in Home Assistant.
+- **In the family chat, whose credentials are used?** The author's: if you write, ERI uses
+  your connected modules; if another member writes, theirs.
+- **Does the administrator see my tokens?** Not in the dashboard: nobody sees them in clear again, not even
+  the administrator (only the first letters are shown).

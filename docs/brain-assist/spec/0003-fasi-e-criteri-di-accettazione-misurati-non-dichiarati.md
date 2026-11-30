@@ -1,5 +1,7 @@
 ## 3. Fasi e criteri di accettazione (misurati, non dichiarati)
 
+> **Historical document in Italian.** This section was written in Italian before the project went public and is kept as it was; it is not translated. Newer sections are in English. Do not edit its meaning without a new section that supersedes it.
+
 | Fase | Server | App | Fatto quando |
 |---|---|---|---|
 | **P0** | REST `/v1/assist` testo + strumenti server, `/v1/me`, `/v1/app/*` base | progetto KMP che compila in CI, login con token, schermata Oggi | `curl` → risposta corretta **< 3 s** al primo turno usando la memoria; APK installabile che mostra "Oggi" del profilo |
