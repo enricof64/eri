@@ -357,6 +357,21 @@ async def app_ticket_transition(space_id: str, ref: str, request: Request,
                      space_id, ref, with_body=True)
 
 
+@router.post("/spaces/{space_id}/tickets/{ref}/move")
+async def app_ticket_move(space_id: str, ref: str, request: Request,
+                          _p: Principal = Depends(require_principal)):
+    """SPEC §778.3: status and order in one call (the project board). Never starts an agent."""
+    return await _go(request, "POST", lambda s, t: f"/v1/spaces/{s}/tickets/{t}/move",
+                     space_id, ref, with_body=True)
+
+
+@router.get("/spaces/{space_id}/projects/{project_id}/board")
+async def app_project_board(space_id: str, project_id: str, request: Request,
+                            _p: Principal = Depends(require_principal)):
+    return await _go(request, "GET", lambda s, p: f"/v1/spaces/{s}/projects/{p}/board",
+                     space_id, project_id, query=("since", "assignee", "label", "q"))
+
+
 @router.get("/spaces/{space_id}/tickets/{ref}/comments")
 async def app_ticket_comments(space_id: str, ref: str, request: Request,
                               _p: Principal = Depends(require_principal)):

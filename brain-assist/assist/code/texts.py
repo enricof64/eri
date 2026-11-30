@@ -194,6 +194,9 @@ TEXTS = {
     "eri_started": {"it": "Ho iniziato a lavorarci nella sessione {assistant} Code «{title}».",
                     "en": "I started working on it in the {assistant} Code session «{title}».",
                     "fr": "J'ai commencé à y travailler dans la session {assistant} Code «{title}»."},
+    "eri_forced": {"it": "Avviato comunque, nonostante {keys}, per scelta di chi ha toccato «Avvia comunque».",
+                   "en": "Started anyway, although {keys} blocks it: a deliberate choice by whoever tapped «Start anyway».",
+                   "fr": "Lancé quand même, bien que {keys} le bloque : choix délibéré de la personne qui a appuyé sur «Lancer quand même»."},
     "eri_planning": {"it": "Sto preparando un piano nella sessione {assistant} Code «{title}»: "
                              "lo trovi qui appena è pronto.",
                      "en": "I am preparing a plan in the {assistant} Code session «{title}»: "

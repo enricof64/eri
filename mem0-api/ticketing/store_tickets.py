@@ -5,8 +5,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 
 from brain_core.scopes import tickets as tk
-from .common import GOALS, OUTBOX, TRASH, _iso, _live
-from .rows import WRITABLE, _select, _ticket
+from .common import BOARD, GOALS, OUTBOX, TRASH, _iso, _live
+from .rows import BOARD_WRITABLE, WRITABLE, _select, _ticket
 
 
 class _TicketRows:
@@ -127,12 +127,14 @@ class _TicketRows:
     def update_ticket(self, ticket_id: str, version: Optional[int], fields: Mapping[str, Any],
                       event: Mapping[str, Any]) -> bool:
         """False when `version` is given and is not the current one."""
-        bad = set(fields) - set(WRITABLE)
+        bad = set(fields) - set(WRITABLE) - set(BOARD_WRITABLE)
         assert not bad, bad
 
         def run(cur):
             sets = [f"{k}=%s" for k in fields]
             vals = [list(v) if k == "labels" else v for k, v in fields.items()]
+            if BOARD["on"] and "status" in fields and "rank" not in fields:
+                sets.append("rank=NULL")      # SPEC §778.3: a status change from elsewhere lands at the column's end
             sql = (f"UPDATE brain_tickets SET {', '.join(sets + ['version=version+1', 'updated_at=now()'])} "
                    "WHERE id=%s" + (" AND version=%s" if version is not None else "") +
                    " RETURNING project_id")

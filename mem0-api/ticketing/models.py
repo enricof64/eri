@@ -45,6 +45,8 @@ class TicketPatch(BaseModel):
     due: Optional[date] = None
     estimate: Optional[int] = None
     goal_id: Optional[str] = None
+    # SPEC §778.3: extra instructions for the agent (≤ 8 KiB); empty = the description is used
+    agent_prompt: Optional[str] = None
     version: Optional[int] = None
 
 

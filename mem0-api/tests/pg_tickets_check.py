@@ -95,8 +95,12 @@ def main() -> int:
     doc_store = docs_api.PgDocStore(conn)
     mems: dict = {}
     # rehearsed before 0011 (SPEC §74): deletes as before 0011, the trash has its own check
+    # 0022 (SPEC §778) is present on a copy that already has it (its own rehearsal, and later ones)
+    board_on = bool(sql("SELECT count(*) = 2 FROM information_schema.columns WHERE "
+                        "table_name='brain_tickets' AND column_name IN ('rank','agent_prompt')",
+                        fetch=True)[0][0])
     c = hx.build_client(space_store, ticket_store, registry, doc_store=doc_store, memories=mems,
-                        trash=False)
+                        trash=False, board=board_on)
     w = hx.setup_world(c)
     hx.scenario_crud(c, w)
     print("ok: CRUD, keys, idempotency, If-Match, workflow, labels, comments, links, events")
@@ -112,7 +116,10 @@ def main() -> int:
     mems.update(dh.project_memories(space_store.get_space(w["ws"])["scope_id"]))
     dh.scenario_hub_reads(c, w, "")
     print("ok: decisions/documents, attachments' metadata, project memories, latest activity (SPEC §61)")
-    off = hx.build_client(space_store, ticket_store, registry, env={}, trash=False)
+    if board_on:
+        hx.scenario_board(c, w)
+        print("ok: project board — lazy rank, move across columns, conflict, delta, agent prompt (SPEC §778)")
+    off = hx.build_client(space_store, ticket_store, registry, env={}, trash=False, board=board_on)
     hx.scenario_flag_off(off, w)
     print("ok: flag off")
 

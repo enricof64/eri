@@ -443,6 +443,45 @@ async def work_list(p: Principal = Depends(require_principal)):
     return {**base, "available": True, "items": items}
 
 
+@router.get("/work/projects")
+async def work_projects(p: Principal = Depends(require_principal)):
+    """SPEC §778.5: the work projects the caller is a member of, for ERI Task's «Progetti»
+    section; each opens the SAME project board (editable by the caller's rights, not read-only).
+    Only when the person turned the work list on; nothing is stored. Rights are re-read from
+    mem0-api as the person, so a project they left disappears at once."""
+    from .. import spaces as _spaces
+    from ..agenda import work as agenda_work
+    from ..tickets import client as tclient
+    uid = _spaces.person(p)
+    pr = _work_prefs(uid)
+    base = {"enabled": pr["enabled"], "spaces": pr["spaces"], "projects": []}
+    if not pr["enabled"]:
+        return base
+    bound = getattr(getattr(p, "space", None), "id", "") or ""
+    want = [s for s in pr["spaces"] if not bound or s == bound] or ([bound] if bound else [])
+    w = await agenda_work.my_work(uid, want)
+    if w is None:
+        return {**base, "available": False}
+    out = []
+    for s in w:
+        sp = s.get("space") or {}
+        sid = str(sp.get("id") or "")
+        if not sid:
+            continue
+        try:
+            d = await tclient.call("GET", tclient.space_path(sid, "projects"), as_user=uid, via="eri",
+                                   timeout=10.0)
+        except ApiError:
+            continue                      # a space that does not answer is left out, never an error
+        for pj in (d or {}).get("projects") or []:
+            if pj.get("status") == "archived":
+                continue
+            out.append({"id": pj.get("id"), "key": pj.get("key"), "name": pj.get("name"),
+                        "space": {"id": sid, "name": sp.get("name")}})
+    out.sort(key=lambda x: (str(x["space"]["name"] or ""), str(x["name"] or "")))
+    return {**base, "available": True, "projects": out}
+
+
 @router.put("/work/settings")
 async def work_settings(request: Request, p: Principal = Depends(require_principal)):
     from .. import notify

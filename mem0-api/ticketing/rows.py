@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 
-from .common import GOALS, TRASH, _iso
+from .common import BOARD, GOALS, TRASH, _iso
 
 
 # ── Storage ──────────────────────────────────────────────────────────────────
@@ -20,12 +20,17 @@ WRITABLE = ("type", "title", "body", "status", "status_category", "priority", "a
             "labels", "parent_id", "due", "estimate", "closed_at", "goal_id")
 
 
+#: SPEC §778.3: written only once 0022 exists (BOARD on).
+BOARD_WRITABLE = ("rank", "agent_prompt")
+
+
 def _select() -> str:
     """The ticket SELECT; with the trash on it also reads who trashed it, when;
     with goals on it also reads goal_id."""
     sel = ("SELECT " + ", ".join(f"t.{c}" for c in TICKET_FIELDS) +
            ", p.space_id, p.key, p.slug" + (", t.deleted_at, t.deleted_by" if TRASH["on"] else "") +
            ("" if not GOALS["on"] else ", t.goal_id") +
+           ("" if not BOARD["on"] else ", t.rank, t.agent_prompt") +
            " FROM brain_tickets t JOIN brain_projects p ON p.id = t.project_id ")
     return sel
 
@@ -46,8 +51,11 @@ def _ticket(r) -> Dict[str, Any]:
         d.pop("deleted_by", None)
     if GOALS["on"]:
         d["goal_id"] = r[idx] if idx < len(r) else None
+        idx += 1
     else:
         d.pop("goal_id", None)
+    if BOARD["on"]:
+        d["rank"], d["agent_prompt"] = r[idx], r[idx + 1]
     return d
 
 

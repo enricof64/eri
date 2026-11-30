@@ -98,3 +98,17 @@ def test_roster_has_no_board_link_in_a_personal_space_or_with_the_flag_off(clien
     monkeypatch.setenv("AGENT_HANDOFF_RECORD", "1")
     row = client.get("/v1/agents/roster", headers=HA).json()["agents"][0]
     assert "board_url" not in row and "space_id" not in row      # a personal agent has no work-space board
+
+
+def test_work_projects_lists_the_callers_projects_for_the_board(client, fake, _env):
+    """SPEC §778.5: ERI Task's «Progetti» — off until the work list is on; archived ones out."""
+    h = _tok(fake)
+    assert client.get("/v1/tasks/work/projects", headers=h).json() == {"enabled": False, "spaces": [], "projects": []}
+    client.put("/v1/tasks/work/settings", headers=h, json={"enabled": True})
+    fake.routes[f"GET mem0/v1/internal/spaces/{WS}/projects"] = lambda r: httpx.Response(200, json={"projects": [
+        {"id": "pr_1", "key": "ACME", "name": "Acme Care", "status": "active"},
+        {"id": "pr_2", "key": "OLD", "name": "Vecchio", "status": "archived"}]})
+    fake.routes[f"GET mem0/v1/internal/spaces/{WS2}/projects"] = lambda r: httpx.Response(500, json={})
+    d = client.get("/v1/tasks/work/projects", headers=h).json()
+    assert d["available"] is True
+    assert [(x["key"], x["space"]["id"]) for x in d["projects"]] == [("ACME", WS)]

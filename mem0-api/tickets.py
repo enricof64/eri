@@ -89,6 +89,8 @@ from ticketing.common import (  # noqa: F401
     TRASH_RETENTION_DEFAULT,
     GOALS,
     GOALS_VERSION,
+    BOARD,
+    BOARD_VERSION,
     trash_retention_days,
     _live,
     _flag,
@@ -109,10 +111,12 @@ from ticketing.schema import (  # noqa: F401
     ensure_trash_columns,
     _GOALS_PROBE,
     ensure_goals_schema,
+    ensure_board_schema,
 )
 from ticketing.rows import (  # noqa: F401
     TICKET_FIELDS,
     WRITABLE,
+    BOARD_WRITABLE,
     _select,
     _ticket,
     _COMMENT_COLS,
@@ -281,6 +285,8 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
             out["goal_id"] = t.get("goal_id")
         else:
             out.pop("goal_id", None)
+        if BOARD["on"]:                                    # SPEC §778.3
+            out["rank"] = t.get("rank")
         return out
 
     def comment_view(c: Mapping[str, Any], act) -> Dict[str, Any]:
@@ -297,6 +303,19 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
                         "close": sp.can(ms, sp.C_TICKETS_CLOSE, pid),
                         "delete": sp.can(ms, sp.C_TICKETS_DELETE, pid),
                         "comment": sp.can(ms, sp.C_COMMENTS_WRITE, pid)}}
+        if BOARD["on"]:
+            # SPEC §778.3/§778.4: the sheet's prompt (never in lists) and the open blockers,
+            # from BOTH link directions — the one source the board's ⛔ and the agent start share
+            out["agent_prompt"] = t.get("agent_prompt")
+            ids = {x["ref"] for x in out["links"] if x.get("kind") == "ticket" and x.get("relation") == "blocked_by"}
+            ids |= set(st.blocking_me(t["id"]))
+            bl = []
+            for oid in sorted(ids):
+                o = st.get_ticket(t["space_id"], oid)
+                if o is not None and sp.can(ms, sp.C_TICKETS_READ, o["project_id"]):
+                    bl.append({"id": o["id"], "ref": tk.ticket_key(o.get("project_key"), o["number"]),
+                               "open": o["status_category"] not in tk.CLOSED_CATEGORIES})
+            out["blocked_by"] = bl
         if GOALS["on"] and t.get("goal_id"):
             g = st.get_goal(pid, t["goal_id"])
             if g:
@@ -557,6 +576,13 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
             ch["estimate"] = clean(tk.clean_estimate, req.estimate)
         if "goal_id" in given:
             ch["goal_id"] = check_goal(pid, req.goal_id)
+        if "agent_prompt" in given:
+            if not BOARD["on"]:
+                raise _err(503, "board.unavailable", "the board needs migration 0022_ticket_board")
+            text = str(req.agent_prompt or "").strip()
+            if len(text.encode("utf-8")) > 8192:
+                raise _err(422, "board.prompt_too_long", "agent_prompt: at most 8 KiB")
+            ch["agent_prompt"] = text or None
         kind = "status" if set(ch) <= {"status", "status_category"} and ch else "field"
         return apply_change(s, ms, t, act, version, ch, kind)
 
@@ -1289,6 +1315,8 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
     _register_attachments(router, ns)
     _register_workflow(router, ns)
     _register_goals(router, ns)
+    from ticketing import board_routes
+    board_routes.register(router, ns)
     return router
 
 

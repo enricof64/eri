@@ -438,7 +438,8 @@ async def eri_status(space_id: str, ref: str, p: Principal = Depends(require_pri
         prim = None
     prs = [lk["ref"] for lk in t.get("links") or [] if lk.get("kind") == "pr"]
     suggested = next((r["pr_url"] for r in reversed(rows) if r.get("pr_url")), None) or (prs[-1] if prs else None)
-    return {"ticket_id": t["id"], "key": t.get("key"), "assigned": t.get("assignee") == ERI,
+    # SPEC §778.4: the person stays responsible; «assigned» now means a session is open on the ticket
+    return {"ticket_id": t["id"], "key": t.get("key"), "assigned": any(_open(r) for r in rows),
             "available": reason is None, "reason": reason, "reason_text": REASONS.get(reason or ""),
             "working": any(_working(r) for r in rows),
             "session": _brief(latest, p) if latest else None,
@@ -451,6 +452,15 @@ class StartIn(BaseModel):
     plan: bool = True
     # the person's default model for ERI Code when empty
     model: Optional[str] = Field(None, max_length=120)
+    # «Avvia comunque» (SPEC §778.4): start although an open blocker remains
+    force: bool = False
+
+
+def _open_blockers(t: Dict[str, Any]) -> List[str]:
+    """Keys of the tickets that block this one and are still open. mem0-api computes `blocked_by`
+    from both link directions (the same source the board's ⛔ uses), as the person: a blocker
+    they cannot read is not in it."""
+    return [str(b.get("ref") or b.get("id")) for b in t.get("blocked_by") or [] if b.get("open")]
 
 
 @router.post("/spaces/{space_id}/tickets/{ref}/eri")
@@ -472,6 +482,15 @@ async def eri_start(space_id: str, ref: str, req: Optional[StartIn] = None,
         raise ApiError(409 if reason in ("closed", "no_checkout") else 403 if reason in (
             "read_only", "no_code_permission", "client") else 422, f"tickets.eri_{reason}", REASONS[reason])
     req = req or StartIn()
+    # SPEC §778.4: the project's budget holds for a card exactly as for any ERI Code run
+    from .. import work_budget
+    over = work_budget.blocked(space_id, _pid(t))
+    if over:
+        raise ApiError(409, "board.budget", over)
+    blockers = _open_blockers(t)
+    if blockers and not req.force:
+        raise ApiError(409, "board.blocked_by",
+                       "blocked by " + ", ".join(blockers) + " — start anyway with force")
     title = f"{t.get('key') or ''} · {t.get('title') or ''}".strip(" ·")[:200]
     # Plan mode: «Prepara un piano» is the consent to `openspec init` (§25.16),
     # which only ever writes into the session's own branch
@@ -490,7 +509,13 @@ async def eri_start(space_id: str, ref: str, req: Optional[StartIn] = None,
         log.warning("eri: task of %s not sent (%s)", sid, e.code)
         raise
     # planning is not work yet: the ticket keeps its status until «Esegui il piano»
-    t = await _advance(space_id, who, t, "started", assign=True, move=not req.plan)
+    # SPEC §778.4: the person stays responsible — ERI is no longer written into `assignee`
+    t = await _advance(space_id, who, t, "started", assign=False, move=not req.plan)
+    if blockers:                                   # the deliberate second tap stays on the record
+        try:
+            await _comment(space_id, who, t["id"], tt("eri_forced", keys=", ".join(blockers)))
+        except ApiError as e:
+            log.warning("eri: forced-start note on %s not written (%s)", t.get("key"), e.code)
     try:
         await _comment(space_id, who, t["id"], tt("eri_planning" if req.plan else "eri_started",
                                                    assistant=csvc.assistant(),
@@ -516,7 +541,7 @@ async def eri_execute(space_id: str, ref: str, p: Principal = Depends(require_pr
         raise ApiError(409, "tickets.eri_no_plan", "no plan of this ticket is waiting for approval")
     out = await croutes.plan_review(r["id"], croutes.ReviewIn(action="approve"), p)
     try:
-        await _advance(space_id, who, t, "started", assign=True)
+        await _advance(space_id, who, t, "started", assign=False)
     except ApiError as e:                          # the plan runs: a status not moved is not an error
         log.warning("eri: %s not moved to started (%s)", t.get("key"), e.code)
     from ..code import service as csvc

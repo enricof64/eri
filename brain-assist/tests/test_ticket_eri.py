@@ -218,10 +218,11 @@ def test_start_opens_a_session_on_the_ticket(client, world, tickets):  # noqa: F
     s = _ok(client.get(f"/v1/code/sessions/{sid}", headers=H("bob")))
     assert s["ticket_id"] == TID and s["ticket_link"] == f"brain://work/{WS}/tickets/{TID}"
     assert s["title"].startswith("ACME-1 · Login lento")
-    # the ticket: the session linked, ERI assigned, «In corso», one hello — all as bob, via eri:code
+    # the ticket: the session linked, «In corso», one hello — all as bob, via eri:code.
+    # SPEC §778.4: the person stays responsible, ERI is NOT written into `assignee`
     t = tickets.t[TID]
     assert t["links"] == [{"kind": "code_session", "ref": sid, "meta": {"deep_link": f"brain://code/{sid}"}}]
-    assert t["assignee"] == "agent:eri" and t["status"] == "in_progress"
+    assert t["assignee"] == "bob" and t["status"] == "in_progress"
     hello = tickets.eri_comments()
     assert len(hello) == 1 and "Ho iniziato" in hello[0]["body"]
     writes = [c for c in tickets.calls if c[0] in ("PATCH", "POST")]
@@ -235,6 +236,47 @@ def test_start_opens_a_session_on_the_ticket(client, world, tickets):  # noqa: F
     st = _ok(client.get(_url(), headers=H("bob")))
     assert st["assigned"] is True and st["working"] is True and st["session"]["id"] == sid
     assert st["repo"]["url"] == f"{GH}/acme/app"
+
+
+def test_start_never_overwrites_the_person_and_assigned_follows_the_session(client, world, tickets):  # noqa: F811
+    assert _ok(client.get(_url(), headers=H("bob")))["assigned"] is False
+    _ok(client.post(_url(), headers=H("bob"), json={"plan": False}))
+    assert tickets.t[TID]["assignee"] == "bob"
+    assert not any(c[4] and c[4].get("assignee") for c in tickets.calls if c[0] == "PATCH")
+    assert _ok(client.get(_url(), headers=H("bob")))["assigned"] is True
+
+
+def test_a_ticket_that_already_carries_eri_keeps_it(client, world, tickets):  # noqa: F811
+    tickets.t[TID]["assignee"] = "agent:eri"
+    _ok(client.post(_url(), headers=H("bob"), json={"plan": False}))
+    assert tickets.t[TID]["assignee"] == "agent:eri"
+
+
+def test_an_open_blocker_stops_the_start_until_the_second_tap(client, world, tickets):  # noqa: F811
+    # mem0-api computes `blocked_by` from both link directions; either one reaches here the same way
+    tickets.t[TID]["blocked_by"] = [{"id": TID3, "ref": "DOCS-1", "open": True}]
+    n = len(world["runner"].of("POST", "/sessions"))
+    r = client.post(_url(), headers=H("bob"), json={"plan": False})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "board.blocked_by"
+    assert "DOCS-1" in r.json()["error"]["message"]
+    assert len(world["runner"].of("POST", "/sessions")) == n and tickets.eri_comments() == []
+    out = _ok(client.post(_url(), headers=H("bob"), json={"plan": False, "force": True}))
+    assert out["started"] is True
+    assert any("DOCS-1" in c["body"] and "nonostante" in c["body"] for c in tickets.t[TID]["comments"])
+
+
+def test_a_closed_blocker_does_not_block(client, world, tickets):  # noqa: F811
+    tickets.t[TID]["blocked_by"] = [{"id": TID3, "ref": "DOCS-1", "open": False}]
+    assert _ok(client.post(_url(), headers=H("bob"), json={"plan": False}))["started"] is True
+
+
+def test_the_project_budget_holds_for_a_card(client, world, tickets, monkeypatch):  # noqa: F811
+    from assist import work_budget
+    monkeypatch.setattr(work_budget, "blocked", lambda sid, pid: "budget del progetto esaurito")
+    n = len(world["runner"].of("POST", "/sessions"))
+    r = client.post(_url(), headers=H("bob"))
+    assert r.status_code == 409 and r.json()["error"]["code"] == "board.budget"
+    assert len(world["runner"].of("POST", "/sessions")) == n
 
 
 def test_clone_when_the_repo_is_not_on_the_server(client, world, tickets, monkeypatch):  # noqa: F811
@@ -377,7 +419,7 @@ def test_plan_first_then_execute(client, world, tickets):  # noqa: F811
     create = world["runner"].of("POST", "/sessions")[-1][2]
     assert create["code_mode"] == "plan" and create["openspec_init"] is True   # ERI Code's own Plan mode
     t = tickets.t[TID]
-    assert t["assignee"] == "agent:eri" and t["status"] == "todo"                # planning is not work yet
+    assert t["assignee"] == "bob" and t["status"] == "todo"                      # planning is not work yet
     assert "piano" in tickets.eri_comments()[-1]["body"]
     st = _ok(client.get(_url(), headers=H("bob")))
     assert st["session"]["code_mode"] == "plan" and st["session"]["can_execute"] is False

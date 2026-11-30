@@ -34,6 +34,13 @@ GOALS = {"on": False}
 GOALS_VERSION = "0013_ticket_goals"
 
 
+#: SPEC §778: card order and agent prompt once 0022 is applied (server.py sets it).
+BOARD = {"on": False}
+
+
+BOARD_VERSION = "0022_ticket_board"
+
+
 def trash_retention_days(env: Optional[Mapping[str, str]] = None) -> int:
     """`TRASH_RETENTION_DAYS` (default 30, 1–3650; garbage = the default)."""
     raw = str((os.environ if env is None else env).get("TRASH_RETENTION_DAYS") or "").strip()

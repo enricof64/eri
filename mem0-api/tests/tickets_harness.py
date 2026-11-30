@@ -91,6 +91,12 @@ class MemoryTicketStore:
             d.pop("deleted_by", None)
         if not api.GOALS["on"]:
             d.pop("goal_id", None)
+        if api.BOARD["on"]:
+            d.setdefault("rank", None)
+            d.setdefault("agent_prompt", None)
+        else:
+            d.pop("rank", None)
+            d.pop("agent_prompt", None)
         return d
 
     @staticmethod
@@ -293,11 +299,49 @@ class MemoryTicketStore:
             return False
         for k, v in fields.items():
             t[k] = list(v) if k == "labels" else copy.deepcopy(v)
+        if api.BOARD["on"] and "status" in fields and "rank" not in fields:
+            t["rank"] = None
         t["version"] += 1
         t["updated_at"] = self._now()
         if "labels" in fields:
             self._labels(t["project_id"], fields["labels"])
         self._event({**event, "ticket_id": tid, "project_id": t["project_id"]})
+        return True
+
+    # SPEC §778: the board
+    def project_links(self, pid):
+        return [{"ticket_id": tid, "kind": k, "ref": r, "relation": v.get("relation")}
+                for tid, bucket in self.links_.items()
+                if tid in self.tickets and self.tickets[tid]["project_id"] == pid
+                and not self._gone(self.tickets[tid])
+                for (k, r), v in bucket.items() if k in ("ticket", "pr", "code_session")]
+
+    def blocking_me(self, tid):
+        return [o for o, bucket in self.links_.items()
+                for (k, r), v in bucket.items()
+                if k == "ticket" and r == tid and v.get("relation") == "blocks"]
+
+    def trashed_since(self, pid, since):
+        lim = datetime.fromisoformat(since.replace("Z", "+00:00"))
+        return [t["id"] for t in self.tickets.values() if t["project_id"] == pid
+                and self._gone(t) and t["deleted_at"] and t["deleted_at"] > lim]
+
+    def move_ticket(self, tid, version, fields, rank, rewrites, event):
+        t = self.tickets.get(tid)
+        if not t or (fields and version is not None and t["version"] != int(version)):
+            return False
+        for k, v in fields.items():
+            t[k] = copy.deepcopy(v)
+        if fields:
+            t["version"] += 1
+        t["rank"] = rank
+        t["updated_at"] = self._now()
+        for oid, rk in rewrites.items():
+            o = self.tickets.get(oid)
+            if o and o["project_id"] == t["project_id"]:
+                o["rank"], o["updated_at"] = rk, self._now()
+        if event is not None:
+            self._event({**event, "ticket_id": tid, "project_id": t["project_id"]})
         return True
 
     # SPEC §427: hand-off records (the double of PgTicketStore's assignment methods)
@@ -623,10 +667,12 @@ class MemoryTicketStore:
 def build_client(space_store, ticket_store, get_registry: Callable[[], Mapping[str, Any]],
                  env: Optional[Dict[str, str]] = None, doc_store=None,
                  memories: Optional[Dict[str, List[Dict[str, Any]]]] = None,
-                 sync_store=None, trash: bool = True, goals: bool = True) -> TestClient:
+                 sync_store=None, trash: bool = True, goals: bool = True,
+                 board: bool = True) -> TestClient:
     env = {"SPACES_ENABLED": "1"} if env is None else env
     api.TRASH["on"] = trash          # SPEC §74: 0011 applied (the default since)
     api.GOALS["on"] = goals          # SPEC §106.1: 0013 applied (the default since)
+    api.BOARD["on"] = board          # SPEC §778: 0022 applied
 
     def any_actor(request: Request) -> Actor:
         uid = (request.headers.get("X-Test-User") or "").strip().lower()
@@ -1400,3 +1446,63 @@ def scenario_eri(c: TestClient, w: Mapping[str, Any]) -> None:
                json={"kind": "code_session", "ref": "0123456789abcdef0123456789abcdef"})
     assert r.status_code == 201, r.text
     assert any(x["kind"] == "code_session" for x in c.get(url, headers=H("bob")).json()["links"])
+
+
+def scenario_board(c: TestClient, w: Mapping[str, Any]) -> None:
+    """SPEC §778: the project board. Run offline and on real Postgres (0022 applied)."""
+    from brain_core.scopes import board as bd
+    sid, pid = w["ws"], w["Gamma"]
+    base = f"/v1/spaces/{sid}"
+
+    def board(**params):
+        r = c.get(f"{base}/projects/{pid}/board", headers=H("bob"), params=params)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def move(ref, status, **body):
+        return c.post(f"{base}/tickets/{ref}/move", headers=H("bob"), json={"status": status, **body})
+
+    def order(b, col):
+        cards = [{"id": x["id"], "rank": x["rank"], "updated": x["updated"]} for x in b["cards"]
+                 if x["column"] == col]
+        return [i for i in (x["id"] for x in bd.display_order(cards)) if i in mine]
+
+    before = len(board()["cards"])           # the project may already hold tickets of earlier scenarios
+    t = [_new(c, sid, pid, title=f"Scheda {i}") for i in range(3)]
+    mine = {x["id"] for x in t}
+    b0 = board()
+    assert [x["key"] for x in b0["columns"]][0] == "backlog" and len(b0["cards"]) == before + 3
+    # lazy ranks on the first move into a column (new ranks, none lost)
+    assert move(t[0]["id"], "todo").status_code == 200
+    b1 = board()
+    assert all(x["rank"] for x in b1["cards"] if x["column"] == "todo")
+    assert order(b1, "todo")[-1] == t[0]["id"]
+    # across columns with a neighbour: one call, status + rank, event, version
+    r = move(t[1]["id"], "in_progress", version=1)
+    assert r.status_code == 200 and r.json()["ticket"]["version"] == 2, r.text
+    r = move(t[2]["id"], "in_progress", before=t[1]["id"], version=1)
+    assert r.status_code == 200, r.text
+    assert order(board(), "in_progress") == [t[2]["id"], t[1]["id"]]
+    # a stale version loses, nothing written
+    r = move(t[2]["id"], "todo", version=1)
+    assert r.status_code == 409 and r.headers.get("X-Error-Code") == "tickets.conflict"
+    assert order(board(), "in_progress") == [t[2]["id"], t[1]["id"]]
+    # neighbour outside the target column
+    r = move(t[2]["id"], "todo", before=t[1]["id"])
+    assert r.status_code == 422 and r.headers.get("X-Error-Code") == "board.rank"
+    # delta: only what changed since, plus the live ids
+    from datetime import datetime, timedelta
+    rev = board()["rev"]
+    # `since` is served with a 2 s overlap (late commits), so «nothing new» is asked from the future
+    assert board(since=(datetime.fromisoformat(rev) + timedelta(seconds=10)).isoformat())["cards"] == []
+    assert move(t[0]["id"], "in_progress", before=t[2]["id"]).status_code == 200
+    d = board(since=rev)
+    assert t[0]["id"] in [x["id"] for x in d["cards"]] and mine <= set(d["order"])
+    # agent prompt: stored, never in the card, never in events
+    r = c.patch(f"{base}/tickets/{t[0]['id']}", headers=H("bob"),
+                json={"agent_prompt": "Solo dati sintetici.", "version": 2})
+    assert r.status_code == 200 and r.json()["agent_prompt"] == "Solo dati sintetici.", r.text
+    assert "Solo dati" not in str(board()["cards"])
+    assert board()["cards"] and any(x["has_prompt"] for x in board()["cards"] if x["id"] == t[0]["id"])
+    evs = c.get(f"{base}/tickets/{t[0]['id']}/events", headers=H("bob")).json()["events"]
+    assert "Solo dati" not in str(evs)

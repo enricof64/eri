@@ -170,3 +170,27 @@ def test_goals_go_upstream_as_the_person(client, fake):
     assert [s[0] for s in seen] == ["GET", "POST", "PATCH", "DELETE"]
     assert seen[1][2] == {"title": "Beta pubblica"} and seen[2][2] == {"status": "done"}
     assert all(s[3] == "Bearer sbmcp_erin" for s in seen)
+
+
+def test_board_and_move_go_through_the_persons_token(client, fake):
+    """SPEC §778.3: only the documented board filters are forwarded; a move carries its body."""
+    _people(fake)
+    seen = []
+
+    def board(req):
+        seen.append((req.method, dict(req.url.params), req.headers["authorization"]))
+        return httpx.Response(200, json={"scope": "project", "columns": [], "cards": []})
+
+    def move(req):
+        seen.append((req.method, json.loads(req.content), req.headers["authorization"]))
+        return httpx.Response(200, json={"rank": "V", "rewrites": {}})
+    fake.routes[f"GET mem0/v1/spaces/{WS}/projects/{PR}/board"] = board
+    fake.routes[f"POST mem0/v1/spaces/{WS}/tickets/ACME-1/move"] = move
+    h = bearer("sbmcp_erin")
+    assert client.get(f"/v1/app/spaces/{WS}/projects/{PR}/board", headers=h,
+                      params={"since": "2026-11-30T10:00:00+00:00", "assignee": "me", "as_user": "cleo"}
+                      ).status_code == 200
+    assert client.post(f"/v1/app/spaces/{WS}/tickets/ACME-1/move",
+                       json={"status": "done", "before": "ACME-2"}, headers=h).status_code == 200
+    assert seen == [("GET", {"since": "2026-11-30T10:00:00+00:00", "assignee": "me"}, "Bearer sbmcp_erin"),
+                    ("POST", {"status": "done", "before": "ACME-2"}, "Bearer sbmcp_erin")]

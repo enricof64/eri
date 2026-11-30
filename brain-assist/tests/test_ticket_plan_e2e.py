@@ -23,7 +23,7 @@ def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     """bob POSTs «Prepara un piano» on the ticket. Assert: the runner's POST
     /sessions body has session_mode == "plan", owner == the work space's scope,
     and actor == "bob"; the ticket reads/writes to mem0-api were made as_user
-    == "bob" with via == "eri:code"; the ticket is assigned to "agent:eri" and
+    == "bob" with via == "eri:code"; the ticket is keeps its person assigned and
     keeps its status (not moved to in_progress); a «planning» comment was posted
     by bob with as_eri: True."""
     out = _ok(client.post(_url(), headers=H("bob")))
@@ -36,9 +36,9 @@ def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     assert create["owner"] == "w-7k2m9q4z"  # the work space's scope_id
     assert create["actor"] == "bob"
 
-    # Ticket state: assigned to ERI but status kept as "todo" (not "in_progress")
+    # Ticket state: person kept, status kept as "todo" (not "in_progress")
     t = tickets.t[TID]
-    assert t["assignee"] == "agent:eri"
+    assert t["assignee"] == "bob"                 # SPEC §778.4: the person stays responsible
     assert t["status"] == "todo"
     assert t["status_category"] == "unstarted"
 
