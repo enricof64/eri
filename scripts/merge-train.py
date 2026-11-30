@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Merge train: one full CI for 1..N pull requests (docs/dev/ci-policy.md, SPEC 774).
 
+    scripts/merge-train.py run                       # the standard way to merge (no arguments)
     scripts/merge-train.py plan   [PR...] [--max N] [--exclude N,N] [--json]
     scripts/merge-train.py run    [PR...] [--max N] [--exclude N,N] [--max-trains K]
     scripts/merge-train.py status
@@ -173,11 +174,13 @@ def classify(pr: dict, excluded: set[int]) -> str:
     if pr.get("isDraft"):
         return "draft"
     if pr.get("isCrossRepository"):
-        return "fork: never in a train (secrets and self-hosted runners); use label ci:full and review it"
+        return "fork: never in a train (secrets and self-hosted runners); review it and merge it by hand with label ci:full"
     if pr.get("baseRefName", BASE_BRANCH) != BASE_BRANCH:
         return f"base is {pr.get('baseRefName')}, not {BASE_BRANCH}"
-    if "ci:full" in labels:
-        return "has label ci:full: it runs its own full CI, merge it alone"
+    # `ci:full` no longer keeps a PR out (2026-11-30): the label only asks for the PR's
+    # OWN full run, while the train verifies the merged tree anyway. A labelled PR
+    # joins once its checks are finished and not red, like any other; its own heavy
+    # run is just redundant. Normal PRs should NOT carry the label (merge3.sh, agents).
     if "no-train" in labels:
         return "has label no-train"
     if pr.get("mergeable") == "CONFLICTING":

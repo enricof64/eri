@@ -255,11 +255,14 @@ jobs:
       # (No provenance attestation: it makes the GHCR package page unreadable
       # for nothing in a home deployment.)
       - name: Build → smoke test → push
+        id: costruisci
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
           LABELS: ${{ steps.meta.outputs.labels }}
           CACHE: ${{ runner.environment != 'self-hosted' && 'gha' || '' }}
         run: |
+          # Keep a copy of the output: «Fail-fast» scans it for infrastructure signatures.
+          exec > >(tee -a "$RUNNER_TEMP/images-step.log") 2>&1
           PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}" .github/scripts/images-build.sh $SERVIZI
 
       # The `docker` driver LOADS the images into the dind with their tags
@@ -312,3 +315,11 @@ jobs:
             echo "5. **denied: permission_denied sul push** (solo PR): il"
             echo "   chiamante non concede \`packages: write\`, vedi pr.yml."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Image build/smoke failed (not a network blip, see the action): stop the rest of the PR run.
+      - name: Fail-fast
+        if: failure() && steps.costruisci.outcome == 'failure'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: Build images
+          log: ${{ runner.temp }}/images-step.log

@@ -473,6 +473,7 @@ jobs:
       # apps with `"release": true` build one anyway (unsigned) so a shrinker
       # break shows up here, not on release day.
       - name: Test, lint, APK
+        id: gradle
         if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         working-directory: apps/brain-android
         env:
@@ -487,6 +488,8 @@ jobs:
           BRAIN_KEY_PASSWORD: ${{ secrets.BRAIN_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # Keep a copy of the output: «Fail-fast» scans it for infrastructure signatures.
+          exec > >(tee -a "$RUNNER_TEMP/gradle-step.log") 2>&1
           INIT=()
           if [ -n "${ERI_GRADLE_BUILD_CACHE_DIR:-}" ]; then
             INIT=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-build-cache.init.gradle")
@@ -660,3 +663,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
+
+      # A real Gradle failure (test, lint, compile) on a PR: stop the rest of the
+      # run. A killed daemon / network error is left alone (see the action).
+      - name: Fail-fast
+        if: failure() && steps.gradle.outcome == 'failure'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: Android (tests + APK)
+          log: ${{ runner.temp }}/gradle-step.log

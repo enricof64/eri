@@ -265,8 +265,8 @@ def test_plan_reads_only_and_explains(w):
     assert w.remote_refs() == before
     calls = [c for c in w.load()["calls"]]
     assert all(c[:2] in (["pr", "list"], ["pr", "view"]) for c in calls), calls
-    assert "proposed train (2): #1, #2" in out
-    assert "#3: draft" in out and "#4: fork" in out and "#5: has label ci:full" in out
+    assert "proposed train (3): #1, #2, #5" in out
+    assert "#3: draft" in out and "#4: fork" in out and "#5:" not in out
     assert "#6: 1 check(s) failed" in out and "#7: 1 check(s) still running" in out and "#8: excluded" in out
     assert "nothing was changed" in out
 

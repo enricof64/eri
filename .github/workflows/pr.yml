@@ -126,6 +126,9 @@ jobs:
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
+      # fail-fast (.github/actions/fail-fast): write «Full CI» + cancel THIS run
+      actions: write
+      statuses: write
     with:
       esegui: ${{ needs.checks.outputs.esegui == 'true' }}
       eri_pi: ${{ needs.checks.outputs.eri_pi == 'true' }}
@@ -144,6 +147,8 @@ jobs:
       # ramo non revisionato. Da un fork il token resta di sola lettura e
       # images.yml costruisce senza pubblicare.
       packages: write
+      actions: write
+      statuses: write
 
   # Le app Android TOCCATE dalla PR, tutte in UN job e in UNA invocazione di
   # Gradle (dal 2026-10-20; prima: quattro workflow, quattro job, il core
@@ -160,7 +165,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      actions: read
+      actions: write
+      statuses: write
     with:
       apps: auto
 

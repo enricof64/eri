@@ -177,6 +177,38 @@ touches all apps).
   `/apk-drop/build-slot-1.lock`); each extra slot is one more Gradle JVM in RAM,
   so check `free -g` on the host before raising it.
 
+## Standard way to merge: the train (2026-11-30)
+
+`scripts/merge-train.py run` (no arguments) is the normal path: it takes every
+ready PR (oldest first, up to 6), builds ONE merged tree, runs ONE full CI on it
+and merges the PRs only if that is green (SPEC 774). Nothing reaches main
+without a green full CI on the tree that becomes main, so normal PRs must NOT
+get the `ci:full` label: with it each PR pays its own 20-30 min full run on top.
+`ci:full` is for a single urgent PR merged by hand, or a fork PR after review.
+Since this change a PR that already has `ci:full` is no longer excluded from the
+train (it joins once its checks are finished and not red); `no-train` still
+opts a PR out. `merge3.sh`/agents should stop adding the label and call
+`merge-train.py run` instead.
+
+## Fail-fast (2026-11-30)
+
+When a heavy job of a PR run (Tests, Settings smoke, eri-pi, Build images,
+Android Gradle step) fails for a real reason, `.github/actions/fail-fast` writes
+`Full CI` = **failure** ("fail-fast: <job> failed, rest of the run cancelled"),
+adds a line to the job summary, and cancels **this run only** (`github.run_id`,
+never another PR's). The cancelled jobs show as CANCELLED, which `merge3.sh` and
+`merge-train.py` already count as failed (they read the LAST run of each check
+and treat CANCELLED like FAILURE), and `Full CI` is explicit, not pending.
+
+Not cancelled, so still retryable: a failed checkout / dependency install (the
+step is gated on the setup step having succeeded), and any failure whose log
+matches an infrastructure signature (Gradle daemon killed, Robolectric
+`DirectoryNotEmptyException`, name resolution, connection reset/timeout, 5xx,
+lost runner, full disk, registry rate limit). Only on `pull_request` events:
+main, tags and the merge train run to the end. The calling jobs of `pr.yml` got
+`actions: write` + `statuses: write` for this (fork PRs have a read-only token:
+the action then only warns).
+
 ## Measurements (last 300 runs, 2026-11-27 11:26 to 2026-11-28 17:55)
 
 Before: 55 `PR` runs on 47 branches (1.17 runs per PR; max 3), median run 8.3 min

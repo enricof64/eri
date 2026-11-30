@@ -50,6 +50,7 @@ jobs:
           cache-dependency-path: .github/requirements-ci.lock
 
       - name: Installa le dipendenze di test
+        id: deps
         run: pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
       # Cleanup of the 2026-11-18 incident: an earlier settings-smoke run installed Playwright into this runner's
       # persistent site-packages. Remove once no runner has it any more (harmless when absent).
@@ -248,6 +249,13 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Real test failure (dependencies installed fine): stop the rest of the PR run.
+      - name: Fail-fast
+        if: failure() && steps.deps.outcome == 'success'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: Tests (Python ${{ matrix.python }})
+
   # Settings smoke (docs/design/2026-11-18-settings-information-architecture.md §7): opens every Settings
   # section and every deep link in headless Chromium over the dashboard folder, API answered from fixtures,
   # as administrator and as member. Catches the next «renderX is not defined» before a person does.
@@ -265,6 +273,7 @@ jobs:
       # In a venv: the runners keep their site-packages between jobs, and a Playwright installed there makes
       # browser-agent's tests (importorskip) run and fail for lack of Chromium (the 2026-11-18 incident).
       - name: Installa Playwright (lock con hash, in un venv) e Chromium
+        id: deps
         run: |
           python -m venv "$RUNNER_TEMP/smoke-venv"
           "$RUNNER_TEMP/smoke-venv/bin/pip" install --disable-pip-version-check --require-hashes -r .github/requirements-smoke.lock
@@ -273,6 +282,11 @@ jobs:
         run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin --v2'
       - name: Smoke, membro
         run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member --v2'
+      - name: Fail-fast
+        if: failure() && steps.deps.outcome == 'success'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: Settings smoke
 
   # eri-pi (ADR 0006): the shared ERI layer on Pi and the eri CLI, an npm
   # workspace with its own lock. Type check, build, then node:test on the
@@ -292,6 +306,7 @@ jobs:
         with:
           node-version: "22"
       - name: npm ci
+        id: deps
         run: npm ci --no-audit --no-fund
       - name: Lint (tsc --noEmit)
         run: npm run lint
@@ -311,6 +326,11 @@ jobs:
             echo "Uno snapshot cambiato di proposito: \`UPDATE_SNAPSHOTS=1 npm test\`"
             echo "e committa \`*/test/__snapshots__\`."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail-fast
+        if: failure() && steps.deps.outcome == 'success'
+        uses: ./.github/actions/fail-fast
+        with:
+          job: eri-pi
 
   # wa-bridge (P9): il sidecar WhatsApp è in Go (whatsmeow). Test senza rete:
   # conversione degli eventi, coda a long-poll, API HTTP con un WhatsApp

@@ -6,7 +6,7 @@ Non-goals, on purpose: no required status check or branch protection (the reposi
 
 ### 774.1 Contract
 
-**Selection.** A PR may join a train when it is open, based on `main`, not a draft, from the same repository, without the labels `ci:full` (it has its own full run: merge it alone) or `no-train`, not `CONFLICTING` for GitHub, and when the **last** run of every check on its head is finished and not red (the same rule as the old merge script; the commit status `Full CI` being `pending` is the normal state of a light run). Order = PR number, oldest first; at most N per train (default 6, `--max` or `MERGE_TRAIN_MAX`). A PR that touches `.github/workflows`, `.github/actions` or `.github/scripts` always travels **alone**: the train reads its workflow from the very tree it verifies, so such a PR must not change what verifies its neighbours.
+**Selection.** A PR may join a train when it is open, based on `main`, not a draft, from the same repository, without the label `no-train` (the label `ci:full` no longer excludes a PR since 2026-11-30: the train verifies the merged tree anyway, the label only adds a redundant own full run), not `CONFLICTING` for GitHub, and when the **last** run of every check on its head is finished and not red (the same rule as the old merge script; the commit status `Full CI` being `pending` is the normal state of a light run). Order = PR number, oldest first; at most N per train (default 6, `--max` or `MERGE_TRAIN_MAX`). A PR that touches `.github/workflows`, `.github/actions` or `.github/scripts` always travels **alone**: the train reads its workflow from the very tree it verifies, so such a PR must not change what verifies its neighbours.
 
 **The train.** `scripts/merge-train.py run` takes `origin/main` and builds a branch `train/<utc>-<main7>` as a chain of **one squash commit per PR** (git `merge-tree`, no working tree), in merge order, authored by a fixed noreply identity. Every commit carries the trailers `Train-Id`, `Train-Base` (the main commit, 40 hex) and `Train-PRs` (`N@head ...` of the PRs up to it). A PR that does not merge cleanly is dropped before CI and a comment says with whom it conflicts: with `main` (rebase yourself), or with an earlier PR of the train (named, with the files). The tip tree is the tree main will have.
 
@@ -18,7 +18,7 @@ Non-goals, on purpose: no required status check or branch protection (the reposi
 
 **One at a time.** The script holds `refs/merge-train/lock` on the remote (created with `--force-with-lease=<ref>:`, i.e. «must not exist»); `unlock` removes a stale one after `status`. Every train branch is deleted at the end, also on error or Ctrl-C.
 
-**Manual way kept.** Label `ci:full` on a single urgent PR still runs `pr.yml`'s heavy set, and the PR is merged by hand or by the old script. The train refuses such a PR.
+**Manual way kept.** Label `ci:full` on a single urgent PR still runs `pr.yml`'s heavy set, and the PR is merged by hand or by the old script. Normal PRs do NOT get the label: they go through `merge-train.py run`, which needs no arguments.
 
 **Permissions and trust.** The workflow has `contents: read`, `statuses: write` only on the final job, `packages: read` for images, `secrets: inherit` only for Android (the debug keystore), exactly what a same-repository PR run has. No fork code reaches it (the script never adds a fork PR; a push to `train/**` needs write access). The script merges with the operator's own token; the workflow never merges.
 
