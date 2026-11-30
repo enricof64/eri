@@ -1,4 +1,4 @@
-## 752. Read in the app means out of the drawer: launcher badges of ERI Brain and ERI Chat (2026-11-29, branch `fix/notification-badges`)
+## 768. Read in the app means out of the drawer: launcher badges of ERI Brain and ERI Chat (2026-11-29, branch `fix/notification-badges`)
 
 Enrico's phone showed «5» on ERI Brain and «12» on ERI Chat while the apps showed nothing unread. The launcher badge (Samsung One UI)
 counts the system notifications still in the drawer, not the app's own unread numbers, and nothing took a notification out when the
@@ -13,7 +13,7 @@ thing it announced was read in the app. Cause, per case:
   with the app on screen and the card already answered: one stale notice per approval.
 - Other chat pushes (ticket, task, `brain://today`) have no conversation to read: they stayed for ever.
 
-### 752.1 Rules
+### 768.1 Rules
 
 - Every notification the apps post for a push is **stamped** (`AppNotifications.stamp`: extras `…notif.key`, `…notif.archive`). Only
   stamped notifications are ever swept; foreground-service, download and call notifications are never touched, and nothing uses
@@ -28,7 +28,7 @@ thing it announced was read in the app. Cause, per case:
 - Approvals: the outcome gets a 10-minute timeout; an `approval_result` with the app on screen only removes the question.
 - No explicit groups or summaries exist: Android's automatic summary goes with its last child.
 
-### 752.2 Not done on purpose
+### 768.2 Not done on purpose
 
 - Chat read on another device or on the web does not clear the phone's notifications: the server has no per-conversation read state
   for chats. It would need a silent «dismiss» push when `sendView(cid, visible=true)` arrives; not built here.
