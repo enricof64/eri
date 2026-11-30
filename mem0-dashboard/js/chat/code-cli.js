@@ -47,7 +47,7 @@ export function transcriptHtml(events, t, escHtml) {
 /**
  * SPEC §580: what the viewer may offer for a mirrored session, from `GET /v1/code/cli/remote/config` and `/machines`.
  * `state`: `off` (feature off or no machine known: no composer at all), `not_enabled`, `offline`, `notlive`,
- * `login` (can watch, cannot send: not the web login), `ready`. Only `ready` shows the composer.
+ * `login` (can watch, cannot send: not an own client allowed to drive), `ready`. Only `ready` shows the composer.
  */
 export function remoteView(conf, machines, session) {
   if (!conf || !conf.enabled || !session) return { state: 'off', machine: null };
@@ -58,12 +58,61 @@ export function remoteView(conf, machines, session) {
   if (m.revoked || !m.armed) return { state: 'not_enabled', machine: m };
   if (!m.online) return { state: 'offline', machine: m };
   if (m.session !== session.id) return { state: 'notlive', machine: m };
-  if (!conf.web_sender) return { state: 'login', machine: m };
+  if (!(conf.can_drive ?? conf.web_sender)) return { state: 'login', machine: m };
   return { state: 'ready', machine: m };
 }
 
-/** The composer: visibly not a normal chat. Every server string goes through `escHtml`. */
-export function remoteHtml(view, t, escHtml, last) {
+/** ERI Code's four modes, in the order of its picker; the names are the ones the server takes. */
+export const MODES = ['classic', 'plan', 'semi_auto', 'full_auto'];
+/** Semi-auto and Full-auto are confirmed first, as in ERI Code (the server insists on `auto_confirmed`). */
+export const AUTO_MODES = new Set(['semi_auto', 'full_auto']);
+
+/** The word shown in the status chip; an unknown state from the server shows `offline`. */
+export const stateKey = st => ['running', 'idle', 'waiting', 'offline'].includes(st) ? st : 'offline';
+
+/** The body of each message kind: closed shapes, nothing else can be built here. */
+export const promptBody = (session, text, nonce) => ({ kind: 'prompt', session, text, nonce });
+export const interruptBody = (session, nonce) => ({ kind: 'interrupt', session, nonce });
+export const modeBody = (session, mode, nonce) => ({ kind: 'mode', session, mode, nonce, ...(AUTO_MODES.has(mode) ? { auto_confirmed: true } : {}) });
+export const answerBody = (session, requestId, decision, remember, nonce) => ({ kind: 'answer', session, request_id: requestId, decision, nonce, ...(remember && decision === 'allow' ? { remember: true } : {}) });
+
+/** The status chip next to the title: running, idle, waiting for you, offline. */
+export function stateChipHtml(state, t, escHtml) {
+  const k = stateKey(state);
+  const word = { running: t('tab.chat.code.cli.remote.state_running'), idle: t('tab.chat.code.cli.remote.state_idle'),
+    waiting: t('tab.chat.code.cli.remote.state_waiting'), offline: t('tab.chat.code.cli.remote.state_offline') }[k];
+  return `<span class="code-cli-state code-cli-state--${escHtml(k)}" data-code-cli-state>${escHtml(word)}</span>`;
+}
+
+/** The mode picker of ERI Code (the same four modes), plus Stop. Only for a machine that speaks protocol 2. */
+export function controlsHtml(mode, state, t, escHtml) {
+  const names = { classic: t('tab.chat.code.mode.classic'), plan: t('tab.chat.code.mode.plan'),
+    semi_auto: t('tab.chat.code.mode.semi_auto'), full_auto: t('tab.chat.code.mode.full_auto') };
+  const opts = MODES.map(m => `<option value="${escHtml(m)}"${m === mode ? ' selected' : ''}>${escHtml(names[m])}</option>`).join('');
+  const running = state === 'running' || state === 'waiting';
+  return `<label class="code-muted">${escHtml(t('tab.chat.code.cli.remote.mode'))} <select data-code-cli-mode>` + opts + '</select></label>'
+    + `<button type="button" class="btn chat-page-btn" data-code-cli-stop${running ? '' : ' disabled'}>${escHtml(t('tab.chat.code.cli.remote.stop'))}</button>`;
+}
+
+/** The approval cards of the machine's open requests; command and folder are the machine's text and go through `escHtml`. */
+export function requestsHtml(requests, t, escHtml) {
+  const open = (Array.isArray(requests) ? requests : []).filter(r => r && r.status === 'open');
+  if (!open.length) return '';
+  return open.map(r => `<div class="code-cli-request" data-code-cli-request="${escHtml(r.id)}" role="group">`
+    + `<p><strong>${escHtml(t('tab.chat.code.cli.remote.asks'))}</strong> <span class="code-muted" data-code-cli-ttl>${escHtml(t('tab.chat.code.cli.remote.expires', { s: Math.max(0, Number(r.expires_in) || 0) }))}</span></p>`
+    + `<pre class="code-mono">${escHtml(String(r.command || '').slice(0, 1000))}</pre>`
+    + (r.cwd ? `<p class="code-muted code-mono">${escHtml(r.cwd)}</p>` : '')
+    + `<div class="code-cli-remote-row"><button type="button" class="btn chat-page-btn" data-code-cli-answer="allow" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.code.cli.remote.allow'))}</button>`
+    + `<button type="button" class="btn chat-page-btn" data-code-cli-answer="allow-remember" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.code.cli.remote.allow_session'))}</button>`
+    + `<button type="button" class="btn chat-page-btn" data-code-cli-answer="deny" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.code.cli.remote.deny'))}</button></div></div>`).join('');
+}
+
+/**
+ * The composer, like an ERI Code chat: state chip, banner, approval cards, composer, Stop, mode picker. A machine that
+ * still speaks the read-only protocol (`machine.read_only`) gets the plain composer with the read-only banner.
+ * Every server string goes through `escHtml`.
+ */
+export function remoteHtml(view, t, escHtml, last, live) {
   if (view.state === 'off') return '';
   const name = view.machine && view.machine.name ? view.machine.name : '';
   if (view.state !== 'ready') {
@@ -73,12 +122,33 @@ export function remoteHtml(view, t, escHtml, last) {
       : t('tab.chat.code.cli.remote.not_enabled');
     return `<div class="code-cli-remote code-cli-remote--off" data-code-cli-remote><p class="code-muted">${escHtml(why)}</p></div>`;
   }
+  const m = view.machine || {};
+  const readOnly = m.read_only !== false;
+  const l = live || {};
+  const state = stateKey(l.state || m.state);
+  const mode = MODES.includes(l.mode) ? l.mode : (MODES.includes(m.mode) ? m.mode : 'classic');
   return `<form class="code-cli-remote" data-code-form="cli-remote" data-code-cli-remote>`
-    + `<p class="code-cli-remote-banner"><strong>${escHtml(t('tab.chat.code.cli.remote.title'))}</strong> · ${escHtml(t('tab.chat.code.cli.remote.banner', { machine: name }))}</p>`
+    + `<p class="code-cli-remote-banner"><strong>${escHtml(t('tab.chat.code.cli.remote.title'))}</strong> · ${escHtml(t(readOnly ? 'tab.chat.code.cli.remote.banner' : 'tab.chat.code.cli.remote.banner_driven', { machine: name }))} ${readOnly ? '' : stateChipHtml(state, t, escHtml)}</p>`
+    + (readOnly ? '' : '<div data-code-cli-requests>' + requestsHtml(l.requests, t, escHtml) + '</div>')
     + `<textarea name="text" rows="2" maxlength="4000" required placeholder="${escHtml(t('tab.chat.code.cli.remote.placeholder'))}"></textarea>`
     + `<div class="code-cli-remote-row"><button type="submit" class="btn chat-page-btn">${escHtml(t('tab.chat.code.cli.remote.send'))}</button>`
+    + (readOnly ? '' : controlsHtml(mode, state, t, escHtml))
     + `<button type="button" class="btn chat-page-btn" data-code-cli-revoke>${escHtml(t('tab.chat.code.cli.remote.revoke'))}</button>`
     + `<span class="code-muted" data-code-cli-remote-status>${escHtml(remoteStatus(last, t))}</span></div></form>`;
+}
+
+/** One SSE frame (`event`, `data` text) into the thing the page applies; anything unknown or malformed is dropped. */
+export function parseFrame(event, data) {
+  let d = null;
+  try { d = JSON.parse(data); } catch { return null; }
+  if (!d || typeof d !== 'object') return null;
+  switch (event) {
+    case 'mirror': return Number.isInteger(d.seq) && typeof d.kind === 'string' ? { type: 'mirror', event: d } : null;
+    case 'state': return { type: 'state', state: stateKey(d.state), mode: MODES.includes(d.mode) ? d.mode : '', machine: typeof d.machine === 'string' ? d.machine : '', canDrive: d.can_drive === true };
+    case 'request': return typeof d.id === 'string' && d.id ? { type: 'request', request: d } : null;
+    case 'ack': return typeof d.id === 'string' ? { type: 'ack', ack: { id: d.id, kind: d.kind, status: String(d.status || '') } } : null;
+    default: return null;
+  }
 }
 
 /** The state word of the latest message; unknown statuses from the server show nothing. */

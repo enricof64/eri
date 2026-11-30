@@ -154,7 +154,7 @@ export function unmount() {
 }
 
 function stopIo() {
-  if (liveCli) { clearInterval(liveCli); liveCli = null; }
+  stopCliLive();
   if (stream) { stream.abort(); stream = null; }
   timers.forEach(clearTimeout); timers = [];
   if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
@@ -271,13 +271,13 @@ function renderCli() {
     + '<p class="code-muted">' + CLI.cliBadge(s, t, escHtml, queriSvg())
     + ` ${escHtml(t('tab.chat.code.cli.note'))} ${escHtml(CLI.cliMeta(s, t, ''))}</p>`
     + (M.cli.error ? `<p class="code-err">${escHtml(t('tab.chat.code.cli.error'))}</p>` : '<div data-code-cli-log>' + CLI.transcriptHtml(M.cli.events || [], t, escHtml) + '</div>')
-    + CLI.remoteHtml(M.cli.remote || { state: 'off' }, t, escHtml, M.cli.last);
+    + CLI.remoteHtml(M.cli.remote || { state: 'off' }, t, escHtml, M.cli.last, M.cli.live);
 }
 
 async function openCli(id) {
   const s = M.sessions.find(x => x.id === id);
   if (!s) return;
-  M.page = 'cli'; M.cli = { session: s, events: [], error: false, remote: { state: 'off' }, last: null };
+  M.page = 'cli'; M.cli = { session: s, events: [], error: false, remote: { state: 'off' }, last: null, live: { state: '', mode: '', requests: [] } };
   render();
   try {
     const d = await cfg.assist(`/v1/code/cli/sessions/${encodeURIComponent(id)}/events?limit=500`);
@@ -304,11 +304,95 @@ async function loadCliRemote() {
   } catch { c.remote = { state: 'off' }; }
 }
 
-/** Live view: while the page is open, every 3 s the new events and the machine's state; only the log and the status line are redrawn (a draft stays). */
+/** The composer is redrawn only when its shape changes; a draft in the textarea is kept. */
+function redrawCliRemote() {
+  const box = host && host.querySelector('[data-code-cli-remote]');
+  if (!box || !M.cli) return;
+  const draft = box.querySelector('textarea') ? box.querySelector('textarea').value : '';
+  box.outerHTML = CLI.remoteHtml(M.cli.remote, t, escHtml, M.cli.last, M.cli.live) || '<div data-code-cli-remote></div>';
+  const ta = host.querySelector('[data-code-cli-remote] textarea');
+  if (ta && draft) ta.value = draft;
+}
+
+function redrawCliRequests() {
+  const box = host && host.querySelector('[data-code-cli-requests]');
+  if (box && M.cli) box.innerHTML = CLI.requestsHtml(M.cli.live.requests, t, escHtml);
+}
+
+function redrawCliLog() {
+  const log = host && host.querySelector('[data-code-cli-log]');
+  if (log && M.cli) log.innerHTML = CLI.transcriptHtml(M.cli.events || [], t, escHtml);
+}
+
+/** SPEC §771: what a frame of the stream changes on the page. */
+function applyCliFrame(fr) {
+  const c = M.cli;
+  if (!c || !fr) return;
+  if (fr.type === 'mirror') {
+    const last = c.events.length ? c.events[c.events.length - 1].seq : -1;
+    if (fr.event.seq <= last) return;
+    c.events.push(fr.event);
+    redrawCliLog();
+  } else if (fr.type === 'state') {
+    const changed = c.live.state !== fr.state || c.live.mode !== fr.mode;
+    c.live.state = fr.state; c.live.mode = fr.mode;
+    if (changed) redrawCliRemote();
+  } else if (fr.type === 'request') {
+    const r = { ...fr.request, _at: Date.now(), _in: Number(fr.request.expires_in) || 0 };
+    c.live.requests = c.live.requests.filter(x => x.id !== r.id).concat(r.status === 'open' ? [r] : []);
+    redrawCliRequests();
+  } else if (fr.type === 'ack') {
+    c.last = { status: fr.ack.status };
+    const st = host && host.querySelector('[data-code-cli-remote-status]');
+    if (st) st.textContent = CLI.remoteStatus(c.last, t);
+  }
+}
+
+let cliEs = null;
+let cliTick = null;
+
+function stopCliLive() {
+  if (liveCli) { clearInterval(liveCli); liveCli = null; }
+  if (cliTick) { clearInterval(cliTick); cliTick = null; }
+  if (cliEs) { cliEs.close(); cliEs = null; }
+}
+
+/**
+ * Live view of a mirrored session (SPEC §771): the server's SSE stream (events, state, approval requests, the fate of
+ * what was sent), with a 3 s poll as the fallback when the stream cannot be had. A countdown keeps the cards honest.
+ */
 function startCliLive(id) {
+  stopCliLive();
+  const off = () => !alive() || M.page !== 'cli' || !M.cli || M.cli.session.id !== id;
+  cliTick = setInterval(() => {
+    if (off()) { stopCliLive(); return; }
+    const reqs = M.cli.live.requests;
+    const left = reqs.filter(r => Date.now() - r._at < r._in * 1000);
+    if (left.length !== reqs.length) { M.cli.live.requests = left; redrawCliRequests(); return; }
+    host.querySelectorAll('[data-code-cli-request]').forEach(el => {
+      const r = reqs.find(x => x.id === el.dataset.codeCliRequest);
+      const ttl = el.querySelector('[data-code-cli-ttl]');
+      if (r && ttl) ttl.textContent = t('tab.chat.code.cli.remote.expires', { s: Math.max(0, Math.ceil(r._in - (Date.now() - r._at) / 1000)) });
+    });
+  }, 1000);
+  if (typeof EventSource === 'function') {
+    const after = M.cli.events.length ? M.cli.events[M.cli.events.length - 1].seq : -1;
+    const es = new EventSource(`/assist/v1/code/cli/sessions/${encodeURIComponent(id)}/stream?after=${after}`, { withCredentials: true });
+    cliEs = es;
+    for (const ev of ['mirror', 'state', 'request', 'ack']) {
+      es.addEventListener(ev, m => { if (!off()) applyCliFrame(CLI.parseFrame(ev, m.data)); });
+    }
+    // a non-200 closes it for good (404 off, 429 too many streams): the poll takes over
+    es.addEventListener('error', () => { if (es.readyState === EventSource.CLOSED && cliEs === es) { cliEs = null; pollCliLive(id); } });
+    return;
+  }
+  pollCliLive(id);
+}
+
+function pollCliLive(id) {
   if (liveCli) clearInterval(liveCli);
   liveCli = setInterval(async () => {
-    if (!alive() || M.page !== 'cli' || !M.cli || M.cli.session.id !== id) { clearInterval(liveCli); liveCli = null; return; }
+    if (!alive() || M.page !== 'cli' || !M.cli || M.cli.session.id !== id) { stopCliLive(); return; }
     try {
       const evs = M.cli.events || [];
       const after = evs.length ? evs[evs.length - 1].seq : -1;
@@ -317,23 +401,59 @@ function startCliLive(id) {
       const before = M.cli.remote && M.cli.remote.state;
       await loadCliRemote();
       if (!alive() || M.page !== 'cli' || !M.cli) return;
-      if (fresh.length) {
-        M.cli.events = evs.concat(fresh);
-        const log = host.querySelector('[data-code-cli-log]');
-        if (log) log.innerHTML = CLI.transcriptHtml(M.cli.events, t, escHtml);
+      if (fresh.length) { M.cli.events = evs.concat(fresh); redrawCliLog(); }
+      const m = M.cli.remote && M.cli.remote.machine;
+      if (m) {
+        M.cli.live.state = m.state || M.cli.live.state; M.cli.live.mode = m.mode || M.cli.live.mode;
+        try {
+          const rq = await cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(m.id)}/requests`);
+          M.cli.live.requests = (rq.results || []).map(r => ({ ...r, _at: Date.now(), _in: Number(r.expires_in) || 0 }));
+        } catch { /* older server: no requests */ }
       }
-      if ((M.cli.remote && M.cli.remote.state) !== before) {
-        const box = host.querySelector('[data-code-cli-remote]');
-        const draft = box && box.querySelector('textarea') ? box.querySelector('textarea').value : '';
-        if (box) box.outerHTML = CLI.remoteHtml(M.cli.remote, t, escHtml, M.cli.last) || '<div data-code-cli-remote></div>';
-        const ta = host.querySelector('[data-code-cli-remote] textarea');
-        if (ta && draft) ta.value = draft;
-      } else {
+      if ((M.cli.remote && M.cli.remote.state) !== before) redrawCliRemote();
+      else {
+        redrawCliRequests();
         const st = host.querySelector('[data-code-cli-remote-status]');
         if (st) st.textContent = CLI.remoteStatus(M.cli.last, t);
       }
     } catch { /* a missed tick is fine */ }
   }, 3000);
+}
+
+async function postCliMessage(body) {
+  const c = M.cli;
+  return cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(c.remote.machine.id)}/message`, { method: 'POST', body });
+}
+
+async function sendCliControl(body, doneKey) {
+  const c = M.cli;
+  if (!c || !c.remote || c.remote.state !== 'ready') return;
+  try { await postCliMessage(body); if (doneKey) cfg.toast(t(doneKey)); } catch (e) { cfg.toast(cfg.errorText(e)); }
+}
+
+async function answerCliRequest(id, how) {
+  const c = M.cli;
+  if (!c || !c.remote || c.remote.state !== 'ready' || !id) return;
+  const decision = how === 'deny' ? 'deny' : 'allow';
+  c.live.requests = c.live.requests.filter(r => r.id !== id);   // the card closes at once; the server has the last word
+  redrawCliRequests();
+  try {
+    await postCliMessage(CLI.answerBody(c.session.id, id, decision, how === 'allow-remember', CLI.newNonce()));
+  } catch (e) {
+    cfg.toast(e && e.code === 'remote.question_closed' ? t('tab.chat.code.cli.remote.answer_closed') : cfg.errorText(e));
+  }
+}
+
+async function changeCliMode(sel) {
+  const c = M.cli;
+  if (!c || !c.remote || c.remote.state !== 'ready') return;
+  const target = CLI.MODES.includes(sel.value) ? sel.value : null;
+  if (!target) return;
+  if (CLI.AUTO_MODES.has(target) && !window.confirm(t(`tab.chat.code.mode.switch_confirm.${target}`))) { sel.value = c.live.mode || 'classic'; return; }
+  try {
+    await postCliMessage(CLI.modeBody(c.session.id, target, CLI.newNonce()));
+    c.live.mode = target;
+  } catch (e) { sel.value = c.live.mode || 'classic'; cfg.toast(cfg.errorText(e)); }
 }
 
 async function sendCliRemote(form) {
@@ -343,7 +463,7 @@ async function sendCliRemote(form) {
   if (!c || !c.remote || c.remote.state !== 'ready' || !text) return;
   try {
     const r = await cfg.assist(`/v1/code/cli/remote/machines/${encodeURIComponent(c.remote.machine.id)}/message`,
-      { method: 'POST', body: { session: c.session.id, text, nonce: CLI.newNonce() } });
+      { method: 'POST', body: CLI.promptBody(c.session.id, text, CLI.newNonce()) });
     c.last = { status: r && r.status };
     if (ta) ta.value = '';
     const st = host.querySelector('[data-code-cli-remote-status]');
@@ -2107,9 +2227,12 @@ function onClick(e) {
   if (M.open && M.open.ctxOpen && !x.closest('.code-ctx')) { M.open.ctxOpen = false; renderHeadline(); }
   const cliOpen = x.closest('[data-code-cli-open]');
   if (cliOpen) { openCli(cliOpen.dataset.codeCliOpen); return; }
-  if (x.closest('[data-code-cli-back]')) { M.page = 'home'; M.cli = null; if (liveCli) { clearInterval(liveCli); liveCli = null; } render(); return; }
+  if (x.closest('[data-code-cli-back]')) { M.page = 'home'; M.cli = null; stopCliLive(); render(); return; }
   if (x.closest('[data-code-cli-del]')) { deleteCli(); return; }
   if (x.closest('[data-code-cli-revoke]')) { revokeCliMachine(); return; }
+  if (x.closest('[data-code-cli-stop]')) { sendCliControl(CLI.interruptBody(M.cli.session.id, CLI.newNonce()), 'tab.chat.code.cli.remote.stopped'); return; }
+  const ans = x.closest('[data-code-cli-answer]');
+  if (ans) { answerCliRequest(ans.dataset.id, ans.dataset.codeCliAnswer); return; }
   const open = x.closest('[data-code-open]');
   if (open) { openInChat(open.dataset.codeOpen); return; }
   const tab = x.closest('[data-code-tab]');
@@ -2255,6 +2378,7 @@ function onInput(e) {
 }
 
 function onChange(e) {
+  if (e.target && e.target.matches && e.target.matches('[data-code-cli-mode]')) { changeCliMode(e.target); return; }
   const f = M.form;
   const el = e.target;
   if (el.dataset && el.dataset.maintDel && M.maint) {

@@ -28,6 +28,12 @@ html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom))
 .code-cli-remote--off { border-style: dotted; border-color: var(--line, rgba(127,127,127,.35)); }
 .code-cli-remote-banner { margin: 0; font-size: .9em; }
 .code-cli-remote textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.code-cli-state { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .8em; border: 1px solid var(--line, rgba(127,127,127,.35)); }
+.code-cli-state--running { border-color: var(--accent, #F4B860); }
+.code-cli-state--waiting { border-color: var(--accent, #F4B860); font-weight: 600; }
+.code-cli-state--offline { opacity: .6; }
+.code-cli-request { padding: 8px 10px; border: 1px solid var(--accent, #F4B860); border-radius: 8px; margin-bottom: 8px; }
+.code-cli-request pre { margin: 4px 0; white-space: pre-wrap; word-break: break-word; max-height: 8em; overflow: auto; }
 .code-cli-remote-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .code-cli-ev--bad { border-color: var(--err, #c0392b); }
 
