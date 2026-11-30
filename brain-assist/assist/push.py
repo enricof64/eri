@@ -413,7 +413,7 @@ async def _deliver(reg: Dict[str, Any], data: bytes, cfg: Dict[str, Any]) -> Dic
     if cfg["token"] and _is_ntfy(endpoint, cfg):
         headers["Authorization"] = f"Bearer {cfg['token']}"
     out = {"device_id": reg.get("device_id"), "instance": reg.get("instance"),
-           "profile_label": reg.get("profile_label"), "encrypted": encrypted}
+           "profile_label": reg.get("profile_label"), "encrypted": encrypted, "key": device_key(reg)}
     try:
         r = await http.client().post(_target_url(endpoint, cfg), content=body,
                                      headers=headers, timeout=8)
@@ -431,6 +431,12 @@ async def _deliver(reg: Dict[str, Any], data: bytes, cfg: Dict[str, Any]) -> Dic
     return out
 
 
+def device_key(reg: Dict[str, Any]) -> str:
+    """A stable key for a registration's device (SPEC §792): its `device_id`, else a short hash of the endpoint."""
+    did = str(reg.get("device_id") or "").strip()
+    return did[:40] if did else "ep" + hashlib.sha256(str(reg.get("endpoint") or "").encode()).hexdigest()[:10]
+
+
 def _pick_per_device(regs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """A phone with two profiles of the same user has two endpoints: a
     notification must arrive only once. The most recent is kept (per app:
@@ -445,12 +451,13 @@ def _pick_per_device(regs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 async def send_push(user_id: str, payload: Dict[str, Any],
                     device_id: Optional[str] = None, app: Optional[str] = None,
-                    fallback: bool = True) -> Dict[str, Any]:
+                    fallback: bool = True, skip_devices: Optional[set] = None) -> Dict[str, Any]:
     """Sends `payload` ({type,title,body,deep_link,turn_id?}) to the devices
     of `user_id` registered for `app` (default Second Brain). Internal use.
 
     If the app has no usable registrations (none, or all stale) and
     `fallback`, falls back to Second Brain (`app_fallback: true`).
+    `skip_devices` (SPEC §792): device keys already served (a retry of the same notification): not sent again.
     Returns `{sent, failed, results[], app, app_fallback}`; endpoints
     that ntfy declares gone (404/410) are removed from the archive.
     """
@@ -470,6 +477,10 @@ async def send_push(user_id: str, payload: Dict[str, Any],
             used, app_fallback, targets = DEFAULT_APP, True, alt
             log.info("push: %s has no usable registration for app %s, falling back to %s",
                      user_id, want, DEFAULT_APP)
+    skipped = 0
+    if skip_devices:
+        kept = [t for t in targets if device_key(t) not in skip_devices]
+        skipped, targets = len(targets) - len(kept), kept
     clean = PushPayload(**{**payload, "app": used}).clean()
     data = json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode()
 
@@ -508,8 +519,11 @@ async def send_push(user_id: str, payload: Dict[str, Any],
         if changed:
             st.save(all_regs)
     sent = sum(1 for r in results if r.get("ok"))
-    return {"sent": sent, "failed": len(results) - sent, "results": list(results),
-            "app": used, "app_fallback": app_fallback}
+    out = {"sent": sent, "failed": len(results) - sent, "results": list(results),
+           "app": used, "app_fallback": app_fallback}
+    if skipped:
+        out["skipped"] = skipped
+    return out
 
 
 # ── API ─────────────────────────────────────────────────────────────────────

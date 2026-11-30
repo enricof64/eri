@@ -85,9 +85,17 @@ data class PushMessage(
     }
 }
 
-/** Corpo di `POST /v1/app/notifications/ack`: le notifiche che l'app ha ricevuto (SPEC §775). */
+/**
+ * Corpo di `POST /v1/app/notifications/ack`: le notifiche che l'app ha ricevuto (SPEC §775).
+ * [platform] (SPEC §792): `ios` | `desktop` | `web`; assente = `android` (le app Android non lo mandano: stessi byte di prima).
+ */
 @Serializable
-data class NotificationAck(val ids: List<String>)
+data class NotificationAck(
+    val ids: List<String>,
+    val platform: String? = null,
+    /** Epoch seconds the notification reached the device, when the client knows it (iOS: the notification's own date). */
+    @SerialName("shown_at") val shownAt: Double? = null,
+)
 
 /** Corpo di `POST /v1/checkins/{id}/answer`. */
 @Serializable

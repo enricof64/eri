@@ -25,10 +25,20 @@ object IosApns {
     private const val ENVIRONMENT = "eri.apns.environment"
     private const val PENDING_LINK = "eri.push.pendingLink"
     private const val PENDING_DENY = "eri.push.pendingDeny"
+    private const val PENDING_CHECKIN = "eri.push.pendingCheckin"       // {id, answer}: Sì / Rimanda tapped on a check-in
+    private const val PENDING_ACKS = "eri.push.pendingAcks"             // "nid@epoch,nid@epoch": pushes the app saw, to confirm to the server
+    private const val RECONCILE_IDS = "eri.push.unreadIds"              // "nid,nid": what Kotlin learned from the server, for Swift to apply
+    private const val RECONCILE_BADGE = "eri.push.badge"
     private const val N_TOKEN = "ERIApnsTokenChanged"
     private const val N_LINK = "ERIPushOpenLink"
     private const val N_DENY = "ERIPushDeny"
     private const val N_DENY_DONE = "ERIPushDenyDone"
+    private const val N_CHECKIN = "ERIPushCheckin"
+    private const val N_CHECKIN_DONE = "ERIPushCheckinDone"
+    private const val N_ACK = "ERIPushAck"
+    private const val N_ACK_DONE = "ERIPushAckDone"
+    private const val N_RECONCILE = "ERIPushReconcile"                  // Swift asks (the app became active)
+    private const val N_RECONCILED = "ERIPushReconciled"                // Kotlin answers
 
     private var started = false
     private val defaults get() = NSUserDefaults.standardUserDefaults
@@ -61,6 +71,9 @@ object IosApns {
         profiles: ProfileStore,
         onLink: ((String) -> Unit)?,
         deny: suspend (id: String, nonce: String) -> Unit,
+        checkin: (suspend (id: String, answer: String) -> Unit)? = null,
+        ack: (suspend (ids: List<String>) -> Unit)? = null,
+        reconcile: (suspend () -> PushActions.Reconcile?)? = null,
     ) {
         if (started) return
         started = true
@@ -68,12 +81,59 @@ object IosApns {
         observe(N_TOKEN) { doorbell.value += 1 }
         observe(N_LINK) { takeLink() }
         observe(N_DENY) { scope.launch { runDeny(deny) } }
+        if (checkin != null) {
+            observe(N_CHECKIN) { scope.launch { runCheckin(checkin) } }
+            scope.launch { runCheckin(checkin) }                 // an answer that launched the app cold
+        }
+        if (ack != null) {
+            observe(N_ACK) { scope.launch { runAck(ack) } }
+            scope.launch { runAck(ack) }
+        }
+        if (reconcile != null) observe(N_RECONCILE) { scope.launch { runReconcile(reconcile) } }
         takeLink()                                           // a tap that launched the app cold
         scope.launch { combine(profiles.state, doorbell) { _, _ -> }.collect { sync.sync(currentToken()) } }
         if (onLink != null) {
             scope.launch { PushLinkInbox.pending.filterNotNull().collect { PushLinkInbox.take(nowMs())?.let(onLink) } }
         }
         scope.launch { runDeny(deny) }                       // a Deny that launched the app cold
+    }
+
+    /** A «Sì» / «Rimanda» from a check-in notification (SPEC §792). A failure stays quiet: the check-in re-asks by itself. */
+    private suspend fun runCheckin(answer: suspend (String, String) -> Unit) {
+        val m = defaults.dictionaryForKey(PENDING_CHECKIN) ?: return
+        defaults.removeObjectForKey(PENDING_CHECKIN)
+        val id = m["id"] as? String
+        val a = m["answer"] as? String
+        try {
+            if (id != null && a != null) answer(id, a)
+        } catch (_: Exception) {
+        } finally {
+            NSNotificationCenter.defaultCenter.postNotificationName(N_CHECKIN_DONE, null)
+        }
+    }
+
+    /** The pushes the app saw (foreground, tap, background wake): confirmed to the server for the delivery measure. */
+    private suspend fun runAck(ack: suspend (List<String>) -> Unit) {
+        val ids = (defaults.stringForKey(PENDING_ACKS) ?: "").split(',').filter { it.isNotBlank() }
+        if (ids.isEmpty()) {
+            NSNotificationCenter.defaultCenter.postNotificationName(N_ACK_DONE, null)
+            return
+        }
+        defaults.removeObjectForKey(PENDING_ACKS)
+        try {
+            ack(ids)
+        } catch (_: Exception) {
+        } finally {
+            NSNotificationCenter.defaultCenter.postNotificationName(N_ACK_DONE, null)
+        }
+    }
+
+    /** The app became active: what is unread on the server, for Swift to take the read ones off the lock screen and set the badge. */
+    private suspend fun runReconcile(reconcile: suspend () -> PushActions.Reconcile?) {
+        val r = try { reconcile() } catch (_: Exception) { null } ?: return
+        defaults.setObject(r.unreadIds.joinToString(","), forKey = RECONCILE_IDS)
+        defaults.setInteger(r.badge.toLong(), forKey = RECONCILE_BADGE)
+        NSNotificationCenter.defaultCenter.postNotificationName(N_RECONCILED, null)
     }
 
     private suspend fun runDeny(deny: suspend (String, String) -> Unit) {

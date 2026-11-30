@@ -75,13 +75,14 @@ _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 # What a push can be about and the generic title of each kind, per language.
 KINDS = ("task", "approval", "approval_result", "needs_you", "proposal", "reminder", "briefing",
-         "alert", "message", "list", "test", "generic")
+         "alert", "message", "list", "checkin", "test", "generic")
 TITLES: Dict[str, Dict[str, str]] = {
     "en": {"task": "ERI finished a task", "approval": "ERI needs your approval",
            "approval_result": "Approval handled", "needs_you": "Something needs you",
            "proposal": "An agent has a proposal", "reminder": "Reminder",
            "briefing": "Your briefing is ready", "alert": "ERI alert",
            "message": "New message from ERI", "list": "A shared list changed",
+           "checkin": "A check-in for you",
            "test": "Notifications are working", "generic": "ERI",
            "body": "Open ERI to see the details."},
     "it": {"task": "ERI ha finito un lavoro", "approval": "ERI chiede la tua approvazione",
@@ -89,6 +90,7 @@ TITLES: Dict[str, Dict[str, str]] = {
            "proposal": "Un agente ha una proposta", "reminder": "Promemoria",
            "briefing": "Il tuo briefing è pronto", "alert": "Allarme di ERI",
            "message": "Nuovo messaggio da ERI", "list": "Una lista condivisa è cambiata",
+           "checkin": "Un check-in per te",
            "test": "Le notifiche funzionano", "generic": "ERI",
            "body": "Apri ERI per vedere i dettagli."},
     "fr": {"task": "ERI a terminé une tâche", "approval": "ERI demande votre approbation",
@@ -96,12 +98,14 @@ TITLES: Dict[str, Dict[str, str]] = {
            "proposal": "Un agent a une proposition", "reminder": "Rappel",
            "briefing": "Votre briefing est prêt", "alert": "Alerte d'ERI",
            "message": "Nouveau message d'ERI", "list": "Une liste partagée a changé",
+           "checkin": "Un check-in pour vous",
            "test": "Les notifications fonctionnent", "generic": "ERI",
            "body": "Ouvrez ERI pour voir les détails."},
 }
 # Immediate, user-visible kinds get priority 10; digests and suggestions 5.
 _LOW_PRIORITY = ("briefing", "proposal")
 APPROVAL_CATEGORY = "ERI_APPROVAL"
+CHECKIN_CATEGORY = "ERI_CHECKIN"            # the app registers Yes / Snooze for it (SPEC §792)
 
 # Reasons APNs gives for a token that will never work again.
 _DEAD_REASONS = ("BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered")
@@ -122,6 +126,8 @@ def _cfg() -> Dict[str, Any]:
         "ttl": int(float(e.get("APNS_TTL_S", "86400"))),
         "max_per_user": max(1, int(e.get("APNS_MAX_PER_USER", "10"))),
         "max_age_s": float(e.get("APNS_MAX_AGE_DAYS", "180")) * 86400,
+        # `content-available` on alerts, so the app wakes to ack them (APNS_WAKE=0 turns it off)
+        "wake": e.get("APNS_WAKE", "1").strip().lower() not in ("0", "false", "no", "off"),
     }
 
 
@@ -338,9 +344,17 @@ def kind_of(category: str, source: str = "", ptype: str = "") -> str:
         return "proposal"
     if (source or "").startswith("tasks:shared"):
         return "list"
+    if src == "checkin":
+        return "checkin"
     if category == "job":
         return "task"
     return category if category in KINDS else "generic"
+
+
+def device_key(reg: Dict[str, Any]) -> str:
+    """The key of an iOS registration in the delivery ledger (SPEC §792): its `device_id`, else the token's head."""
+    did = str(reg.get("device_id") or "").strip()
+    return did[:40] if did else str(reg.get("token") or "")[:8]
 
 
 def _link(deep_link: Optional[str]) -> str:
@@ -355,7 +369,7 @@ def _thread_id(kind: str, link: str) -> str:
         return f"{m.group(1)}-{m.group(2)}"
     if kind in ("approval", "approval_result"):
         return "approvals"
-    return kind
+    return "checkins" if kind == "checkin" else kind
 
 
 def _clip(s: Any, n: int) -> str:
@@ -377,6 +391,16 @@ def build_payload(reg: Dict[str, Any], clean: Dict[str, Any], kind: str) -> Tupl
     eri: Dict[str, Any] = {"v": 1, "kind": kind}
     if link:
         eri["link"] = link
+    # The icon badge: the app's unread count, computed once per send (SPEC §792). Absent = the app keeps its own.
+    if isinstance(clean.get("badge"), int) and 0 <= clean["badge"] <= 9999:
+        aps["badge"] = clean["badge"]
+    # Wake the app in the background so it can confirm the delivery (ack): best effort, Apple throttles it (SPEC §792)
+    if _cfg()["wake"]:
+        aps["content-available"] = 1
+    ci = clean.get("checkin") if isinstance(clean.get("checkin"), dict) else None
+    if ci and kind == "checkin" and _ID_RE.match(str(ci.get("id") or "")) and not clean.get("space"):
+        eri["checkin"] = {"id": str(ci["id"])}
+        aps["category"] = CHECKIN_CATEGORY      # Yes / Snooze are fixed per category, registered by the app
     nid = clean.get("notification_id")
     if nid and _ID_RE.match(str(nid)):
         eri["nid"] = str(nid)
@@ -401,6 +425,7 @@ def build_payload(reg: Dict[str, Any], clean: Dict[str, Any], kind: str) -> Tupl
         exp = ap.get("expires")
         if isinstance(exp, (int, float)) and exp > 0:
             headers["_approval_expires"] = str(int(exp))
+            eri["approval"]["exp"] = int(exp)       # the app refuses Approve/Deny and removes the banner after it
     if collapse:
         headers["apns-collapse-id"] = collapse[:64]
     return {"aps": aps, "eri": eri}, headers
@@ -428,7 +453,8 @@ async def _post(reg: Dict[str, Any], body: bytes, headers: Dict[str, str], cfg: 
 
 
 async def _deliver(reg: Dict[str, Any], clean: Dict[str, Any], kind: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"id": reg["token"][:8], "device_id": reg.get("device_id"), "environment": reg["environment"]}
+    out: Dict[str, Any] = {"id": reg["token"][:8], "device_id": reg.get("device_id"), "environment": reg["environment"],
+                           "key": device_key(reg)}
     payload, extra = build_payload(reg, clean, kind)
     expiration = _expiration(extra, cfg["ttl"])
     if expiration is None:
@@ -482,10 +508,13 @@ def _stamp(r: httpx.Response) -> int:
 
 
 async def send_to_user(user_id: str, clean: Dict[str, Any], *, category: str = "job", source: str = "",
-                       app: Optional[str] = None, device_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+                       app: Optional[str] = None, device_id: Optional[str] = None,
+                       skip_devices: Optional[set] = None, badges: Optional[Dict[str, int]] = None) -> Optional[Dict[str, Any]]:
     """APNs to the iOS devices of `user_id` (only). None when the feature is off or the
     person has no device (nothing to report); else `{ok, sent, failed, results[]}`.
     `app`: the app the notification belongs to; none registered -> Second Brain's devices.
+    `skip_devices`: device keys already served (a retry of the same notification, SPEC §792).
+    `badges`: `{app: unread}`; the icon badge of the app each device belongs to (the fallback app's, if it fell back).
     Tokens APNs calls dead are deleted."""
     uid = (user_id or "").strip().lower()
     if not uid or not enabled():
@@ -502,12 +531,21 @@ async def send_to_user(user_id: str, clean: Dict[str, Any], *, category: str = "
         mine = [d for d in mine if d.get("device_id") == device_id]
     if not mine:
         return None
+    skipped = 0
+    if skip_devices:
+        kept = [d for d in mine if device_key(d) not in skip_devices]
+        skipped, mine = len(mine) - len(kept), kept
+        if not mine:
+            return {"ok": True, "sent": 0, "failed": 0, "skipped": skipped, "app_fallback": fallback, "results": []}
     kind = kind_of(category, source, str(clean.get("type") or ""))
     sem = asyncio.Semaphore(10)
 
     async def one(reg: Dict[str, Any]) -> Dict[str, Any]:
         async with sem:
-            return await _deliver(reg, clean, kind, cfg)
+            c = clean
+            if badges is not None and reg.get("app") in badges and "badge" not in clean:
+                c = {**clean, "badge": badges[reg["app"]]}
+            return await _deliver(reg, c, kind, cfg)
 
     results = await asyncio.gather(*[one(r) for r in mine])
     now = _now()
@@ -522,9 +560,73 @@ async def send_to_user(user_id: str, clean: Dict[str, Any], *, category: str = "
     sent = sum(1 for r in results if r.get("ok"))
     out: Dict[str, Any] = {"ok": sent > 0, "sent": sent, "failed": len(results) - sent, "app_fallback": fallback,
                            "results": [{k: v for k, v in r.items() if k != "gone"} for r in results]}
+    if skipped:
+        out["skipped"] = skipped
     if not out["ok"]:
         out["error"] = "; ".join(sorted({str(r.get("error") or f"HTTP {r.get('status')}") for r in results}))[:200]
     return out
+
+
+async def _deliver_raw(reg: Dict[str, Any], payload: Dict[str, Any], push_type: str, priority: str,
+                       cfg: Dict[str, Any], ttl: int) -> Dict[str, Any]:
+    """One push that is NOT an alert (SPEC §792): `background` (silent, `content-available`) or a badge-only `alert`.
+    Same provider token, same host per environment and the same cleanup of dead tokens as `_deliver`."""
+    out: Dict[str, Any] = {"id": reg["token"][:8], "device_id": reg.get("device_id"), "key": device_key(reg)}
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    headers = {"apns-push-type": push_type, "apns-id": str(uuid.uuid4()), "apns-priority": priority,
+               "apns-expiration": str(int(_now() + ttl))}
+    try:
+        r = await _post(reg, body, headers, cfg, provider_token())
+        if r.status_code == 403 and _reason(r) == "ExpiredProviderToken":
+            r = await _post(reg, body, headers, cfg, provider_token(force=True))
+    except RuntimeError as e:
+        return {**out, "ok": False, "status": 0, "error": str(e)}
+    except Exception as e:  # noqa: BLE001 — one bad device must not stop the others
+        return {**out, "ok": False, "status": 0, "error": type(e).__name__}
+    out["status"], out["ok"] = r.status_code, r.status_code == 200
+    if not out["ok"]:
+        reason = _reason(r)
+        out["error"] = reason or f"HTTP {r.status_code}"
+        if reason in _DEAD_REASONS or r.status_code == 410:
+            out["gone"] = True
+    return out
+
+
+async def send_dismiss(user_id: str, ids: List[str], badges: Optional[Dict[str, int]] = None) -> int:
+    """Read on one device = gone from the iPhones (SPEC §792). To EVERY iOS device of the person, whatever the app
+    (the person may have only ERI Task on the iPhone): a silent `background` push with the notification ids, which the app
+    uses to remove its delivered notifications, plus a separate badge-only push per device (Apple does not allow a badge in a
+    background push, and iOS throttles background pushes or drops them after a force-quit: the badge must not depend on it).
+    Returns the number of pushes Apple accepted. Best effort: never raises."""
+    uid = (user_id or "").strip().lower()
+    ids = [str(i) for i in ids if _ID_RE.match(str(i))][:50]
+    if not uid or not ids or not enabled():
+        return 0
+    try:
+        regs = devices_of(uid)
+        if not regs:
+            return 0
+        cfg = _cfg()
+        sem = asyncio.Semaphore(10)
+
+        async def one(reg: Dict[str, Any], payload: Dict[str, Any], kind: str, prio: str) -> Dict[str, Any]:
+            async with sem:
+                return await _deliver_raw(reg, payload, kind, prio, cfg, 3600)
+
+        jobs: List[Tuple[Dict[str, Any], Any]] = []
+        for reg in regs:
+            jobs.append((reg, one(reg, {"aps": {"content-available": 1}, "eri": {"v": 1, "type": "dismiss", "ids": ids}},
+                                  "background", "5")))
+            if badges is not None and reg.get("app") in badges:
+                jobs.append((reg, one(reg, {"aps": {"badge": max(0, int(badges[reg["app"]]))}}, "alert", "5")))
+        results = await asyncio.gather(*[j for _r, j in jobs])
+        for (reg, _j), res in zip(jobs, results):
+            if res.get("gone"):
+                _write("DELETE FROM apns_devices WHERE token=? AND user_id=?", (reg["token"], uid))
+        return sum(1 for r in results if r.get("ok"))
+    except Exception:  # noqa: BLE001 — a dismiss is best effort
+        log.exception("apns: dismiss non inviato a %s", uid)
+        return 0
 
 
 async def safe_send(user_id: str, payload: Dict[str, Any], *, category: str, source: str, app: Optional[str]) -> Optional[Dict[str, Any]]:

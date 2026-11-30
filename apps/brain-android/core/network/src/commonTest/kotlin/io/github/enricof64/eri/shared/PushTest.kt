@@ -211,6 +211,26 @@ class PushTest {
         assertTrue(bodies[1].contains("\"answer\":\"snooze\""))
     }
 
+    @Test fun ackCarriesThePlatformOnlyWhenAsked() = runTest {
+        val bodies = mutableListOf<String>()
+        val urls = mutableListOf<String>()
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val engine = MockEngine { req ->
+            bodies += req.body.toByteArray().decodeToString(); urls += req.url.toString()
+            respond(if (req.url.encodedPath.endsWith("unread-count")) """{"unread":3}""" else """{"ok":true}""", headers = json)
+        }
+        val http = brainHttpClient(engine)
+        val api = BrainApi("https://assist.example", "sbmcp_x", http)
+        api.ackNotifications(listOf("n1"))
+        api.ackNotifications(listOf("n2"), "ios")
+        assertTrue(!bodies[0].contains("platform"), "Android keeps sending the same bytes: ${bodies[0]}")
+        assertTrue(bodies[1].contains("\"platform\":\"ios\""))
+        api.ackNotifications(listOf("n3"), "ios", 1700000000.0)
+        assertTrue(bodies[2].contains("\"shown_at\":"), bodies[2])
+        assertEquals(3, io.github.enricof64.eri.shared.net.SectionsApi("https://assist.example", "sbmcp_x", http).notificationsUnread("tasks"))
+        assertTrue(urls[3].contains("app=tasks"))
+    }
+
     @Test fun statusAndStaleResultsDecode() = runTest {
         val seen = mutableListOf<HttpRequestData>()
         val json = headersOf(HttpHeaders.ContentType, "application/json")

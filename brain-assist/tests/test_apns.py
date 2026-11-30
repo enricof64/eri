@@ -769,7 +769,8 @@ def test_checkin_reminder_reaches_an_iphone_only_person(client, fake, apple):
     out = run(checkins._deliver(route, {"id": "ck1"}, "Prendi la pillola"))
     assert out["ok"] is True
     d = apple.body()
-    assert d["eri"]["kind"] == "reminder" and d["eri"]["link"] == "brain://checkin/ck1"
+    assert d["eri"]["kind"] == "checkin" and d["eri"]["link"] == "brain://checkin/ck1"
+    assert d["aps"]["category"] == "ERI_CHECKIN" and d["eri"]["checkin"] == {"id": "ck1"}   # SPEC §792: Yes / Snooze on the lock screen
 
 
 def test_a_person_without_any_device_is_still_refused_by_checkins(client, fake):
@@ -795,3 +796,127 @@ def test_shared_list_flush_reaches_an_iphone_only_person(client, fake, apple):
     d = apple.body()
     assert d["eri"]["kind"] == "list" and d["eri"]["link"].startswith("brain://tasks/list/casa")
     assert apple.seen[0].headers["apns-topic"] == "io.github.enricof64.eri.tasks.ios"
+
+
+# ── SPEC §792: check-in actions, badge, background dismiss, per-platform measure ──
+
+def _wake_on(monkeypatch):
+    monkeypatch.delenv("APNS_WAKE", raising=False)
+
+
+def test_checkin_carries_its_category_and_only_its_id(client, fake, apple):
+    _register(client, fake, app="tasks", bundle_id="io.github.enricof64.eri.tasks.ios")
+    res = run(notify.notify("erin", {"title": "Hai preso la pillola?", "body": SECRET, "deep_link": "brain://checkin/ck7",
+                                     "checkin": {"id": "ck7", "actions": [{"id": "yes", "label": "Sì"}]}},
+                            channel="push", category="reminder", source="checkin", app="tasks", fallback=False))
+    assert res.delivered
+    d = apple.body()
+    assert d["aps"]["category"] == "ERI_CHECKIN" and d["eri"]["kind"] == "checkin"
+    assert d["eri"]["checkin"] == {"id": "ck7"} and d["eri"]["link"] == "brain://checkin/ck7"
+    assert SECRET not in json.dumps(d) and "label" not in json.dumps(d["eri"])
+    assert d["aps"]["thread-id"] == "checkins"
+
+
+def test_checkin_in_a_work_space_has_no_actions(client, fake, apple):
+    _register(client, fake)
+    clean = {"type": "system", "title": "T", "body": "B", "deep_link": "brain://checkin/ck7",
+             "checkin": {"id": "ck7"}, "space": {"id": "ws_1", "name": "x"}}
+    run(apns.send_to_user("erin", clean, category="reminder", source="checkin", app="chat"))
+    assert "category" not in apple.body()["aps"]
+
+
+def test_alert_wakes_the_app_for_the_ack_and_carries_the_badge(client, fake, apple, monkeypatch):
+    _register(client, fake)
+    run(notify.notify("erin", {"title": "T", "body": "B"}, channel="push", category="message", app="chat"))
+    d = apple.body()
+    assert d["aps"]["content-available"] == 1
+    assert d["aps"]["badge"] >= 1                         # the unread rows of ERI Chat, +1 for this one
+    monkeypatch.setenv("APNS_WAKE", "0")
+    run(notify.notify("erin", {"title": "T2", "body": "B"}, channel="push", category="message", app="chat"))
+    assert "content-available" not in apple.body()["aps"]
+
+
+def test_approval_carries_its_expiry_for_the_client(client, fake, apple):
+    _register(client, fake, app="brain", bundle_id="io.github.enricof64.eri.brain.ios")
+    exp = int(apns._now()) + 600
+    run(notify.notify("erin", {"title": "Approve?", "body": "x", "type": "approval",
+                               "approval": {"id": "ap9", "nonce": "n0nce", "expires": exp}}, channel="push", category="approval"))
+    d = apple.body()
+    assert d["eri"]["approval"]["exp"] == exp and d["aps"]["category"] == "ERI_APPROVAL"
+    assert int(apple.seen[-1].headers["apns-expiration"]) <= exp
+
+
+def test_dismiss_reaches_an_iphone_only_person_with_a_silent_push_and_a_badge(client, fake, apple):
+    _register(client, fake, app="tasks", bundle_id="io.github.enricof64.eri.tasks.ios")   # no Android phone at all
+    sent = run(notify.dismiss("erin", ["n1", "n2"]))
+    assert sent == 2
+    bg = [r for r in apple.seen if r.headers["apns-push-type"] == "background"]
+    badge = [r for r in apple.seen if r.headers["apns-push-type"] == "alert"]
+    assert len(bg) == 1 and len(badge) == 1
+    body = json.loads(bg[0].content)
+    assert body == {"aps": {"content-available": 1}, "eri": {"v": 1, "type": "dismiss", "ids": ["n1", "n2"]}}
+    assert bg[0].headers["apns-priority"] == "5"
+    assert set(json.loads(badge[0].content)) == {"aps"} and set(json.loads(badge[0].content)["aps"]) == {"badge"}
+
+
+def test_dismiss_leaves_the_android_payload_byte_identical(client, fake, apple, monkeypatch):
+    sent = []
+
+    async def fake_send(uid, payload, device_id=None, app=None, fallback=True):
+        sent.append((app, dict(payload)))
+        return {"sent": 1, "failed": 0, "results": [{"ok": True}], "app": app, "app_fallback": False}
+    monkeypatch.setattr(push, "send_push", fake_send)
+    import json as _j
+    st = push.store()
+    run(_seed_android(st))
+    run(notify.dismiss("erin", ["n1", "n2"]))
+    assert sent == [("brain", {"type": "dismiss", "title": "ERI", "body": "n1,n2"})]
+
+
+async def _seed_android(st):
+    async with st.lock:
+        st.save([{"user_id": "erin", "device_id": "pixel", "endpoint": "https://ntfy.example.com/upX?up=1",
+                  "updated": 1, "created": 1, "failures": 0}])
+
+
+def test_a_retry_skips_the_devices_that_already_have_it(client, fake, apple):
+    _register(client, fake, token=TOKEN_A, device_id="iphone-1")
+    _register(client, fake, token=TOKEN_B, device_id="iphone-2", app="chat")
+    first = run(notify.notify("erin", {"title": "T", "body": "B"}, channel="push", category="message", app="chat"))
+    assert len(apple.seen) == 2
+    apple.seen.clear()
+    again = run(notify.notify("erin", {"title": "T", "body": "B"}, channel="push", category="message", app="chat",
+                              notification_id=first.notification_id))
+    assert again.delivered and apple.seen == []                 # both iPhones already had it: nothing sent twice
+    assert again.channels["push"].get("already") is True or again.channels["push"]["apns"]["skipped"] == 2
+
+
+def test_delivery_measure_is_per_platform(client, fake, apple):
+    from assist import inbox
+    _register(client, fake)
+    r = run(notify.notify("erin", {"title": "T", "body": "B"}, channel="push", category="message", app="chat"))
+    h = _tok(fake)
+    row = inbox.get(r.notification_id)
+    assert "ios:iphone-erin" in row["sent_devices"]
+    # an ack without platform means Android (older apps); an iOS ack is its own data point
+    client.post("/v1/app/notifications/ack", headers=h, json={"ids": [r.notification_id], "shown_at": row["sent_at"] + 4})
+    client.post("/v1/app/notifications/ack", headers=h, json={"ids": [r.notification_id], "platform": "ios", "shown_at": row["sent_at"] + 1})
+    client.post("/v1/app/notifications/ack", headers=h, json={"ids": [r.notification_id], "platform": "desktop", "shown_at": row["sent_at"] + 31})
+    pl = inbox.delivery_stats(1)["platforms"]
+    assert pl["ios"]["sent"] >= 1 and pl["ios"]["shown"] >= 1 and pl["ios"]["median_s"] is not None
+    assert pl["android"]["shown"] >= 1 and pl["desktop"]["shown"] >= 1
+    assert pl["desktop"]["sent"] == 0 and pl["desktop"]["shown_rate"] is None     # the desktop polls: no «sent»
+    st = client.get("/v1/internal/status", headers={"x-internal-secret": os.environ.get("INTERNAL_SECRET", "")})
+    if st.status_code == 200:
+        assert "platforms" in st.json()["delivery"]
+
+
+def test_the_archive_row_tells_the_desktop_which_check_in_it_is(client, fake):
+    from assist import inbox
+    nid = inbox.record("erin", "reminder", "Pillola?", "x", "brain://checkin/ck7", "checkin")
+    row = inbox.public(inbox.get(nid))
+    assert row["kind"] == "checkin" and row["checkin_id"] == "ck7"
+    other = inbox.public(inbox.get(inbox.record("erin", "reminder", "t", "x", "brain://checkin/ck7", "job:x")))
+    assert "kind" not in other                                  # only the check-in sender's rows
+    bad = inbox.public(inbox.get(inbox.record("erin", "reminder", "t", "x", "brain://checkin/../x", "checkin")))
+    assert "kind" not in bad

@@ -385,8 +385,11 @@ class SectionsApi(
             parameter("limit", limit)
         }
 
-    suspend fun notificationsUnread(): Int =
-        getJson("/v1/app/notifications/unread-count", InboxUnread.serializer()).unread
+    /** The unread count; [app] (SPEC §792) = only the rows pushed to that app (`brain|chat|notes|tasks`): the iOS icon badge. */
+    suspend fun notificationsUnread(app: String? = null): Int =
+        getJson("/v1/app/notifications/unread-count", InboxUnread.serializer()) {
+            app?.let { parameter("app", it) }
+        }.unread
 
     suspend fun markNotificationRead(id: String): InboxReadResult =
         send("/v1/app/notifications/${seg(id)}/read", Verb.POST, JsonObject(emptyMap()), JsonObject.serializer(), InboxReadResult.serializer())

@@ -290,16 +290,26 @@ def reset_stats() -> None:
 
 # ── invio ───────────────────────────────────────────────────────────────────
 
-async def _send_push(user_id: str, payload: Dict[str, Any], app: str = "brain") -> Dict[str, Any]:
+def _skip_of(already: set, platform: str) -> set:
+    """The device keys of `platform` that already got this notification (SPEC §792)."""
+    pre = platform + ":"
+    return {k[len(pre):] for k in already if k.startswith(pre)}
+
+
+async def _send_push(user_id: str, payload: Dict[str, Any], app: str = "brain",
+                     skip: Optional[set] = None) -> Dict[str, Any]:
     try:
-        r = await push.send_push(user_id, payload, app=app)
+        r = await push.send_push(user_id, payload, app=app, **({"skip_devices": skip} if skip else {}))
     except Exception as e:  # noqa: BLE001 — one channel must not bring down the other
         log.exception("push verso %s fallito", user_id)
         return {"ok": False, "error": type(e).__name__}
     if not r.get("results"):
+        if r.get("skipped"):                   # a retry: every device of the app already has it
+            return {"ok": True, "sent": 0, "already": True, "skipped": r["skipped"], "app": r.get("app", app)}
         return {"ok": False, "error": "no push registration for this user", "sent": 0}
     out = {"ok": r.get("sent", 0) > 0, "sent": r.get("sent", 0), "failed": r.get("failed", 0),
-           "app": r.get("app", app), "app_fallback": bool(r.get("app_fallback"))}
+           "app": r.get("app", app), "app_fallback": bool(r.get("app_fallback")),
+           "devices": [f"android:{x['key']}" for x in r.get("results") or [] if x.get("ok") and x.get("key")]}
     if not out["ok"]:
         errs = [x.get("error") or f"HTTP {x.get('status')}" for x in r.get("results") or []]
         out["error"] = "; ".join(sorted({str(e) for e in errs}))[:200] or "push failed"
@@ -318,23 +328,54 @@ async def _send_webpush(user_id: str, clean: Dict[str, Any], category: str, sour
         return {"ok": False, "error": type(e).__name__, "sent": 0}
 
 
-async def _send_apns(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str) -> Optional[Dict[str, Any]]:
+async def _badges(user_id: str, app: str) -> Dict[str, int]:
+    """The icon badge of each iOS app of the person: its unread rows, +1 for the notification being sent
+    (its row does not carry the app yet). The app it falls back to when `app` has no iPhone gets the +1."""
+    try:
+        apps = {d["app"] for d in apns.devices_of(user_id)}
+        if not apps:
+            return {}
+        target = app if app in apps else push.DEFAULT_APP
+        return {a: inbox.unread_count_app(user_id, a, 1 if a == target else 0) for a in apps}
+    except Exception:  # noqa: BLE001 — a badge is never worth a failure
+        log.exception("badge iOS non calcolato per %s", user_id)
+        return {}
+
+
+async def _send_apns(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str,
+                     skip: Optional[set] = None) -> Optional[Dict[str, Any]]:
     """APNs for the iOS apps (SPEC §460) next to the other push channels: None when it
     is off or the person has no iPhone registered. Generic payload unless the person
     opted in to previews (apns.py)."""
     try:
-        return await apns.send_to_user(user_id, clean, category=category, source=source, app=app)
+        if not apns.enabled():
+            return None
+        extra: Dict[str, Any] = {"badges": await _badges(user_id, app)}
+        if skip:
+            extra["skip_devices"] = skip
+        return await apns.send_to_user(user_id, clean, category=category, source=source, app=app, **extra)
     except Exception as e:  # noqa: BLE001 — a channel must not take the others down
         log.exception("apns verso %s fallito", user_id)
         return {"ok": False, "error": type(e).__name__, "sent": 0}
 
 
-async def _push_channel(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str) -> Dict[str, Any]:
+async def _push_channel(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str,
+                        already: Optional[set] = None) -> Dict[str, Any]:
     """The `push` channel: UnifiedPush (Android), Web Push (browsers) and APNs (iOS apps), whichever
     the person has. One of them delivering is enough; the detail of each extra channel is in
     `out["webpush"]` / `out["apns"]`."""
-    out, wp, ap = await asyncio.gather(_send_push(user_id, clean, app), _send_webpush(user_id, clean, category, source),
-                                       _send_apns(user_id, clean, app, category, source))
+    already = already or set()
+    sk_up, sk_ios = _skip_of(already, "android"), _skip_of(already, "ios")
+    out, wp, ap = await asyncio.gather(_send_push(user_id, clean, app, *([sk_up] if sk_up else [])),
+                                       _send_webpush(user_id, clean, category, source),
+                                       _send_apns(user_id, clean, app, category, source, *([sk_ios] if sk_ios else [])))
+    # What each leg took it to, BEFORE the override below rewrites ok/sent: the per-platform measure (SPEC §792)
+    devices = list(out.get("devices") or [])
+    if ap and ap.get("ok"):
+        devices += [f"ios:{x['key']}" for x in ap.get("results") or [] if x.get("ok") and x.get("key")]
+    if wp and wp.get("ok") and wp.get("sent"):
+        devices.append("web:all")
+    out["devices"] = devices
     for name, extra in (("webpush", wp), ("apns", ap)):
         if extra is None:
             continue
@@ -512,8 +553,11 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     if res.notification_id:
         clean["notification_id"] = res.notification_id
 
+    # A retry of the SAME notification (the briefing every 15 minutes) goes only to the devices that did not get it (§792)
+    already = inbox.sent_devices_of(res.notification_id) if reopened else set()
+
     async def run(ch: str) -> Dict[str, Any]:
-        return await (_push_channel(uid, clean, res.app, cat, str(src)) if ch == "push"
+        return await (_push_channel(uid, clean, res.app, cat, str(src), already) if ch == "push"
                       else _send_whatsapp(uid, text))
 
     if want == "both":
@@ -533,6 +577,9 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     elif res.fallback_used:
         log.warning("notifica a %s consegnata col ripiego (%s fallito: %s)", uid, want,
                     res.channels.get(want, {}).get("error"))
+    if res.notification_id:
+        inbox.add_sent_devices(res.notification_id, list((res.channels.get("push") or {}).get("devices") or []))
+    (res.channels.get("push") or {}).pop("devices", None)
     inbox.set_delivery(res.notification_id, res.delivered, res.channels, res.error, app=res.app)
     _count(res)
     return res
@@ -564,6 +611,11 @@ async def dismiss(user_id: str, ids: List[str]) -> int:
         for a in apps:
             r = await send_data(user_id, {"type": "dismiss", "title": "ERI", "body": ",".join(chunk)}, app=a)
             sent += int(r.get("sent") or 0)
+    # The iPhones (SPEC §792): every iOS device of the person, a silent push + a badge, never the Android payload above
+    if apns.enabled():
+        badges = {a: inbox.unread_count_app(user_id, a) for a in {d["app"] for d in apns.devices_of(user_id)}}
+        for chunk in (ids[i:i + 50] for i in range(0, len(ids), 50)):
+            sent += await apns.send_dismiss(user_id, chunk, badges)
     return sent
 
 

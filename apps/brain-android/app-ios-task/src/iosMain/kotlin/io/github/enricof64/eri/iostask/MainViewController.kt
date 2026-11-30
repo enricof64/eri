@@ -80,6 +80,9 @@ fun MainViewController(): UIViewController {
         IosApns.start(
             CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = null,
             deny = { id, nonce -> repository.sections().decideApproval(id, ApprovalDecision.DENY, nonce) },
+            checkin = { id, answer -> io.github.enricof64.eri.shared.push.PushActions.answerCheckin(profiles, repository, id, answer) },
+            ack = { ids -> io.github.enricof64.eri.shared.push.PushActions.ack(profiles, repository, ids) },
+            reconcile = { io.github.enricof64.eri.shared.push.PushActions.unread(repository, "tasks") },
         )
     }
     val hooks = TaskLogoutHooks(

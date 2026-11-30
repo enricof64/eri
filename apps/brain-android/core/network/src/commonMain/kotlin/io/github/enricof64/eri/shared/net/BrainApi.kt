@@ -258,8 +258,8 @@ class BrainApi(
         }, JsonObject.serializer())
 
     /** SPEC §775: these pushes reached this app (the delivery measure; best effort). */
-    suspend fun ackNotifications(ids: List<String>): JsonObject =
-        postJson("/v1/app/notifications/ack", NotificationAck(ids), NotificationAck.serializer(), JsonObject.serializer())
+    suspend fun ackNotifications(ids: List<String>, platform: String? = null, shownAt: Double? = null): JsonObject =
+        postJson("/v1/app/notifications/ack", NotificationAck(ids, platform, shownAt), NotificationAck.serializer(), JsonObject.serializer())
 
     /** SPEC §775: the answer of a check-in notification button (`yes`, `no`, `snooze`), without opening the app. [id] is a checked `[A-Za-z0-9_-]` id. */
     suspend fun answerCheckin(id: String, answer: String): JsonObject =
