@@ -29,6 +29,7 @@ import {
 } from '../work/ui.js';
 import { openTicket, newTicket } from '../work/ticket-ui.js';
 import { openMoveDialog } from '../project-move-ui.js';
+import { mountBoard } from '../kanban/ui.js';
 import * as F from '../chat/forks.js';
 import * as FG from '../chat/fork-graph.js';
 import { sourceOf } from '../chat/code-files.js';
@@ -39,7 +40,7 @@ const TABS = ['panoramica', 'ticket', 'codice', 'mappe', 'file', 'architettura',
 
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
-  hub: null, ticketView: 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
+  hub: null, ticketView: (typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches) ? 'board' : 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
   archTrail: [], archSel: null, archVersion: null,
   all: [], multi: false };
 
@@ -223,6 +224,16 @@ async function renderTab() {
   } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
   if (S.tab === tab && S.pid === pid) {
     panel(contentHtml);
+    if (tab === 'ticket' && S.ticketView === 'board' && !M.isPersonalSid(S.sid)) {
+      const host = root.querySelector('[data-kb-host]');
+      const ok = host && await mountBoard(host, { sid: S.sid, pid, members: S.members,
+        onOpen: c => openTicket({ sid: S.sid, ref: c.id, members: S.members, projects: S.projects, onChange: () => renderTab() }),
+        onNew: () => newTicket({ sid: S.sid, projects: S.projects, projectId: S.pid, members: S.members, onCreated: () => renderTab() }) });
+      if (host && ok === false) {                              // an older server: the read-only grouping, as before
+        const [d, wf] = await Promise.all([W.tickets(S.sid, { project: pid, limit: 200 }), W.workflow(S.sid, pid).catch(() => null)]);
+        host.innerHTML = M.board(d.tickets || [], wf, { withClosed: false }).length ? boardHtml(M.board(d.tickets || [], wf, { withClosed: false }), wf) : empty(t('tab.progetti.tickets_none'));
+      }
+    }
     if (tab === 'file') {
       const p = project();
       mountCodeFiles(root.querySelector('[data-cf-host]'), sourceOf({ project: pid, space: S.sid }),
@@ -300,6 +311,13 @@ function eventRow(e) {
 // Ticket: list or board, open/all, create
 async function tabTickets() {
   if (M.isPersonalSid(S.sid)) return ticketsNoticeHtml();
+  // SPEC §778: «Bacheca» is the editable ERI Board (mounted after the render); `board` here is only the
+  // fallback for a server without it. The list stays the other half of the switch.
+  if (S.ticketView === 'board') {
+    return `<div class="wk-toolbar">
+      ${chips('tview', [['list', t('work.view.list')], ['board', t('work.view.board')]], S.ticketView, t('work.view.label'))}
+    </div><div class="wk-kb-host" data-kb-host></div>`;
+  }
   const params = { project: S.pid, limit: 200 };
   if (S.ticketScope === 'open') params.open = 'true';
   const [d, wf] = await Promise.all([W.tickets(S.sid, params), W.workflow(S.sid, S.pid).catch(() => null)]);

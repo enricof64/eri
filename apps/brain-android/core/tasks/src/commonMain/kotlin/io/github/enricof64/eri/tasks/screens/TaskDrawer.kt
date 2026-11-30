@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.tasks.data.LocalList
+import io.github.enricof64.eri.tasks.data.WorkProjectRef
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.*
@@ -91,10 +92,15 @@ fun TasksDrawer(
     workCount: Int? = null,
     work: Boolean = false,
     onWork: () -> Unit = {},
+    /** SPEC §778.5: the work projects, each opening the editable project board; empty = no section. */
+    projects: List<WorkProjectRef> = emptyList(),
+    openProject: String? = null,
+    onProject: (WorkProjectRef) -> Unit = {},
 ) = TasksDrawerBody(
     ui.view, ui.lists, ui.hidden, ui.labels, ui.counts, ui.me, appName, online, syncLine, syncDot, onPick, onNewList, onEdit, onDelete, onSettings,
     shopAvailable = shopAvailable, shopToBuy = shopToBuy, shopping = shopping, onShopping = onShopping,
     workCount = workCount, work = work, onWork = onWork,
+    projects = projects, openProject = openProject, onProject = onProject,
 )
 
 /**
@@ -131,6 +137,10 @@ fun TasksDrawerBody(
     onWork: () -> Unit = {},
     /** The open count next to each label (iOS shows it; Android never did). */
     labelCounts: Boolean = false,
+    /** SPEC §778.5: «Progetti» — work projects that open as an editable board (not read-only like [work]). */
+    projects: List<WorkProjectRef> = emptyList(),
+    openProject: String? = null,
+    onProject: (WorkProjectRef) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxHeight().widthIn(max = 296.dp).background(c.bg).statusBarsPadding()) {
@@ -172,6 +182,15 @@ fun TasksDrawerBody(
             DrawerItem(stringResource(Res.string.new_list_drawer), false, null, leading = {
                 Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(21.dp))
             }, onClick = onNewList)
+            if (projects.isNotEmpty()) {
+                GroupOverline(stringResource(Res.string.projects_title), Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp))
+                projects.forEach { p ->
+                    DrawerItem(listOfNotNull(p.name, p.space.name.takeIf { it.isNotBlank() }?.let { "· $it" }).joinToString(" "),
+                        !shopping && !work && openProject == p.id, null, leading = {
+                            Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.lilac)) }
+                        }, onClick = { onProject(p) })
+                }
+            }
             if (!online) Text(stringResource(Res.string.online_only), style = BrainType.meta, color = c.t3,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
             if (labels.isNotEmpty()) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_view_list">Lista</string>
+    <string name="work_view_board">Bacheca</string>
+    <string name="work_start_anyway_title">Avviare comunque?</string>
+    <string name="work_start_anyway_body">Questa scheda è bloccata: %1$s</string>
+    <string name="work_start_anyway_ok">Avvia comunque</string>
+</resources>

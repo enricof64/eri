@@ -777,9 +777,43 @@ private fun eventVerb(kind: String): String = stringResource(
     },
 )
 
-/** Ticket tab of a project: its board (open tickets by column) and «Nuovo ticket». */
+/**
+ * Ticket tab of a project (SPEC §778.5): «Lista» (the open tickets by column, as before) and «Bacheca» (ERI Board:
+ * the editable project board). The board is the default on a wide screen, the list on a phone.
+ */
 @Composable
 fun ProjectBoard(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        var view by androidx.compose.runtime.saveable.rememberSaveable(wide) { mutableStateOf(if (wide) 1 else 0) }
+        Column(Modifier.fillMaxSize()) {
+            io.github.enricof64.eri.ui.components.BrainSegmented(
+                listOf(stringResource(Res.string.work_view_list), stringResource(Res.string.work_view_board)),
+                view, { view = it }, Modifier.padding(horizontal = Gap.margin, vertical = 6.dp).heightIn(min = 44.dp),
+            )
+            if (view == 1) ProjectKanban(vm, ui, space, pid, onTicket) { ProjectList(vm, ui, space, pid, onTicket) }
+            else ProjectList(vm, ui, space, pid, onTicket)
+        }
+    }
+}
+
+/** The editable board of one project (the shared component), with the list as the fallback of an older server. */
+@Composable
+private fun ProjectKanban(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit, fallback: @Composable () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val controller = remember(vm, pid) { io.github.enricof64.eri.kanban.BoardController(vm.boardSource(pid), scope) }
+    var creating by remember { mutableStateOf(false) }
+    io.github.enricof64.eri.kanban.BoardView(
+        controller, onOpenCard = { onTicket(it.id) }, onNewCard = { creating = true },
+        personName = { id -> ui.members.firstOrNull { it.userId == id }?.displayName ?: id },
+        unavailable = fallback,
+    )
+    if (creating) TicketEditor(vm, ui, space, ticket = null, projectId = pid, onDismiss = { creating = false })
+}
+
+/** The project's tickets as they were: open tickets by column and «Nuovo ticket». */
+@Composable
+private fun ProjectList(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
     val part = ui.projectTickets[pid]
     var creating by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {

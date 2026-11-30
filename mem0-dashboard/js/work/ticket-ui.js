@@ -93,6 +93,15 @@ function people(members, current, withEri = false) {
   return rows.join('');
 }
 
+/** SPEC §778.3: «Istruzioni per l'agente» — empty means the description is used. Older server: no field. */
+function promptHtml(tk, ro) {
+  if (!('agent_prompt' in tk)) return '';
+  return `<section class="wk-sub"><h3 class="wk-sub-title">${escHtml(t('kanban.agent.title'))}</h3>
+    <div class="wk-field"><span class="wk-field-label">${escHtml(t('kanban.agent.prompt'))}</span>
+      <textarea name="agent_prompt" form="wk-edit-form" rows="3" maxlength="8000" ${ro ? 'readonly' : ''}
+        placeholder="${escHtml(t('kanban.agent.prompt_hint'))}">${escHtml(tk.agent_prompt || '')}</textarea></div></section>`;
+}
+
 /** ERI's part of the drawer (SPEC §85); empty with an older server. */
 function eriHtml(view) {
   if (!view) return '';
@@ -112,6 +121,17 @@ function eriHtml(view) {
       + escHtml(t(`work.eri.state.${view.state}`)) + '</p><div class="wk-actions">' + runHtml + openHtml + '</div>';
   }
   return `<section class="wk-sub wk-eri"><h3 class="wk-sub-title">ERI</h3>${bodyHtml}</section>`;
+}
+
+/** Starts ERI; an open blocker (409 board.blocked_by) asks for the deliberate second tap (SPEC §778.4). */
+async function startAsking(sid, ref, plan) {
+  try {
+    return await W.startEri(sid, ref, plan);
+  } catch (e) {
+    if (e.code !== 'board.blocked_by') throw e;
+    if (!confirm(t('kanban.agent.blocked_confirm', { keys: String(e.message || '').replace(/^blocked by\s*/, '').replace(/\s*—.*$/, '') }))) throw e;
+    return W.startEri(sid, ref, plan, true);
+  }
 }
 
 /**
@@ -155,9 +175,10 @@ async function render(ctx) {
   const attHtml = attachmentsHtml(tk, can);
   const linkHtml = linksHtml(tk);
   const commentHtml = commentsHtml(tk, can, ctx);
+  const promptPartHtml = promptHtml(tk, ro);
   const eriPartHtml = eriHtml(M.eriView(eri, M.isOpen(tk)));
   box.innerHTML = head(ctx, tk, pr) + `
-    <form class="wk-ticket-form" data-form="edit">
+    <form class="wk-ticket-form" id="wk-edit-form" data-form="edit">
       ${field(t('work.ticket.title'), `<input name="title" maxlength="200" value="${escHtml(tk.title || '')}" ${ro ? 'readonly' : ''} required>`)}
       ${ext ? `<p class="wk-note">${escHtml(t('work.ticket.external_note', { who: (tk.reporter_external || '').replace(/^[a-z]+:/, '') }))}</p>` : ''}
       <div class="wk-grid2">
@@ -175,6 +196,7 @@ async function render(ctx) {
       ${ro ? `<p class="wk-note">${escHtml(t('work.ticket.read_only'))}</p>` : `<div class="wk-actions">
         <button type="submit" class="wk-btn wk-btn--primary">${escHtml(t('work.save'))}</button></div>`}
     </form>
+    ${promptPartHtml}
     ${eriPartHtml}
     ${attHtml}
     ${linkHtml}
@@ -434,7 +456,7 @@ function bind(box, ctx, tk, wf, eri) {
     try {
       if (act === 'eri-plan' || act === 'eri-work') {
         b.disabled = true;
-        await W.startEri(ctx.sid, tk.id, act === 'eri-plan');
+        await startAsking(ctx.sid, tk.id, act === 'eri-plan');
         toast(t(act === 'eri-plan' ? 'work.eri.plan_started' : 'work.eri.work_started'));
         await changed();
       } else if (act === 'eri-execute') {
@@ -476,7 +498,7 @@ function bind(box, ctx, tk, wf, eri) {
     const btn = f.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     try {
-      const after = { title: f.elements.title.value.trim(), body: f.elements.body.value, type: f.elements.type.value, priority: f.elements.priority.value,
+      const after = { ...(f.elements.agent_prompt ? { agent_prompt: f.elements.agent_prompt.value } : {}), title: f.elements.title.value.trim(), body: f.elements.body.value, type: f.elements.type.value, priority: f.elements.priority.value,
         assignee: f.elements.assignee.value || null, due: f.elements.due.value || null, labels: M.parseLabels(f.elements.labels.value) };
       // SPEC §85: ERI is not set by an edit — choosing it starts its plan
       const toEri = M.isEri(after.assignee) && !M.isEri(tk.assignee);
@@ -494,7 +516,7 @@ function bind(box, ctx, tk, wf, eri) {
       const patch = M.ticketPatch(tk, after);
       let cur = tk;
       if (Object.keys(patch).length) cur = await W.patchTicket(ctx.sid, tk.id, patch);
-      if (toEri) await W.startEri(ctx.sid, tk.id, true);
+      if (toEri) await startAsking(ctx.sid, tk.id, true);
       if (status !== tk.status) {
         if (pr) await W.closeWithPr(ctx.sid, tk.id, pr, status);
         else await W.transition(ctx.sid, tk.id, status, toEri ? undefined : cur.version);

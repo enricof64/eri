@@ -19,7 +19,8 @@
     "settings2",
     "agentboard",
     "webpush",
-    "voice"
+    "voice",
+    "kanban"
   ],
   "it": [
     "chatpage",
@@ -42,6 +43,7 @@
     "settings2",
     "agentboard",
     "webpush",
-    "voice"
+    "voice",
+    "kanban"
   ]
 }

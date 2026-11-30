@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="work_view_list">List</string>
+    <string name="work_view_board">Board</string>
+    <string name="work_start_anyway_title">Start anyway?</string>
+    <string name="work_start_anyway_body">This card is blocked: %1$s</string>
+    <string name="work_start_anyway_ok">Start anyway</string>
+</resources>

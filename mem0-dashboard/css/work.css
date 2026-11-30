@@ -550,3 +550,48 @@ html[data-theme="light"] .news-page {
 /* SPEC §434: the hand-off chip of a ticket row (a link to that agent's board) */
 .wk-agent-chip { cursor: pointer; white-space: nowrap; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
 .wk-agent-chip:hover, .wk-agent-chip:focus-visible { text-decoration: underline; }
+
+/* ── ERI Board (SPEC §778): editable project board, js/kanban ───────────────── */
+.kb { display: flex; flex-direction: column; gap: 10px; }
+.kb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.kb-progress { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 140px; }
+.kb-progress-bar { flex: 1; max-width: 220px; height: 6px; border-radius: 3px; background: var(--s2); overflow: hidden; }
+.kb-progress-bar > span { display: block; height: 100%; background: var(--t1); }
+.kb-mine { font-size: 13px; display: flex; gap: 6px; align-items: center; color: var(--t2); }
+.kb-q { height: 38px; border-radius: 12px; border: 1px solid var(--line2); background: transparent; padding: 0 12px; color: var(--t1); min-width: 0; width: 180px; }
+.kb-strip { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.kb-chipcol { flex: none; min-height: 40px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--line2); background: transparent; color: var(--t1); }
+.kb-chipcol.active { background: var(--t1); color: var(--bg); border-color: var(--t1); }
+.kb-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.kb-col { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-list); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; align-self: start; width: 100%; }
+.kb-col-head { display: flex; align-items: center; gap: 8px; }
+.kb-col-head h3 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 600; }
+.kb-count { font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.kb-list { display: flex; flex-direction: column; gap: 8px; min-height: 36px; border-radius: 12px; }
+.kb-list.kb-over { outline: 2px dashed var(--line2); outline-offset: 2px; }
+.kb-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--s2); border: 1px solid transparent; cursor: pointer; }
+.kb-card[draggable="true"] { cursor: grab; }
+.kb-card:hover, .kb-card:focus-visible { border-color: var(--line2); }
+.kb-card.dragging { opacity: .45; }
+.kb-card-top, .kb-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kb-key { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--t3); }
+.kb-title { font-size: 13.5px; line-height: 1.35; }
+.kb-meta { font-size: 12px; color: var(--t3); }
+.kb-late { color: var(--danger, #c0392b); }
+.kb-prio { font-size: 10px; letter-spacing: -2px; color: var(--t2); }
+.kb-chip { font-size: 11px; padding: 1px 7px; border-radius: var(--r-pill); border: 1px solid var(--line2); color: var(--t2); }
+.kb-chip--eri { border-color: var(--t2); }
+.kb-move { margin-left: auto; max-width: 96px; font-size: 12px; height: 28px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--t2); }
+.kb-add input { width: 100%; height: 36px; border-radius: 10px; border: 1px dashed var(--line2); background: transparent; padding: 0 10px; color: var(--t1); }
+.kb-empty { font-size: 12.5px; color: var(--t3); padding: 6px 2px; }
+.kb-arch summary { cursor: pointer; font-size: 13px; color: var(--t3); padding: 6px 0; }
+@media (max-width: 720px) {
+  /* a phone: one column at a time, the strip on top; drag is unreliable here, the «Sposta in…» menu is the way */
+  .kb-strip { display: flex; margin: 0 -16px; padding: 0 16px; }
+  .kb-cols { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .kb-cols > .kb-col { display: none; }
+  .kb-cols > .kb-col.active { display: flex; }
+  .kb-arch .kb-cols > .kb-col { display: flex; }
+  .kb-move { min-height: 40px; max-width: 120px; }
+}
+.tk-list-sep { margin: 10px 0 2px; padding: 0 10px; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--t3); }

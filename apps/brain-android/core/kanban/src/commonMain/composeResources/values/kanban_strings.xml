@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kanban_add">+ add</string>
+    <string name="kanban_add_to">Add a card to %1$s</string>
+    <string name="kanban_add_hint">Card title</string>
+    <string name="kanban_empty">No cards</string>
+    <string name="kanban_mine">Mine</string>
+    <string name="kanban_search">Search…</string>
+    <string name="kanban_new">Card</string>
+    <string name="kanban_move_to">Move to…</string>
+    <string name="kanban_blocked_by">Blocked by %1$s</string>
+    <string name="kanban_executor_assigned">ERI</string>
+    <string name="kanban_executor_linked">ERI · session</string>
+    <string name="kanban_children">%1$d/%2$d sub-cards</string>
+    <string name="kanban_progress">%1$d of %2$d done</string>
+    <string name="kanban_archived">Archived (%1$d)</string>
+    <string name="kanban_conflict">The card changed meanwhile: board reloaded.</string>
+    <string name="kanban_failed">Could not update the board.</string>
+    <string name="kanban_columns">Columns</string>
+    <string name="kanban_loading">Loading…</string>
+</resources>

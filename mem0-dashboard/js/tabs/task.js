@@ -24,12 +24,18 @@ import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
 import * as TM from './task-model.js';
 import { t, n, d } from '../i18n.js';
 import { state } from '../app.js';
+import { workSpaces } from '../space-state.js';
+import * as W from '../work/api.js';
+import { mountBoard } from '../kanban/ui.js';
+import { openTicket, newTicket } from '../work/ticket-ui.js';
 
 let root;
 let taskLists = {};      // list_id -> name (writable lists only)
 let defaultList = null;
 let listFilter = 'all';   // 'all' or a list id (the lists column)
 let allTasks = [];
+let workProjects = [];   // SPEC §778.5: the work projects the person can open as a board [{sid, pid, name, space}]
+let openProject = null;  // {sid, pid} while a project board is in the main pane
 
 const who = () => encodeURIComponent(state.user || '');
 
@@ -131,6 +137,7 @@ async function load() {
       defaultList = r?.default_list_id || null;
     } catch {}
 
+    await loadProjects();
     const res = await api(`/v1/tasks/?done=false&user_id=${who()}`);
     if (res && res.configured === false) {
       list.innerHTML = empty(t('tab.task.not_linked'));
@@ -146,6 +153,30 @@ async function load() {
   }
 }
 
+/** SPEC §778.5: «Progetti» — work projects of the person's work spaces (mem0-api, as the person). Best effort. */
+async function loadProjects() {
+  const per = await Promise.all(workSpaces().map(sp =>
+    W.projects(sp.id).catch(() => []).then(ps => ps.filter(p => p.status !== 'archived').map(p => ({ sid: sp.id, pid: p.id, name: p.name, space: sp.name || '' })))));
+  workProjects = per.flat();
+}
+
+/** Show a project's board (editable by the person's rights) in the main pane, or the tasks again. */
+async function showProject(sid, pid) {
+  openProject = sid ? { sid, pid } : null;
+  root.querySelector('#tk-add')?.toggleAttribute('hidden', !!openProject);
+  root.querySelector('#tk-parse')?.toggleAttribute('hidden', !!openProject);
+  renderLists(allTasks);
+  const host = root.querySelector('#tasks-list');
+  if (!openProject) return renderTasks();
+  host.innerHTML = '';
+  const members = await W.members(sid).catch(() => []);
+  const ok = await mountBoard(host, { sid, pid, members,
+    onOpen: c => openTicket({ sid, ref: c.id, members, projects: [], onChange: () => showProject(sid, pid) }),
+    onNew: () => newTicket({ sid, projects: workProjects.filter(x => x.sid === sid).map(x => ({ id: x.pid, name: x.name })),
+      projectId: pid, members, onCreated: () => showProject(sid, pid) }) });
+  if (!ok) host.innerHTML = empty(t('kanban.err'));
+}
+
 /* The lists column: «Tutti» and every writable list, with its open count. */
 function renderLists(tasks) {
   const el = root.querySelector('#tk-lists');
@@ -157,8 +188,14 @@ function renderLists(tasks) {
       ${icon(ic, { size: 18 })}<span class="tk-list-name">${escHtml(name)}</span><span class="tk-list-n">${escHtml(n(count))}</span></button>`;
   };
   if (listFilter !== 'all' && !taskLists[listFilter]) listFilter = 'all';
+  const proj = workProjects.length
+    ? `<div class="tk-list-sep">${escHtml(t('kanban.projects.title'))}</div>` + workProjects.map(p => {
+      const on = openProject && openProject.pid === p.pid;
+      return `<button type="button" class="tk-list${on ? ' active' : ''}" data-proj="${escHtml(p.sid)}|${escHtml(p.pid)}" aria-pressed="${on ? 'true' : 'false'}"
+        title="${escHtml(p.space)}">${icon('view_kanban', { size: 18 })}<span class="tk-list-name">${escHtml(p.name || '')}</span></button>`;
+    }).join('') : '';
   el.innerHTML = row('all', 'inbox', t('tab.task.all_lists'), tasks.length)
-    + Object.entries(taskLists).map(([id, name]) => row(id, 'label', name, counts[id] || 0)).join('');
+    + Object.entries(taskLists).map(([id, name]) => row(id, 'label', name, counts[id] || 0)).join('') + proj;
 }
 
 function renderTasks() {
@@ -317,8 +354,10 @@ function openEditModal(task) {
 
 // ── Event delegation ──────────────────────────────────────────────────────────
 function handleClick(e) {
+  const pj = e.target.closest('[data-proj]');
+  if (pj) { const [sid, pid] = pj.dataset.proj.split('|'); showProject(sid, pid); return; }
   const l = e.target.closest('[data-list]');
-  if (l) { listFilter = l.dataset.list; renderLists(allTasks); renderTasks(); return; }
+  if (l) { listFilter = l.dataset.list; if (openProject) { showProject('', ''); return; } renderLists(allTasks); renderTasks(); return; }
   const cb = e.target.closest('[data-action="complete"]');
   if (cb) { doComplete(cb.dataset.id); return; }
   const edit = e.target.closest('[data-action="edit"]');

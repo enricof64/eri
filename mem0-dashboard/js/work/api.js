@@ -84,6 +84,10 @@ export const createTicket = (sid, pid, body, idemKey) =>
 export const patchTicket = (sid, ref, patch) => mem(sid, `${S(sid)}/tickets/${enc(ref)}`, { method: 'PATCH', body: patch });
 export const transition = (sid, ref, status, version) =>
   mem(sid, `${S(sid)}/tickets/${enc(ref)}/transition`, { body: version ? { status, version } : { status } });
+// SPEC §778: the project board and the atomic move (status + order). Never starts an agent.
+export const board = (sid, pid, params) => mem(sid, `${S(sid)}/projects/${enc(pid)}/board${qs(params)}`);
+export const moveTicket = (sid, ref, body, version) =>
+  mem(sid, `${S(sid)}/tickets/${enc(ref)}/move`, { body: version ? { ...body, version } : body });
 export const deleteTicket = (sid, ref) => mem(sid, `${S(sid)}/tickets/${enc(ref)}`, { method: 'DELETE' });
 export const comment = (sid, ref, body) => mem(sid, `${S(sid)}/tickets/${enc(ref)}/comments`, { body: { body } });
 export const editComment = (sid, ref, cid, body) =>
@@ -138,7 +142,9 @@ export const policy = sid => app(sid, '/agent-policy');
 export const putPolicy = (sid, pol) => app(sid, '/agent-policy', { method: 'PUT', body: { policy: pol } });
 // SPEC §85: ERI on a ticket — «Prepara un piano» / «Fai lavorare ERI», «Esegui il piano», «Chiudi con PR»
 export const eri = (sid, ref) => app(sid, `/tickets/${enc(ref)}/eri`);
-export const startEri = (sid, ref, plan) => app(sid, `/tickets/${enc(ref)}/eri`, { body: { plan: !!plan } });
+// `force`: «Avvia comunque» after a 409 board.blocked_by (SPEC §778.4); the second tap is deliberate
+export const startEri = (sid, ref, plan, force) =>
+  app(sid, `/tickets/${enc(ref)}/eri`, { body: force ? { plan: !!plan, force: true } : { plan: !!plan } });
 export const executePlan = (sid, ref) => app(sid, `/tickets/${enc(ref)}/eri/execute`, { body: {} });
 export const closeWithPr = (sid, ref, pr, status) =>
   app(sid, `/tickets/${enc(ref)}/close-with-pr`, { body: status ? { pr, status } : { pr } });

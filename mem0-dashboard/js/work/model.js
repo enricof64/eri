@@ -118,6 +118,11 @@ export function ticketPatch(before, after) {
     const now = v === '' ? null : v;
     if ((was === null ? null : String(was).slice(0, k === 'due' ? 10 : undefined)) !== now) out[k] = now;
   }
+  // SPEC §778.3: the agent's extra instructions (only a server with the board sends the key)
+  if ('agent_prompt' in after && 'agent_prompt' in before) {
+    const was = before.agent_prompt || '';
+    if (String(after.agent_prompt || '').trim() !== was) out.agent_prompt = String(after.agent_prompt || '').trim();
+  }
   if ('labels' in after) {
     const a = [...(before.labels || [])].sort().join('\u0000');
     const b = [...(after.labels || [])].sort().join('\u0000');

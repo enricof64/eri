@@ -195,9 +195,40 @@ class WorkApi(
     suspend fun eri(ref: String): EriStatus = get("$sp/tickets/${seg(ref)}/eri", EriStatus.serializer(), inSpace = true)
 
     /** «Prepara un piano» ([plan] = true) or «Fai lavorare ERI»; the session already on it when there is one. */
-    suspend fun startEri(ref: String, plan: Boolean): EriStart =
+    /** [force]: «Avvia comunque» after a `board.blocked_by` refusal (SPEC §778.4) — a deliberate second tap. */
+    suspend fun startEri(ref: String, plan: Boolean, force: Boolean = false): EriStart =
         send("$sp/tickets/${seg(ref)}/eri", Verb.POST,
-            buildJsonObject { put("plan", JsonPrimitive(plan)) }.toString(), EriStart.serializer()) { space() }
+            buildJsonObject {
+                put("plan", JsonPrimitive(plan))
+                if (force) put("force", JsonPrimitive(true))
+            }.toString(), EriStart.serializer()) { space() }
+
+    // ── ERI Board (SPEC §778): the project board, as JSON text ───────────────────────────────
+    // The board contract is parsed by :core:kanban, which this module does not depend on: the screen's adapter
+    // decodes these. 409/422 keep their `code` in [BrainApiException].
+    /** `GET …/projects/{pid}/board`; [since] = the previous answer's `rev` (only what changed). */
+    suspend fun boardJson(projectId: String, since: String? = null, assignee: String? = null, query: String? = null): String =
+        call {
+            http.get("$baseUrl$sp/projects/${seg(projectId)}/board") {
+                auth()
+                since?.let { parameter("since", it) }
+                assignee?.let { parameter("assignee", it) }
+                query?.takeIf { it.isNotBlank() }?.let { parameter("q", it) }
+            }
+        }.bodyAsText()
+
+    /** `POST …/tickets/{ref}/move`: the status and the place in the column, in one call. Never starts an agent. */
+    suspend fun moveJson(ref: String, status: String, before: String?, version: Int?): String =
+        decode(call {
+            http.post("$baseUrl$sp/tickets/${seg(ref)}/move") {
+                auth(); contentType(ContentType.Application.Json)
+                setBody(buildJsonObject {
+                    put("status", JsonPrimitive(status))
+                    before?.let { put("before", JsonPrimitive(it)) }
+                    version?.let { put("version", JsonPrimitive(it)) }
+                }.toString())
+            }
+        }, kotlinx.serialization.json.JsonObject.serializer()).toString()
 
     /** «Esegui il piano»: approves the proposed plan of the ticket's session. */
     suspend fun executePlan(ref: String) {

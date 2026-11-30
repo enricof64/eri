@@ -7547,5 +7547,38 @@
       "insecure": "Microfono non disponibile: apri ERI da un indirizzo sicuro (HTTPS). Se sei fuori casa, accendi prima la VPN.",
       "generic": "Impossibile avviare la chat vocale. Controlla il microfono e la VPN, poi riprova."
     }
+  },
+  "kanban": {
+    "card": {
+      "children": "{done}/{total} sotto-schede",
+      "move_to": "Sposta in…",
+      "blocked_by": "Bloccata da {keys}"
+    },
+    "executor": {
+      "assigned": "ERI",
+      "linked": "ERI · sessione"
+    },
+    "add": "+ aggiungi",
+    "add_to": "Aggiungi una scheda a {column}",
+    "empty": "Nessuna scheda",
+    "progress": "{done} di {total} fatte",
+    "mine": "Mie",
+    "search": "Cerca…",
+    "new": "Scheda",
+    "columns": "Colonne",
+    "archived": "Archiviate ({count})",
+    "conflict": "La scheda è cambiata nel frattempo: bacheca ricaricata.",
+    "err": "Impossibile aggiornare la bacheca.",
+    "agent": {
+      "title": "Agente",
+      "prompt": "Istruzioni per l'agente",
+      "prompt_hint": "Vuoto = si usa la descrizione",
+      "blocked_confirm": "Questa scheda è bloccata da {keys}. Avviare comunque?"
+    },
+    "projects": {
+      "title": "Progetti",
+      "empty": "Nessun progetto di lavoro.",
+      "open": "Apri la bacheca"
+    }
   }
 }

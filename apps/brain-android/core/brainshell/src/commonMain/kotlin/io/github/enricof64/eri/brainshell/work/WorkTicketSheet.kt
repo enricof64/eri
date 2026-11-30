@@ -117,6 +117,16 @@ fun TicketSheet(vm: WorkViewModel, ui: WorkUi, space: Space, ref: String, onDism
     val errors = rememberWorkErrorTexts()
     var editing by remember { mutableStateOf(false) }
     val t = ui.ticket.data
+    // SPEC §778.4: a start refused because a blocker is open; the second tap is a deliberate choice
+    ui.blockedStart?.let { b ->
+        AlertDialog(
+            onDismissRequest = vm::dismissBlockedStart,
+            title = { Text(stringResource(Res.string.work_start_anyway_title)) },
+            text = { Text(stringResource(Res.string.work_start_anyway_body, b.message), style = BrainType.bodySmall, color = c.t2) },
+            confirmButton = { TextButton(onClick = vm::startAnyway) { Text(stringResource(Res.string.work_start_anyway_ok)) } },
+            dismissButton = { TextButton(onClick = vm::dismissBlockedStart) { Text(stringResource(Res.string.work_budget_cancel)) } },
+        )
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = workFullScreenDialog(),

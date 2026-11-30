@@ -29,6 +29,7 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `core:network` | `BrainApi` and `AssistSocket` (Ktor/OkHttp), `ProfileStore`, Keystore-backed storage, `brain://` links |
 | `core:assist` | Assistant logic: text turns and device actions, voice, screen context, local routing, car |
 | `core:designsystem` | `BrainTheme`, components, `MarkdownText` |
+| `core:kanban` | ERI Board (SPEC §778): the shared Kanban contract (rank, move, delta) read by `shared/board-golden/board.jsonl` in Python, JS and Kotlin, and its Compose renderer; used by ERI Work and ERI Task |
 | `core:onboarding` | Token/QR onboarding, profile sharing between apps |
 | `androidApp` | ERI Brain: the full app and the Assist overlay (`VoiceInteractionService`) |
 | `app-chat`, `app-notes`, `app-tasks` | ERI Chat, ERI Note (Nextcloud Notes, offline-first), ERI Task (CalDAV via `/v1/tasks`, offline-first) |

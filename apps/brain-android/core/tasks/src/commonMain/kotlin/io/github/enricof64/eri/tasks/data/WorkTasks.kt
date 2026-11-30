@@ -57,6 +57,22 @@ data class WorkHandoff(
     @SerialName("board_url") val boardUrl: String? = null,
 )
 
+/** `GET /v1/tasks/work/projects` (SPEC §778.5): the work projects the person can open as an editable board. */
+@Serializable
+data class WorkProjects(
+    val enabled: Boolean = false,
+    val available: Boolean? = null,
+    val projects: List<WorkProjectRef> = emptyList(),
+)
+
+@Serializable
+data class WorkProjectRef(
+    val id: String = "",
+    val key: String? = null,
+    val name: String? = null,
+    val space: WorkTaskSpace = WorkTaskSpace(),
+)
+
 enum class HandoffStatus { Queued, Running, Blocked, Done, Failed }
 
 @Serializable
@@ -75,6 +91,13 @@ object WorkTaskRules {
     /** Due first (earliest on top), then by key; tickets without a due date last. */
     fun sorted(items: List<WorkTask>): List<WorkTask> =
         items.sortedWith(compareBy<WorkTask> { it.due?.take(10) ?: "9999-99-99" }.thenBy { it.key })
+
+    /** The «Progetti» section is offered only when the work list is on and the server answered. */
+    fun projectsInDrawer(p: WorkProjects?): Boolean = p != null && p.enabled && p.available == true && p.projects.isNotEmpty()
+
+    /** `brain://work/<space>/tickets/<id>` for a card: the full ticket sheet stays in ERI Brain (SPEC §778.2). */
+    fun cardLink(spaceId: String, cardId: String): String? =
+        "brain://work/$spaceId/tickets/$cardId".takeIf { LINK.matches(it) }
 
     /** Only a well-formed work-ticket link leaves the app (to Second Brain, never anything else). */
     fun safeLink(t: WorkTask): String? = t.deepLink?.takeIf { LINK.matches(it) }

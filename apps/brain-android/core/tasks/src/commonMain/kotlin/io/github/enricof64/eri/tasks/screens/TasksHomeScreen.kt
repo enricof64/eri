@@ -140,6 +140,10 @@ fun TasksHomeScreen(
     // SPEC §79: «Lavoro: assegnati a me», read when the app comes forward (never stored)
     var workOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
     var work by remember(profileKey) { mutableStateOf<WorkTasks?>(null) }
+    // SPEC §778.5: «Progetti» — work projects that open as an editable board (a project's id; null = the lists)
+    var projects by remember(profileKey) { mutableStateOf<io.github.enricof64.eri.tasks.data.WorkProjects?>(null) }
+    var projectOpen by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
+    var boardApi by remember(profileKey) { mutableStateOf<io.github.enricof64.eri.tasks.data.TasksApi?>(null) }
     var workError by remember(profileKey) { mutableStateOf<String?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalList?>(null) }
@@ -166,6 +170,10 @@ fun TasksHomeScreen(
             runCatching { api()?.work() }
                 .onSuccess { w -> work = w; workError = null; if (!WorkTaskRules.inDrawer(w)) workOpen = false }
                 .onFailure { e -> workError = e.message }
+            runCatching { api()?.also { boardApi = it }?.workProjects() }.onSuccess { p ->
+                projects = p
+                if (!WorkTaskRules.projectsInDrawer(p) || p?.projects?.none { it.id == projectOpen } == true) projectOpen = null
+            }
         }
         onPauseOrDispose { }
     }
@@ -260,18 +268,32 @@ fun TasksHomeScreen(
                 windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
                 TasksDrawer(ui, appName, shopUi.available == true, shopUi.toBuy, shopping, online,
                     syncLine, syncDot,
-                    onPick = { v -> vm.show(v); searching = false; shopping = false; workOpen = false; scope.launch { drawer.close() } },
-                    onShopping = { shopping = true; workOpen = false; searching = false; scope.launch { drawer.close() } },
+                    onPick = { v -> vm.show(v); searching = false; shopping = false; workOpen = false; projectOpen = null; scope.launch { drawer.close() } },
+                    onShopping = { shopping = true; workOpen = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
                     onNewList = { newList = true },
                     onEdit = { editing = it },
                     onDelete = { deleting = it },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
                     workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size,
                     work = workOpen,
-                    onWork = { workOpen = true; shopping = false; searching = false; scope.launch { drawer.close() } })
+                    onWork = { workOpen = true; shopping = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
+                    projects = projects?.takeIf(WorkTaskRules::projectsInDrawer)?.projects.orEmpty(),
+                    openProject = projectOpen,
+                    onProject = { p -> projectOpen = p.id; workOpen = false; shopping = false; searching = false; scope.launch { drawer.close() } })
             }
         },
     ) {
+        val openedProject = projects?.projects?.firstOrNull { it.id == projectOpen }
+        val bApi = boardApi
+        if (openedProject != null && bApi != null) {
+            slots.backHandler { projectOpen = null }
+            slots.withBanner {
+                CompositionLocalProvider(LocalUriHandler provides slots.uriHandler()) {
+                    ProjectBoardScreen(bApi, openedProject, onMenu = { scope.launch { drawer.open() } })
+                }
+            }
+            return@ModalNavigationDrawer
+        }
         if (workOpen) {
             slots.backHandler { workOpen = false }
             slots.withBanner {

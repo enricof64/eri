@@ -49,7 +49,8 @@ private data class TaskListBody(val tasks: List<RemoteTask> = emptyList())
  * task store (CalDAV/Vikunja): the app knows only its host and token.
  */
 class TasksApi(serverUrl: String, private val token: String, private val http: HttpClient) : ShoppingRemote {
-    val baseUrl: String = normalizeServerUrl(serverUrl) + "/v1/tasks"
+    private val serverBase: String = normalizeServerUrl(serverUrl)
+    val baseUrl: String = "$serverBase/v1/tasks"
 
     suspend fun status(): TasksStatus = decode(call { http.get("$baseUrl/status") { auth() } }, TasksStatus.serializer())
 
@@ -136,6 +137,41 @@ class TasksApi(serverUrl: String, private val token: String, private val http: H
     /** MY notifications for a shared list. */
     /** «Lavoro: assegnati a me» (SPEC §71.2): read-only, asked when shown. */
     suspend fun work(): WorkTasks = decode(call { http.get("$baseUrl/work") { auth() } }, WorkTasks.serializer())
+
+    /** «Progetti» (SPEC §778.5): the work projects the person can open as a board; empty unless the work list is on. */
+    suspend fun workProjects(): WorkProjects = decode(call { http.get("$baseUrl/work/projects") { auth() } }, WorkProjects.serializer())
+
+    // ── the project board (SPEC §778): the same gateway routes as ERI Work, as JSON text for :core:kanban ──
+    private fun spacePath(spaceId: String) = "$serverBase/v1/app/spaces/${seg(spaceId)}"
+
+    suspend fun boardJson(spaceId: String, projectId: String, since: String?, assignee: String?, query: String?): String = call {
+        http.get("${spacePath(spaceId)}/projects/${seg(projectId)}/board") {
+            auth()
+            since?.let { parameter("since", it) }
+            assignee?.let { parameter("assignee", it) }
+            query?.takeIf { it.isNotBlank() }?.let { parameter("q", it) }
+        }
+    }.bodyAsText()
+
+    suspend fun moveJson(spaceId: String, ref: String, status: String, before: String?, version: Int?): String = call {
+        http.post("${spacePath(spaceId)}/tickets/${seg(ref)}/move") {
+            auth()
+            json(buildJsonObject {
+                put("status", status)
+                before?.let { put("before", it) }
+                version?.let { put("version", it) }
+            })
+        }
+    }.bodyAsText()
+
+    suspend fun createCard(spaceId: String, projectId: String, title: String, status: String, idempotencyKey: String) {
+        call {
+            http.post("${spacePath(spaceId)}/projects/${seg(projectId)}/tickets") {
+                auth(); header("Idempotency-Key", idempotencyKey)
+                json(buildJsonObject { put("title", title); put("status", status) })
+            }
+        }
+    }
 
     /** Turns the work list on or off for this person (opt-in, off by default). */
     suspend fun setWork(enabled: Boolean): WorkTasks = decode(call {

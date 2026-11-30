@@ -7318,5 +7318,38 @@
       "insecure": "Microphone unavailable: open ERI over a secure (HTTPS) address. If you are away from home, turn the VPN on first.",
       "generic": "Could not start the voice chat. Check the microphone and the VPN, then try again."
     }
+  },
+  "kanban": {
+    "card": {
+      "children": "{done}/{total} sub-cards",
+      "move_to": "Move to…",
+      "blocked_by": "Blocked by {keys}"
+    },
+    "executor": {
+      "assigned": "ERI",
+      "linked": "ERI · session"
+    },
+    "add": "+ add",
+    "add_to": "Add a card to {column}",
+    "empty": "No cards",
+    "progress": "{done} of {total} done",
+    "mine": "Mine",
+    "search": "Search…",
+    "new": "Card",
+    "columns": "Columns",
+    "archived": "Archived ({count})",
+    "conflict": "The card changed meanwhile: board reloaded.",
+    "err": "Could not update the board.",
+    "agent": {
+      "title": "Agent",
+      "prompt": "Instructions for the agent",
+      "prompt_hint": "Empty = the description is used",
+      "blocked_confirm": "This card is blocked by {keys}. Start anyway?"
+    },
+    "projects": {
+      "title": "Projects",
+      "empty": "No work projects.",
+      "open": "Open board"
+    }
   }
 }

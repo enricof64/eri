@@ -19,6 +19,7 @@
 //   :core:messaggi     ERI Message shared: strings now; domain, Matrix client, screens next  (KMP + Compose Multiplatform, SPEC 530)
 //   :core:brainshell   frame of ERI Brain on iOS: pairing gate, tabs, settings, link router (KMP + Compose Multiplatform, SPEC §230)
 //   :core:today        «Oggi» of ERI Brain on iOS: day from /v1/agenda/widget, controller, screen (KMP + Compose Multiplatform, SPEC §230)
+//   :core:kanban       ERI Board (SPEC §778): shared Kanban contract (rank, move, delta; golden-tested) + renderer     (KMP + Compose Multiplatform)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
 // docs/brain-assist/SPEC.md at the repository root.
@@ -59,6 +60,7 @@ include(":core:tasks")
 include(":core:phone")
 include(":core:store")
 include(":core:today")
+include(":core:kanban")
 include(":core:messaggi")
 include(":core:brainshell")
 include(":androidApp")

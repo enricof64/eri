@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kanban_add">+ aggiungi</string>
+    <string name="kanban_add_to">Aggiungi una scheda a %1$s</string>
+    <string name="kanban_add_hint">Titolo della scheda</string>
+    <string name="kanban_empty">Nessuna scheda</string>
+    <string name="kanban_mine">Mie</string>
+    <string name="kanban_search">Cerca…</string>
+    <string name="kanban_new">Scheda</string>
+    <string name="kanban_move_to">Sposta in…</string>
+    <string name="kanban_blocked_by">Bloccata da %1$s</string>
+    <string name="kanban_executor_assigned">ERI</string>
+    <string name="kanban_executor_linked">ERI · sessione</string>
+    <string name="kanban_children">%1$d/%2$d sotto-schede</string>
+    <string name="kanban_progress">%1$d di %2$d fatte</string>
+    <string name="kanban_archived">Archiviate (%1$d)</string>
+    <string name="kanban_conflict">La scheda è cambiata nel frattempo: bacheca ricaricata.</string>
+    <string name="kanban_failed">Impossibile aggiornare la bacheca.</string>
+    <string name="kanban_columns">Colonne</string>
+    <string name="kanban_loading">Caricamento…</string>
+</resources>

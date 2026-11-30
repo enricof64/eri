@@ -41,6 +41,8 @@ data class Ticket(
     val can: TicketCan? = null,
     @SerialName("goal_id") val goalId: String? = null,
     val goal: GoalBrief? = null,
+    /** SPEC §778.3: extra instructions for the agent; absent on a server without the board. */
+    @SerialName("agent_prompt") val agentPrompt: String? = null,
 ) {
     val open: Boolean get() = statusCategory !in WorkRules.CLOSED
 }
@@ -136,6 +138,7 @@ data class TicketDraft(
     val due: String? = null,
     val version: Int? = null,
     @SerialName("goal_id") val goalId: String? = null,
+    @SerialName("agent_prompt") val agentPrompt: String? = null,
 )
 
 @Serializable

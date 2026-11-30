@@ -15,6 +15,7 @@ kotlin {
             api(project(":core:network"))
             api(project(":core:designsystem"))
             api(project(":core:today"))
+            api(project(":core:kanban"))
             api(project(":core:chatui"))
             api(project(":core:assist"))
             api(project(":core:onboarding"))

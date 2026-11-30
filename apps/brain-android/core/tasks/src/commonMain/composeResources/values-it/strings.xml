@@ -277,4 +277,6 @@
     <string name="sync_ok_ago">Sincronizzato con %1$s · %2$s</string>
     <string name="quick_hint">Aggiungi… «chiamare Anna domani alle 18»</string>
     <string name="shopping_add_hint">Aggiungi alla spesa…</string>
+    <string name="projects_title">Progetti</string>
+    <string name="project_board_unavailable">Questo server non ha ancora la bacheca dei progetti.</string>
 </resources>

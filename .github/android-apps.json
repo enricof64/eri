@@ -7,6 +7,7 @@
     "workflow": "android-apk.yml",
     "paths": [
       "apps/brain-android",
+      "shared/board-golden",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
@@ -22,6 +23,7 @@
       ":core:assist:testDebugUnitTest",
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
+      ":core:kanban:testDebugUnitTest",
       ":core:today:testDebugUnitTest",
       ":core:brainshell:testDebugUnitTest",
       ":androidApp:testDebugUnitTest"
@@ -35,7 +37,8 @@
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug",
-      ":core:assist:lintDebug"
+      ":core:assist:lintDebug",
+      ":core:kanban:lintDebug"
     ],
     "release": false
   },
@@ -124,6 +127,7 @@
     "workflow": "android-tasks-apk.yml",
     "paths": [
       "apps/brain-android",
+      "shared/board-golden",
       ":(exclude)apps/brain-android/androidApp",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
@@ -139,6 +143,7 @@
       ":core:push:testDebugUnitTest",
       ":core:sync:testDebugUnitTest",
       ":core:store:testDebugUnitTest",
+      ":core:kanban:testDebugUnitTest",
       ":core:tasks:testDebugUnitTest",
       ":app-tasks:testDebugUnitTest"
     ],
@@ -151,7 +156,8 @@
       ":core:model:lintDebug",
       ":core:network:lintDebug",
       ":core:store:lintDebug",
-      ":core:tasks:lintDebug"
+      ":core:tasks:lintDebug",
+      ":core:kanban:lintDebug"
     ],
     "release": true
   },

@@ -52,6 +52,9 @@ class PickedFile(val name: String, val mime: String, val bytes: ByteArray) {
 /** One part of the screen: loading, its data, or why it is missing (each part fails alone). */
 data class Part<T>(val data: T? = null, val loading: Boolean = false, val error: Throwable? = null)
 
+/** A start of ERI refused by `board.blocked_by`: what to repeat if the person insists (SPEC §778.4). */
+data class BlockedStart(val ref: String, val plan: Boolean, val done: String, val message: String)
+
 /** Per project: the hub (SPEC §61.3), and its tracker / webhook state for «Altro». */
 data class WorkUi(
     /** «Nuovo progetto» with code (SPEC §112): repo / fork / local folder + the project. */
@@ -79,6 +82,8 @@ data class WorkUi(
     val eri: EriStatus? = null,
     /** An ERI action is on its way (the buttons wait). */
     val eriBusy: Boolean = false,
+    /** SPEC §778.4: the start refused because a blocker is open; the sheet asks «Avvia comunque?». */
+    val blockedStart: BlockedStart? = null,
     val workflows: Map<String, List<WorkflowStatus>> = emptyMap(),
     val members: List<SpaceMember> = emptyList(),
     val held: List<HeldComment> = emptyList(),
@@ -477,6 +482,16 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
         }
     }
 
+    /** Closes the «Avvia comunque» question without starting (SPEC §778.4). */
+    fun dismissBlockedStart() = _state.update { it.copy(blockedStart = null) }
+
+    /** The deliberate second tap: start although a blocker is open. */
+    fun startAnyway() {
+        val b = _state.value.blockedStart ?: return
+        _state.update { it.copy(blockedStart = null) }
+        startEri(b.ref, b.plan, b.done, force = true)
+    }
+
     fun closeTicket() = _state.update { it.copy(ticket = Part(), eri = null) }
 
     // ── ERI on the ticket (SPEC §85) ─────────────────────────────────────────
@@ -486,9 +501,35 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
         _state.update { it.copy(eri = e) }
     }
 
+    /** The board of project [pid] as [io.github.enricof64.eri.kanban.BoardSource] (SPEC §778): JSON in, contract out. */
+    fun boardSource(pid: String): io.github.enricof64.eri.kanban.BoardSource = object : io.github.enricof64.eri.kanban.BoardSource {
+        private suspend fun <T> mapped(block: suspend () -> T): T = try { block() } catch (e: BrainApiException) {
+            throw when {
+                e.status == 503 || e.status == 404 || e.status == 405 -> io.github.enricof64.eri.kanban.BoardUnavailable(e.message ?: "")
+                e.status == 409 || e.code == "board.rank" -> io.github.enricof64.eri.kanban.BoardConflict(e.message ?: "")
+                else -> e
+            }
+        }
+        override suspend fun board(since: String?, assignee: String?, query: String?) = mapped {
+            api().boardJson(pid, since, assignee, query)
+        }.let { io.github.enricof64.eri.shared.model.BrainJson.decodeFromString(io.github.enricof64.eri.kanban.Board.serializer(), it) }
+        override suspend fun move(cardId: String, status: String, before: String?, version: Int?) = mapped {
+            api().moveJson(cardId, status, before, version)
+        }.let { io.github.enricof64.eri.shared.model.BrainJson.decodeFromString(io.github.enricof64.eri.kanban.MoveResult.serializer(), it) }
+        override suspend fun create(title: String, status: String) {
+            api().create(pid, TicketDraft(title = title, status = status), kotlin.uuid.Uuid.random().toString())
+        }
+    }
+
     /** «Prepara un piano» ([plan]) or «Fai lavorare ERI»; [then] gets the session to open. */
-    fun startEri(ref: String, plan: Boolean, done: String) = eriAction(ref) {
-        val out = api().startEri(ref, plan)
+    fun startEri(ref: String, plan: Boolean, done: String, force: Boolean = false) = eriAction(ref, onError = { e ->
+        // SPEC §778.4: an open blocker asks for a deliberate second tap («Avvia comunque»), never starts by itself
+        if (e is BrainApiException && e.code == "board.blocked_by") {
+            _state.update { it.copy(blockedStart = BlockedStart(ref, plan, done, e.message ?: "")) }
+            true
+        } else false
+    }) {
+        val out = api().startEri(ref, plan, force)
         out.ticket?.let { t -> _state.update { it.copy(ticket = Part(t)) } }
         tell(done)
     }
@@ -505,9 +546,10 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
         tell(done)
     }
 
-    private fun eriAction(ref: String, block: suspend () -> Unit) {
+    /** [onError] returns true when it handled the error itself (otherwise [say] tells it). */
+    private fun eriAction(ref: String, onError: (Throwable) -> Boolean = { false }, block: suspend () -> Unit) {
         _state.update { it.copy(eriBusy = true) }
-        launchSafe({ e -> _state.update { it.copy(eriBusy = false) }; say(e) }) {
+        launchSafe({ e -> _state.update { it.copy(eriBusy = false) }; if (!onError(e)) say(e) }) {
             block()
             val t = api().ticket(ref)
             val e = runCatching { api().eri(ref) }.getOrNull()
