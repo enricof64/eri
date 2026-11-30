@@ -13,7 +13,7 @@ apply to what was said, and an approval asked during a spoken turn did not show 
   merge of the two flows, as Android does): the transcript is the user's message, the streamed answer the assistant's, the end of the turn a refresh from the
   archive, a turn nobody spoke in never reaches the chat, `ApprovalRequested` becomes an approval card (`voiceApproval`).
 - `IosChatVoice` (ERI Chat) and `VoiceHost` (ERI Brain) pass `turnOptions` to the session and hand its flows to `onVoice` (+8 lines each).
-- A temporary chat (SPEC §713) has no voice: `startVoice` does nothing while one is open, and the pane does not offer the button then.
+- A temporary chat (SPEC §713) has hands-free voice since §713.17: a second socket on the chat's session, the microphone only after `ephemeral: true`; the first spoken turn creates no stored chat.
 - Debug seam `-eriDevVoice YES` (with `-eriDevFixture`): `FixtureVoiceHost(scripted = true)` plays one scripted spoken turn and one approval when the button is
   pressed (the launch argument presses it); no audio.
 

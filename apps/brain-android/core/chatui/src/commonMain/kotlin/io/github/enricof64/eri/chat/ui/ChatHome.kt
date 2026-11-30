@@ -816,7 +816,7 @@ fun ChatHome(
                 voiceChat = voiceUi,
                 voiceChatOffered = io.github.enricof64.eri.chat.voice.ComposerVoice.voiceChatOffered(
                     online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
-                    paidPending = modelChoice.let { conversation.needsPaidConfirmation() }) && !tmp,
+                    paidPending = modelChoice.let { conversation.needsPaidConfirmation() }),
                 deepSearchOffered = true,
                 thinking = thinkingUi,
                 reply = replyDraft?.quote?.takeIf { replyDraft?.conversationId == cs.conversation?.id },

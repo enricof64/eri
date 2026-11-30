@@ -985,3 +985,36 @@ def test_the_sweeper_task_runs_and_stops(monkeypatch):
         await ephemeral.stop_sweeper()
     asyncio.run(go())
     assert len(calls) >= 2 and ephemeral._sweeper is None
+
+
+def test_a_voice_socket_takes_up_the_session_and_follows_the_branch(client, fake):
+    """SPEC §713.8 + §713.15 (B9b). The hands-free voice is its own socket on the SAME temporary session: it says `ephemeral` in its
+    ready, its turn sees what the text socket said, honours `parent_id` on audio_end, and answers with a session-local message id."""
+    sa, sv = _spy(), _spy()
+    ws, hello = _open(client, fake)
+    with ws:
+        ws.send_text(json.dumps(hello))
+        ready = json.loads(ws.receive_text())
+        assert ready["ephemeral"] is True
+        fake.llm_reply("first answer")
+        first = _turn(ws, f"alpha {sa}", "t1")[-1]
+        ws2, hello2 = _open(client, fake, session_id=ready["session_id"])
+        with ws2:
+            ws2.send_text(json.dumps(hello2))
+            ready2 = json.loads(ws2.receive_text())
+            assert ready2["ephemeral"] is True and ready2["session_id"] == ready["session_id"]
+            for parent, expect_alpha in ((first["message_id"], True), ("root", False)):
+                fake.stt_text = f"say {sv}"
+                fake.llm_reply("spoken answer")
+                ws2.send_text(json.dumps({"type": "audio_start", "turn_id": "v-" + parent[-4:]}))
+                ws2.send_bytes(b"\x01\x00" * 16000)
+                ws2.send_text(json.dumps({"type": "audio_end", "turn_id": "v-" + parent[-4:], "parent_id": parent}))
+                while True:
+                    d = json.loads(ws2.receive_text())
+                    if d["type"] in ("done", "error"):
+                        break
+                assert d["type"] == "done" and d["message_id"].startswith("e-"), d
+                assert (sa in json.dumps(fake.llm_requests[-1]["messages"])) is expect_alpha
+        ws.send_text(json.dumps({"type": "end_session"}))
+        json.loads(ws.receive_text())
+    assert _sweep([STORES], [sa, sv]) == []

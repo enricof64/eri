@@ -369,4 +369,17 @@ interface ChatVoiceHook {
             events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
         ) -> Unit,
     ) = start(conversationId)
+
+    /**
+     * The voice of a temporary chat (SPEC §713.8): the hook opens an `ephemeral` hello that takes up [sessionId], and does NOT start unless the
+     * server confirms `ephemeral: true` ([io.github.enricof64.eri.chat.voice.connectTemporaryVoice]). A hook that does not know it does nothing.
+     */
+    fun startTemporary(
+        sessionId: String,
+        turnOptions: () -> io.github.enricof64.eri.shared.assist.voice.TurnOptions,
+        onVoice: (
+            state: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>,
+            events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
+        ) -> Unit,
+    ) = Unit
 }

@@ -1063,9 +1063,23 @@ class ConversationViewModel(
      */
     suspend fun voiceChatConversation(): String = ensureConversation()
 
+    /** This view model is a temporary chat (SPEC §713): its voice uses [voiceTemporarySession], never [voiceChatConversation]. */
+    val isTemporaryChat: Boolean get() = temporaryMode
+
+    /** The temporary chat's session id: its text socket is opened (and confirmed `ephemeral`) first, so the voice socket can take the same one up. */
+    suspend fun voiceTemporarySession(): String {
+        check(temporaryMode) { "not a temporary chat" }
+        connected()
+        awaitTemporaryReady()
+        return sessionId ?: throw TemporaryRefused(io.github.enricof64.eri.chat.temporary.TemporaryEnd.SERVER_CANNOT, null)
+    }
+
     /** Read at every spoken turn: this chat, and the model of the «Reason» toggle / selector right now. */
     fun voiceTurnOptions(): TurnOptions {
         val tm = turnModel()
+        // a temporary chat: no conversation, and the branch on screen is named on every turn (SPEC §713.15)
+        if (temporaryMode) return TurnOptions(model = tm.model, thinking = tm.thinking, reasoningLevel = tm.reasoningLevel,
+            parentId = tempTree.tip(_state.value.messages))
         return TurnOptions(
             conversationId = _state.value.conversation?.id?.takeUnless { it.startsWith(PendingTurn.LOCAL_PREFIX) },
             model = tm.model,
@@ -1085,7 +1099,17 @@ class ConversationViewModel(
             _state.update { ConversationReducer.voiceAnswer(it, turnId, text) }
         }
 
-        override fun finished(turnId: String) {
+        override fun finished(turnId: String, messageId: String?) {
+            if (temporaryMode) {
+                // the answer's id is the server's own (`e-…`); nothing is reloaded, there is nothing stored (SPEC §713.8)
+                _state.update { st ->
+                    val named = st.messages.map { if (it.turnId == turnId && it.role == Role.ASSISTANT) it.copy(streaming = false, id = messageId ?: it.id) else it }
+                    // `heard` raised busy/turnId; nothing is reloaded here, so the turn ends here (else the composer stays blocked)
+                    val ended = if (st.turnId == turnId) st.copy(messages = named, busy = false, turnId = null, status = null, statusFresh = false) else st.copy(messages = named)
+                    tempTree.finish(ended, turnId)
+                }
+                return
+            }
             _state.update { st -> st.copy(messages = st.messages.map { if (it.turnId == turnId) it.copy(streaming = false) else it }) }
             val cid = _state.value.conversation?.id ?: return
             viewModelScope.launch {

@@ -1244,11 +1244,18 @@ class ChatHost(
 
     /**
      * The microphone button: the chat is created now if it is new (the first spoken turn lands in it), and what is said and answered
-     * becomes messages of it. A temporary chat has no voice; in a work space the voice stays as it was (its socket is the person's own).
+     * becomes messages of it. A temporary chat takes up its own session (SPEC §713.8); in a work space the voice stays as it was (its socket is the person's own).
      */
     fun startVoice() {
         val hook = voice ?: return
-        if (conv.temporaryVm.value != null) return
+        conv.temporaryVm.value?.let { t ->
+            // SPEC §713.8: the temporary chat's voice takes up ITS session; nothing is created or stored
+            scope.launch {
+                val sid = try { t.voiceTemporarySession() } catch (e: CancellationException) { throw e } catch (e: Exception) { return@launch }
+                hook.startTemporary(sid, t::voiceTurnOptions) { st, ev -> attachVoice(st, ev) }
+            }
+            return
+        }
         if (inWork()) { hook.start(_state.value.conversation.conversation?.id); return }
         scope.launch {
             val cid = try {
@@ -1266,7 +1273,7 @@ class ChatHost(
     /** One coroutine feeds the bridge (it needs that): the session's state and its events, in the order they come. */
     fun attachVoice(state: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>, events: kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?) {
         voiceJob?.cancel()
-        val bridge = io.github.enricof64.eri.chat.voice.VoiceChatBridge(conv.voiceSink)
+        val bridge = io.github.enricof64.eri.chat.voice.VoiceChatBridge(active.voiceSink)
         val all = kotlinx.coroutines.flow.merge(
             state.map<io.github.enricof64.eri.shared.assist.voice.VoiceState, Any> { it },
             events?.map<io.github.enricof64.eri.shared.assist.voice.VoiceEvent, Any> { it } ?: kotlinx.coroutines.flow.emptyFlow(),
@@ -1277,7 +1284,7 @@ class ChatHost(
                     is io.github.enricof64.eri.shared.assist.voice.VoiceState -> bridge.onState(x)
                     is io.github.enricof64.eri.shared.assist.voice.VoiceEvent -> {
                         bridge.onEvent(x)
-                        if (x is io.github.enricof64.eri.shared.assist.voice.VoiceEvent.ApprovalRequested) conv.voiceApproval(x.approval)
+                        if (x is io.github.enricof64.eri.shared.assist.voice.VoiceEvent.ApprovalRequested) active.voiceApproval(x.approval)
                     }
                 }
             }

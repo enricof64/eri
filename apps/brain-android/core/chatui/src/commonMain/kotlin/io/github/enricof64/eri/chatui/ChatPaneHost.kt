@@ -183,7 +183,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             highlightId = highlight,
             agents = roster.orEmpty(),
             agent = roster?.firstOrNull { it.id == cs.agentId },
-            voiceChatOffered = host.voice != null && online && !tmp && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
+            voiceChatOffered = host.voice != null && online && !io.github.enricof64.eri.chat.conversation.ConversationReducer.running(cs),
             folders = if (tools != null) linkedFolders else emptyList(),
             slots = ConversationSlots(
                 focusMode = focusOn,

@@ -95,7 +95,7 @@ class ChatVoiceTest {
         val log = mutableListOf<String>()
         override fun heard(turnId: String, text: String) { log += "heard $turnId $text" }
         override fun answer(turnId: String, text: String) { log += "answer $turnId $text" }
-        override fun finished(turnId: String) { log += "finished $turnId" }
+        override fun finished(turnId: String, messageId: String?) { log += "finished $turnId" }
     }
 
     private fun done(id: String, user: String = "", answer: String = "", cancelled: Boolean = false) =

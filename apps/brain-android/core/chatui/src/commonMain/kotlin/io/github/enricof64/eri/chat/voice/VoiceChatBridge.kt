@@ -11,7 +11,7 @@ interface VoiceChatSink {
     /** The answer so far (the whole text, not a delta). */
     fun answer(turnId: String, text: String)
     /** The turn ended (answered, cancelled or failed): the stored version replaces the live one. */
-    fun finished(turnId: String)
+    fun finished(turnId: String, messageId: String? = null)
 }
 
 /**
@@ -55,6 +55,6 @@ class VoiceChatBridge(private val sink: VoiceChatSink) {
         }
         // the final text may come with the event before the last state snapshot
         if (e.answer.isNotEmpty()) sink.answer(id, e.answer)
-        sink.finished(id)
+        sink.finished(id, e.messageId)
     }
 }

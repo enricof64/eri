@@ -311,4 +311,23 @@ class TemporaryTransportTest {
         t.startEdit(t.state.value.messages[0])
         assertNull(t.editing.value, "a turn the server gave no id cannot be edited")
     }
+
+    @Test fun a_spoken_turn_names_the_branch_and_lands_in_the_tree_without_a_reload() = runTest {
+        val s = Sock(ids = true); socks += s
+        val t = temp()
+        t.send("one")
+        assertEquals("e-${texts(s)[0].turnId}", t.voiceTurnOptions().parentId)
+        assertNull(t.voiceTurnOptions().conversationId)
+        t.voiceSink.heard("v1", "spoken question")
+        t.voiceSink.answer("v1", "spoken answer")
+        t.voiceSink.finished("v1", "e-v1")
+        val shown = t.state.value.messages
+        assertEquals(listOf("one", "ok", "spoken question", "spoken answer"), shown.map { it.text })
+        assertEquals("e-v1", shown.last().id)
+        assertEquals("e-v1", t.voiceTurnOptions().parentId)
+        // and it is a node like any other: it can be edited
+        t.startEdit(shown[2])
+        assertEquals(shown[2].id, t.editing.value?.id)
+        noArchive()
+    }
 }

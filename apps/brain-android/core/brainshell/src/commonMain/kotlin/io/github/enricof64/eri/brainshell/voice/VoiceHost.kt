@@ -58,6 +58,28 @@ class VoiceHost(
         }
     }
 
+    /** SPEC §713.8: the voice of a temporary chat: its own session, and nothing starts unless the server confirms `ephemeral` on this socket too. */
+    override fun startTemporary(
+        sessionId: String,
+        turnOptions: () -> io.github.enricof64.eri.shared.assist.voice.TurnOptions,
+        onVoice: (
+            kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceState>,
+            kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.assist.voice.VoiceEvent>?,
+        ) -> Unit,
+    ) {
+        if (_session.value != null) return
+        _problem.value = null
+        scope.launch {
+            if (!platform.permission.request()) { _problem.value = VoiceProblem.MIC_DENIED; return@launch }
+            val h = io.github.enricof64.eri.chat.voice.temporaryVoiceHello(hello(), sessionId)
+            val gated: suspend (ClientMessage.Hello) -> AssistTransport = { hh -> io.github.enricof64.eri.chat.voice.connectTemporaryVoice(hh, connect) }
+            val s = VoiceChatSession(connect = gated, hello = h, kit = platform.newKit(), turnOptions = turnOptions)
+            _session.value = s
+            s.start()
+            onVoice(s.state.map { it.voice }, s.events)
+        }
+    }
+
     /** The close button, or leaving the screen: microphone, voice, socket and audio engine are released. */
     fun end() {
         _session.value?.end()

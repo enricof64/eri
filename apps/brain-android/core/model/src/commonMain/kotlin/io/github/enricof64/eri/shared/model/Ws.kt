@@ -135,6 +135,8 @@ sealed class ClientMessage {
         val thinking: Boolean? = null,
         /** The reasoning level selected by the user; null = not sent. */
         @SerialName("reasoning_level") val reasoningLevel: String? = null,
+        /** A temporary chat's branch (SPEC §713.15): the answer this spoken turn continues, or `root`; null = the connection's. */
+        @SerialName("parent_id") val parentId: String? = null,
     ) : ClientMessage()
 
     /**

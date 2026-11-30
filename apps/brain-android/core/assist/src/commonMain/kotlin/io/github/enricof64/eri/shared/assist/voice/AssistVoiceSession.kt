@@ -297,6 +297,8 @@ data class TurnOptions(
     val model: String? = null,
     val thinking: Boolean? = null,
     val reasoningLevel: String? = null,
+    /** A temporary chat (SPEC §713.15): the answer the next spoken turn continues; null = the connection's. */
+    val parentId: String? = null,
 )
 
 sealed class VoiceEvent {
@@ -312,6 +314,8 @@ sealed class VoiceEvent {
         val error: String? = null,
         /** P3: l'immagine partita con il turno (schermo, fotocamera, galleria). */
         val image: ImageAttachment? = null,
+        /** The server's id of the stored answer (a temporary chat's is its own `e-…`); null = none. */
+        val messageId: String? = null,
     ) : VoiceEvent()
 
     /**
@@ -442,6 +446,8 @@ class AssistVoiceSession(
         var firstAudioSent = false
         /** SPEC §224.5: an `ack_hint` was taken for this turn (once). */
         var hinted = false
+        /** `done.message_id` of this turn. */
+        var messageId: String? = null
     }
 
     private var transport: AssistTransport? = null
@@ -1210,7 +1216,7 @@ class AssistVoiceSession(
         // P3: il fotogramma (videochiamata) o lo screenshot («Guarda») parte PRIMA di audio_end.
         attachImage(t, ImageStage.VOICE_END, null)
         val o = turnOptions?.invoke()
-        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel))
+        out(ClientMessage.AudioEnd(t.id, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel, parentId = o?.parentId))
     }
 
     // ── P3 «Occhi»: contesto per turno e immagini ───────────────────────────
@@ -1372,7 +1378,7 @@ class AssistVoiceSession(
 
     private fun textMessage(turnId: String, text: String): ClientMessage.Text {
         val o = turnOptions?.invoke()
-        return ClientMessage.Text(turnId, text, conversationId = o?.conversationId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel)
+        return ClientMessage.Text(turnId, text, conversationId = o?.conversationId, parentId = o?.parentId, model = o?.model, thinking = o?.thinking, reasoningLevel = o?.reasoningLevel)
     }
 
     /** Annulla il turno in corso (barge-in, nuovo testo, tasto stop). */
@@ -1722,6 +1728,7 @@ class AssistVoiceSession(
                 else it.copy(firstMessageId = it.firstMessageId ?: mid, lastMessageId = mid ?: it.lastMessageId)
             }
         }
+        t.messageId = d.messageId?.takeIf { it.isNotBlank() }
         finishTurn(t, d.timings, cancelled = d.cancelled)
         ToolLog.server(d.timings, if (t.voice) "voce" else "testo")
         if (d.cancelled) return
@@ -1782,7 +1789,7 @@ class AssistVoiceSession(
                 "server_stt=${timings?.stt} server_1°token=${timings?.llmFirstToken} server_tts=${timings?.ttsFirstAudio} server_total=${timings?.total}")
         }
         _events.tryEmit(
-            VoiceEvent.TurnCompleted(t.id, t.userText, t.answer.toString(), timings, lat, t.actions.toList(), cancelled, error, t.image),
+            VoiceEvent.TurnCompleted(t.id, t.userText, t.answer.toString(), timings, lat, t.actions.toList(), cancelled, error, t.image, t.messageId),
         )
     }
 

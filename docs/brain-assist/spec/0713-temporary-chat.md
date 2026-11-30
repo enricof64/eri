@@ -109,8 +109,8 @@ pick, paid-model confirm, error line, draft) act on `ChatHost.active` = the temp
 banner with «End», back arrow with a confirmation, ended pane, nothing that needs a stored message, the phone dialog. Not verified on a
 screen: the Mac is not used by this work; klibs compile on Linux.
 **Voice.** The dictation button of the composer (live transcription into the field, `/v1/app/transcribe/ws`) works in a temporary chat: nothing
-is stored and the server logs only the duration. The hands-free voice mode stays OFF there: its engine opens a socket of its own bound to a stored
-conversation, so a temporary variant would be a separate piece of work (plan B9b). The WebSocket audio turn exists on the server (713.8).
+is stored and the server logs only the duration. The hands-free voice mode works there too (713.17): a socket of its own that takes up the chat's session, started only after the
+server says `ephemeral: true` on it. The WebSocket audio turn is the server's 713.8.
 
 ### 713.11 The viewer on a temporary chat's artifacts (B5)
 
@@ -149,6 +149,15 @@ A text with `parent_id` (an answer's id, or `root`) makes the model see only roo
 message, a regenerate re-sends the same text with the same parent. Without `parent_id` the turn continues the shown branch (the `leaf`). An unknown
 id is `ephemeral.unknown_parent` (400), nothing runs. The tree dies with the session. `regenerate_of` stays refused. Test: the abandoned branch never
 reaches the model, sweep with spy strings, control in a normal chat, mutation-checked (rebuilding the path removed).
+
+### 713.17 Hands-free voice on the clients (B9b)
+
+The hands-free voice of a temporary chat is a SECOND socket on the same session: its `hello` is `ephemeral: true` with the `session_id` the text socket
+got from `ready` (a resume, §713.1), no conversation, no phone tools. The client starts the microphone only after THIS socket's `ready` says
+`ephemeral: true`; any other answer (an older server, an error) closes it and nothing is spoken (`connectTemporaryVoice`). `audio_end` carries
+`parent_id` like `text` (§713.15), so a spoken turn continues the branch shown, and `done.message_id` is the session-local `e-…`. Nothing about the
+spoken turn is reloaded or stored: the client registers it in its in-memory tree. Server side nothing new: the turn is the §713.8 one; test: a voice
+socket resumes the session, sees the text socket's turn, honours `parent_id`, leaves no byte (sweep). The audio goes to the STT service as said in §713.8.
 
 ### 713.6 Still off, and why (nothing here keeps the chat)
 

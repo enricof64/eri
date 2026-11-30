@@ -172,7 +172,19 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
         if (active) return
         _state.value = VoiceChatUiState()
         runner = uiScope.launch {
-            val cid = try {
+            // SPEC §713.8: a temporary chat has no conversation to create: its voice takes up the chat's own session, and only once the
+            // server has said `ephemeral: true` on the voice socket too (an older one would store what is said)
+            val tempSession = if (conversation.isTemporaryChat) try {
+                conversation.voiceTemporarySession()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "temporary voice chat: no session")
+                _state.value = null
+                onError(e.message ?: e::class.simpleName.orEmpty())
+                return@launch
+            } else null
+            val cid = if (tempSession != null) null else try {
                 conversation.voiceChatConversation()
             } catch (e: CancellationException) {
                 throw e
@@ -188,7 +200,10 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
             val out = TrackPlayback()
             val sess = AssistVoiceSession(
                 scope = s,
-                connect = { hello -> app.repository.assistSocket().connect(hello) },
+                connect = { hello ->
+                    if (tempSession != null) io.github.enricof64.eri.chat.voice.connectTemporaryVoice(hello, { h -> app.repository.assistSocket().connect(h) })
+                    else app.repository.assistSocket().connect(hello)
+                },
                 hello = ClientMessage.Hello(
                     deviceId = app.deviceId,
                     appVersion = BuildConfig.VERSION_NAME,
@@ -197,7 +212,7 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
                     tts = true,
                     client = ConversationViewModel.CHAT_CLIENT,
                     conversationId = cid,
-                ),
+                ).let { h -> if (tempSession != null) io.github.enricof64.eri.chat.voice.temporaryVoiceHello(h, tempSession) else h },
                 capture = chatCapture(appContext, MediaRecorder.AudioSource.VOICE_COMMUNICATION),
                 vad = LazySileroVad(appContext),
                 playback = out,
