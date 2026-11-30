@@ -35,3 +35,27 @@ describe("labels and the running total", () => {
     for (const m of [null, { role: "user" }, { role: "assistant" }, { role: "assistant", usage: { cost: { total: -1 } } }, { role: "assistant", usage: { cost: { total: "1" } } }, { role: "assistant", usage: { cost: { total: NaN } } }]) assert.equal(messageCost(m), 0);
   });
 });
+
+describe("/cost", () => {
+  it("reports model, tokens and advisor consultations of the session, and says where a server model's spend is", async () => {
+    const { installSessionCost } = await import("../src/cost.ts");
+    const hs = new Map<string, Array<(e: any, c: any) => any>>();
+    let cmd: any;
+    installSessionCost({ on: (n: string, h: any) => hs.set(n, [...(hs.get(n) ?? []), h]), registerCommand: (_n: string, c: any) => (cmd = c) } as never, { lang: "en" });
+    const notes: string[] = [];
+    const ctx: any = { mode: "tui", model: { provider: "openrouter", id: "m1", cost: { input: 1, output: 2 } }, ui: { notify: (m: string) => notes.push(m), setStatus() {} } };
+    const fire = (n: string, e: any) => (hs.get(n) ?? []).forEach((h) => h(e, ctx));
+    fire("session_start", {});
+    fire("message_end", { message: { role: "assistant", usage: { input: 100, output: 20, cost: { total: 0.01 } } } });
+    fire("tool_result", { toolName: "advisor", isError: false });
+    fire("tool_result", { toolName: "advisor", isError: true });
+    await cmd.handler("", ctx);
+    assert.match(notes[0], /m1: ≈ \$0\.0100 this session/);
+    assert.match(notes[0], /Answers: 1 · tokens 100 in \/ 20 out/);
+    assert.match(notes[0], /advisor consultations: 1/);
+    ctx.model = { provider: "eri", id: "s" };
+    fire("session_start", {});
+    await cmd.handler("", ctx);
+    assert.match(notes[1], /server's budget/);
+  });
+});

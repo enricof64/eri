@@ -4,6 +4,7 @@
  * diary or private messages. Turning it on adds memories, tasks, notes, calendar and `remember` for THIS login, and is
  * never honoured in a headless (`-p`, piped) run or with `ERI_TOKEN` from the environment (CI).
  */
+import { registerCommand } from "./registry.ts";
 import type { Lang } from "@enricof64/eri-pi";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import { readConfig, writeConfig } from "./store.ts";
@@ -39,3 +40,26 @@ export async function brainCommand(sub: string | undefined, value: string | unde
   out(readConfig(dir).brainPersonal ? s.on : s.off);
   return EXIT_OK;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "brain",
+  order: 12,
+  desc: "personal data in the terminal",
+  subs: ["personal"],
+  flags: [{ name: "--yes" }],
+  help: {
+    it: `uso: eri brain personal on|off|status [--yes]
+  Accende o spegne i dati personali (task, note, agenda, memorie) per questo profilo. Spento di default.`,
+    en: `usage: eri brain personal on|off|status [--yes]
+  Turns personal data (tasks, notes, agenda, memories) on or off for this profile. Off by default.`,
+  },
+  parse: ({ argv, i, out }) => {
+    const a = argv[i];
+    if (a === "--yes" || a === "-y") out.yes = true;
+    else if (!a.startsWith("-") && !out.sub) out.sub = a;
+    else if (!a.startsWith("-") && !out.value) out.value = a;
+    else out.error ??= a;
+    return 1;
+  },
+});

@@ -3,6 +3,7 @@
  * sessions from the web. Off by default. `enable` is refused without a terminal and with `ERI_TOKEN` from the
  * environment, and always asks the person to type a confirmation: there is no `--yes`.
  */
+import { registerCommand } from "./registry.ts";
 import { createInterface } from "node:readline/promises";
 import { RemoteClient, fingerprintOf, pinKey, readPinned, readRemoteLog, readRemoteState, readSyncState, remoteApprovalsOn, unpinKey, validPublicKey, writeRemoteState, type Lang } from "@enricof64/eri-pi";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
@@ -229,3 +230,27 @@ export async function remoteCommand(sub: string, dir: string, lang: Lang, io: Io
   out(s.done);
   return EXIT_OK;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "remote",
+  order: 5,
+  desc: "see and drive this terminal session from ERI Chat and the web",
+  subs: ["enable", "disable", "status", "log"],
+  help: {
+    it: `uso: eri remote enable|disable|status|log
+  Una sessione eri si vede e si guida da ERI Chat e dal web (SPEC §771): spento di default, conferma digitata, permessi della sessione,
+  approvazioni da telefono (45 s, poi no). \`log\` mostra i comandi arrivati.`,
+    en: `usage: eri remote enable|disable|status|log
+  An eri session is seen and driven from ERI Chat and the web (SPEC §771): off by default, typed confirmation, the session's permissions,
+  approvals from the phone (45 s, then no). \`log\` shows the commands that arrived.`,
+  },
+  parse: ({ argv, i, out }) => {
+    const a = argv[i];
+    // no flags at all: enabling is a typed confirmation, never `--yes`
+    if (!a.startsWith("-") && !out.sub) out.sub = a;
+    else if (!a.startsWith("-") && out.sub === "pair" && !out.words) out.words = [a];
+    else out.error ??= a;
+    return 1;
+  },
+});

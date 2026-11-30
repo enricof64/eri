@@ -3,6 +3,7 @@
  * Pi is a dependency, never forked: the credit and the licence texts the MIT licence asks for live here, in
  * `third-party/` of the package, in THIRD_PARTY_NOTICES.md of the repository, and are never removed.
  */
+import { registerCommand } from "./registry.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,3 +58,22 @@ export function licenseTexts(dir: string = join(dirname(fileURLToPath(import.met
   }
   return out.length ? out.join("\n") : null;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "about",
+  order: 6,
+  desc: "what eri is built on",
+  flags: [{ name: "--license" }],
+  help: {
+    it: `uso: eri about [--license]
+  Versione, crediti e licenze (compreso Pi, MIT).`,
+    en: `usage: eri about [--license]
+  Version, credits and licences (including Pi, MIT).`,
+  },
+  parse: ({ argv, i, out }) => {
+    if (argv[i] === "--license" || argv[i] === "--licence") out.license = true;
+    else out.error ??= argv[i];
+    return 1;
+  },
+});

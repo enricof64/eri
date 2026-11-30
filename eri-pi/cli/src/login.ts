@@ -26,6 +26,7 @@
  * A server that cannot be reached at all stops the login with its address, the
  * network error and, on macOS, the «Local Network» hint, never a silent paste.
  */
+import { registerCommand } from "./registry.ts";
 import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import {
@@ -320,3 +321,61 @@ export async function logout(dir: string, lang: Lang, io: Io): Promise<number> {
   say(msg(lang, deleteToken(dir) ? "loggedOut" : "notLoggedIn"));
   return EXIT_OK;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "login",
+  order: 0,
+  desc: "connect to an ERI server",
+  flags: [{ name: "--provider", value: true }, { name: "--no-provider" }, { name: "--pair", value: true }, { name: "--model", value: true }, { name: "--base-url", value: true }, { name: "--token-stdin" }, { name: "--no-verify" }, { name: "--local" }],
+  help: {
+    it: `uso: eri login [SERVER] [--provider ID|--no-provider] [--pair CODICE|QR] [--model ID] [--token-stdin] [--no-verify]
+       eri login --local [--base-url URL] [--model ID]
+  Collega eri a un server ERI, o a un modello locale (--local: llama.cpp, MLX, Ollama… senza server né token; senza --base-url cerca quello in esecuzione). Vedi \`eri --help\`.`,
+    en: `usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
+       eri login --local [--base-url URL] [--model ID]
+  Connect eri to an ERI server, or to a local model (--local: llama.cpp, Ollama… no server, no token). See \`eri --help\`.`,
+  },
+  parse: ({ argv, i, out, valueOf }) => {
+    const a = argv[i];
+    const login = (out.login ??= { tokenStdin: false, verify: true });
+    const opt = (["--base-url", "--model", "--pair", "--provider"] as const)
+      .map((name) => [name, valueOf(name)] as const)
+      .find(([, v]) => v !== null);
+    if (opt) {
+      const [name, [v, n]] = opt as [string, [string | undefined, number]];
+      if (!v) out.error ??= `${name} VALUE`;
+      else if (name === "--base-url") login.baseUrl = v;
+      else if (name === "--model") login.model = v;
+      else if (name === "--provider") login.provider = v;
+      else login.pair = v;
+      return n;
+    }
+    if (a === "--token-stdin") login.tokenStdin = true;
+    else if (a === "--no-verify") login.verify = false;
+    else if (a === "--no-provider") login.noProvider = true;
+    else if (a === "--local") login.local = true;
+    else if (!a.startsWith("-") && !login.server) login.server = a;
+    else out.error ??= a;
+    return 1;
+  },
+  finish: (out) => {
+    out.login ??= { tokenStdin: false, verify: true };
+  },
+});
+
+registerCommand({
+  name: "logout",
+  order: 1,
+  desc: "revoke the token and forget it",
+  help: {
+    it: `uso: eri logout
+  Revoca l'accesso sul server e lo dimentica qui.`,
+    en: `usage: eri logout
+  Revoke the token on the server and forget it here.`,
+  },
+  parse: ({ argv, i, out }) => {
+    out.error ??= argv[i];
+    return 1;
+  },
+});

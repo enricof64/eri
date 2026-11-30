@@ -1,0 +1,114 @@
+# eri completion for fish: eri completion fish | source
+complete -c eri -f
+complete -c eri  -l color -xa 'truecolor 256 none'
+complete -c eri  -l lang -xa 'it en'
+complete -c eri  -l no-anim
+complete -c eri  -l access -xa 'ask auto plan bypass'
+complete -c eri  -l profile -x
+complete -c eri  -l space -x
+complete -c eri  -l ticket -x
+complete -c eri  -l version
+complete -c eri  -l help
+complete -c eri  -l output-format -xa 'text json stream-json'
+complete -c eri -n '__fish_use_subcommand' -a 'login' -d 'connect to an ERI server'
+complete -c eri -n '__fish_use_subcommand' -a 'logout' -d 'revoke the token and forget it'
+complete -c eri -n '__fish_use_subcommand' -a 'update' -d 'install the latest eri'
+complete -c eri -n '__fish_use_subcommand' -a 'doctor' -d 'check server, token, models, spend and the mirror'
+complete -c eri -n '__fish_use_subcommand' -a 'sync' -d 'the read-only mirror of this terminals sessions'
+complete -c eri -n '__fish_use_subcommand' -a 'remote' -d 'see and drive this terminal session from ERI Chat and the web'
+complete -c eri -n '__fish_use_subcommand' -a 'about' -d 'what eri is built on'
+complete -c eri -n '__fish_use_subcommand' -a 'ask' -d 'one answer on stdout'
+complete -c eri -n '__fish_use_subcommand' -a 'task' -d 'tasks: add, list, done'
+complete -c eri -n '__fish_use_subcommand' -a 'note' -d 'notes: add, search'
+complete -c eri -n '__fish_use_subcommand' -a 'agenda' -d 'calendar: today or the week'
+complete -c eri -n '__fish_use_subcommand' -a 'profile' -d 'servers, people and spaces'
+complete -c eri -n '__fish_use_subcommand' -a 'brain' -d 'personal data in the terminal'
+complete -c eri -n '__fish_use_subcommand' -a 'model' -d 'where the model comes from: server, local, your API key'
+complete -c eri -n '__fish_use_subcommand' -a 'key' -d 'your own API keys in the system keychain'
+complete -c eri -n '__fish_use_subcommand' -a 'acp' -d 'eri as an agent for editors (Agent Client Protocol)'
+complete -c eri -n '__fish_use_subcommand' -a 'completion' -d 'print a shell completion script'
+complete -c eri -n '__fish_seen_subcommand_from login' -l provider -x
+complete -c eri -n '__fish_seen_subcommand_from login' -l no-provider
+complete -c eri -n '__fish_seen_subcommand_from login' -l pair -x
+complete -c eri -n '__fish_seen_subcommand_from login' -l model -x
+complete -c eri -n '__fish_seen_subcommand_from login' -l base-url -x
+complete -c eri -n '__fish_seen_subcommand_from login' -l token-stdin
+complete -c eri -n '__fish_seen_subcommand_from login' -l no-verify
+complete -c eri -n '__fish_seen_subcommand_from login' -l local
+complete -c eri -n '__fish_seen_subcommand_from update' -l check
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'status'
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'pause'
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'resume'
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'enable'
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'disable'
+complete -c eri -n '__fish_seen_subcommand_from sync; and test (count (commandline -opc)) -eq 2' -a 'purge'
+complete -c eri -n '__fish_seen_subcommand_from sync' -l here
+complete -c eri -n '__fish_seen_subcommand_from sync' -l ci
+complete -c eri -n '__fish_seen_subcommand_from remote; and test (count (commandline -opc)) -eq 2' -a 'enable'
+complete -c eri -n '__fish_seen_subcommand_from remote; and test (count (commandline -opc)) -eq 2' -a 'disable'
+complete -c eri -n '__fish_seen_subcommand_from remote; and test (count (commandline -opc)) -eq 2' -a 'status'
+complete -c eri -n '__fish_seen_subcommand_from remote; and test (count (commandline -opc)) -eq 2' -a 'log'
+complete -c eri -n '__fish_seen_subcommand_from about' -l license
+complete -c eri -n '__fish_seen_subcommand_from ask' -l json
+complete -c eri -n '__fish_seen_subcommand_from ask' -l space -x
+complete -c eri -n '__fish_seen_subcommand_from ask' -l personal
+complete -c eri -n '__fish_seen_subcommand_from ask' -l yes
+complete -c eri -n '__fish_seen_subcommand_from task; and test (count (commandline -opc)) -eq 2' -a 'add'
+complete -c eri -n '__fish_seen_subcommand_from task; and test (count (commandline -opc)) -eq 2' -a 'list'
+complete -c eri -n '__fish_seen_subcommand_from task; and test (count (commandline -opc)) -eq 2' -a 'done'
+complete -c eri -n '__fish_seen_subcommand_from task' -l json
+complete -c eri -n '__fish_seen_subcommand_from task' -l space -x
+complete -c eri -n '__fish_seen_subcommand_from task' -l personal
+complete -c eri -n '__fish_seen_subcommand_from task' -l yes
+complete -c eri -n '__fish_seen_subcommand_from task' -l due -x
+complete -c eri -n '__fish_seen_subcommand_from task' -l when -xa 'today overdue week'
+complete -c eri -n '__fish_seen_subcommand_from task' -l all
+complete -c eri -n '__fish_seen_subcommand_from note; and test (count (commandline -opc)) -eq 2' -a 'add'
+complete -c eri -n '__fish_seen_subcommand_from note; and test (count (commandline -opc)) -eq 2' -a 'search'
+complete -c eri -n '__fish_seen_subcommand_from note' -l json
+complete -c eri -n '__fish_seen_subcommand_from note' -l space -x
+complete -c eri -n '__fish_seen_subcommand_from note' -l personal
+complete -c eri -n '__fish_seen_subcommand_from note' -l yes
+complete -c eri -n '__fish_seen_subcommand_from note' -l title -x
+complete -c eri -n '__fish_seen_subcommand_from agenda; and test (count (commandline -opc)) -eq 2' -a 'today'
+complete -c eri -n '__fish_seen_subcommand_from agenda; and test (count (commandline -opc)) -eq 2' -a 'week'
+complete -c eri -n '__fish_seen_subcommand_from agenda' -l json
+complete -c eri -n '__fish_seen_subcommand_from agenda' -l space -x
+complete -c eri -n '__fish_seen_subcommand_from agenda' -l personal
+complete -c eri -n '__fish_seen_subcommand_from agenda' -l yes
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'list'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'add'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'use'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'rm'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'trailers'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'set-trailers'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'roles'
+complete -c eri -n '__fish_seen_subcommand_from profile; and test (count (commandline -opc)) -eq 2' -a 'set-role'
+complete -c eri -n '__fish_seen_subcommand_from profile' -l server -x
+complete -c eri -n '__fish_seen_subcommand_from profile' -l space -x
+complete -c eri -n '__fish_seen_subcommand_from profile' -l model -x
+complete -c eri -n '__fish_seen_subcommand_from profile' -l yes
+complete -c eri -n '__fish_seen_subcommand_from brain; and test (count (commandline -opc)) -eq 2' -a 'personal'
+complete -c eri -n '__fish_seen_subcommand_from brain; and __fish_seen_subcommand_from personal' -a 'on off status'
+complete -c eri -n '__fish_seen_subcommand_from brain' -l yes
+complete -c eri -n '__fish_seen_subcommand_from model; and test (count (commandline -opc)) -eq 2' -a 'status'
+complete -c eri -n '__fish_seen_subcommand_from model; and test (count (commandline -opc)) -eq 2' -a 'use'
+complete -c eri -n '__fish_seen_subcommand_from model; and test (count (commandline -opc)) -eq 2' -a 'add-endpoint'
+complete -c eri -n '__fish_seen_subcommand_from model; and test (count (commandline -opc)) -eq 2' -a 'rm-endpoint'
+complete -c eri -n '__fish_seen_subcommand_from model; and test (count (commandline -opc)) -eq 2' -a 'doctor'
+complete -c eri -n '__fish_seen_subcommand_from model' -l base-url -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l model -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l key-env -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l context -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l price-in -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l price-out -x
+complete -c eri -n '__fish_seen_subcommand_from model' -l no-tools
+complete -c eri -n '__fish_seen_subcommand_from key; and test (count (commandline -opc)) -eq 2' -a 'set'
+complete -c eri -n '__fish_seen_subcommand_from key; and test (count (commandline -opc)) -eq 2' -a 'rm'
+complete -c eri -n '__fish_seen_subcommand_from key; and test (count (commandline -opc)) -eq 2' -a 'status'
+complete -c eri -n '__fish_seen_subcommand_from key' -l stdin
+complete -c eri -n '__fish_seen_subcommand_from acp' -l access -xa 'ask auto plan'
+complete -c eri -n '__fish_seen_subcommand_from acp' -l profile -x
+complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'bash'
+complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'zsh'
+complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'fish'

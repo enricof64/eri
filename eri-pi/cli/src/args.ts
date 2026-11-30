@@ -8,6 +8,8 @@
  *   eri update [--check]        the latest eri of the ERI server
  *   eri [--color C] [--lang L] [Pi's options and messages]
  */
+import "./commands.ts";
+import { commandSpec, globalFlagSpecs, isCommandName } from "./registry.ts";
 import type { ModelArgs } from "./model-cmd.ts";
 import type { KeyArgs } from "./key-cmd.ts";
 
@@ -30,7 +32,8 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model" | "key";
+  /** `run` (the default), `version`, or the name of a command registered in registry.ts. */
+  command: "run" | "version" | (string & {});
   /** `eri model …` (SPEC §776): the sub-command words and its options. */
   modelArgs?: ModelArgs;
   /** `eri key set|rm|status` (SPEC §777). */
@@ -75,6 +78,10 @@ export interface EriArgs {
   noAnim?: boolean;
   /** `--access ask|auto|plan|bypass`: the starting permission mode. */
   access?: "ask" | "auto" | "plan" | "bypass";
+  /** What a command registered in registry.ts keeps for its own runner (new commands: no new field here). */
+  ext?: Record<string, unknown>;
+  /** `--output-format text|json|stream-json` for a headless run (output-format.ts). */
+  outputFormat?: "text" | "json" | "stream-json";
   /** What Pi receives. */
   piArgs: string[];
   login?: LoginArgs;
@@ -95,10 +102,7 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp" || rest[0] === "model" || rest[0] === "key") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model" | "key";
-  }
-  const login: LoginArgs = { tokenStdin: false, verify: true };
+  if (isCommandName(rest[0])) out.command = rest.shift() as string;
   for (let i = 0; i < rest.length; ) {
     const a = rest[i];
     if (a === "--") {
@@ -138,6 +142,18 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
       i += lang[1];
       continue;
     }
+    const gflag = globalFlagSpecs().find((f) => a === f.name || a.startsWith(`${f.name}=`));
+    if (gflag) {
+      const v = valueOf(rest, i, gflag.name)!;
+      if (out.command !== "run") out.error ??= a;
+      else if (gflag.values && !gflag.values.includes(v[0] ?? "")) out.error ??= `${gflag.name} ${gflag.values.join("|")}`;
+      else {
+        const why = gflag.set(out, v[0]);
+        if (why) out.error ??= why;
+      }
+      i += v[1];
+      continue;
+    }
     if (a === "--no-anim") {
       out.noAnim = true;
       i++;
@@ -161,163 +177,10 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
         continue;
       }
     }
-    if (out.command === "ask" || out.command === "task" || out.command === "note" || out.command === "agenda") {
-      out.words ??= [];
-      if (a === "--json") out.json = true;
-      else if (a === "--personal") out.personal = true;
-      else if (a === "--yes" || a === "-y") out.yes = true;
-      else if (a === "--all") out.all = true;
-      else {
-        const opt = (["--space", "--due", "--when", "--title"] as const)
-          .map((name) => [name, valueOf(rest, i, name)] as const)
-          .find(([, v]) => v !== null);
-        if (opt) {
-          const [name, [v, n]] = opt as [string, [string | undefined, number]];
-          if (!v) out.error ??= `${name} VALUE`;
-          else if (name === "--space") out.space = v;
-          else if (name === "--due") out.due = v;
-          else if (name === "--when") {
-            if (["today", "overdue", "week"].includes(v)) out.when = v;
-            else out.error ??= "--when today|overdue|week";
-          } else out.noteTitle = v;
-          i += n;
-          continue;
-        }
-        if (a.startsWith("-") && a !== "-") out.error ??= a;
-        else if ((out.command === "task" || out.command === "note") && !out.sub) out.sub = a;
-        else out.words.push(a);
-      }
-      i++;
-      continue;
-    }
-    if (out.command === "model") {
-      const m = (out.modelArgs ??= { words: [] });
-      const opt = (["--base-url", "--model", "--key-env", "--context", "--price-in", "--price-out"] as const)
-        .map((name) => [name, valueOf(rest, i, name)] as const)
-        .find(([, v]) => v !== null);
-      if (opt) {
-        const [name, [v, n]] = opt as [string, [string | undefined, number]];
-        if (!v) out.error ??= `${name} VALUE`;
-        else if (name === "--base-url") m.baseUrl = v;
-        else if (name === "--model") m.model = v;
-        else if (name === "--key-env") m.keyEnv = v;
-        else if (name === "--context") m.context = v;
-        else if (name === "--price-in") m.priceIn = v;
-        else m.priceOut = v;
-        i += n;
-        continue;
-      }
-      if (a === "--no-tools") m.noTools = true;
-      else if (a.startsWith("-")) out.error ??= a;
-      else if (!m.sub) m.sub = a;
-      else m.words.push(a);
-      i++;
-      continue;
-    }
-    if (out.command === "key") {
-      const k = (out.keyArgs ??= {});
-      if (a === "--stdin") k.stdin = true;
-      else if (a.startsWith("-")) out.error ??= a;
-      else if (!k.sub) k.sub = a;
-      else if (!k.provider) k.provider = a;
-      else out.error ??= "eri key takes the provider and nothing else: a key is never an argument";
-      i++;
-      continue;
-    }
-    if (out.command === "completion") {
-      if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "profile") {
-      const opt = (["--server", "--space", "--model"] as const)
-        .map((name) => [name, valueOf(rest, i, name)] as const)
-        .find(([, v]) => v !== null);
-      if (opt) {
-        const [name, [v, n]] = opt as [string, [string | undefined, number]];
-        if (!v) out.error ??= `${name} VALUE`;
-        else if (name === "--server") out.profileServer = v;
-        else if (name === "--space") out.space = v;
-        else out.profileModel = v;
-        i += n;
-        continue;
-      }
-      if (a === "--yes" || a === "-y") out.yes = true;
-      else if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else if (!a.startsWith("-") && (out.sub === "set-trailers" || out.sub === "set-role")) (out.words ??= []).push(a);
-      else if (!a.startsWith("-") && !out.profileName) out.profileName = a;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "brain") {
-      if (a === "--yes" || a === "-y") out.yes = true;
-      else if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else if (!a.startsWith("-") && !out.value) out.value = a;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "remote") {
-      // no flags at all: enabling is a typed confirmation, never `--yes`
-      if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else if (!a.startsWith("-") && out.sub === "pair" && !out.words) out.words = [a];
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "sync") {
-      if (a === "--here") out.here = true;
-      else if (a === "--ci") out.ci = true;
-      else if (!a.startsWith("-") && !out.sub) out.sub = a;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "about") {
-      if (a === "--license" || a === "--licence") out.license = true;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "doctor") {
-      out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "update") {
-      if (a === "--check") out.check = true;
-      else out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "logout") {
-      out.error ??= a;
-      i++;
-      continue;
-    }
-    if (out.command === "login") {
-      const opt = (["--base-url", "--model", "--pair", "--provider"] as const)
-        .map((name) => [name, valueOf(rest, i, name)] as const)
-        .find(([, v]) => v !== null);
-      if (opt) {
-        const [name, [v, n]] = opt as [string, [string | undefined, number]];
-        if (!v) out.error ??= `${name} VALUE`;
-        else if (name === "--base-url") login.baseUrl = v;
-        else if (name === "--model") login.model = v;
-        else if (name === "--provider") login.provider = v;
-        else login.pair = v;
-        i += n;
-        continue;
-      }
-      if (a === "--token-stdin") login.tokenStdin = true;
-      else if (a === "--no-verify") login.verify = false;
-      else if (a === "--no-provider") login.noProvider = true;
-      else if (a === "--local") login.local = true;
-      else if (!a.startsWith("-") && !login.server) login.server = a;
-      else out.error ??= a;
-      i++;
+    // a command's own arguments: its parser, registered by its module (registry.ts)
+    const spec = commandSpec(out.command);
+    if (spec?.parse) {
+      i += spec.parse({ argv: rest, i, out, valueOf: (name) => valueOf(rest, i, name) });
       continue;
     }
     if (out.command === "run" && (a === "--version" || a === "-v")) out.command = "version";
@@ -328,7 +191,7 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     out.verbose = true;
     out.piArgs = out.piArgs.filter((x) => x !== "--verbose");
   }
-  if (out.command === "login") out.login = login;
+  commandSpec(out.command)?.finish?.(out);
   return out;
 }
 

@@ -9,6 +9,7 @@
  *
  * No network here: the models an endpoint serves are `eri model doctor`'s business.
  */
+import { registerCommand } from "./registry.ts";
 import { PROVIDER_ID } from "@enricof64/eri-pi";
 import type { Lang } from "@enricof64/eri-pi";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
@@ -156,3 +157,43 @@ export function modelCommand(a: ModelArgs, dir: string, lang: Lang, io: Io, reso
       return fail(s.usage);
   }
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "model",
+  order: 13,
+  desc: "where the model comes from: server, local, your API key",
+  subs: ["status", "use", "add-endpoint", "rm-endpoint", "doctor"],
+  flags: [{ name: "--base-url", value: true }, { name: "--model", value: true }, { name: "--key-env", value: true }, { name: "--context", value: true }, { name: "--price-in", value: true }, { name: "--price-out", value: true }, { name: "--no-tools" }],
+  help: {
+    it: `uso: eri model [status] | use server|local|PROVIDER[/MODELLO] | add-endpoint NOME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NOME | doctor [--no-tools]
+  Da dove viene il modello: il server ERI, un modello locale (llama.cpp, MLX, Ollama…) o una tua chiave API (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
+  In sessione si cambia con /model; all'avvio eri --model local|server|provider/id. Funziona anche con il server spento. «doctor» controlla se il modello locale è adatto a un agente: raggiungibile, contesto reale, chiamate agli strumenti (--no-tools le salta).`,
+    en: `usage: eri model [status] | use server|local|PROVIDER[/MODEL] | add-endpoint NAME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NAME | doctor [--no-tools]
+  Where the model comes from: the ERI server, a local model (llama.cpp, MLX, Ollama…) or your own API key (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
+  In a session use /model; at start eri --model local|server|provider/id. It also works with the server off. «doctor» checks the local model is fit for an agent: reachable, real context, tool calling (--no-tools skips it).`,
+  },
+  parse: ({ argv, i, out, valueOf }) => {
+    const a = argv[i];
+    const m = (out.modelArgs ??= { words: [] });
+    const opt = (["--base-url", "--model", "--key-env", "--context", "--price-in", "--price-out"] as const)
+      .map((name) => [name, valueOf(name)] as const)
+      .find(([, v]) => v !== null);
+    if (opt) {
+      const [name, [v, n]] = opt as [string, [string | undefined, number]];
+      if (!v) out.error ??= `${name} VALUE`;
+      else if (name === "--base-url") m.baseUrl = v;
+      else if (name === "--model") m.model = v;
+      else if (name === "--key-env") m.keyEnv = v;
+      else if (name === "--context") m.context = v;
+      else if (name === "--price-in") m.priceIn = v;
+      else m.priceOut = v;
+      return n;
+    }
+    if (a === "--no-tools") m.noTools = true;
+    else if (a.startsWith("-")) out.error ??= a;
+    else if (!m.sub) m.sub = a;
+    else m.words.push(a);
+    return 1;
+  },
+});

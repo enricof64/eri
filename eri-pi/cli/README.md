@@ -314,3 +314,11 @@ layer, use without an ERI server (`eri login --local`), `.claude/commands`, your
   privacy is blocking `node`, even when the permission looks granted. In
   *System Settings → Privacy & Security → Local Network*, turn your terminal
   app off and on again, then quit the terminal with Cmd+Q and reopen it.
+
+## Headless output, web, advisor hints, Claude Code files
+
+- `eri -p "…" --output-format json` prints ONE result object (`type`, `subtype`, `is_error`, `result`, `num_turns`, `duration_ms`, `usage`); `stream-json` prints Pi's events one per line; `text` is the default. Only with `-p` (or non-interactive stdin/stdout).
+- `/cost` shows what this session spent (a paid API model's price, tokens, how many paid advisor consultations); a local model costs nothing, a server model's spend is in `/doctor`.
+- The paid advisor is OFF until you run `/advisor on`. eri may SUGGEST it (the same error twice, a repeated call, a long plan, a force-push or merge) in one line, at most three times a session, and never calls it by itself. `/hints off` or `ERI_NO_ADVISOR_HINTS=1` silences the suggestions.
+- `fetch_content` reads a public web page as text (private addresses are refused, also through redirects). `web_search` exists when `ERI_SEARCH_URL` points to a SearXNG. `ERI_NO_WEB=1` removes both.
+- For a folder you trusted (`/hooks trust` is for hooks; `.eri/agents` use `trustedProjects` in `~/.eri/agent/subagents.json`), Claude Code's `.claude/skills` and `.claude/agents` are loaded too; `.mcp.json` is not.

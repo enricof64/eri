@@ -19,6 +19,7 @@
  * are written back), always inside the repository, never through `git reset`
  * or `checkout`. A snapshot of «now» is taken first, so an undo can be undone.
  */
+import { registerModule } from "./registry.ts";
 import { spawnSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -354,3 +355,5 @@ export function installCheckpoints(pi: ExtensionAPI, o: { lang: Lang; env?: Node
     },
   });
 }
+
+registerModule({ name: "checkpoints", phase: "guards", order: 10, install: ({ pi, lang, env }) => installCheckpoints(pi, { lang, env }) });

@@ -1,24 +1,14 @@
 /**
  * `eri completion bash|zsh|fish` (SPEC §485): shell completion for eri's OWN commands and flags only. The engine's
  * flags (Pi's `--model`, `-p`, …) are deliberately absent: they change with the engine's version and are in `eri --help`.
- * Static scripts, nothing is run when you press Tab. The table below is what `completion.test.ts` checks against the
- * argument parser, so a new command or flag that is not listed here fails a test instead of silently missing from Tab.
+ * Static scripts, nothing is run when you press Tab. The commands come from the registry (registry.ts): `completion.test.ts` checks them against the
+ * argument parser, so a command or flag that the parser does not accept fails a test.
  */
-export interface Flag {
-  name: string;
-  /** Takes a value: free text, or one of these words. */
-  value?: true | readonly string[];
-}
-export interface Cmd {
-  name: string;
-  desc: string;
-  subs?: readonly string[];
-  flags?: readonly Flag[];
-}
+import "./commands.ts";
+import { commands, globalFlagSpecs, registerCommand, type Flag } from "./registry.ts";
+export type { Flag } from "./registry.ts";
 
-const SHARED: readonly Flag[] = [{ name: "--json" }, { name: "--space", value: true }, { name: "--personal" }, { name: "--yes" }];
-
-export const GLOBAL_FLAGS: readonly Flag[] = [
+const BASE_GLOBAL_FLAGS: readonly Flag[] = [
   { name: "--color", value: ["truecolor", "256", "none"] },
   { name: "--lang", value: ["it", "en"] },
   { name: "--no-anim" },
@@ -30,25 +20,8 @@ export const GLOBAL_FLAGS: readonly Flag[] = [
   { name: "--help" },
 ];
 
-export const COMMANDS: readonly Cmd[] = [
-  { name: "login", desc: "connect to an ERI server", flags: [{ name: "--provider", value: true }, { name: "--no-provider" }, { name: "--pair", value: true }, { name: "--model", value: true }, { name: "--base-url", value: true }, { name: "--token-stdin" }, { name: "--no-verify" }, { name: "--local" }] },
-  { name: "logout", desc: "revoke the token and forget it" },
-  { name: "update", desc: "install the latest eri", flags: [{ name: "--check" }] },
-  { name: "doctor", desc: "check server, token, models, spend and the mirror" },
-  { name: "sync", desc: "the read-only mirror of this terminal's sessions", subs: ["status", "pause", "resume", "enable", "disable", "purge"], flags: [{ name: "--here" }, { name: "--ci" }] },
-  { name: "remote", desc: "see and drive this terminal session from ERI Chat and the web", subs: ["enable", "disable", "status", "log"] },
-  { name: "about", desc: "what eri is built on", flags: [{ name: "--license" }] },
-  { name: "ask", desc: "one answer on stdout", flags: SHARED },
-  { name: "task", desc: "tasks: add, list, done", subs: ["add", "list", "done"], flags: [...SHARED, { name: "--due", value: true }, { name: "--when", value: ["today", "overdue", "week"] }, { name: "--all" }] },
-  { name: "note", desc: "notes: add, search", subs: ["add", "search"], flags: [...SHARED, { name: "--title", value: true }] },
-  { name: "agenda", desc: "calendar: today or the week", subs: ["today", "week"], flags: SHARED },
-  { name: "profile", desc: "servers, people and spaces", subs: ["list", "add", "use", "rm", "trailers", "set-trailers", "roles", "set-role"], flags: [{ name: "--server", value: true }, { name: "--space", value: true }, { name: "--model", value: true }, { name: "--yes" }] },
-  { name: "brain", desc: "personal data in the terminal", subs: ["personal"], flags: [{ name: "--yes" }] },
-  { name: "model", desc: "where the model comes from: server, local, your API key", subs: ["status", "use", "add-endpoint", "rm-endpoint", "doctor"], flags: [{ name: "--base-url", value: true }, { name: "--model", value: true }, { name: "--key-env", value: true }, { name: "--context", value: true }, { name: "--price-in", value: true }, { name: "--price-out", value: true }, { name: "--no-tools" }] },
-  { name: "key", desc: "your own API keys in the system keychain", subs: ["set", "rm", "status"], flags: [{ name: "--stdin" }] },
-  { name: "acp", desc: "eri as an agent for editors (Agent Client Protocol)", flags: [{ name: "--access", value: ["ask", "auto", "plan"] }, { name: "--profile", value: true }] },
-  { name: "completion", desc: "print a shell completion script", subs: ["bash", "zsh", "fish"] },
-];
+/** The flags of every run: the common ones above plus those a module registered (registry.ts). */
+export const globalFlags = (): readonly Flag[] => [...BASE_GLOBAL_FLAGS, ...globalFlagSpecs().map((f): Flag => ({ name: f.name, value: f.values ?? true }))];
 
 export const SHELLS = ["bash", "zsh", "fish"] as const;
 export type Shell = (typeof SHELLS)[number];
@@ -59,7 +32,7 @@ const valued = (fs: readonly Flag[]) => fs.filter((f): f is Flag & { value: read
 const q = (s: string) => s.replace(/['\\]/g, "");
 
 function bash(): string {
-  const allFlags = [...GLOBAL_FLAGS, ...COMMANDS.flatMap((c) => c.flags ?? [])];
+  const allFlags = [...globalFlags(), ...commands().flatMap((c) => c.flags ?? [])];
   const enums = [...new Map(valued(allFlags).map((f) => [f.name, f.value])).entries()];
   const free = [...new Set(allFlags.filter((f) => f.value === true).map((f) => f.name))];
   return `# eri completion for bash: source <(eri completion bash)
@@ -74,12 +47,12 @@ ${enums.map(([n, v]) => `    ${n}) COMPREPLY=($(compgen -W "${words(v)}" -- "$cu
     ${free.join("|")}) return ;;
   esac
   if [[ -z "$cmd" ]]; then
-    COMPREPLY=($(compgen -W "${words(COMMANDS.map((c) => c.name))} ${words(flagNames(GLOBAL_FLAGS))}" -- "$cur"))
+    COMPREPLY=($(compgen -W "${words(commands().map((c) => c.name))} ${words(flagNames(globalFlags()))}" -- "$cur"))
     return
   fi
   local subs="" flags=""
   case "$cmd" in
-${COMMANDS.map((c) => `    ${c.name}) subs="${words(c.subs ?? [])}"; flags="${words(flagNames(c.flags))}" ;;`).join("\n")}
+${commands().map((c) => `    ${c.name}) subs="${words(c.subs ?? [])}"; flags="${words(flagNames(c.flags))}" ;;`).join("\n")}
     *) return ;;
   esac
   if [[ -n "$subs" && $COMP_CWORD -eq $((at + 1)) && "$cur" != -* ]]; then
@@ -95,7 +68,7 @@ complete -F _eri eri
 }
 
 function zsh(): string {
-  const allFlags = [...GLOBAL_FLAGS, ...COMMANDS.flatMap((c) => c.flags ?? [])];
+  const allFlags = [...globalFlags(), ...commands().flatMap((c) => c.flags ?? [])];
   const enums = [...new Map(valued(allFlags).map((f) => [f.name, f.value])).entries()];
   const free = [...new Set(allFlags.filter((f) => f.value === true).map((f) => f.name))];
   return `#compdef eri
@@ -110,12 +83,12 @@ ${enums.map(([n, v]) => `    ${n}) compadd -- ${words(v)}; return ;;`).join("\n"
     ${free.join("|")}) return ;;
   esac
   if [[ -z $cmd ]]; then
-    compadd -- ${words(COMMANDS.map((c) => c.name))} ${words(flagNames(GLOBAL_FLAGS))}
+    compadd -- ${words(commands().map((c) => c.name))} ${words(flagNames(globalFlags()))}
     return
   fi
   local -a subs flags
   case $cmd in
-${COMMANDS.map((c) => `    ${c.name}) subs=(${words(c.subs ?? [])}); flags=(${words(flagNames(c.flags))}) ;;`).join("\n")}
+${commands().map((c) => `    ${c.name}) subs=(${words(c.subs ?? [])}); flags=(${words(flagNames(c.flags))}) ;;`).join("\n")}
     *) return ;;
   esac
   if (( \${#subs} && CURRENT == at + 1 )) && [[ $PREFIX != -* ]]; then
@@ -139,10 +112,10 @@ function fish(): string {
   const lines = [
     "# eri completion for fish: eri completion fish | source",
     "complete -c eri -f",
-    ...GLOBAL_FLAGS.map((f) => flagLine("", f)),
-    ...COMMANDS.map((c) => `complete -c eri -n '__fish_use_subcommand' -a '${c.name}' -d '${q(c.desc)}'`),
+    ...globalFlags().map((f) => flagLine("", f)),
+    ...commands().map((c) => `complete -c eri -n '__fish_use_subcommand' -a '${c.name}' -d '${q(c.desc)}'`),
   ];
-  for (const c of COMMANDS) {
+  for (const c of commands()) {
     const seen = `__fish_seen_subcommand_from ${c.name}`;
     for (const sub of c.subs ?? []) {
       lines.push(`complete -c eri -n '${seen}; and test (count (commandline -opc)) -eq 2' -a '${sub}'`);
@@ -165,3 +138,23 @@ export function completionScript(shell: string): string | null {
       return null;
   }
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "completion",
+  order: 16,
+  desc: "print a shell completion script",
+  subs: ["bash", "zsh", "fish"],
+  help: {
+    it: `uso: eri completion bash|zsh|fish
+  Stampa lo script di completamento dei comandi e delle opzioni di eri (es. \`source <(eri completion bash)\`).`,
+    en: `usage: eri completion bash|zsh|fish
+  Prints the completion script for eri's own commands and options (e.g. \`source <(eri completion bash)\`).`,
+  },
+  parse: ({ argv, i, out }) => {
+    const a = argv[i];
+    if (!a.startsWith("-") && !out.sub) out.sub = a;
+    else out.error ??= a;
+    return 1;
+  },
+});

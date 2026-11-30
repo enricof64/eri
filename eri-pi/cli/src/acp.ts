@@ -19,6 +19,7 @@
  * Not done: loading a saved session (`loadSession`), modes, the editor's own MCP servers, audio, terminals, the
  * editor's file system (eri reads and writes the disk itself, with its own permissions).
  */
+import { registerCommand } from "./registry.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
@@ -355,3 +356,19 @@ export async function acpMain(o: { stdin: NodeJS.ReadableStream; stdout: NodeJS.
   agent.closeAll();
   return 0;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "acp",
+  order: 15,
+  desc: "eri as an agent for editors (Agent Client Protocol)",
+  flags: [{ name: "--access", value: ["ask", "auto", "plan"] }, { name: "--profile", value: true }],
+  help: {
+    it: `uso: eri acp [--access ask|auto|plan] [--profile NOME]
+  eri come agente per gli editor che parlano l'Agent Client Protocol (Zed, JetBrains…): lo avvia l'editor, non si lancia a mano.
+  Le richieste di permesso compaiono come finestra dell'editor. Serve prima \`eri login\`.`,
+    en: `usage: eri acp [--access ask|auto|plan] [--profile NAME]
+  eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains…): the editor starts it, you do not run it by hand.
+  Permission questions appear as the editor's own dialog. Needs \`eri login\` first.`,
+  },
+});

@@ -1,0 +1,429 @@
+[]
+{
+ "command": "run",
+ "piArgs": []
+}
+
+["-v"]
+{
+ "command": "version",
+ "piArgs": []
+}
+
+["--version","--verbose"]
+{
+ "command": "version",
+ "piArgs": [],
+ "verbose": true
+}
+
+["--color","256","--lang","en","--no-anim","--access","plan","--profile","work","--ticket","T-1","--space","s1","-p","hi"]
+{
+ "command": "run",
+ "piArgs": [
+  "-p",
+  "hi"
+ ],
+ "color": "256",
+ "lang": "en",
+ "noAnim": true,
+ "access": "plan",
+ "profile": "work",
+ "ticket": "T-1",
+ "space": "s1"
+}
+
+["--color","pink"]
+{
+ "command": "run",
+ "piArgs": [],
+ "error": "--color truecolor|256|none"
+}
+
+["--access=bypass","--lang=it"]
+{
+ "command": "run",
+ "piArgs": [],
+ "access": "bypass",
+ "lang": "it"
+}
+
+["--","--version"]
+{
+ "command": "run",
+ "piArgs": [
+  "--",
+  "--version"
+ ]
+}
+
+["about","--license"]
+{
+ "command": "about",
+ "piArgs": [],
+ "license": true
+}
+
+["about","--x"]
+{
+ "command": "about",
+ "piArgs": [],
+ "error": "--x"
+}
+
+["login","https://x.example","--provider","g","--no-verify"]
+{
+ "command": "login",
+ "piArgs": [],
+ "login": {
+  "tokenStdin": false,
+  "verify": false,
+  "server": "https://x.example",
+  "provider": "g"
+ }
+}
+
+["login","--local","--base-url","http://h:1/v1","--model","m"]
+{
+ "command": "login",
+ "piArgs": [],
+ "login": {
+  "tokenStdin": false,
+  "verify": true,
+  "local": true,
+  "baseUrl": "http://h:1/v1",
+  "model": "m"
+ }
+}
+
+["login","--pair","CODE","--token-stdin","--no-provider"]
+{
+ "command": "login",
+ "piArgs": [],
+ "login": {
+  "tokenStdin": true,
+  "verify": true,
+  "pair": "CODE",
+  "noProvider": true
+ }
+}
+
+["logout","x"]
+{
+ "command": "logout",
+ "piArgs": [],
+ "error": "x"
+}
+
+["update","--check"]
+{
+ "command": "update",
+ "piArgs": [],
+ "check": true
+}
+
+["update","--nope"]
+{
+ "command": "update",
+ "piArgs": [],
+ "error": "--nope"
+}
+
+["doctor"]
+{
+ "command": "doctor",
+ "piArgs": []
+}
+
+["doctor","x"]
+{
+ "command": "doctor",
+ "piArgs": [],
+ "error": "x"
+}
+
+["sync","status","--here"]
+{
+ "command": "sync",
+ "piArgs": [],
+ "sub": "status",
+ "here": true
+}
+
+["sync","enable","--ci"]
+{
+ "command": "sync",
+ "piArgs": [],
+ "sub": "enable",
+ "ci": true
+}
+
+["remote","pair","CODE"]
+{
+ "command": "remote",
+ "piArgs": [],
+ "sub": "pair",
+ "words": [
+  "CODE"
+ ]
+}
+
+["remote","enable","--yes"]
+{
+ "command": "remote",
+ "piArgs": [],
+ "sub": "enable",
+ "error": "--yes"
+}
+
+["ask","q","words","--json","--personal","--space","s","-y"]
+{
+ "command": "ask",
+ "piArgs": [],
+ "words": [
+  "q",
+  "words"
+ ],
+ "json": true,
+ "personal": true,
+ "space": "s",
+ "yes": true
+}
+
+["task","add","t","--due","2026-01-01"]
+{
+ "command": "task",
+ "piArgs": [],
+ "words": [
+  "t"
+ ],
+ "sub": "add",
+ "due": "2026-01-01"
+}
+
+["task","list","--when","week","--all"]
+{
+ "command": "task",
+ "piArgs": [],
+ "words": [],
+ "sub": "list",
+ "when": "week",
+ "all": true
+}
+
+["task","list","--when","never"]
+{
+ "command": "task",
+ "piArgs": [],
+ "words": [],
+ "sub": "list",
+ "error": "--when today|overdue|week"
+}
+
+["note","add","x","--title","T"]
+{
+ "command": "note",
+ "piArgs": [],
+ "words": [
+  "x"
+ ],
+ "sub": "add",
+ "noteTitle": "T"
+}
+
+["agenda","week","--json"]
+{
+ "command": "agenda",
+ "piArgs": [],
+ "words": [
+  "week"
+ ],
+ "json": true
+}
+
+["profile","add","n","--server","https://s","--space","a","--model","m"]
+{
+ "command": "profile",
+ "piArgs": [],
+ "sub": "add",
+ "profileName": "n",
+ "profileServer": "https://s",
+ "space": "a",
+ "profileModel": "m"
+}
+
+["profile","set-trailers","A: b","C: d"]
+{
+ "command": "profile",
+ "piArgs": [],
+ "sub": "set-trailers",
+ "words": [
+  "A: b",
+  "C: d"
+ ]
+}
+
+["profile","rm","n","--yes"]
+{
+ "command": "profile",
+ "piArgs": [],
+ "sub": "rm",
+ "profileName": "n",
+ "yes": true
+}
+
+["brain","personal","on","--yes"]
+{
+ "command": "brain",
+ "piArgs": [],
+ "sub": "personal",
+ "value": "on",
+ "yes": true
+}
+
+["completion","bash"]
+{
+ "command": "completion",
+ "piArgs": [],
+ "sub": "bash"
+}
+
+["completion","--x"]
+{
+ "command": "completion",
+ "piArgs": [],
+ "error": "--x"
+}
+
+["acp","--access","ask","--profile","p"]
+{
+ "command": "acp",
+ "piArgs": [],
+ "access": "ask",
+ "profile": "p"
+}
+
+["model"]
+{
+ "command": "model",
+ "piArgs": []
+}
+
+["model","use","local"]
+{
+ "command": "model",
+ "piArgs": [],
+ "modelArgs": {
+  "words": [
+   "local"
+  ],
+  "sub": "use"
+ }
+}
+
+["model","add-endpoint","e","--base-url","http://x","--model","m","--key-env","K","--context","8192","--price-in","1","--price-out","2","--no-tools"]
+{
+ "command": "model",
+ "piArgs": [],
+ "modelArgs": {
+  "words": [
+   "e"
+  ],
+  "sub": "add-endpoint",
+  "baseUrl": "http://x",
+  "model": "m",
+  "keyEnv": "K",
+  "context": "8192",
+  "priceIn": "1",
+  "priceOut": "2",
+  "noTools": true
+ }
+}
+
+["model","doctor","--no-tools"]
+{
+ "command": "model",
+ "piArgs": [],
+ "modelArgs": {
+  "words": [],
+  "sub": "doctor",
+  "noTools": true
+ }
+}
+
+["model","--bad"]
+{
+ "command": "model",
+ "piArgs": [],
+ "modelArgs": {
+  "words": []
+ },
+ "error": "--bad"
+}
+
+["key","set","openrouter","--stdin"]
+{
+ "command": "key",
+ "piArgs": [],
+ "keyArgs": {
+  "sub": "set",
+  "provider": "openrouter",
+  "stdin": true
+ }
+}
+
+["key","rm","anthropic","extra"]
+{
+ "command": "key",
+ "piArgs": [],
+ "keyArgs": {
+  "sub": "rm",
+  "provider": "anthropic"
+ },
+ "error": "eri key takes the provider and nothing else: a key is never an argument"
+}
+
+["key","--bad"]
+{
+ "command": "key",
+ "piArgs": [],
+ "keyArgs": {},
+ "error": "--bad"
+}
+
+["install","foo"]
+{
+ "command": "run",
+ "piArgs": [
+  "install",
+  "foo"
+ ]
+}
+
+["-c","--model","x"]
+{
+ "command": "run",
+ "piArgs": [
+  "-c",
+  "--model",
+  "x"
+ ]
+}
+
+["login","--help"]
+{
+ "command": "login",
+ "piArgs": [],
+ "help": true,
+ "login": {
+  "tokenStdin": false,
+  "verify": true
+ }
+}
+
+["model","-h"]
+{
+ "command": "model",
+ "piArgs": [],
+ "help": true
+}

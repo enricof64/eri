@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, describe, it } from "node:test";
 import { parseEriArgs } from "../src/args.ts";
-import { COMMANDS, GLOBAL_FLAGS, SHELLS, completionScript } from "../src/completion.ts";
+import { globalFlags, SHELLS, completionScript } from "../src/completion.ts";
+import { commands } from "../src/registry.ts";
 import { run } from "../src/run.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "eri-completion-"));
@@ -15,7 +16,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe("the table matches the parser", () => {
   it("every command is one the parser knows, with its sub-commands and flags", () => {
-    for (const c of COMMANDS) {
+    for (const c of commands()) {
       assert.equal(parseEriArgs([c.name]).command, c.name, c.name);
       for (const f of c.flags ?? []) {
         const v = Array.isArray(f.value) ? [f.value[0]] : f.value ? ["x1"] : [];
@@ -28,7 +29,7 @@ describe("the table matches the parser", () => {
   });
 
   it("every global flag is accepted before a command-less run", () => {
-    for (const f of GLOBAL_FLAGS) {
+    for (const f of globalFlags()) {
       if (f.name === "--help" || f.name === "--version") continue;
       const v = Array.isArray(f.value) ? [f.value[0]] : f.value ? ["x1"] : [];
       assert.equal(parseEriArgs([f.name, ...v]).error, undefined, f.name);
@@ -40,7 +41,7 @@ describe("the table matches the parser", () => {
     const sink = { write: (s: string) => ((out += s), true) } as unknown as NodeJS.WriteStream;
     const stdin = new PassThrough() as unknown as NodeJS.ReadStream;
     await run(["--help"], { stdin, stdout: sink, stderr: sink, env: { PI_CODING_AGENT_DIR: tmp }, envToken: null, piMain: (async () => {}) as never });
-    for (const c of COMMANDS) assert.match(out, new RegExp(`eri ${c.name}\\b`), c.name);
+    for (const c of commands()) assert.match(out, new RegExp(`eri ${c.name}\\b`), c.name);
   });
 });
 
@@ -48,7 +49,7 @@ describe("the scripts", () => {
   it("name every command, sub-command and flag, and nothing of the engine's", () => {
     for (const shell of SHELLS) {
       const s = completionScript(shell)!;
-      for (const c of COMMANDS) {
+      for (const c of commands()) {
         assert.ok(s.includes(c.name), `${shell}: ${c.name}`);
         for (const x of [...(c.subs ?? []), ...(c.flags ?? []).map((f) => f.name.replace(/^--/, shell === "fish" ? "" : "--"))]) assert.ok(s.includes(x), `${shell}: ${c.name} ${x}`);
       }

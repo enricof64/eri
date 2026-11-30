@@ -1,0 +1,49 @@
+# eri completion for bash: source <(eri completion bash)
+_eri() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}" cmd="" at=0 i
+  COMPREPLY=()
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    case "${COMP_WORDS[i]}" in -*) ;; *) cmd="${COMP_WORDS[i]}"; at=$i; break ;; esac
+  done
+  case "$prev" in
+    --color) COMPREPLY=($(compgen -W "truecolor 256 none" -- "$cur")); return ;;
+    --lang) COMPREPLY=($(compgen -W "it en" -- "$cur")); return ;;
+    --access) COMPREPLY=($(compgen -W "ask auto plan" -- "$cur")); return ;;
+    --output-format) COMPREPLY=($(compgen -W "text json stream-json" -- "$cur")); return ;;
+    --when) COMPREPLY=($(compgen -W "today overdue week" -- "$cur")); return ;;
+    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out) return ;;
+  esac
+  if [[ -z "$cmd" ]]; then
+    COMPREPLY=($(compgen -W "login logout update doctor sync remote about ask task note agenda profile brain model key acp completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format" -- "$cur"))
+    return
+  fi
+  local subs="" flags=""
+  case "$cmd" in
+    login) subs=""; flags="--provider --no-provider --pair --model --base-url --token-stdin --no-verify --local" ;;
+    logout) subs=""; flags="" ;;
+    update) subs=""; flags="--check" ;;
+    doctor) subs=""; flags="" ;;
+    sync) subs="status pause resume enable disable purge"; flags="--here --ci" ;;
+    remote) subs="enable disable status log"; flags="" ;;
+    about) subs=""; flags="--license" ;;
+    ask) subs=""; flags="--json --space --personal --yes" ;;
+    task) subs="add list done"; flags="--json --space --personal --yes --due --when --all" ;;
+    note) subs="add search"; flags="--json --space --personal --yes --title" ;;
+    agenda) subs="today week"; flags="--json --space --personal --yes" ;;
+    profile) subs="list add use rm trailers set-trailers roles set-role"; flags="--server --space --model --yes" ;;
+    brain) subs="personal"; flags="--yes" ;;
+    model) subs="status use add-endpoint rm-endpoint doctor"; flags="--base-url --model --key-env --context --price-in --price-out --no-tools" ;;
+    key) subs="set rm status"; flags="--stdin" ;;
+    acp) subs=""; flags="--access --profile" ;;
+    completion) subs="bash zsh fish"; flags="" ;;
+    *) return ;;
+  esac
+  if [[ -n "$subs" && $COMP_CWORD -eq $((at + 1)) && "$cur" != -* ]]; then
+    COMPREPLY=($(compgen -W "$subs" -- "$cur"))
+  elif [[ "$cmd" == brain && "${COMP_WORDS[at+1]}" == personal && $COMP_CWORD -eq $((at + 2)) ]]; then
+    COMPREPLY=($(compgen -W "on off status" -- "$cur"))
+  elif [[ "$cur" == -* ]]; then
+    COMPREPLY=($(compgen -W "$flags --profile --lang --color" -- "$cur"))
+  fi
+}
+complete -F _eri eri

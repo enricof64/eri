@@ -17,6 +17,7 @@
  *
  * Shared vectors with the Python implementation: policy/toolcall_golden.jsonl.
  */
+import { registerModule } from "./registry.ts";
 import { randomBytes } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -161,3 +162,5 @@ export function installToolfix(pi: ExtensionAPI): void {
     return { message: { ...msg, content: fixed.content, stopReason } as never };
   });
 }
+
+registerModule({ name: "toolfix", phase: "guards", order: 40, install: ({ pi }) => installToolfix(pi) });

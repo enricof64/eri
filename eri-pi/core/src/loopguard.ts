@@ -12,6 +12,7 @@
  * call, with a short timeout; any failure falls back to the counter alone.
  * `ERI_NO_LOOPGUARD=1` turns the guard off.
  */
+import { registerModule } from "./registry.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -114,7 +115,10 @@ export function installLoopGuard(pi: ExtensionAPI, o: { lang: Lang; env?: NodeJS
     }
     const v = guard.check(e.toolName, (e.input ?? {}) as Record<string, unknown>, `${tree}#${edits}`);
     if (v.action === "allow") return undefined;
+    pi.events?.emit("eri:loopguard", { tool: e.toolName, count: v.count, action: v.action });
     if (v.action === "stop" && ctx.hasUI) ctx.ui.notify(SAYS[o.lang].replace("{tool}", e.toolName).replace("{n}", String(v.count)), "warning");
     return { block: true, reason: v.reason, terminate: v.action === "stop" } as { block: boolean; reason: string };
   });
 }
+
+registerModule({ name: "loopguard", phase: "guards", order: 20, install: ({ pi, lang, env }) => installLoopGuard(pi, { lang, env }) });

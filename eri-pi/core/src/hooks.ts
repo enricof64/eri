@@ -38,6 +38,7 @@
  *    feedback (exit 2 / block, or additionalContext) is appended to the tool
  *    result the model sees. UserPromptSubmit can block the prompt.
  */
+import { registerModule } from "./registry.ts";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -555,3 +556,6 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     },
   });
 }
+
+// the CLI turns them on (`hooks: true`); the runner and the default export never do
+registerModule({ name: "hooks", phase: "guards", order: 30, install: ({ pi, o, lang, env, agentDir }) => void (o.hooks && installHooks(pi, { lang, agentDir, env })) });

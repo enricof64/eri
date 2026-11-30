@@ -41,6 +41,7 @@ import { keyCommand, keySummaryLines } from "./key-cmd.ts";
 import { KeyStore } from "./keystore.ts";
 import { modelDoctor } from "./model-doctor.ts";
 import { offlineRequested, otherSource } from "./offline.ts";
+import { applyOutputFormat, captureStdout, ResultCollector } from "./output-format.ts";
 import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
@@ -118,6 +119,7 @@ eri commands:
   --lang it|en            Language of eri's own messages and header
   --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
+  --output-format text|json|stream-json   With -p: the answer (default), ONE JSON result object, or one JSON event per line
 
 eri tools: «task» delegates to a child agent in a separate session (scout, planner, reviewer, worker; yours in ~/.eri/agent/agents)
 eri slash commands: /todos, /access, /permissions, /roles, /review, /undo, /checkpoints, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
@@ -265,7 +267,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
     case "note":
     case "agenda":
       return shellCommand(
-        { command: a.command, sub: a.sub, words: a.words ?? [], json: a.json, personal: a.personal, yes: a.yes, space: a.space, due: a.due, when: a.when, title: a.noteTitle, all: a.all },
+        { command: a.command as "ask" | "task" | "note" | "agenda", sub: a.sub, words: a.words ?? [], json: a.json, personal: a.personal, yes: a.yes, space: a.space, due: a.due, when: a.when, title: a.noteTitle, all: a.all },
         dir,
         lang,
         io,
@@ -398,7 +400,12 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   if (!sub && headless && !io.stdin.isTTY && printWithPromptArg(piArgs) && (await settleIdleStdin(io.stdin, Number(io.env.ERI_STDIN_WAIT_MS) || 3000)) === "idle") {
     warn(lang === "it" ? "nessun dato su stdin dopo 3 s: vado avanti senza (con </dev/null non aspetta)" : "no data on stdin after 3s: continuing without it (use </dev/null to skip the wait)");
   }
-  await (io.piMain ?? piMain)(piArgs, {
+  const format = headless ? a.outputFormat : undefined;
+  if (a.outputFormat && !headless) warn(msg(lang, "outputFormatNeedsPrint"));
+  const collector = format === "json" ? new ResultCollector() : null;
+  const piArgsFmt = applyOutputFormat(piArgs, format);
+  const runPi = <T>(f: () => Promise<T>) => (collector ? captureStdout(process.stdout, (s) => collector.push(s), f) : f());
+  await runPi(() => (io.piMain ?? piMain)(piArgsFmt, {
     extensionFactories: [
       {
         name: "eri-pi",
@@ -438,6 +445,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
         }),
       },
     ],
-  });
-  return typeof process.exitCode === "number" ? process.exitCode : EXIT_OK;
+  }));
+  const code = typeof process.exitCode === "number" ? process.exitCode : EXIT_OK;
+  if (collector) io.stdout.write(`${JSON.stringify(collector.result(code))}\n`);
+  return code;
 }

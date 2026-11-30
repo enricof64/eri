@@ -7,6 +7,7 @@
  *
  * Where: ERI_UPDATE_URL (the latest.json URL), else `{server}/app/eri/latest.json`.
  */
+import { registerCommand } from "./registry.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -147,3 +148,22 @@ function npmInstall(file: string): number {
   const r = spawnSync(c.cmd, c.args, { stdio: "inherit", shell: c.shell });
   return r.status ?? 1;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "update",
+  order: 2,
+  desc: "install the latest eri",
+  flags: [{ name: "--check" }],
+  help: {
+    it: `uso: eri update [--check]
+  Installa l'ultima versione di eri pubblicata dal tuo server (--check: solo controlla).`,
+    en: `usage: eri update [--check]
+  Install the latest eri published by your ERI server (--check: only look).`,
+  },
+  parse: ({ argv, i, out }) => {
+    if (argv[i] === "--check") out.check = true;
+    else out.error ??= argv[i];
+    return 1;
+  },
+});

@@ -1,0 +1,49 @@
+#compdef eri
+# eri completion for zsh: source <(eri completion zsh)   (or save it as _eri on your $fpath)
+_eri() {
+  local cmd="" at=0 i
+  for ((i = 2; i < CURRENT; i++)); do
+    [[ ${words[i]} != -* ]] && { cmd=${words[i]}; at=$i; break; }
+  done
+  case ${words[CURRENT-1]} in
+    --color) compadd -- truecolor 256 none; return ;;
+    --lang) compadd -- it en; return ;;
+    --access) compadd -- ask auto plan; return ;;
+    --output-format) compadd -- text json stream-json; return ;;
+    --when) compadd -- today overdue week; return ;;
+    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out) return ;;
+  esac
+  if [[ -z $cmd ]]; then
+    compadd -- login logout update doctor sync remote about ask task note agenda profile brain model key acp completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format
+    return
+  fi
+  local -a subs flags
+  case $cmd in
+    login) subs=(); flags=(--provider --no-provider --pair --model --base-url --token-stdin --no-verify --local) ;;
+    logout) subs=(); flags=() ;;
+    update) subs=(); flags=(--check) ;;
+    doctor) subs=(); flags=() ;;
+    sync) subs=(status pause resume enable disable purge); flags=(--here --ci) ;;
+    remote) subs=(enable disable status log); flags=() ;;
+    about) subs=(); flags=(--license) ;;
+    ask) subs=(); flags=(--json --space --personal --yes) ;;
+    task) subs=(add list done); flags=(--json --space --personal --yes --due --when --all) ;;
+    note) subs=(add search); flags=(--json --space --personal --yes --title) ;;
+    agenda) subs=(today week); flags=(--json --space --personal --yes) ;;
+    profile) subs=(list add use rm trailers set-trailers roles set-role); flags=(--server --space --model --yes) ;;
+    brain) subs=(personal); flags=(--yes) ;;
+    model) subs=(status use add-endpoint rm-endpoint doctor); flags=(--base-url --model --key-env --context --price-in --price-out --no-tools) ;;
+    key) subs=(set rm status); flags=(--stdin) ;;
+    acp) subs=(); flags=(--access --profile) ;;
+    completion) subs=(bash zsh fish); flags=() ;;
+    *) return ;;
+  esac
+  if (( ${#subs} && CURRENT == at + 1 )) && [[ $PREFIX != -* ]]; then
+    compadd -- $subs
+  elif [[ $cmd == brain && ${words[at+1]} == personal && CURRENT -eq at+2 ]]; then
+    compadd -- on off status
+  elif [[ $PREFIX == -* ]]; then
+    compadd -- $flags --profile --lang --color
+  fi
+}
+if [ "$funcstack[1]" = "_eri" ]; then _eri "$@"; else compdef _eri eri; fi

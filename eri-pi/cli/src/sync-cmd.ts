@@ -2,6 +2,7 @@
  * `eri sync status|pause|resume|enable|disable|purge` and `eri doctor`
  * (design 2026-11-16 §3.1, §5; SPEC §253). Plain output, no TUI.
  */
+import { registerCommand } from "./registry.ts";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ERI_PI_VERSION, SyncClient, doctor, folderExcluded, readSyncState, writeSyncState, type Lang } from "@enricof64/eri-pi";
@@ -133,3 +134,42 @@ export async function doctorCommand(dir: string, lang: Lang, io: Io, extra: stri
   io.stdout.write(`${lines.join("\n")}\n`);
   return lines.some((l) => l.startsWith("✗")) ? 1 : EXIT_OK;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "doctor",
+  order: 3,
+  desc: "check server, token, models, spend and the mirror",
+  help: {
+    it: `uso: eri doctor
+  Controlla versioni, server, accesso, consulente, spesa e specchio delle sessioni (uscita 1 se c'è un problema).`,
+    en: `usage: eri doctor
+  Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).`,
+  },
+  parse: ({ argv, i, out }) => {
+    out.error ??= argv[i];
+    return 1;
+  },
+});
+
+registerCommand({
+  name: "sync",
+  order: 4,
+  desc: "the read-only mirror of this terminal's sessions",
+  subs: ["status", "pause", "resume", "enable", "disable", "purge"],
+  flags: [{ name: "--here" }, { name: "--ci" }],
+  help: {
+    it: `uso: eri sync status|pause|resume|enable|disable|purge  (--here per questa cartella, enable --ci per CI)
+  Lo specchio in sola lettura delle sessioni di questo terminale verso il tuo server ERI.`,
+    en: `usage: eri sync status|pause|resume|enable|disable|purge  (--here for this folder, enable --ci for CI)
+  The read-only mirror of this terminal's sessions to your ERI server.`,
+  },
+  parse: ({ argv, i, out }) => {
+    const a = argv[i];
+    if (a === "--here") out.here = true;
+    else if (a === "--ci") out.ci = true;
+    else if (!a.startsWith("-") && !out.sub) out.sub = a;
+    else out.error ??= a;
+    return 1;
+  },
+});

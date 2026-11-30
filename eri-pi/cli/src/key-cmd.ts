@@ -7,6 +7,7 @@
  *
  * There is no «show»: a key you can print is a key the model can be talked into printing.
  */
+import { registerCommand } from "./registry.ts";
 import type { Lang } from "@enricof64/eri-pi";
 import { EXIT_OK, EXIT_USAGE, prompt, type Io } from "./login.ts";
 import { KEY_PROVIDERS, KeyStore, isKeyProvider, isValidKey, type Backend } from "./keystore.ts";
@@ -132,3 +133,30 @@ export function keySummaryLines(store: KeyStore, lang: Lang): string[] {
   if (Object.values(recs).some((r) => r.backend === "file") && store.authFileOpen()) out.push(`✗ ${fill(M[lang].open, { file: `${store.dir}/auth.json` })}`);
   return out;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "key",
+  order: 14,
+  desc: "your own API keys in the system keychain",
+  subs: ["set", "rm", "status"],
+  flags: [{ name: "--stdin" }],
+  help: {
+    it: `uso: eri key set PROVIDER [--stdin] | rm PROVIDER | status   (PROVIDER: openrouter, anthropic, google, mistral, openai)
+  Le tue chiavi API nel portachiavi del sistema (macOS Keychain, Secret Service su Linux; senza, un file 0600). La chiave si digita senza eco o arriva dallo stdin con --stdin, mai come argomento, e non si può rivedere.
+  Poi scegli il modello con /model.`,
+    en: `usage: eri key set PROVIDER [--stdin] | rm PROVIDER | status   (PROVIDER: openrouter, anthropic, google, mistral, openai)
+  Your own API keys in the system keychain (macOS Keychain, Secret Service on Linux; otherwise a 0600 file). The key is typed without echo or read from stdin with --stdin, never an argument, and cannot be shown again.
+  Then pick the model with /model.`,
+  },
+  parse: ({ argv, i, out }) => {
+    const a = argv[i];
+    const k = (out.keyArgs ??= {});
+    if (a === "--stdin") k.stdin = true;
+    else if (a.startsWith("-")) out.error ??= a;
+    else if (!k.sub) k.sub = a;
+    else if (!k.provider) k.provider = a;
+    else out.error ??= "eri key takes the provider and nothing else: a key is never an argument";
+    return 1;
+  },
+});

@@ -50,8 +50,8 @@ import { RemoteQuestions } from "./remote/questions.ts";
 import { Redactor } from "./sync/redact.ts";
 export { MAX_TTL_S, RemoteApprovals, commandHash, fingerprintOf, frameText, parseFrame, pinKey, readPinned, remoteApprovalsOn, unpinKey, validPublicKey, type ApprovalFrame, type PinnedKey, type Question } from "./remote/approval.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
-import { installCheckpoints } from "./checkpoints.ts";
-import { installLoopGuard } from "./loopguard.ts";
+import "./modules.ts";
+import { installModules } from "./registry.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 import { installSubagents, subagentsAvailable } from "./subagents.ts";
@@ -61,8 +61,6 @@ import { installBackground } from "./background.ts";
 export { BG_OUTPUT_TOOL, BG_STOP_TOOL, BG_TOOL, BackgroundJobs, installBackground, policyTool } from "./background.ts";
 
 export { type AgentDef, childAccess, loadAgents, taskBlock, installSubagents, subagentsAvailable } from "./subagents.ts";
-import { installHooks } from "./hooks.ts";
-import { installToolfix } from "./toolfix.ts";
 export { HOOK_EVENTS, HOOKS_FILE, blockReason, loadHooks, runHook, type HookTable } from "./hooks.ts";
 
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
@@ -250,8 +248,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/(?<=.)[\\/]+$/, "");
     const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
     const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    installCheckpoints(pi, { lang, env });
-    installLoopGuard(pi, { lang, env });
+    // checkpoints, loop guard, hooks, tool-call repair: modules of the "guards" phase (registry.ts), before the approvals
+    installModules("guards", { pi, o, lang, env, agentDir });
     const brainState: BrainState = { recalled: false };
     const remoteGate = new RemoteGate();
     // phase 2 of remote control (SPEC §677): two switches, the environment and a phone key pinned on this machine
@@ -294,9 +292,6 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       );
     }
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
-    // before the approvals: a hook that blocks spares the question; it can never answer it
-    if (o.hooks) installHooks(pi, { lang, agentDir, env });
-    installToolfix(pi);
     let onMode: ((next: PermissionMode, ctx: ExtensionContext) => void) | undefined;
     const approvals = installApprovals(pi, {
       lang,
@@ -358,6 +353,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     else if (o.endpoint || o.advisor) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
     installSessionCost(pi, { lang });
+    installModules("session", { pi, o, lang, env, agentDir });
     installCommands(pi, {
       lang,
       eriVersion,

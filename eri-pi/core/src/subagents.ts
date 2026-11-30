@@ -50,7 +50,7 @@ export interface AgentDef {
   /** Only reads: runs in Plan mode whatever the parent's mode is. */
   readonly: boolean;
   prompt: string;
-  source: "builtin" | "user" | "project";
+  source: "builtin" | "user" | "project" | "claude";
 }
 
 function parseAgent(file: string, source: AgentDef["source"]): AgentDef | null {
@@ -72,6 +72,20 @@ function readDir(dir: string, source: AgentDef["source"]): AgentDef[] {
   }
 }
 
+const CLAUDE_TOOLS: Record<string, string> = { read: "read", grep: "grep", glob: "find", ls: "ls", bash: "bash", edit: "edit", write: "write", multiedit: "edit" };
+
+/**
+ * A Claude Code agent file (`.claude/agents/*.md`): the same frontmatter, with Claude's own tool names (Read, Grep, Glob, Bash…)
+ * mapped to eri's and the ones eri has no equivalent for dropped; its `model` (sonnet, opus, inherit…) names nothing in eri's
+ * registry, so it is ignored: the child runs on the parent's model. An agent whose tools are all read-only is read-only.
+ */
+export function adaptClaudeAgent(a: AgentDef): AgentDef {
+  const mapped = a.tools ? [...new Set(a.tools.map((t) => CLAUDE_TOOLS[t.toLowerCase()]).filter((t): t is string => !!t))] : null;
+  const tools = mapped?.length ? mapped : null;
+  const readonly = a.readonly || (!!tools && !tools.some((t) => ["bash", "edit", "write"].includes(t)));
+  return { ...a, tools, model: undefined, readonly, source: "claude" };
+}
+
 /** Built-in agents, then the user's (same name replaces), then the project's only if trusted. */
 export function loadAgents(agentDir: string, cwd: string, builtin = BUILTIN_AGENTS_DIR): AgentDef[] {
   const by = new Map<string, AgentDef>();
@@ -79,6 +93,8 @@ export function loadAgents(agentDir: string, cwd: string, builtin = BUILTIN_AGEN
   for (const a of readDir(join(agentDir, "agents"), "user")) by.set(a.name, a);
   const here = resolve(cwd);
   if (trustedRootsFor(agentDir, here).length) {
+    // Claude Code's `.claude/agents` first, eri's own `.eri/agents` replace a same name; both only for a trusted folder
+    for (const a of readDir(join(here, ".claude", "agents"), "project")) by.set(a.name, adaptClaudeAgent(a));
     for (const a of readDir(join(here, ".eri", "agents"), "project")) by.set(a.name, a);
   }
   return [...by.values()];

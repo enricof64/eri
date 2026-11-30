@@ -1,0 +1,203 @@
+## --help (exit 0)
+eri 0.5.0: ERI Code in your terminal.
+
+eri commands:
+  eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
+                          Connect to an ERI server: sign in with its identity provider (a code to
+                          confirm in any browser), or paste the «Link the app» QR, its code, or a token
+  eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
+  eri login --local [--base-url URL] [--model ID]
+                          A model on this machine or network, no ERI server, no token: llama.cpp, MLX, Ollama,
+                          LM Studio, vLLM… (without --base-url it looks for the one that is running and lists
+                          its models); then just eri or eri -p "…"
+  eri model [status]|use server|local|PROVIDER[/MODEL]|add-endpoint NAME --base-url URL --model ID|rm-endpoint NAME
+                          Where the model comes from, no ERI server needed: a local model, your own API key
+                          (OpenRouter, Anthropic, Gemini, Mistral, OpenAI) or the server's. In a session: /model
+  eri key set PROVIDER [--stdin]|rm PROVIDER|status
+                          Your own API keys (openrouter, anthropic, google, mistral, openai) in the system keychain:
+                          typed without echo, never an argument, never shown again
+  eri model doctor [--base-url URL] [--model ID] [--no-tools]
+                          Is the local model fit to run an agent: reachable, real context size, tool calling
+                          (finds llama.cpp, MLX, Ollama, LM Studio, vLLM on this computer by itself)
+  eri logout              Revoke the token on the server and forget it
+  eri update [--check]    Install the latest eri published by your ERI server
+  eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
+  eri sync status|pause|resume|enable|disable|purge [--here] [--ci]
+                          The read-only mirror of this terminal's sessions to your ERI server
+                          (SPEC §253): on by default when the server enables it; --here = this folder
+                          (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
+  eri remote enable|disable|status
+                          Let a signed-in web session send a message to this terminal's session (SPEC §580):
+                          off by default, typed confirmation, READ-ONLY turns, «disable» or «Revoke» on the web ends it
+  eri ask "…" [--json]    One answer on stdout (pipe-friendly; reads stdin); work space by default
+  eri task add "…" [--due DATE] | list [--when today|overdue|week] | done REF
+  eri note add "…" | search WORDS
+  eri agenda [today|week]
+                          Shell-friendly Brain (SPEC §483): --space ID picks the work space, --personal the
+                          personal one (asks once); --json for scripts; exit 0 ok, 1 usage, 2 nothing,
+                          3 server, 4 login, 5 needs the app
+  eri acp [--access ask|auto|plan] [--profile NAME]
+                          eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains, …):
+                          the editor starts it and talks JSON lines on stdin/stdout; approvals appear as the editor's own dialog (SPEC §675)
+  eri profile list|add NAME [--server URL] [--space ID]|use NAME|rm NAME
+  --profile NAME          Several servers, people and spaces (SPEC §484): one profile per run and per session folder;
+                          eri login --profile NAME signs in to it; the active one is shown in the status line
+  eri completion bash|zsh|fish
+                          Shell completion for eri's own commands and flags: source <(eri completion bash)
+  eri brain personal on|off|status [--yes]
+                          Personal data (memories, tasks, notes, agenda) in the terminal: off by default,
+                          work context only; never in -p / piped runs or with ERI_TOKEN (SPEC §482)
+  eri --space ID          Work in a work space: tickets and work context (also ERI_SPACE, or space in the profile)
+  eri --ticket ID         Work on a ticket: labels the mirrored session and steers the start recall
+  eri about [--license]   What eri is built on, and the licence texts
+  eri --version [--verbose]   Versions (--verbose: the credits of eri about)
+  --model local|server|PROVIDER/ID   Start with that source, or with provider/model
+  --color truecolor|256|none   QuERI's colours (default: from the terminal)
+  --lang it|en            Language of eri's own messages and header
+  --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
+  --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
+  --output-format text|json|stream-json   With -p: the answer (default), ONE JSON result object, or one JSON event per line
+
+eri tools: «task» delegates to a child agent in a separate session (scout, planner, reviewer, worker; yours in ~/.eri/agent/agents)
+eri slash commands: /todos, /access, /permissions, /roles, /review, /undo, /checkpoints, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
+  !<command>              Run a shell command directly on this machine, no approval, not sent
+                          to the model (same as Claude Code's; SPEC §27.10)
+
+Environment: ERI_TOKEN, ERI_SERVER, ERI_BASE_URL, ERI_UPDATE_URL, ERI_CODING_AGENT_DIR (default ~/.eri/agent), ERI_LANG, ERI_DEVICE_NAME, ERI_NO_BROWSER, ERI_NO_ADVISOR (no advisor).
+
+Below: the options of eri's agent engine (see `eri about`).
+
+
+--stderr--
+
+
+## ask --help (exit 0)
+usage: eri ask "question" [--json] [--space ID | --personal]
+  One answer from ERI on stdout (without text it reads stdin). It works in the WORK space by default.
+  --json            a single JSON document
+  --space ID        the work space to use (also ERI_SPACE or `space` in eri.json)
+  --personal        the personal space (asks once; --yes to confirm)
+  exit: 0 ok · 1 usage · 2 nothing found · 3 server · 4 sign-in · 5 needs the app
+
+--stderr--
+
+
+## task --help (exit 0)
+usage: eri task add "title" [--due YYYY-MM-DD] | list [--when today|overdue|week] [--all] | done REF
+  add     create a task         list   open tasks (--all includes closed ones)
+  done    complete the task with that reference (title or part of it)
+  --json  --space ID  --personal  as in `eri ask --help`
+
+--stderr--
+
+
+## note --help (exit 0)
+usage: eri note add "text" [--title T] | search words
+  add     save a note           search search the notes
+  --json  --space ID  --personal  as in `eri ask --help`
+
+--stderr--
+
+
+## agenda --help (exit 0)
+usage: eri agenda [today|week]
+  Today's commitments (default) or this week's.
+  --json  --space ID  --personal  as in `eri ask --help`
+
+--stderr--
+
+
+## profile --help (exit 0)
+usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers | roles | set-role plan|execute|review MODEL|-
+  Several servers, people or spaces: one active profile at a time. `--profile NAME` picks one for a single command.
+
+--stderr--
+
+
+## completion --help (exit 0)
+usage: eri completion bash|zsh|fish
+  Prints the completion script for eri's own commands and options (e.g. `source <(eri completion bash)`).
+
+--stderr--
+
+
+## brain --help (exit 0)
+usage: eri brain personal on|off|status [--yes]
+  Turns personal data (tasks, notes, agenda, memories) on or off for this profile. Off by default.
+
+--stderr--
+
+
+## sync --help (exit 0)
+usage: eri sync status|pause|resume|enable|disable|purge  (--here for this folder, enable --ci for CI)
+  The read-only mirror of this terminal's sessions to your ERI server.
+
+--stderr--
+
+
+## remote --help (exit 0)
+usage: eri remote enable|disable|status|log
+  An eri session is seen and driven from ERI Chat and the web (SPEC §771): off by default, typed confirmation, the session's permissions,
+  approvals from the phone (45 s, then no). `log` shows the commands that arrived.
+
+--stderr--
+
+
+## acp --help (exit 0)
+usage: eri acp [--access ask|auto|plan] [--profile NAME]
+  eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains…): the editor starts it, you do not run it by hand.
+  Permission questions appear as the editor's own dialog. Needs `eri login` first.
+
+--stderr--
+
+
+## doctor --help (exit 0)
+usage: eri doctor
+  Checks versions, server, sign-in, advisor, spend and the session mirror (exit 1 on a problem).
+
+--stderr--
+
+
+## login --help (exit 0)
+usage: eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
+       eri login --local [--base-url URL] [--model ID]
+  Connect eri to an ERI server, or to a local model (--local: llama.cpp, Ollama… no server, no token). See `eri --help`.
+
+--stderr--
+
+
+## logout --help (exit 0)
+usage: eri logout
+  Revoke the token on the server and forget it here.
+
+--stderr--
+
+
+## update --help (exit 0)
+usage: eri update [--check]
+  Install the latest eri published by your ERI server (--check: only look).
+
+--stderr--
+
+
+## model --help (exit 0)
+usage: eri model [status] | use server|local|PROVIDER[/MODEL] | add-endpoint NAME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NAME | doctor [--no-tools]
+  Where the model comes from: the ERI server, a local model (llama.cpp, MLX, Ollama…) or your own API key (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
+  In a session use /model; at start eri --model local|server|provider/id. It also works with the server off. «doctor» checks the local model is fit for an agent: reachable, real context, tool calling (--no-tools skips it).
+
+--stderr--
+
+
+## key --help (exit 0)
+usage: eri key set PROVIDER [--stdin] | rm PROVIDER | status   (PROVIDER: openrouter, anthropic, google, mistral, openai)
+  Your own API keys in the system keychain (macOS Keychain, Secret Service on Linux; otherwise a 0600 file). The key is typed without echo or read from stdin with --stdin, never an argument, and cannot be shown again.
+  Then pick the model with /model.
+
+--stderr--
+
+
+## about --help (exit 0)
+usage: eri about [--license]
+  Version, credits and licences (including Pi, MIT).
+
+--stderr--

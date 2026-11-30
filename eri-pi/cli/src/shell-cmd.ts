@@ -10,6 +10,7 @@
  * document, problems go to stderr in the person's language with an exit code:
  *   0 ok · 1 usage · 2 nothing found · 3 server unreachable or failed · 4 not logged in / refused · 5 needs the app (a confirmation card)
  */
+import { registerCommand, type Flag, type ParseCtx } from "./registry.ts";
 import { createInterface } from "node:readline/promises";
 import { normalizeBaseUrl, type Lang } from "@enricof64/eri-pi";
 import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
@@ -339,3 +340,111 @@ function matchesWhen(t: Task, when: string): boolean {
   const end = `${w.getFullYear()}-${String(w.getMonth() + 1).padStart(2, "0")}-${String(w.getDate()).padStart(2, "0")}`;
   return due < end;
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+const SHARED: readonly Flag[] = [{ name: "--json" }, { name: "--space", value: true }, { name: "--personal" }, { name: "--yes" }];
+
+/** `eri ask|task|note|agenda`: the words after the sub-command and their flags (SPEC §483). */
+function parseShellArg({ argv, i, out, valueOf }: ParseCtx): number {
+  const a = argv[i];
+  out.words ??= [];
+  if (a === "--json") out.json = true;
+  else if (a === "--personal") out.personal = true;
+  else if (a === "--yes" || a === "-y") out.yes = true;
+  else if (a === "--all") out.all = true;
+  else {
+    const opt = (["--space", "--due", "--when", "--title"] as const)
+      .map((name) => [name, valueOf(name)] as const)
+      .find(([, v]) => v !== null);
+    if (opt) {
+      const [name, [v, n]] = opt as [string, [string | undefined, number]];
+      if (!v) out.error ??= `${name} VALUE`;
+      else if (name === "--space") out.space = v;
+      else if (name === "--due") out.due = v;
+      else if (name === "--when") {
+        if (["today", "overdue", "week"].includes(v)) out.when = v;
+        else out.error ??= "--when today|overdue|week";
+      } else out.noteTitle = v;
+      return n;
+    }
+    if (a.startsWith("-") && a !== "-") out.error ??= a;
+    else if ((out.command === "task" || out.command === "note") && !out.sub) out.sub = a;
+    else out.words.push(a);
+  }
+  return 1;
+}
+
+registerCommand({
+  name: "ask",
+  order: 7,
+  desc: "one answer on stdout",
+  flags: SHARED,
+  help: {
+    it: `uso: eri ask "domanda" [--json] [--space ID | --personal]
+  Una risposta di ERI su stdout (senza testo legge lo stdin). Di default lavora nello spazio di LAVORO.
+  --json            un solo documento JSON
+  --space ID        lo spazio di lavoro da usare (anche ERI_SPACE o \`space\` in eri.json)
+  --personal        lo spazio personale (chiede conferma la prima volta; --yes per confermare)
+  uscita: 0 ok · 1 uso · 2 niente trovato · 3 server · 4 accesso · 5 serve l'app`,
+    en: `usage: eri ask "question" [--json] [--space ID | --personal]
+  One answer from ERI on stdout (without text it reads stdin). It works in the WORK space by default.
+  --json            a single JSON document
+  --space ID        the work space to use (also ERI_SPACE or \`space\` in eri.json)
+  --personal        the personal space (asks once; --yes to confirm)
+  exit: 0 ok · 1 usage · 2 nothing found · 3 server · 4 sign-in · 5 needs the app`,
+  },
+  parse: parseShellArg,
+});
+
+registerCommand({
+  name: "task",
+  order: 8,
+  desc: "tasks: add, list, done",
+  subs: ["add", "list", "done"],
+  flags: [...SHARED, { name: "--due", value: true }, { name: "--when", value: ["today", "overdue", "week"] }, { name: "--all" }],
+  help: {
+    it: `uso: eri task add "titolo" [--due AAAA-MM-GG] | list [--when today|overdue|week] [--all] | done RIF
+  add     crea un task          list   elenca i task aperti (--all anche i chiusi)
+  done    completa il task con quel riferimento (titolo o parte)
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+    en: `usage: eri task add "title" [--due YYYY-MM-DD] | list [--when today|overdue|week] [--all] | done REF
+  add     create a task         list   open tasks (--all includes closed ones)
+  done    complete the task with that reference (title or part of it)
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  },
+  parse: parseShellArg,
+});
+
+registerCommand({
+  name: "note",
+  order: 9,
+  desc: "notes: add, search",
+  subs: ["add", "search"],
+  flags: [...SHARED, { name: "--title", value: true }],
+  help: {
+    it: `uso: eri note add "testo" [--title T] | search parole
+  add     salva una nota        search cerca nelle note
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+    en: `usage: eri note add "text" [--title T] | search words
+  add     save a note           search search the notes
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  },
+  parse: parseShellArg,
+});
+
+registerCommand({
+  name: "agenda",
+  order: 10,
+  desc: "calendar: today or the week",
+  subs: ["today", "week"],
+  flags: SHARED,
+  help: {
+    it: `uso: eri agenda [today|week]
+  Gli impegni di oggi (predefinito) o della settimana.
+  --json  --space ID  --personal  come in \`eri ask --help\``,
+    en: `usage: eri agenda [today|week]
+  Today's commitments (default) or this week's.
+  --json  --space ID  --personal  as in \`eri ask --help\``,
+  },
+  parse: parseShellArg,
+});

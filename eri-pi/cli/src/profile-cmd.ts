@@ -3,6 +3,7 @@
  * A profile is one server + one login (its token, in the 0600 credentials file) + optionally one work space and model.
  * One session runs under ONE profile and keeps its sessions in its own folder, so spaces are never mixed.
  */
+import { registerCommand } from "./registry.ts";
 import type { Lang } from "@enricof64/eri-pi";
 import { EXIT_OK, EXIT_USAGE, type Io } from "./login.ts";
 import {
@@ -171,3 +172,38 @@ export function profileCommand(a: ProfileArgs, dir: string, lang: Lang, io: Io):
   }
   return fail(s.usage);
 }
+
+// registered here, read by args.ts, completion.ts and subhelp.ts (SPEC §791)
+registerCommand({
+  name: "profile",
+  order: 11,
+  desc: "servers, people and spaces",
+  subs: ["list", "add", "use", "rm", "trailers", "set-trailers", "roles", "set-role"],
+  flags: [{ name: "--server", value: true }, { name: "--space", value: true }, { name: "--model", value: true }, { name: "--yes" }],
+  help: {
+    it: `uso: eri profile list | add NOME [--server URL] [--space ID] [--model M] | use NOME | rm NOME [--yes] | trailers | set-trailers | roles | set-role plan|execute|review MODELLO|-
+  Più server, persone o spazi: un profilo attivo alla volta. \`--profile NOME\` lo sceglie per un solo comando.`,
+    en: `usage: eri profile list | add NAME [--server URL] [--space ID] [--model M] | use NAME | rm NAME [--yes] | trailers | set-trailers | roles | set-role plan|execute|review MODEL|-
+  Several servers, people or spaces: one active profile at a time. \`--profile NAME\` picks one for a single command.`,
+  },
+  parse: ({ argv, i, out, valueOf }) => {
+    const a = argv[i];
+    const opt = (["--server", "--space", "--model"] as const)
+      .map((name) => [name, valueOf(name)] as const)
+      .find(([, v]) => v !== null);
+    if (opt) {
+      const [name, [v, n]] = opt as [string, [string | undefined, number]];
+      if (!v) out.error ??= `${name} VALUE`;
+      else if (name === "--server") out.profileServer = v;
+      else if (name === "--space") out.space = v;
+      else out.profileModel = v;
+      return n;
+    }
+    if (a === "--yes" || a === "-y") out.yes = true;
+    else if (!a.startsWith("-") && !out.sub) out.sub = a;
+    else if (!a.startsWith("-") && (out.sub === "set-trailers" || out.sub === "set-role")) (out.words ??= []).push(a);
+    else if (!a.startsWith("-") && !out.profileName) out.profileName = a;
+    else out.error ??= a;
+    return 1;
+  },
+});
