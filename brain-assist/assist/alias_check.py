@@ -26,6 +26,9 @@ def configured() -> Dict[str, str]:
     """Every LiteLLM alias the settings name, with where (a human-readable origin)."""
     s = settings()
     out: Dict[str, str] = {s.model_default: "ASSIST_MODEL", s.model_deep: "ASSIST_MODEL_DEEP"}
+    from . import text_transform
+    for mid, origin in text_transform.configured_models().items():
+        out.setdefault(mid, origin)
     code = os.getenv("CODE_MODEL", "").strip()
     if code:
         out[code] = "CODE_MODEL"

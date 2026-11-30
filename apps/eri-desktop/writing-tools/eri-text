@@ -1,0 +1,212 @@
+#!/bin/bash
+# eri-text: ERI Writing Tools, level 1 (SPEC §797). Text on stdin -> transformed text on stdout.
+#
+#   eri-text [--service] ACTION [--lang en|it] [--tone WORD]
+#   eri-text --set-token | --check | --help
+#
+# ACTION: correct rewrite formal shorter friendlier summarize translate (translate needs --lang).
+# Online : POST $ERI_TEXT_SERVER/v1/text/transform with the app token from the macOS Keychain
+#          (generic password, service `eri-writing-tools`). The text is NEVER written to a log.
+# Offline: if the ERI server does not answer (no connection, timeout, 5xx) and an OpenAI-compatible
+#          server listens on 127.0.0.1:8181 (llama.cpp of the recovery kit), the same prompt goes there.
+# --service: for the Quick Actions. On any failure it shows a macOS notification and prints the
+#          ORIGINAL text, so the selection is never replaced by an error message.
+# Dependencies: bash, curl, security (macOS) and osascript (macOS) -- or python3 as the JSON helper.
+# Settings (env, else `defaults read com.eri.writing-tools <key>`, else default):
+#   ERI_TEXT_SERVER (server address, no default)   ERI_TEXT_LOCAL (http://127.0.0.1:8181)
+#   ERI_TEXT_LOCAL_MODEL (the llama.cpp model name, default qwen-local)   ERI_TEXT_TIMEOUT (seconds, 120)
+#   ERI_TEXT_TOKEN (only for tests/CI: skips the Keychain)
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+KEYCHAIN_SERVICE="eri-writing-tools"
+DOMAIN="com.eri.writing-tools"
+ACTIONS="correct rewrite formal shorter friendlier summarize translate"
+
+for f in "$HERE/lib/prompts.sh" "$HERE/prompts.sh"; do [ -r "$f" ] && . "$f" && break; done
+
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
+
+setting() { # setting ENVNAME defaultsKey default
+  local v="${!1:-}"
+  [ -n "$v" ] || v=$(defaults read "$DOMAIN" "$2" 2>/dev/null || true)
+  printf '%s' "${v:-$3}"
+}
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/eri-text.XXXXXX") || exit 70
+chmod 700 "$TMP"
+trap 'rm -rf "$TMP"' EXIT
+
+# ---- JSON helper: osascript (JavaScript) on the Mac, python3 elsewhere -------------------------------
+json_str() { # json_str FILE -> the file's content as a JSON string literal (with quotes)
+  if command -v osascript >/dev/null 2>&1 && [ "${ERI_TEXT_JSON:-}" != python ]; then
+    osascript -l JavaScript -e 'ObjC.import("Foundation");
+function run(a){var s=$.NSString.stringWithContentsOfFileEncodingError($(a[0]),4,null);
+var o=JSON.stringify(ObjC.unwrap(s));
+$.NSFileHandle.fileHandleWithStandardOutput.writeData($(o).dataUsingEncoding(4));}' "$1"
+  else
+    python3 -c 'import json,sys;sys.stdout.write(json.dumps(open(sys.argv[1],encoding="utf-8").read(),ensure_ascii=False))' "$1"
+  fi
+}
+json_get() { # json_get FILE path.like.choices.0.message.content -> value as raw text ("" if absent)
+  if command -v osascript >/dev/null 2>&1 && [ "${ERI_TEXT_JSON:-}" != python ]; then
+    osascript -l JavaScript -e 'ObjC.import("Foundation");
+function run(a){var s=ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError($(a[0]),4,null));
+var v; try{v=JSON.parse(s);a[1].split(".").forEach(function(k){v=(v==null)?v:v[k]});}catch(e){v=null}
+if(v==null||typeof v==="object")v="";
+$.NSFileHandle.fileHandleWithStandardOutput.writeData($(String(v)).dataUsingEncoding(4));}' "$1" "$2"
+  else
+    python3 -c '
+import json,sys
+try:
+    v=json.load(open(sys.argv[1],encoding="utf-8"))
+    for k in sys.argv[2].split("."):
+        v=v[int(k)] if isinstance(v,list) else v.get(k)
+except Exception:
+    v=""
+sys.stdout.write("" if v is None or isinstance(v,(dict,list)) else str(v))' "$1" "$2"
+  fi
+}
+
+token() {
+  if [ -n "${ERI_TEXT_TOKEN:-}" ]; then printf '%s' "$ERI_TEXT_TOKEN"; return; fi
+  security find-generic-password -s "$KEYCHAIN_SERVICE" -w 2>/dev/null
+}
+
+# ---- language of the messages (notifications, errors): Italian when the Mac or LANG says so ----------------
+UI_LANG=en
+case "$(defaults read -g AppleLanguages 2>/dev/null | tr -d ' ()"\n' | cut -d, -f1)" in
+  it*) UI_LANG=it;;
+  "") case "${LANG:-}" in it*) UI_LANG=it;; esac;;
+esac
+L() { # L "English message": the Italian one when UI_LANG=it (unknown text, e.g. a server message, stays as it is)
+  [ "$UI_LANG" = it ] || { printf '%s' "$1"; return; }
+  printf '%s' "$1" | sed \
+    -e 's/^no server configured (defaults write \(.*\) server https:\/\/<your ERI address>)$/nessun server configurato (defaults write \1 server https:\/\/<indirizzo di ERI>)/' \
+    -e 's/^no token in the Keychain (run: eri-text --set-token)$/nessun token nel Portachiavi (esegui: eri-text --set-token)/' \
+    -e 's/^the ERI server does not answer$/il server ERI non risponde/' \
+    -e 's/^the ERI server is unavailable (HTTP \(.*\))$/il server ERI non e disponibile (HTTP \1)/' \
+    -e 's/^the token was refused: run eri-text --set-token$/token rifiutato: esegui eri-text --set-token/' \
+    -e 's/^the selection is too long (limit about 20,000 characters)$/la selezione e troppo lunga (limite circa 20.000 caratteri)/' \
+    -e 's/^cannot read the selection$/impossibile leggere la selezione/' \
+    -e 's/^the server answered with no text$/il server non ha restituito testo/' \
+    -e 's/^the local model returned no text$/il modello locale non ha restituito testo/' \
+    -e 's/^\(.*\), and no local model answers on \(.*\)$/\1, e nessun modello locale risponde su \2/' \
+    -e 's/^\(.*\), and the offline prompts are missing$/\1, e mancano i prompt offline/' \
+    -e 's/^\(.*\); the local model failed too (HTTP \(.*\))$/\1; anche il modello locale e fallito (HTTP \2)/' \
+    -e 's/^ERI server unreachable: used the local model$/Server ERI non raggiungibile: usato il modello locale/'
+}
+
+# ---- argument parsing ---------------------------------------------------------------------------------
+SERVICE=0 ACTION="" LANG_="" TONE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --help|-h) usage; exit 0;;
+    --service) SERVICE=1;;
+    --lang) LANG_="${2:-}"; shift;;
+    --tone) TONE="${2:-}"; shift;;
+    --set-token)
+      echo "Paste the ERI app token (sbmcp_...) when asked; it is stored in the macOS Keychain ($KEYCHAIN_SERVICE)."
+      exec security add-generic-password -U -s "$KEYCHAIN_SERVICE" -a "${USER:-eri}" -w;;
+    --check)
+      t=$(token) 2>/dev/null; echo "server: $(setting ERI_TEXT_SERVER server "")"
+      [ -n "${t:-}" ] && echo "token: found" || echo "token: MISSING (run: eri-text --set-token)"
+      curl -s -m 2 -o /dev/null -w "local fallback http: %{http_code}\n" "$(setting ERI_TEXT_LOCAL local http://127.0.0.1:8181)/v1/models" || true
+      exit 0;;
+    -*) echo "eri-text: unknown option $1" >&2; exit 64;;
+    *) [ -z "$ACTION" ] && ACTION="$1" || { echo "eri-text: extra argument $1" >&2; exit 64; };;
+  esac
+  shift
+done
+
+cat > "$TMP/in"
+fail() { # fail MESSAGE: --service shows a notification and gives the original back
+  if [ "$SERVICE" = 1 ]; then
+    command -v osascript >/dev/null 2>&1 && osascript -e 'on run a
+display notification (item 1 of a) with title "ERI Writing Tools"
+end run' "$(L "$1")" >/dev/null 2>&1
+    cat "$TMP/in"; exit 0
+  fi
+  echo "eri-text: $(L "$1")" >&2; exit "${2:-1}"
+}
+
+case " $ACTIONS " in *" ${ACTION:-} "*) ;; *) fail "unknown action '${ACTION:-}' (one of: $ACTIONS)" 64;; esac
+if [ "$ACTION" = translate ]; then
+  case "$LANG_" in en|it) ;; *) fail "translate needs --lang en or it" 64;; esac
+fi
+[ -n "$(tr -d '[:space:]' < "$TMP/in" | head -c 1)" ] || { cat "$TMP/in"; exit 0; }   # empty selection: nothing to do
+[ "$(wc -c < "$TMP/in")" -le 80000 ] || fail "the selection is too long (limit about 20,000 characters)"
+
+json_str "$TMP/in" > "$TMP/text.json" || fail "cannot read the selection"
+{
+  printf '{"action":"%s","text":' "$ACTION"; cat "$TMP/text.json"
+  [ "$ACTION" = translate ] && printf ',"target_lang":"%s"' "$LANG_"
+  [ -n "$TONE" ] && [ "$ACTION" = rewrite ] && printf ',"tone":%s' "$(printf '%s' "$TONE" > "$TMP/tone"; json_str "$TMP/tone")"
+  printf '}'
+} > "$TMP/body.json"
+
+emit() { # print the result keeping the selection's own edge whitespace is the server's job; here as is
+  cat "$TMP/out"
+}
+
+# ---- online -------------------------------------------------------------------------------------------
+SERVER=$(setting ERI_TEXT_SERVER server ""); SERVER=${SERVER%/}
+TOK=$(token || true)
+OFFLINE_REASON=""
+if [ -z "$SERVER" ]; then
+  OFFLINE_REASON="no server configured (defaults write $DOMAIN server https://<your ERI address>)"
+elif [ -z "$TOK" ]; then
+  OFFLINE_REASON="no token in the Keychain (run: eri-text --set-token)"
+else
+  # the token goes through a curl config on stdin: never on the command line (`ps` shows arguments)
+  code=$(printf 'header = "Authorization: Bearer %s"\n' "$TOK" | curl -sS -K - -m "$(setting ERI_TEXT_TIMEOUT timeout 120)" \
+    --connect-timeout 5 -H 'Content-Type: application/json' --data-binary @"$TMP/body.json" \
+    -o "$TMP/resp" -w '%{http_code}' "$SERVER/v1/text/transform" 2>"$TMP/curlerr")
+  rc=$?
+  if [ $rc -eq 0 ] && [ "$code" = 200 ]; then
+    json_get "$TMP/resp" text > "$TMP/out"
+    [ -s "$TMP/out" ] || fail "the server answered with no text"
+    emit; exit 0
+  elif [ $rc -ne 0 ]; then
+    OFFLINE_REASON="the ERI server does not answer"
+  elif [ "$code" -ge 500 ] 2>/dev/null; then
+    OFFLINE_REASON="the ERI server is unavailable (HTTP $code)"
+  else
+    msg=$(json_get "$TMP/resp" error.message)
+    case "$code" in 401) msg="the token was refused: run eri-text --set-token";; esac
+    fail "${msg:-HTTP $code}"
+  fi
+fi
+
+# ---- offline fallback: llama.cpp / any OpenAI-compatible server on this Mac ------------------------------
+LOCAL=$(setting ERI_TEXT_LOCAL local http://127.0.0.1:8181); LOCAL=${LOCAL%/}
+[ -n "${PROMPT_COMMON:-}" ] || fail "$OFFLINE_REASON, and the offline prompts are missing"
+if ! curl -s -m 2 -o /dev/null "$LOCAL/v1/models"; then
+  fail "$OFFLINE_REASON, and no local model answers on $LOCAL"
+fi
+op_var="PROMPT_OP_$ACTION"; op="${!op_var}"
+if [ "$ACTION" = translate ]; then
+  [ "$LANG_" = en ] && ln=English || ln=Italian
+  op="${op//\{lang\}/$ln}"; lr="$PROMPT_LANG_RULE_TRANSLATE"
+else
+  lr="$PROMPT_LANG_RULE_SAME"
+fi
+[ -n "$TONE" ] && [ "$ACTION" = rewrite ] && op="$op Target tone: $TONE."
+sys="${PROMPT_COMMON//\{op\}/$op}"; sys="${sys//\{lang_rule\}/$lr}"
+printf '%s' "$sys" > "$TMP/sys"
+printf '<text>\n%s\n</text>' "$(cat "$TMP/in")" > "$TMP/usr"
+{
+  printf '{"model":"%s","temperature":0.2,"stream":false,"chat_template_kwargs":{"enable_thinking":false},"messages":[' \
+    "$(setting ERI_TEXT_LOCAL_MODEL localModel qwen-local)"
+  printf '{"role":"system","content":%s},{"role":"user","content":%s}]}' "$(json_str "$TMP/sys")" "$(json_str "$TMP/usr")"
+} > "$TMP/lbody.json"
+lcode=$(curl -sS -m "$(setting ERI_TEXT_TIMEOUT timeout 120)" -H 'Content-Type: application/json' \
+  --data-binary @"$TMP/lbody.json" -o "$TMP/lresp" -w '%{http_code}' "$LOCAL/v1/chat/completions" 2>/dev/null) || lcode=0
+[ "$lcode" = 200 ] || fail "$OFFLINE_REASON; the local model failed too (HTTP $lcode)"
+json_get "$TMP/lresp" choices.0.message.content > "$TMP/raw"
+# drop an echoed <text> envelope and surrounding blank lines
+python_free_clean() { sed -e '1s/^[[:space:]]*<text>[[:space:]]*//' -e '$s/[[:space:]]*<\/text>[[:space:]]*$//'; }
+python_free_clean < "$TMP/raw" > "$TMP/out"
+[ -n "$(tr -d '[:space:]' < "$TMP/out" | head -c 1)" ] || fail "the local model returned no text"
+[ "$SERVICE" = 1 ] && command -v osascript >/dev/null 2>&1 && \
+  osascript -e "display notification \"$(L 'ERI server unreachable: used the local model')\" with title \"ERI Writing Tools\"" >/dev/null 2>&1
+emit

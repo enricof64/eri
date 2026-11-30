@@ -33,7 +33,7 @@ def _serve(fake, ids):
 
 
 def test_a_renamed_alias_is_named_in_the_log(env, caplog):
-    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "locale-1"])        # qwen3.8-27b is gone
+    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "locale-1", "locale-1-low", "locale-1-tastiera"])        # qwen3.8-27b is gone
     with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
         missing = asyncio.run(alias_check.check())
     assert missing == ["qwen3.8-27b"]
@@ -42,7 +42,7 @@ def test_a_renamed_alias_is_named_in_the_log(env, caplog):
 
 
 def test_everything_served_says_nothing(env, caplog):
-    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b"])
+    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b", "locale-1-low", "locale-1-tastiera"])
     with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
         assert asyncio.run(alias_check.check()) == []
     assert caplog.text == ""

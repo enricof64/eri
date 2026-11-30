@@ -1,0 +1,9 @@
+# id	menu name (Services / right-click)	eri-text arguments	suggested shortcut (@=cmd ~=option ^=ctrl)	Italian menu name (ServicesMenu.strings)
+correct	ERI - Fix spelling and grammar	correct	@~^c	ERI - Correggi ortografia e grammatica
+rewrite	ERI - Rewrite	rewrite	@~^r	ERI - Riscrivi
+formal	ERI - Make more formal	formal	@~^f	ERI - Più formale
+shorter	ERI - Make shorter	shorter	@~^s	ERI - Più breve
+friendlier	ERI - Make friendlier	friendlier	@~^l	ERI - Più amichevole
+summarize	ERI - Summarize	summarize	@~^m	ERI - Riassumi
+translate-en	ERI - Translate to English	translate --lang en	@~^e	ERI - Traduci in inglese
+translate-it	ERI - Translate to Italian	translate --lang it	@~^i	ERI - Traduci in italiano

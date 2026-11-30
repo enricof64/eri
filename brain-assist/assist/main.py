@@ -38,6 +38,7 @@ from .messaging import router as messaging_router
 from .gifs import router as gifs_router
 from . import approval_policy, approvals, auth_exchange, desktop_login, desktops, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
+from .text_transform import router as text_transform_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
 from .history.attachment_routes import router as attachment_router
@@ -267,6 +268,7 @@ app.include_router(ticket_sync_router)  # a project's tracker: status, import pr
 # SPEC §70: POST /hooks/github/{hook_id} is NOT on this port — it has its own
 # listener (tickets/sync/hooks.py, TICKETS_WEBHOOK_PORT) serving that path only.
 app.include_router(project_move_router)  # move a project to another space (SPEC §57)
+app.include_router(text_transform_router)  # SPEC §797: Writing Tools (fix/rewrite/translate a selection)
 app.include_router(push_router)  # notifiche UnifiedPush (SPEC 4.A)
 app.include_router(app_brain_router)   # sezioni dell'app (Memorie, Diario, File, Mappa, Grafo, Sistema)
 app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola lettura)
