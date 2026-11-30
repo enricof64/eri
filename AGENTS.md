@@ -45,6 +45,18 @@ OpenAI-compatible model. The architecture diagram is in
 Each service directory has the same name as its compose service and its
 published image (`.github/images.json`); a rename moves all three together.
 
+## Before every push: `scripts/precheck.sh`
+
+Run `scripts/precheck.sh` (agents: always, before `git push` and before opening or
+updating a PR). It reads `git diff origin/main...HEAD`, runs only the checks the
+touched files can break (conflict with `origin/main`, commit hygiene, ruff, i18n
+and UI lint, SPEC numbers, privacy-guard, pins/licences/runner rules, the touched
+tests, the Android hard-coded-string ratchet), cheapest first, offline, no model.
+`--fast` keeps to the seconds-long ones, `--all` runs everything. Exit 0 means push;
+exit 1 means fix first (a `skip` line is a check that could not run, not a pass).
+It is a filter, not the judge: CI still runs the full set. Details:
+[`docs/dev/ci-policy.md`](docs/dev/ci-policy.md#before-you-push-scriptsprecheck-sh).
+
 ## Run the checks exactly as CI does
 
 The CI is `.github/workflows/checks.yml`. Python is 3.14 (production, every

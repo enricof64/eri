@@ -6,6 +6,35 @@ turn every extra heavy run into queue time. So a push to a pull request runs
 only the **light** checks; the **heavy** ones run **once**, on the branch that
 is about to be merged.
 
+## Before you push: `scripts/precheck.sh`
+
+Every red PR run costs runner minutes and a queue slot, and most of the recent ones
+were something a local check catches in seconds (i18n lint on a dynamic key, ruff, a
+duplicate SPEC number, privacy-guard, the Android hard-coded-string ratchet, a
+conflict with `main`). So, **before every push**:
+
+```
+scripts/precheck.sh            # the checks the files you touched can break, cheapest first
+scripts/precheck.sh --fast     # only the ones that take seconds (no pytest, no tsc)
+scripts/precheck.sh --all      # everything, whatever you touched; whole suites of touched dirs
+scripts/precheck.sh --list     # what it would run
+```
+
+It diffs `HEAD` against `origin/main` (as last fetched: `git fetch` first if you want a
+fresh conflict check) plus your uncommitted files, needs no network and starts no
+model, prints one line per check and at most a dozen lines of any failure, and exits
+0 (push), 1 (a check failed) or 2 (cannot run). A `skip` means the tool or script was
+missing, never a pass. Covered: conflict with `origin/main` (`git merge-tree`, names
+the files), commit hygiene (session link, `Co-Authored-By`, personal e-mail),
+SPEC sections, prompt-language, runner-guard, pin-check, licence-check, migrations
+gate, i18n-lint / roundtrip / check, ui-lint, ruff, a port of the Android
+`NoHardCodedStringsTest` ratchet (no Gradle needed), privacy-guard (the engine and
+config as on the base, like CI; without gitleaks the secrets scan is left to CI),
+the dashboard node tests (with `TZ=UTC`, like the runners), touched pytest files and
+the `test_<module>.py` of touched sources, `eri-pi` tsc when `node_modules` exists.
+Not covered: Gradle tests, images, whole suites (use `--all`), gitleaks without the
+binary. It does not replace CI and changes no workflow. Tests: `tests/test_precheck.py`.
+
 ## The merge train: the heavy set once for a batch (since 2026-11-30)
 
 `ci:full` on every PR still means one heavy run per PR. The normal way to merge

@@ -200,6 +200,11 @@ it) must be resolved by hand; CI stays red until they are.
 
 ## CI cost: light on every push, heavy once
 
+**Before you push, run `scripts/precheck.sh`.** It runs, in seconds and offline,
+only the checks your change can turn red (lint, i18n, SPEC numbers, privacy-guard,
+the touched tests, conflicts with `origin/main`); `--fast` and `--all` are the
+shorter and the longer variants. A red CI run costs everyone queue time.
+
 A push to a PR runs only the light checks. Tests, images and the Android build
 run when the PR has the label `ci:full` (add it with
 `gh pr edit <N> --add-label ci:full` when the branch is ready; it then reruns on

@@ -13,6 +13,10 @@
 If a test needs a live service to pass, it is testing the service, not the
 code. A suite runs in seconds, anywhere, on Python 3.14.
 
+**Before you push: `scripts/precheck.sh`** runs only the checks your diff against
+`origin/main` can turn red (`--fast` for the seconds-long ones, `--all` for everything),
+offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
+
 ## Suites and how to run them
 
 | Suite | Command (from the repo root) | Doubles live in |

@@ -132,6 +132,12 @@ riprodurre il problema. Guida completa: [`docs/dev/testing-and-ci.md`](docs/dev/
 
 ### Costo della CI: leggero a ogni push, pesante una volta
 
+**Prima di fare push, lancia `scripts/precheck.sh`.** In pochi secondi e senza rete
+esegue solo i controlli che la tua modifica può far diventare rossi (lint, i18n,
+numeri di SPEC, privacy-guard, i test toccati, conflitti con `origin/main`);
+`--fast` e `--all` sono le varianti più corta e più lunga. Una CI rossa costa
+tempo di coda a tutti.
+
 Un push su una PR esegue solo i controlli leggeri. Test, immagini e build
 Android partono con l'etichetta `ci:full` (`gh pr edit <N> --add-label ci:full`
 quando il ramo è pronto; poi si rifanno a ogni push successivo) oppure a
