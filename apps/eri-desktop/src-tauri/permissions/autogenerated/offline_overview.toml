@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-offline-overview"
+description = "Enables the offline_overview command without any pre-configured scope."
+commands.allow = ["offline_overview"]
+
+[[permission]]
+identifier = "deny-offline-overview"
+description = "Denies the offline_overview command without any pre-configured scope."
+commands.deny = ["offline_overview"]

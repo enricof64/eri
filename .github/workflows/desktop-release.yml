@@ -13,10 +13,15 @@
 # Installers go straight to the GitHub Release (no upload-artifact: the account's artifact storage quota
 # can be full for hours, and the Release is where they are wanted anyway).
 #
-# Unsigned: no Apple Developer ID or Windows certificate is configured, so the
-# .dmg is not notarized (first launch: System Settings → Privacy & Security → Open Anyway; ad-hoc signed so the
-# microphone entitlement applies) and the .msi trips
-# SmartScreen. Signing needs secrets this repository does not hold.
+# Signing (SPEC §762). Everything below is optional and SECRET-DRIVEN; with no secret the build falls back to what it always was
+# (macOS ad-hoc signed, not notarized: first launch System Settings → Privacy & Security → Open Anyway; the .msi trips SmartScreen)
+# and says so with a warning, it does not fail:
+#   Apple (macOS legs):  APPLE_CERTIFICATE (Developer ID Application .p12, base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY
+#                        («Developer ID Application: Name (TEAMID)») = signed with the hardened runtime;
+#                        + APPLE_API_ISSUER, APPLE_API_KEY (key id), APPLE_API_KEY_CONTENT (the .p8 text) = notarized and stapled.
+#                        The certificate lives in a throwaway keychain (random password made in the job) that is deleted at the end.
+#   Updater (all legs):  TAURI_SIGNING_PRIVATE_KEY (+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD): signs the update bundles and publishes the
+#                        manifests the apps read (`latest-<product>-<platform>.json` on the fixed pre-release `desktop-latest`).
 #
 # Pinned: Rust 1.100.0, Tauri CLI 2.12.4 (prebuilt, from npm), `--locked` so the
 # committed Cargo.lock is what is built.
@@ -70,7 +75,11 @@ jobs:
           case "$TAG" in desktop-v*) ;; *) echo "tag must be desktop-v*"; exit 1;; esac
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --title "ERI Chat, Brain, Note, Task ${TAG#desktop-v}" \
-              --notes "Unsigned builds (ERI Chat, ERI Brain, ERI Note and ERI Task, each a .dmg and an .msi). macOS: System Settings → Privacy & Security → Open Anyway the first time (or xattr -dr com.apple.quarantine on the .app). Windows: SmartScreen → More info → Run anyway."
+              --notes "ERI Chat, ERI Brain, ERI Note and ERI Task, each a .dmg and an .msi. If the macOS build is not notarized (no Apple secrets were set when it was built): System Settings → Privacy & Security → Open Anyway the first time (or xattr -dr com.apple.quarantine on the .app). Windows: SmartScreen → More info → Run anyway."
+          # the fixed release the apps' updater reads (SPEC §762): a pre-release, because the Android tags and releases share this repository
+          gh release view desktop-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create desktop-latest --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "ERI desktop update feed" \
+              --notes "Managed by the desktop-release workflow: the small manifests the desktop apps read to update themselves. Nothing to download here."
 
   build:
     name: ${{ matrix.name }}
@@ -83,14 +92,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { product: chat, pname: "ERI Chat", name: "ERI Chat, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
-          - { product: brain, pname: "ERI Brain", name: "ERI Brain, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
-          - { product: note, pname: "ERI Note", name: "ERI Note, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
-          - { product: task, pname: "ERI Task", name: "ERI Task, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: dmg, ext: .dmg }
-          - { product: chat, pname: "ERI Chat", name: "ERI Chat, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
-          - { product: brain, pname: "ERI Brain", name: "ERI Brain, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
-          - { product: note, pname: "ERI Note", name: "ERI Note, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
-          - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi }
+          # `app` next to `dmg`: the updater's .app.tar.gz is made from the .app bundle. `plat` = the updater's {{target}}-{{arch}}.
+          - { product: chat, pname: "ERI Chat", name: "ERI Chat, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg", ext: .dmg, plat: darwin-aarch64 }
+          - { product: brain, pname: "ERI Brain", name: "ERI Brain, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg", ext: .dmg, plat: darwin-aarch64 }
+          - { product: note, pname: "ERI Note", name: "ERI Note, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg", ext: .dmg, plat: darwin-aarch64 }
+          - { product: task, pname: "ERI Task", name: "ERI Task, macOS arm64 (.dmg)", os: macos-15, target: aarch64-apple-darwin, bundles: "app,dmg", ext: .dmg, plat: darwin-aarch64 }
+          - { product: chat, pname: "ERI Chat", name: "ERI Chat, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
+          - { product: brain, pname: "ERI Brain", name: "ERI Brain, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
+          - { product: note, pname: "ERI Note", name: "ERI Note, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
+          - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -135,11 +145,106 @@ jobs:
         if: steps.have.outputs.skip != 'true'
         shell: bash
         run: npm install --global @tauri-apps/cli@2.12.4
+      - name: Tag matches the app version
+        if: steps.have.outputs.skip != 'true' && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != '')
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          v=$(node -p "require('./apps/eri-desktop/src-tauri/tauri.conf.json').version")
+          [ "$TAG" = "desktop-v$v" ] || { echo "::error::tag $TAG does not match the app version $v (tauri.conf.json): the update feed would announce the wrong version"; exit 1; }
+      # ── Apple signing (macOS legs; SPEC §762). No secret = the ad-hoc build of before, with a warning. ──
+      - name: Apple signing material
+        id: apple
+        if: steps.have.outputs.skip != 'true' && runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          echo "signed=false" >> "$GITHUB_OUTPUT"; echo "notarized=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "::warning title=macOS build NOT signed with a Developer ID::APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD or APPLE_SIGNING_IDENTITY is not set: building AD-HOC signed, not notarized (users need «Open Anyway»)."
+            exit 0
+          fi
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          KEYCHAIN="$RUNNER_TEMP/eri-signing.keychain-db"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/eri-cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/eri-cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" >/dev/null
+          rm -f "$RUNNER_TEMP/eri-cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          # codesign looks the identity up in the search list: put ours first, keep the others
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -F -q "$APPLE_SIGNING_IDENTITY" || {
+            echo "::error::the certificate does not contain the identity named in APPLE_SIGNING_IDENTITY"; exit 1; }
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          # the identity goes in as a config overlay (env alone would not beat the ad-hoc "-" of tauri.conf.json); hardened runtime comes with a real identity
+          node -e 'require("fs").writeFileSync("apps/eri-desktop/src-tauri/tauri.ci-sign.conf.json", JSON.stringify({bundle:{macOS:{signingIdentity:process.env.APPLE_SIGNING_IDENTITY}}}))'
+          if [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_CONTENT" ]; then
+            KEYFILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            ( umask 077; printf '%s' "$APPLE_API_KEY_CONTENT" > "$KEYFILE" )
+            echo "APPLE_API_KEY_PATH=$KEYFILE" >> "$GITHUB_ENV"
+            echo "notarized=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=macOS build signed but NOT notarized::APPLE_API_ISSUER, APPLE_API_KEY or APPLE_API_KEY_CONTENT is not set: Gatekeeper will still warn on first launch."
+          fi
+      # ── Updater signing (all legs): without the key the build has no update bundles and publishes no manifest. ──
+      - name: Updater signing key
+        id: updater
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning title=No update bundles::TAURI_SIGNING_PRIVATE_KEY is not set: the installers are built but the apps will not be able to update to this version."
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          else
+            echo '{"bundle":{"createUpdaterArtifacts":true}}' > apps/eri-desktop/src-tauri/tauri.ci-updater.conf.json
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build
         if: steps.have.outputs.skip != 'true'
         shell: bash
         working-directory: apps/eri-desktop/src-tauri
-        run: tauri build --config "tauri.${{ matrix.product }}.conf.json" --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Tauri notarizes and staples when these three are present (and only then); the certificate itself was imported above
+          APPLE_API_ISSUER: ${{ steps.apple.outputs.notarized == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ steps.apple.outputs.notarized == 'true' && secrets.APPLE_API_KEY || '' }}
+        run: |
+          set -e
+          args=(--config "tauri.${{ matrix.product }}.conf.json")
+          [ -f tauri.ci-sign.conf.json ] && args+=(--config tauri.ci-sign.conf.json)
+          [ -f tauri.ci-updater.conf.json ] && args+=(--config tauri.ci-updater.conf.json)
+          # an empty APPLE_API_* must not reach the bundler as «set but empty»
+          [ -z "$APPLE_API_ISSUER" ] && unset APPLE_API_ISSUER APPLE_API_KEY || true
+          tauri build "${args[@]}" --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
+      - name: Verify the macOS signature
+        if: steps.have.outputs.skip != 'true' && steps.apple.outputs.signed == 'true'
+        shell: bash
+        run: |
+          set -e
+          app=$(ls -d "apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/${{ matrix.pname }}.app")
+          codesign --verify --strict --deep --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 | grep -E "Authority=Developer ID Application|flags=.*runtime" | sed 's/^/  /'
+          codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime" || { echo "::error::hardened runtime is missing: Apple will refuse to notarize"; exit 1; }
+          codesign -d --entitlements - "$app" 2>/dev/null | grep -q "device.audio-input" || { echo "::error::the microphone entitlement is missing from the signed app"; exit 1; }
+          if [ "${{ steps.apple.outputs.notarized }}" = true ]; then
+            xcrun stapler validate "$app"
+            spctl -a -vv -t exec "$app"
+          fi
       - name: Upload to the Release
         if: steps.have.outputs.skip != 'true' && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != '')
         shell: bash
@@ -158,3 +263,35 @@ jobs:
             (cd "$dir" && if command -v sha256sum >/dev/null; then sha256sum "$dotted" > "$dotted.sha256"; else shasum -a 256 "$dotted" > "$dotted.sha256"; fi)
             gh release upload "$TAG" "$dir/$dotted" "$dir/$dotted.sha256" --repo "$GITHUB_REPOSITORY" --clobber
           done
+      # The update bundle (macOS: the .app as .tar.gz; Windows: the .msi itself) with its signature, and the one-platform manifest the
+      # apps read from the fixed `desktop-latest` release. Only when the updater key was available.
+      - name: Publish the update bundle and its manifest
+        if: steps.have.outputs.skip != 'true' && steps.updater.outputs.on == 'true' && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != '')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -e
+          bundle="apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          version=$(node -p "require('./apps/eri-desktop/src-tauri/tauri.conf.json').version")
+          pname="${{ matrix.pname }}"; dotted="${pname// /.}"
+          if [ "${{ runner.os }}" = macOS ]; then
+            src="$bundle/macos/$pname.app.tar.gz"; asset="${dotted}_${version}_aarch64.app.tar.gz"
+          else
+            src=$(ls "$bundle"/msi/"$pname"_*.msi | head -1); asset="$(basename "$src")"; asset="${asset// /.}"
+          fi
+          [ -f "$src" ] && [ -f "$src.sig" ] || { echo "::error::no update bundle or no .sig next to it ($src)"; exit 1; }
+          mkdir -p out && cp "$src" "out/$asset" && cp "$src.sig" "out/$asset.sig"
+          python3 apps/eri-desktop/scripts/latest_json.py --version "$version" --platform "${{ matrix.plat }}" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset" --sig-file "out/$asset.sig" \
+            --notes "${{ matrix.pname }} $version" --out "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json"
+          gh release upload "$TAG" "out/$asset" "out/$asset.sig" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload desktop-latest "out/latest-${{ matrix.product }}-${{ matrix.plat }}.json" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove the signing material
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          [ -n "${KEYCHAIN_PATH:-}" ] && security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          [ -n "${APPLE_API_KEY_PATH:-}" ] && rm -f "$APPLE_API_KEY_PATH" || true
+          rm -f "$RUNNER_TEMP/eri-cert.p12" apps/eri-desktop/src-tauri/tauri.ci-sign.conf.json || true

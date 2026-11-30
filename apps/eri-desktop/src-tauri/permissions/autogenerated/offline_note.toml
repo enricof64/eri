@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-offline-note"
+description = "Enables the offline_note command without any pre-configured scope."
+commands.allow = ["offline_note"]
+
+[[permission]]
+identifier = "deny-offline-note"
+description = "Denies the offline_note command without any pre-configured scope."
+commands.deny = ["offline_note"]

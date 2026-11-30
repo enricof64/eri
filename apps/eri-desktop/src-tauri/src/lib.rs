@@ -21,11 +21,21 @@ mod computer;
 mod computer_policy;
 mod computer_ui;
 mod config;
+mod continuity;
+#[cfg(target_os = "macos")]
+mod mac_continuity;
 mod device_channel;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod mac_notify;
+mod notifier;
+mod nativemenu;
+mod offline;
 mod pill;
 mod product;
+mod updater;
+mod session_store;
 
 use config::Config;
 use product::{Main, Product};
@@ -223,6 +233,13 @@ async fn save_config(
         pill_bar_pos: old.pill_bar_pos,
         computer_use: old.computer_use,
         computer_level: old.computer_level,
+        auto_update: old.auto_update,
+        notifications: old.notifications,
+        notify_poll_seconds: old.notify_poll_seconds,
+        native_look: old.native_look,
+        zoom: old.zoom,
+        handoff: old.handoff,
+        spotlight: old.spotlight,
     };
     config::save(&state.path, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
@@ -410,7 +427,27 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
             }
         }
     }
+    if !quick {
+        // SPEC §763: the chat page takes files dropped on the conversation (HTML5 drag and drop); Tauri's own drop handler would swallow them
+        b = b.disable_drag_drop_handler();
+        #[cfg(target_os = "macos")]
+        if app.state::<State>().cfg.lock().unwrap().native_look {
+            use tauri::window::{Effect, EffectState, EffectsBuilder};
+            use tauri::TitleBarStyle;
+            // title bar blended into the window (no title text, traffic lights stay), the system's header material behind it
+            b = b
+                .title_bar_style(TitleBarStyle::Transparent)
+                .hidden_title(true)
+                .effects(EffectsBuilder::new().effect(Effect::HeaderView).state(EffectState::FollowsWindowActiveState).build());
+        }
+    }
     let w = b.build()?;
+    if !quick {
+        let zoom = app.state::<State>().cfg.lock().unwrap().zoom;
+        if (zoom - 1.0).abs() > f64::EPSILON {
+            let _ = w.set_zoom(zoom);
+        }
+    }
     if quick {
         let blur_app = app.clone();
         w.on_window_event(move |e| match e {
@@ -437,6 +474,20 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
         });
     }
     Ok(w)
+}
+
+/// Opens `page` (a path and query of the server's own origin, from `notifier::link_to_page`) in the main window and brings it forward.
+/// Opens `page` (a path and query of the server's own origin) in the main window and brings it forward.
+pub(crate) fn open_page(app: &AppHandle, page: &str) {
+    let kind = main_kind(app);
+    show(app, kind);
+    if let (Some(base), Some(w)) = (server(app), app.get_webview_window(kind.label())) {
+        if page != "/" {
+            if let Ok(url) = base.join(page) {
+                let _ = w.navigate(url);
+            }
+        }
+    }
 }
 
 /// Hides the quick chat, remembering where it was (when the setting allows).
@@ -534,6 +585,11 @@ fn show(app: &AppHandle, kind: Kind) {
     };
     let w = match app.get_webview_window(kind.label()) {
         Some(w) => w,
+        // SPEC §765: the server does not answer and there is a saved copy: the read-only window instead of an error page
+        None if kind == main_kind(app) && !offline::reachable(&base) && offline::has_copy(app) => {
+            offline::show_window(app);
+            return;
+        }
         None => match build(app, kind, &base) {
             Ok(w) => w,
             Err(e) => {
@@ -556,6 +612,11 @@ fn show(app: &AppHandle, kind: Kind) {
     }
     let _ = w.show();
     let _ = w.set_focus();
+}
+
+/// The product's main window (used when the offline window finds the server again).
+pub(crate) fn open_main(app: &AppHandle) {
+    show(app, main_kind(app));
 }
 
 /// Opens a sibling app through its scheme (`eri-brain://open`: no data in it) and, when that fails (not installed) or the
@@ -737,28 +798,44 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "computer_stop" => computer_ui::stop_now(&h),
         "signin" => auth::sign_in(&h),
         "signout" => auth::sign_out(&h),
+        "update" => updater::check_now(&h),
+        "read_all" => notifier::mark_all_read(&h),
+        "zoom_in" => nativemenu::zoom(&h, 1),
+        "zoom_out" => nativemenu::zoom(&h, -1),
+        "zoom_reset" => nativemenu::zoom(&h, 0),
+        "help_site" | "help_issue" => nativemenu::open_help(&h, &id),
+        "offline" => offline::show_window(&h),
         "reload" => auth::reload(&h),
         _ => {}
     });
 }
 
-/// The macOS menu bar: without it ⌘, ⌘C ⌘V ⌘Q do nothing and there is no way back to the server
-/// settings when a window shows a blank page. «Server and shortcut…» is ⌘,.
+/// The menu bar (SPEC §763): App, Edit, View, Go, Account, Window, Help. Without it ⌘, ⌘C ⌘V ⌘Q do nothing and there is no way back to
+/// the server settings when a window shows a blank page. «Server and shortcut…» is ⌘,.
 fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
     let p = product(app);
     let item = |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
+    let sep = || PredefinedMenuItem::separator(app);
     let eri = Submenu::with_items(
         app,
         p.name,
         true,
         &[
             &PredefinedMenuItem::about(app, None, None)?,
-            &PredefinedMenuItem::separator(app)?,
+            &sep()?,
+            &item("update", "Check for Updates…", None)?,
+            &sep()?,
             &item("setup", setup_label(p), Some("CmdOrCtrl+,"))?,
-            &PredefinedMenuItem::separator(app)?,
+            &sep()?,
+            #[cfg(target_os = "macos")]
+            &PredefinedMenuItem::services(app, None)?,
+            #[cfg(target_os = "macos")]
+            &sep()?,
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
+            #[cfg(target_os = "macos")]
+            &PredefinedMenuItem::show_all(app, None)?,
+            &sep()?,
             &item("quit", &format!("Quit {}", p.name), Some("CmdOrCtrl+Q"))?,
         ],
     )?;
@@ -769,11 +846,26 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
         &[
             &PredefinedMenuItem::undo(app, None)?,
             &PredefinedMenuItem::redo(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
+            &sep()?,
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &item("reload", "Reload", Some("CmdOrCtrl+R"))?,
+            &item("offline", "Offline Copy (read-only)", None)?,
+            &sep()?,
+            &item("zoom_in", "Zoom In", Some("CmdOrCtrl+="))?,
+            &item("zoom_out", "Zoom Out", Some("CmdOrCtrl+-"))?,
+            &item("zoom_reset", "Actual Size", Some("CmdOrCtrl+0"))?,
+            &sep()?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
     let go = match p.main {
@@ -792,17 +884,30 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
         true,
         &[
             &item("signin", "Sign in…", Some("CmdOrCtrl+L"))?,
-            &item("reload", "Reload", Some("CmdOrCtrl+R"))?,
             &item("signout", "Sign out", None)?,
+            &sep()?,
+            &item("read_all", "Mark all notifications as read", None)?,
         ],
     )?;
     let window = Submenu::with_items(
         app,
         "Window",
         true,
-        &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::close_window(app, None)?],
+        &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?, &sep()?, &PredefinedMenuItem::close_window(app, None)?],
     )?;
-    app.set_menu(Menu::with_items(app, &[&eri, &edit, &go, &account, &window])?)?;
+    let help = Submenu::with_items(
+        app,
+        "Help",
+        true,
+        &[&item("help_site", "ERI on GitHub", None)?, &item("help_issue", "Report an Issue…", None)?],
+    )?;
+    #[cfg(target_os = "macos")]
+    {
+        // the system adds its own entries (window list, the Help search field) to these two
+        let _ = window.set_as_windows_menu_for_nsapp();
+        let _ = help.set_as_help_menu_for_nsapp();
+    }
+    app.set_menu(Menu::with_items(app, &[&eri, &edit, &view, &go, &account, &window, &help])?)?;
     Ok(())
 }
 
@@ -828,6 +933,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("computer_stop", "STOP ERI NOW (computer use)")?)?;
     menu.append(&item("signin", "Sign in…")?)?;
+    menu.append(&item("read_all", "Mark all notifications as read")?)?;
     menu.append(&item("signout", "Sign out")?)?;
     menu.append(&item("setup", setup_label(p))?)?;
     menu.append(&item("quit", "Quit")?)?;
@@ -864,11 +970,20 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(notifier::plugin())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_denylist(&["quick", "setup", "approve", "indicator"])
+                .with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED | tauri_plugin_window_state::StateFlags::FULLSCREEN)
+                .build(),
+        )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
         // an app started that way gets `--autostart` and stays in the tray
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);
@@ -903,8 +1018,14 @@ pub fn run() {
             if !(at_login && server(&handle).is_some()) {
                 show(&handle, main_kind(&handle));
             }
+            session_store::start(&handle); // SPEC §764: before the sign-in check decides the session is gone
             auth::auto_sign_in(&handle);
             start_device_channel(&handle);
+            updater::start(&handle);
+            notifier::start(&handle);
+            offline::start(&handle);
+            continuity::remember_app(&handle);
+            continuity::start(&handle);
             Ok(())
         })
         // Closing the chat/dashboard window keeps the app in the tray, ready

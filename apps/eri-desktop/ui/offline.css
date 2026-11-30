@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #1d1d1f; --mute: #6e6e73; --line: #d2d2d7; --warn: #fff4d6; --warnfg: #5c4400; --sel: #e8f0fe; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --fg: #f2f2f7; --mute: #98989d; --line: #3a3a3c; --warn: #3b3000; --warnfg: #ffe39a; --sel: #26324a; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); height: 100vh; display: flex; flex-direction: column; }
+#banner { background: var(--warn); color: var(--warnfg); padding: 8px 14px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid var(--line); }
+#banner #saved { flex: 1; opacity: .85; }
+button { font: inherit; cursor: pointer; }
+#tabs { display: flex; gap: 6px; padding: 8px 14px 0; }
+#tabs button { border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 6px 6px 0 0; padding: 4px 12px; }
+#tabs button[aria-pressed="true"] { background: var(--sel); }
+#layout { flex: 1; display: grid; grid-template-columns: 300px 1fr; min-height: 0; border-top: 1px solid var(--line); }
+#list { list-style: none; margin: 0; padding: 0; overflow: auto; border-right: 1px solid var(--line); }
+#list li { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+#list li[aria-selected="true"] { background: var(--sel); }
+#list .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list .s { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view { overflow: auto; padding: 14px 18px; }
+.msg { margin: 0 0 12px; max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg .who { color: var(--mute); font-size: 12px; margin-bottom: 2px; }
+.msg.user .body { background: var(--sel); border-radius: 10px; padding: 6px 10px; display: inline-block; }
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; }
+.empty { color: var(--mute); padding: 14px 18px; }

@@ -47,6 +47,31 @@ pub struct Config {
     /// Phase 3b: autonomy level while `computer_use` is on: 1 ask always (default), 2 ask for new things, 3 auto with log. Anything else is off.
     #[serde(default = "level_one")]
     pub computer_level: u8,
+    /// SPEC §762: check for updates in the background (daily) and offer them; the menu item «Check for Updates…» always works.
+    #[serde(default = "yes")]
+    pub auto_update: bool,
+    /// SPEC §761: native notifications and the Dock badge from the server's notification archive. On by default.
+    #[serde(default = "yes")]
+    pub notifications: bool,
+    /// SPEC §761: seconds between two asks of the archive (0 = the default, 30; clamped to 10..600).
+    #[serde(default)]
+    pub notify_poll_seconds: u32,
+    /// SPEC §763. macOS: title bar blended into the window with the system's header material. On by default; `false` = the plain title bar.
+    #[serde(default = "yes")]
+    pub native_look: bool,
+    /// SPEC §763. Page zoom of the chat/dashboard windows (View menu); 1.0 = 100%.
+    #[serde(default = "one")]
+    pub zoom: f64,
+    /// SPEC §766. macOS: advertise the current page to nearby iPhone/iPad (Handoff). Off by default.
+    #[serde(default)]
+    pub handoff: bool,
+    /// SPEC §766. macOS: index conversation and note TITLES in Spotlight. Off by default.
+    #[serde(default)]
+    pub spotlight: bool,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 fn level_one() -> u8 {
@@ -75,6 +100,13 @@ impl Default for Config {
             pill_bar_pos: None,
             computer_use: false,
             computer_level: 1,
+            auto_update: true,
+            notifications: true,
+            notify_poll_seconds: 0,
+            native_look: true,
+            zoom: 1.0,
+            handoff: false,
+            spotlight: false,
         }
     }
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "offline",
+  "description": "The bundled offline window (SPEC 765): it may read the stored read-only copy and ask the app to try the server again, nothing else. Never add `remote.urls`.",
+  "windows": ["offline"],
+  "permissions": ["allow-offline-overview", "allow-offline-conversation", "allow-offline-note", "allow-offline-retry"]
+}

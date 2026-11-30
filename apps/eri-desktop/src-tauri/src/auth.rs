@@ -43,7 +43,7 @@ const MAX_HEAD: usize = 8 * 1024;
 const WAIT: Duration = Duration::from_secs(300);
 const MAX_REJECTS: u32 = 16;
 const HEAD_DEADLINE: Duration = Duration::from_secs(5);
-const MAX_COOKIE_AGE_S: i64 = 400 * 24 * 3600;
+pub(crate) const MAX_COOKIE_AGE_S: i64 = 400 * 24 * 3600;
 
 // ── random values (pure) ────────────────────────────────────────────────────
 
@@ -198,11 +198,11 @@ struct ClaimBody {
     cookies: Vec<Claimed>,
 }
 
-fn cookie_name_ok(n: &str) -> bool {
+pub(crate) fn cookie_name_ok(n: &str) -> bool {
     n.starts_with(SESSION_PREFIX) && n.len() <= 128 && n.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
 }
 
-fn cookie_value_ok(v: &str) -> bool {
+pub(crate) fn cookie_value_ok(v: &str) -> bool {
     // RFC 6265 cookie-octet
     !v.is_empty()
         && v.len() <= 4096
@@ -264,6 +264,17 @@ fn notice(app: &AppHandle, msg: &str) {
             let _ = w2.set_title(p.name);
         });
     }
+}
+
+pub(crate) fn http_agent() -> ureq::Agent {
+    agent()
+}
+
+/// The `Cookie` header of the web view's session for `server` (SPEC §761: the notifier asks the archive as the signed-in person). None: no session cookie.
+/// The `Cookie` header of the web view's session for `server` (SPEC §761 and §765: background requests as the signed-in person). None: no session cookie.
+pub(crate) fn session_cookie_header(app: &AppHandle, server: &Url) -> Option<String> {
+    let cookies = any_window(app).map(|w| session_cookies(&w, server)).unwrap_or_default();
+    (!cookies.is_empty()).then(|| cookie_header(&cookies))
 }
 
 fn agent() -> ureq::Agent {
@@ -378,7 +389,7 @@ fn claim_full(server: &Url, ticket: &str, verifier: &str) -> Result<(Vec<Claimed
 }
 
 /// Any window works for the cookie store: all of them share one.
-fn any_window(app: &AppHandle) -> Option<WebviewWindow> {
+pub(crate) fn any_window(app: &AppHandle) -> Option<WebviewWindow> {
     for label in ["chat", "dashboard", "quick", "setup"] {
         if let Some(w) = app.get_webview_window(label) {
             return Some(w);
@@ -387,7 +398,7 @@ fn any_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.webview_windows().into_values().next()
 }
 
-fn session_cookies(w: &WebviewWindow, server: &Url) -> Vec<Cookie<'static>> {
+pub(crate) fn session_cookies(w: &WebviewWindow, server: &Url) -> Vec<Cookie<'static>> {
     w.cookies_for_url(server.clone())
         .unwrap_or_default()
         .into_iter()
@@ -395,7 +406,7 @@ fn session_cookies(w: &WebviewWindow, server: &Url) -> Vec<Cookie<'static>> {
         .collect()
 }
 
-fn delete_session_cookies(w: &WebviewWindow, server: &Url) {
+pub(crate) fn delete_session_cookies(w: &WebviewWindow, server: &Url) {
     for c in session_cookies(w, server) {
         let _ = w.delete_cookie(c);
     }
@@ -411,7 +422,7 @@ fn page_for(app: &AppHandle, label: &str) -> Option<&'static str> {
 }
 
 /// Loads every server window again (they hold the page of the old session).
-fn reload_windows(app: &AppHandle, server: &Url) {
+pub(crate) fn reload_windows(app: &AppHandle, server: &Url) {
     for (label, w) in app.webview_windows() {
         if let Some(url) = page_for(app, &label).and_then(|p| server.join(p).ok()) {
             let _ = w.navigate(url);
@@ -440,6 +451,7 @@ fn run(app: &AppHandle, server: &Url, gen: u64) -> Result<(), Stop> {
         for c in &cookies {
             w.set_cookie(build_cookie(server, c)).or_else(|_| fail("the web view refused the session cookie"))?;
         }
+        crate::session_store::save_soon(app); // SPEC §764: a copy in the system's credential store
         // Computer use (off unless the server and `config.json` both say so): keep the device grant; the sign-in itself never fails for it.
         if let Some(g) = grant {
             let path = app.state::<crate::State>().path.clone();
@@ -504,6 +516,9 @@ pub fn sign_out(app: &AppHandle) {
         if let Some(w) = any_window(&app) {
             delete_session_cookies(&w, &server);
         }
+        crate::session_store::forget(&app, &server); // SPEC §764: and the copy in the credential store
+        crate::offline::forget(&app.state::<crate::State>().path); // SPEC §765: the readable copy goes with the session
+        crate::continuity::forget(&app); // SPEC §766: and the titles in the system index
         reload_windows(&app, &server);
     });
 }

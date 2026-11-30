@@ -21,6 +21,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-deep-link = "2"
+# SPEC §763: the chat/dashboard windows remember position and size (the quick chat and setup have their own logic, see lib.rs)
+tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -37,12 +39,29 @@ tungstenite = { version = "=0.30.0", default-features = false, features = ["hand
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "=0.7.1"
 
+# SPEC §762: automatic updates from the GitHub release feed, and the dialogs that ask
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
+
 # SPEC §518, quick chat above full-screen apps and the selection/front-app context: AppKit and the Accessibility API.
 # Versions already in Cargo.lock through tao/tauri; no new crate for them.
 [target.'cfg(target_os = "macos")'.dependencies]
+# SPEC §764: the session in the system's credential store (macOS Keychain, Windows Credential Manager)
+keyring = { version = "=3.6.3", default-features = false, features = ["apple-native"] }
 objc2 = "=0.6.5"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "libc"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSResponder", "NSWorkspace", "NSRunningApplication", "NSApplication", "libc"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSArray", "NSError", "NSObject", "NSThread", "NSURL", "NSUserActivity", "NSDictionary"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotification", "UNNotificationSound", "UNNotificationSettings", "UNNotificationTrigger", "UNError"] }
+block2 = "0.6"
+# SPEC §766: Spotlight index of titles
+objc2-core-spotlight = "0.3"
+
+# SPEC §761: Windows/Linux get a plain toast through the plugin; macOS uses UNUserNotificationCenter directly (mac_notify.rs: «Open» action, clicks).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-notification = "2"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
 
 [profile.release]
 lto = true

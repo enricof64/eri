@@ -252,8 +252,17 @@ test('every brain-assist path the dashboard calls is a real brain-assist route',
 test('the allowlist stays an allowlist', () => {
   const re = allowRegex();
   for (const no of ['/assist/v1/internal/push/infra', '/assist/v1/code/internal/x', '/assist/v1/app/spaces',
-    '/assist/v1/app/notifications', '/assist/v1/anything', '/assist/v1/news/../internal/x',
+    '/assist/v1/anything', '/assist/v1/news/../internal/x',
     '/assist/v1/app/spaces/ws_' + U + '/tickets']) assert.ok(!re.test(no), no);
+});
+
+test('SPEC §761: the desktop apps read and mark the notification archive; deleting and everything else stays out', () => {
+  const re = allowRegex();
+  for (const ok of ['app/notifications', 'app/notifications/read-all', 'app/notifications/n_0123abcd/read']) assert.ok(re.test('/assist/v1/' + ok), ok);
+  for (const no of ['app/notifications/', 'app/notifications/unread-count/x', 'app/notifications/n_1', 'app/notifications/n_1/read/x',
+    'app/notifications/../internal/x', 'app/notifications/a b/read', 'app/notify/prefs', 'app/notificationsx']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
 });
 
 test('SPEC §208: the desktop handoff passes nginx, the claim does not (it goes through the reverse proxy)', () => {

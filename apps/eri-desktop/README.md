@@ -44,15 +44,22 @@ npx @tauri-apps/cli@2.12.4 build --config tauri.chat.conf.json --bundles dmg   #
 In ERI Chat the header's **apps** button (Brain, Note, Task) opens the sibling through its scheme (`eri-brain://open`, `eri-note://open`, `eri-task://open`) when the app is installed, otherwise the same page in the system browser. A link carries no data: it only brings the app forward, and `?tab=note|task`
 opens one dashboard section of the app's own server (SPEC §289.5). Download check: `shasum -a 256 -c ERI.Chat_<v>_aarch64.dmg.sha256` next to the file.
 
-### Installing (the apps are not notarized)
+### Installing
 
-The builds are **ad-hoc signed, not notarized** (no Apple Developer ID is held), so macOS blocks the first launch:
+Releases built with the Apple Developer ID secrets are **signed and notarized** (SPEC §762): open the `.dmg`, drag the app to Applications, open it. Nothing else.
+
+Builds made without those secrets (the release page says so) are **ad-hoc signed, not notarized**, so macOS blocks the first launch:
 
 1. Open the `.dmg`, drag the app to Applications, open it once (macOS refuses).
 2. System Settings → Privacy & Security → scroll to the message about the app → **Open Anyway** → confirm (macOS 15+; on older versions right-click → Open).
 3. Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/ERI Chat.app"` (same for `ERI Brain.app`, `ERI Note.app`, `ERI Task.app`).
 
 Windows: run the `.msi`; SmartScreen → More info → Run anyway. Check the download with the `.sha256` file if you like.
+
+### Updates
+
+The app checks for a newer release a minute after start and daily, and asks «Update and restart» or «Later»; **ERI Chat/Brain → Check for Updates…** does it now.
+`"auto_update": false` in `config.json` stops the background checks. The feed and the maintainer's steps (keys, GitHub secrets, Apple account) are in SPEC §762.
 
 ## Server side
 
@@ -67,6 +74,29 @@ opens the system browser, where the normal web login runs, and the app receives 
 by itself the first time a server is saved and at launch when the server asks for a login and the web view has no session. «Sign out»
 deletes the session cookies; «Reload» (⌘R) reloads the windows. A lost session (expired, revoked) is noticed: at launch the app asks the login page with the web view's cookies instead of trusting their presence, and while running a server window's redirect to the identity provider starts the sign-in once (at most every 10 minutes; the navigation itself is not blocked). Needs an `https` server and **one reverse-proxy rule**: the claim
 route must go around oauth2-proxy, see `docs/deploy/desktop-login.md` (Caddy snippet, rate limit, threat model). Code: `src-tauri/src/auth.rs`.
+
+## Notifications and the Dock badge (SPEC §761)
+
+With the window closed the app still listens: it asks the server's notification archive (the «Notifiche» list of the phone apps) every 30 s with the
+web session, posts a system notification with an **Open** action for each new unread row (macOS: `UNUserNotificationCenter`), sets the Dock badge to the
+unread count and removes a notification when its row is read anywhere. Settings in `config.json`: `notifications` (default true), `notify_poll_seconds`.
+The tray and Account menus have «Mark all notifications as read». Not run on a GUI yet: see SPEC §761.4.
+## Session copy in the Keychain (SPEC §764)
+
+After a sign-in and at every start the web session is copied to the macOS Keychain / Windows Credential Manager and put back if the web view loses it; «Sign out» deletes the copy.
+
+## Native look (SPEC §763)
+
+macOS: a transparent title bar with the system's header material (`"native_look": false` turns it off), a full menu bar (View with zoom, Help), the chat/dashboard windows remember
+their place and size, and files dropped on the conversation reach the chat page.
+## Offline copy (SPEC §765)
+
+Every 20 minutes the app keeps a text copy of the latest 40 conversations and the notes (`offline.json`, 0600, deleted on sign out). If the server cannot be reached at launch, or from the
+menu «Offline Copy (read-only)», a bundled window shows them under an «Offline, read only» banner. There is no send queue and nothing can be edited offline.
+## Handoff and Spotlight (SPEC §766, macOS, off by default)
+
+`"handoff": true` advertises the current page to nearby iPhone/iPad; `"spotlight": true` indexes conversation and note **titles** in Spotlight (never the text). Neither is run on a GUI yet. A Share
+extension is not possible from Tauri; the plan is in the SPEC.
 
 ## Security model
 

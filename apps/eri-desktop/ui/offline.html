@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline</title>
+<link rel="stylesheet" href="offline.css">
+</head>
+<body>
+<header id="banner" role="status">
+  <strong id="t-banner">Offline, read only.</strong>
+  <span id="saved"></span>
+  <button id="retry" type="button">Try again</button>
+</header>
+<nav id="tabs">
+  <button type="button" data-tab="convs" id="tab-convs" aria-pressed="true">Conversations</button>
+  <button type="button" data-tab="notes" id="tab-notes" aria-pressed="false">Notes</button>
+</nav>
+<div id="layout">
+  <ul id="list" aria-label="list"></ul>
+  <article id="view"><p class="empty" id="t-pick">Pick an item on the left.</p></article>
+</div>
+<p id="none" class="empty" hidden></p>
+<script src="offline.js"></script>
+</body>
+</html>
