@@ -42,6 +42,21 @@ class PushTest {
         assertFalse(PushMessage.parse("""{"type":"assist","title":"ERI","body":"x","lock":"full"}""")!!.fullOnLock)
     }
 
+    @Test fun aCheckinCarriesOnlyTheAnswersTheServerUnderstands() {
+        val m = PushMessage.parse("""{"type":"reminder","title":"Promemoria","body":"x","checkin":{"id":"ck_1","actions":[{"id":"yes","label":"Sì"},{"id":"snooze","label":"Rimanda 15 min"},{"id":"rm -rf","label":"x"}]}}""")!!
+        assertEquals("ck_1", m.checkin?.id)
+        assertEquals(listOf("yes", "snooze"), m.checkin?.actions?.map { it.id })
+        // an id that is not ours, or no valid answer: no buttons at all
+        assertNull(PushMessage.parse("""{"type":"reminder","title":"P","body":"x","checkin":{"id":"../x","actions":[{"id":"yes","label":"Sì"}]}}""")!!.checkin)
+        assertNull(PushMessage.parse("""{"type":"reminder","title":"P","body":"x","checkin":{"id":"ck_1","actions":[{"id":"open","label":"Apri"}]}}""")!!.checkin)
+    }
+
+    @Test fun aDismissCarriesTheReadIdsInItsBody() {
+        val m = PushMessage.parse("""{"type":"dismiss","title":"ERI","body":"a1,b2"}""")!!
+        assertEquals("dismiss", m.type)
+        assertEquals(listOf("a1", "b2"), m.body.split(","))
+    }
+
     @Test fun channelsByType() {
         assertEquals(PushChannel.REMINDER, PushChannel.forType("reminder"))
         assertEquals(PushChannel.REMINDER, PushChannel.forType("briefing"))
@@ -179,6 +194,21 @@ class PushTest {
         assertTrue(PushSyncPolicy.testResultText(0, listOf(PushSendItem(status = 403, error = "ntfy rejected")))
             .contains("ntfy rejected"))
         assertTrue(PushSyncPolicy.testResultText(0, listOf(PushSendItem(status = 500))).contains("HTTP 500"))
+    }
+
+    @Test fun ackAndCheckinAnswerGoToTheirEndpoints() = runTest {
+        val seen = mutableListOf<HttpRequestData>()
+        val bodies = mutableListOf<String>()
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val engine = MockEngine { req -> seen += req; bodies += req.body.toByteArray().decodeToString(); respond("""{"ok":true}""", headers = json) }
+        val api = BrainApi("https://assist.example", "sbmcp_x", brainHttpClient(engine))
+        api.ackNotifications(listOf("n1", "n2"))
+        api.answerCheckin("ck_1", "snooze")
+        assertEquals("/v1/app/notifications/ack", seen[0].url.encodedPath)
+        assertTrue(bodies[0].contains("\"ids\":[\"n1\",\"n2\"]"))
+        assertEquals("/v1/checkins/ck_1/answer", seen[1].url.encodedPath)
+        assertEquals(HttpMethod.Post, seen[1].method)
+        assertTrue(bodies[1].contains("\"answer\":\"snooze\""))
     }
 
     @Test fun statusAndStaleResultsDecode() = runTest {

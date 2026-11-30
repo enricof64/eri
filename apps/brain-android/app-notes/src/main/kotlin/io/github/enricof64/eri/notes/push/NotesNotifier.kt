@@ -46,6 +46,8 @@ object NotesNotifier {
             .setSubText(profileName)
             .setContentIntent(pi)
             .setAutoCancel(true)
+        // what it stands for, so reading it on another device takes it out of the drawer (SPEC §775)
+        AppNotifications.stamp(b, null, msg.notificationId)
         AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
     }
 }

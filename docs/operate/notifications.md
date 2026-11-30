@@ -12,7 +12,8 @@ and how to undo each change.
 | ERI's answers, finished background work, follow-ups, timers, ERI Code sessions | ERI Chat | They are conversations |
 | **Morning briefing** and the **newsletter** | ERI Chat | They are written into a chat («ERI Agenda», «ERI News») and the notification opens it. If the chat could not be written, Second Brain shows the text |
 | Note reminders / shared-list changes | ERI Note / ERI Task | |
-| Check-ins (Sì / Rimanda), birthdays, calls, «serve te», proactive and infrastructure alerts, mail | ERI Second Brain | |
+| **Check-ins** (Sì / Rimanda buttons on the notification) | **ERI Task** (SPEC §775); Second Brain, without buttons, while Task has no registration for the profile | The buttons answer from the notification, no app opens |
+| Birthdays, calls, «serve te», proactive and infrastructure alerts, mail | ERI Second Brain | |
 
 If the app that owns a notification has no registered phone, the notification
 goes to Second Brain (the delivery result says `app_fallback`). Nothing is lost.
@@ -63,3 +64,23 @@ shared-list events now appear there too. `GET /v1/internal/status` (the same int
 token as the other `/v1/internal` calls) has `notify.owner`: how each notification since the
 last restart found its app. `source` and `category` are the table; `link` and `default` are the
 documented fallback, and a growing `default` means a sender without a row.
+
+## Digest, quiet hours, read sync, measure (SPEC §775)
+
+- **Digest.** Proactive infrastructure notes and script/diun/n8n pushes that are not urgent are held and sent as **one «Riepilogo» push at 09:30 and 18:30 (Europe/Paris)**. Urgent ones (priority warning/critical, category alert), approvals, answers, timers, reminders, check-ins, the briefing and the newsletter go out at once, at any hour. The newsletter is its own push, never in the digest.
+- **Quiet hours 22:00–07:00** only delay the digest; they hold nothing else.
+- **Read on one device = gone from the others.** Reading in the archive, «read all» or deciding an approval sends a silent `dismiss` to the person's other phones (Android Brain/Chat/Note/Task). iPhone and desktop do not get it yet.
+- **Duplicates.** The same event with the same `dedupe_key` is delivered once (6 h); an identical automatic notification within 2 minutes too.
+- **Measure.** `GET /v1/internal/status` → `delivery`: per app, pushes sent, how many the app acknowledged, median and p90 seconds. This is the data to decide on a second channel (FCM). It counts «the app received it», not «the person saw it».
+
+| Variable | Default | Does |
+|---|---|---|
+| `NOTIFY_DIGEST` | `1` | `0`: nothing is held, everything goes out at once |
+| `NOTIFY_TZ` | `Europe/Paris` | The zone of the slots and of the quiet hours |
+| `NOTIFY_DEDUPE_S` / `NOTIFY_DEDUPE_KEY_S` | `120` / `21600` | Dedup windows (content / explicit key); `NOTIFY_DEDUPE_S=0` turns the content one off |
+
+Per person (no screen yet): the `digest` block of the notify preferences, `{"enabled": true, "times": ["09:30","18:30"], "quiet": ["22:00","07:00"]}`. Without a block the defaults apply; nobody's block is written for them.
+
+Run the digest by hand: `POST /v1/internal/jobs/notify-digest` (the proactive worker does it every minute; with `PROACTIVE_ENABLED=0` use the job from the host cron every 15 minutes: `*/15 * * * * bash /mnt/cache/appdata/brain-assist/cron-job.sh notify-digest`).
+
+**Check on a phone** (nothing here has been tried on one): (1) a check-in in ERI Task shows «Sì» and «Rimanda», pressing one makes the notification go and the check-in answered in the web «Check-in» list; (2) read a notification in ERI Brain on one phone and see it disappear from ERI Chat/Task on the other; (3) at 09:30 one «Riepilogo» appears; (4) put ntfy under battery restrictions and see whether `delivery.shown_rate` drops.

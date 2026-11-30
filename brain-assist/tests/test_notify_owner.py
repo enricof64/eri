@@ -43,7 +43,7 @@ def run(coro):
     ({}, "timer", "reminder", "chat", "source"),
     ({"deep_link": "brain://tasks/list/x"}, "tasks:shared", "message", "tasks", "source"),
     ({}, "note-reminder", "reminder", "notes", "source"),
-    ({}, "checkin", "reminder", "brain", "source"),
+    ({}, "checkin", "reminder", "tasks", "source"),
     ({}, "proactive:infra", "job", "brain", "source"),
     ({}, "push:infra", "job", "brain", "source"),
     ({"deep_link": "brain://chat/c9"}, "chat_turn", "message", "chat", "source"),
@@ -121,7 +121,7 @@ def test_checkin_goes_through_notify_with_its_buttons(monkeypatch):
     assert r["ok"] is True
     uid, payload, channel, kw = sent[0]
     assert uid == "alice" and channel == "push"
-    assert kw["category"] == "reminder" and kw["source"] == "checkin" and kw["app"] == "brain"
+    assert kw["category"] == "reminder" and kw["source"] == "checkin" and kw["app"] == "tasks"
     assert kw["fallback"] is False                      # the person's own phone, never a WhatsApp
     assert payload["deep_link"] == "brain://checkin/ck1"
     assert [a["id"] for a in payload["checkin"]["actions"]] == ["yes", "snooze"]

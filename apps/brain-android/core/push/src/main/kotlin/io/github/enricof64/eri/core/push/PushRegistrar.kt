@@ -273,6 +273,15 @@ class PushRegistrar(
         PROFILE_KEYS.forEach { store.remove("$it.${profile.id}") }
     }
 
+    /** SPEC §775: tell the server these notifications reached this phone (best effort: a lost ack is a lost data point). */
+    suspend fun ackReceived(instance: String, ids: List<String>) {
+        runCatching {
+            val profile = profileList().firstOrNull { it.id == instance } ?: return@runCatching
+            val token = profiles.token(profile.id) ?: return@runCatching
+            BrainApi(profile.serverUrl, token, http).ackNotifications(ids)
+        }.onFailure { log.log('i', "ack failed: ${it.message}") }
+    }
+
     fun profileName(instance: String): String? = profileList().firstOrNull { it.id == instance }?.name
 
     companion object {

@@ -62,6 +62,8 @@ import io.github.enricof64.eri.shared.model.TodayParser
 import io.github.enricof64.eri.shared.model.extractList
 import io.github.enricof64.eri.shared.notes.Transcript
 import io.github.enricof64.eri.shared.push.ApnsRegistration
+import io.github.enricof64.eri.shared.push.CheckinAnswer
+import io.github.enricof64.eri.shared.push.NotificationAck
 import io.github.enricof64.eri.shared.push.ApnsUnregistration
 import io.github.enricof64.eri.shared.push.PushRegistration
 import io.github.enricof64.eri.shared.push.PushSendResult
@@ -254,6 +256,14 @@ class BrainApi(
                 setBody(BrainJson.encodeToString(PushUnregistration.serializer(), body))
             }
         }, JsonObject.serializer())
+
+    /** SPEC §775: these pushes reached this app (the delivery measure; best effort). */
+    suspend fun ackNotifications(ids: List<String>): JsonObject =
+        postJson("/v1/app/notifications/ack", NotificationAck(ids), NotificationAck.serializer(), JsonObject.serializer())
+
+    /** SPEC §775: the answer of a check-in notification button (`yes`, `no`, `snooze`), without opening the app. [id] is a checked `[A-Za-z0-9_-]` id. */
+    suspend fun answerCheckin(id: String, answer: String): JsonObject =
+        postJson("/v1/checkins/$id/answer", CheckinAnswer(answer), CheckinAnswer.serializer(), JsonObject.serializer())
 
     /** SPEC §460: registers the APNs token of this iPhone app (501 when the server has no Apple key). */
     suspend fun registerApns(body: ApnsRegistration): JsonObject =

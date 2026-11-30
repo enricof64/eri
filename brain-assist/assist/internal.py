@@ -366,7 +366,8 @@ async def status(request: Request):
         wa = bool(who) and await notify.whatsapp_sender().available(who)
     except Exception:  # noqa: BLE001
         wa = False
-    return {"notify": notify.STATS, "whatsapp_available": bool(wa), "whatsapp_user": who or None,
+    from . import inbox
+    return {"notify": notify.STATS, "delivery": inbox.delivery_stats(7), "whatsapp_available": bool(wa), "whatsapp_user": who or None,
             "jobs": jobs.last_results(), "background": bgtasks.counts(),
             "mail": _mail_status(), "calls": _calls_status(),
             "memory_end": _memory_end_status(), "proactive": _proactive_status(),

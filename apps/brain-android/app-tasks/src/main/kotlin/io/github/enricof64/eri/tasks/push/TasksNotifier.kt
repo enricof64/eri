@@ -60,6 +60,24 @@ object TasksNotifier {
             .setAutoCancel(true)
             .setCategory(if (ch == TasksPushChannel.REMINDERS) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(if (ch.importance == ChannelImportance.HIGH) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+        // what it stands for, so reading it on another device takes it out of the drawer (SPEC §775)
+        AppNotifications.stamp(b, null, msg.notificationId)
+        // a check-in: Sì / Rimanda answer from the notification, no app to open (SPEC §775)
+        msg.checkin?.let { addCheckinActions(context, b, it, id, profileId) }
         AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
+    }
+
+    /** One button per answer the server offers; a broadcast to [CheckinActionReceiver], never the lock screen's unlock (answering is harmless). */
+    private fun addCheckinActions(context: Context, b: NotificationCompat.Builder, c: io.github.enricof64.eri.shared.push.CheckinPush, notifId: Int, profileId: String?) {
+        c.actions.forEachIndexed { i, a ->
+            val intent = Intent(context, CheckinActionReceiver::class.java)
+                .putExtra(CheckinActionReceiver.EXTRA_ID, c.id)
+                .putExtra(CheckinActionReceiver.EXTRA_ANSWER, a.id)
+                .putExtra(CheckinActionReceiver.EXTRA_NOTIF, notifId)
+                .putExtra(CheckinActionReceiver.EXTRA_PROFILE, profileId)
+            // distinct request codes: Android merges PendingIntents that only differ in extras
+            val pi = PendingIntent.getBroadcast(context, notifId + 10 + i, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.addAction(0, a.label, pi)
+        }
     }
 }

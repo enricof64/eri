@@ -76,6 +76,15 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
     # A batch decision (one call from a screen the person is using) never sends
     # one push per item: the cards update in place and the continuation is one.
     from .. import outcome_check
+    # SPEC §775: the request is answered, so its archive row is read (66 stayed «unread» for good) and gone elsewhere
+    if r.get("notification_id"):
+        try:
+            from .. import inbox
+            done = inbox.mark_read_ids(_ap.target(r), [r["notification_id"]])
+            if done:
+                await notify.dismiss(_ap.target(r), done)
+        except Exception:  # noqa: BLE001 - the outcome below matters more
+            log.exception("APPROVAZIONE %s: request not marked read", r["id"])
     force = outcome_check.should_push(r)         # SPEC §420: a wrong target is never noise (once: after `_claim`)
     if force or (push and not r.get("batch_id") and not (shown and r.get("inline") and not r.get("pushed"))):
         payload = {"type": "approval_result", "title": title, "body": summary or body,

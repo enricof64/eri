@@ -50,7 +50,7 @@ from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import apns, inbox, notify_owner, push, webpush
+from . import apns, inbox, notify_owner, notify_policy, push, webpush
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -241,6 +241,8 @@ class DeliveryResult:
     error: Optional[str] = None
     notification_id: Optional[str] = None   # id in the archive (None = not archived)
     app: str = "brain"                      # app the push was meant for
+    deduped: bool = False                   # the same event was already delivered: nothing sent (§775)
+    queued: bool = False                    # held for the digest: nothing sent now (§775)
 
     @property
     def delivered_count(self) -> int:
@@ -251,7 +253,8 @@ class DeliveryResult:
                 "requested": self.requested, "delivered": self.delivered,
                 "delivered_count": self.delivered_count, "fallback_used": self.fallback_used,
                 "channels": self.channels, "error": self.error,
-                "notification_id": self.notification_id, "app": self.app}
+                "notification_id": self.notification_id, "app": self.app,
+                "deduped": self.deduped, "queued": self.queued}
 
 
 STATS: Dict[str, Any] = {"ok": 0, "failed": 0, "last_ok": None, "last_failed": None,
@@ -281,6 +284,8 @@ def _count(res: DeliveryResult) -> None:
 def reset_stats() -> None:
     STATS.update({"ok": 0, "failed": 0, "last_ok": None, "last_failed": None,
                   "last_error": None, "per_channel": {}, "owner": {}})
+    STATS.pop("deduped", None)
+    STATS.pop("queued", None)
 
 
 # ── invio ───────────────────────────────────────────────────────────────────
@@ -424,7 +429,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
                  app: Optional[str] = None,
                  space: Optional[Dict[str, Any]] = None,
                  notification_id: Optional[str] = None,
-                 fallback: bool = True) -> DeliveryResult:
+                 fallback: bool = True, dedupe_key: Optional[str] = None,
+                 immediate: bool = False) -> DeliveryResult:
     """Deliver `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
     to `user_id`.
 
@@ -440,6 +446,9 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     retried briefing): that one is updated, no copy in the archive.
     `fallback=False`: do not try the other channel when the chosen one fails (a shared-list
     event or a check-in is for the person's own device, never worth a WhatsApp).
+    `dedupe_key` (SPEC §775): a stable string for the event; the same key within 6 h is delivered once.
+    Automatic notifications (job/alert) are also deduplicated by content for 2 minutes.
+    `immediate=True`: never held for the digest.
     Does not raise: the outcome is always in the `DeliveryResult`."""
     cat = category or payload.get("category") or "job"
     if cat not in CATEGORIES:
@@ -477,9 +486,29 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     # the notification stays in the app anyway. The id travels in the push, so the app
     # marks it as read when it is tapped.
     src = source or payload.get("source") or "server"
-    res.notification_id = inbox.reopen(notification_id, uid) or inbox.record(
+    reopened = inbox.reopen(notification_id, uid)
+    if not reopened:
+        dkey, window = notify_policy.dedupe(uid, cat, str(src), clean["title"], _full_body(payload) or clean["body"],
+                                            str(clean.get("deep_link") or ""), dedupe_key)
+        dup = inbox.find_dup(uid, dkey, notify_policy.window_start(window)) if dkey else None
+        if dup:
+            res.deduped, res.delivered, res.notification_id = True, True, dup
+            res.channels = {"dedupe": {"ok": True, "of": dup}}
+            STATS["deduped"] = STATS.get("deduped", 0) + 1
+            log.info("notifica a %s già consegnata (%s): non rinviata", uid, src)
+            return res
+    res.notification_id = reopened or inbox.record(
         uid, cat, clean["title"], _full_body(payload) or clean["body"],
-        clean.get("deep_link"), str(src), space_id=sp["id"] if sp else None)
+        clean.get("deep_link"), str(src), space_id=sp["id"] if sp else None,
+        dedupe_key=None if reopened else dkey)
+    if (not reopened and not immediate and sp is None and res.notification_id
+            and notify_policy.is_digestable(cat, str(src), str(clean.get("priority_hint") or ""))
+            and notify_policy.settings(user_section(uid, "digest"))["enabled"]):
+        inbox.set_queued(res.notification_id)
+        res.queued, res.delivered = True, True
+        res.channels = {"digest": {"ok": True, "queued": True}}
+        STATS["queued"] = STATS.get("queued", 0) + 1
+        return res
     if res.notification_id:
         clean["notification_id"] = res.notification_id
 
@@ -504,7 +533,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     elif res.fallback_used:
         log.warning("notifica a %s consegnata col ripiego (%s fallito: %s)", uid, want,
                     res.channels.get(want, {}).get("error"))
-    inbox.set_delivery(res.notification_id, res.delivered, res.channels, res.error)
+    inbox.set_delivery(res.notification_id, res.delivered, res.channels, res.error, app=res.app)
     _count(res)
     return res
 
@@ -520,6 +549,22 @@ async def send_data(user_id: str, payload: Dict[str, Any], *, app: str, device_i
     except Exception as e:  # noqa: BLE001 — a refresh is best effort
         log.exception("push dati verso %s fallito", user_id)
         return {"sent": 0, "failed": 0, "results": [], "error": type(e).__name__}
+
+
+async def dismiss(user_id: str, ids: List[str]) -> int:
+    """Read on one device = gone from the others (SPEC §775): a silent `dismiss` data push to every app the
+    person has a phone registered for. The ids travel in `body` (comma separated, up to ~50 of 16 characters);
+    an app that does not know the type ignores it. Returns the pushes that went out."""
+    sent = 0
+    ids = [i for i in ids if i]
+    st = push.store()
+    async with st.lock:
+        apps = sorted({push.app_of(r) for r in st.load() if r.get("user_id") == user_id and not r.get("stale")})
+    for chunk in (ids[i:i + 50] for i in range(0, len(ids), 50)):
+        for a in apps:
+            r = await send_data(user_id, {"type": "dismiss", "title": "ERI", "body": ",".join(chunk)}, app=a)
+            sent += int(r.get("sent") or 0)
+    return sent
 
 
 # Channel errors -> what to do, in one line for the ntfy notice (the technical

@@ -27,6 +27,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from .auth import Principal, require_principal
 from .errors import ApiError
@@ -52,12 +53,15 @@ CREATE INDEX IF NOT EXISTS ix_notifications_user ON notifications(user_id, creat
 """
 # Columns added after the first release, in place on open. `space_id` (SPEC
 # §54.6): the WORK space a notification belongs to; NULL = the personal space.
-_ADDED = (("space_id", "TEXT"), ("ref", "TEXT"))
+_ADDED = (("space_id", "TEXT"), ("ref", "TEXT"),
+          # SPEC §775: dedup key, when a client showed it (shown_at), where it was sent, when, and the digest that summed it up
+          ("dedupe_key", "TEXT"), ("shown_at", "REAL"), ("app", "TEXT"), ("sent_at", "REAL"), ("digest_id", "TEXT"))
 _MIGRATED: set = set()
 
 # Delivery states: `pending` (written, channels not yet tried),
-# `delivered` (at least one channel delivered), `undelivered` (none).
-STATUSES = ("pending", "delivered", "undelivered")
+# `delivered` (at least one channel delivered), `undelivered` (none),
+# `queued` (held for the next digest, SPEC §775).
+STATUSES = ("pending", "delivered", "undelivered", "queued")
 _LAST_PURGE = {"t": 0.0}
 PURGE_EVERY_S = 3600.0
 
@@ -128,7 +132,7 @@ def purge(now: Optional[float] = None) -> int:
 
 def record(user_id: str, category: str, title: str, body: str, deep_link: Optional[str],
            source: str, created_at: Optional[float] = None,
-           space_id: Optional[str] = None) -> Optional[str]:
+           space_id: Optional[str] = None, dedupe_key: Optional[str] = None) -> Optional[str]:
     """Writes the notification (`pending` state) and returns its id.
 
     It does not raise: a broken archive must not prevent delivery. In that case
@@ -148,10 +152,91 @@ def record(user_id: str, category: str, title: str, body: str, deep_link: Option
             _exec("INSERT INTO notifications (id, user_id, category, title, body, deep_link, source, "
                   "created_at, status) VALUES (?,?,?,?,?,?,?,?, 'pending')",
                   (nid, user_id, category, title[:200], body, link, (source or "server")[:64], now))
+        if dedupe_key:
+            _exec("UPDATE notifications SET dedupe_key=? WHERE id=?", (dedupe_key[:64], nid))
     except Exception:  # noqa: BLE001
         log.exception("ARCHIVIO NOTIFICHE: scrittura fallita per %s (%s)", user_id, title[:60])
         return None
     return nid
+
+
+def find_dup(user_id: str, dedupe_key: str, since: float) -> Optional[str]:
+    """The id of a notification of `user_id` with the same dedup key written at or after `since`."""
+    try:
+        rows = _exec("SELECT id FROM notifications WHERE user_id=? AND dedupe_key=? AND created_at>=? "
+                     "ORDER BY created_at DESC LIMIT 1", (user_id, dedupe_key[:64], since))
+    except Exception:  # noqa: BLE001 - a broken archive must not block delivery
+        log.exception("archivio notifiche: ricerca duplicati fallita")
+        return None
+    return rows[0]["id"] if rows else None
+
+
+def set_queued(nid: Optional[str]) -> None:
+    if nid:
+        _exec("UPDATE notifications SET status='queued' WHERE id=?", (nid,))
+
+
+def queued(user_id: str) -> List[Dict[str, Any]]:
+    """Notifications held for the digest, oldest first."""
+    return _exec("SELECT * FROM notifications WHERE user_id=? AND status='queued' AND digest_id IS NULL "
+                 "ORDER BY created_at, id", (user_id,))
+
+
+def users_with_queued() -> List[str]:
+    return [r["user_id"] for r in _exec("SELECT DISTINCT user_id FROM notifications "
+                                         "WHERE status='queued' AND digest_id IS NULL")]
+
+
+def mark_digested(ids: List[str], digest_id: str, now: Optional[float] = None) -> None:
+    """The digest sums these up: they leave `queued`, are read (the digest is what the person reads) and point at it."""
+    now = now or time.time()
+    for nid in ids:
+        _exec("UPDATE notifications SET status='delivered', digest_id=?, read_at=COALESCE(read_at, ?) WHERE id=?",
+              (digest_id, now, nid))
+
+
+def mark_read_ids(user_id: str, ids: List[str]) -> List[str]:
+    """Marks read the ids of `user_id` that were unread; returns those that changed."""
+    out: List[str] = []
+    now = time.time()
+    for nid in ids:
+        if _changed("UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL",
+                    (now, nid, user_id)):
+            out.append(nid)
+    return out
+
+
+def ack(user_id: str, ids: List[str], shown_at: Optional[float] = None) -> int:
+    """A client showed these notifications (first ack wins): the measure of the delivery."""
+    now = shown_at or time.time()
+    n = 0
+    for nid in ids[:100]:
+        n += _changed("UPDATE notifications SET shown_at=? WHERE id=? AND user_id=? AND shown_at IS NULL AND sent_at IS NOT NULL",
+                      (now, nid, user_id))
+    return n
+
+
+def delivery_stats(days: float = 7.0, now: Optional[float] = None) -> Dict[str, Any]:
+    """Per app: pushes sent, shown (acked) and the median/p90 seconds from sending to the app showing it.
+    Only notifications a push channel took (`sent_at`) count; a row older than the app's ack support shows up as not shown."""
+    now = now or time.time()
+    rows = _exec("SELECT app, sent_at, shown_at FROM notifications WHERE sent_at IS NOT NULL AND sent_at>=?",
+                 (now - days * 86400,))
+    per: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        d = per.setdefault(r["app"] or "brain", {"sent": 0, "shown": 0, "lat": []})
+        d["sent"] += 1
+        if r["shown_at"] is not None:
+            d["shown"] += 1
+            d["lat"].append(max(0.0, r["shown_at"] - r["sent_at"]))
+    out = {}
+    for app, d in per.items():
+        lat = sorted(d["lat"])
+        pick = lambda q: round(lat[min(len(lat) - 1, int(q * len(lat)))], 2) if lat else None  # noqa: E731
+        out[app] = {"sent": d["sent"], "shown": d["shown"],
+                    "shown_rate": round(d["shown"] / d["sent"], 3) if d["sent"] else None,
+                    "median_s": pick(0.5), "p90_s": pick(0.9)}
+    return {"days": days, "apps": out}
 
 
 def reopen(nid: Optional[str], user_id: str) -> Optional[str]:
@@ -179,9 +264,14 @@ def set_ref(nid: Optional[str], user_id: str, ref: str) -> None:
 
 
 def set_delivery(nid: Optional[str], delivered: bool, channels: Dict[str, Dict[str, Any]],
-                 error: Optional[str]) -> None:
+                 error: Optional[str], app: Optional[str] = None) -> None:
     if not nid:
         return
+    if app and (channels or {}).get("push", {}).get("ok"):
+        try:
+            _exec("UPDATE notifications SET app=?, sent_at=? WHERE id=?", (app, time.time(), nid))
+        except Exception:  # noqa: BLE001 - a measure is never worth a failure
+            log.exception("archivio notifiche: misura dell'invio non salvata per %s", nid)
     summary = {k: {"ok": bool(v.get("ok")), **({"error": str(v.get("error"))[:120]}
                                                  if v.get("error") else {})}
                for k, v in (channels or {}).items()}
@@ -299,6 +389,29 @@ async def list_notifications(unread: bool = False, category: Optional[str] = Non
                     space=space)
 
 
+async def _dismiss_elsewhere(user_id: str, ids: List[str]) -> None:
+    """Read here = gone from the person's other devices (SPEC §775): a silent `dismiss` push."""
+    if not ids:
+        return
+    try:
+        from . import notify
+        await notify.dismiss(user_id, ids)
+    except Exception:  # noqa: BLE001 - reading must never fail because a push did
+        log.exception("archivio notifiche: dismiss non inviato")
+
+
+class AckIn(BaseModel):
+    ids: List[str] = Field(default_factory=list, max_length=100)
+    shown_at: Optional[float] = None
+
+
+@router.post("/ack")
+async def ack_shown(req: AckIn, p: Principal = Depends(require_principal)):
+    """The app showed these notifications (ids from the push): the delivery measure of SPEC §775."""
+    who, _ = _who(p, True)
+    return {"acked": ack(who, [str(i)[:64] for i in req.ids], req.shown_at)}
+
+
 @router.get("/unread-count")
 async def get_unread_count(all_spaces: bool = False, p: Principal = Depends(require_principal)):
     who, space = _who(p, all_spaces)
@@ -309,8 +422,10 @@ async def get_unread_count(all_spaces: bool = False, p: Principal = Depends(requ
 async def read_all(all_spaces: bool = False, p: Principal = Depends(require_principal)):
     who, space = _who(p, all_spaces)
     sw, sa = _space_where(space)
+    ids = [r["id"] for r in _exec(f"SELECT id FROM notifications WHERE user_id=? AND read_at IS NULL{sw}", (who, *sa))]
     n = _changed(f"UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL{sw}",
                  (time.time(), who, *sa))
+    await _dismiss_elsewhere(who, ids)
     return {"marked": n, "unread": 0}
 
 
@@ -319,6 +434,7 @@ async def mark_read(nid: str, p: Principal = Depends(require_principal)):
     r = _owned(nid, p)
     if r.get("read_at") is None:
         _exec("UPDATE notifications SET read_at=? WHERE id=?", (time.time(), nid))
+        await _dismiss_elsewhere(r["user_id"], [nid])
     who, space = _who(p)
     return {"notification": public(get(nid) or r), "unread": unread_count(who, space)}
 

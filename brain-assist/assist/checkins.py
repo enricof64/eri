@@ -347,7 +347,7 @@ async def _deliver(route: Route, row: Dict[str, Any], text: str) -> Dict[str, An
     # No WhatsApp fallback: a check-in on the person's own phone stays there.
     try:
         res = await notify.notify(route.target, payload, channel="push", category="reminder",
-                                  source="checkin", app="brain", fallback=False)
+                                  source="checkin", app="tasks", fallback=False)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": type(e).__name__}
     sent = res.delivered

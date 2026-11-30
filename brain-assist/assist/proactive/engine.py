@@ -898,6 +898,12 @@ async def tick(now: Optional[float] = None) -> List[Dict[str, Any]]:
             await widget.watch(_local(now))
         except Exception:  # noqa: BLE001 - the widget must not stop the tick
             log.exception("proactive: widget watch failed")
+        # SPEC §775: the notification digest (held infra notes), at its slots, never in quiet hours
+        try:
+            from .. import notify_digest
+            await notify_digest.flush_due(now)
+        except Exception:  # noqa: BLE001 - the digest must not stop the tick
+            log.exception("proactive: digest flush failed")
         store.purge(now)
     return res
 

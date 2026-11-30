@@ -321,6 +321,14 @@ def _idempotency_store(tmp_path, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _notify_delivery_off(monkeypatch):
+    """SPEC §775: the digest and the content dedup are production defaults; the suites that test a push going
+    out must not wait for a slot or be swallowed as a duplicate. `test_notify_delivery.py` turns them on."""
+    monkeypatch.setenv("NOTIFY_DIGEST", "0")
+    monkeypatch.setenv("NOTIFY_DEDUPE_S", "0")
+
+
 @pytest.fixture
 def fake():
     f = Fake()

@@ -559,12 +559,20 @@ async def job_matrix_monica(params: Dict[str, Any]) -> Dict[str, Any]:
     return await job(params)
 
 
+async def job_notify_digest(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §775: send the notification digest of whoever's slot has come (the proactive worker also does it every minute)."""
+    from . import notify_digest
+    res = await notify_digest.flush_due()
+    return {"status": "ok", "delivered": sum(1 for v in res.values() if v.get("sent")), "detail": f"{len(res)} persone", "users": res}
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
     "news-poll": job_news_poll,
     "news-digest": job_news_digest,
+    "notify-digest": job_notify_digest,
     "proactive": job_proactive,
     "self-review": job_self_review,
     "agents-backup": job_agents_backup,

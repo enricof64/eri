@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.core.push
 
 import android.util.Log
+import io.github.enricof64.eri.shared.push.NotificationSweep
 import io.github.enricof64.eri.shared.push.PushMessage
 import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.FailedReason
@@ -38,7 +39,26 @@ abstract class AppPushService : PushService() {
             Log.i(logTag, "empty or unreadable message dropped (decrypted=${message.decrypted})")
             return
         }
+        if (msg.type == "dismiss") {
+            // read on another device (SPEC §775): the ids are in the body; only what carries an archive id is touched
+            dismissRead(applicationContext, msg.body)
+            return
+        }
         onPush(msg, instance)
+        // the delivery measure (SPEC §775): this phone got it. Data pushes carry no archive id.
+        val nid = msg.notificationId
+        if (nid != null && msg.type != "refresh") {
+            val ctx = applicationContext
+            push.scope(ctx).launch { push.ackReceived(ctx, instance, listOf(nid)) }
+        }
+    }
+
+    /** Removes from the drawer the notifications of the archive rows listed in [ids] (comma separated). */
+    protected open fun dismissRead(ctx: android.content.Context, ids: String) {
+        val set = ids.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (set.isEmpty()) return
+        val n = AppNotifications.sweep(ctx) { NotificationSweep.archiveRead(it, set, Long.MAX_VALUE) }
+        Log.i(logTag, "dismissed $n notification(s) read on another device")
     }
 
     override fun onRegistrationFailed(reason: FailedReason, instance: String) {

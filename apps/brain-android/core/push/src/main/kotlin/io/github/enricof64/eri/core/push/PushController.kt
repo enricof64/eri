@@ -134,6 +134,8 @@ open class PushController(private val config: (Context) -> PushConfig) {
     /** Profile removed / logged out: server first (with its token), then the instance. */
     suspend fun forgetProfile(ctx: Context, profile: Profile) = registrar(ctx).forgetProfile(profile)
 
+    suspend fun ackReceived(ctx: Context, instance: String, ids: List<String>) = registrar(ctx).ackReceived(instance, ids)
+
     fun profileName(ctx: Context, instance: String): String? = registrar(ctx).profileName(instance)
 
     /** The app's scope (network work that outlives a service or receiver). */

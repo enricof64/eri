@@ -78,6 +78,9 @@
             </intent-filter>
         </service>
 
+        <!-- SPEC §775: «Sì» / «Rimanda» on a check-in notification; only our own PendingIntent starts it -->
+        <receiver android:name=".push.CheckinActionReceiver" android:exported="false" />
+
         <!-- Home-screen widget (Jetpack Glance): today's tasks + quick add -->
         <receiver
             android:name=".widget.TodayTasksWidgetReceiver"

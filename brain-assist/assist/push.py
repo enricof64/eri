@@ -76,7 +76,7 @@ log = logging.getLogger("brain-assist.push")
 router = APIRouter(prefix="/v1/app/push")
 
 PUSH_TYPES = ("assist", "reminder", "system", "briefing", "confirm", "test",
-              "approval", "approval_result", "refresh")
+              "approval", "approval_result", "refresh", "dismiss")
 # `refresh` (SPEC §177) is data-only: the phone redraws its widgets and shows
 # nothing. Sent only to devices whose app asked for it (agenda/widget.py).
 # Apps that receive pushes. `brain` = Second Brain (the default and the

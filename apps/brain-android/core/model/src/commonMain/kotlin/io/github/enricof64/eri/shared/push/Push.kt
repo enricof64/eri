@@ -34,6 +34,8 @@ data class PushMessage(
      * text private until the phone is unlocked and show a generic line meanwhile.
      */
     val lock: String? = null,
+    /** A check-in (SPEC §775): the quick answers a notification carries as buttons (`yes`, `snooze`, `no`). */
+    val checkin: CheckinPush? = null,
 ) {
     /** The server allows the full text on the lock screen (never for a work space). */
     val fullOnLock: Boolean get() = lock == "public"
@@ -70,6 +72,7 @@ data class PushMessage(
                             body = m.body.take(1000),
                             deepLink = m.deepLink?.takeIf { it.startsWith("brain://") },
                             notificationId = m.notificationId?.take(64)?.takeIf { it.isNotBlank() },
+                            checkin = m.checkin?.clean(),
                             approval = m.approval?.takeIf { io.github.enricof64.eri.shared.model.ApprovalLogic.validId(it.id) }
                                 ?.let { a -> a.copy(openLink = a.openLink?.takeIf { it.startsWith("brain://") && it.length <= 200 }) },
                         )
@@ -79,6 +82,33 @@ data class PushMessage(
             }
             return PushMessage(type = "system", title = "ERI Brain", body = s.take(1000))
         }
+    }
+}
+
+/** Corpo di `POST /v1/app/notifications/ack`: le notifiche che l'app ha ricevuto (SPEC §775). */
+@Serializable
+data class NotificationAck(val ids: List<String>)
+
+/** Corpo di `POST /v1/checkins/{id}/answer`. */
+@Serializable
+data class CheckinAnswer(val answer: String)
+
+@Serializable
+data class CheckinAction(val id: String = "", val label: String = "")
+
+/** The data of a check-in notification: its id and the answers the server offers (SPEC §775). */
+@Serializable
+data class CheckinPush(val id: String = "", val actions: List<CheckinAction> = emptyList()) {
+    /** Only a well-formed id and the three answers the server understands survive. */
+    fun clean(): CheckinPush? {
+        if (!ID.matches(id)) return null
+        val ok = actions.filter { it.id in ANSWERS && it.label.isNotBlank() }.map { it.copy(label = it.label.take(40)) }.distinctBy { it.id }
+        return if (ok.isEmpty()) null else copy(actions = ok.take(3))
+    }
+
+    companion object {
+        val ANSWERS = setOf("yes", "no", "snooze")
+        private val ID = Regex("^[A-Za-z0-9_-]{1,32}$")
     }
 }
 
