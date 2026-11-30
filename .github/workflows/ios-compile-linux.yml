@@ -52,6 +52,8 @@ on:
       - '!apps/brain-android/core/**/src/androidUnitTest/**'
       - '!apps/brain-android/core/**/src/androidInstrumentedTest/**'
   workflow_dispatch:
+  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  workflow_call:
 
 permissions:
   contents: read

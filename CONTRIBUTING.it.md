@@ -136,7 +136,10 @@ Un push su una PR esegue solo i controlli leggeri. Test, immagini e build
 Android partono con l'etichetta `ci:full` (`gh pr edit <N> --add-label ci:full`
 quando il ramo è pronto; poi si rifanno a ogni push successivo) oppure a
 `ready_for_review`. Finché non partono, lo stato `Full CI` resta in attesa
-("full CI not requested"): si unisce solo quando è verde. Dettagli (in inglese):
+("full CI not requested"): si unisce solo quando è verde. Di norma chi mantiene il
+repository non aggiunge l'etichetta: le PR pronte dello stesso repository si uniscono a
+lotti con un treno di merge (una sola CI completa sull'albero unito,
+`scripts/merge-train.py`); l'etichetta resta la via manuale per una PR urgente. Dettagli (in inglese):
 [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
 
 ## Sicurezza

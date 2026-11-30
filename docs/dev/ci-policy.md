@@ -6,6 +6,77 @@ turn every extra heavy run into queue time. So a push to a pull request runs
 only the **light** checks; the **heavy** ones run **once**, on the branch that
 is about to be merged.
 
+## The merge train: the heavy set once for a batch (since 2026-11-30)
+
+`ci:full` on every PR still means one heavy run per PR. The normal way to merge
+is now a **merge train** (SPEC §774): when 1..N PRs (default 6) are ready, one
+script merges them into a temporary branch `train/<id>` made from `origin/main`
+(one squash commit per PR, in order), runs **one** full CI on that merged tree
+(`merge-train.yml`) and, if it is green, squash-merges every PR in the same
+order. Nothing reaches `main` without a green full CI on the tree that becomes
+`main` (the script checks that `main` did not move and that each merge produced
+exactly the tested tree). Every PR only runs the light checks, as before.
+
+```
+scripts/merge-train.py plan            # what is ready, why the others are not, the proposed batch (changes nothing)
+scripts/merge-train.py run [PR...]     # build the train, wait for ONE full CI, merge or bisect
+scripts/merge-train.py status          # lock + train branches and their runs
+```
+
+Rules the script applies (no flags needed):
+
+- A PR joins only if it is open, not draft, from this repository (**never a
+  fork**), without the label `ci:full` or `no-train`, and its light checks are
+  finished and green. `--exclude 12,13` leaves PRs out, `run 12 13` limits the
+  train to those.
+- A PR that touches `.github/workflows`, `.github/actions` or `.github/scripts`
+  travels alone (it changes what verifies the others).
+- A PR that conflicts leaves the train with a comment that names with whom
+  (`main`, or an earlier PR of the train and the files). The branch is never
+  updated for you: no `update-branch`, no label changes.
+- Red train: the run is not repeated. The chain is bisected on prefixes (main +
+  PR 1..k, one CI at a time); the first red prefix names the guilty PR, which
+  gets `Full CI` = failure and a comment with the failed job and the run URL;
+  the green PRs before it are merged (that prefix was tested), the rest goes in
+  a new train. A cancelled, timed-out or never-started run is infrastructure:
+  exit 2, nothing blamed, nothing merged.
+- `main` moved (someone merged by hand) or a PR got a new push during the CI:
+  nothing is merged, the train is rebuilt (twice at most). **Do not merge by
+  hand while a train runs** (`status` shows it): the lock is only a convention
+  for people.
+- `Full CI` of each PR is written by the script right before it merges that PR:
+  `completo: treno <id> ...` when no later PR of the train touches the same
+  files, `treno: ...` otherwise (so the main-side shortcuts below only trust
+  heads that were tested file-for-file). The old merge script, which reads
+  `Full CI` = success on the head, keeps working; but it **adds the label
+  `ci:full`** to every non-docs PR, which defeats the train: use `merge-train.py`
+  instead, or remove that step.
+- Exit codes: 0 done (also when a PR was dropped), 1 refused/usage, 2 CI
+  infrastructure, 3 `main` changed while merging (the message lists what is
+  merged and what is not; look at `main`'s own CI).
+
+What the train runs: the gates and lint, `Tests`, `Build images` (build and
+smoke test, **not pushed**), `Android` (apps touched by the whole batch) and,
+on their paths, iOS compile, install smoke and migrations: the full set, once.
+A batch of documentation only costs the gates (~2 minutes); a batch of scripts
+only runs lint and tests, because images and Android have their path filters.
+
+**When to still use the label `ci:full`:** one urgent PR that must not wait for
+the others, or a fork PR you reviewed (the train never takes forks). It runs
+`pr.yml`'s heavy set as described below, and you merge that PR by hand once
+`Full CI` is `success`; no train is needed. Everything else: no label, let it
+ride the next train.
+
+Savings (estimate, to re-measure from `gh run list` after a week): a green train
+of N PRs costs one heavy run instead of N; with 3 PRs per train that is about a
+third of the heavy runner time, with 6 about a sixth. A red train costs
+1 + ceil(log2 N) runs. Main still re-runs its own push workflows once per merged
+PR (the images are rebuilt there: the train does not publish `sha-<head>` tags),
+so the saving is on the PR side only.
+
+First use: `merge-train.yml` exists on `main` only after the PR that adds it is
+merged, so the first train starts with one small PR to see the real run.
+
 ## What runs when (pull requests to `main`, `pr.yml`)
 
 | | Every push (opened / synchronize / reopened) | With label `ci:full` (event `labeled`, and every later push while the label stays) or at `ready_for_review` |

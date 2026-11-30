@@ -34,6 +34,8 @@ on:
       - .github/install-smoke/**
       - .github/workflows/install-smoke.yml
   workflow_dispatch:
+  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  workflow_call:
 
 permissions:
   contents: read

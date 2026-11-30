@@ -118,6 +118,13 @@ jobs:
           da_costruire=(); toccati=()
 
           pubblica=true
+          if [[ "$GITHUB_REF" == refs/heads/train/* ]]; then
+            # Merge train: build + smoke test only. Nobody promotes `sha-<train tip>`
+            # (main looks for the PR head's tag), so pushing it would only leave
+            # orphans in the registry.
+            pubblica=false
+            echo "Treno di merge: si costruisce e si prova senza pubblicare." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$FORK" = "true" ]; then
             pubblica=false
             echo "PR da un fork: si costruisce senza pubblicare (il token è di sola lettura)." >> "$GITHUB_STEP_SUMMARY"

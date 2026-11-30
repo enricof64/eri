@@ -205,6 +205,9 @@ run when the PR has the label `ci:full` (add it with
 `gh pr edit <N> --add-label ci:full` when the branch is ready; it then reruns on
 each later push) or at `ready_for_review`. The commit status `Full CI` stays
 pending ("full CI not requested") until then; merge only when it is green.
+Maintainers normally do not add the label: ready PRs from this repository are
+merged in batches by a merge train (one full CI on the merged tree of the batch,
+`scripts/merge-train.py`), and the label is the manual way for one urgent PR.
 Details: [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
 
 ## Pull requests

@@ -17,6 +17,8 @@
 #         - pull_request: diff fra la base e il merge di prova della PR
 #           (cioè le modifiche NETTE della PR, non quelle dell'ultimo push);
 #         - push:         diff fra `before` e `after`;
+#         - ramo `train/*` (treno di merge): diff fra il commit di main su cui
+#           il treno e' costruito (trailer `Train-Base:`) e la punta;
 #         - altro (workflow_dispatch, …): sempre `true`.
 #
 #   promozione <workflow|-> <artefatto|-> <pathspec...>
@@ -81,6 +83,29 @@ recupera() {
 
 cmd_cambiato() {
   local da a
+  # Merge train (docs/dev/ci-policy.md): a push (or a manual re-run) on a
+  # `train/*` branch is compared with the main commit the train was built on,
+  # which the tip commit names in a `Train-Base:` trailer. Without it every
+  # file would look changed (new branch, `before` = zeros) and the train would
+  # rebuild all images and apps. No trailer / base not fetchable: «tutto cambiato».
+  if [[ "${GITHUB_REF:-}" == refs/heads/train/* ]]; then
+    a="$SHA"
+    da=$(git log -1 --format=%B "$SHA" 2>/dev/null | sed -n 's/^Train-Base: *\([0-9a-f]\{40\}\) *$/\1/p' | head -1)
+    if [ -z "$da" ] || ! recupera "$da" || ! recupera "$a"; then
+      log "ramo treno senza base recuperabile (Train-Base): considero tutto cambiato"; echo true; return
+    fi
+    local filet
+    if ! filet=$(git diff --name-only "$da" "$a" -- "$@"); then
+      log "git diff fallito: considero tutto cambiato"; echo true; return
+    fi
+    if [ -n "$filet" ]; then
+      log "treno: file rilevanti cambiati ($da..$a):"; echo "$filet" | head -20 | sed 's/^/    /' >&2
+      echo true
+    else
+      log "treno: nessun file rilevante cambiato ($da..$a)"; echo false
+    fi
+    return
+  fi
   case "$EVENTO" in
     pull_request)
       # GITHUB_SHA qui è il merge di prova (refs/pull/N/merge): il suo primo

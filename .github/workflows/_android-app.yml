@@ -100,6 +100,10 @@ on:
         type: string
 
 jobs:
+  # A run on a `train/*` branch (merge train, docs/dev/ci-policy.md) tests the
+  # tree that is about to become main but must NOT behave like main: no APK
+  # dropped on the host publisher's folder, no artifact under main's name, no
+  # promotion lookups, and a missing signing key only warns (like a PR).
   apk:
     name: Tests + debug APK
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
@@ -205,7 +209,7 @@ jobs:
       # The PR's APK lives in the PR's pr.yml run (job «Android»).
       - name: Riusare l'APK della PR?
         id: promo
-        if: github.event_name == 'push' && steps.piano.outputs.n == '1'
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/train/') && steps.piano.outputs.n == '1'
         uses: ./.github/actions/build-una-volta
         with:
           workflow: pr.yml
@@ -227,7 +231,7 @@ jobs:
       # behind main, light run) leaves `promuovibile` false = full task set.
       - name: Già verificato sulla PR?
         id: verificato
-        if: github.event_name == 'push' && steps.piano.outputs.n != '0'
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/train/') && steps.piano.outputs.n != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           PERCORSI: ${{ steps.piano.outputs.percorsi_tutti }}
@@ -434,7 +438,7 @@ jobs:
             echo "- Signing: key from the BRAIN_DEBUG_KEYSTORE_B64 secret" >> "$GITHUB_STEP_SUMMARY"
           elif [ -f apps/brain-android/keystore/debug.keystore ]; then
             echo "- Signing: legacy apps/brain-android/keystore/debug.keystore (move it to the secret)" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ] || [[ "$GITHUB_REF" == refs/heads/train/* ]]; then
             echo "::warning::No shared signing key: this APK is signed with a throw-away key and will NOT upgrade installed ones."
           else
             echo "::error::No shared signing key (secret BRAIN_DEBUG_KEYSTORE_B64): refusing to publish an APK that cannot upgrade installed ones."
@@ -564,7 +568,7 @@ jobs:
       # `<artifact>` (3 days), what the server's APK publish script downloads
       # when the host drop folder below is missing.
       - name: Upload APK — ERI Brain
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ') && steps.prdrop.outputs.ok != 'true'
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -575,7 +579,7 @@ jobs:
           overwrite: true
 
       - name: Upload APK — ERI Chat
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-chat ') && steps.prdrop.outputs.ok != 'true'
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-chat ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -586,7 +590,7 @@ jobs:
           overwrite: true
 
       - name: Upload APK — ERI Note
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-note ') && steps.prdrop.outputs.ok != 'true'
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-note ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -597,7 +601,7 @@ jobs:
           overwrite: true
 
       - name: Upload APK — ERI Task
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-task ') && steps.prdrop.outputs.ok != 'true'
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-task ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -608,7 +612,7 @@ jobs:
           overwrite: true
 
       - name: Upload APK — ERI Telefono
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ') && steps.prdrop.outputs.ok != 'true'
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -622,7 +626,7 @@ jobs:
       # host's publisher: main's APK lands there directly, independent of
       # GitHub's artifact storage quota (which can block uploads when full).
       - name: Drop APK on the runner host
-        if: github.event_name != 'pull_request' && runner.environment == 'self-hosted' && steps.piano.outputs.n != '0'
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/train/') && runner.environment == 'self-hosted' && steps.piano.outputs.n != '0'
         env:
           APPS: ${{ steps.piano.outputs.apps }}
         run: |
