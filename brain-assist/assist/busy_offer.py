@@ -25,10 +25,12 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+from .server_texts import t
+
 PREFIX = "ask_busy_"
-LABEL_API = "Usa il modello API"
-LABEL_WAIT = "Aspetto il modello locale"
-TITLE = "Modello occupato"
+LABEL_API = "Usa il modello API"  # i18n:allow answer label matched in claim()
+LABEL_WAIT = "Aspetto il modello locale"  # i18n:allow answer label matched in claim()
+TITLE = "Modello occupato"  # i18n:allow card title, id-matched by clients
 
 
 def fallback_model() -> str:
@@ -110,17 +112,16 @@ def card(person: str) -> Dict[str, Any]:
     _ISSUED[cid] = (person, time.time() + _TTL_S)
     return {"id": cid,
             "questions": [{"title": TITLE,
-                           "question": "Il modello locale è occupato da più di 30 secondi. "
-                                       "Passo a un modello API per questa domanda?",
+                           "question": t("busy_question"),
                            "options": [{"label": LABEL_API,
-                                        "description": "Risposta subito; la conversazione e il contesto del turno escono dal server verso il provider."},
+                                        "description": t("busy_api_desc")},
                                        {"label": LABEL_WAIT,
-                                        "description": "Resto in coda, nulla lascia il server."}],
+                                        "description": t("busy_wait_desc")}],
                            "allow_other": False, "multi": False}]}
 
 
 def text() -> str:
-    return "Il modello locale è occupato: scegli se passare a un modello API o aspettare."
+    return t("busy_text")
 
 
 def is_answer(answer: Optional[Dict[str, Any]]) -> bool:

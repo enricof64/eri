@@ -43,6 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 from .. import notify
+from ..lang import localize
 from ..errors import ApiError
 from . import engine, rules, store
 from . import prefs as pro_prefs
@@ -483,8 +484,8 @@ async def _phrase(uid: str, title: str, body: str, now: float) -> Tuple[str, str
         return title, body
     count(uid, now, llm_calls=1)
     out = await engine.call(uid, "leave_phrase",
-                            "Rewrite this reminder as ONE short, friendly Italian sentence. Keep every time, place "
-                            "and number exactly. Reply as JSON {\"text\": ...}.",
+                            localize("Rewrite this reminder as ONE short, friendly <<language>> sentence. Keep every time, place "
+                            "and number exactly. Reply as JSON {\"text\": ...}."),
                             f"{title}. {body}", {"type": "object", "additionalProperties": False,
                                                  "required": ["text"], "properties": {"text": {"type": "string"}}},
                             80, 1, now=now)

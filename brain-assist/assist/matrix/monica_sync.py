@@ -48,6 +48,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import brain, brain_app, datadir, llm, owner
+from ..lang import localize
 from ..calls import lookup, match_key, phone_index
 from ..config import settings
 from ..errors import ApiError
@@ -415,7 +416,7 @@ SMS/RCS. Extract ONLY durable facts about {name} worth remembering in their cont
 never about the owner, never about anyone else mentioned in passing.
 
 Answer ONLY a JSON object:
-{{"facts": [{{"text": "<self-contained sentence in ITALIAN, third person, no quotes of what was
+{{"facts": [{{"text": "<self-contained sentence in <<LANGUAGE>>, third person, no quotes of what was
                actually said>",
              "category": "<ok|health|money|intimate|third_party|contact_info|owner>",
              "confidence": "<high|medium|low>"}}]}}
@@ -467,7 +468,7 @@ def _parse_facts(raw: str) -> List[Dict[str, str]]:
 async def classify_batch(contact_name: str, batch_text: str) -> List[Dict[str, str]]:
     wrapped = wrap_untrusted(f"matrix: chat with {contact_name or 'contact'}", batch_text)
     try:
-        r = await llm.chat([{"role": "system", "content": PROMPT.format(name=contact_name or "the contact",
+        r = await llm.chat([{"role": "system", "content": localize(PROMPT).format(name=contact_name or "the contact",
                                                                        batch=wrapped)},
                            {"role": "user", "content": "Extract the facts now."}],
                           None, _model(), 700)

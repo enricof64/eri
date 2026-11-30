@@ -35,6 +35,7 @@ from . import extract, llm, longjob, notify, prompt, research_limits, unattended
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
+from .server_texts import t
 
 log = logging.getLogger("brain-assist.bg")
 
@@ -544,18 +545,17 @@ async def run_task(tid: str) -> Dict[str, Any]:
         if extracting and extract.cancelled(tid):
             stopped = True               # the partial table is already in `result`
         if not result:
-            status, error = "failed", "il modello non ha prodotto un resoconto"
+            status, error = "failed", t("bg_empty")
     except asyncio.TimeoutError:
-        status, error = "failed", f"tempo scaduto ({budget:.0f} s)"
-        friendly = (f"La ricerca ha superato il tempo massimo ({budget:.0f} s) ed è stata "
-                    "interrotta. Riprova con una domanda più circoscritta.")
+        status, error = "failed", t("bg_timeout", s=f"{budget:.0f}")
+        friendly = t("bg_timeout_friendly", s=f"{budget:.0f}")
     except ApiError as e:
         status, error, friendly = "failed", f"{e.code}: {e.message}", e.message
     except Exception as e:  # noqa: BLE001 — the failure must be notified, not lost
         log.exception("lavoro in background %s fallito", tid)
         status, error, friendly = "failed", type(e).__name__, ""
     if stopped:
-        status, error, friendly = "failed", "cancelled", "Ricerca fermata su tua richiesta."
+        status, error, friendly = "failed", "cancelled", t("bg_stopped")
     if deep:
         # SPEC §76.1: the steps done so far, also when it failed
         steps = steps or int(extra.get("steps") or 0)
@@ -564,16 +564,16 @@ async def run_task(tid: str) -> Dict[str, Any]:
     result = result[:24_000 if deep or long or extracting or consulting else RESULT_CHARS]
     short_goal = row["goal"][:80]
     if status == "done" and extra.get("empty"):
-        head = "Fonti insufficienti" if extra.get("insufficient") else "Nessuna fonte trovata"
+        head = t("bg_insufficient" if extra.get("insufficient") else "bg_no_sources")
         payload = {"title": f"{head}: {short_goal}", "body": result}
     elif status == "done":
-        payload = {"title": f"Fatto: {short_goal}", "body": result}
+        payload = {"title": t("bg_done", goal=short_goal), "body": result}
     elif deep and friendly:
         # SPEC §76.1: what went wrong, in words, not an error code
-        payload = {"title": f"Ricerca non riuscita: {short_goal}", "body": friendly}
+        payload = {"title": t("bg_research_failed", goal=short_goal), "body": friendly}
     else:
-        payload = {"title": f"Non riuscito: {short_goal}",
-                   "body": f"Il lavoro in background non è andato a buon fine ({error})."}
+        payload = {"title": t("bg_failed", goal=short_goal),
+                   "body": t("bg_failed_body", error=error)}
     payload.update({"type": "assist", "deep_link": _link(row), "turn_id": tid})
     # B11: the outcome is saved BEFORE the deliveries. A history or notify
     # error used to leave the job `running` forever (and counting against

@@ -53,6 +53,7 @@ from pydantic import BaseModel, Field
 from . import apns, inbox, notify_owner, notify_policy, push, webpush
 from .auth import Principal, require_principal
 from .errors import ApiError
+from .server_texts import t
 
 log = logging.getLogger("brain-assist.notify")
 
@@ -621,12 +622,12 @@ async def dismiss(user_id: str, ids: List[str]) -> int:
 
 # Channel errors -> what to do, in one line for the ntfy notice (the technical
 # detail stays in the log and in the archive).
-_WHY = (("revoked token", "token del dispositivo revocato, riapri l'app per registrarla di nuovo"),
-        ("no push registration", "nessun dispositivo registrato, apri l'app"),
-        ("endpoint gone", "registrazione scaduta, riapri l'app"),
-        ("ntfy rejected", "ntfy rifiuta le credenziali del server (NTFY_PUSH_TOKEN)"),
-        ("whatsapp not available", "non collegato (wa-bridge o numero dell'utente)"),
-        ("no whatsapp identity", "nessun numero per questo utente"))
+_WHY = (("revoked token", "why_revoked"),
+        ("no push registration", "why_no_push"),
+        ("endpoint gone", "why_gone"),
+        ("ntfy rejected", "why_ntfy"),
+        ("whatsapp not available", "why_wa_off"),
+        ("no whatsapp identity", "why_no_number"))
 
 
 def explain(res: DeliveryResult) -> str:
@@ -634,9 +635,9 @@ def explain(res: DeliveryResult) -> str:
     out = []
     for ch, r in res.channels.items():
         err = str(r.get("error") or "")
-        why = next((w for k, w in _WHY if k in err), err[:80] or "non consegnato")
+        why = next((t(w) for k, w in _WHY if k in err), err[:80] or t("why_undelivered"))
         out.append(f"{ch}: {why}")
-    return "; ".join(out) or (res.error or "nessun canale")
+    return "; ".join(out) or (res.error or t("why_no_channel"))
 
 
 # ── API dell'app ────────────────────────────────────────────────────────────

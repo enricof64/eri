@@ -54,6 +54,7 @@ from datetime import date
 from typing import Any, Dict, Optional
 
 from . import datadir, llm
+from .lang import localize
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 
@@ -191,17 +192,17 @@ the owner, who is about to glance at a "still waiting for your reply" card befor
 answer. No name is given for the owner — never invent or guess one.
 
 Answer ONLY a JSON object with these fields:
-- "summary": one short Italian sentence, what the last bit of discussion is actually about (never a \
+- "summary": one short <<language>> sentence, what the last bit of discussion is actually about (never a \
 generic label like "foto" or "messaggio" — say what the photo/message is OF or FOR if the surrounding \
 text says so).
 - "awaiting_reply": true only if the owner genuinely still owes a reply or an answer to something the \
 contact asked or said — false if the contact's last message does not need a reply (e.g. just an \
 acknowledgement, "ok grazie", a sticker with nothing to answer), or if the owner's own later message in \
 the conversation already answers it.
-- "asking": short Italian phrase, what is specifically being asked of the owner (empty string if nothing).
-- "invitation": short Italian phrase describing an OPEN invitation if one exists, including date/time/\
+- "asking": short <<language>> phrase, what is specifically being asked of the owner (empty string if nothing).
+- "invitation": short <<language>> phrase describing an OPEN invitation if one exists, including date/time/\
 place if mentioned (empty string if none).
-- "request": short Italian phrase describing an open REQUEST to the owner other than an invitation \
+- "request": short <<language>> phrase describing an open REQUEST to the owner other than an invitation \
 (empty string if none).
 - "owner_committed": true if the owner's OWN latest message in the conversation already commits to \
 something (an answer, a yes/no, a time) — if true this usually means "awaiting_reply" should be false.
@@ -296,7 +297,7 @@ async def _extract(contact_name: str, transcript: str, model: str, last_message_
         last_date = _date_of(last_message_ts_ms) if last_message_ts_ms else today
     except (OverflowError, OSError, ValueError):
         last_date = today
-    system = DIGEST_SYSTEM.format(today=today.isoformat(), today_weekday=_weekday_it(today),
+    system = localize(DIGEST_SYSTEM).format(today=today.isoformat(), today_weekday=_weekday_it(today),
                                   last_date=last_date.isoformat(), last_weekday=_weekday_it(last_date))
     wrapped = wrap_untrusted(f"chat conversation with {contact_name or 'contact'}", transcript)
     if not wrapped:

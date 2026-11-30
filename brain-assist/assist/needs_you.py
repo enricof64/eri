@@ -392,7 +392,7 @@ async def brief_lines(uid: str, now: float, limit: int = 6) -> List[str]:
     return [i["title"] for i in v["items"]]
 
 
-BRIEF_HINT = (" `serve_a_te` lists what is waiting for the person: quote it as «waiting for you» (in Italian) and "
+BRIEF_HINT = (" `serve_a_te` lists what is waiting for the person: quote it as «waiting for you» (in <<language>>) and "
               "never add items of your own; do not repeat what `proposte_di_agenti_in_attesa` already says.")
 
 

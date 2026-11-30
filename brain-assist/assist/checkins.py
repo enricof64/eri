@@ -58,6 +58,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from . import apns, brain, notify, push, workers
+from .server_texts import t
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -245,38 +246,37 @@ def _shared_scope() -> str:
 
 async def _check_person(owner: str) -> None:
     if not USER_RX.match(owner or "") or owner in (_shared_scope(), "secretary"):
-        raise Refused("non è una persona")
+        raise Refused(t("ci_not_person"))
     reg = await brain.registry()
     users = reg.get("users") or {}
     if not users:
-        raise Refused("registro utenti non disponibile: per sicurezza non invio")
+        raise Refused(t("ci_registry_down"))
     kind = (users.get(owner) or {}).get("kind")
     if kind != "human":
-        raise Refused(f"l'utente {owner} non è una persona del registro (kind={kind})")
+        raise Refused(t("ci_not_human", owner=owner, kind=kind))
 
 
 def _whatsapp_route(owner: str) -> Route:
     from .channels import identity, whatsapp
     ch = whatsapp.CHANNEL
     if ch is None:
-        raise Refused("canale WhatsApp spento")
+        raise Refused(t("ci_wa_off"))
     w = ch.conf.whatsapp
     mine = [i for i in w.identities if i.user_id == owner]
     if len(mine) != 1:
-        raise Refused("nessuna identità WhatsApp unica per questa persona" if not mine
-                      else "più identità WhatsApp per la stessa persona: ambiguo")
+        raise Refused(t("ci_no_identity" if not mine else "ci_many_identities"))
     me = mine[0]
     if me.role not in ("owner", "partner"):
-        raise Refused(f"ruolo {me.role} non ammesso")
+        raise Refused(t("ci_role", role=me.role))
     phones = sorted({identity.norm_id(x) for x in me.ids if identity.norm_id(x).endswith("@s.whatsapp.net")})
     if len(phones) != 1:
-        raise Refused("serve esattamente un numero personale (@s.whatsapp.net) nell'identità")
+        raise Refused(t("ci_one_number"))
     jid = phones[0]
     others = [i for i in w.identities if i is not me]
     if any(jid in [identity.norm_id(x) for x in i.ids] for i in others):
-        raise Refused("lo stesso numero è anche di un'altra identità")
+        raise Refused(t("ci_shared_number"))
     if jid in {g.jid for g in w.groups} or jid in set(w.secretary.blocklist):
-        raise Refused("il numero è un gruppo o è bloccato")
+        raise Refused(t("ci_blocked"))
     return Route("whatsapp", jid, mask_jid(jid))
 
 
@@ -325,8 +325,7 @@ NO = re.compile(r"^\s*(no|non l'?ho pres[ao]|salta|saltata|saltato|❌)\b", re.I
 
 def _message(row: Dict[str, Any], attempt: int) -> str:
     base = row["text"]
-    tail = "\nRispondi «sì» quando l'hai fatto, «rimanda» per 15 minuti, «no» se la salti."
-    return ("🔔 Te lo richiedo: " + base if attempt > 0 else base) + tail
+    return (t("ci_again") + base if attempt > 0 else base) + t("ci_tail")
 
 
 async def _deliver(route: Route, row: Dict[str, Any], text: str) -> Dict[str, Any]:
@@ -509,10 +508,9 @@ async def inbound_reply(owner: str, chat: str, text: str, now: Optional[float] =
         answer(owner, row["id"], ans, now)
     except ApiError as e:
         if e.code == "checkins.snooze_limit":
-            return "Non posso rimandare ancora: rispondi «sì» quando l'hai fatto o «no» se la salti."
+            return t("ci_snooze_limit")
         raise
-    return {"yes": "✅ Segnato, grazie.", "no": "Ok, segnata come non presa.",
-            "snooze": "⏰ Va bene, te lo richiedo fra 15 minuti."}[ans]
+    return t({"yes": "ci_yes", "no": "ci_no", "snooze": "ci_snooze"}[ans])
 
 
 # ── worker ───────────────────────────────────────────────────────────────────

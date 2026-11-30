@@ -78,7 +78,7 @@ def test_shadow_check_that_fails_never_fails_the_turn(fake, monkeypatch):
     real = llm.chat
 
     async def flaky(messages, *a, **k):
-        if messages and messages[0].get("content") == verify.SYSTEM:
+        if messages and messages[0].get("content") == verify.localize(verify.SYSTEM):
             raise TimeoutError("model busy")
         return await real(messages, *a, **k)
     monkeypatch.setattr(llm, "chat", flaky)

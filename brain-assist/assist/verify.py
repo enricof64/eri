@@ -22,6 +22,8 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from .lang import localize
+
 log = logging.getLogger("brain-assist.verify")
 
 # A number as people and documents write it: 1.580,35 · 1 580,35 · 3,23 % · 05.01.2027
@@ -45,7 +47,7 @@ SYSTEM = (
     "Report only what you are sure of: the correct value must be written in the sources or follow "
     "from them by plain arithmetic. When in doubt, reply ok.\n"
     'Reply with JSON only: {"ok": true} or {"ok": false, "issues": ["..."]} — at most 3 issues, each '
-    "one short sentence IN ITALIAN that names the wrong value and the right one from the sources."
+    "one short sentence IN <<LANGUAGE>> that names the wrong value and the right one from the sources."
 )
 
 NOTE_HEAD = "**Verifica automatica** — controlla questi punti:"
@@ -205,7 +207,7 @@ def messages(draft: str, sources: List[str], question: str = "") -> List[Dict[st
     if question:
         body.append(f"USER QUESTION:\n{question[:600]}")
     body.append(f"DRAFT:\n{draft[:6000]}")
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "\n\n".join(body)}]
+    return [{"role": "system", "content": localize(SYSTEM)}, {"role": "user", "content": "\n\n".join(body)}]
 
 
 async def check(draft: str, sources: List[str], question: str = "",

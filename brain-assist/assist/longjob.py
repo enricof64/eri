@@ -36,6 +36,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .errors import ApiError
+from .server_texts import t
 
 log = logging.getLogger("brain-assist.longjob")
 
@@ -99,9 +100,9 @@ def clean_plan(raw: Any, max_n: int) -> List[Dict[str, str]]:
             out.append({"title": title,
                         "expected": " ".join(str(it.get("expected") or "").split())[:400]})
     if len(out) < MIN_SUBTASKS:
-        raise ValueError(f"servono almeno {MIN_SUBTASKS} sotto-compiti (per meno rispondi nel turno)")
+        raise ValueError(t("long_min_subtasks", n=MIN_SUBTASKS))
     if len(out) > max_n:
-        raise ValueError(f"al massimo {max_n} sotto-compiti: accorpa i passi")
+        raise ValueError(t("long_max_subtasks", n=max_n))
     return out
 
 
@@ -138,7 +139,7 @@ def _condensed(plan: List[Dict[str, Any]], results: List[Optional[Dict[str, Any]
         if r.get("status") == "done":
             parts.append(f"{i + 1}. {it['title']}:\n{r.get('summary') or ''}")
         elif r.get("status") in ("failed", "skipped"):
-            parts.append(f"{i + 1}. {it['title']}: NON FATTO ({r.get('error') or r['status']})")
+            parts.append(f"{i + 1}. {it['title']}" + t("long_not_done", why=r.get("error") or r["status"]))
     text = "\n\n".join(parts)
     return text if len(text) <= chars else "…" + text[-chars:]
 
@@ -406,7 +407,7 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
         log.exception("long job %s: synthesis failed", tid)
     if not text:
         # no synthesis: the condensed results, so nothing done is lost
-        text = (f"Sintesi finale non riuscita: ecco i risultati dei passi.\n\n{summary}\n\n"
+        text = (t("long_synth_failed") + f"\n\n{summary}\n\n"
                 f"{_condensed(plan, results, 20000)}")
         history.append_note(cid, host, text, REPORT_KIND, {"task_id": tid, "status": "partial"})
     meta["synthesis"] = True

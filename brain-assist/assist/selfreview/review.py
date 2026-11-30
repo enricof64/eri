@@ -35,6 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from . import collect, evalcases, store
+from ..lang import localize
 
 log = logging.getLogger("brain-assist.selfreview")
 
@@ -157,7 +158,7 @@ def week_label(ts: float) -> str:
 
 SYSTEM = """You review one week of failures of ERI, a personal assistant, to propose GENERAL improvements. You get groups of evidence: each group is one recurring problem found by grouping «Non va» diagnoses (the user said an answer was wrong; each has a cause and a suggested fix), failed eval cases and limits the assistant hit (loop guard, tool timeouts).
 
-For each group write, in Italian:
+For each group write, in <<language>>:
 - title: at most 80 characters, names the problem in general terms (never one question, never personal details);
 - problem: 1-3 sentences, what goes wrong and when, generalised from the evidence;
 - hypothesis: the GENERAL fix — a rule in the prompt, a tool behaviour, a limit, a retry, a check — that would fix every case of the group, never a fix for one question or one document;
@@ -225,7 +226,7 @@ async def summarize(clusters: List[Dict[str, Any]]) -> Tuple[Dict[str, Dict[str,
     from ..untrusted import wrap_untrusted
     if not clusters:
         return {}, {}
-    msgs = [{"role": "system", "content": SYSTEM},
+    msgs = [{"role": "system", "content": localize(SYSTEM)},
             {"role": "user", "content": "Groups of the week:\n" + wrap_untrusted("weekly evidence",
                                                                                  _llm_input(clusters))}]
     t0 = time.perf_counter()

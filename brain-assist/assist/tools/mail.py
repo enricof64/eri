@@ -42,6 +42,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Tuple
 
 from .. import brain, dates, himalaya, idempotency, llm, mail_rules, mailboxes
+from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -239,7 +240,7 @@ async def _known_sender(user_id: str, addr: str) -> bool:
 
 TRIAGE_SYSTEM = (
     "You classify e-mails. For each input line answer with ONE JSON line "
-    '{"id": "<id>", "c": "<category>", "r": "<reason in at most 6 words, in Italian>"} and nothing else. '
+    '{"id": "<id>", "c": "<category>", "r": "<reason in at most 6 words, in <<language>>>"} and nothing else. '
     "Categories: spam, important (needs an action or a reply from the user, deadlines, "
     "bank/tax/health/family), personal (real people, not work), newsletter, "
     "notification (automatic alerts, receipts, shipments), work (work, clients, colleagues). "
@@ -267,7 +268,7 @@ async def _llm_classify(items: List[Dict[str, str]]) -> Dict[str, Tuple[str, str
                            "\n".join(json.dumps(i, ensure_ascii=False) for i in items))
     model = os.getenv("MAIL_MODEL", "") or settings().model_default
     try:
-        r = await llm.chat([{"role": "system", "content": TRIAGE_SYSTEM},
+        r = await llm.chat([{"role": "system", "content": localize(TRIAGE_SYSTEM)},
                             {"role": "user", "content": lines}], None, model, 60 + 40 * len(items))
     except ApiError as e:
         log.warning("mail_triage: LLM non disponibile (%s)", e.code)

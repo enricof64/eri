@@ -76,6 +76,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from . import brain, llm, skills, workers
+from .lang import localize
 from .skills import learn
 from .config import settings
 from .errors import ApiError
@@ -355,8 +356,8 @@ def has_substance(turns: List[Dict[str, Any]]) -> bool:
 PROMPT = """You are the memory of a personal assistant. Read the conversation below
 (between {who} and the assistant) and answer ONLY with a JSON object:
 
-{{"summary": "<summary in Italian, 1-3 sentences, third person, no ephemeral details>",
-  "facts": [{{"text": "<durable fact, a self-contained sentence in Italian in the third person>",
+{{"summary": "<summary in <<language>>, 1-3 sentences, third person, no ephemeral details>",
+  "facts": [{{"text": "<durable fact, a self-contained sentence in <<language>> in the third person>",
              "fact_key": "<snake_case slug of the SUBJECT if the fact has a single value, otherwise null>",
              "category": "<personal|finance|health|homelab|work|travel|coding>",
              "evidence": "<the EXACT words of {who} (copied from a line starting with «{who}:») that state this fact>"}}],
@@ -704,7 +705,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     remembered = [r for t in turns for r in t.get("remembered", [])]
     conversation = render(turns, who)
     keys = await _fact_keys(uid, conversation)
-    prompt = PROMPT.format(
+    prompt = localize(PROMPT).format(
         who=who, conversation=conversation,
         keys=("Keys already in use: " + ", ".join(keys[:60]) + "\n") if keys else "",
         already=("Already saved during the conversation (do NOT repeat them): "
