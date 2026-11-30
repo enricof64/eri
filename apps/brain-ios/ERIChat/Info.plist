@@ -35,5 +35,10 @@
 			</array>
 		</dict>
 	</array>
+	<!-- SPEC §792: a silent push wakes the app briefly (dismiss a read notification, confirm a delivery). Not a capability: no portal change. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>

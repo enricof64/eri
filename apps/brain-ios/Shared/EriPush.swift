@@ -5,8 +5,10 @@ import UserNotifications
 //
 // The Swift side only talks to the system: it asks for permission, registers with APNs, keeps the device token and
 // turns taps into links. The network (registering the token on the server of each profile, Deny from the lock screen)
-// is Kotlin's (core/network `ApnsSync`, `IosApns`), reached through UserDefaults and NSNotificationCenter so that no
+// is Kotlin's (core/network `ApnsSync`, `IosApns`, `PushActions`), reached through UserDefaults and NSNotificationCenter so that no
 // Kotlin symbol has to be exported to Swift. NEVER compiled on a Mac yet: see docs/operate/apns-setup.md.
+// SPEC §792 adds: check-in actions (Yes / Snooze), the synced dismiss (a silent background push + a reconcile whenever the app
+// becomes active, which is the guaranteed path), the icon badge and the delivery ack.
 
 enum EriPush {
     /// Hex APNs device token of this install and the environment it belongs to.
@@ -22,9 +24,74 @@ enum EriPush {
     static let deny = Notification.Name("ERIPushDeny")
     static let denyDone = Notification.Name("ERIPushDenyDone")
 
+    /// A Yes / Snooze tapped on a check-in: `{id, answer}` for Kotlin to send; Kotlin posts `checkinDone` when finished (SPEC §792).
+    static let pendingCheckinKey = "eri.push.pendingCheckin"
+    /// Pushes the app saw, as `nid@epochSeconds,nid@epochSeconds`, for Kotlin to confirm to the server (the delivery measure).
+    static let pendingAcksKey = "eri.push.pendingAcks"
+    /// What Kotlin learned from the server when the app became active: the unread notification ids (comma separated) and this app's badge.
+    static let unreadIdsKey = "eri.push.unreadIds"
+    static let badgeKey = "eri.push.badge"
+
+    static let checkin = Notification.Name("ERIPushCheckin")
+    static let checkinDone = Notification.Name("ERIPushCheckinDone")
+    static let ack = Notification.Name("ERIPushAck")
+    static let ackDone = Notification.Name("ERIPushAckDone")
+    static let reconcile = Notification.Name("ERIPushReconcile")
+    static let reconciled = Notification.Name("ERIPushReconciled")
+
     static let approvalCategory = "ERI_APPROVAL"
     static let approveAction = "ERI_APPROVE"
     static let denyAction = "ERI_DENY"
+    static let checkinCategory = "ERI_CHECKIN"
+    static let checkinYesAction = "ERI_CHECKIN_YES"
+    static let checkinSnoozeAction = "ERI_CHECKIN_SNOOZE"
+
+    /// An archive or check-in id the server would have sent: nothing else is ever written to UserDefaults for Kotlin.
+    static func validId(_ s: String) -> Bool {
+        !s.isEmpty && s.count <= 64 && s.unicodeScalars.allSatisfy { ($0.value < 128) && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-") }
+    }
+
+    /// The `eri` dictionary of a push (the server's own data), and the archive id in it.
+    static func eri(_ userInfo: [AnyHashable: Any]) -> [String: Any]? { userInfo["eri"] as? [String: Any] }
+    static func nid(_ userInfo: [AnyHashable: Any]) -> String? {
+        guard let n = eri(userInfo)?["nid"] as? String, validId(n) else { return nil }
+        return n
+    }
+
+    /// Remembers that the app saw notification `nid` (delivered at `date`) and rings Kotlin, which tells the server.
+    static func queueAck(_ nid: String, at date: Date) {
+        guard validId(nid) else { return }
+        let d = UserDefaults.standard
+        let cur = (d.string(forKey: pendingAcksKey) ?? "").split(separator: ",").map(String.init)
+        let item = "\(nid)@\(Int(date.timeIntervalSince1970))"
+        if cur.contains(where: { $0.hasPrefix("\(nid)@") }) { return }
+        d.set((cur + [item]).suffix(100).joined(separator: ","), forKey: pendingAcksKey)
+        NotificationCenter.default.post(name: ack, object: nil)
+    }
+
+    /// The icon badge. `setBadgeCount` is iOS 16; the app's minimum.
+    static func setBadge(_ n: Int) {
+        let count = max(0, n)
+        if #available(iOS 16.0, *) {
+            UNUserNotificationCenter.current().setBadgeCount(count)
+        } else {
+            DispatchQueue.main.async { UIApplication.shared.applicationIconBadgeNumber = count }
+        }
+    }
+
+    /// Runs `then` once: when `name` is posted, or after `seconds`, whichever comes first.
+    static func once(_ name: Notification.Name, within seconds: TimeInterval, then: @escaping () -> Void) {
+        var done = false
+        var observer: NSObjectProtocol?
+        let finish = {
+            if done { return }
+            done = true
+            if let o = observer { NotificationCenter.default.removeObserver(o) }
+            then()
+        }
+        observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: finish)
+    }
 
     /// Debug builds run with the development `aps-environment` (sandbox gateway); TestFlight and App Store builds are production.
     static var environment: String {
@@ -64,6 +131,79 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     /// A Kotlin side may have set its own delegate and categories since launch: take the top place again and add ours to the categories.
     func applicationDidBecomeActive(_ application: UIApplication) {
         claimCenter()
+        reconcileLockScreen()
+    }
+
+    /// The guaranteed half of the synced dismiss (SPEC §792): the background push that removes a read notification is best effort
+    /// (Apple throttles it, and drops it after a force-quit), so whenever the app becomes active it has Kotlin ask the server what is
+    /// still unread, takes the rest off the lock screen, removes the approvals that expired, sets the badge, and acks what is on it.
+    private func reconcileLockScreen() {
+        if UserDefaults.standard.bool(forKey: "eriDevFixture") { return }
+        if reconcileObserver == nil {
+            reconcileObserver = NotificationCenter.default.addObserver(forName: EriPush.reconciled, object: nil, queue: .main) { [weak self] _ in
+                self?.applyReconcile()
+            }
+        }
+        UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
+            for n in delivered where self.isOurs(n) {
+                if let id = EriPush.nid(n.request.content.userInfo) { EriPush.queueAck(id, at: n.date) }
+            }
+            DispatchQueue.main.async { NotificationCenter.default.post(name: EriPush.reconcile, object: nil) }
+        }
+    }
+
+    private var reconcileObserver: NSObjectProtocol?
+
+    private func applyReconcile() {
+        let d = UserDefaults.standard
+        let unread = Set((d.string(forKey: EriPush.unreadIdsKey) ?? "").split(separator: ",").map(String.init))
+        let badge = d.integer(forKey: EriPush.badgeKey)
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            var gone: [String] = []
+            for n in delivered where self.isOurs(n) {
+                let info = n.request.content.userInfo
+                let nid = EriPush.nid(info)
+                let expired = Self.approvalExpired(info)
+                // read elsewhere (not in the unread list) or an approval past its expiry
+                if expired || (nid != nil && !unread.contains(nid!)) { gone.append(n.request.identifier) }
+            }
+            if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone) }
+            EriPush.setBadge(badge)
+        }
+    }
+
+    static func approvalExpired(_ userInfo: [AnyHashable: Any]) -> Bool {
+        guard let ap = EriPush.eri(userInfo)?["approval"] as? [String: Any], let exp = (ap["exp"] as? NSNumber)?.doubleValue
+        else { return false }
+        return exp <= Date().timeIntervalSince1970
+    }
+
+    /// A silent push (SPEC §792): `eri.type == dismiss` takes the listed archive ids off the lock screen; an alert that carries
+    /// `content-available` wakes the app just long enough to confirm the delivery. Best effort, throttled by iOS.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard let eri = EriPush.eri(userInfo) else { completionHandler(.noData); return }
+        if (eri["type"] as? String) == "dismiss" {
+            let ids = Set((eri["ids"] as? [String] ?? []).filter(EriPush.validId))
+            let center = UNUserNotificationCenter.current()
+            center.getDeliveredNotifications { delivered in
+                let gone = delivered.filter { n in
+                    guard self.isOurs(n), let id = EriPush.nid(n.request.content.userInfo) else { return false }
+                    return ids.contains(id)
+                }.map { $0.request.identifier }
+                if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone) }
+                completionHandler(gone.isEmpty ? .noData : .newData)
+            }
+            return
+        }
+        if let id = EriPush.nid(userInfo) {
+            EriPush.queueAck(id, at: Date())
+            // keep the process alive until Kotlin has sent it (or 20 s)
+            EriPush.once(EriPush.ackDone, within: 20) { completionHandler(.newData) }
+            return
+        }
+        completionHandler(.noData)
     }
 
     private func claimCenter() {
@@ -79,9 +219,17 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
                                         options: [.authenticationRequired, .destructive])
         let ours = UNNotificationCategory(identifier: EriPush.approvalCategory, actions: [approve, deny],
                                           intentIdentifiers: [], options: [])
+        // A check-in (SPEC §792): Yes / Snooze run in the background, without opening the app, and only on an unlocked phone.
+        let yes = UNNotificationAction(identifier: EriPush.checkinYesAction, title: EriPush.text("Yes", "Sì"),
+                                       options: [.authenticationRequired])
+        let snooze = UNNotificationAction(identifier: EriPush.checkinSnoozeAction, title: EriPush.text("Snooze 15 min", "Rimanda 15 min"),
+                                          options: [.authenticationRequired])
+        let checkin = UNNotificationCategory(identifier: EriPush.checkinCategory, actions: [yes, snooze],
+                                             intentIdentifiers: [], options: [])
         // setNotificationCategories REPLACES the whole set (ERI Task registers its reminder buttons): merge.
         center.getNotificationCategories { existing in
-            center.setNotificationCategories(existing.filter { $0.identifier != EriPush.approvalCategory }.union([ours]))
+            let mine: Set<String> = [EriPush.approvalCategory, EriPush.checkinCategory]
+            center.setNotificationCategories(existing.filter { !mine.contains($0.identifier) }.union([ours, checkin]))
         }
     }
 
@@ -113,6 +261,7 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
             }
             return
         }
+        if let id = EriPush.nid(notification.request.content.userInfo) { EriPush.queueAck(id, at: notification.date) }
         let kind = ((notification.request.content.userInfo["eri"] as? [String: Any])?["kind"] as? String) ?? ""
         completionHandler(["approval", "alert", "needs_you", "reminder"].contains(kind) ? [.banner, .list, .sound] : [])
     }
@@ -129,6 +278,29 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         }
         let eri = response.notification.request.content.userInfo["eri"] as? [String: Any] ?? [:]
         let defaults = UserDefaults.standard
+        if let id = EriPush.nid(response.notification.request.content.userInfo) { EriPush.queueAck(id, at: response.notification.date) }
+        // An approval past its server expiry: the buttons do nothing any more (the server would refuse them); take it off the screen.
+        if Self.approvalExpired(response.notification.request.content.userInfo),
+           [EriPush.denyAction, EriPush.approveAction].contains(response.actionIdentifier) {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [response.notification.request.identifier])
+            completionHandler()
+            return
+        }
+        // Yes / Snooze on a check-in (SPEC §792): Kotlin sends the answer; keep the process alive until it says so (or 25 s).
+        if [EriPush.checkinYesAction, EriPush.checkinSnoozeAction].contains(response.actionIdentifier),
+           let checkin = eri["checkin"] as? [String: Any], let cid = checkin["id"] as? String, EriPush.validId(cid) {
+            let answer = response.actionIdentifier == EriPush.checkinYesAction ? "yes" : "snooze"
+            var task = UIBackgroundTaskIdentifier.invalid
+            let finish = {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+                completionHandler()
+            }
+            task = UIApplication.shared.beginBackgroundTask(withName: "eri-checkin-answer", expirationHandler: finish)
+            EriPush.once(EriPush.checkinDone, within: 25, then: finish)
+            defaults.set(["id": cid, "answer": answer], forKey: EriPush.pendingCheckinKey)
+            NotificationCenter.default.post(name: EriPush.checkin, object: nil)
+            return
+        }
         if response.actionIdentifier == EriPush.denyAction,
            let approval = eri["approval"] as? [String: Any], let id = approval["id"] as? String,
            let nonce = approval["nonce"] as? String {

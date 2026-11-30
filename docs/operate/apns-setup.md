@@ -105,3 +105,7 @@ Open the project, choose your iPhone, **Run**. The first launch asks «Allow not
 | the test arrives, real ones do not | the person's category preference is *WhatsApp only* (Settings → Notifications), or the notification belongs to another app (Task link → ERI Task) |
 | arrives, but the text is generic | work-space notifications are always generic, and so is a device registered with `preview: false` (no screen in the apps sets it yet). Otherwise the title and a short body travel, as on Android; hide them on the lock screen with iOS *Settings → Notifications → Show Previews* |
 | no buttons on an approval | iOS shows them only after a long press / pull-down on the notification |
+
+## Background pushes (SPEC 792)
+
+The apps declare `UIBackgroundModes: remote-notification` in their `Info.plist`. It is a plist key, not a capability or entitlement: nothing to enable in the Apple portal. iOS delivers these silent pushes (dismiss of a notification read elsewhere, delivery confirmation) on a best-effort basis: they are throttled, and dropped after the app is force-quit or with Background App Refresh off. When an app becomes active it reconciles with the server anyway.
