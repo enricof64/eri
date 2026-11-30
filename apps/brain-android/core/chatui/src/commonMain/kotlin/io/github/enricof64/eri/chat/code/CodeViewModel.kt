@@ -75,6 +75,14 @@ interface CodeSource {
         io.github.enricof64.eri.shared.history.CodeCliEvents()
     /** SPEC §495: deletes a mirrored `eri` CLI session on the server. */
     suspend fun deleteCli(id: String) { throw UnsupportedOperationException() }
+    /** SPEC §771: driving a QuERI session. An older server (or a fake) offers nothing: `enabled = false`. */
+    suspend fun remoteConfig(): io.github.enricof64.eri.shared.history.RemoteConfig = io.github.enricof64.eri.shared.history.RemoteConfig()
+    suspend fun remoteMachines(): List<io.github.enricof64.eri.shared.history.RemoteMachine> = emptyList()
+    suspend fun remoteRequests(machineId: String): List<io.github.enricof64.eri.shared.history.RemoteRequest> = emptyList()
+    suspend fun remoteMessage(machineId: String, body: JsonObject): io.github.enricof64.eri.shared.history.RemoteSent = throw UnsupportedOperationException()
+    suspend fun remoteRevoke(machineId: String) { throw UnsupportedOperationException() }
+    /** The live stream of a mirrored session (events, state, requests, acks); ends when the server closes it. */
+    fun cliStream(id: String, after: Int): Flow<io.github.enricof64.eri.shared.history.RemoteFrame?> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun projects(): CodeProjectList
     /** The picker (SPEC §28.1): projects with forge badges + connections; default = the plain folders. */
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
@@ -168,6 +176,13 @@ class ApiCodeSource(
     override suspend fun sessions() = api().sessions(includeCli = true).results
     override suspend fun cliEvents(id: String, after: Int, limit: Int) = api().cliEvents(id, after, limit)
     override suspend fun deleteCli(id: String) { api().deleteCli(id) }
+    override suspend fun remoteConfig() = api().remoteConfig()
+    override suspend fun remoteMachines() = api().remoteMachines()
+    override suspend fun remoteRequests(machineId: String) = api().remoteRequests(machineId)
+    override suspend fun remoteMessage(machineId: String, body: JsonObject) = api().remoteMessage(machineId, body)
+    override suspend fun remoteRevoke(machineId: String) { api().remoteRevoke(machineId) }
+    override fun cliStream(id: String, after: Int): Flow<io.github.enricof64.eri.shared.history.RemoteFrame?> =
+        flow { emitAll(api().cliStream(id, after)) }
     override suspend fun session(id: String) = api().session(id)
     override suspend fun projects() = api().projects()
     override suspend fun catalog() = api().catalog()
@@ -536,6 +551,10 @@ data class CodeUiState(
     val open: OpenSession? = null,
     /** SPEC §495: a mirrored terminal session of the `eri` CLI, open read only. */
     val cli: io.github.enricof64.eri.chatui.code.CliView? = null,
+    /** SPEC §771: the machines that can be driven from here (empty: remote control is off or none is known). */
+    val machines: List<io.github.enricof64.eri.shared.history.RemoteMachine> = emptyList(),
+    /** The «Macchine» page is open. */
+    val machinesOpen: Boolean = false,
 )
 
 sealed interface CodeNotice {
@@ -724,6 +743,7 @@ class CodeViewModel(
             try {
                 val list = source.sessions()
                 _state.update { it.copy(sessions = list, loading = false, access = CodeAccess.OK) }
+                refreshMachines()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -744,6 +764,7 @@ class CodeViewModel(
         cliJob?.cancel()
         _state.update { it.copy(cli = io.github.enricof64.eri.chatui.code.CliView(s)) }
         cliJob = viewModelScope.launch { readCli(s.id, first = true) }
+        viewModelScope.launch { loadRemote(s.id) }
     }
 
     fun retryCli() { _state.value.cli?.session?.let(::openCli) }
@@ -755,12 +776,20 @@ class CodeViewModel(
         refresh()
     }
 
-    /** The viewer is on screen with the app in front: look for new events every few seconds; nothing runs otherwise. */
+    /**
+     * The viewer is on screen with the app in front. With remote control on the server's stream (SPEC §771) shows events,
+     * state and approval requests as they happen; otherwise (or when the stream cannot be had) look for new events every few
+     * seconds. Nothing runs when the screen is not in front.
+     */
     fun attachCli() {
         cliAttached = true
         val id = _state.value.cli?.session?.id ?: return
         if (cliJob?.isActive == true) return
-        cliJob = viewModelScope.launch { readCli(id, first = false); pollCli(id) }
+        cliJob = viewModelScope.launch {
+            readCli(id, first = false)
+            if (_state.value.cli?.remote?.view.let { it != null && it != io.github.enricof64.eri.shared.history.RemoteView.OFF }) streamCli(id)
+            pollCli(id)
+        }
     }
 
     fun detachCli() {
@@ -768,6 +797,159 @@ class CodeViewModel(
         cliJob?.cancel()
         cliJob = null
     }
+
+    // ── SPEC §771: a QuERI session driven from the phone ─────────────────────────
+
+    /** What the machine of this session lets the phone do; off (and invisible) unless the server says so. */
+    private suspend fun loadRemote(id: String) {
+        val r = try {
+            val conf = source.remoteConfig()
+            if (!conf.enabled) null else {
+                val ms = source.remoteMachines()
+                val (view, m) = io.github.enricof64.eri.shared.history.CodeRemote.view(conf, ms, id, _state.value.cli?.session?.let(CodeCli::machineOf))
+                val reqs = if (m != null && !m.readOnly && view == io.github.enricof64.eri.shared.history.RemoteView.READY)
+                    runCatching { source.remoteRequests(m.id) }.getOrDefault(emptyList()) else emptyList()
+                val now = nowMillis()
+                io.github.enricof64.eri.chatui.code.CliRemote(
+                    view = view, machine = m, state = io.github.enricof64.eri.shared.history.CodeRemote.stateOf(m?.state), mode = m?.mode.orEmpty(),
+                    requests = reqs.filter { it.status == "open" }.map { io.github.enricof64.eri.chatui.code.CliRequest(it, now) },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        _state.update { st -> st.cli?.takeIf { it.session.id == id }?.let { st.copy(cli = it.copy(remote = r ?: io.github.enricof64.eri.chatui.code.CliRemote())) } ?: st }
+        // the stream starts once we know there is something to stream (the screen may already be in front)
+        if (r != null && r.view != io.github.enricof64.eri.shared.history.RemoteView.OFF && cliAttached && cliJob?.isActive == true) {
+            cliJob?.cancel()
+            cliJob = viewModelScope.launch { streamCli(id); pollCli(id) }
+        }
+    }
+
+    private fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    /** The stream from the last seq seen; reconnects when the server closes it; gives up (the poll takes over) after repeated failures. */
+    private suspend fun streamCli(id: String) {
+        var failures = 0
+        while (currentCoroutineContext().isActive && failures < CLI_STREAM_FAILURES) {
+            val after = _state.value.cli?.takeIf { it.session.id == id }?.events?.let(CodeCli::cursor) ?: return
+            try {
+                source.cliStream(id, after).collect { fr ->
+                    failures = 0
+                    if (fr != null) applyFrame(id, fr)
+                }
+                delay(500)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is BrainApiException && (e.status == 404 || e.status == 403)) return
+                failures++
+                delay(2_000L * failures)
+            }
+        }
+    }
+
+    private fun applyFrame(id: String, fr: io.github.enricof64.eri.shared.history.RemoteFrame) {
+        _state.update { st ->
+            val v = st.cli?.takeIf { it.session.id == id } ?: return@update st
+            if (fr is io.github.enricof64.eri.shared.history.RemoteFrame.Mirror)
+                st.copy(cli = v.copy(events = CodeCli.merge(v.events, listOf(fr.event)), loading = false, failed = false))
+            else st.copy(cli = v.copy(remote = v.remote.apply(fr, nowMillis())))
+        }
+    }
+
+    /** Called about once a second by the screen that shows the cards: requests past their time leave the list. */
+    fun tickCli() {
+        _state.update { st -> st.cli?.let { v -> v.remote.expire(nowMillis()).takeIf { it !== v.remote }?.let { st.copy(cli = v.copy(remote = it)) } } ?: st }
+    }
+
+    private fun remoteSend(body: (machineId: String, session: String) -> JsonObject, then: () -> Unit = {}) {
+        val v = _state.value.cli ?: return
+        val m = v.remote.machine ?: return
+        if (!v.remote.ready || v.remote.sending) return
+        _state.update { st -> st.cli?.let { st.copy(cli = it.copy(remote = it.remote.copy(sending = true))) } ?: st }
+        viewModelScope.launch {
+            try {
+                val r = source.remoteMessage(m.id, body(m.id, v.session.id))
+                _state.update { st -> st.cli?.let { st.copy(cli = it.copy(remote = it.remote.copy(sending = false, lastStatus = r.status.ifEmpty { "queued" }))) } ?: st }
+                then()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { st -> st.cli?.let { st.copy(cli = it.copy(remote = it.remote.copy(sending = false))) } ?: st }
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            }
+        }
+    }
+
+    private fun newNonce(): String = io.github.enricof64.eri.shared.history.CodeRemote.nonce({ kotlin.random.Random.nextLong(0, Long.MAX_VALUE) }, nowMillis())
+
+    /** The composer: a prompt for the machine's live session. */
+    fun cliSend(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        remoteSend({ _, session -> io.github.enricof64.eri.shared.history.CodeRemote.promptBody(session, t, newNonce()) })
+    }
+
+    fun cliStop() = remoteSend({ _, session -> io.github.enricof64.eri.shared.history.CodeRemote.interruptBody(session, newNonce()) })
+
+    /** [mode] is one of ERI Code's four; the screen asked for the confirmation before Semi-auto and Full-auto (as in ERI Code). */
+    fun cliSetMode(mode: String) {
+        if (mode !in io.github.enricof64.eri.shared.history.CodeRemote.MODES) return
+        remoteSend({ _, session -> io.github.enricof64.eri.shared.history.CodeRemote.modeBody(session, mode, newNonce()) }) {
+            _state.update { st -> st.cli?.let { st.copy(cli = it.copy(remote = it.remote.copy(mode = mode))) } ?: st }
+        }
+    }
+
+    /** «Yes» / «Yes for this session» / «No» on a request; the card goes at once, the machine has the last word. */
+    fun cliAnswer(requestId: String, allow: Boolean, remember: Boolean) {
+        val v = _state.value.cli ?: return
+        _state.update { st -> st.cli?.let { c -> st.copy(cli = c.copy(remote = c.remote.copy(requests = c.remote.requests.filterNot { it.request.id == requestId }))) } ?: st }
+        val m = v.remote.machine ?: return
+        viewModelScope.launch {
+            try {
+                source.remoteMessage(m.id, io.github.enricof64.eri.shared.history.CodeRemote.answerBody(v.session.id, requestId, allow, remember, newNonce()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            }
+        }
+    }
+
+    /** «Scollega»: from a session's screen or from the Macchine page; afterwards the lists are read again. */
+    fun disconnectMachine(machineId: String) {
+        viewModelScope.launch {
+            try {
+                source.remoteRevoke(machineId)
+                refreshMachines()
+                _state.value.cli?.session?.id?.let { loadRemote(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
+            }
+        }
+    }
+
+    /** The machines for the Macchine page; nothing (and no entry point) unless the server enables remote control. */
+    fun refreshMachines() {
+        viewModelScope.launch {
+            val ms = try {
+                if (source.remoteConfig().enabled) source.remoteMachines() else emptyList()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            _state.update { it.copy(machines = ms, machinesOpen = it.machinesOpen && ms.isNotEmpty()) }
+        }
+    }
+
+    fun openMachines() { _state.update { it.copy(machinesOpen = true) }; refreshMachines() }
+    fun closeMachines() { _state.update { it.copy(machinesOpen = false) } }
 
     private suspend fun pollCli(id: String) {
         while (currentCoroutineContext().isActive) {
@@ -1957,5 +2139,6 @@ class CodeViewModel(
         /** SPEC §495: a mirrored transcript changes only when the person works in the terminal: a slow poll, only while its screen is open. */
         const val CLI_POLL_MS = 10_000L
         const val CLI_MAX_PAGES = 50
+        const val CLI_STREAM_FAILURES = 3
     }
 }

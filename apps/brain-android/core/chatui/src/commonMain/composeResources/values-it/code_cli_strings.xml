@@ -18,4 +18,35 @@
     <string name="codecli_assistant">ERI</string>
     <string name="codecli_other">evento: %1$s</string>
     <string name="codecli_cancel">Annulla</string>
+    <!-- SPEC §771: una sessione QuERI guidata dal telefono -->
+    <string name="codecli_remote_banner">Gira su %1$s. Segue i permessi della sessione; le richieste di approvazione arrivano qui e nel terminale (45 s, poi no).</string>
+    <string name="codecli_remote_state_running">in corso</string>
+    <string name="codecli_remote_state_idle">a riposo</string>
+    <string name="codecli_remote_state_waiting">aspetta te</string>
+    <string name="codecli_remote_state_offline">offline</string>
+    <string name="codecli_remote_hint">Scrivi a questa sessione…</string>
+    <string name="codecli_remote_send">Invia</string>
+    <string name="codecli_remote_stop">Interrompi</string>
+    <string name="codecli_remote_mode">Permessi</string>
+    <string name="codecli_remote_mode_switch">Cambia</string>
+    <string name="codecli_remote_asks">ERI chiede di eseguire</string>
+    <string name="codecli_remote_allow_session">Sì per la sessione</string>
+    <string name="codecli_remote_disconnect">Scollega</string>
+    <string name="codecli_remote_disconnect_title">Scollegare questa macchina?</string>
+    <string name="codecli_remote_disconnect_body">Il controllo remoto si ferma, le richieste aperte si chiudono e un turno in corso si interrompe. Si riaccende solo dal terminale, dopo che lo permetti.</string>
+    <string name="codecli_remote_status_queued">in attesa del terminale</string>
+    <string name="codecli_remote_status_delivered">consegnato</string>
+    <string name="codecli_remote_status_accepted">in corso</string>
+    <string name="codecli_remote_status_refused">rifiutato dal terminale</string>
+    <string name="codecli_remote_status_done">finito</string>
+    <string name="codecli_remote_status_expired">non consegnato (scaduto)</string>
+    <string name="codecli_remote_off_offline">Quella macchina non è collegata. Controlla la VPN e che eri sia aperto.</string>
+    <string name="codecli_remote_off_notlive">Non è la sessione aperta ora sulla macchina.</string>
+    <string name="codecli_remote_off_not_enabled">Il controllo remoto è spento su quella macchina (`eri remote enable` nel terminale).</string>
+    <string name="codecli_remote_off_watch">Da qui puoi solo guardare questa sessione.</string>
+    <string name="codecli_remote_off_old">Quella macchina ha un eri più vecchio: puoi scriverle, nient\'altro.</string>
+    <string name="codecli_machines_title">Macchine</string>
+    <string name="codecli_machines_sub">I terminali che puoi vedere e guidare da qui</string>
+    <string name="codecli_machines_empty">Nessuna macchina ha il controllo remoto acceso.</string>
+    <string name="codecli_machines_open">Macchine</string>
 </resources>

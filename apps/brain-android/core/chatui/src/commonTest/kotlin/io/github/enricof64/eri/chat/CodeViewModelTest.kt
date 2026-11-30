@@ -720,3 +720,111 @@ class CodeViewModelTest {
         assertEquals(listOf("c0ffee00" to ""), asked)
     }
 }
+
+// ── SPEC §771: a QuERI session driven from the phone ─────────────────────────
+
+private const val CLI_ID = "cli-aaaaaaaaaaaaaaaaaaaaaaaa"
+
+private class FakeRemoteCode : CodeSource by FakeCode() {
+    var enabled = true
+    var machine = io.github.enricof64.eri.shared.history.RemoteMachine(
+        id = "m_" + "a".repeat(20), name = "mac", armed = true, online = true, session = CLI_ID, state = "idle", mode = "plan", readOnly = false)
+    val sent = mutableListOf<JsonObject>()
+    val revoked = mutableListOf<String>()
+    val frames = Channel<io.github.enricof64.eri.shared.history.RemoteFrame?>(Channel.UNLIMITED)
+    override suspend fun remoteConfig() = io.github.enricof64.eri.shared.history.RemoteConfig(enabled = enabled, canDrive = true)
+    override suspend fun remoteMachines() = if (enabled) listOf(machine) else emptyList()
+    override suspend fun remoteMessage(machineId: String, body: JsonObject): io.github.enricof64.eri.shared.history.RemoteSent {
+        sent += body
+        return io.github.enricof64.eri.shared.history.RemoteSent(id = "r_1", status = "queued")
+    }
+    override suspend fun remoteRevoke(machineId: String) { revoked += machineId }
+    override fun cliStream(id: String, after: Int): Flow<io.github.enricof64.eri.shared.history.RemoteFrame?> = frames.consumeAsFlow()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CodeRemoteViewModelTest {
+    @BeforeTest fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @AfterTest fun tearDown() = Dispatchers.resetMain()
+
+    private fun open(f: FakeRemoteCode): CodeViewModel {
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.openCli(CodeSession(id = CLI_ID, origin = "cli", readOnly = true))
+        return vm
+    }
+
+    @Test fun nothingChangesWhenTheServerDoesNotOfferRemoteControl() = runTest {
+        val vm = open(FakeRemoteCode().apply { enabled = false })
+        assertEquals(io.github.enricof64.eri.shared.history.RemoteView.OFF, vm.state.value.cli!!.remote.view)
+        vm.cliSend("hello")
+        assertTrue(vm.state.value.cli!!.remote.machine == null)
+    }
+
+    @Test fun aSessionOfAReadyMachineCanBeDriven() = runTest {
+        val f = FakeRemoteCode()
+        val vm = open(f)
+        val r = vm.state.value.cli!!.remote
+        assertTrue(r.ready)
+        assertEquals("plan", r.mode)
+        vm.cliSend("  run the tests ")
+        assertEquals("prompt", (f.sent.single()["kind"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("run the tests", (f.sent.single()["text"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("queued", vm.state.value.cli!!.remote.lastStatus)
+        vm.cliSend("   ")
+        assertEquals(1, f.sent.size, "an empty message is not sent")
+    }
+
+    @Test fun stopAndModeAreClosedMessagesAndFullAutoCarriesTheConfirmation() = runTest {
+        val f = FakeRemoteCode()
+        val vm = open(f)
+        vm.cliStop()
+        vm.cliSetMode("full_auto")
+        vm.cliSetMode("bypass")
+        assertEquals(listOf("interrupt", "mode"), f.sent.map { (it["kind"] as kotlinx.serialization.json.JsonPrimitive).content })
+        assertEquals("true", (f.sent[1]["auto_confirmed"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("full_auto", vm.state.value.cli!!.remote.mode)
+    }
+
+    @Test fun anApprovalRequestArrivesOnTheStreamAndIsAnswered() = runTest {
+        val f = FakeRemoteCode()
+        val vm = open(f)
+        vm.attachCli()
+        f.frames.send(io.github.enricof64.eri.shared.history.RemoteFrame.State("waiting", "plan", "mac", online = true, canDrive = true))
+        f.frames.send(io.github.enricof64.eri.shared.history.RemoteFrame.Request(
+            io.github.enricof64.eri.shared.history.RemoteRequest(id = "q_" + "1".repeat(20), command = "git push", status = "open", expiresIn = 45)))
+        f.frames.send(io.github.enricof64.eri.shared.history.RemoteFrame.Mirror(
+            io.github.enricof64.eri.shared.history.CodeCliEvent(id = "e1", seq = 0, kind = "message")))
+        val r = vm.state.value.cli!!.remote
+        assertEquals("waiting", r.state)
+        assertEquals(1, r.requests.size)
+        assertEquals(1, vm.state.value.cli!!.events.size)
+        vm.cliAnswer("q_" + "1".repeat(20), allow = true, remember = true)
+        assertTrue(vm.state.value.cli!!.remote.requests.isEmpty(), "the card goes at once")
+        val body = f.sent.last()
+        assertEquals("answer", (body["kind"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("allow", (body["decision"] as kotlinx.serialization.json.JsonPrimitive).content)
+        vm.detachCli()
+    }
+
+    @Test fun disconnectRevokesAndThePageListsTheMachines() = runTest {
+        val f = FakeRemoteCode()
+        val vm = open(f)
+        vm.refreshMachines()
+        assertEquals(1, vm.state.value.machines.size)
+        vm.openMachines()
+        assertTrue(vm.state.value.machinesOpen)
+        vm.disconnectMachine(f.machine.id)
+        assertEquals(listOf(f.machine.id), f.revoked)
+        vm.closeMachines()
+        assertFalse(vm.state.value.machinesOpen)
+    }
+
+    @Test fun aRequestPastItsTimeLeavesTheList() = runTest {
+        val r = io.github.enricof64.eri.chatui.code.CliRemote(
+            view = io.github.enricof64.eri.shared.history.RemoteView.READY,
+            requests = listOf(io.github.enricof64.eri.chatui.code.CliRequest(
+                io.github.enricof64.eri.shared.history.RemoteRequest(id = "q_1", status = "open", expiresIn = 45), receivedAt = 1_000)))
+        assertEquals(1, r.expire(1_000 + 44_000).requests.size)
+        assertEquals(0, r.expire(1_000 + 46_000).requests.size)
+    }
+}

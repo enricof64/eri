@@ -18,4 +18,35 @@
     <string name="codecli_assistant">ERI</string>
     <string name="codecli_other">event: %1$s</string>
     <string name="codecli_cancel">Cancel</string>
+    <!-- SPEC §771: a QuERI session driven from the phone -->
+    <string name="codecli_remote_banner">Runs on %1$s. It follows the session\'s permissions; approval requests arrive here and in the terminal (45 s, then no).</string>
+    <string name="codecli_remote_state_running">running</string>
+    <string name="codecli_remote_state_idle">idle</string>
+    <string name="codecli_remote_state_waiting">waiting for you</string>
+    <string name="codecli_remote_state_offline">offline</string>
+    <string name="codecli_remote_hint">Write to this session…</string>
+    <string name="codecli_remote_send">Send</string>
+    <string name="codecli_remote_stop">Stop</string>
+    <string name="codecli_remote_mode">Permissions</string>
+    <string name="codecli_remote_mode_switch">Switch</string>
+    <string name="codecli_remote_asks">ERI asks to run this</string>
+    <string name="codecli_remote_allow_session">Yes for this session</string>
+    <string name="codecli_remote_disconnect">Disconnect</string>
+    <string name="codecli_remote_disconnect_title">Disconnect this machine?</string>
+    <string name="codecli_remote_disconnect_body">Remote control stops, open requests close and a running turn is stopped. It can only be turned on again from the terminal, after you allow it.</string>
+    <string name="codecli_remote_status_queued">waiting for the terminal</string>
+    <string name="codecli_remote_status_delivered">delivered</string>
+    <string name="codecli_remote_status_accepted">running</string>
+    <string name="codecli_remote_status_refused">refused by the terminal</string>
+    <string name="codecli_remote_status_done">finished</string>
+    <string name="codecli_remote_status_expired">not delivered (expired)</string>
+    <string name="codecli_remote_off_offline">That machine is not connected. Check the VPN and that eri is open.</string>
+    <string name="codecli_remote_off_notlive">This is not the session open on the machine right now.</string>
+    <string name="codecli_remote_off_not_enabled">Remote control is off on that machine (`eri remote enable` in the terminal).</string>
+    <string name="codecli_remote_off_watch">Here you can only watch this session.</string>
+    <string name="codecli_remote_off_old">That machine runs an older eri: you can message it, nothing more.</string>
+    <string name="codecli_machines_title">Machines</string>
+    <string name="codecli_machines_sub">Terminals you can see and drive from here</string>
+    <string name="codecli_machines_empty">No machine has remote control on.</string>
+    <string name="codecli_machines_open">Machines</string>
 </resources>

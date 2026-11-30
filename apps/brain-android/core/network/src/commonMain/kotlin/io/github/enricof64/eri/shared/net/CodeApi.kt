@@ -24,6 +24,14 @@ import io.github.enricof64.eri.shared.history.CodeMessageRequest
 import io.github.enricof64.eri.shared.history.CodeModeRequest
 import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodeCliEvents
+import io.github.enricof64.eri.shared.history.CodeRemote
+import io.github.enricof64.eri.shared.history.RemoteConfig
+import io.github.enricof64.eri.shared.history.RemoteFrame
+import io.github.enricof64.eri.shared.history.RemoteMachine
+import io.github.enricof64.eri.shared.history.RemoteMachineList
+import io.github.enricof64.eri.shared.history.RemoteRequest
+import io.github.enricof64.eri.shared.history.RemoteRequestList
+import io.github.enricof64.eri.shared.history.RemoteSent
 import io.github.enricof64.eri.shared.history.CodeSessionModeRequest
 import io.github.enricof64.eri.shared.history.CodePermissionRequest
 import io.github.enricof64.eri.shared.history.CodePermissionResult
@@ -193,6 +201,65 @@ class CodeApi(
         get("/v1/code/cli/sessions/${seg(id)}/events", CodeCliEvents.serializer()) {
             parameter("after", after); parameter("limit", limit)
         }
+
+    // ── SPEC §771: a QuERI session driven from the phone ─────────────────────────
+
+    /** `enabled: false` (or a 404) = the server does not offer remote control. */
+    suspend fun remoteConfig(): RemoteConfig = try {
+        get("/v1/code/cli/remote/config", RemoteConfig.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404) RemoteConfig() else throw e
+    }
+
+    suspend fun remoteMachines(): List<RemoteMachine> =
+        get("/v1/code/cli/remote/machines", RemoteMachineList.serializer()).results
+
+    suspend fun remoteRequests(machineId: String): List<RemoteRequest> =
+        get("/v1/code/cli/remote/machines/${seg(machineId)}/requests", RemoteRequestList.serializer()).results
+
+    /** A prompt, an interrupt, a mode change or an answer (closed bodies of [io.github.enricof64.eri.shared.history.CodeRemote]). */
+    suspend fun remoteMessage(machineId: String, body: JsonObject): RemoteSent =
+        post("/v1/code/cli/remote/machines/${seg(machineId)}/message", BrainJson.encodeToString(JsonObject.serializer(), body), RemoteSent.serializer())
+
+    /** «Scollega»: the machine's secret dies, open requests close, a running turn stops. */
+    suspend fun remoteRevoke(machineId: String) {
+        post("/v1/code/cli/remote/machines/${seg(machineId)}/revoke", "{}", JsonObject.serializer())
+    }
+
+    /**
+     * The live stream of a mirrored session (SSE; `event:` mirror | state | request | ack), from [after]. `null` is a
+     * keep-alive. It ends when the server closes it (about every 5 minutes): the caller reconnects from the last seq seen.
+     */
+    fun cliStream(id: String, after: Int): Flow<RemoteFrame?> = channelFlow {
+        val stmt = http.prepareGet("$baseUrl/v1/code/cli/sessions/${seg(id)}/stream") {
+            auth()
+            parameter("after", after)
+            header("Accept", "text/event-stream")
+            header("Last-Event-ID", after.toString())
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+        }
+        val parser = SseParser()
+        try {
+            stmt.execute { resp ->
+                check(resp)
+                val ch = resp.bodyAsChannel()
+                while (true) {
+                    val line = ch.readUTF8Line() ?: break
+                    when (val out = parser.line(line)) {
+                        SseParser.Ping -> send(null)
+                        is SseParser.Event -> CodeRemote.parseFrame(out.event, out.data)?.let { send(it) }
+                        null -> Unit
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BrainApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+    }
 
     /** Deletes a mirrored terminal session from the server (the terminal's own copy is untouched). */
     suspend fun deleteCli(id: String) {
@@ -531,9 +598,10 @@ private val SHARED_FILE_ID = Regex("^[0-9a-f]{12}$")
 class SseParser {
     sealed interface Out
     data object Ping : Out
-    data class Event(val id: String?, val data: String) : Out
+    data class Event(val id: String?, val data: String, val event: String? = null) : Out
 
     private var id: String? = null
+    private var event: String? = null
     private val data = StringBuilder()
     private var hasData = false
 
@@ -541,9 +609,9 @@ class SseParser {
     fun line(raw: String): Out? {
         val line = raw.removeSuffix("\r")
         if (line.isEmpty()) {
-            if (!hasData) { id = null; return null }
-            val ev = Event(id, data.toString())
-            data.clear(); hasData = false; id = null
+            if (!hasData) { id = null; event = null; return null }
+            val ev = Event(id, data.toString(), event)
+            data.clear(); hasData = false; id = null; event = null
             return ev
         }
         if (line.startsWith(":")) return if (line.startsWith(": ping")) Ping else null
@@ -552,6 +620,7 @@ class SseParser {
         when (field) {
             "data" -> { if (hasData) data.append('\n'); data.append(value); hasData = true }
             "id" -> id = value
+            "event" -> event = value
         }
         return null
     }

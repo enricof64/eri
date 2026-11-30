@@ -178,7 +178,49 @@ data class CliView(
     val failed: Boolean = false,
     /** The server's answer to a delete, while it is in flight. */
     val deleting: Boolean = false,
+    /** SPEC §771: driving the session from here. [CliRemote.view] `OFF` = nothing to show (the viewer stays as it was). */
+    val remote: CliRemote = CliRemote(),
 )
+
+/** An open request of the machine, with the moment this app received it (the countdown runs on this clock). */
+data class CliRequest(val request: io.github.enricof64.eri.shared.history.RemoteRequest, val receivedAt: Long)
+
+/**
+ * What the phone knows about driving a QuERI session (SPEC §771): the view, the machine, its state and mode, the requests
+ * waiting for an answer, and the fate of the last thing sent. Pure: [apply] takes one stream frame.
+ */
+data class CliRemote(
+    val view: io.github.enricof64.eri.shared.history.RemoteView = io.github.enricof64.eri.shared.history.RemoteView.OFF,
+    val machine: io.github.enricof64.eri.shared.history.RemoteMachine? = null,
+    /** `running` | `idle` | `waiting` | `offline`. */
+    val state: String = "offline",
+    val mode: String = "",
+    val requests: List<CliRequest> = emptyList(),
+    /** `queued` | `delivered` | `accepted` | `done` | `refused` | `expired`, or null. */
+    val lastStatus: String? = null,
+    /** Something is being sent: the composer waits. */
+    val sending: Boolean = false,
+) {
+    val ready: Boolean get() = view == io.github.enricof64.eri.shared.history.RemoteView.READY
+    /** Stop makes sense while the turn runs or waits for an answer. */
+    val canStop: Boolean get() = ready && (state == "running" || state == "waiting")
+
+    fun apply(frame: io.github.enricof64.eri.shared.history.RemoteFrame, nowMillis: Long): CliRemote = when (frame) {
+        is io.github.enricof64.eri.shared.history.RemoteFrame.State -> copy(state = frame.state, mode = frame.mode.ifEmpty { mode })
+        is io.github.enricof64.eri.shared.history.RemoteFrame.Request -> {
+            val open = io.github.enricof64.eri.shared.history.CodeRemote.applyRequest(requests.map { it.request }, frame.request)
+            copy(requests = open.map { r -> requests.firstOrNull { it.request.id == r.id }?.copy(request = r) ?: CliRequest(r, nowMillis) })
+        }
+        is io.github.enricof64.eri.shared.history.RemoteFrame.Ack -> copy(lastStatus = frame.status.ifEmpty { lastStatus })
+        is io.github.enricof64.eri.shared.history.RemoteFrame.Mirror -> this
+    }
+
+    /** Drops the requests whose time ran out on this phone's clock (the machine already counts them as a No). */
+    fun expire(nowMillis: Long): CliRemote {
+        val keep = requests.filter { io.github.enricof64.eri.shared.history.CodeRemote.answerable(it.request, it.receivedAt, nowMillis) }
+        return if (keep.size == requests.size) this else copy(requests = keep)
+    }
+}
 
 /** The plan documents of the open session: loading, what the server sent, or why it could not. */
 data class PlanDocsState(

@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddBox
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -165,6 +166,7 @@ fun CodePage(
     // the toasts are the chat's (ChatHome collects vm.notices once, also for the open session)
     host.BackHandler(enabled = st.page == CodePage.NEW) { vm.home() }
     host.BackHandler(enabled = st.cli != null) { vm.closeCli() }
+    host.BackHandler(enabled = st.machinesOpen && st.cli == null) { vm.closeMachines() }
     Column(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when {
             st.access == CodeAccess.FORBIDDEN || st.access == CodeAccess.NOT_CONFIGURED -> {
@@ -173,10 +175,20 @@ fun CodePage(
                     if (st.access == CodeAccess.FORBIDDEN) Res.string.code_forbidden else Res.string.code_not_configured))
             }
             st.cli != null -> CodeCliScreen(st.cli!!, vm)
+            st.machinesOpen -> CodeMachinesScreen(st.machines, vm)
             st.newProject != null -> NewProjectScreen(st.newProject!!, vm)
             st.page == CodePage.NEW && st.form != null -> NewSessionScreen(st.form!!, vm, onOpenWorkProject)
-            else -> CodeHome(st.sessions, st.loading, st.error, vm, onClose, onOpenSession)
+            else -> CodeHome(st.sessions, st.loading, st.error, vm, onClose, onOpenSession, hasMachines = st.machines.isNotEmpty())
         }
+    }
+}
+
+/** SPEC §771: the machines that offer remote control, with «Scollega». */
+@Composable
+private fun CodeMachinesScreen(machines: List<io.github.enricof64.eri.shared.history.RemoteMachine>, vm: CodeViewModel) {
+    Column(Modifier.fillMaxSize()) {
+        PageTopBar(stringResource(Res.string.codecli_machines_title), vm::closeMachines, subtitle = stringResource(Res.string.codecli_machines_sub))
+        io.github.enricof64.eri.chatui.code.CliMachinesList(machines, onDisconnect = vm::disconnectMachine, modifier = Modifier.weight(1f))
     }
 }
 
@@ -192,6 +204,11 @@ private fun CodeCliScreen(view: io.github.enricof64.eri.chatui.code.CliView, vm:
                 { asking = true })
         }
         CliTranscript(view, onRetry = vm::retryCli, modifier = Modifier.weight(1f))
+        // SPEC §771: nothing here unless the server offers remote control for this session's machine
+        io.github.enricof64.eri.chatui.code.CliRemoteBar(
+            view.remote, onSend = vm::cliSend, onStop = vm::cliStop, onMode = vm::cliSetMode, onAnswer = vm::cliAnswer,
+            onDisconnect = { view.remote.machine?.id?.let(vm::disconnectMachine) }, onTick = vm::tickCli,
+        )
     }
     if (asking) CliDeleteDialog(onConfirm = { asking = false; vm.deleteCli() }, onDismiss = { asking = false })
 }
@@ -273,8 +290,10 @@ private fun CodeMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 
 @Composable
 private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: String?, vm: CodeViewModel, onClose: () -> Unit,
-                     onOpenSession: (CodeSession) -> Unit) {
+                     onOpenSession: (CodeSession) -> Unit, hasMachines: Boolean = false) {
     PageTopBar(stringResource(Res.string.nav_code), onClose, subtitle = stringResource(Res.string.code_home_sub)) {
+        // SPEC §771: only when the server offers remote control and knows a machine
+        if (hasMachines) ChatIconButton(Icons.Rounded.Computer, stringResource(Res.string.codecli_machines_open), vm::openMachines)
         ChatIconButton(Icons.Rounded.Refresh, stringResource(Res.string.code_refresh), vm::refresh)
     }
     Box(Modifier.fillMaxSize()) {
