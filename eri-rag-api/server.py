@@ -493,7 +493,7 @@ async def lifespan(app: FastAPI):
         log.warning(f"warmup failed: {e}")
     yield
 
-app = FastAPI(title="ERI RAG API", lifespan=lifespan)
+app = FastAPI(title="ERI RAG API", lifespan=lifespan, **rest_auth.docs_kwargs())
 CORS_ORIGINS = [o.strip() for o in os.getenv(
     "CORS_ORIGINS", "http://localhost:8769"
 ).split(",") if o.strip()]

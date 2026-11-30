@@ -42,6 +42,8 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on mem0-api /v1/internal/* besides BRAIN_REST_TOKEN |
 | `REST_AUTH_MODE` | no | `log` (compose); `./install.sh` sets `enforce` on a fresh install | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
+| `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on mem0-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
+| `ERI_ALLOW_WEAK_SECRETS` | no | (unset) | `1` lets `./install.sh` keep internal secrets that are examples or weak (shorter than 16 characters, `changeme`…) instead of refusing. Throw-away test stacks only |
 | `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Trust X-Forwarded-Email; keep 0 until an authenticating proxy is in front of the API |
 | `CORS_ORIGINS` | no | `http://localhost:8769` | Browser origins allowed to call the APIs |
 

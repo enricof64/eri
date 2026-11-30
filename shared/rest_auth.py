@@ -62,13 +62,66 @@ def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
         conn.close()
 
 
+# ── Secure defaults (SPEC §788) ──────────────────────────────────────────────
+# The interactive API docs are a map of every route: off unless the operator
+# asks (ERI_API_DOCS=1). They used to be public even in `enforce` mode.
+_TRUTHY = ("1", "true", "yes", "on")
+
+
+def docs_enabled() -> bool:
+    return (os.getenv("ERI_API_DOCS") or "").strip().lower() in _TRUTHY
+
+
+def docs_kwargs() -> dict:
+    """`FastAPI(**rest_auth.docs_kwargs())`: no /docs, /redoc, /openapi.json by default."""
+    return {} if docs_enabled() else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+class SecurityHeaders:
+    """Pure ASGI middleware (SSE and WebSocket safe): `nosniff` and a no-referrer
+    policy on every HTTP response, only when the route did not set them itself.
+    Deliberately NOT here: X-Frame-Options (artifacts render in frames) and
+    Cross-Origin-Resource-Policy (signed attachment URLs are read by native players)."""
+
+    _DEFAULTS = ((b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"))
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def _send(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or [])
+                have = {k.lower() for k, _ in headers}
+                headers += [(k, v) for k, v in self._DEFAULTS if k not in have]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, _send)
+
+
+def warn_if_not_enforced(service: str) -> None:
+    """One loud line at start-up when requests without a token are let through."""
+    if MODE != "enforce":
+        log.warning("%s: REST_AUTH_MODE=%s: requests WITHOUT a valid token are %s. Fine on a "
+                    "single-user machine reachable only from itself; do not expose this stack "
+                    "until it is `enforce` (./install.sh --harden, docs/operate/hardening.md).",
+                    service, MODE, "allowed" if MODE == "log" else "NOT checked at all")
+
+
 def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
     """Attach the auth middleware to a FastAPI app.
 
     conn_factory: returns a psycopg2 connection to the DB holding mcp_tokens.
     public_paths: exact request paths that never require a token.
     """
-    public = {"/health", "/docs", "/openapi.json", *public_paths}
+    public = {"/health", *public_paths}
+    if docs_enabled():
+        public |= {"/docs", "/openapi.json"}
+    warn_if_not_enforced(getattr(app, "title", "api"))
 
     @app.middleware("http")
     async def _rest_auth(request, call_next):
@@ -108,3 +161,6 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
         log.warning(f"REST auth missing/invalid token (mode=log, allowed): "
                     f"{request.method} {request.url.path} from {client}")
         return await call_next(request)
+
+    # Added LAST so it is the outermost layer: the 401 of the middleware above carries the headers too.
+    app.add_middleware(SecurityHeaders)

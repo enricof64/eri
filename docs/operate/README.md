@@ -9,6 +9,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [upgrade.md](upgrade.md) | Pinning `SB_TAG`, backing up, upgrading, how migrations run, rolling back. |
 | [troubleshooting.md](troubleshooting.md) | Symptom, cause and fix for the problems the repo documents, plus how to read the logs. |
 | [configuration.md](configuration.md) | Every variable of `.env.example`, grouped by section, with what it does. |
+| [hardening.md](hardening.md) | Before ERI is reachable from anything but your own computer: what is safe by default, reverse proxy with TLS, VPN, firewall (Docker bypasses ufw), rotating every secret, what never to expose (ERI Code, hostd, docker-proxy), and a checklist with commands. |
 | [mailbox-connect.md](mailbox-connect.md) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. |
 | [apns-setup.md](apns-setup.md) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. |
 | [notifications.md](notifications.md) | Which app shows which notification, what the lock screen shows, the three switches and how to roll each back, what to check on a phone. |

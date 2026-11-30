@@ -134,7 +134,10 @@ async def _lifespan(_app):
     await pyexec.pool().shutdown()
 
 
-app = FastAPI(title="code-runner", version=__version__, lifespan=_lifespan)
+# SPEC §788: no interactive docs unless ERI_API_DOCS=1 (the runner is only reachable inside the compose network).
+_DOCS_OFF = {} if (os.getenv("ERI_API_DOCS") or "").strip().lower() in ("1", "true", "yes", "on") \
+    else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="code-runner", version=__version__, lifespan=_lifespan, **_DOCS_OFF)
 
 
 def _auth(request: Request) -> None:

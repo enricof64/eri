@@ -332,6 +332,8 @@ services:
         # si regge metà della ricerca ibrida.
         condition: service_healthy
     environment:
+      # SPEC §788: /docs and /openapi.json are off unless ERI_API_DOCS=1 in .env.
+      ERI_API_DOCS: ${ERI_API_DOCS:-}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_USER: ${POSTGRES_USER:-mem0}
@@ -527,6 +529,11 @@ services:
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
       # dashboard while the chat silently stayed in the personal space.
       SPACES_ENABLED: ${SPACES_ENABLED:-0}
+      # SPEC §788: the same switch as mem0-api/eri-rag-api (off unless ERI_API_DOCS=1 in .env), and the
+      # publish spec of port 8790 so brain-assist can warn at start-up when it is open beyond loopback
+      # (a process in a container cannot see the host's bind address). Informational: not used for access.
+      ERI_API_DOCS: ${ERI_API_DOCS:-}
+      ERI_PUBLISHED: ${SB_BRAIN_ASSIST_PORT:-127.0.0.1:8790}
       # The 30-day trash (SPEC §74): chats and tickets are deleted for good this
       # many days after «Elimina». mem0-api reads the same value from the .env.
       TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
@@ -722,6 +729,9 @@ services:
       # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
       # the DNS rebinding guard of nginx.conf (#380).
       DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+      # The publish spec of port 8769 (informational): the container logs a warning at start when it is
+      # open beyond loopback, because that port grants administrator rights without a login (SPEC §788).
+      ERI_PUBLISHED: ${SB_DASHBOARD_PORT:-127.0.0.1:8769}
     volumes:
       # Solo lettura, e vuoti finché non ci scrivi tu: sono i grafi prodotti da
       # `update-graphs.sh` (che gira fuori dai container). Senza, le due schede

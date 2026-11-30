@@ -21,7 +21,7 @@ from mem0api.config import BRAIN_DISPLAY_NAME
 
 # Name the installation presents itself with (OpenAPI title, /v1/about, mem0-mcp's
 # OAuth resource). It was hard-wired to the author's server name.
-app = FastAPI(title=f"mem0 API — {BRAIN_DISPLAY_NAME}")
+app = FastAPI(title=f"mem0 API — {BRAIN_DISPLAY_NAME}", **rest_auth.docs_kwargs())
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8769").split(","), allow_methods=["*"], allow_headers=["*"])
 
 # Import-time setup runs here, in the same order as before the split: the mem0

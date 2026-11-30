@@ -4,7 +4,7 @@ Design only, no code. Model: «Claude Remote Control». A QuERI (`eri` CLI) sess
 experience as an ERI Code chat**: message stream, write, interrupt, approve/deny requests, change the permission mode (Classic, Plan, Semi-auto, Full-auto, as in ERI Code and #852/§744).
 Extends §580 (outbound long-poll machine, secret `ecm1.`, TTL, audit), §253/§495 (mirror and viewers), §94 (sign-in with Pocket ID). Supersedes the heavier first draft of this section.
 
-Trust model, in one line: everything sits behind the VPN and only the owner's own devices (Pocket ID login or an existing device token of the same user) take part, so there is no extra
+Trust model, in one line: only the owner's own devices (Pocket ID login or an existing device token of the same user) take part, authenticated on every route (the VPN is a second lock, not the security: a server exposed without one stays closed to everyone else, SPEC §788), so there is no extra
 encryption, key pinning or signed frames. **Honest note: the VPN does not protect from a model that makes a mistake or from prompt injection; that is why approvals stay, according to the
 permission mode the owner chose (the same one used in ERI Code).**
 

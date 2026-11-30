@@ -1,0 +1,188 @@
+"""Secure defaults of the stack (SPEC §788): weak secrets refused by the installer, exposure
+check, docs off, security headers, compose wiring. In-process, no network, no Docker."""
+import importlib
+import logging
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "shared"))
+sys.path.insert(0, str(ROOT / "install"))
+
+
+def _bash(script: str, **env) -> subprocess.CompletedProcess:
+    pre = 'die(){ echo "DIE: $*"; exit 1; }; warn(){ echo "WARN: $*"; }; . install/lib.sh; '
+    return subprocess.run(["bash", "-c", pre + script], cwd=ROOT, capture_output=True, text=True,
+                          env={"PATH": "/usr/bin:/bin:/usr/local/bin", **env})
+
+
+# ── weak secrets ──────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("value", [
+    "changeme", "password", "short-one", "CHANGE_ME_PLEASE_12345", "your-token-goes-here-123",
+    "aaaaaaaaaaaaaaaaaaaaaaaa", "my-secret-value-0123456789", "example-token-0123456789", "<generated-token-here>",
+])
+def test_weak_secrets_are_recognised(value):
+    r = _bash('weak_secret "$V"', V=value)
+    assert r.returncode == 0 and r.stdout.strip(), value
+
+
+def test_generated_secrets_are_accepted():
+    # what install.sh generates: openssl rand -hex 32 (64 hex characters)
+    r = _bash('weak_secret "$(od -An -tx1 -N32 /dev/urandom | tr -d " \\n")"')
+    assert r.returncode == 1 and r.stdout == ""
+
+
+def _env(tmp_path, **kv):
+    f = tmp_path / ".env"
+    f.write_text("".join(f"{k}={v}\n" for k, v in kv.items()))
+    return f
+
+
+STRONG = "9f3a1c77b2e04d5a8c61e0b7d4a29f35c18e6b70a3d54f92e1c0b8a7d6f53e41"
+
+
+def test_install_refuses_example_secrets(tmp_path):
+    f = _env(tmp_path, POSTGRES_PASSWORD=STRONG, BRAIN_ADMIN_TOKEN="changeme", BRAIN_REST_TOKEN=STRONG)
+    r = _bash(f'check_weak_secrets "{f}" 1')
+    assert r.returncode == 1
+    assert "BRAIN_ADMIN_TOKEN" in r.stderr and "refusing to start" in r.stdout
+    assert "--harden" in r.stdout                      # the rotation steps are in the message
+    assert STRONG not in r.stdout + r.stderr           # a secret value is never printed
+
+
+def test_install_accepts_strong_secrets_and_empty_ones(tmp_path):
+    f = _env(tmp_path, POSTGRES_PASSWORD=STRONG, BRAIN_ADMIN_TOKEN=STRONG, BRAIN_REST_TOKEN="")
+    assert _bash(f'check_weak_secrets "{f}" 1').returncode == 0
+
+
+def test_weak_postgres_password_of_an_existing_database_is_a_warning(tmp_path):
+    f = _env(tmp_path, POSTGRES_PASSWORD="changeme")
+    r = _bash(f'check_weak_secrets "{f}" 0')
+    assert r.returncode == 0 and "ALTER ROLE" in r.stdout and "WARN" in r.stdout
+
+
+def test_weak_secrets_can_be_allowed_on_a_throwaway_stack(tmp_path):
+    f = _env(tmp_path, BRAIN_ADMIN_TOKEN="changeme")
+    assert _bash(f'check_weak_secrets "{f}" 1', ERI_ALLOW_WEAK_SECRETS="1").returncode == 0
+
+
+def test_lan_with_no_harden_is_refused():
+    r = subprocess.run(["bash", "install.sh", "--lan", "--no-harden"], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 2 and "do not go together" in r.stderr
+
+
+# ── exposure check ────────────────────────────────────────────────────────────
+def test_exposure_check_findings(tmp_path):
+    import check_exposure as ce
+    f = _env(tmp_path, SB_DASHBOARD_PORT="8769", REST_AUTH_MODE="log", ASSIST_LAN_IDENTITY="1",
+             CORS_ORIGINS="*", COMPOSE_PROFILES="code-host", ERI_API_DOCS="1")
+    msgs = [m for _, m in ce.check(ce.read_env(f))]
+    text = "\n".join(msgs)
+    for needle in ("SB_DASHBOARD_PORT=8769", "REST_AUTH_MODE=log", "ASSIST_LAN_IDENTITY", "CORS_ORIGINS", "code-host", "ERI_API_DOCS"):
+        assert needle in text, needle
+    assert ce.check(ce.read_env(f))[0][0] == "critical"
+
+
+def test_exposure_check_is_quiet_on_a_hardened_default(tmp_path):
+    import check_exposure as ce
+    f = _env(tmp_path, REST_AUTH_MODE="enforce")
+    assert ce.check(ce.read_env(f)) == []
+
+
+def test_every_exposure_variable_has_the_compose_default(tmp_path):
+    """The defaults the checker assumes are the compose defaults (a drift would hide a finding)."""
+    import check_exposure as ce
+    text = (ROOT / "docker-compose.yml").read_text() + (ROOT / "docker-compose.contacts.yml").read_text()
+    for var, (default, _what, _sev) in ce.PORTS.items():
+        assert "${%s:-%s}" % (var, default) in text, var
+
+
+def test_exposure_check_exit_status(tmp_path):
+    f = _env(tmp_path, SB_DASHBOARD_PORT="0.0.0.0:8769")
+    cmd = [sys.executable, str(ROOT / "install/check_exposure.py"), "--env", str(f)]
+    assert subprocess.run(cmd).returncode == 0
+    assert subprocess.run(cmd + ["--strict"]).returncode == 1
+
+
+# ── rest_auth: docs, headers, warning ─────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def _restore_rest_auth():
+    yield
+    import rest_auth
+    importlib.reload(rest_auth)        # monkeypatch has restored the environment by now
+
+
+def _app(monkeypatch, mode="enforce", docs=None):
+    monkeypatch.setenv("REST_AUTH_MODE", mode)
+    if docs is None:
+        monkeypatch.delenv("ERI_API_DOCS", raising=False)
+    else:
+        monkeypatch.setenv("ERI_API_DOCS", docs)
+    import rest_auth
+    importlib.reload(rest_auth)
+    app = FastAPI(title="t", **rest_auth.docs_kwargs())
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+
+    @app.get("/v1/x")
+    def x():
+        return {"x": 1}
+
+    rest_auth.install(app, lambda: (_ for _ in ()).throw(RuntimeError("no db")))
+    return app
+
+
+def test_docs_are_not_served_even_to_a_caller_without_a_token(monkeypatch):
+    c = TestClient(_app(monkeypatch))
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert c.get(path).status_code in (401, 404), path
+    assert c.get("/v1/x").status_code == 401           # enforce still refuses
+
+
+def test_docs_flag_reopens_them(monkeypatch):
+    c = TestClient(_app(monkeypatch, docs="1"))
+    assert c.get("/openapi.json").status_code == 200
+
+
+def test_security_headers_on_every_http_response_the_401_included(monkeypatch):
+    c = TestClient(_app(monkeypatch))
+    for r in (c.get("/health"), c.get("/v1/x")):       # a 200 and a 401 alike
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["referrer-policy"] == "no-referrer"
+
+
+def test_log_mode_warns_at_startup(monkeypatch, caplog):
+    caplog.set_level(logging.WARNING, logger="rest_auth")
+    _app(monkeypatch, mode="log")
+    assert any("REST_AUTH_MODE=log" in r.message for r in caplog.records)
+    caplog.clear()
+    _app(monkeypatch, mode="enforce")
+    assert not caplog.records
+
+
+# ── compose wiring ────────────────────────────────────────────────────────────
+def _svc(name, file="docker-compose.yml"):
+    return yaml.safe_load((ROOT / file).read_text())["services"][name]
+
+
+def test_compose_passes_the_docs_switch_and_publish_specs():
+    assert "ERI_API_DOCS" in _svc("eri-rag-api")["environment"]
+    ba = _svc("brain-assist")["environment"]
+    assert "ERI_API_DOCS" in ba and ba["ERI_PUBLISHED"].endswith(":-127.0.0.1:8790}")
+    assert _svc("mem0-dashboard")["environment"]["ERI_PUBLISHED"].endswith(":-127.0.0.1:8769}")
+
+
+def test_the_host_broker_and_the_docker_socket_are_opt_in():
+    default = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert "code-hostd" not in default and "code-docker-proxy" not in default
+    assert not any("docker.sock" in str(v.get("volumes", "")) for v in default.values())
+    code = yaml.safe_load((ROOT / "docker-compose.code.yml").read_text())["services"]
+    assert code["code-hostd"]["profiles"] == ["code-host"]

@@ -216,6 +216,11 @@ def main() -> None:
     if not os.path.isdir(hostops.HOST_ROOT):
         sys.exit(f"code-hostd: server root {hostops.HOST_ROOT} is not a directory")
     srv = serve(SOCKET)
+    # Opt-in by profile (`code-host`); the log says it again so nobody runs it by accident.
+    print("code-hostd: PRIVILEGED root broker for the HOST (pid host). Every write/exec needs the "
+          "owner's phone approval, but this container can act on the whole server. Stop it when "
+          "ERI Code does not need to operate the host (docs/operate/hardening.md).",
+          file=sys.stderr, flush=True)
     print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "event": "start",
                       "socket": SOCKET, "mode": hostops.EXEC_MODE, "root": hostops.HOST_ROOT}),
           flush=True)

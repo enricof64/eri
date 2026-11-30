@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, attachments, http, llm, orchestrator, prompt, vision
+from . import __version__, attachments, http, llm, orchestrator, prompt, secure_defaults, vision
 from .auth import Principal, require_principal
 from .errors import ApiError, body
 from .gateway import router as app_router
@@ -93,6 +93,7 @@ _MPP.spool_max_size = max(_MPP.spool_max_size, attachments.max_bytes() + 1024 * 
 async def _lifespan(_app):
     # SPEC §217: restart counters (and whether the previous process was killed)
     lifecycle.startup()
+    secure_defaults.warn_at_startup()
     lifecycle.start_lag_monitor()
     from . import suspended
     if suspended.enabled():                  # SPEC §219: rows older than their TTL leave the note
@@ -249,7 +250,8 @@ async def _lifespan(_app):
 
 
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
-app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan)
+app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **secure_defaults.docs_kwargs())
+app.add_middleware(secure_defaults.SecurityHeaders)
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)

@@ -96,6 +96,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
+  echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2
+  exit 2
+fi
 case "$CHOICE" in ""|core|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (core, full or custom)" >&2; exit 2 ;; esac
 NO_TTY=0
 if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
@@ -205,6 +209,9 @@ for k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRE
     set_kv "$ENV_FILE" "$k" "$(gen_secret)"; ok "$k generated"
   fi
 done
+# A value already in .env (copied from a tutorial, a test stack) is kept as it is... unless it is an
+# example or weak: the stack would run in production with it. Refuse, and say how to fix it.
+check_weak_secrets "$ENV_FILE" "$FIRST_DB"
 
 # The connector key (credentials of the connected modules, encrypted at rest).
 # Only for a NEW database: an existing install adopts it with `./install.sh --harden`.
@@ -261,7 +268,8 @@ if [ "$LAN" = 1 ]; then
   for k in SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_MEM0_MCP_PORT SB_CODING_MCP_PORT; do
     v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-8769}")"
   done
-  warn "--lan: the dashboard port gives ADMIN rights to anyone on your network (docs/deploy/reverse-proxy.md)."
+  warn "--lan: the dashboard port gives ADMIN rights to anyone on your network, and ASSIST_LAN_IDENTITY lets them chat as you (docs/deploy/reverse-proxy.md, docs/operate/hardening.md)."
+  warn "--lan: Docker-published ports bypass ufw/firewalld: restrict them with the DOCKER-USER chain or a router rule."
 fi
 # COMPOSE_PROFILES is a comma list: the flags ADD to what .env already has
 # (never overwrite a profile you set by hand).
@@ -536,6 +544,16 @@ if [ "$HARD_STATE" != enforce ]; then
   echo
   warn "REST auth is in LOG mode ($HARD_STATE): a request without a valid token is only logged, not refused."
   warn "Do not expose this stack beyond this machine until: ./install.sh --harden"
+  if [ "$LAN" = 1 ]; then
+    warn "--lan is on and REST auth is not enforced: this stack is open to your network WITHOUT token checks. Run ./install.sh --harden now, or re-run without --lan."
+    FAIL=1
+  fi
+fi
+
+# What this .env publishes beyond the machine (non-fatal: it only tells). Needs python3.
+if command -v python3 >/dev/null 2>&1 && [ -f "$ROOT/install/check_exposure.py" ]; then
+  step "Exposure check (what is reachable from the network)"
+  python3 "$ROOT/install/check_exposure.py" --env "$ENV_FILE" | sed 's/^/    /' || true
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════

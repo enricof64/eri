@@ -59,3 +59,47 @@ resolve_tag() {
   done
   RESOLVE_WHY="no release or sha-$_sha tag found on $_prefix for every image (offline, private packages, or a commit between releases)"
 }
+
+# ── weak or example secrets (SPEC §788) ─────────────────────────────────────
+# weak_secret VALUE -> returns 0 and prints WHY when VALUE is not a secret worth the name:
+# shorter than 16 characters, a single repeated character, or one of the placeholders that
+# end up in a `.env` copied from a tutorial. The generated secrets (64 hex characters) never match.
+# bash 3.2 safe: `case` patterns and `tr`, no ${var,,}.
+weak_secret() {
+  _v="$1"
+  _l="$(printf '%s' "$_v" | tr '[:upper:]' '[:lower:]')"
+  if [ "${#_v}" -lt 16 ]; then echo "shorter than 16 characters"; return 0; fi
+  case "$_l" in
+    *changeme*|*change-me*|*change_me*|*replace*|*example*|*placeholder*|*dummy*|*your-*|*your_*|*insert*|*password*|*passw0rd*|*secret*|*"<"*|*">"*|*xxxx*|*1234567*|*abcdef*|*qwerty*|*todo*|*test-*|*test_*|*sample*)
+      echo "looks like a placeholder"; return 0 ;;
+  esac
+  if awk -v s="$_v" 'BEGIN { c = substr(s, 1, 1); for (i = 2; i <= length(s); i++) if (substr(s, i, 1) != c) exit 1; exit 0 }'; then
+    echo "one repeated character"; return 0
+  fi
+  return 1
+}
+
+# check_weak_secrets ENV_FILE FIRST_DB -> dies on a weak internal secret, with the rotation steps.
+# POSTGRES_PASSWORD of an EXISTING database is only a warning: changing .env alone would lock
+# mem0-api out of it, so the person has to rotate it deliberately.
+# ERI_ALLOW_WEAK_SECRETS=1 downgrades everything to a warning (throw-away test stacks).
+check_weak_secrets() {
+  _env="$1"; _first="$2"; _bad=0
+  for _k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
+    _val="$(get_kv "$_env" "$_k")"
+    [ -n "$_val" ] || continue
+    if _why="$(weak_secret "$_val")"; then
+      if [ "$_k" = POSTGRES_PASSWORD ] && [ "$_first" = 0 ]; then
+        warn "$_k is $_why (the database already exists, so it was not refused). Rotate it: docker compose exec postgres psql -U \"\$POSTGRES_USER\" -c \"ALTER ROLE \$POSTGRES_USER PASSWORD '<new>'\", THEN set the same value in .env and run ./install.sh. Editing .env alone breaks the connection."
+      elif [ "${ERI_ALLOW_WEAK_SECRETS:-0}" = 1 ]; then
+        warn "$_k is $_why (ERI_ALLOW_WEAK_SECRETS=1: kept)."
+      else
+        echo "    !!  $_k in .env is $_why." >&2
+        _bad=1
+      fi
+    fi
+  done
+  if [ "$_bad" = 1 ]; then
+    die "refusing to start with example or weak secrets. Delete the line(s) above from .env and run ./install.sh again: it generates a strong value. For BRAIN_REST_TOKEN on a stack that is already running, run ./install.sh --harden afterwards so the new token is registered (otherwise REST auth in enforce blocks the containers' own traffic). Throw-away test stack only: ERI_ALLOW_WEAK_SECRETS=1."
+  fi
+}

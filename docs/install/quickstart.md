@@ -286,7 +286,7 @@ work on it with nothing else installed.
 | update | `git pull && bash install/upgrade.sh` (shows the plan, asks for the backup, moves `SB_TAG`): [upgrade guide](../operate/upgrade.md) |
 | keep a fixed version | the installer already pins `SB_TAG`; to choose another, `bash install/upgrade.sh <tag>` |
 | harden an install made before this (connector key, REST auth) | `./install.sh --harden` after a database backup |
-| open it to my LAN | read `docs/deploy/reverse-proxy.md` first, then `./install.sh --lan` |
+| open it to my LAN | read `docs/deploy/reverse-proxy.md` and `docs/operate/hardening.md` first, then `./install.sh --lan` |
 | back up | `docs/deploy/backup-restore.md` |
 | **start over (deletes ALL data)** | `docker compose down -v`, then delete `.env` and `brain-assist.env` |
 

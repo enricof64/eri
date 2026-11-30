@@ -1,6 +1,8 @@
 """Liveness and instance description (/health, /v1/about)."""
 
 from fastapi import APIRouter
+from brain_core.auth import actor as _actor
+from brain_core.auth.deps import current_actor
 from .config import BRAIN_DISPLAY_NAME
 from .identity import known_users
 
@@ -9,12 +11,22 @@ router = APIRouter()
 @router.get("/health")
 def health(): return {"status":"ok"}
 
+def _caller_proved_identity() -> bool:
+    """True only for a caller that PRESENTED a credential (token, OIDC identity). The anonymous
+    LAN fallback of `REST_AUTH_MODE=log` does not count: /v1/about is a public route and must not
+    hand the list of registered people to whoever can reach the port (SPEC §788)."""
+    try:
+        return current_actor().via != _actor.VIA_LAN
+    except Exception:  # noqa: BLE001 - no context / refused: anonymous
+        return False
+
+
 @router.get("/v1/about")
 def about():
     """Self-description so any AI model can learn how to use this brain."""
     return {
         "name": BRAIN_DISPLAY_NAME,
-        "owner_users": sorted(known_users()),
+        "owner_users": sorted(known_users()) if _caller_proved_identity() else [],
         "description": (
             "Personal long-term memory (mem0 + pgvector) and document RAG, "
             "one archive per registered user plus the shared scope. "
