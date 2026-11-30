@@ -96,6 +96,7 @@ class StoreMixin:
             except (OSError, ValueError):
                 pass
             self._register(sess)
+            self.board_recover(sess)                      # SPEC §779.3 rule 6: a board never resumes by itself
             if sess.status in ACTIVE:
                 # the runner died mid-run: the engine session survives in the agent
                 # dir, so the client can resume it (POST …/message or …/resume)
@@ -119,6 +120,8 @@ class StoreMixin:
     def _append(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         sess.seq += 1
         ev = {"seq": sess.seq, "ts": round(time.time(), 3), **ev}
+        if getattr(sess, "board", None):             # (test doubles may lack it)
+            self._board_track(sess, ev)                  # tags the running card's log events (SPEC §779)
         sess.events.append(ev)
         try:
             os.makedirs(self._dir(sess.id), exist_ok=True)

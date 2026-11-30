@@ -27,6 +27,8 @@
     POST /sessions/{id}/finish        {action: keep|discard|pr|publish, message?, keep_worktree?, forge?}
     GET  /sessions/{id}/plan          the OpenSpec plan: state, tasks, proposal/design/tasks/specs (§25.16)
     POST /sessions/{id}/plan/review   {action: approve|revise|reject, feedback?}
+    GET  /sessions/{id}/board         the session board (SPEC §779; 404 board.disabled when CODE_BOARD is off)
+    POST /sessions/{id}/board/ops     {rev, ops[<=20]} the closed op set; 409 board.stale
     POST /sessions/{id}/mode          {code_mode: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
                                        confirmed?, approval_id?, dry_run?, by?} (§25.22); the older
                                        {session_mode} is mapped
@@ -71,6 +73,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__, browse, forkgraph, forks, maps, maps_auto, paths, pyexec, sandbox, tokens, workspace
 from .config import docker_problem, root_problem, settings
+from .board import BoardError
 from .forges import ForgeError
 from .modes import PlanError
 from .paths import PathError
@@ -164,6 +167,13 @@ async def _path(_req, exc: PathError):
 @app.exception_handler(ModeError)
 async def _mode(_req, exc: ModeError):
     return _err(exc.status, exc.code, str(exc)[:300])
+
+
+@app.exception_handler(BoardError)
+async def _board(_req, exc: BoardError):
+    status = {"board.stale": 409, "board.busy": 409, "board.disabled": 404, "board.closed": 409,
+              "board.unavailable": 409}.get(exc.code, 422)
+    return _err(status, exc.code, exc.message[:300])
 
 
 @app.exception_handler(PlanError)
@@ -744,6 +754,27 @@ class ReviewIn(BaseModel):
 @app.post("/sessions/{sid}/plan/review", dependencies=[Depends(_auth)])
 async def plan_review(sid: str, req: ReviewIn):
     return await manager().review(sid, req.action, req.feedback)
+
+
+@app.get("/sessions/{sid}/board", dependencies=[Depends(_auth)])
+async def board(sid: str):
+    return manager().board_get(sid)
+
+
+class BoardOpsIn(BaseModel):
+    rev: int = Field(ge=0)
+    ops: List[Dict[str, Any]] = Field(min_length=1, max_length=20)
+
+
+@app.post("/sessions/{sid}/board/ops", dependencies=[Depends(_auth)])
+async def board_ops(sid: str, req: BoardOpsIn):
+    try:
+        return await manager().board_ops(sid, req.rev, req.ops)
+    except BoardError as e:
+        if e.code == "board.stale":
+            return JSONResponse({"error": {"code": e.code, "message": e.message, "board": manager().board_get(sid)}},
+                                status_code=409)
+        raise
 
 
 class ModeIn(BaseModel):

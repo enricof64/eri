@@ -158,6 +158,11 @@ class Settings:
     plan_agent_verify: bool = True      # Plan: an agent review before archiving
     openspec_timeout_s: float = 120.0
     plan_max_tasks: int = 60            # tasks executed per run at most
+    # The session board (SPEC §779): the agent's own Kanban. Off by default; `board_model_plan` is a second,
+    # separate switch for the model-written plan (`board_plan`, the model's `board_add`): off until the
+    # 10-task acceptance run says it is no worse than no board.
+    board_enabled: bool = False
+    board_model_plan: bool = False
     # Code graph + coding journal for the sandbox's graph_* tools (SPEC §28.4):
     # the eri-coding MCP, bearer read from a FILE (never env, never the sandbox)
     graph_mcp_url: str = ""
@@ -344,6 +349,8 @@ class Settings:
             plan_agent_verify=e.get("CODE_PLAN_AGENT_VERIFY", "1") not in ("0", "false", "no"),
             openspec_timeout_s=_num("CODE_OPENSPEC_TIMEOUT_S", 120),
             plan_max_tasks=_int("CODE_PLAN_MAX_TASKS", 60),
+            board_enabled=e.get("CODE_BOARD", "") in ("1", "true", "yes"),
+            board_model_plan=e.get("CODE_BOARD_MODEL_PLAN", "") in ("1", "true", "yes"),
             graph_mcp_url=e.get("CODE_GRAPH_MCP_URL", "").strip(),
             graph_mcp_token=read_secret(e.get("CODE_GRAPH_MCP_TOKEN_FILE", "")),
             graph_timeout_s=_num("CODE_GRAPH_TIMEOUT_S", 30),

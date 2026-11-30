@@ -356,6 +356,31 @@ export default function (pi: any) {
       note: { type: "string", description: "optional one-line note shown on the card (e.g. what it is, how to install it)" } },
     ["path"], "share_file");
 
+  // ── The session board (SPEC §779) ─────────────────────────────────────
+  // The runner feeds the board's cards one at a time, in this conversation; these tools only report on the
+  // current card and (when the person turned the model-written plan on) add cards. They change nothing outside
+  // the session's own board, and are in `--tools` only when the board is on.
+  forgeTool("board_done", "board_done",
+    "Report the current board card as finished, with one or two sentences of what you did. The runner then verifies it and moves on; do no more work on the card after calling this.",
+    { summary: { type: "string", description: "what you did, one or two sentences" } }, ["summary"], "board");
+  forgeTool("board_block", "board_block",
+    "Report that you cannot complete the current board card (unclear task, failing tests you cannot fix, work beyond the card). The board pauses and the person decides.",
+    { reason: { type: "string", description: "why the card is blocked" } }, ["reason"], "board");
+  forgeTool("board_note", "board_note",
+    "Add a short progress note to the current board card (shown in its log).",
+    { text: { type: "string", description: "one line" } }, ["text"], "board");
+  forgeTool("board_status", "board_status",
+    "Read the board: every card with its number, title, status and a line of result. Read-only.", {}, [], "board");
+  forgeTool("board_add", "board_add",
+    "Add ONE card to the board that decomposes the work you are doing (at most +50 % of the board). It starts nothing: the person starts the board.",
+    { title: { type: "string", description: "short title" }, prompt: { type: "string", description: "what the card must do" },
+      after: { type: "string", description: "card id to insert after (default: the end)" } }, ["title"], "board");
+  forgeTool("board_plan", "board_plan",
+    "Propose the whole plan of a big job as 3 to 30 small cards, only when the board is empty. It starts nothing: the person reviews the cards and starts the board.",
+    { goal: { type: "string", description: "the goal in one sentence" },
+      cards: { type: "array", items: { type: "object", properties: { title: { type: "string" }, prompt: { type: "string" } }, required: ["title"] }, description: "3 to 30 cards in order" } },
+    ["cards"], "board");
+
   // ── The project's artifacts (SPEC §145) ───────────────────────────────
   // Plans, specs and documents the user wrote with ERI Chat in the project's
   // chats. The runner asks brain-assist as the session's person (the chat's

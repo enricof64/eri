@@ -188,7 +188,9 @@ class RunMixin:
                                                full_access=self.s.full_access,
                                                skills_always=has_always,
                                                toolchains_note=toolchains.note(tc_view) if tc_view else "",
-                                               advisor=bool(adv)),
+                                               advisor=bool(adv),
+                                               board=engines.board_tools(self.s.board_enabled,
+                                                                         self.s.board_model_plan)),
                                    registries=registries, full_access=self.s.full_access,
                                    toolchains=tc_args)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
@@ -375,6 +377,8 @@ class RunMixin:
             sess.error = None
             sess.error_code = None
         sess.last_outcome = outcome
+        if kind == "board":
+            self.board_after_run(sess)              # SPEC §779: a run that died never leaves the board «running»
         elapsed = sess.elapsed()
         sess.prompt_t0 = None
         sess.meta.pop("phase", None)

@@ -205,6 +205,9 @@ class ForgeMixin:
         if op in ("artifacts", "artifact"):
             # SPEC §147: the project's artifacts, read-only: no approval in any mode
             return await self._artifacts(sess, req)
+        if op.startswith("board_"):
+            # SPEC §779: the session board's tools; they change nothing outside the session's own board
+            return await self._board_tool(sess, req)
         if op not in ("merge", "open", "publish", "reset"):
             return {"ok": False, "error": f"unknown op {op!r}"}
         if modes.perm_of(sess) == "plan":

@@ -22,6 +22,8 @@
 {"args": {"query": "x"}, "full_access": false, "private_read": false, "tool": "web_search", "want": {"action": "allow", "reason": ""}}
 {"args": {"url": "https://example.com"}, "full_access": false, "private_read": false, "tool": "fetch_content", "want": {"action": "allow", "reason": ""}}
 {"args": {}, "full_access": false, "private_read": false, "tool": "todo", "want": {"action": "allow", "reason": ""}}
+{"args": {"summary": "x"}, "full_access": false, "private_read": false, "tool": "board_done", "want": {"action": "allow", "reason": ""}}
+{"args": {"title": "x"}, "full_access": false, "private_read": false, "tool": "board_add", "want": {"action": "allow", "reason": ""}}
 {"args": {"task": "x"}, "full_access": false, "private_read": false, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
 {"args": {}, "full_access": false, "private_read": false, "tool": "agent_send", "want": {"action": "ask", "reason": "mesh message to another agent", "scope": "external"}}
 {"args": {"question": "x"}, "full_access": false, "private_read": false, "tool": "graph_query", "want": {"action": "allow", "reason": ""}}
@@ -132,6 +134,10 @@
 {"args": {"url": "https://example.com"}, "full_access": true, "private_read": true, "tool": "fetch_content", "want": {"action": "ask", "no_auto": true, "reason": "fetch_content: this session has read private data (exfiltration guard)", "scope": "external"}}
 {"args": {}, "full_access": true, "private_read": false, "tool": "todo", "want": {"action": "allow", "reason": ""}}
 {"args": {}, "full_access": true, "private_read": true, "tool": "todo", "want": {"action": "allow", "reason": ""}}
+{"args": {"summary": "x"}, "full_access": true, "private_read": false, "tool": "board_done", "want": {"action": "allow", "reason": ""}}
+{"args": {"summary": "x"}, "full_access": true, "private_read": true, "tool": "board_done", "want": {"action": "allow", "reason": ""}}
+{"args": {"title": "x"}, "full_access": true, "private_read": false, "tool": "board_add", "want": {"action": "allow", "reason": ""}}
+{"args": {"title": "x"}, "full_access": true, "private_read": true, "tool": "board_add", "want": {"action": "allow", "reason": ""}}
 {"args": {"task": "x"}, "full_access": true, "private_read": false, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
 {"args": {"task": "x"}, "full_access": true, "private_read": true, "tool": "pi-worker", "want": {"action": "ask", "reason": "autonomous child agent", "scope": "external"}}
 {"args": {}, "full_access": true, "private_read": false, "tool": "agent_send", "want": {"action": "ask", "reason": "mesh message to another agent", "scope": "external"}}

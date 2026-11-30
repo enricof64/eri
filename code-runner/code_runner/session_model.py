@@ -116,6 +116,8 @@ class Session:
     session_mode: str = "classic"
     plan: Dict[str, Any] = field(default_factory=dict)
     auto: Dict[str, Any] = field(default_factory=dict)
+    # the session board (SPEC §779): {} until the first card; persisted with the session, gone with it
+    board: Dict[str, Any] = field(default_factory=dict)
     # the mode (SPEC §25.22): classic | plan | semi_auto | full_auto
     code_mode: str = "classic"
     # the person who started the session (work space sessions only)
@@ -167,7 +169,7 @@ class Session:
     PERSIST = ("id", "owner", "task", "model", "models", "planner_model", "engine", "check", "title",
                "status", "created", "updated", "runs", "usage", "last_text", "last_outcome",
                "pr_url", "commit", "error", "meta", "usage_by_model", "error_code", "context_info",
-               "session_mode", "plan", "auto", "context_usage", "code_mode", "actor")
+               "session_mode", "plan", "auto", "context_usage", "code_mode", "actor", "board")
 
     def elapsed(self) -> float:
         """Seconds of the running prompt, approval waits excluded."""

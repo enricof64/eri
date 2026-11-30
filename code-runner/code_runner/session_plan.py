@@ -80,6 +80,8 @@ class PlanMixin:
         return planner
 
     async def _drive_plan(self, sess: Session, text: str, kind: str, wrap: Callable[[str], str]) -> str:
+        if kind == "board":                                     # SPEC §779: the session board's driver
+            return await self._drive_board(sess, wrap)
         plan = sess.plan
         planner = sess.planner_model or sess.model
         mode_label = modes.MODE_LABELS.get(sess.session_mode, "")

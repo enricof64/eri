@@ -32,7 +32,7 @@ CASES = [
     ("grep", {"path": A, "pattern": "key"}), ("grep", {"path": "src", "pattern": "x"}), ("find", {"path": "."}),
     ("ls", {"path": "/"}),
     # other tools
-    ("web_search", {"query": "x"}), ("fetch_content", {"url": "https://example.com"}), ("todo", {}),
+    ("web_search", {"query": "x"}), ("fetch_content", {"url": "https://example.com"}), ("todo", {}), ("board_done", {"summary": "x"}), ("board_add", {"title": "x"}),
     ("pi-worker", {"task": "x"}), ("agent_send", {}), ("graph_query", {"question": "x"}), ("host_exec", {"command": "ls"}),
     ("codemode", {"code": "1"}), ("tool_search", {"query": "x"}),
     # MCP

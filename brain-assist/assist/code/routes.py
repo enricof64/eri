@@ -1119,3 +1119,9 @@ async def priority(request: Request):
     if not want or not hmac.compare_digest(want, got):
         raise ApiError(401, "auth.invalid", "invalid priority token")
     return {"interactive": svc.interactive_turns()}
+
+
+# the session board (SPEC §779): its routes live in their own module, on the same router
+from . import board_routes  # noqa: E402
+
+router.include_router(board_routes.router)

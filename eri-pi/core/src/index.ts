@@ -34,6 +34,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { installApprovals } from "./approvals.ts";
 import { installWorkTools } from "./worktools.ts";
+import { installBoard } from "./board/index.ts";
 import { installPlan } from "./plan.ts";
 import { installCommands } from "./commands.ts";
 import type { PermissionMode } from "./policy.ts";
@@ -116,6 +117,7 @@ export { Policy, applyMode, PERMISSION_MODES, RULES, type Decision, type Permiss
 export { callSummary } from "./approvals.ts";
 export { ASK_TOOL, TODO_TOOL, installWorkTools, restoreTodos } from "./worktools.ts";
 export { EXIT_PLAN_TOOL, installPlan } from "./plan.ts";
+export { BOARD_ENTRY, installBoard, restoreBoard } from "./board/index.ts";
 export { Permissions, formatRule, parseRule, projectRoot, ruleMatches, suggestRule, PERMISSIONS_FILE } from "./permissions.ts";
 export {
   deviceProviders,
@@ -327,6 +329,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven) });
+    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBoard(pi, { lang, env });   // SPEC §779, off unless ERI_BOARD=1
     if (o.background && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBackground(pi, { lang });
     if (o.startupNotice) {
       const notice = o.startupNotice;

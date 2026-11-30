@@ -143,6 +143,7 @@ from .session_lifecycle import LifecycleMixin
 from .session_uploads import UploadsMixin
 from .session_run import RunMixin
 from .session_plan import PlanMixin
+from .session_board import BoardMixin
 from .session_pump import PumpMixin
 from .session_context import ContextMixin
 from .session_limits import LimitsMixin
@@ -161,6 +162,7 @@ class Manager(
     UploadsMixin,
     RunMixin,
     PlanMixin,
+    BoardMixin,
     PumpMixin,
     ContextMixin,
     LimitsMixin,

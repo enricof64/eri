@@ -52,7 +52,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import autorules
 from .config import settings
-from .engine import ADVISOR_TOOL, ARTIFACT_TOOLS, FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
+from .engine import ADVISOR_TOOL, ARTIFACT_TOOLS, BOARD_PLAN_TOOLS, BOARD_TOOLS, FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
 from .sandbox import AGENT_DIR
 
 WORKSPACE = "/work"
@@ -142,7 +142,8 @@ def _agent_dir_ref_rx() -> "re.Pattern[str]":
 # ── built-in tools of the full toolset (SPEC §83) ──────────────────────────
 # Read-only web research and local session UI: safe in every regime.
 WEB_READ_TOOLS = ("web_search", "fetch_content", "source_check", "get_search_content",
-                  "todo", "ask_user_question", "list_peers")
+                  "todo", "ask_user_question", "list_peers",
+                  "board_plan", "board_add", "board_done", "board_block", "board_note", "board_status")
 # Tools that send a request to an ARBITRARY URL (data can ride in it): free
 # until the session reads private data, then a phone tap (SPEC §83.2).
 EGRESS_TOOLS = ("fetch_content", "source_check")
@@ -405,7 +406,8 @@ class Policy:
             if tool == ADVISOR_TOOL:
                 # SPEC §193: the person turned it on and picked its API model; it only reads the transcript
                 return Decision("allow")
-            if tool in GRAPH_TOOLS or tool in HOST_TOOLS or tool == HOST_ENABLE_TOOL or tool in FORGE_TOOLS:
+            if tool in GRAPH_TOOLS or tool in HOST_TOOLS or tool == HOST_ENABLE_TOOL or tool in FORGE_TOOLS \
+                    or tool in BOARD_TOOLS or tool in BOARD_PLAN_TOOLS:
                 # answered by the runner itself: graph = read-only, host_* =
                 # gated in Manager._host (own previews + phone for write/exec),
                 # merge_pr = always the phone in Manager._forge (SPEC §97)

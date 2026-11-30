@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Pi tools exposed in Code sessions. No web/worker tools (the 14/09 3h loop).
 PI_TOOLS = "read,bash,edit,write,grep,find,ls,host_ls,host_read,host_write,host_exec"
@@ -61,12 +61,22 @@ FORGE_TOOLS = ("pr_status", "open_pr", "merge_pr", "git_publish", "pr_verify", "
                "share_file") + ARTIFACT_TOOLS
 PI_TOOLS += "," + ",".join(FORGE_TOOLS)
 HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
+# SPEC §779: the session board's tools, answered by the runner over the forge channel; only when the board is on
+# (`CODE_BOARD`). The model-written plan (`board_plan`, `board_add`) has its own switch (`CODE_BOARD_MODEL_PLAN`).
+BOARD_TOOLS = ("board_done", "board_block", "board_note", "board_status")
+BOARD_PLAN_TOOLS = ("board_plan", "board_add")
+
+
+def board_tools(on: bool, model_plan: bool = False) -> Tuple[str, ...]:
+    return (BOARD_TOOLS + (BOARD_PLAN_TOOLS if model_plan else ())) if on else ()
+
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
 # phone approval); it never sees the host tools themselves until approved.
 HOST_ENABLE_TOOL = "enable_host_tools"
 
 
-def tool_list(host_tools: bool = True, host_request: bool = False, advisor: bool = False) -> str:
+def tool_list(host_tools: bool = True, host_request: bool = False, advisor: bool = False,
+              board: Tuple[str, ...] = ()) -> str:
     """PI_TOOLS, without the host_* tools for projects that may not use them
     (SPEC §27.7: the model of such a session does not even see them); with
     `host_request`, plus the tool that asks the owner to turn them on; with
@@ -79,10 +89,12 @@ def tool_list(host_tools: bool = True, host_request: bool = False, advisor: bool
             out.append(HOST_ENABLE_TOOL)
     if advisor:
         out.append(ADVISOR_TOOL)
+    out.extend(board)
     return ",".join(out)
 
 
-def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False, advisor: bool = False) -> str:
+def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False, advisor: bool = False,
+               board: Tuple[str, ...] = ()) -> str:
     """The `--tools` argument (SPEC §83).
 
     - default regime: the explicit allowlist (no web/worker tools — the
@@ -93,11 +105,12 @@ def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False, 
       kept unless an entry starts with `mcp__`.
     """
     if not full_access:
-        return tool_list(host_tools, host_request, advisor)
+        return tool_list(host_tools, host_request, advisor, board)
     extra = list(GRAPH_TOOLS) + list(FORGE_TOOLS) + (list(HOST_TOOLS) if host_tools else
                                  [HOST_ENABLE_TOOL] if host_request else [])
     if advisor:
         extra.append(ADVISOR_TOOL)
+    extra.extend(board)
     return ",".join("+" + t for t in extra)
 
 
@@ -261,7 +274,7 @@ class Engine:
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
                 host_request: bool = False, toolchains_note: str = "",
-                advisor: bool = False) -> List[str]:
+                advisor: bool = False, board: Tuple[str, ...] = ()) -> List[str]:
         raise NotImplementedError
 
     def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -436,9 +449,9 @@ class PiEngine(Engine):
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
                 host_request: bool = False, toolchains_note: str = "",
-                advisor: bool = False) -> List[str]:
+                advisor: bool = False, board: Tuple[str, ...] = ()) -> List[str]:
         argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
-                "--tools", _tools_arg(host_tools, full_access, host_request, advisor), "--no-skills",
+                "--tools", _tools_arg(host_tools, full_access, host_request, advisor, board), "--no-skills",
                 "--no-prompt-templates", "-e", GATE, "--session-id", sid]
         # SPEC §203: always loaded. With the advisor off its tool stays out of `--tools` (no prompt text, no
         # tool schema) and the extension only watches for a streak of failures to OFFER the advisor.

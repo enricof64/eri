@@ -90,7 +90,7 @@ const AGENT_SECRET_NAMES = ["models.json", "settings.json", "mcp-adapter.json", 
 const AGENT_READ_SAFE = ["AGENTS.md", "INDEX.md", "SKILL.md"];
 const AGENT_SKILLS_SUBDIR = "eri-skills";
 
-const WEB_READ_TOOLS = ["web_search", "fetch_content", "source_check", "get_search_content", "todo", "ask_user_question", "list_peers"];
+const WEB_READ_TOOLS = ["web_search", "fetch_content", "source_check", "get_search_content", "todo", "ask_user_question", "list_peers", "board_plan", "board_add", "board_done", "board_block", "board_note", "board_status"];
 const EGRESS_TOOLS = ["fetch_content", "source_check"];
 // `git fetch|pull [options] [remote [branch...]]` and nothing else: the port
 // of code-runner `autorules.git_fetch_only` (no shell syntax, no URL, no
