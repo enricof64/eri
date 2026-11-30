@@ -63,6 +63,19 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         }
     }
     val cs by conv.state.collectAsState()
+    // SPEC 760 (step C2): a Code conversation is the same pane with the session's extras; the session is followed while it is on screen
+    val code = host.codeVm
+    val codeSid = if (tmp) null else io.github.enricof64.eri.chat.code.CodeChat.sessionOf(cs.conversation)
+    var codeTried by remember { mutableStateOf<String?>(null) }
+    val leftCode = cs.conversation?.let { codeSid == null } ?: !cs.loading
+    androidx.compose.runtime.LaunchedEffect(codeSid, leftCode, code) {
+        val vm = code ?: return@LaunchedEffect
+        when {
+            codeSid != null -> if (vm.state.value.open?.session?.id != codeSid && codeTried != codeSid) { codeTried = codeSid; vm.open(codeSid) }
+            leftCode -> { codeTried = null; vm.closeSession() }
+        }
+    }
+    if (code != null && codeSid != null) { io.github.enricof64.eri.chatui.code.CodePaneHost(host, code, codeSid, modifier); return }
     val attachments by conv.attachments.collectAsState()
     val editing by conv.editing.collectAsState()
     val reasoning by conv.reasoning.collectAsState()

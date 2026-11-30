@@ -715,6 +715,9 @@ class ChatHost(
      */
     var codeHook: ((String) -> Unit)? = null
 
+    /** The ERI Code view model (SPEC 760): a Code conversation opens in the pane with the session's extras; null = no Code here. */
+    var codeVm: io.github.enricof64.eri.chat.code.CodeViewModel? = null
+
     /** A tap on a list row: a Code session goes to the Code area when there is one, anything else opens the chat. */
     fun openRow(cv: HistoryConversation) {
         val code = codeHook

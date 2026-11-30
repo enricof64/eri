@@ -63,17 +63,9 @@ class ChatFullEnv(
 )
 
 /** ERI Code's side-panel area (kept out of the screen so the Artifacts module can register its own area beside it). */
-internal fun codeArea(repository: BrainRepository, fixture: Boolean, scope: CoroutineScope, gate: ApprovalGate?, describe: (Throwable) -> String): CodeArea =
-    if (fixture) {
-        val backend = FixtureCodeBackend()
-        CodeArea(
-            CodeController(backend, scope, gate = object : ApprovalGate { override suspend fun unlock(title: String) = true }),
-            CodeViewModel(BackendCodeSource(backend), describe, scope = scope),
-        )
-    } else CodeArea(
-        CodeController(RepositoryCodeBackend(repository), scope, gate = gate),
-        CodeViewModel(ApiCodeSource(repository) { repository.sections() }, describe, scope = scope),
-    )
+internal fun codeArea(repository: BrainRepository, fixture: Boolean, scope: CoroutineScope, describe: (Throwable) -> String): CodeArea =
+    if (fixture) CodeArea(CodeViewModel(BackendCodeSource(FixtureCodeBackend()), describe, scope = scope))
+    else CodeArea(CodeViewModel(ApiCodeSource(repository) { repository.sections() }, describe, scope = scope))
 
 /**
  * The whole ERI Chat screen on a [controller]: the list with its filters, the conversation, the side panel (projects, agents,
@@ -116,28 +108,40 @@ fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainReposi
     }
     val codeScope = rememberCoroutineScope()
     val codeErrors = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
-    val codeArea = remember(backend, env.fixture) { codeArea(repository, env.fixture, codeScope, env.approvalGate) { e -> codeErrors.text(e) } }
+    val codeArea = remember(backend, env.fixture) { codeArea(repository, env.fixture, codeScope) { e -> codeErrors.text(e) } }
     val panel = remember(controller, backend, codeArea, artifacts) {
         backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area))) }
     }
-    // a Code row of the list opens its session in the Code area
+    // SPEC 760 (step C2): a Code conversation opens in the chat's own pane with the session's extras
+    remember(controller, codeArea) { controller.codeVm = codeArea.vm }
+    // a Code row of the list: the view model opens its session and the session's conversation comes into the pane; a mirrored terminal
+    // session (SPEC §495) is the Code page's
     LaunchedEffect(controller, panel, codeArea) {
-        if (panel != null) controller.codeHook = { sid ->
-            // a mirrored terminal session (SPEC §495) is the shared page's; a Code session is followed by the controller until step C2
+        controller.codeHook = { sid ->
             if (sid.startsWith(io.github.enricof64.eri.shared.history.CodeCli.ID_PREFIX)) {
                 codeArea.vm.openCli(io.github.enricof64.eri.shared.history.CodeSession(id = sid, origin = io.github.enricof64.eri.shared.history.CodeCli.ORIGIN, readOnly = true))
-            } else codeArea.controller.openSession(sid)
-            panel.open(PanelRegistry.CODE)
+                panel?.open(PanelRegistry.CODE)
+            } else codeArea.vm.open(sid)
         }
+    }
+    // a session opened from the Code page, a notification or a new session: its conversation comes into the pane (Android's ChatHome does the same)
+    val codeState by codeArea.vm.state.collectAsState()
+    val codeOpen = codeState.open
+    LaunchedEffect(codeOpen?.session?.id, codeOpen?.session?.conversationId, codeState.page) {
+        val o = codeOpen ?: return@LaunchedEffect
+        if (codeState.page != io.github.enricof64.eri.chat.code.CodePage.SESSION) return@LaunchedEffect
+        val cid = o.session.conversationId ?: return@LaunchedEffect
+        panel?.open(null)
+        if (controller.state.value.conversation.conversation?.id != cid) controller.open(cid)
     }
     LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
     LaunchedEffect(panel, codeArea) {
-        env.devCodeSession?.let { codeArea.controller.openSession(it); panel?.open(PanelRegistry.CODE) }
+        env.devCodeSession?.let { codeArea.vm.open(it) }
         if (env.devCodeNew) { codeArea.vm.newSession(); panel?.open(PanelRegistry.CODE) }
         env.devCodeTab?.let { t ->
-            io.github.enricof64.eri.chatui.code.CodeTab.entries.firstOrNull { it.name.equals(t, true) }?.let { tab ->
-                kotlinx.coroutines.delay(1500)
-                codeArea.controller.selectTab(tab)
+            io.github.enricof64.eri.chat.code.CodeTab.entries.firstOrNull { it.name.equals(t, true) }?.let { tab ->
+                kotlinx.coroutines.delay(2500)
+                codeArea.vm.selectTab(tab)
             }
         }
     }

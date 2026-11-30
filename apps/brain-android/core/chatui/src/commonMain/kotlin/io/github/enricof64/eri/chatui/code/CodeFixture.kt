@@ -25,7 +25,7 @@ class FixtureCodeBackend : CodeBackend {
     private fun now(): Double = kotlin.time.Clock.System.now().epochSeconds.toDouble()
 
     private val all = listOf(
-        CodeSession(id = "fx-code-1", title = "Add a retry to the sync client", path = "acme-sync", branch = "eri/retry-sync", mode = "worktree",
+        CodeSession(id = "fx-code-1", conversationId = "fx-code", title = "Add a retry to the sync client", path = "acme-sync", branch = "eri/retry-sync", mode = "worktree",
             status = CodeStatus.RUNNING, updated = now() - 90, model = "qwen-27b", lastText = "Reading the client and its tests."),
         CodeSession(id = "fx-code-2", title = "Fix the date picker on small screens", path = "acme-app", branch = "eri/date-picker", mode = "worktree",
             status = CodeStatus.WAITING_APPROVAL, approvals = mapOf("r1" to "ap-fixture-1"), updated = now() - 1200, spaceId = "ws_fixture", lastText = "I want to run the test suite."),

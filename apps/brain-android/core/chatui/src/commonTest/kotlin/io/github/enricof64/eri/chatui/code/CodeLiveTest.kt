@@ -180,17 +180,8 @@ class CodeLiveTest {
         assertNotNull(a)
         assertEquals(CodeActivity.TOOL, a.phase)
         assertEquals("bash", a.tool)
-        assertEquals(OrbMode.LISTENING, orbModeOf(a))
         b.live.tryEmit(ev(2, "activity") { put("phase", "idle") })
         assertNull(c.view.value!!.live.activity)
-    }
-
-    @Test
-    fun theOrbFollowsThePhase() {
-        assertEquals(OrbMode.THINKING, orbModeOf(CodeActivity(CodeActivity.THINKING)))
-        assertEquals(OrbMode.SPEAKING, orbModeOf(CodeActivity(CodeActivity.GENERATING)))
-        assertEquals(OrbMode.ERROR, orbModeOf(CodeActivity(CodeActivity.RETRYING)))
-        assertEquals(OrbMode.IDLE, orbModeOf(CodeActivity(CodeActivity.QUEUED)))
     }
 
     @Test

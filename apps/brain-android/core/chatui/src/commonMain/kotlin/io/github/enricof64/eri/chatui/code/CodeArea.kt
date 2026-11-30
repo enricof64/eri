@@ -36,7 +36,6 @@ import io.github.enricof64.eri.chatui.panel.PanelNoticeLine
 import io.github.enricof64.eri.chatui.panel.PanelRegistry
 import io.github.enricof64.eri.chatui.panel.rememberPanelNotice
 import io.github.enricof64.eri.chatui.resources.Res
-import io.github.enricof64.eri.chatui.resources.codeui_not_found
 import io.github.enricof64.eri.chatui.resources.codeui_status_denied
 import io.github.enricof64.eri.chatui.resources.codeui_status_discarded
 import io.github.enricof64.eri.chatui.resources.codeui_status_done
@@ -52,15 +51,11 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The «Code» tile of the side panel: the person's ERI Code sessions (SPEC §292, §297). It registers under the id
- * `code` ([PanelRegistry.CODE]) and replaces the placeholder; the chat list's Code rows open it through
- * `ChatHost.codeHook` ([openSession]).
- *
- * SPEC 750 (step C1): the sessions list, the new-session and new-project pages and the terminal mirror are Android's own
- * [CodePage] over the shared [CodeViewModel] ([vm]); only an OPEN session is still iOS's [CodeController] and its pages
- * (until step C2 moves it into the chat pane). A tap on a session, or a session just created, hands over to [controller].
+ * The «Code» tile of the side panel: the person's ERI Code sessions (SPEC §292, §297), Android's own [CodePage] over the shared [CodeViewModel]
+ * (SPEC 750). It registers under the id `code` ([PanelRegistry.CODE]) and replaces the placeholder. A session opens in the chat's pane
+ * (SPEC 760, step C2): the view model opens it and `ChatFull` brings its conversation into the pane.
  */
-class CodeArea(val controller: CodeController, val vm: CodeViewModel) : PanelArea {
+class CodeArea(val vm: CodeViewModel) : PanelArea {
     override val id: String get() = PanelRegistry.CODE
     override val icon: ImageVector get() = Icons.Rounded.Code
 
@@ -69,33 +64,18 @@ class CodeArea(val controller: CodeController, val vm: CodeViewModel) : PanelAre
 
     @Composable
     override fun Page(ctx: PanelContext) {
-        val open by controller.open.collectAsState()
-        // the same platform pickers as the chat's composer (photos, camera, files); none on a platform without them
-        controller.tools = ctx.controller.tools
         val scope = rememberCoroutineScope()
         val notice = rememberPanelNotice()
         val noticeText = codeNoticeTexts()
         val noticeNow by rememberUpdatedState(noticeText)
         LaunchedEffect(vm) { vm.notices.collect { notice.text = noticeNow(it) } }
-        // the session the controller was asked for is gone (404): the same line the shared view model would say
-        val gone by controller.notFound.collectAsState()
-        val goneText = stringResource(Res.string.codeui_not_found)
-        LaunchedEffect(gone) { if (gone) notice.text = goneText }
-        // a session the view model opened (just created from the new-session page): it is followed by the controller from here
-        val st by vm.state.collectAsState()
-        val created = st.open?.session?.id
-        LaunchedEffect(created) { if (created != null) { controller.openSession(created); vm.closeSession() } }
-        if (open != null) {
-            CodeSessionPage(controller, foreground = rememberAppInFront())
-        } else {
-            val uri = LocalUriHandler.current
-            val clipboard = LocalClipboardManager.current
-            val codeHost = remember(scope, uri, clipboard) { IosCodeHost(scope, ctx.controller.deviceGate, notice, { u -> uri.openUri(u) }, { t -> clipboard.setText(AnnotatedString(t)) }) }
-            CompositionLocalProvider(LocalCodeHost provides codeHost) {
-                Box(Modifier.fillMaxSize()) {
-                    CodePage(vm, onClose = ctx.close, onOpenSession = { s -> controller.openSession(s.id) })
-                    PanelNoticeLine(notice, Modifier.align(Alignment.BottomCenter))
-                }
+        val uri = LocalUriHandler.current
+        val clipboard = LocalClipboardManager.current
+        val codeHost = remember(scope, uri, clipboard) { IosCodeHost(scope, ctx.controller.deviceGate, notice, { u -> uri.openUri(u) }, { t -> clipboard.setText(AnnotatedString(t)) }) }
+        CompositionLocalProvider(LocalCodeHost provides codeHost) {
+            Box(Modifier.fillMaxSize()) {
+                CodePage(vm, onClose = ctx.close, onOpenSession = { s -> vm.open(s.id, s); ctx.close() })
+                PanelNoticeLine(notice, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

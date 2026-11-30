@@ -36,93 +36,13 @@ import io.github.enricof64.eri.shared.history.CodeStatus
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
-/**
- * What a Code session plugs into the chat's [ConversationPane]: the session
- * header (status, mode, project · model, «Modifiche»), QuERI's banner, the
- * approvals and the end of the session, how each turn ended, the live status
- * line and the terminal, the permission chip and the ring in the composer.
- * [o] null = the session is not open (gone, or not loaded yet).
- */
-@Composable
-internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Unit, onRetry: () -> Unit): ConversationExtras {
-    val name = stringResource(Res.string.code_chat_name)
-    if (o == null) {
-        val gone = stringResource(Res.string.code_chat_gone)
-        return ConversationExtras(name = name, onName = onOpenCode, canSend = false, closedBar = { NoticeBar(gone) })
-    }
-    val closedText = when {
-        o.loading -> stringResource(Res.string.code_chat_loading)
-        o.loadFailed -> stringResource(Res.string.code_chat_load_failed)
-        o.status == CodeStatus.PENDING_APPROVAL -> stringResource(Res.string.code_direct_waiting)
-        else -> stringResource(Res.string.code_chat_closed)
-    }
-    val retry = stringResource(Res.string.retry)
-    val hint = stringResource(when {
-        o.session.awaitingFirstMessage -> Res.string.code_first_message_hint
-        o.active -> Res.string.code_steer_hint
-        else -> Res.string.code_message_hint
-    })
-    val tabPanel: (@Composable (Modifier) -> Unit)? = when (o.tab) {
-        CodeTab.CHANGES -> { m -> Box(m) { ChangesPane(o, vm) } }
-        CodeTab.PLAN -> if (o.hasPlan) { m -> Box(m) { PlanPane(o, vm) } } else null
-        CodeTab.FILES -> { m -> Box(m) { CodeFilesPane(o, vm) } }
-        CodeTab.ACTIVITY -> null
-    }
-    val fold = rememberCodeFold(o.session.id)
-    return ConversationExtras(
-        header = { CodeHeader(o, vm, fold) },
-        listHead = { codeListHead(o, vm) },
-        listTail = { codeListTail(o, vm) },
-        messageFooter = { m -> io.github.enricof64.eri.chat.code.CodeChat.turnOf(m.id)?.let { i -> o.live.turns.getOrNull(i)?.let { t ->
-            Column {
-                OutcomeLine(t)
-                RiskySummary(t.risky)
-            }
-        } } },
-        aboveComposer = { CodeAboveComposer(o, vm, fold) },
-        canSend = io.github.enricof64.eri.chat.code.CodeChat.canSend(o),
-        closedBar = { NoticeBar(closedText, action = if (o.loadFailed) retry else null, onAction = onRetry) },
-        composerChips = { CodeModeChip(o, vm); CodeModelChips(o, vm) },
-        composerHint = hint,
-        sendWhileBusy = true,
-        contextRing = { CodeContextRing(o, vm) },
-        panel = tabPanel,
-        // Foldable inner screen / tablet: the changes (or the plan) next to the conversation
-        sidePanel = { m ->
-            LaunchedEffect(o.session.id) { if (o.diff == null) vm.loadDiff() }
-            Box(m) {
-                when {
-                    o.tab == CodeTab.PLAN && o.hasPlan -> PlanPane(o, vm)
-                    o.tab == CodeTab.FILES -> CodeFilesPane(o, vm)
-                    else -> ChangesPane(o, vm)
-                }
-            }
-        },
-        name = name,
-        onName = onOpenCode,
-    )
-}
-
-/** The fold of one session: narrow window or keyboard open = folded (rules in [CodeFold]). */
+/** Android's [codeConversationExtras]: this window's width and keyboard, and the «File» pane's download into Downloads. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun rememberCodeFold(sessionId: String): CodeFoldUi {
-    val narrow = io.github.enricof64.eri.chat.code.CodeFold.narrow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+internal fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Unit, onRetry: () -> Unit): ConversationExtras {
+    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val ime = androidx.compose.foundation.layout.WindowInsets.isImeVisible
-    var details by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
-    var live by remember(sessionId) { mutableStateOf(io.github.enricof64.eri.chat.code.CodeFold.State()) }
-    LaunchedEffect(ime) {
-        if (!ime) {
-            details = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(details)
-            live = io.github.enricof64.eri.chat.code.CodeFold.imeClosed(live)
-        }
-    }
-    return CodeFoldUi(
-        details = details.open(narrow, ime),
-        live = live.open(narrow, ime),
-        onDetails = { details = io.github.enricof64.eri.chat.code.CodeFold.toggle(details, narrow, ime) },
-        onLive = { live = io.github.enricof64.eri.chat.code.CodeFold.toggle(live, narrow, ime) },
-    )
+    return codeConversationExtras(o, vm, onOpenCode, onRetry, width, ime) { open, model -> AndroidCodeFiles(open, model) }
 }
 
 /** Approve only after the unlock (biometric or the screen lock), like Second Brain's approvals. */
@@ -156,64 +76,21 @@ internal fun openInSecondBrain(context: Context, approvalId: String, notInstalle
     }
 }
 
-/** «File» of a session (SPEC §147): its workspace, read-only, with «Scarica» into the phone's Downloads. */
 @Composable
-private fun CodeFilesPane(o: OpenSession, vm: CodeViewModel) {
-    val src = io.github.enricof64.eri.shared.history.CodeFiles.session(o.session.id, o.session.spaceId) ?: return
+private fun AndroidCodeFiles(o: OpenSession, vm: CodeViewModel) {
     val context = LocalContext.current
-    val locked = stringResource(Res.string.code_files_locked)
-    val tooLarge = stringResource(Res.string.code_files_too_large)
-    val binary = stringResource(Res.string.code_files_binary)
     val saved = stringResource(Res.string.code_files_saved, "\u0001")
-    val labels = io.github.enricof64.eri.ui.components.FileBrowserLabels(
-        root = stringResource(Res.string.code_files_root),
-        up = stringResource(Res.string.code_files_up),
-        empty = stringResource(Res.string.code_files_empty),
-        loading = stringResource(Res.string.code_chat_loading),
-        noFolder = stringResource(Res.string.code_files_empty),
-        truncated = stringResource(Res.string.code_files_truncated),
-        locked = stringResource(Res.string.code_files_locked),
-        ignored = stringResource(Res.string.code_files_ignored),
-        download = stringResource(Res.string.code_files_download),
-        downloading = stringResource(Res.string.code_files_downloading),
-        close = stringResource(Res.string.code_files_close),
-        tooLarge = stringResource(Res.string.code_files_too_large),
-        hint = stringResource(Res.string.code_files_hint),
-        textCut = stringResource(Res.string.code_files_text_cut),
-        markdown = io.github.enricof64.eri.ui.components.ChatMarkdownLabels(
-            stringResource(Res.string.copy_code), stringResource(Res.string.copied), stringResource(Res.string.code)),
-    )
-    io.github.enricof64.eri.ui.components.FileBrowser(
-        key = src.id,
-        rootName = o.session.path.orEmpty(),
-        labels = labels,
-        load = { path, _ -> vm.browseFiles(src, path) },
-        preview = { e, _ -> vm.previewFile(src, e.path) },
-        download = { e, _ ->
-            try {
-                val uri = vm.downloadFile(src, e.path) { w ->
-                    io.github.enricof64.eri.ui.components.FileDownloads.save(context, e.name, e.mime, w)
-                }
-                Toast.makeText(context, saved.replace("\u0001", io.github.enricof64.eri.shared.history.CodeFiles.safeName(e.name)), Toast.LENGTH_SHORT).show()
-                io.github.enricof64.eri.ui.components.FileDownloads.open(context, e.name, e.mime, uri)
-            } catch (x: kotlinx.coroutines.CancellationException) {
-                throw x
-            } catch (x: Throwable) {
-                Toast.makeText(context, codeFileError(x, locked, tooLarge, binary) ?: vm.describeError(x), Toast.LENGTH_LONG).show()
+    CodeFilesPane(
+        o, vm,
+        toast = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() },
+        download = { e, src ->
+            val uri = vm.downloadFile(src, e.path) { w ->
+                io.github.enricof64.eri.ui.components.FileDownloads.save(context, e.name, e.mime, w)
             }
+            Toast.makeText(context, saved.replace("\u0001", io.github.enricof64.eri.shared.history.CodeFiles.safeName(e.name)), Toast.LENGTH_SHORT).show()
+            io.github.enricof64.eri.ui.components.FileDownloads.open(context, e.name, e.mime, uri)
         },
-        errorText = { codeFileError(it, locked, tooLarge, binary) ?: vm.describeError(it) },
     )
-}
-
-private fun codeFileError(e: Throwable, locked: String, tooLarge: String, binary: String): String? {
-    val api = e as? io.github.enricof64.eri.shared.net.BrainApiException ?: return null
-    return when {
-        api.code == "browse.locked" -> locked
-        api.code == "browse.too_large" || api.status == 413 -> tooLarge
-        api.code == "browse.binary" || api.status == 415 -> binary
-        else -> null
-    }
 }
 
 /** What the shared ERI Code screens ask of Android (see [CodeHost]): toasts, clipboard, links, the unlock, back, the lifecycle. */
