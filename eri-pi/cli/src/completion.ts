@@ -44,6 +44,7 @@ export const COMMANDS: readonly Cmd[] = [
   { name: "agenda", desc: "calendar: today or the week", subs: ["today", "week"], flags: SHARED },
   { name: "profile", desc: "servers, people and spaces", subs: ["list", "add", "use", "rm", "trailers", "set-trailers", "roles", "set-role"], flags: [{ name: "--server", value: true }, { name: "--space", value: true }, { name: "--model", value: true }, { name: "--yes" }] },
   { name: "brain", desc: "personal data in the terminal", subs: ["personal"], flags: [{ name: "--yes" }] },
+  { name: "model", desc: "where the model comes from: server, local, your API key", subs: ["status", "use", "add-endpoint", "rm-endpoint"], flags: [{ name: "--base-url", value: true }, { name: "--model", value: true }, { name: "--key-env", value: true }, { name: "--context", value: true }, { name: "--price-in", value: true }, { name: "--price-out", value: true }] },
   { name: "acp", desc: "eri as an agent for editors (Agent Client Protocol)", flags: [{ name: "--access", value: ["ask", "auto", "plan"] }, { name: "--profile", value: true }] },
   { name: "completion", desc: "print a shell completion script", subs: ["bash", "zsh", "fish"] },
 ];

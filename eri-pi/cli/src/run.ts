@@ -34,7 +34,9 @@ import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
 import { noticeOff, updateEnv, updateNotice } from "./update-notice.ts";
-import { LOCAL_PROVIDER, localDoctorLines } from "./local.ts";
+import { localDoctorLines } from "./local.ts";
+import { chooseStart, expandSourceAlias, hasKey, listEndpoints, readSavedDefault } from "./model-sources.ts";
+import { modelCommand } from "./model-cmd.ts";
 import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
@@ -46,7 +48,7 @@ import { completionScript } from "./completion.ts";
 import { aboutText, licenseTexts } from "./about.ts";
 import { withEngineHelp } from "./help.ts";
 import { subcommandHelp } from "./subhelp.ts";
-import { CREDENTIALS_FILE, DEFAULT_PROFILE, PROFILE_RE, activeProfile, credentialsTooOpen, piHasDefaultProvider, profileExists, readConfig, readToken, useProfile } from "./store.ts";
+import { CREDENTIALS_FILE, DEFAULT_PROFILE, PROFILE_RE, activeProfile, credentialsTooOpen, profileExists, readConfig, readToken, useProfile } from "./store.ts";
 
 export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
@@ -65,6 +67,9 @@ eri commands:
   eri login --local [--base-url URL] [--model ID]
                           A model on this machine or network, no ERI server, no token: llama.cpp, Ollama,
                           LM Studio, vLLM… (default http://127.0.0.1:8080/v1); then just eri or eri -p "…"
+  eri model [status]|use server|local|PROVIDER[/MODEL]|add-endpoint NAME --base-url URL --model ID|rm-endpoint NAME
+                          Where the model comes from, no ERI server needed: a local model, your own API key
+                          (OpenRouter, Anthropic, Gemini, Mistral, OpenAI) or the server's. In a session: /model
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
   eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
@@ -97,6 +102,7 @@ eri commands:
   eri --ticket ID         Work on a ticket: labels the mirrored session and steers the start recall
   eri about [--license]   What eri is built on, and the licence texts
   eri --version [--verbose]   Versions (--verbose: the credits of eri about)
+  --model local|server|PROVIDER/ID   Start with that source, or with provider/model
   --color truecolor|256|none   QuERI's colours (default: from the terminal)
   --lang it|en            Language of eri's own messages and header
   --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
@@ -263,6 +269,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
         version: ERI_VERSION,
         childArgs: [...(a.access ? ["--access", a.access] : []), ...(asked ? ["--profile", asked] : []), ...(a.lang ? ["--lang", a.lang] : []), ...a.piArgs],
       });
+    case "model":
+      return modelCommand(a.modelArgs ?? { words: [] }, dir, lang, io);
     case "brain":
       return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":
@@ -300,8 +308,10 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   }
 
   let models: (ModelInfo | string)[] = [];
+  // the server's models, only when it answered now (SPEC §776: a server that is off is not a source)
+  let serverUp = false;
+  const offline = a.piArgs.includes("--offline") || ["1", "true", "yes"].includes((io.env.PI_OFFLINE ?? "").toLowerCase());
   if (endpoint) {
-    const offline = a.piArgs.includes("--offline") || ["1", "true", "yes"].includes((io.env.PI_OFFLINE ?? "").toLowerCase());
     const fetched = offline ? null : await fetchModels(endpoint, { fetch: io.fetch });
     if (fetched === "unauthorized") {
       warn(msg(lang, "loginRejected"));
@@ -311,28 +321,50 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       models = config.model ? [config.model] : [];
       // nothing saved to fall back on: say it (VPN), not Pi's «No API key» / «Connection error»
       if (!offline) warn(msg(lang, models.length ? "modelsUnreachable" : "noModelsOffline"));
-      if (!offline && !models.length && headless && mayChooseModel(a.piArgs)) return EXIT_AUTH;
     } else {
       models = fetched;
+      serverUp = true;
     }
   }
 
-  const choose = mayChooseModel(a.piArgs);
   // `eri login --local`: a model on this machine or network, no ERI server (Pi's provider `local`)
-  const local = !endpoint ? config.local : undefined;
-  if (!endpoint && !local && headless && choose && !isPiUtility(a.piArgs)) {
-    warn(msg(lang, "needLogin"));
-    return EXIT_AUTH;
-  }
+  const local = config.local;
   seedKeybindings(dir);
   seedSettings(dir);
   const piArgs = [...a.piArgs];
   const sub = isPiSubcommand(piArgs);
   // one session, one profile: a named profile keeps its sessions apart, so `-c`/`--resume` never cross spaces
   if (!sub && profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
-  if (!sub && local && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", LOCAL_PROVIDER, "--model", local.model);
-  const start = endpoint ? pickModel(models, config.roles?.execute ?? config.model) : null;
-  if (!sub && start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
+  const serverStart = endpoint && serverUp ? pickModel(models, config.roles?.execute ?? config.model) : null;
+  const sources = { server: endpoint && serverUp ? { models: models.map((m) => (typeof m === "string" ? m : m.id)), start: serverStart } : null, local: local ?? null };
+  if (!sub && !isPiUtility(piArgs)) {
+    const alias = expandSourceAlias(piArgs, sources, { eriModel: config.model });
+    if ("error" in alias) {
+      warn(msg(lang, alias.error === "noServer" ? "aliasNoServer" : "aliasNoLocal"));
+      return EXIT_USAGE;
+    }
+    piArgs.splice(0, piArgs.length, ...alias.args);
+  }
+  if (!sub && mayChooseModel(piArgs)) {
+    const pick = chooseStart({
+      saved: readSavedDefault(dir),
+      ...sources,
+      endpoints: listEndpoints(dir, io.env),
+      keyed: (p) => hasKey(p, dir, io.env),
+    });
+    let args = pick.args;
+    // nothing else to start with: the server of the last configuration, as before (it may come back, e.g. the VPN)
+    if (!pick.source && endpoint && config.model) args = ["--provider", "eri", "--model", config.model];
+    else if (!pick.source && !isPiUtility(piArgs)) {
+      // no server, no local model, no key: a headless run cannot ask, an interactive one gets Pi's own prompt
+      if (headless && !offline) {
+        warn(msg(lang, endpoint ? "noModelsOffline" : "needLogin"));
+        return EXIT_AUTH;
+      }
+    }
+    if (args.length) piArgs.unshift(...args);
+    if (pick.replaced && pick.source) warn(msg(lang, "savedModelUnavailable", { saved: pick.replaced, now: pick.args.slice(1).join(" ") || pick.source }));
+  }
   // the themes must be known when Pi starts its terminal, before extensions
   // offer resources: pass their directory as Pi's own --theme
   if (!sub && !piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);

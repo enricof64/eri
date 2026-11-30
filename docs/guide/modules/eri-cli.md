@@ -10,8 +10,9 @@ is credited by `eri about` (`eri --help` itself speaks only of `eri`, by design:
 ## What you need
 
 - Node.js 22.19 or newer (`engines` in `eri-pi/cli/package.json`). It also runs on Termux.
-- An ERI server, and a way to sign in: a provider button (see [OIDC](oidc.md)), a pairing code, or a token
-  from the dashboard «Collega l'app».
+- A model, from any of three sources (see «Where the model comes from»): an ERI server and a way to sign in (a
+  provider button, see [OIDC](oidc.md), a pairing code, or a token from the dashboard «Collega l'app»), or a model
+  on your own computer, or your own API key. The server is optional.
 
 ## Install
 
@@ -36,6 +37,25 @@ To get a pairing code, open the dashboard's «Collega l'app» page.
 Signing in from inside a session with `/login` instead of `eri login` on the command line offers ERI's own
 sign-in (Pocket ID or the server's provider, else pasting a token), not Pi's AI-model providers — and works
 even before a first `eri login` (internal ticket #48).
+
+## Where the model comes from (works without the ERI server)
+
+`eri` starts and works with the ERI server off. There are three sources; `/model` in a session lists every one that is set up, and
+`eri model` sets them from the shell (SPEC §776).
+
+1. **A model on your computer** (llama.cpp, MLX, Ollama, LM Studio, vLLM: any OpenAI-compatible endpoint on localhost or your network):
+   `eri login --local --base-url http://127.0.0.1:8080/v1 --model NAME`, or for several: `eri model add-endpoint mine --base-url URL --model ID [--context 32768]`.
+2. **Your own API key** at OpenRouter, Anthropic (Claude), Google Gemini, Mistral or OpenAI: set the provider's variable
+   (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `OPENAI_API_KEY`) or `/login PROVIDER` in a session, then `/model`.
+   The key never goes into `eri.json`, `models.json`, the command line or a transcript.
+3. **The ERI server's models**, only when there is a network and you are signed in (`eri login SERVER`).
+
+- `eri model` shows every source and what it still needs; `eri model use server|local|PROVIDER[/MODEL]` makes one the starting model; `/model` in a session does the same.
+- `eri --model local` / `eri --model server` start on that source; `eri --model anthropic/MODEL` is the engine's own syntax.
+- If the model you chose last cannot work now (server off, key gone), `eri` starts with the first source that can (server, local model, your endpoint, a key) and says so in one line. With none, `eri -p` stops with exit 4 and names the three ways to add one.
+- Cost: with a priced API model the status line shows «≈ $0.0421 this session»; a local model shows «local · no cost»; an endpoint with no price shows «price unknown» (give it one with `--price-in` and `--price-out`, USD per million tokens). The ERI server's models keep their budget segment.
+- The advisor stays off until you turn it on and is never consulted on its own.
+- The Brain stays optional: it needs the network and a login, and the model source does not matter for it.
 
 ## How to test
 

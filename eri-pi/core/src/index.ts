@@ -75,6 +75,8 @@ export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState,
 export { Checkpoints, installCheckpoints } from "./checkpoints.ts";
 export { LoopGuard, gitFingerprint, installLoopGuard } from "./loopguard.ts";
 export { advisorDir, planAdvisor, readAdvisorFile, installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
+import { installSessionCost } from "./cost.ts";
+export { costKind, costLabel, installSessionCost, isLocalUrl, messageCost, type CostKind } from "./cost.ts";
 export { fetchBudget, installBudget, statusText, type BudgetResult, type BudgetSummary } from "./budget.ts";
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
 export { detectLang, t, type Lang } from "./i18n.ts";
@@ -350,6 +352,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
     else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
+    installSessionCost(pi, { lang });
     installCommands(pi, {
       lang,
       eriVersion,

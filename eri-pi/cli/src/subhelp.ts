@@ -46,6 +46,9 @@ const IT: Texts = {
   Revoca l'accesso sul server e lo dimentica qui.`,
   update: `uso: eri update [--check]
   Installa l'ultima versione di eri pubblicata dal tuo server (--check: solo controlla).`,
+  model: `uso: eri model [status] | use server|local|PROVIDER[/MODELLO] | add-endpoint NOME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NOME
+  Da dove viene il modello: il server ERI, un modello locale (llama.cpp, MLX, Ollama…) o una tua chiave API (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
+  In sessione si cambia con /model; all'avvio eri --model local|server|provider/id. Funziona anche con il server spento.`,
   about: `uso: eri about [--license]
   Versione, crediti e licenze (compreso Pi, MIT).`,
 };
@@ -90,6 +93,9 @@ const EN: Texts = {
   Revoke the token on the server and forget it here.`,
   update: `usage: eri update [--check]
   Install the latest eri published by your ERI server (--check: only look).`,
+  model: `usage: eri model [status] | use server|local|PROVIDER[/MODEL] | add-endpoint NAME --base-url URL --model ID [--key-env VAR] [--context N] [--price-in X --price-out Y] | rm-endpoint NAME
+  Where the model comes from: the ERI server, a local model (llama.cpp, MLX, Ollama…) or your own API key (OpenRouter, Anthropic, Gemini, Mistral, OpenAI).
+  In a session use /model; at start eri --model local|server|provider/id. It also works with the server off.`,
   about: `usage: eri about [--license]
   Version, credits and licences (including Pi, MIT).`,
 };

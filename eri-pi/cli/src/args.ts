@@ -8,6 +8,8 @@
  *   eri update [--check]        the latest eri of the ERI server
  *   eri [--color C] [--lang L] [Pi's options and messages]
  */
+import type { ModelArgs } from "./model-cmd.ts";
+
 export interface LoginArgs {
   /** The ERI server (brain-assist) URL: `eri login https://assist.example.com`. */
   server?: string;
@@ -27,7 +29,9 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp";
+  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model";
+  /** `eri model …` (SPEC §776): the sub-command words and its options. */
+  modelArgs?: ModelArgs;
   /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
   profileName?: string;
   profileServer?: string;
@@ -88,8 +92,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "remote" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion" || rest[0] === "acp" || rest[0] === "model") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "remote" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion" | "acp" | "model";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {
@@ -180,6 +184,29 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
         else if ((out.command === "task" || out.command === "note") && !out.sub) out.sub = a;
         else out.words.push(a);
       }
+      i++;
+      continue;
+    }
+    if (out.command === "model") {
+      const m = (out.modelArgs ??= { words: [] });
+      const opt = (["--base-url", "--model", "--key-env", "--context", "--price-in", "--price-out"] as const)
+        .map((name) => [name, valueOf(rest, i, name)] as const)
+        .find(([, v]) => v !== null);
+      if (opt) {
+        const [name, [v, n]] = opt as [string, [string | undefined, number]];
+        if (!v) out.error ??= `${name} VALUE`;
+        else if (name === "--base-url") m.baseUrl = v;
+        else if (name === "--model") m.model = v;
+        else if (name === "--key-env") m.keyEnv = v;
+        else if (name === "--context") m.context = v;
+        else if (name === "--price-in") m.priceIn = v;
+        else m.priceOut = v;
+        i += n;
+        continue;
+      }
+      if (a.startsWith("-")) out.error ??= a;
+      else if (!m.sub) m.sub = a;
+      else m.words.push(a);
       i++;
       continue;
     }
