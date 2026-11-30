@@ -34,9 +34,22 @@ class InboxState {
     /** Emitted when a notification arrives (or is read elsewhere): an open section reloads. */
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
+    /** Archive rows the user read or deleted: [ids], or all of them when null; [at] is when the request left (epoch ms). */
+    data class Resolved(val ids: Set<String>?, val at: Long)
+
+    private val _resolved = MutableSharedFlow<Resolved>(extraBufferCapacity = 16)
+    /**
+     * Emitted once the server has taken a read/delete (never before: a failed call must not clear a notification the user did not
+     * resolve). Android clears the matching system notifications, which the launcher badge counts; iOS has no use for it.
+     */
+    val resolved: SharedFlow<Resolved> = _resolved.asSharedFlow()
+
     fun setUnread(n: Int) { _unread.value = n.coerceAtLeast(0) }
     fun changed() { _changes.tryEmit(Unit) }
+    fun resolved(ids: Set<String>?, at: Long = inboxNowMillis()) { _resolved.tryEmit(Resolved(ids, at)) }
 }
+
+internal fun inboxNowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
 /** What Notifiche needs from a server (SPEC 603): a seam so the controller is tested without a network. */
 interface InboxBackend {
@@ -254,8 +267,10 @@ class NotificationsController(
         if (n.read) return
         _state.update { it.copy(list = Load.Loaded(InboxLogic.markRead(items, id))) }
         inbox.setUnread(inbox.unread.value - 1)
+        val at = inboxNowMillis()
         guard({}) {
             backend.markRead(id)?.let(inbox::setUnread)
+            inbox.resolved(setOf(id), at)
             persist()
         }
     }
@@ -263,8 +278,10 @@ class NotificationsController(
     /** Opened from outside (a notification without a deep link): read, expanded and highlighted. */
     fun focus(id: String) {
         _state.update { it.copy(focus = id, expanded = it.expanded + id) }
+        val at = inboxNowMillis()
         if (items.any { it.id == id }) markRead(id) else guard({}) {
             backend.markRead(id)?.let(inbox::setUnread)
+            inbox.resolved(setOf(id), at)
             reload()
         }
     }
@@ -279,8 +296,10 @@ class NotificationsController(
         val before = items
         _state.update { it.copy(list = Load.Loaded(InboxLogic.markAllRead(items))) }
         inbox.setUnread(0)
+        val at = inboxNowMillis()
         guard({ kind -> _state.update { it.copy(list = Load.Loaded(before), notice = InboxNotice.Failed(kind)) }; refreshUnread() }) {
             backend.markAllRead()
+            inbox.resolved(null, at)
             persist()
             _state.update { it.copy(notice = InboxNotice.AllMarked) }
         }
@@ -291,8 +310,10 @@ class NotificationsController(
         val n = before.firstOrNull { it.id == id } ?: return
         _state.update { it.copy(list = Load.Loaded(before.filter { x -> x.id != id })) }
         if (!n.read) inbox.setUnread(inbox.unread.value - 1)
+        val at = inboxNowMillis()
         guard({ kind -> _state.update { it.copy(list = Load.Loaded(before), notice = InboxNotice.Failed(kind)) }; refreshUnread() }) {
             backend.delete(id)?.let(inbox::setUnread)
+            inbox.resolved(setOf(id), at)
             persist()
         }
     }

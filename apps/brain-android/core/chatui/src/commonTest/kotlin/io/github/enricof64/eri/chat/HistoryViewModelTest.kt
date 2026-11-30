@@ -79,6 +79,24 @@ class HistoryViewModelTest {
         assertTrue(v.state.value.unread(c5, openId = null), "a new answer brings the dot back")
     }
 
+    @Test fun theListTellsTheDrawerWhichConversationsAreStillUnreadAndSeenOnesClearTheirNotification() = runTest {
+        seed()
+        history.pageSize = 10
+        val seen = io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 35.0)
+        val listed = mutableListOf<Pair<Set<String>, Set<String>>>()
+        val looked = mutableListOf<String>()
+        val v = HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0, seenStore = seen,
+            onListed = { known, unread -> listed += known to unread }, onSeen = { looked += it })
+        val (known, unread) = listed.last()
+        assertTrue("c5" in known && "c3" in known, "every listed conversation is known")
+        assertEquals(setOf("c4", "c5", "as", "wa"), unread, "c3 and older were seen before the baseline: their notification is stale")
+        v.markSeen("c5", 50.0)
+        assertEquals(listOf("c5"), looked, "looking at a conversation clears its own notification")
+        // a new answer lands on the list: unread again, nothing asks to clear it
+        bus.updated(conv("c3", 90.0))
+        assertTrue("c3" in listed.last().second)
+    }
+
     @Test fun rowKindsTellWhereAConversationComesFrom() {
         val k = io.github.enricof64.eri.chat.history.Unread::kind
         assertEquals(io.github.enricof64.eri.chat.history.RowKind.CHAT, k(conv("a")))

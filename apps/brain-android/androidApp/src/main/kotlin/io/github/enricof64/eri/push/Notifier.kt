@@ -17,6 +17,7 @@ import io.github.enricof64.eri.shared.push.ChannelMigration
 import io.github.enricof64.eri.shared.push.PushChannel
 import io.github.enricof64.eri.shared.push.PushMessage
 import io.github.enricof64.eri.shared.push.NotificationGate
+import io.github.enricof64.eri.shared.push.NotificationSweep
 import io.github.enricof64.eri.shared.push.NotifyDecision
 import io.github.enricof64.eri.shared.push.RecentPushes
 import io.github.enricof64.eri.core.designsystem.R as DS
@@ -39,6 +40,19 @@ object Notifier {
     /** Clears the notification of a conversation (or of the Assist) now on screen. */
     fun clearConversation(context: Context, key: String) {
         NotificationManagerCompat.from(context).cancel(NotificationGate.conversationNotificationId(key))
+    }
+
+    /**
+     * Archive rows read or deleted in the app ([ids], all when null): their notifications leave the drawer, and with them the
+     * launcher badge. [cutoff]: a push posted after the request left is news and stays.
+     */
+    fun clearArchive(context: Context, ids: Set<String>?, cutoff: Long) {
+        AppNotifications.sweep(context) { NotificationSweep.archiveRead(it, ids, cutoff) }
+    }
+
+    /** The server's unread list against the drawer (app start/return, after a push): what is no longer unread goes. */
+    fun clearAgainstUnread(context: Context, unreadIds: Set<String>, complete: Boolean, cutoff: Long) {
+        AppNotifications.sweep(context) { NotificationSweep.archiveAgainstUnread(it, unreadIds, complete, cutoff) }
     }
 
     fun createChannels(context: Context) {
@@ -126,6 +140,11 @@ object Notifier {
             return
         }
         if (msg.isApprovalResult && approval != null) {
+            // app on screen: the card there shows the answer; the question leaves the drawer instead of turning into a notice
+            if (BrainFocus.focus.foreground) {
+                NotificationManagerCompat.from(context).cancel(io.github.enricof64.eri.shared.model.ApprovalLogic.notificationId(approval.id))
+                return
+            }
             io.github.enricof64.eri.approvals.ApprovalsCore.showOutcome(context, approval.id, msg.title, msg.body, profileId)
             return
         }
@@ -182,6 +201,8 @@ object Notifier {
             .also { addContinueInChat(context, it, msg, id) }
             .also { addOpenCode(context, it, msg, id) }
             .also { b -> nav?.let { b.addAction(0, "Portami lì", pi) } }
+            // what it stands for, so reading it in the app can take it out of the drawer (the launcher badge counts the drawer)
+            .also { AppNotifications.stamp(it, NotificationGate.stampKey(msg), msg.notificationId) }
             .build()
         try {
             NotificationManagerCompat.from(context).notify(id, n)

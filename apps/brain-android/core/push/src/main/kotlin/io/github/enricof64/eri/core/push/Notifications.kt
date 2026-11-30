@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.enricof64.eri.shared.push.ChannelImportance
+import io.github.enricof64.eri.shared.push.PostedNotification
 
 /** Notification plumbing every app of the family repeats. */
 object AppNotifications {
@@ -56,5 +57,40 @@ object AppNotifications {
         } catch (e: SecurityException) {
             Log.w(logTag, "notify refused: ${e.message}")
         }
+    }
+
+    /** Extras stamped on a notification: what it stands for (see [PostedNotification]). Only stamped ones are ever swept. */
+    const val EXTRA_KEY = "io.github.enricof64.eri.notif.key"
+    const val EXTRA_ARCHIVE = "io.github.enricof64.eri.notif.archive"
+
+    /** Marks [b] as the notification of a conversation / Code session ([key]) and/or of an archive row ([archiveId]). */
+    fun stamp(b: NotificationCompat.Builder, key: String?, archiveId: String?): NotificationCompat.Builder {
+        if (key == null && archiveId == null) return b
+        return b.addExtras(android.os.Bundle().apply {
+            key?.let { putString(EXTRA_KEY, it) }
+            archiveId?.let { putString(EXTRA_ARCHIVE, it) }
+        })
+    }
+
+    /** The stamped notifications of this app still in the drawer. Nothing else (foreground services, downloads, calls) is listed. */
+    fun posted(context: Context): List<PostedNotification> {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        return nm.activeNotifications.mapNotNull { sbn ->
+            val x = sbn.notification.extras
+            val key = x.getString(EXTRA_KEY)
+            val archive = x.getString(EXTRA_ARCHIVE)
+            if (key == null && archive == null) null else PostedNotification(sbn.id, sbn.tag, sbn.postTime, key, archive)
+        }
+    }
+
+    /**
+     * Cancels what [pick] chooses among [posted]; the count. Android drops the automatic group summary with the last child, and the
+     * launcher badge follows the drawer, so a read item stops counting here.
+     */
+    fun sweep(context: Context, pick: (List<PostedNotification>) -> List<PostedNotification>): Int {
+        val nm = NotificationManagerCompat.from(context)
+        val list = try { pick(posted(context)) } catch (e: SecurityException) { return 0 }
+        list.forEach { nm.cancel(it.tag, it.id) }
+        return list.size
     }
 }

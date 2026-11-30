@@ -24,14 +24,19 @@ object BrainFocus {
     /** The Assist pill (BrainAssistSession) is on screen. */
     @Synchronized fun pillShown(shown: Boolean) {
         pill = shown
+        if (shown) onAssistShown?.invoke()
         update()
     }
 
     /** The ERI screen of the app (AssistScreen) is on screen. */
     @Synchronized fun assistScreenShown(shown: Boolean) {
         assistScreen = shown
+        if (shown) onAssistShown?.invoke()
         update()
     }
+
+    /** The Assist (pill or ERI screen) came on screen: its notification is read (set by the Application). */
+    @Volatile var onAssistShown: (() -> Unit)? = null
 
     private fun update() {
         focus.setForeground(activities > 0 || pill || assistScreen)

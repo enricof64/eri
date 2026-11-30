@@ -44,7 +44,14 @@ object NotificationGate {
      */
     fun notificationId(msg: PushMessage): Int? =
         conversationKey(msg.deepLink)?.let { conversationNotificationId(it) }
+            ?: codeKey(msg.deepLink)?.let { conversationNotificationId(it) }
             ?: msg.turnId?.hashCode() ?: msg.notificationId?.hashCode()
+
+    /** `code:<session>` for `brain://code/<session>`: every run of a session replaces the previous notification (it used to stack, one per turn). */
+    fun codeKey(deepLink: String?): String? = ChatLink.codeSessionId(deepLink)?.let { "code:$it" }
+
+    /** What a notification of [msg] stands for in the drawer ([PostedNotification.key]); null when it is about no conversation. */
+    fun stampKey(msg: PushMessage): String? = conversationKey(msg.deepLink) ?: codeKey(msg.deepLink)
 
     fun conversationNotificationId(key: String): Int = ("conversation:$key").hashCode()
 

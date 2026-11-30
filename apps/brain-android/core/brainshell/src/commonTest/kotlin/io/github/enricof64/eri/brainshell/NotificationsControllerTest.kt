@@ -14,6 +14,7 @@ import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.profile.KeyValueStorage
 import io.github.enricof64.eri.today.ErrorKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -54,7 +55,8 @@ class NotificationsControllerTest {
         override suspend fun unread() = unread
         override suspend fun approvals(): List<ApprovalRequest> { if (approvalsFail) throw IllegalStateException("403"); return approvals }
         override suspend fun markRead(id: String): Int? { read += id; return unread - 1 }
-        override suspend fun markAllRead() { allRead++ }
+        var markAllFail = false
+        override suspend fun markAllRead() { if (markAllFail) throw IllegalStateException("offline"); allRead++ }
         override suspend fun delete(id: String): Int? { deleteFail?.let { throw it }; deleted += id; return null }
         override suspend fun resumeInChat(eventId: String): String? { resumeFail?.let { throw it }; resumed += eventId; return resumeLink }
     }
@@ -215,5 +217,32 @@ class NotificationsControllerTest {
         val a = rows(c).single()
         c.resume(a) { true }; c.resume(a) { true }; testScheduler.advanceUntilIdle()
         assertEquals(1, f.resumed.size)
+    }
+
+    // the launcher badge counts the system notifications still in the drawer: every way of resolving a row tells Android
+    @Test fun readingDeletingAndMarkingAllEmitResolvedEventsOnlyAfterTheServerTookThem() = runTest {
+        val f = Fake().apply { rows = listOf(n("a"), n("b"), n("c")); unread = 3 }
+        val inbox = InboxState(); val c = NotificationsController(f, scope(), inbox)
+        val events = mutableListOf<InboxState.Resolved>()
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { inbox.resolved.collect { events += it } }
+        c.start(); testScheduler.advanceUntilIdle()
+        c.markRead("a"); testScheduler.advanceUntilIdle()
+        assertEquals(listOf(setOf("a")), events.map { it.ids })
+        c.delete("b"); testScheduler.advanceUntilIdle()
+        assertEquals(setOf("b"), events.last().ids)
+        c.markAllRead(); testScheduler.advanceUntilIdle()
+        assertNull(events.last().ids, "null = every archive notification")
+        assertEquals(3, events.size)
+    }
+
+    @Test fun aFailedMarkAllReadClearsNothing() = runTest {
+        val f = Fake().apply { rows = listOf(n("a")); unread = 1 }
+        val inbox = InboxState(); val c = NotificationsController(f, scope(), inbox)
+        val events = mutableListOf<InboxState.Resolved>()
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { inbox.resolved.collect { events += it } }
+        c.start(); testScheduler.advanceUntilIdle()
+        f.markAllFail = true
+        c.markAllRead(); testScheduler.advanceUntilIdle()
+        assertTrue(events.isEmpty())
     }
 }

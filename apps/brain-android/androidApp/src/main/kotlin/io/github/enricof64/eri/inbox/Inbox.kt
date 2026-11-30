@@ -33,11 +33,34 @@ object Inbox {
 
     fun setUnread(n: Int) = state.setUnread(n)
 
-    /** Rilegge il contatore dal server; senza rete resta quello di prima. */
+    /**
+     * Letta (o cancellata) nell'app = fuori dal cassetto: il badge dell'icona nel launcher conta le notifiche ancora lì, non le
+     * non lette dell'app. Si ascolta dall'Application; la notifica che porta l'id nell'archivio è cercata negli extras.
+     */
+    fun watchResolved(context: Context, app: BrainServices) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        app.appScope.launch {
+            state.resolved.collect { r -> io.github.enricof64.eri.push.Notifier.clearArchive(ctx, r.ids, r.at) }
+        }
+    }
+
+    @Volatile private var appContext: Context? = null
+
+    /** Rilegge il contatore dal server; senza rete resta quello di prima. Le notifiche del cassetto non più non lette se ne vanno. */
     suspend fun refresh(app: BrainServices) {
         try {
             if (app.profiles.state.value.active == null) { setUnread(0); return }
-            setUnread(app.sections.api().notificationsUnread())
+            val at = System.currentTimeMillis()
+            // the unread list, not just the number: the drawer must match it row by row
+            val page = app.sections.api().notifications(unread = true, category = null, before = null)
+            setUnread(page.unread)
+            // with several profiles the drawer also holds the other ones' notifications: the list of one cannot judge them
+            if (app.profiles.state.value.profiles.size <= 1) appContext?.let { c ->
+                io.github.enricof64.eri.push.Notifier.clearAgainstUnread(
+                    c, page.results.map { it.id }.toSet(), complete = page.nextBefore == null && page.unread <= page.results.size, cutoff = at,
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -57,7 +80,10 @@ object Inbox {
     fun markReadFromNotification(app: BrainServices, id: String) {
         app.appScope.launch {
             try {
+                val at = System.currentTimeMillis()
                 setUnread(app.sections.api().markNotificationRead(id).unread)
+                // the tap cancels its own notification; the buttons («Apri», «Annulla») do not, and neither do the siblings of the same row
+                state.resolved(setOf(id), at)
                 state.changed()
             } catch (e: CancellationException) {
                 throw e

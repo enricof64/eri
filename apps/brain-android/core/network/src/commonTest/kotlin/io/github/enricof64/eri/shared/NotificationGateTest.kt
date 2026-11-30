@@ -52,6 +52,18 @@ class NotificationGateTest {
         assertNull(NotificationGate.notificationId(PushMessage(type = "system", title = "d")))
     }
 
+    @Test fun aCodeSessionKeepsOneNotificationAcrossTurns() {
+        val sid = "s1a2b3"
+        val a = PushMessage(type = "system", title = "run 1", deepLink = "brain://code/$sid", turnId = "t1")
+        val b = PushMessage(type = "system", title = "run 2", deepLink = "brain://code/$sid", turnId = "t2")
+        assertEquals(NotificationGate.notificationId(a), NotificationGate.notificationId(b), "turns of one session replace each other")
+        assertEquals("code:$sid", NotificationGate.stampKey(a))
+        assertEquals(cid, NotificationGate.stampKey(PushMessage(type = "assist", title = "x", deepLink = "brain://chat/$cid")))
+        assertNull(NotificationGate.stampKey(PushMessage(type = "system", title = "x", deepLink = "brain://today")))
+        // not a conversation: the foreground rules (toast / suppress) do not apply to it
+        assertNull(NotificationGate.conversationKey("brain://code/$sid"))
+    }
+
     @Test fun focusTracksTheScreenAndClearsOnOpen() {
         val f = ConversationFocus()
         val opened = mutableListOf<String>()

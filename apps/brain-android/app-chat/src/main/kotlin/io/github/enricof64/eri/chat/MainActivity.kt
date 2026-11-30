@@ -107,6 +107,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // opening the app is looking at what is not about one conversation (a ticket, a task): it stops counting in the launcher badge
+        io.github.enricof64.eri.chat.push.ChatNotifier.clearGeneral(this)
+    }
+
     override fun onResume() {
         super.onResume()
         // SPEC brain-assist §182: the settings changed on the web reach this phone
@@ -143,7 +149,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (parsed is BrainRoute.Code) {
-            parsed.sessionId?.let { codeRequests.value = it }
+            parsed.sessionId?.let {
+                codeRequests.value = it
+                // «Apri» (an action button) does not cancel its notification the way a tap does
+                io.github.enricof64.eri.chat.push.ChatNotifier.clearKey(this, "code:$it")
+            }
             return
         }
         val route = parsed as? BrainRoute.Chat ?: return
@@ -389,6 +399,9 @@ private fun ChatApp(
     val everywhere = snapshot.enabled && snapshot.spaces.any { it.isWork }
     val history = viewModel(key = "history-$vmKey" + if (everywhere) "-all" else "") {
         HistoryViewModel(app.history, cache, bus, describe, seenStore = PrefsSeenStore(context, active.id), everywhere = everywhere,
+            // read in the app = out of the drawer (the launcher badge counts the drawer, not the dots)
+            onListed = { known, unread -> io.github.enricof64.eri.chat.push.ChatNotifier.clearRead(context, known, unread) },
+            onSeen = { id -> io.github.enricof64.eri.chat.push.ChatNotifier.clearConversation(context, id) },
             agentFilterStore = io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(
                 io.github.enricof64.eri.security.PrefsKeyValueStorage(context), "eri.chat.agent_filter." + active.id))
     }

@@ -122,6 +122,8 @@ object ApprovalsCore {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            // an outcome nobody taps used to stay in the drawer (and in the launcher badge) for ever
+            .setTimeoutAfter(io.github.enricof64.eri.shared.push.NotificationSweep.OUTCOME_TIMEOUT_MS)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         post(context, nid, b)
     }

@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -60,6 +62,13 @@ class HistoryViewModel(
     loadOnInit: Boolean = true,
     /** true = a search with no connection reads the offline copy of the list, cut by title and preview (iOS Chat); false = it fails as before. */
     private val searchOffline: Boolean = false,
+    /**
+     * The conversations the list holds and the ones it shows as unread, each time the list changes (a load, a live update):
+     * Android takes the notifications of the others out of the drawer, so the launcher badge matches the dots. Null = nothing to do.
+     */
+    private val onListed: ((known: Set<String>, unread: Set<String>) -> Unit)? = null,
+    /** The user looked at a conversation ([markSeen]): Android clears its notification. */
+    private val onSeen: ((id: String) -> Unit)? = null,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere, agents = agentFilterStore.load()), seen = seenStore.all(), seenBaseline = seenStore.baseline))
@@ -80,6 +89,15 @@ class HistoryViewModel(
                     }
                     is ConversationChange.Deleted -> _state.update { HistoryPaging.remove(it, ch.id) }
                 }
+            }
+        }
+        if (onListed != null) viewModelScope.launch {
+            // keyed on the lists, not on «seen»: opening a conversation clears its own notification (onSeen), and a list not yet
+            // refreshed must not judge a push that arrived after it
+            _state.map { it.pinned to it.items }.distinctUntilChanged().collect { (pinned, items) ->
+                val st = _state.value
+                val all = pinned + items
+                onListed.invoke(all.mapTo(HashSet()) { it.id }, all.filterTo(HashSet()) { st.unread(it, null) }.mapTo(HashSet()) { it.id })
             }
         }
         if (loadOnInit) refresh()
@@ -124,6 +142,7 @@ class HistoryViewModel(
         if ((_state.value.seen[id] ?: 0.0) >= updatedAt) return
         seenStore.markSeen(id, updatedAt)
         _state.update { it.copy(seen = it.seen + (id to updatedAt)) }
+        onSeen?.invoke(id)
     }
 
     fun setQuery(q: String) {

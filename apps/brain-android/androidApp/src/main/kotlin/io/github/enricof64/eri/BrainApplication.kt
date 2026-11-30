@@ -156,6 +156,9 @@ open class BrainApplication : Application() {
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = AppContainer(this)
         Notifier.createChannels(this)
+        // read in the app = out of the drawer (the launcher badge counts the drawer)
+        io.github.enricof64.eri.inbox.Inbox.watchResolved(this, container)
+        io.github.enricof64.eri.push.BrainFocus.onAssistShown = { Notifier.clearConversation(this, io.github.enricof64.eri.shared.push.NotificationGate.ASSIST_KEY) }
         // P7: canale «Chiamate» e lavoro periodico (acceso solo se l'utente ha attivato qualcosa)
         io.github.enricof64.eri.calls.CallerCard.createChannel(this)
         io.github.enricof64.eri.calls.CallsWork.ensure(this)

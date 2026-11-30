@@ -15,6 +15,7 @@ import io.github.enricof64.eri.shared.model.ApprovalPush
 import io.github.enricof64.eri.shared.push.ChannelImportance
 import io.github.enricof64.eri.shared.push.PushMessage
 import io.github.enricof64.eri.shared.push.NotificationGate
+import io.github.enricof64.eri.shared.push.NotificationSweep
 import io.github.enricof64.eri.shared.push.NotifyDecision
 import io.github.enricof64.eri.shared.push.RecentPushes
 import io.github.enricof64.eri.core.designsystem.R as DS
@@ -29,6 +30,8 @@ object ChatNotifier {
     /** The orb's lilac: accent of the notifications (the small icon itself is an alpha mask). */
     private const val ORB_ACCENT = 0xFFB3A6FF.toInt()
     private val recent = RecentPushes()
+    /** Stamp of a notification about no conversation (see [clearGeneral]). */
+    private const val OTHER_KEY = "other"
 
     private fun orbIcon(context: Context) =
         androidx.core.graphics.drawable.IconCompat.createWithResource(context, DS.drawable.eri_orb_color)
@@ -36,6 +39,28 @@ object ChatNotifier {
     /** Clears the notification of a conversation now on screen. */
     fun clearConversation(context: Context, conversationId: String) {
         NotificationManagerCompat.from(context).cancel(NotificationGate.conversationNotificationId(conversationId))
+    }
+
+    /** A Code session (`code:<id>`) or conversation the user opened: everything the drawer holds about it goes. */
+    fun clearKey(context: Context, key: String) {
+        AppNotifications.sweep(context) { NotificationSweep.conversationOpened(it, key) }
+    }
+
+    /**
+     * The conversations the app lists ([known]) and the ones it shows as unread ([unread]): the drawer keeps only the latter.
+     * ERI Chat's «read» is per device (SeenStore), so this lines the badge up with the dots the user sees.
+     */
+    fun clearRead(context: Context, known: Set<String>, unread: Set<String>) {
+        AppNotifications.sweep(context) { NotificationSweep.conversationsRead(it, known, unread) }
+    }
+
+    /**
+     * App brought to the foreground: what the drawer holds that is about no conversation (a ticket, a task, an outcome) is not
+     * something this app can show as unread, so it cannot stay counting in the badge after the user opened the app.
+     * Approval requests wait for an answer and keep their own timeout.
+     */
+    fun clearGeneral(context: Context) {
+        AppNotifications.sweep(context) { all -> all.filter { it.key == OTHER_KEY } }
     }
 
     fun createChannels(context: Context) {
@@ -69,7 +94,11 @@ object ChatNotifier {
         }
         val approval = msg.approval
         if (msg.isApprovalRequest && approval != null) { showRequest(context, msg.title, msg.body, approval, profileId, profileName); return }
-        if (msg.isApprovalResult && approval != null) { showOutcome(context, approval.id, msg.title, msg.body, profileId); return }
+        if (msg.isApprovalResult && approval != null) {
+            // app on screen: the card there shows the answer; the question leaves the drawer instead of turning into a notice
+            if (ChatFocus.focus.foreground) { NotificationManagerCompat.from(context).cancel(ApprovalLogic.notificationId(approval.id)); return }
+            showOutcome(context, approval.id, msg.title, msg.body, profileId); return
+        }
         when (ChatFocus.focus.decide(msg.deepLink)) {
             NotifyDecision.SUPPRESS -> {
                 // the conversation is on screen: it shows the answer itself
@@ -108,6 +137,8 @@ object ChatNotifier {
         // SPEC §48: a notification about one conversation (a follow-up check,
         // a detached answer) also says «Apri», like an approval does
         if (link.startsWith("brain://chat/")) b.addAction(0, context.getString(R.string.approval_open), pi)
+        // what it stands for: opening or reading it elsewhere takes it out of the drawer (the launcher badge counts the drawer)
+        AppNotifications.stamp(b, NotificationGate.stampKey(msg) ?: OTHER_KEY, msg.notificationId)
         post(context, id, b)
     }
 
@@ -179,6 +210,8 @@ object ChatNotifier {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            // an outcome nobody taps used to stay in the drawer (and in the launcher badge) for ever
+            .setTimeoutAfter(NotificationSweep.OUTCOME_TIMEOUT_MS)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         post(context, nid, b)
     }
