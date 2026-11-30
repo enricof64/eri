@@ -1,16 +1,65 @@
 # Roadmap
 
-What is parked or next, in rough order. Dated entries say who decided and why. This is a short list on purpose: the design record lives in `docs/design/` and `docs/brain-assist/SPEC.md`.
+**State on 2026-11-30.** What is in `main`, what is in flight, what is parked, what is decided. Every line points to the SPEC section (`docs/brain-assist/SPEC.md`), the design record (`docs/design/`) or the pull request it comes from, so you can check it. «In main» means merged; it does not mean «rolled out on every install»: many features are behind a flag that is **off by default** and say so. The design record is the long form; this page is the short one.
+
+## In main
+
+**Apps**
+- **Android**: ERI Brain, Chat, Note, Task, Message and Phone, released as `v1.0.N` (latest `v1.0.109`). Work (a «lens» on projects, the code sessions and the board) lives inside Brain.
+- **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They have been built and run **on the simulator** (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
+- **Desktop** (Tauri): Chat, Brain, Note and Task `0.2.2`, a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
+- **ERI Message** (messaging, Matrix based) with calendar, task and contact cards, Instagram as a source, and a generic bridge proxy (SPEC 362, 706-708, 719-721).
+- **Notifications**: one owner app per event, one exit, private lock screen (SPEC 769); deduplication, synced dismiss and a digest (SPEC 775).
+
+**Assistant and memory**
+- **Temporary chat** that saves nothing, on Android, iOS and web, with agents, Deep Search, phone tools and a five-minute reconnection (SPEC 713).
+- **Image generation**, off by default (SPEC 711, 712, 717, 718).
+- **Tool packs** and agents that declare only their own tools (SPEC 692, 745, 751); a thinking budget for the local model (SPEC 696).
+- **Memories from documents**: classify, extract per fact, verify against the text, a review queue and a daily «is it still true?» (SPEC 729-733, `docs/operate/memories-from-documents.md`).
+- **Answer quality**: the in-ERI eval with a smoke set and a registry coverage test (SPEC 162, 742, `docs/dev/eval.md`), shadow verification of answers (SPEC 698). The model-level A/B eval is in flight (below).
+- **Cloud models**: bring-your-own-key providers, Mistral as the fifth (SPEC 773).
+
+**Coding**
+- **ERI Code** in the apps and web; **QuERI**, the `eri` command line (`0.5.0`): sub-agents in separate git worktrees, models by role, ACP for editors, hooks with folder trust, local-model and own-key sources that need no ERI server (SPEC 668-670, 675, 776, 777, 780, 782, 786).
+- **Remote control of a QuERI session**: the server side and the CLI side are merged (SPEC 771, phases 1a and 1b); off by default (`CODE_CLI_REMOTE`).
+- **Kanban**: the project board on work tickets in ERI Work and ERI Task (SPEC 778).
+
+**Project**
+- CI: light checks on every push, one full CI for a batch through the merge train (SPEC 774), `scripts/precheck.sh`, fail-fast.
+- English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341).
+- A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is still **private**.
+
+## In flight (open pull requests on 2026-11-30)
+
+- **QuERI remote, the last clients**: drive a session from the web (#890) and from ERI Chat (#896), SPEC 771 phases 1c and 1d.
+- **Session board**, the agent's own Kanban, off by default (#910, SPEC 779).
+- **Standard providers, ERI without Nextcloud**: CardDAV and DAV discovery, per-person contact sync (#911, SPEC 784).
+- **Secure defaults when the install is exposed** (#912, SPEC 788).
+- **ERI Writing Tools**, block 1: a text-transform endpoint and Mac Quick Actions (#913).
+- **Desktop apps with a model of this computer and own API keys**, specification only (#914, SPEC 789).
+- **Offline docs search for the local coding model** (#900, SPEC 781); **hands-free voice in the temporary chat** (#901, SPEC 713.17).
+- **English docs**: English twins of the Italian docs and a language ratchet (#906).
+- **Model-level A/B eval**: a fixed synthetic set to compare two models or two prompts (#915, SPEC 790).
 
 ## Parked (decided, not started)
 
-- **Credential hand-off** (let the assistant log in to a site with an item chosen from the person's password manager, the model never seeing the secret). Design: `docs/design/2026-11-16-credential-handoff.md`. Done: the server half, flag off (SPEC §232), and the Vaultwarden-client spike (GO with conditions). Parked on 2026-11-16 because the rest takes too many resources for now (shared Rust core ~10 days, browser-agent side done, Android ~10-12, iOS ~8-10, desktop ~6-8, web ~7-9, review ~3-5). Decisions already taken: unlock by the person (biometrics or the device passcode) on their own device, exact-host origin matching, mobile + desktop + web, a 4-digit app PIN only as a fallback for devices with no lock of their own and only with hardware-counted attempts, banks and payments excluded.
+- **Credential hand-off** (let the assistant log in to a site with an item chosen from the person's password manager, the model never seeing the secret). Design: `docs/design/2026-11-16-credential-handoff.md`. Done: the server half, flag off (SPEC 232), and the Vaultwarden-client spike (GO with conditions). Parked on 2026-11-16 because the rest takes too many resources for now (shared Rust core, then Android, iOS, desktop and web clients, about 55 person-days in all). Decisions already taken: unlock by the person (biometrics or the device passcode) on their own device, exact-host origin matching, mobile + desktop + web, a 4-digit app PIN only as a fallback for devices with no lock of their own and only with hardware-counted attempts, banks and payments excluded.
+- **Conversational setup** (the installer only sets up the base stack and a local model; everything else is configured in a Settings chat that saves no transcript). Design: `docs/design/2026-11-17-conversational-setup.md`, status «proposed», no code. Phase 0 is a benchmark of the local model on tool calls; the model-level eval above can be used for it.
+- **Local DAG planning**: the first benchmark was negative and v1 is **not built** (`docs/design/2026-11-15-local-dag-planning.md`, §7). The second benchmark (history padded to 14-40k tokens, tasks of 30+ steps) is the only thing that would reopen it.
 
 ## Next, when there is room
 
-- **Conversational setup** (the installer only sets up the base stack and a local model; everything else is configured in a Settings chat that saves no transcript, with pasted API keys captured server-side before the model sees them). Design: `docs/design/2026-11-17-conversational-setup.md`. Proposed 2026-11-17, not started: phase 0 is a benchmark of the local model on tool calls, then the ephemeral chat with 3-4 connectors, the installer's local-model profile, model providers, diagnostics, invites. Open questions for the owner are in §6.4.
-- **Local DAG planning, second benchmark**: the first result was negative (`docs/design/2026-11-15-local-dag-planning.md`, §7). Repeat with a history filled to 14-40k tokens and tasks of 30+ steps; build «arm D» (prune old tool results) only if the plain loop degrades there and D recovers it.
 - **Event funnel**: turn on the mail shadow mode for 14 days, then decide on the promotion path (`docs/design/2026-11-15-event-funnel-triage.md`).
-- **Undo log**: turn on `UNDO_LOG` for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
-- **iOS**: verify the four apps on a Mac (`docs/dev/ios-mac-verification.md`), then push (pull-first, then APNs) and the Assist equivalents (App Shortcuts, controls, Live Activity).
-- **Licensing follow-ups**: a source-offer link for the AGPL network clause, an SPDX/REUSE header sweep, the full Gradle licence report before the first store release (`docs/legal/licensing-notes.md`).
+- **Undo log**: `UNDO_LOG` is off by default; turn it on for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
+- **A first real baseline of the model eval** on the model that serves the install, and again before any model or prompt change (`docs/dev/eval-ab.md`). It needs the GPU free, so it is a scheduled night, not a CI job.
+- **iOS**: a TestFlight round on real devices, then the store; Live Activity and controls are not done (widgets and App Shortcuts are).
+- **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
+- **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): a source-offer link for the AGPL network clause, an SPDX/REUSE header sweep, the Gradle licence report before the first store release.
+
+## Decided
+
+- **Licence**: AGPL-3.0-only with a DCO sign-off and a contribution grant (#341).
+- **Going public**: with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
+- **No DAG planner v1**, and the lazy-escalation nudge stays off, on the evidence of the benchmark (`docs/design/2026-11-15-local-dag-planning.md`, §7.2).
+- **Remote control of QuERI** trusts the VPN and the owner's own devices only; approvals stay, according to the permission mode the owner chose (SPEC 771).
+- **Merging**: the merge train is the standard path (`docs/dev/ci-policy.md`).
