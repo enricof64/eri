@@ -60,17 +60,25 @@ SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.
 
 # What the apps and the extensions are entitled to. Add capabilities here (one key each): the entitlements files are written from it.
 # The App Group only for the apps that have extensions to share with (Brain has none: one capability less to register in the portal).
-def entitlements_hash(app_name)
+# SPEC 770: the four apps share one Keychain access group (one login for ERI Brain, Chat, Note and Task). Only the host apps
+# get it (extensions never touch the login). The app's own group stays in the list: the tokens saved before the shared group
+# live there, and the first entry is the group an item without an explicit group lands in (as it always did).
+KEYCHAIN_SHARED_GROUP = 'io.github.enricof64.eri.shared'
+
+def entitlements_hash(app_name, host: false)
   ent = {}
+  if host
+    ent['keychain-access-groups'] = ['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)', "$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"]
+  end
   ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
   ent
 end
 
 # Merges into a file that is already there: the host app's file may already carry the push keys (SPEC 460, written above).
-def write_entitlements(path, app_name)
+def write_entitlements(path, app_name, host: false)
   FileUtils.mkdir_p(File.dirname(path))
   current = File.exist?(path) ? (Xcodeproj::Plist.read_from_path(path) || {}) : {}
-  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash(app_name)), path)
+  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash(app_name, host: host)), path)
 end
 
 def sign_with_team(target, entitlements_rel)
@@ -313,7 +321,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   end
   if APP_GROUP_ON
     sign_with_team(target, "#{app[:name]}/#{app[:name]}.entitlements")
-    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements"), app[:name]) unless TEAM.empty?
+    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements"), app[:name], host: true) unless TEAM.empty?
     add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
   end

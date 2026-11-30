@@ -26,7 +26,7 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.shared.profile.AccountManager
-import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.IosKeychain
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
@@ -48,10 +48,12 @@ fun handleBrainLink(url: String): Boolean = router.onLink(url)
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
     val dev = DevLaunchConfig.read()
-    val keychain = KeychainSecretStorage()
+    val keychain = IosKeychain.create()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
+    // SPEC 770: this app's login stays on offer to the other three (debug fixture runs publish nothing)
+    if (dev == null) IosKeychain.publishLogin(profiles, "brain")
     // sees every authenticated answer: a 401 to the active token shows «change token»
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     val http = if (dev?.workFixture == true) brainHttpClient(io.github.enricof64.eri.brainshell.work.WorkFixture.engine()) else brainHttpClient(observer = session::observe)

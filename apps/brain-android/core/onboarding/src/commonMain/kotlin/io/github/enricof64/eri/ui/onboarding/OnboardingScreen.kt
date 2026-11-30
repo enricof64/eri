@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_or_token
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_account
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_checking
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_none
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_unreachable
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_server
 import io.github.enricof64.eri.ui.ProvidersStatus
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_with
@@ -76,12 +78,16 @@ import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_sh
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_token
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_verifying
 import io.github.enricof64.eri.ui.oidc.OidcRedirects
+import io.github.enricof64.eri.shared.profile.SharedLoginHub
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_use_other_app
+import androidx.compose.material3.FilledTonalButton
 import io.github.enricof64.eri.ui.oidc.rememberOidcPlatform
 import io.github.enricof64.eri.ui.platform.nowMillis
 import io.github.enricof64.eri.ui.platform.rememberClipboardReader
 import io.github.enricof64.eri.ui.platform.tokenStorageNoteRes
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.ImeAction
@@ -263,12 +269,15 @@ fun OnboardingScreen(
                     stringResource(when (status) {
                         ProvidersStatus.LOADING -> Res.string.oidc_checking
                         ProvidersStatus.NONE -> Res.string.oidc_none
+                        ProvidersStatus.UNREACHABLE -> Res.string.oidc_unreachable
                         else -> Res.string.oidc_needs_server
                     }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm),
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (status == ProvidersStatus.UNREACHABLE) Modifier.clickable { vm.loadProviders(server, force = true) } else Modifier)
+                        .padding(vertical = Space.sm),
                 )
             }
             if (oidcApp != null && providers.isNotEmpty()) {
@@ -374,6 +383,17 @@ fun OnboardingScreen(
                 Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(20.dp))
                 Spacer(Modifier.size(Space.sm))
                 Text(stringResource(Res.string.onboarding_scan_qr))
+            }
+            // SPEC 770: another ERI app on this iPhone is already signed in (its login sits in the shared Keychain group)
+            val offer = remember { if (isFirstProfile) runCatching { SharedLoginHub.offers?.read() }.getOrNull() else null }
+            if (offer != null) {
+                Spacer(Modifier.height(Space.md))
+                FilledTonalButton(
+                    onClick = { vm.connect(offer.name, offer.serverUrl, offer.token) },
+                    enabled = !ui.verifying,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                ) { Text(stringResource(Res.string.onboarding_use_other_app, offer.fromLabel)) }
             }
             if (extraAction != null) {
                 Spacer(Modifier.height(Space.md))

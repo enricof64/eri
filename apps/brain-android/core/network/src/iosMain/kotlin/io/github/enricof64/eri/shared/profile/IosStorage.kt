@@ -3,6 +3,9 @@
 package io.github.enricof64.eri.shared.profile
 
 import kotlinx.cinterop.alloc
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
@@ -19,7 +22,10 @@ import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
+import platform.CoreFoundation.CFRetain
+import platform.Foundation.NSBundle
 import platform.Foundation.NSData
+import platform.Foundation.NSDictionary
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDefaults
@@ -34,6 +40,7 @@ import platform.Security.kSecAttrAccessGroup
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 import platform.Security.kSecAttrAccount
+import platform.Security.kSecReturnAttributes
 import platform.Security.kSecAttrService
 import platform.Security.kSecClass
 import platform.Security.kSecClassGenericPassword
@@ -56,8 +63,8 @@ class UserDefaultsKeyValueStorage(appGroup: String? = null) : KeyValueStorage {
 
 /**
  * Secrets in the iOS Keychain (generic password items). `accessGroup` (a Keychain access group of
- * the same team) lets ERI Brain, Chat, Note and Task share one login: needs the paid program, so
- * it stays null until then and each app keeps its own items.
+ * the same team) lets ERI Brain, Chat, Note and Task share one login; null = the app's own group.
+ * [IosKeychain] picks the right one at runtime.
  */
 class KeychainSecretStorage(
     private val service: String = "io.github.enricof64.eri",
@@ -120,5 +127,50 @@ class KeychainSecretStorage(
 
     override fun remove(key: String) {
         withQuery(key) { SecItemDelete(it) }
+    }
+
+    /**
+     * The access group an item added WITHOUT a group lands in (`<TEAM>.<bundle id>`): the only way to learn the
+     * team prefix at runtime. Null when the Keychain refuses (unsigned build) or says nothing.
+     */
+    fun defaultGroup(): String? = memScoped {
+        val probe = "eri.group-probe"
+        put(probe, "1")
+        val out = alloc<CFTypeRefVar>()
+        val rc = withQuery(probe, listOf(kSecReturnAttributes to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne)) {
+            SecItemCopyMatching(it, out.ptr)
+        }
+        remove(probe)
+        if (rc != errSecSuccess) return null
+        val attrs = CFBridgingRelease(out.value) as? NSDictionary ?: return null
+        attrs.objectForKey(CFBridgingRelease(CFRetain(kSecAttrAccessGroup))) as? String
+    }
+}
+
+/**
+ * The Keychain of the four iOS apps (SPEC 770): tokens in the group they share, so one login serves all of them.
+ * Builds that predate the group keep their token in the app's own group: [MigratingSecretStorage] reads it from
+ * there and moves it. When the team prefix cannot be learned (simulator, unsigned build) or the app lacks the
+ * entitlement, everything stays in the app's own group exactly as before.
+ */
+object IosKeychain {
+    /** The storage to hand to the profile store; also publishes it as the home of the login offers. */
+    fun create(): SecretStorage {
+        val bundleId = NSBundle.mainBundle.bundleIdentifier
+        val prefix = KeychainGroups.teamPrefix(KeychainSecretStorage().defaultGroup(), bundleId)
+        val storage: SecretStorage =
+            if (prefix == null || bundleId == null) KeychainSecretStorage()
+            else MigratingSecretStorage(
+                primary = KeychainSecretStorage(accessGroup = KeychainGroups.shared(prefix)),
+                legacy = KeychainSecretStorage(accessGroup = KeychainGroups.own(prefix, bundleId)),
+            )
+        SharedLoginHub.offers = SharedLoginOffers(storage)
+        return storage
+    }
+
+    /** Keeps this app's login on offer for the others (app = `brain`, `chat`, `notes`, `tasks`). */
+    fun publishLogin(profiles: ProfileStore, app: String) {
+        val offers = SharedLoginHub.offers ?: return
+        SharedLoginPublisher(profiles, offers, app).start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
 }

@@ -92,7 +92,12 @@ private const val SPACE_HEADER = "X-Brain-Space"
 fun normalizeServerUrl(raw: String): String {
     val t = raw.trim().trimEnd('/')
     require(t.isNotEmpty()) { "URL del server vuoto" }
-    val withScheme = if (t.startsWith("http://") || t.startsWith("https://")) t else "https://$t"
+    // a phone keyboard may capitalise the first letter («Https://…»): the scheme is not case-sensitive
+    val withScheme = when {
+        t.startsWith("http://", ignoreCase = true) -> "http://" + t.substring(7)
+        t.startsWith("https://", ignoreCase = true) -> "https://" + t.substring(8)
+        else -> "https://$t"
+    }
     return withScheme
 }
 

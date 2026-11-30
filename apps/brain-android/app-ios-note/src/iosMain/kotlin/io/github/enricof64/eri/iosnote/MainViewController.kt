@@ -23,7 +23,7 @@ import io.github.enricof64.eri.notes.ui.NotesLogoutHooks
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import io.github.enricof64.eri.shared.profile.AccountManager
-import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.IosKeychain
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
@@ -55,10 +55,12 @@ import platform.UIKit.UIViewController
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
     val dev = DevLaunchConfig.read()
-    val keychain = KeychainSecretStorage()
+    val keychain = IosKeychain.create()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
+    // SPEC 770: this app's login stays on offer to the other three (debug fixture runs publish nothing)
+    if (dev == null) IosKeychain.publishLogin(profiles, "notes")
     // sees every authenticated answer, so the account card and the banner can say when the server refuses the token
     val session = SessionWatch(profiles) { nowSeconds() * 1000 }
     val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))

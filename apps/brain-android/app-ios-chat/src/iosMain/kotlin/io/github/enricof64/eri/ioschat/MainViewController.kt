@@ -12,7 +12,7 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.shared.profile.AccountManager
-import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.IosKeychain
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
@@ -31,10 +31,12 @@ fun MainViewController(): UIViewController {
     // The active profile lives in the Keychain (token) and NSUserDefaults (server, name); the real
     // onboarding screen will add profiles, until then DevLaunchConfig can (debug builds only).
     val dev = DevLaunchConfig.read()
-    val keychain = KeychainSecretStorage()
+    val keychain = IosKeychain.create()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
+    // SPEC 770: this app's login stays on offer to the other three (debug fixture runs publish nothing)
+    if (dev == null) IosKeychain.publishLogin(profiles, "chat")
     // sees every authenticated answer, so the account card can say when the server rejects the token
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     // SPEC §404: the space of the open chat (in memory) rides on its requests as `X-Brain-Space`, as on Android

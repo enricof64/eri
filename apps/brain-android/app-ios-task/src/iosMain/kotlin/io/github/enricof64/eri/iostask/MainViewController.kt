@@ -11,7 +11,7 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.ServerReachability
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.shared.profile.AccountManager
-import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.IosKeychain
 import io.github.enricof64.eri.shared.profile.LogoutHooks
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
@@ -58,10 +58,12 @@ fun installReminders() = IosReminders.install()
 fun MainViewController(): UIViewController {
     IosReminders.install()
     val dev = DevLaunchConfig.read()
-    val keychain = KeychainSecretStorage()
+    val keychain = IosKeychain.create()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
+    // SPEC 770: this app's login stays on offer to the other three (debug fixture runs publish nothing)
+    if (dev == null) IosKeychain.publishLogin(profiles, "tasks")
     // sees every authenticated answer, so the account card can say when the server rejects the token
     val watch = SessionWatch(profiles, ::nowMillis)
     val http = brainHttpClient(observer = watch::observe)

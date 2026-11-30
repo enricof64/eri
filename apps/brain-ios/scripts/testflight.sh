@@ -184,6 +184,14 @@ sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
   cp "$pf" "$b/embedded.mobileprovision"
   ent="$WORK/ent-$bid.plist"
   security cms -D -i "$pf" | plutil -extract Entitlements xml1 -o "$ent" -
+  # SPEC 770: the four apps share one Keychain group (one login). The profile only carries the wildcard `<TEAM>.*`; the signature
+  # names the groups, the app's own first (where its older tokens live and where an item without a group lands), then the shared one.
+  # Host apps only (bundle id `...<name>.ios`): the share extension and the widgets never touch the login.
+  case "$bid" in
+    *.ios)
+      local team; team="$(plutil -extract application-identifier raw -o - "$ent")"; team="${team%%.*}"
+      plutil -replace keychain-access-groups -json "[\"$team.$bid\",\"$team.io.github.enricof64.eri.shared\"]" "$ent" ;;
+  esac
   codesign --force --sign "$2" --keychain "$KC" --entitlements "$ent" --generate-entitlement-der "$b"
   echo "signed $bid"
 }

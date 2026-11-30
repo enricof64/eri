@@ -54,6 +54,7 @@
     <string name="oidc_sign_in_account">Sign in with your account</string>
     <string name="oidc_needs_server">Type your server address above: this button then opens your account sign-in.</string>
     <string name="oidc_checking">Checking which sign-in this server offers…</string>
+    <string name="oidc_unreachable">Could not check the sign-in this server offers. Tap here to try again.</string>
     <string name="oidc_none">This server offers no account sign-in: use a QR code or a token below.</string>
     <!-- SPEC brain-assist §188: the person's server settings in every app -->
     <string name="pp_edit_on_web">Edit on the web</string>
@@ -135,6 +136,7 @@
     <string name="onboarding_save_anyway">Save anyway</string>
     <string name="onboarding_verifying">Checking…</string>
     <string name="onboarding_connect">Connect</string>
+    <string name="onboarding_use_other_app">Use the login of %1$s</string>
     <string name="onboarding_scan_qr">Scan a QR</string>
     <string name="onboarding_cancel">Cancel</string>
     <string name="onboarding_legacy_qr">This QR uses the old format (it contains the token, valid for a year): it still works, but it is deprecated. Generate it again from the dashboard: new QR codes are valid for 5 minutes and work once.</string>
