@@ -7,6 +7,8 @@ pages assume you have read it.
 
 | Guide | Read it when you want to… |
 |---|---|
+| [getting-started.md](getting-started.md) | set up a development environment for the part you touch, and see how a pull request from a fork is checked |
+| [good-first-issues.md](good-first-issues.md) | pick a small, well-bounded first job |
 | [architecture.md](architecture.md) | understand how the services fit together, and follow one request through brain-assist |
 | [connectors.md](connectors.md) | bring a new external service (bookmarks, notes, photos…) into the brain |
 | [tool-servers.md](tool-servers.md) | build a new specialised agent backed by its own tool server, like `finance-agent` |

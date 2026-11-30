@@ -9,6 +9,12 @@ Working with an AI coding agent (Claude Code, Codex, Cursor…)? Point it at
 Task-oriented guides — connectors, tool servers, built-in tools, Android, the
 dashboard, testing, security — are in [`docs/dev/`](docs/dev/README.md).
 
+> **Where to start**
+> - The map of the project: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+> - A development environment that works, per part: [`docs/dev/getting-started.md`](docs/dev/getting-started.md)
+> - Twenty small jobs to pick from: [`docs/dev/good-first-issues.md`](docs/dev/good-first-issues.md)
+> - Questions: open an issue or comment on your pull request (Discussions are off)
+
 ## Good first contributions
 
 - **An install on a machine that is not the author's, and a report of what
