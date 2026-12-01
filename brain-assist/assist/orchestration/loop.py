@@ -497,6 +497,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 # SPEC §22: the card ends the turn; the answer is the next turn.
                 text = content
                 break
+            if st.ctx.needs_input is not None:
+                # SPEC §154.12: a consulted specialist asked ERI a question: its sub-turn ends here and its
+                # session stays open; what it said (or the question) is the turn's text in ITS history
+                text = content or str(st.ctx.needs_input.get("question") or "")
+                break
             new_relays = st.ctx.relays[relays_before:]
             if new_relays:
                 # SPEC §154: every call of the step was a consult that relays →
@@ -601,7 +606,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
         # the person's memory only when it is allowed `remember` (SPEC §264)
         memory_end.note_turn(st.ctx.principal, sess, rec, st.ctx.channel)
     sess.last_timings = st.timings
-    return TurnResult(sess.id, text, [], st.timings, confirm=st.ctx.confirm,
+    return TurnResult(sess.id, text, [], st.timings, confirm=st.ctx.confirm, needs_input=st.ctx.needs_input,
                       conversation_id=rec.conversation_id if rec else None,
                       message_id=rec.assistant_message_id if rec else eph_id,
                       artifacts=list(st.ctx.artifacts), citations=citations, ask=st.ctx.ask,
@@ -614,7 +619,7 @@ async def _verify(st: TurnState, text: str, on_delta: DeltaCb) -> str:
     built on tool results; issues become a note after the answer (already
     streamed). `shadow` only records the outcome in the timings."""
     m = verify.mode(st.ctx.channel)
-    if m == "off" or st.input_kind != "text" or st.ctx.ask is not None:
+    if m == "off" or st.input_kind != "text" or st.ctx.ask is not None or st.ctx.needs_input is not None:
         return text
     srcs = verify.turn_sources(st.messages, st.user_index)
     if not st.executed or not verify.triggered(text, srcs):

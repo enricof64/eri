@@ -280,6 +280,8 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-title { font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-consult-status { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-consult--running .chat-consult-status { font-style: italic; }
+.chat-consult--waiting .chat-consult-status { color: var(--accent, var(--text)); }
+.chat-consult-question { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .chat-consult--failed .chat-consult-title { color: var(--red); }
 .chat-consult-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
 .chat-consult-open { border: 0; background: none; color: var(--text); font-weight: 500; cursor: pointer; padding: 3px 6px; border-radius: 6px; }

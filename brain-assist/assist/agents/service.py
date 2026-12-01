@@ -127,6 +127,9 @@ def general_tools() -> frozenset:
 # SPEC §117: ERI's tool to consult an agent, and what a consulted agent may
 # not use (it answers ERI, not the person); never selectable for an agent.
 CONSULT_TOOL = "consult_agent"
+# SPEC §154.12: the specialist's question back to ERI. Only inside a consult sub-turn (never a chat with the
+# agent, never a selectable tool): `AgentTurn.allows` and the tool itself both check it.
+ASK_CALLER_TOOL = "ask_caller"
 CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "create_office_file", "ask_user", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui", "save_skill"})
 SUMMARY_CHARS = 240
@@ -790,6 +793,8 @@ class AgentTurn:
             # Studio test chat or plain ERI): checked again at execution, whatever the allowlist says
             from . import notes
             return (not self.consult and not self.draft and not device and notes.notes_on(self.meta))
+        if name == ASK_CALLER_TOOL:
+            return self.consult and not device
         if name == CONSULT_TOOL and self.can_consult and not self.consult and not device:
             # opt-in per agent (SPEC §264): depth stays 1 (a consulted sub-turn has `consult` set), the
             # callee must be `callable` (checked in consult.run against the store, not from here)

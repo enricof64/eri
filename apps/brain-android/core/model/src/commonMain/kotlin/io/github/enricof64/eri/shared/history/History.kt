@@ -542,6 +542,10 @@ data class ChatStep(
     val think: String? = null,
     /** `consult_agent` tool step: when the specialist started (epoch ms), for the elapsed time while it runs. */
     val at: Long? = null,
+    /** `consult_agent` tool step (SPEC §154.12): the question the specialist asked back; the card waits for the person's answer. */
+    val waiting: String? = null,
+    /** `consult_agent` tool step (SPEC §154.12): this consult continues an open specialist session. */
+    val resumed: Boolean? = null,
     /** `shared_file` (SPEC §137): the ERI Code session the file belongs to. */
     val session: String? = null,
     /** `shared_file` (SPEC §137): the shared file's id (12 hex chars). */

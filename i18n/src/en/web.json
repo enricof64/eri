@@ -3957,6 +3957,8 @@
   "tab.chat.steps.consult_done": "Done",
   "tab.chat.steps.consult_failed": "Failed",
   "tab.chat.steps.consult_working": "Working…",
+  "tab.chat.steps.consult_waiting": "Waiting for your answer",
+  "tab.chat.steps.consult_continued": "Continued",
   "tab.chat.steps.consult_thinking": "Reasoning",
   "tab.chat.steps.consult_calls": "Tool calls",
   "tab.chat.steps.consult_no_thought": "The specialist streamed no reasoning.",

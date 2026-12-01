@@ -143,7 +143,7 @@ def test_happy_path_runs_the_agent_and_returns_its_answer(client, fam):
     assert "What is my balance?" in user and "The user asked about the main account." in user
     assert "quanto ho sul conto" not in json.dumps(sub1["messages"])
     # same cached prefix as ERI's own turn
-    assert sub1["tools"] == main1["tools"] and sub1["messages"][0] == main1["messages"][0]
+    assert sub1["tools"][:len(main1["tools"])] == main1["tools"] and sub1["messages"][0] == main1["messages"][0]
     # the person-facing tool was refused inside the consult
     assert "tool not available" in tool_results(sub2)[0]
     out = tool_results(main2)[0]

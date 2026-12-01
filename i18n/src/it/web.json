@@ -4033,6 +4033,8 @@
   "tab.chat.steps.consult_done": "Fatto",
   "tab.chat.steps.consult_failed": "Non riuscito",
   "tab.chat.steps.consult_working": "Al lavoro…",
+  "tab.chat.steps.consult_waiting": "In attesa della tua risposta",
+  "tab.chat.steps.consult_continued": "Ripreso",
   "tab.chat.steps.consult_thinking": "Ragionamento",
   "tab.chat.steps.consult_calls": "Chiamate agli strumenti",
   "tab.chat.steps.consult_no_thought": "Lo specialista non ha trasmesso il ragionamento.",

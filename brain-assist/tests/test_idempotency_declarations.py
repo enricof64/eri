@@ -48,7 +48,7 @@ NATURAL = {
     "aderenza_terapia", "agent_blueprint", "agent_draft", "agent_notes_rewrite", "agent_test", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
     "browser_back", "browser_close", "browser_download", "browser_look", "browser_open", "browser_read",
     "browser_scroll", "browser_wait", "calendar_free", "calendar_list", "calendar_move", "camera_look",
-    "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
+    "ask_caller", "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
     "conta_documenti", "contact_info", "convert_file", "create_office_file", "elenca_documenti", "estrai_da_documenti",
     "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
     "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts",

@@ -18,8 +18,12 @@ data class ConsultCardModel(
     val current: String,
     /** The specialist's reasoning, trimmed ("" when it streamed none). */
     val think: String,
+    /** The question the specialist asked back while [state] is WAITING ("" otherwise). */
+    val question: String = "",
+    /** A consult that continues an open specialist session (shows «Continued» until its first call). */
+    val resumed: Boolean = false,
 ) {
-    enum class State { RUNNING, DONE, FAILED }
+    enum class State { RUNNING, WAITING, DONE, FAILED }
 
     /** The panel has something to show (a tool call or a thought). */
     val canOpen: Boolean get() = calls.isNotEmpty() || think.isNotBlank()
@@ -30,16 +34,19 @@ data class ConsultCardModel(
     companion object {
         fun of(step: ChatStep, nowMs: Long, label: (String) -> String = { it }): ConsultCardModel {
             val running = step.status == "running"
+            val question = step.waiting.orEmpty().trim()
             val state = when {
                 running -> State.RUNNING
                 step.status == "error" -> State.FAILED
+                question.isNotEmpty() -> State.WAITING
                 else -> State.DONE
             }
             val calls = step.sub.filter { !it.name.isNullOrBlank() }
             val last = calls.lastOrNull { it.status == "running" } ?: calls.lastOrNull()
             val current = last?.let { listOfNotNull(label(it.name.orEmpty()), it.args?.takeIf { a -> a.isNotBlank() }).joinToString(" ") }.orEmpty()
             val elapsed = if (running) step.at?.takeIf { it > 0 }?.let { (nowMs - it).coerceAtLeast(0L).toDouble() } else step.ms
-            return ConsultCardModel(step.agent.orEmpty().ifBlank { "?" }, state, elapsed, calls, current, step.think.orEmpty().trim())
+            return ConsultCardModel(step.agent.orEmpty().ifBlank { "?" }, state, elapsed, calls, current, step.think.orEmpty().trim(),
+                if (state == State.WAITING) question else "", step.resumed == true)
         }
     }
 }

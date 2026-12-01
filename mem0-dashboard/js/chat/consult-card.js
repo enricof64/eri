@@ -16,14 +16,16 @@ const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '
 export function consultModel(step, now = Date.now()) {
   const s = step || {};
   const running = s.status === 'running';
-  const state = running ? 'running' : s.status === 'error' ? 'failed' : 'done';
+  const waiting = String(s.waiting || '').trim();
+  // SPEC §154.12: a specialist that asked a question back waits for the person's answer; a resumed consult is «Continued»
+  const state = running ? 'running' : s.status === 'error' ? 'failed' : waiting ? 'waiting' : 'done';
   const calls = (Array.isArray(s.sub) ? s.sub : []).filter(x => x && x.name);
   const last = [...calls].reverse().find(x => x.status === 'running') || calls[calls.length - 1];
   const at = Number(s.at);
   const elapsed = running ? (at > 0 ? Math.max(0, now - at) : null) : (Number(s.ms) > 0 ? Number(s.ms) : null);
   const think = String(s.think || '').trim();
   return {
-    agent: String(s.agent || '').trim() || '?', state, elapsed, calls, think, at: running && at > 0 ? at : 0,
+    agent: String(s.agent || '').trim() || '?', state, elapsed, calls, think, waiting, resumed: s.resumed === true, at: running && at > 0 ? at : 0,
     current: last ? [last.name, last.args].filter(Boolean).join(' ') : '',
     currentName: last ? last.name : '', currentArgs: last ? String(last.args || '') : '',
     canOpen: calls.length > 0 || !!think,
@@ -49,7 +51,9 @@ export function consultCardHtml(step, key, { open = false } = {}) {
   if (openKey === key) queueMicrotask(refreshPanel);
   if (m.state === 'running') startTicker();
   const title = t(m.state === 'running' ? 'tab.chat.steps.consulting' : 'tab.chat.steps.consulted', { agent: m.agent });
-  const status = m.state === 'running' ? (m.currentName ? [label(m.currentName), m.currentArgs].filter(Boolean).join(' ') : t('tab.chat.steps.consult_working'))
+  const status = m.state === 'waiting' ? t('tab.chat.steps.consult_waiting')
+    : m.state === 'running' && m.resumed && !m.currentName ? t('tab.chat.steps.consult_continued')
+    : m.state === 'running' ? (m.currentName ? [label(m.currentName), m.currentArgs].filter(Boolean).join(' ') : t('tab.chat.steps.consult_working'))
     : t(m.state === 'failed' ? 'tab.chat.steps.consult_failed' : 'tab.chat.steps.consult_done');
   const el = m.elapsed != null ? fmtMs(m.elapsed) : '';
   const glyph = m.agent.replace(/^ERI\s+/i, '').slice(0, 1).toUpperCase() || '?';
@@ -59,7 +63,8 @@ export function consultCardHtml(step, key, { open = false } = {}) {
   return `<details class="chat-consult chat-consult--${escHtml(m.state)}" data-step-key="${escHtml(key)}"${open ? ' open' : ''}>`
     + `<summary><span class="chat-consult-av" aria-hidden="true">${escHtml(glyph)}</span>`
     + `<span class="chat-consult-main"><span class="chat-consult-title">${escHtml(title)}</span>`
-    + `<span class="chat-consult-status">${escHtml(status)}</span></span>`
+    + `<span class="chat-consult-status">${escHtml(status)}</span>`
+    + (m.state === 'waiting' ? `<span class="chat-consult-question">${escHtml(m.waiting)}</span>` : '') + '</span>'
     + `<span class="chat-consult-time"${atAttrHtml}>${escHtml(el)}</span>`
     + (m.canOpen ? `<button type="button" class="chat-consult-open" data-consult-open="${escHtml(key)}">${escHtml(t('tab.chat.steps.consult_open'))}</button>` : '')
     + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'

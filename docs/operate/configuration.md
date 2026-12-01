@@ -246,6 +246,15 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `TTS_MODEL` | no | `tts-1` | Text-to-speech model |
 | `TTS_VOICE` | no | `alloy` | Text-to-speech voice |
 
+## brain-assist: specialist consult sessions (SPEC §154.12)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `CONSULT_SESSION_TTL_S` | no | `1200` | Seconds an open specialist session (one that asked a question back) lives after its last use |
+| `CONSULT_SESSION_MAX` | no | `0` | Open sessions per conversation; 0 = no cap |
+| `CONSULT_SESSION_GLOBAL_MAX` | no | `200` | Safety cap for the whole process; the oldest session goes first |
+| `CONSULT_RETURN_QUESTIONS` | no | `5` | Questions a specialist may ask back per consult; 0 = never |
+
 ## brain-assist: conversation history (SPEC §16)
 
 | Variable | Required? | Default / example | What it does |

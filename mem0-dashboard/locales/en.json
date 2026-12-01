@@ -4661,6 +4661,8 @@
         "consult_done": "Done",
         "consult_failed": "Failed",
         "consult_working": "Working…",
+        "consult_waiting": "Waiting for your answer",
+        "consult_continued": "Continued",
         "consult_thinking": "Reasoning",
         "consult_calls": "Tool calls",
         "consult_no_thought": "The specialist streamed no reasoning.",

@@ -4737,6 +4737,8 @@
         "consult_done": "Fatto",
         "consult_failed": "Non riuscito",
         "consult_working": "Al lavoro…",
+        "consult_waiting": "In attesa della tua risposta",
+        "consult_continued": "Ripreso",
         "consult_thinking": "Ragionamento",
         "consult_calls": "Chiamate agli strumenti",
         "consult_no_thought": "Lo specialista non ha trasmesso il ragionamento.",

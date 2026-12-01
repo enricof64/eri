@@ -33,7 +33,8 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
 A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
 agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
 `status`, `ms`, at most 24), shown collapsed under it, plus `think` (the specialist's own
-reasoning text, ≤ 8000 characters) and `at` (when it started, epoch ms) for the consult card.
+reasoning text, ≤ 8000 characters) and `at` (when it started, epoch ms) for the consult card,
+and, SPEC §154.12, `waiting` (the question the specialist asked back) or `resumed` (a continued session).
 
 Live, every step goes to the client as `{"type": "step", "turn_id", "step"}`;
 a step with an `id` already seen replaces it (a tool goes running → ok). The
@@ -477,7 +478,7 @@ class StepLog:
             st["error"] = _one_line(error, 120)
         # SPEC §117: a consult's agent and its nested calls stay on the step
         prev = next((x for x in self.steps if cid and x.get("id") == cid), None)
-        for k in ("agent", "sub", "think", "at"):
+        for k in ("agent", "sub", "think", "at", "waiting", "resumed"):
             if prev is not None and prev.get(k):
                 st[k] = prev[k]
         from . import approval_batch
@@ -566,6 +567,12 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 d["think"] = s["think"][:REASONING_CHARS]
             if isinstance(s.get("at"), int) and not isinstance(s.get("at"), bool) and s["at"] > 0:
                 d["at"] = s["at"]
+            # SPEC §154.12: the specialist asked a question back (the card shows «Waiting for your answer»), or
+            # this consult continues an open session (the card shows «Continued»)
+            if isinstance(s.get("waiting"), str) and s["waiting"].strip():
+                d["waiting"] = " ".join(s["waiting"].split())[:400]
+            if s.get("resumed") is True:
+                d["resumed"] = True
         out.append(d)
     return out
 

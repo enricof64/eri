@@ -728,6 +728,8 @@
     <string name="consult_card_done">Done</string>
     <string name="consult_card_failed">Failed</string>
     <string name="consult_card_working">Working…</string>
+    <string name="consult_card_waiting">Waiting for your answer</string>
+    <string name="consult_card_continued">Continued</string>
     <string name="consult_panel_thinking">Reasoning</string>
     <string name="consult_panel_calls">Tool calls</string>
     <string name="consult_panel_no_thought">The specialist streamed no reasoning.</string>

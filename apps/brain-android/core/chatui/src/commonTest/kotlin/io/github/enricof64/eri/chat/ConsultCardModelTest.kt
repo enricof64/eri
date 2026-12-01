@@ -43,6 +43,16 @@ class ConsultCardModelTest {
         assertEquals(null, ConsultCardModel.of(step("""{"id":"c","kind":"tool","status":"running","agent":"A"}"""), 5).elapsedMs)
     }
 
+    @Test fun aSpecialistThatAskedBackWaitsAndAResumedConsultSaysSo() {
+        val w = ConsultCardModel.of(step("""{"id":"c1","kind":"tool","name":"consult_agent","status":"ok","agent":"A","waiting":" Which year? "}"""), 0)
+        assertEquals(ConsultCardModel.State.WAITING, w.state)
+        assertEquals("Which year?", w.question)
+        val r = ConsultCardModel.of(step("""{"id":"c2","kind":"tool","name":"consult_agent","status":"running","agent":"A","resumed":true}"""), 0)
+        assertEquals(ConsultCardModel.State.RUNNING, r.state)
+        assertTrue(r.resumed)
+        assertEquals("", r.question)
+    }
+
     @Test fun recentKeepsOnlyTheLastCalls() {
         val sub = (1..9).joinToString(",") { """{"id":"$it","name":"t$it","status":"ok"}""" }
         val m = ConsultCardModel.of(step("""{"id":"c","kind":"tool","status":"ok","agent":"A","sub":[$sub]}"""), 0)

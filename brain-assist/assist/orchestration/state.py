@@ -210,6 +210,8 @@ class TurnResult:
     citations: List[Dict[str, Any]] = field(default_factory=list)
     # Question card that ended the turn (SPEC §22): `{id, questions}`.
     ask: Optional[Dict[str, Any]] = None
+    # A consulted specialist asked a question back (`ask_caller`, SPEC §154.12): `{question, why}`.
+    needs_input: Optional[Dict[str, Any]] = None
     # Email composer card prepared in the turn (SPEC §263), for the client only.
     mail_card: Optional[Dict[str, Any]] = None
     # Step timeline of the turn (SPEC §23).

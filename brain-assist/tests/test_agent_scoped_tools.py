@@ -237,6 +237,6 @@ def test_scoped_consult_sub_turn_has_its_own_small_block(client, fam, monkeypatc
     assert r.status_code == 200, r.text
     main1, sub, _main2 = fam.llm_requests[-3:]
     got = names(sub)
-    assert set(got) <= {"ask_brain"} | agents.general_tools() | (agents.ALWAYS - agents.CONSULT_BLOCKED)
+    assert set(got) <= {"ask_brain", "ask_caller"} | agents.general_tools() | (agents.ALWAYS - agents.CONSULT_BLOCKED)
     assert "ask_user" not in got and "artifact" not in got and "consult_agent" not in got
     assert "consult_agent" in names(main1) and len(names(main1)) > len(got)

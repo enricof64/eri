@@ -96,6 +96,9 @@ class ToolContext:
     # Interactive question card (SPEC §22, `ask_user`): set by the tool, it
     # ends the turn and goes out in `done.ask` and the message metadata.
     ask: Optional[Dict[str, Any]] = None
+    # `ask_caller` (SPEC §154.12): a consulted specialist's question back to ERI; set by the tool, it ends
+    # the sub-turn (`{question, why}`). Memory only.
+    needs_input: Optional[Dict[str, Any]] = None
     # In-chat timers (SPEC §33, `timer`): the timers started/changed in this
     # turn (`done.timers`, message metadata), and the phone actions a server
     # tool asks for (`{name, args, timer_id}`): the orchestrator sends them

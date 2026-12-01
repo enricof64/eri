@@ -17,6 +17,7 @@ BACKLOG = "no case yet: backlog of the 2026-11-29 audit (§1.3), to write with a
 EXCEPTIONS = {
     "use_tool": "the pack dispatcher: exercised by every pack case, the scorer looks through it to the inner tool",
     "load_tools": "the pack loader: exercised by every pack case (`packs`, `router_preload`), never a goal in itself",
+    "ask_caller": "offered only inside a consult sub-turn (a specialist's question back to ERI): never in an eval turn",
     "ask_user": "a question card: counted by the `clarify` check of the clarify cases, not named as a tool",
     "confirm_action": "runs only after a person's yes on a card: an eval turn refuses writes before any card",
     "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",

@@ -267,6 +267,10 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools = [n for n in r.server_tools if spaces_mod.tool_allowed(p, n)]
         r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools]
         r.device_tools = []
+    if consult and (channel or {}).get(consult_mod.ASK_KEY) and agent is not None \
+            and agent.allows(consult_mod.ASK_CALLER) and consult_mod.ASK_CALLER in REGISTRY:
+        # SPEC §154.12: the specialist may ask back, only in a consult sub-turn whose session can continue
+        r.server_tools = [n for n in r.server_tools if n != consult_mod.ASK_CALLER] + [consult_mod.ASK_CALLER]
     r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
     if device_allowed is not None:
         r.device_tools = [n for n in r.device_tools if n in device_allowed]

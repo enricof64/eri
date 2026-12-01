@@ -34,3 +34,13 @@ test('panel shows the reasoning and every call', () => {
   const html = consultPanelHtml(consultModel({ ...running, status: 'ok', think: 'because <x>' }));
   assert.ok(html.includes('because &lt;x&gt;') && html.includes('fisco leggi') && html.includes('fisco cerca'));
 });
+
+test('a specialist that asked back shows «waiting» and its question; a resumed consult says «Continued»', () => {
+  const waiting = consultModel({ ...running, status: 'ok', ms: 4000, waiting: 'Which year?' });
+  assert.equal(waiting.state, 'waiting'); assert.equal(waiting.waiting, 'Which year?');
+  const html = consultCardHtml({ ...running, status: 'ok', ms: 4000, waiting: 'Which <year>?' }, 'w1');
+  assert.ok(html.includes('chat-consult--waiting') && html.includes('chat-consult-question') && !html.includes('<year>'));
+  const resumed = consultModel({ kind: 'tool', status: 'running', agent: 'X', resumed: true });
+  assert.equal(resumed.state, 'running'); assert.equal(resumed.resumed, true);
+  assert.ok(consultCardHtml({ kind: 'tool', status: 'running', agent: 'X', resumed: true }, 'r1').includes('consult_continued'));
+});

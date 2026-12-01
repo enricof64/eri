@@ -728,6 +728,8 @@
     <string name="consult_card_done">Fatto</string>
     <string name="consult_card_failed">Non riuscito</string>
     <string name="consult_card_working">Al lavoro…</string>
+    <string name="consult_card_waiting">In attesa della tua risposta</string>
+    <string name="consult_card_continued">Ripreso</string>
     <string name="consult_panel_thinking">Ragionamento</string>
     <string name="consult_panel_calls">Chiamate agli strumenti</string>
     <string name="consult_panel_no_thought">Lo specialista non ha trasmesso il ragionamento.</string>

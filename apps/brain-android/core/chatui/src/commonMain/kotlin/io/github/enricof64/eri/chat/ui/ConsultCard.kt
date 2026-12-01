@@ -80,7 +80,10 @@ fun ConsultCard(step: ChatStep, key: String) {
     val tint = when (model.state) { ConsultCardModel.State.FAILED -> c.rose; else -> c.t2 }
     val title = stringResource(if (running) Res.string.steps_consulting else Res.string.steps_consulted, model.agent)
     val status = when (model.state) {
-        ConsultCardModel.State.RUNNING -> model.current.ifEmpty { stringResource(Res.string.consult_card_working) }
+        ConsultCardModel.State.RUNNING -> model.current.ifEmpty {
+            stringResource(if (model.resumed) Res.string.consult_card_continued else Res.string.consult_card_working)
+        }
+        ConsultCardModel.State.WAITING -> stringResource(Res.string.consult_card_waiting)
         ConsultCardModel.State.DONE -> stringResource(Res.string.consult_card_done)
         ConsultCardModel.State.FAILED -> stringResource(Res.string.consult_card_failed)
     }
@@ -100,6 +103,9 @@ fun ConsultCard(step: ChatStep, key: String) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(status, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontStyle = if (running) FontStyle.Italic else FontStyle.Normal)
+                if (model.question.isNotEmpty()) {
+                    Text(model.question, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (running) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = c.t3)

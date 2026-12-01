@@ -659,6 +659,11 @@ def _after_trash(cid: str) -> None:
         followup_store().delete_conversation(cid)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from ..agents import consult_sessions
+        consult_sessions.drop_conversation(cid)       # SPEC §154.12: open specialist sessions end with the chat
+    except Exception:  # noqa: BLE001
+        pass
     from .. import orchestrator
     for s in orchestrator.SESSIONS.values():
         if getattr(s, "conversation_id", None) == cid:
