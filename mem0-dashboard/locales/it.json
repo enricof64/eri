@@ -3440,16 +3440,20 @@
       "reason_on": "acceso",
       "reason_off": "spento",
       "reason_select": {
+        "pill": "Thinking: {state}",
         "cost_hint": "I livelli alti usano più token di ragionamento, fatturati come output.",
         "label": "Ragionamento",
-        "off": "No ragionamento",
-        "on": "Ragiona",
+        "off": "Off",
+        "on": "On",
         "level": "Ragiona · {level}",
         "levels": {
-          "low": "Basso",
-          "medium": "Medio",
-          "high": "Alto",
-          "xhigh": "Molto alto"
+          "minimal": "Minimal",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High",
+          "xhigh": "XHigh",
+          "max": "Max",
+          "ultra": "Ultra"
         }
       },
       "send": "Invia",

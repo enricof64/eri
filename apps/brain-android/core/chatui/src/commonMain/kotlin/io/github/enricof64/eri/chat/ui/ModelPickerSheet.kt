@@ -95,6 +95,9 @@ sealed interface PickerEmpty {
 fun isCustomEffort(recommended: String?, current: String?, options: List<String>): Boolean =
     options.isNotEmpty() && recommended != null && current != null && current != recommended
 
+/** What the model chip says about thinking: the option in force, or null when the model offers no thinking choice. */
+fun pillThinkingState(options: List<String>, current: String?): String? = current?.takeIf { options.isNotEmpty() }
+
 /**
  * SPEC §722: «Seleziona modello» — the model list with the «Effort» row at the top, the levels screen, and the
  * «second opinion from» list. A bottom sheet (full width on a phone, 640 dp at most on a wide screen).

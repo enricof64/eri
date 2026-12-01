@@ -20,4 +20,6 @@
     <string name="second_opinion_remove">Togli il secondo parere</string>
     <string name="second_opinion_hint_input">Premi invio per chiedere un secondo parere su questa conversazione</string>
     <string name="deep_search_remove">Togli Deep Search</string>
+    <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
+    <string name="pill_thinking">Thinking: %1$s</string>
 </resources>

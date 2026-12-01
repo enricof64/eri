@@ -149,8 +149,9 @@ function effortHtml({ caps, effort, t, escHtml, icon }) {
     + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div><p class="mpick-note">${escHtml(t('tab.chat.pick.effort_note'))}</p></div></div>`;
 }
 
-/** The model pill's label parts: name, tag and the small «not recommended» mark with the level's word. */
+/** The pill's thinking state, ALWAYS shown for a model that can think: the level alone, «Off» / «Medium»; '' = no choice. */
 export function pillMark({ caps, effort, t }) {
-  return isCustomEffort(caps, effort) ? effortWord(effort, t) : '';
+  if (!caps || !effort || !(caps.options || []).length) return '';
+  return effortWord(effort, t);
 }
 

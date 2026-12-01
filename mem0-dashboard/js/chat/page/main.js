@@ -307,19 +307,21 @@ function secondPickerHtml() {
   return '<div class="mpick-scrim" data-act="pop-close"></div><div class="mpick-pop mpick-pop--plus">' + CM.modelPickerHtml(pickerCtx('second')) + '</div>';
 }
 
-/** The model pill (name, tag, a small mark when the effort is not the recommended one) and its picker. */
+/** The model pill (name, tag, always the thinking state) and its picker. */
 function modelPillHtml(ro) {
   const opts = S.models || [];
   if (!opts.length) return '';
   const cur = pickOption(opts, S.modelChoice);
   const caps = reasonCaps();
   const mark = CM.pillMark({ caps, effort: reasonOption(), t });
+  const dotCls = reasonOption() === 'off' ? 'chat-pill-dot is-off' : 'chat-pill-dot';
+  const ariaMark = mark ? ', ' + escHtml(t('tab.chat.reason_select.pill', { state: mark })) : '';
   const name = cur.auto ? (cur.label || t('tab.chat.models.auto')) : cur.label;
   const open = S.pickScreen === 'model' || S.pickScreen === 'effort';
   return '<span class="chat-mpick-wrap"><button type="button" class="chat-pill chat-pill--model" data-act="pick-open" aria-haspopup="dialog"'
-    + ` aria-expanded="${open ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.models.label'))}: ${escHtml(name)}${mark ? ', ' + escHtml(mark) : ''}"${ro ? ' disabled' : ''}>`
+    + ` aria-expanded="${open ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.models.label'))}: ${escHtml(name)}` + ariaMark + `"${ro ? ' disabled' : ''}>`
     + `<span class="chat-pill-name">${escHtml(name)}</span>${tagHtml(cur.auto ? 'server' : cur.location, { t, escHtml })}`
-    + (mark ? `<span class="chat-pill-mark" title="${escHtml(t('tab.chat.pick.effort'))}"><span class="chat-pill-dot" aria-hidden="true"></span>${escHtml(mark)}</span>` : '')
+    + (mark ? `<span class="chat-pill-mark" title="${escHtml(t('tab.chat.pick.effort'))}"><span class="` + dotCls + `" aria-hidden="true"></span>${escHtml(mark)}</span>` : '')
     + `<span class="mmenu-caret" aria-hidden="true">\u25be</span></button>`
     + (open ? '<div class="mpick-scrim" data-act="pop-close"></div><div class="mpick-pop">' + CM.modelPickerHtml(pickerCtx(S.pickScreen)) + '</div>' : '')
     + '</span>';

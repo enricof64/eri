@@ -5,6 +5,7 @@ import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.ui.PICKER_MAIN_API
 import io.github.enricof64.eri.chat.ui.PickerGroups
 import io.github.enricof64.eri.chat.ui.isCustomEffort
+import io.github.enricof64.eri.chat.ui.pillThinkingState
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelThinking
 import kotlin.test.Test
@@ -45,6 +46,15 @@ class ModelPickerTest {
         assertFalse(isCustomEffort(null, "high", opts))
         assertFalse(isCustomEffort("medium", "high", emptyList()))
         assertFalse(isCustomEffort("medium", null, opts))
+    }
+
+    @Test fun theModelChipAlwaysCarriesTheThinkingStateOfAModelThatCanThink() {
+        val opts = listOf("off", "low", "medium", "high")
+        assertEquals("off", pillThinkingState(opts, "off"))
+        assertEquals("medium", pillThinkingState(opts, "medium"))
+        assertEquals("on", pillThinkingState(listOf("off", "on"), "on"))
+        assertNull(pillThinkingState(emptyList(), "off"))
+        assertNull(pillThinkingState(opts, null))
     }
 
     @Test fun recommendedIsTheDefaultLevelElseTheStartOptionAndOnlyAnOfferedOne() {

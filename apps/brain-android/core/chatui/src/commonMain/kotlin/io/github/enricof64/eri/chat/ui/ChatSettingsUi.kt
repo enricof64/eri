@@ -211,7 +211,7 @@ private fun ChatSettingsSubpage(
                 DropdownSettingRow(
                     title = stringResource(Res.string.settings_reasoning_level_title),
                     selected = prefs.reasoningLevel ?: "",
-                    options = listOf("" to stringResource(Res.string.settings_reasoning_level_default)) + levels.map { it to it },
+                    options = listOf("" to stringResource(Res.string.settings_reasoning_level_default)) + levels.map { it to levelName(it) },
                     onSelected = { vm.setReasoningLevel(it.takeIf { it.isNotEmpty() }) },
                     modifier = Modifier.padding(bottom = Space.md)
                 )

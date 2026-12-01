@@ -361,13 +361,15 @@
     <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
     <string name="read_only">Read only</string>
     <string name="read_only_here">This conversation can be read here but not continued.</string>
-    <string name="reasoning_level_high">High</string>
+    <!-- Thinking level names are terms of art (as in Claude Code): the same in every language, do not translate. -->
     <string name="reasoning_level_low">Low</string>
     <string name="reasoning_level_medium">Medium</string>
-    <string name="reasoning_level_xhigh">Extra high</string>
+    <string name="reasoning_level_high">High</string>
+    <string name="reasoning_level_xhigh">XHigh</string>
     <string name="reasoning_level_max">Max</string>
-    <string name="reasoning_selector_off">No reasoning</string>
-    <string name="reasoning_toggle">Reason</string>
+    <string name="reasoning_level_ultra">Ultra</string>
+    <string name="reasoning_selector_off">Off</string>
+    <string name="reasoning_toggle">On</string>
     <string name="reconnect_failed">Connection lost: the answer may already be ready.</string>
     <string name="remove_attachment">Remove attachment</string>
     <string name="rename">Rename</string>

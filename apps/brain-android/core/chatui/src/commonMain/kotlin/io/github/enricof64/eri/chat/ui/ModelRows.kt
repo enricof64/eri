@@ -53,5 +53,6 @@ fun levelName(level: String): String = when (level) {
     "high" -> stringResource(Res.string.reasoning_level_high)
     "xhigh" -> stringResource(Res.string.reasoning_level_xhigh)
     "max" -> stringResource(Res.string.reasoning_level_max)
+    "ultra" -> stringResource(Res.string.reasoning_level_ultra)
     else -> level.replaceFirstChar { it.uppercase() }
 }

@@ -92,7 +92,7 @@ export function optionText(option) {
   return { key: 'tab.chat.reason_select.level', level: option };
 }
 
-/** Locale key of a level's name (`low`/`medium`/`high`/`xhigh`); others are shown as sent. */
+/** Locale key of a level's name (`minimal`..`ultra`, fixed English terms in every language); others are shown as sent. */
 export function levelKey(level) {
-  return ['low', 'medium', 'high', 'xhigh'].includes(level) ? `tab.chat.reason_select.levels.${level}` : '';
+  return ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(level) ? `tab.chat.reason_select.levels.${level}` : '';
 }

@@ -21,8 +21,15 @@ test('isCustomEffort: only a level other than the recommended one marks the pill
   assert.equal(CM.isCustomEffort(CAPS, 'high'), true);
   assert.equal(CM.isCustomEffort(CAPS, 'off'), true);
   assert.equal(CM.isCustomEffort(null, 'high'), false);
-  assert.equal(CM.pillMark({ caps: CAPS, effort: 'medium', t }), '');
+});
+
+test('pillMark: the thinking state is always on the pill (Off, On, or the level), none without caps', () => {
+  assert.match(CM.pillMark({ caps: CAPS, effort: 'medium', t }), /levels\.medium/);
   assert.match(CM.pillMark({ caps: CAPS, effort: 'high', t }), /levels\.high/);
+  assert.match(CM.pillMark({ caps: CAPS, effort: 'off', t }), /reason_select\.off/);
+  assert.match(CM.pillMark({ caps: { options: ['off', 'on'] }, effort: 'on', t }), /reason_select\.on/);
+  assert.equal(CM.pillMark({ caps: null, effort: 'off', t }), '');
+  assert.equal(CM.pillMark({ caps: { options: [] }, effort: 'off', t }), '');
 });
 
 test('groupModels: local first; the first three API models and the selected one stay up, the rest are «more»', () => {

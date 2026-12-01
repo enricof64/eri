@@ -34,7 +34,7 @@ fun ModelPickerControl(
     val emptyName = (empty as? PickerEmpty.Named)?.label
     ModelSelector(
         models, selected, localModel = null, defaultModel = null, enabled = enabled,
-        effortMark = effort.option.takeIf { effort.marked },
+        thinkingState = pillThinkingState(effort.options, effort.option),
         onOpen = { open = true },
         fallbackName = fallbackName ?: emptyName.takeIf { selected == null },
         fallbackLocation = fallbackLocation,

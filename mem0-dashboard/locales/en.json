@@ -3376,16 +3376,20 @@
       "reason_on": "on",
       "reason_off": "off",
       "reason_select": {
+        "pill": "Thinking: {state}",
         "cost_hint": "Higher levels use more thinking tokens, billed as output.",
         "label": "Reasoning",
-        "off": "No reasoning",
-        "on": "Reasoning",
+        "off": "Off",
+        "on": "On",
         "level": "Reasoning · {level}",
         "levels": {
+          "minimal": "Minimal",
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "Extra high"
+          "xhigh": "XHigh",
+          "max": "Max",
+          "ultra": "Ultra"
         }
       },
       "send": "Send",

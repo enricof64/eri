@@ -1567,6 +1567,7 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-pill-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .chat-pill-mark { display: inline-flex; align-items: center; gap: 4px; color: var(--t2); font-size: 11.5px; }
 .chat-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.chat-pill-dot.is-off { background: var(--t3); }
 .mpick-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 41; width: 380px; max-width: calc(100vw - 24px);
   max-height: min(70vh, 540px); display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg); border: 1px solid var(--line2); border-radius: 18px; box-shadow: var(--ask-shadow); }
