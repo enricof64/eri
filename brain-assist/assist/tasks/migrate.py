@@ -39,7 +39,7 @@ async def caldav_for(user_id: str) -> CalDavBackend:
     creds = resolve._caldav_creds(*cfgs)
     if not creds:
         raise SystemExit(f"{user_id}: no CalDAV/Nextcloud connector linked — link it first")
-    return CalDavBackend(*creds, tz=home_tz())
+    return await CalDavBackend(*creds, tz=home_tz()).discover()
 
 
 def parse_map(items: List[str]) -> Dict[str, str]:

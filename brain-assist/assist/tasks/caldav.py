@@ -37,6 +37,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from brain_core import dav, netguard
+
 from .. import http
 from ..errors import ApiError
 from . import ical, vtodo
@@ -131,13 +133,28 @@ class CalDavBackend:
         # an explicit DAV path is used as is; otherwise the Nextcloud layout.
         # Only the PATH is looked at: a host called `dav` is not a DAV path.
         explicit = "/dav/" in f"{urlsplit(u).path}/"
-        self.home = f"{u}/" if explicit else f"{u}/remote.php/dav/calendars/{quote(user)}/"
-        sp = urlsplit(self.home)
-        self.origin = f"{sp.scheme}://{sp.netloc}"
-        self.home_path = sp.path
+        self._typed_url, self._password = u, password
+        self._set_home(f"{u}/" if explicit else f"{u}/remote.php/dav/calendars/{quote(user)}/")
         self.user = user
         self._auth = httpx.BasicAuth(user, password)
         self.tz = tz
+
+    def _set_home(self, home: str) -> None:
+        self.home = home
+        sp = urlsplit(home)
+        self.origin = f"{sp.scheme}://{sp.netloc}"
+        self.home_path = sp.path
+
+    async def discover(self) -> "CalDavBackend":
+        """RFC 6764 discovery (SPEC §784.2c): ask the server where the calendars are
+        instead of assuming Nextcloud for every URL without `/dav/`. An explicit `/dav/`
+        URL is used as typed; when the server does not answer discovery the legacy
+        Nextcloud layout stays, so nothing that worked stops working. Call once, right
+        after building the backend (the resolver does)."""
+        found = await dav.aensure("caldav", self._typed_url, self.user, self._password)
+        if found and found.home:
+            self._set_home(found.home)
+        return self
 
     # ── transport ───────────────────────────────────────────────────────────
     async def _req(self, method: str, url: str, *, body: Optional[str] = None,
@@ -145,6 +162,10 @@ class CalDavBackend:
         h = dict(headers or {})
         if body is not None and "Content-Type" not in h:
             h["Content-Type"] = "application/xml; charset=utf-8"
+        try:
+            await netguard.guard(url, "caldav")
+        except netguard.BlockedURL as e:
+            raise ApiError(502, "tasks.provider_error", f"task server address refused ({e})")
         try:
             r = await http.client().request(method, url, auth=self._auth, headers=h,
                                             content=body.encode() if body is not None else None,

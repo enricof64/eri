@@ -6493,6 +6493,9 @@
     }
   },
   "connector": {
+    "carddav": {
+      "unlocks": "Contacts: your address book and Monica stay in step, in People and in chat."
+    },
     "paperless": {
       "summary": "Scanned and archived documents, routed by tag.",
       "unlocks": "Scanned documents, searchable and citable in chat.",

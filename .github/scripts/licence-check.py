@@ -38,6 +38,8 @@ NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
 # file, so they cannot come back into a published image unnoticed.
 ACCEPTED = {
     "caldav": "GPL-3.0-or-later OR Apache-2.0: used under Apache-2.0",
+    "radicale": "GPL-3.0-or-later: CI only (.github/requirements-providers.txt, workflow providers.yml), "
+                "a test CardDAV/CalDAV server that is only talked to over the network; in no image",
 }
 
 BAD = re.compile(r"(?i)\bA?GPL\b|General Public License|SSPL|Server Side Public|BUSL|Business Source|"

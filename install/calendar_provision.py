@@ -9,7 +9,7 @@ free for the password):
 
 `pending`  prints the ids of the people who have no calendar yet (active humans
            with neither a `caldav` nor a `nextcloud` connection).
-`link U`   reads the person's CalDAV password from STDIN (never from argv, never
+`link U`   (also creates their `contacts` address book) reads the person's CalDAV password from STDIN (never from argv, never
            printed), creates their calendar `Personal` (events and tasks) on the
            server, and saves the `caldav` connection through the same API the
            dashboard uses: the registry seals the password like any other
@@ -35,6 +35,12 @@ MKCOL = ('<?xml version="1.0" encoding="utf-8"?>'
          '<displayname>Personal</displayname>'
          '<C:supported-calendar-component-set><C:comp name="VEVENT"/><C:comp name="VTODO"/>'
          '</C:supported-calendar-component-set></prop></set></mkcol>')
+
+
+MKCOL_BOOK = ('<?xml version="1.0" encoding="utf-8"?>'
+              '<mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><set><prop>'
+              '<resourcetype><collection/><C:addressbook/></resourcetype>'
+              '<displayname>Contacts</displayname></prop></set></mkcol>')
 
 
 def fail(msg):
@@ -79,6 +85,18 @@ def link(user):
             fail(f"creating the calendar for {user}: HTTP {e.code} (is the account in the server?)")
     except urllib.error.URLError as e:
         fail(f"creating the calendar for {user}: {type(e.reason).__name__}")
+    # The person's address book too (SPEC §784.2c): Radicale speaks CardDAV on the same
+    # server (proved by install/carddav_check.py). The phone can sync it (DAVx5, iOS); to
+    # keep it in step with Monica the person adds a «Rubrica (CardDAV)» connection.
+    req = urllib.request.Request(f"{url}/contacts/", data=MKCOL_BOOK.encode(), method="MKCOL", headers={
+        "Authorization": f"Basic {auth}", "Content-Type": "application/xml"})
+    try:
+        urllib.request.urlopen(req, timeout=30).close()
+    except urllib.error.HTTPError as e:
+        if e.code != 405:           # 405 = already there
+            print(f"warning: no address book for {user}: HTTP {e.code}", file=sys.stderr)
+    except urllib.error.URLError as e:
+        print(f"warning: no address book for {user}: {type(e.reason).__name__}", file=sys.stderr)
     api("PUT", f"/v1/users/{user}/services/caldav", {"config": {
         "url": url, "user": user, "password": pwd}})
     print(f"ok {user}")

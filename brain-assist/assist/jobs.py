@@ -561,6 +561,13 @@ async def job_matrix_monica(params: Dict[str, Any]) -> Dict[str, Any]:
     return await job(params)
 
 
+async def job_notes_mirror(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §784.2b: each person's internal notes written, one way, into a Markdown folder an
+    admin declared (`NOTES_MIRROR_ROOTS`). Off unless that variable is set."""
+    from . import notes_markdown
+    return await notes_markdown.job(params)
+
+
 async def job_notify_digest(params: Dict[str, Any]) -> Dict[str, Any]:
     """SPEC §775: send the notification digest of whoever's slot has come (the proactive worker also does it every minute)."""
     from . import notify_digest
@@ -579,6 +586,7 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "self-review": job_self_review,
     "agents-backup": job_agents_backup,
     "matrix-monica": job_matrix_monica,
+    "notes-mirror": job_notes_mirror,
     # historical name of the job, before the project's rename: the cron of
     # an existing installation still calls it that
     "mail-jarvis": job_mail_autoreply,

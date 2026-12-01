@@ -7,6 +7,7 @@ from datetime import datetime
 
 import httpx
 
+from brain_core import dav as _dav
 from brain_core.connectors.caldav import collection_url, collections_home, parse_collections
 from brain_core.connectors.caldav import creds_for as caldav_creds_for
 from brain_core.scopes.labels import calendar_label
@@ -141,6 +142,7 @@ async def _ingest_calendar_one(owner: str, cfg: dict, url: str, user: str, passw
     start = (datetime.now() - timedelta(days=days_back)).strftime("%Y%m%dT000000Z")
     end = (datetime.now() + timedelta(days=days_fwd)).strftime("%Y%m%dT000000Z")
     auth = (user, password)
+    await _dav.aensure("caldav", url, user, password)   # RFC 6764; None = the legacy rule
     home, origin = caldav_home(url, user)
     # `only_user` is not a detail: `known` ends up in the stale computation
     # (`set(known) - live_ids`), and without the filter one user's pass would

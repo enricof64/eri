@@ -11,15 +11,24 @@
 #    monica-db   MariaDB for Monica (internal network only)
 #    monica      Monica 4 (Laravel). Published on SB_MONICA_PORT (loopback by
 #                default): put your reverse proxy in front for the web UI.
-#    vdirsyncer  CardDAV sync Nextcloud (master, «a wins») ⇄ Monica. Its
-#                config.tmpl points at http://monica:80, i.e. the service here.
+#    vdirsyncer  CardDAV sync, one pair PER PERSON: the address book each person
+#                saved in Settings → Connected modules → «Rubrica (CardDAV)»
+#                (any CardDAV server: Nextcloud, Radicale, Baikal, SOGo…) ⇄ that
+#                person's Monica (their Monica connection needs the login e-mail).
+#                The pairs come from mem0-api (`/v1/internal/contacts/sync-plan`).
+#                The historical single pair from the environment (below) still
+#                works unchanged. Monica is http://monica:80, the service here.
 #
 #  Required in .env: MONICA_APP_KEY (base64:… from `php artisan key:generate
 #  --show`), MONICA_DB_PASSWORD, MONICA_DB_ROOT_PASSWORD, MONICA_APP_URL.
-#  For the sync, also: NEXTCLOUD_URL, NC_DAV_USER, NC_DAV_APP_PASSWORD (a
-#  Nextcloud app password), MONICA_DAV_EMAIL and MONICA_TOKEN (a Monica API
-#  token of that account). Without NC_DAV_APP_PASSWORD vdirsyncer idles and
-#  says so in its log. Then point ERI at it: MONICA_URL=http://monica:80.
+#  For the sync, per person: a «Rubrica (CardDAV)» connection and their Monica
+#  connection (API token + login e-mail). A CardDAV address on your LAN needs
+#  OUTBOUND_ALLOWED_NETWORKS (or _HOSTS) in .env: CardDAV is a new kind of
+#  connection, so the SSRF guard refuses private addresses unless allowed
+#  (OUTBOUND_GUARD_MODE=warn only logs). Optional historical single pair:
+#  NEXTCLOUD_URL, NC_DAV_USER, NC_DAV_APP_PASSWORD (a Nextcloud app password),
+#  MONICA_DAV_EMAIL and MONICA_TOKEN. With neither, vdirsyncer idles and says so
+#  in its log. Then point ERI at Monica: MONICA_URL=http://monica:80.
 # =============================================================================
 
 services:
@@ -99,6 +108,9 @@ services:
       NC_DAV_APP_PASSWORD: ${NC_DAV_APP_PASSWORD:-}
       MONICA_TOKEN: ${MONICA_TOKEN:-}
       MONICA_DAV_EMAIL: ${MONICA_DAV_EMAIL:-}
+      # where the per-person pairs come from (SPEC §784.2c)
+      MEM0_API: http://mem0-api:8050
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
     volumes:
       - vdirsyncer-status:/data/status
     depends_on:

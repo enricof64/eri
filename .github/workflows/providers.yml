@@ -1,0 +1,74 @@
+# Provider checks (SPEC §784.3): ERI's own code against a REAL light server, not a mock.
+#
+# Today: CardDAV and CalDAV discovery, vCard round-trip, the outbound guard, the per-person
+# sync plan and the real `vdirsyncer`, against Radicale (pip, pinned by hash; no Docker, a
+# few seconds). Block B adds WebDAV servers here (rclone, SFTPGo). The servers are only
+# talked to over the network: nothing of them is shipped or linked.
+#
+# Own workflow on purpose (not a job of install-smoke.yml): it stays out of the files the
+# CI-reduction branches touch, and it is cheap enough to run on every PR on its paths.
+# Not in the «Checks result» gate of pr.yml, like install-smoke and migrations; the merge
+# train runs it on the merged tree when the batch touches these paths.
+name: Providers
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/brain_core/dav.py
+      - packages/brain_core/netguard.py
+      - packages/brain_core/contacts_sync.py
+      - packages/brain_core/connectors/carddav.py
+      - packages/brain_core/connectors/caldav.py
+      - packages/brain_core/files/**
+      - vdirsyncer/**
+      - install/carddav_check.py
+      - install/calendar_provision.py
+      - .github/requirements-providers.*
+      - .github/workflows/providers.yml
+  workflow_dispatch:
+  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: providers-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  radicale:
+    name: Radicale (CardDAV + CalDAV)
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - name: Install Radicale and vdirsyncer (hashed lock)
+        run: pip install --require-hashes -r .github/requirements-providers.lock
+      - name: Start Radicale
+        run: |
+          d="$RUNNER_TEMP/radicale"; mkdir -p "$d/data"
+          pw="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
+          echo "::add-mask::$pw"
+          echo "RADICALE_PW=$pw" >> "$GITHUB_ENV"
+          printf 'alice:%s\n' "$pw" > "$d/users"
+          cat > "$d/config" <<EOF
+          [server]
+          hosts = 127.0.0.1:5233
+          [auth]
+          type = htpasswd
+          htpasswd_filename = $d/users
+          htpasswd_encryption = plain
+          [storage]
+          filesystem_folder = $d/data
+          [rights]
+          type = owner_only
+          EOF
+          nohup python3 -m radicale --config "$d/config" > "$d/log" 2>&1 &
+          for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:5233/ && break; sleep 1; done
+      - name: CardDAV, CalDAV discovery, guard, plan, vdirsyncer
+        run: PYTHONPATH=packages python3 install/carddav_check.py http://127.0.0.1:5233 alice "$RADICALE_PW" --vdirsyncer

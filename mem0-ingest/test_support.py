@@ -112,6 +112,7 @@ _LOAD_COUNTER = [0]
 # Healthchecks ping, and pins the values the tests take for granted.
 _BASE_ENV = {
     "AUTOTAG_ENABLED": "0",
+    "DAV_DISCOVERY": "off", "OUTBOUND_GUARD_MODE": "off",   # no network in tests
     "HC_PING_URL": "",
     "BRAIN_REST_TOKEN": "",
     "INGEST_USER": "alice",

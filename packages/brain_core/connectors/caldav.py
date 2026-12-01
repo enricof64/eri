@@ -5,6 +5,7 @@ from html import unescape
 from typing import Dict, List, Tuple
 from urllib.parse import urlsplit
 
+from .. import dav
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 
@@ -64,7 +65,7 @@ def creds_for(owner: str, cfg: Dict, nextcloud_cfg: Dict,
     return url.rstrip("/"), user, pwd
 
 
-def dav_root(url: str) -> str:
+def dav_root(url: str, user: str = "") -> str:
     """Radice DAV da un URL di connessione.
 
     Un URL che contiene già `/dav/` è un percorso CalDAV esplicito e si usa tale
@@ -74,6 +75,11 @@ def dav_root(url: str) -> str:
     arriva ai calendari dal principal.
     """
     u = (url or "").rstrip("/")
+    # Scoperta RFC 6764 riuscita (`brain_core.dav.ensure`): il server ha dichiarato
+    # dove stanno i calendari, quindi l'URL scritto dalla persona NON è Nextcloud e
+    # non si allunga. Funzione pura: legge solo la cache, mai la rete.
+    if user and dav.cached("caldav", url, user):
+        return u
     # La barra finale si rimette PRIMA del confronto. Cercare `/dav/` in un URL
     # già ripulito è un caso limite che sbaglia in silenzio: la forma più ovvia
     # che un utente incolla, `https://host/dav/`, diventa `https://host/dav` e
@@ -94,6 +100,10 @@ def collections_home(url: str, user: str) -> Tuple[str, str]:
     percorsi assoluti senza schema né host: per farne un URL servono entrambi.
     """
     u = (url or "").rstrip("/")
+    found = dav.cached("caldav", url, user)
+    if found:      # la scoperta ha trovato il servizio: la home è quella dichiarata dal server
+        sp = urlsplit(found.home)
+        return found.home, f"{sp.scheme}://{sp.netloc}"
     home = f"{u}/" if "/dav/" in f"{u}/" else f"{u}/remote.php/dav/calendars/{user}/"
     sp = urlsplit(home)
     # Un URL senza schema non ha un'origine: tornare `://` produrrebbe un URL

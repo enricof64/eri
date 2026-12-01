@@ -39,7 +39,7 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 if os.environ.get("ASSIST_TEST_LANG"):
     os.environ["ASSIST_LANG"] = os.environ["ASSIST_TEST_LANG"]
 os.environ.update({
-    "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
+    "OUTBOUND_GUARD_MODE": "off", "DAV_DISCOVERY": "off", "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
     "LITELLM_BASE": "http://llm/v1", "LITELLM_KEY": "k", "HA_URL": "http://ha",
     "HA_TOKEN": "hatok", "SEARXNG_URL": "http://searx",
     # vuote apposta: il container di sviluppo le imposta, e i test non devono

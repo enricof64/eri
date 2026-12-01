@@ -1,0 +1,5 @@
+# providers.yml (SPEC §784): light real servers + the sync tool, run by install/carddav_check.py.
+# Servers are only talked to over the network (Radicale is GPL-3.0, vdirsyncer BSD-3-Clause); nothing here is shipped.
+radicale>=3.9,<4
+vdirsyncer>=0.21,<1
+httpx>=0.28,<1

@@ -263,6 +263,7 @@
   "tab.sistema.svc.badge_unset": "non configurato",
   "tab.sistema.svc.docs": "documentazione",
   "tab.sistema.svc.unlocks": "Sblocca: {text}",
+  "connector.carddav.unlocks": "I tuoi contatti: rubrica e Monica restano allineati, in Persone e in chat.",
   "tab.sistema.svc.env_warning": "Le credenziali arrivano oggi dalle variabili d'ambiente del compose. Salvarle qui le sposta nel registro, che ha la precedenza.",
   "tab.sistema.svc.from_env": "dall'ambiente: {value}",
   "tab.sistema.svc.current": "attuale: {value}",

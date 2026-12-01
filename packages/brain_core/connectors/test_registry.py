@@ -56,7 +56,7 @@ TOOL_KEYS = {"mealie",
              # SPEC §96: the caller's FreshRSS feeds for ERI News
              "freshrss",
              # SPEC §640: the caller's own TRIP token (header mapped by the operator)
-             "trip"}
+             "trip", "carddav"}
 
 # Tutto ciò che il catalogo storico non ha.
 NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS

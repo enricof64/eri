@@ -329,9 +329,31 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 |---|---|---|---|
 | `MCP_SECRET_KEY` | no | (empty) | Key that encrypts MCP auth secrets (Fernet key or passphrase of 32+ characters) |
 | `MCP_SECRET_KEY_FILE` | no | (empty) | Same key read from a file (preferred) |
-| `MCP_ALLOWED_NETWORKS` | no | (empty) | CIDR ranges the SSRF guard lets through (LAN, Docker network) |
-| `MCP_ALLOWED_HOSTS` | no | (empty) | Host names the SSRF guard lets through |
+| `MCP_ALLOWED_NETWORKS` | no | (empty) | CIDR ranges the SSRF guard lets through (LAN, Docker network). Also read as `OUTBOUND_ALLOWED_NETWORKS`, which wins |
+| `MCP_ALLOWED_HOSTS` | no | (empty) | Host names the SSRF guard lets through. Also read as `OUTBOUND_ALLOWED_HOSTS`, which wins |
 | `MCP_OWNERS` | no | (empty) | Who may add, change or delete MCP servers; empty = MAIL_OWNERS |
+
+## Outbound guard and DAV discovery (SPEC §784)
+
+The same SSRF guard as for MCP servers now covers the CalDAV and CardDAV addresses people type (mem0-api, brain-assist, the contacts sync).
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `OUTBOUND_ALLOWED_NETWORKS` | no | (empty) | CIDR ranges a typed DAV address may point into (your LAN, the Docker network); falls back to `MCP_ALLOWED_NETWORKS` |
+| `OUTBOUND_ALLOWED_HOSTS` | no | (empty) | Host names a typed DAV address may use (e.g. `caldav` for the bundled Radicale); falls back to `MCP_ALLOWED_HOSTS` |
+| `OUTBOUND_GUARD_MODE` | no | `auto` | `auto`: **warn** (log the host, connect anyway) for CalDAV/Nextcloud, which existed before the guard, and **enforce** for CardDAV and every new kind of connection; `warn` / `enforce` force one mode for all. `off` is for tests |
+| `DAV_DISCOVERY` | no | `on` | `off` = never run RFC 6764 discovery: only the legacy URL rules (`/dav/` is a CalDAV home, anything else is Nextcloud) |
+
+## brain-assist: notes as Markdown (SPEC §784.2b)
+
+Export and import are on by default (`GET /v1/notes/export`, `POST /v1/notes/import`); the nightly mirror is **off** until you declare a folder.
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `NOTES_MIRROR_ROOTS` | no | (empty = mirror off) | `alice=/srv/alice/notes;bob=/srv/bob/notes`: folders (bind-mounted into brain-assist, writable) that the `notes-mirror` job fills, one way, with each person's notes as an Obsidian-compatible vault. ERI only overwrites files it wrote itself |
+| `NOTES_IMPORT_MAX_MB` | no | `200` | Largest `.zip` the import accepts |
+
+Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror` (body `{"dry_run": true}` shows what it would do).
 
 ## brain-assist: multi-user rules (SPEC §31)
 

@@ -47,6 +47,7 @@ TARGETS=(
   # CI test runner: one file for every Python of the matrix, hence --universal.
   ".github/requirements-ci.lock          3.14.8  any  .github/requirements-ci.txt"
   ".github/requirements-smoke.lock       3.14.8  any  .github/requirements-smoke.txt"
+  ".github/requirements-providers.lock   3.14.8  any  .github/requirements-providers.txt"
 )
 
 want=("$@")

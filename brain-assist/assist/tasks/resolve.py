@@ -86,5 +86,5 @@ async def _resolve(user_id: str) -> Resolved:
 
     creds = _caldav_creds(tasks_cfg, await _conf("caldav", user_id), await _conf("nextcloud", user_id))
     if creds:
-        return Resolved(CalDavBackend(*creds, tz=tz), "caldav", None, default_list)
+        return Resolved(await CalDavBackend(*creds, tz=tz).discover(), "caldav", None, default_list)
     return Resolved(None, "", "not_linked")

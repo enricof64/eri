@@ -6595,6 +6595,9 @@
     }
   },
   "connector": {
+    "carddav": {
+      "unlocks": "I tuoi contatti: rubrica e Monica restano allineati, in Persone e in chat."
+    },
     "paperless": {
       "summary": "Documenti scansionati e archiviati, instradati per tag.",
       "unlocks": "Documenti scansionati, ricercabili e citabili in chat.",

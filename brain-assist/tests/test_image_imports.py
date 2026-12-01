@@ -1,4 +1,4 @@
-"""The brain-assist image carries ONLY ``packages/brain_core/instance.py``
+"""The brain-assist image carries ONLY ``packages/brain_core/{instance,netguard,dav}.py``
 (Dockerfile: ``COPY packages/brain_core/instance.py /app/brain_core/instance.py``).
 The test environment puts the whole of ``packages/`` on the path, so an import
 of ``brain_core.scopes`` (or anything else of brain_core) passes every test and
@@ -18,7 +18,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ASSIST = HERE.parent / "assist"
-INSTANCE = HERE.parent.parent / "packages" / "brain_core" / "instance.py"
+CORE = HERE.parent.parent / "packages" / "brain_core"
+# The files the Dockerfile copies into /app/brain_core/ (one COPY line): keep this list equal to it.
+IMAGE_CORE = ("instance", "netguard", "dav")
 
 
 def _brain_core_imports(tree: ast.AST):
@@ -35,20 +37,21 @@ def _brain_core_imports(tree: ast.AST):
                 yield node.module
 
 
-def test_assist_imports_only_brain_core_instance():
+def test_assist_imports_only_the_brain_core_files_of_the_image():
     bad = []
     for f in sorted(ASSIST.rglob("*.py")):
         for name in _brain_core_imports(ast.parse(f.read_text(encoding="utf-8"), str(f))):
-            if name != "brain_core.instance":
+            if name.split(".", 1)[1] not in IMAGE_CORE:
                 bad.append(f"{f.relative_to(ASSIST.parent)}: {name}")
-    assert not bad, ("the brain-assist image has only brain_core/instance.py: copy what you need "
+    assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav}.py: copy what you need "
                      "(see assist/tickets/sync/rules.py) instead of importing it: " + "; ".join(bad))
 
 
 def test_assist_main_imports_with_the_image_layout(tmp_path):
     app = tmp_path / "app"
     (app / "brain_core").mkdir(parents=True)
-    shutil.copy(INSTANCE, app / "brain_core" / "instance.py")
+    for mod in IMAGE_CORE:
+        shutil.copy(CORE / f"{mod}.py", app / "brain_core" / f"{mod}.py")
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
     env.update(PYTHONPATH=f"{app}{os.pathsep}{HERE.parent}", PYTHONDONTWRITEBYTECODE="1",
                CHAT_HISTORY_STORE=str(tmp_path / "history.sqlite"))

@@ -256,6 +256,7 @@
   "tab.sistema.svc.badge_unset": "not configured",
   "tab.sistema.svc.docs": "documentation",
   "tab.sistema.svc.unlocks": "Unlocks: {text}",
+  "connector.carddav.unlocks": "Contacts: your address book and Monica stay in step, in People and in chat.",
   "tab.sistema.svc.env_warning": "Credentials currently come from the compose environment variables. Saving them here moves them into the registry, which takes precedence.",
   "tab.sistema.svc.from_env": "from the environment: {value}",
   "tab.sistema.svc.current": "current: {value}",

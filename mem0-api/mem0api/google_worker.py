@@ -16,6 +16,7 @@ import time
 from typing import Any, Dict, Optional
 
 import httpx
+from brain_core import dav as _dav
 from brain_core.connectors.caldav import collections_home, creds_for
 
 from . import google_api as gapi
@@ -77,6 +78,7 @@ def nextcloud_account(user: str):
 
 async def _dav_for(user: str) -> Dav:
     url, usr, pwd = await asyncio.to_thread(nextcloud_account, user)
+    await _dav.aensure("caldav", url, usr, pwd)
     home, _origin = collections_home(url, usr)
     return Dav(home, usr, pwd)
 

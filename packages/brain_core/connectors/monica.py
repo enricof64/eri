@@ -19,6 +19,9 @@ class Monica(Connector):
               help="Lascia vuoto per usare l'istanza predefinita del server."),
         field("token", "API token", "secret", required=True,
               help="Monica → Impostazioni → API → crea un token."),
+        field("dav_email", "Monica login e-mail", "text", placeholder="alice@example.com",
+              help="Only for the address-book sync (CardDAV connector): the e-mail you log in to Monica "
+                   "with. The token is the CardDAV password."),
     ]
     env = {"url": "MONICA_URL", "token": "MONICA_TOKEN"}
     consumers = ["mem0-api", "mem0-ingest"]

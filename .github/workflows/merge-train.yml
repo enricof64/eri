@@ -68,7 +68,7 @@ jobs:
           fi
           files=$(git diff --name-only "$base" HEAD)
           # Same rules as `Mode` in pr.yml, applied to the whole batch.
-          rilevante=true; android=true; ios=false; smoke=false; migrazioni=false
+          rilevante=true; android=true; ios=false; smoke=false; migrazioni=false; providers=false
           if [ -z "$files" ] || ! grep -qvE '(\.md$|^docs/|^LICENSE|^\.github/(ISSUE_TEMPLATE/|PULL_REQUEST_TEMPLATE))' <<<"$files"; then
             rilevante=false
           fi
@@ -78,16 +78,17 @@ jobs:
              | grep -vE '\.md$' | grep -vE '^apps/brain-android/core/.*/src/android(Main|UnitTest|InstrumentedTest)/' | grep -q .; then ios=true; fi
           grep -qE '^(install\.sh$|install/|secrets/|docker-compose\.yml$|\.github/install-smoke/|\.github/workflows/install-smoke\.yml$)' <<<"$files" && smoke=true
           grep -qE '^(packages/brain_core/db/|scripts/migrations_gate\.py$|scripts/migrations_roundtrip\.py$|scripts/migrate-down\.sh$|docker-compose\.yml$|\.github/workflows/migrations\.yml$)' <<<"$files" && migrazioni=true
+          grep -qE '^(packages/brain_core/(dav|netguard|contacts_sync)\.py$|packages/brain_core/(files/|connectors/(carddav|caldav)\.py)|vdirsyncer/|install/(carddav_check|calendar_provision)\.py$|\.github/requirements-providers\.|\.github/workflows/providers\.yml$)' <<<"$files" && providers=true
           {
             echo "rilevante=$rilevante"; echo "android=$android"; echo "ios=$ios"
-            echo "smoke=$smoke"; echo "migrazioni=$migrazioni"
+            echo "smoke=$smoke"; echo "migrazioni=$migrazioni"; echo "providers=$providers"
           } >> "$GITHUB_OUTPUT"
           {
             echo "## Merge train $GITHUB_REF_NAME"
             echo
             echo "Base: \`$base\`. Heavy checks needed: **$rilevante** (false = documentation only)."
             echo
-            echo "Extras: android=$android ios=$ios install-smoke=$smoke migrations=$migrazioni"
+            echo "Extras: android=$android ios=$ios install-smoke=$smoke migrations=$migrazioni providers=$providers"
             echo
             git log -1 --format='%b' HEAD | grep -E '^Train-' || true
           } >> "$GITHUB_STEP_SUMMARY"
@@ -161,13 +162,21 @@ jobs:
     permissions:
       contents: read
 
+  providers:
+    name: Providers
+    needs: [checks, modo]
+    if: needs.modo.outputs.providers == 'true'
+    uses: ./.github/workflows/providers.yml
+    permissions:
+      contents: read
+
   gate:
     name: Train result
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     # `always()`: a skipped job is not red, but a failed dependency must still
     # reach this job, or the run would look cancelled-or-skipped instead of red.
     if: always()
-    needs: [modo, checks, tests, images, android, ios, install-smoke, migrations]
+    needs: [modo, checks, tests, images, android, ios, install-smoke, migrations, providers]
     timeout-minutes: 5
     permissions:
       contents: read
@@ -187,6 +196,7 @@ jobs:
           IOS: ${{ needs.ios.result }}
           SMOKE: ${{ needs.install-smoke.result }}
           MIGRAZIONI: ${{ needs.migrations.result }}
+          PROVIDERS: ${{ needs.providers.result }}
         run: |
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
           {
@@ -202,13 +212,14 @@ jobs:
             echo "| iOS compile | \`$IOS\` |"
             echo "| Install smoke | \`$SMOKE\` |"
             echo "| Migrations | \`$MIGRAZIONI\` |"
+            echo "| Providers | \`$PROVIDERS\` |"
           } >> "$GITHUB_STEP_SUMMARY"
           stato() {
             gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
               -f state="$1" -f context="Train CI" -f description="$2" \
               -f target_url="$URL_RUN" >/dev/null || echo "::warning::could not write the «Train CI» status"
           }
-          if [ "$MODO" = success ] && [ "$CODICE" = success ] && ok "$TEST" && ok "$IMMAGINI" && ok "$ANDROID" && ok "$IOS" && ok "$SMOKE" && ok "$MIGRAZIONI"; then
+          if [ "$MODO" = success ] && [ "$CODICE" = success ] && ok "$TEST" && ok "$IMMAGINI" && ok "$ANDROID" && ok "$IOS" && ok "$SMOKE" && ok "$MIGRAZIONI" && ok "$PROVIDERS"; then
             stato success "completo: tests, images, android, extras green on the merged tree"
             echo "All green: the script may merge this train." >> "$GITHUB_STEP_SUMMARY"
             exit 0

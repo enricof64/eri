@@ -8,6 +8,7 @@ from brain_core.connectors.caldav import (
     has_calendar as _caldav_has_calendar,
     parse_collections as _caldav_parse_collections,
 )
+from brain_core import dav as _dav
 from brain_core.retrieval import calendar_sources
 from brain_core.scopes import labels as _labels
 import re
@@ -105,6 +106,7 @@ def _caldav_access(creds: tuple, only=None) -> Dict[str, Tuple[Optional[bool], s
     import httpx as _httpx
     url, user, password = creds
     try:
+        _dav.ensure("caldav", url, user, password)
         home, _origin = _caldav_collections_home(url, user)
         r = _httpx.request("PROPFIND", home, content=_CALDAV_PROPFIND_ACL, auth=(user, password),
                            headers={"Depth": "1", "Content-Type": "application/xml"}, timeout=15)
@@ -138,7 +140,8 @@ def _caldav_calendars(creds: Optional[tuple] = None, only=None):
     url, user, password = creds if creds is not None else (NC_URL, NC_USER, NC_PASS)
     if not (url and user and password):
         raise HTTPException(503, "Nextcloud CalDAV is not configured")
-    client = caldav.DAVClient(url=_caldav_dav_root(url),
+    _dav.ensure("caldav", url, user, password)          # RFC 6764; None = the legacy rule applies
+    client = caldav.DAVClient(url=_caldav_dav_root(url, user),
                               username=user, password=password)
     home, origin = _caldav_collections_home(url, user)
     r = _httpx.request("PROPFIND", home, content=_CALDAV_PROPFIND, auth=(user, password),

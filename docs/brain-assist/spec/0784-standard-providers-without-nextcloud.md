@@ -1,6 +1,6 @@
 ## 784. Standard providers: ERI without Nextcloud (2026-11-30, branch `docs/standard-providers-20261130`)
 
-Design and plan only, no code. The repository will be public (AGPL-3.0-only). Someone who clones it should not need
+Design and plan. **Blocks C and D are implemented** (§784.8, branch `track/providers`); A and B are not. The repository will be public (AGPL-3.0-only). Someone who clones it should not need
 Nextcloud, and we should not build our own file manager, address book or note editor to make that true (ERI Task and ERI Note
 were internalised on purpose; files are not). The rule of this section: **speak a standard (WebDAV, CardDAV, CalDAV,
 IMAP/SMTP, S3), say what it was tried with, and prove it in CI against a light server.** Nothing here is implemented; every
@@ -20,10 +20,10 @@ exists but a Nextcloud assumption leaks. «Separable» = how much code has to mo
 | Attachments «save to my cloud» | Nextcloud only (Paperless is the other target, for documents) | `brain-assist/assist/docstores.py:221-456` (`NextcloudConf`, `list_dir`, `resolve_folder`, `make_folders`, `free_name`, `put_new`, `put_replace`, `nextcloud_link`); tool `nextcloud_upload` `tools/files.py:277-413`; the name is also in `tools/__init__.py:229`, `tools/packs.py:148`, `ephemeral.py:63`, `undo_log.py:132`, `eval/policy.py:19` | tied · **high** (about ten functions behind one dataclass; the tool name is the wide part) |
 | Project folders (chat projects, §21) | Nextcloud **and `local`** | `project_folders.py:49-51` already has `PROVIDERS = (nextcloud, local)` and the stored model carries `provider` (`knowledge_folders[{provider,path}]`). `local` (`project_local.py`, §21.10) is **read-only server folders**, admin roots `PROJECT_FOLDER_LOCAL_ROOTS`, allowed people `PROJECT_FOLDER_LOCAL_USERS`, realpath containment, secret files never listed: it was built for code repositories and nobody remembers it is a ready-made «local folder» provider. The rest of the module is typed on `NextcloudConf` (`conf_for :261`, `_propfind :288`, `ProjectFolders :664`, reindex `:1230+`); saving an answer writes to Nextcloud only | mixed · **medium** (~30 call sites, but the data model is already provider-aware) |
 | Work project links (ERI Work §62, §104) | Nextcloud (`nextcloud_folder`) and ERI Note folder (`note_folder`) | `work_hub.py:587-720`, `work_merge.py:271`. They use the **space's** Nextcloud connector, never the person's. `note_folder` calls the Nextcloud Notes API directly (`work_hub.py:588,613`), so a work project's «Note» tab needs Nextcloud even for a person whose notes live in the internal store: §246.3 says work spaces have **no** notes (`work_space`) | tied · **medium** |
-| Notes | Nextcloud Notes **or ERI's own store** (§246) | Selector `assist/notes_backend.py`, routes `assist/notes.py`, store `mem0-api/notes_store.py` (migration 0014), `assist/notes_migrate.py`, one contract suite run per backend (`tests/test_notes_contract.py`). Written-once choice: a person is never flipped by a lookup (§246.3). First use without a connector records `internal`. The quickstart/README still say «Nextcloud only today»: wrong; **Settings → Features is wrong too**: `features.py:100` ties the `notes` row to the Nextcloud connector, so a person on the internal store sees «missing». No Markdown export or import exists (grep: none) | **free** (except work-space note folders and the Features row) |
-| Tasks | CalDAV (any), Vikunja | `assist/tasks/backend.py` (`TaskBackend`), `tasks/caldav.py`, `tasks/vikunja.py`, `tasks/resolve.py:85` (credentials: `tasks`, else `caldav`, else `nextcloud` connector). `profile calendar` ships Radicale + a Caddy that adds the `/dav/` prefix (`docker-compose.yml:1234-1296`, config `:1489-1535`). **Leak:** `tasks/caldav.py:133-134` and `connectors/caldav.py:83,97` read a URL that contains `/dav/` as the calendar home and any other URL as Nextcloud, appending `/remote.php/dav/calendars/<user>/`. A server whose DAV root is not `/dav/` (e.g. a `/dav.php/` or `/caldav/` layout) is mangled. Radicale only works because of the proxy trick | **free** for Radicale/Nextcloud; mixed for the rest · fix is small |
-| Calendar, «Today» | CalDAV (same code path as tasks), Google accounts mirror | `mem0-api/mem0api/calendar.py`, `ask.py:388`, `connectors/caldav.py`, ingest `sources/calendar.py`; Google: `mem0api/google_*.py` (self-only «Connect Google») | **free**, same URL leak |
-| Contacts | Monica CRM only | Reads/writes through `mem0-api/mem0api/crm.py` (Monica REST, 516 lines) and `ask.py:269`. The only link to an address book is `vdirsyncer/`: **one global pair**, Nextcloud master, `a wins` (`config.tmpl:12-16`), the Nextcloud CardDAV URL hard-coded (`config.tmpl:18`), env-driven (`entrypoint.sh`), the second-user block is commented out (`config.tmpl:30-48`). So the sync is neither per person nor generic. Monica itself is an overlay (`docker-compose.contacts.yml`: Monica + MariaDB, 1 GB limit each) | tied to Monica · CardDAV side **high**, Monica side **low** |
+| Notes | Nextcloud Notes **or ERI's own store** (§246) | Selector `assist/notes_backend.py`, routes `assist/notes.py`, store `mem0-api/notes_store.py` (migration 0014), `assist/notes_migrate.py`, one contract suite run per backend (`tests/test_notes_contract.py`). Written-once choice: a person is never flipped by a lookup (§246.3). First use without a connector records `internal`. The quickstart/README still say «Nextcloud only today»: wrong; **Settings → Features is wrong too**: `features.py:100` ties the `notes` row to the Nextcloud connector, so a person on the internal store sees «missing». **Since block D** there is a Markdown/Obsidian export and import and an optional one-way mirror (§784.8) | **free** (except work-space note folders and the Features row) |
+| Tasks | CalDAV (any), Vikunja | `assist/tasks/backend.py` (`TaskBackend`), `tasks/caldav.py`, `tasks/vikunja.py`, `tasks/resolve.py:85` (credentials: `tasks`, else `caldav`, else `nextcloud` connector). `profile calendar` ships Radicale + a Caddy that adds the `/dav/` prefix (`docker-compose.yml:1234-1296`, config `:1489-1535`). **Leak:** `tasks/caldav.py:133-134` and `connectors/caldav.py:83,97` read a URL that contains `/dav/` as the calendar home and any other URL as Nextcloud, appending `/remote.php/dav/calendars/<user>/`. A server whose DAV root is not `/dav/` (e.g. a `/dav.php/` or `/caldav/` layout) is mangled. Radicale only works because of the proxy trick. **Fixed in block C**: RFC 6764 discovery runs first, the legacy rule is the last resort (§784.8) | **free** · fixed |
+| Calendar, «Today» | CalDAV (same code path as tasks), Google accounts mirror | `mem0-api/mem0api/calendar.py`, `ask.py:388`, `connectors/caldav.py`, ingest `sources/calendar.py`; Google: `mem0api/google_*.py` (self-only «Connect Google») | **free**, URL leak fixed in block C |
+| Contacts | Monica CRM only | Reads/writes through `mem0-api/mem0api/crm.py` (Monica REST, 516 lines) and `ask.py:269`. The only link to an address book is `vdirsyncer/`: **one global pair**, Nextcloud master, `a wins` (`config.tmpl:12-16`), the Nextcloud CardDAV URL hard-coded (`config.tmpl:18`), env-driven (`entrypoint.sh`), the second-user block is commented out (`config.tmpl:30-48`). So the sync was neither per person nor generic: **block C** makes it both (§784.8; the old single pair still works unchanged). Monica itself is an overlay (`docker-compose.contacts.yml`: Monica + MariaDB, 1 GB limit each) | tied to Monica · CardDAV side **high**, Monica side **low** |
 | Mail | IMAP/SMTP per person | `connectors/email.py:92` (+ `assist/tools/mail.py`, tests with `fake_himalaya.py`) | **free** (standard already) |
 | Photos | Immich | `connectors/immich.py`, ingest `sources/immich.py` | free; no second provider, out of scope |
 | Scanned documents | Paperless-ngx; scans on any WebDAV are OCR'd by the ingest (`ocr-proxy`) | `connectors/paperless.py`, ingest `sources/paperless.py` | free |
@@ -33,7 +33,7 @@ exists but a Nextcloud assumption leaks. «Separable» = how much code has to mo
 
 **Outbound network guard:** `assist/mcp_client/netguard.py` (public-address check, `MCP_ALLOWED_NETWORKS`, vetted-IP
 connection, no redirects) is used for MCP servers and `read_url` only. `docstores._dav`, `tasks/caldav.py`, the ingest
-and the registry-driven connectors **do not use it** (grep `netguard`: none). That was acceptable while the URL was the
+and the registry-driven connectors did not use it when this section was written. **Block C** moved it to `packages/brain_core/netguard.py` and put discovery, the task backend and the contacts plan behind it (§784.8). That was acceptable while the URL was the
 owner's own Nextcloud; it is not acceptable once a person types a WebDAV/CardDAV URL (§784.5).
 
 ### 784.2 The provider design
@@ -217,7 +217,8 @@ Today:
 | Paperless-ngx, Immich, Home Assistant, Stalwart (IMAP/SMTP) | their APIs / IMAP | **Used**; Mock for the mail client (`fake_himalaya.py`) |
 | Google Calendar mirror | Google API | **Used** |
 | Generic WebDAV, ownCloud/oCIS, SFTPGo, NAS | WebDAV | **Untested** (no adapter yet) |
-| Radicale CardDAV | CardDAV | **Untested** (probe is the first task) |
+| Markdown export/import of notes (Obsidian vault) | Markdown + YAML front matter | **Mock** (unit tests over the real notes router); round trip proven, not opened in Obsidian itself |
+| Radicale CardDAV (address book, vCard 3.0/4.0, discovery, vdirsyncer sync) | CardDAV | **CI** (`providers.yml`, `install/carddav_check.py`); probed by hand first, §784.8 |
 | S3 | S3 | **Untested** (phase 4) |
 
 Target CI matrix (one reusable check per provider, `install/provider_check.py`, run as a job of `install-smoke.yml` or its
@@ -253,14 +254,14 @@ Rule: every row says what works **without** Nextcloud, with the status word of �
 
 | Feature | Needs | Works today without Nextcloud? |
 |---|---|---|
-| Tasks | a CalDAV server or Vikunja | **Yes**: bundled Radicale (`calendar` profile, CI), any CalDAV server, Vikunja |
+| Tasks | a CalDAV server or Vikunja | **Yes**: bundled Radicale (`calendar` profile, CI), any CalDAV server (address found by discovery, not guessed), Vikunja |
 | Calendar, «Today» | CalDAV | **Yes**: same |
-| Notes (ERI Note) | nothing, or Nextcloud Notes | **Yes**: ERI's own store (default for a person without Nextcloud); Nextcloud Notes optional; Markdown export planned |
+| Notes (ERI Note) | nothing, or Nextcloud Notes | **Yes**: ERI's own store (default for a person without Nextcloud); Nextcloud Notes optional; **Markdown / Obsidian export and import** (zip) and an optional nightly one-way mirror into a folder (block D) |
 | Files in search | a file source | **Partly**: Paperless, Immich, SiYuan, AFFiNE, notes, calendar are indexed without it; **your folders of files need Nextcloud today**; WebDAV and server folders planned |
 | «Save this to my cloud», project folders, agent backup | a file store | **No** today (Nextcloud); read-only server folders for projects exist (`local`); WebDAV planned |
 | Scanned documents | Paperless-ngx | Yes, a separate service |
 | Photos | Immich | Yes, a separate service |
-| Contacts | Monica | Monica yes (own overlay); address-book sync needs a CardDAV server (Nextcloud today; generic planned) |
+| Contacts | Monica | Monica yes (own overlay); address-book sync **per person** with any CardDAV server: Nextcloud, Radicale (bundled, CI), Baikal, SOGo… (block C; Radicale is the one proven in CI) |
 | E-mail | any IMAP/SMTP | Yes |
 | Home | Home Assistant | Yes |
 
@@ -279,8 +280,8 @@ Estimates are agent-days (one agent, tests included, CI time excluded). Order ma
 |---|---|---|---|
 | **A. Honest docs and Features fix** | README table (§784.4), quickstart sentence (coordinate: another agent is already editing it), `features.py` `notes` row, i18n keys, contract test for the rows, `docs/install/tried-with.json` seed with today's statuses | 1 | none |
 | **B. FileStore + WebDAV + local + checks** | `packages/brain_core/files/` (interface, `WebDavStore`, `LocalDirStore`), `brain_core/netguard.py` (moved), `webdav` connector, `docstores` rewritten over `FileStore` (Nextcloud flavor = same bytes on the wire), generic ingest source (`webdav`/`local`, `.nobrain`), `project_folders` provider+connection, `file_upload` + alias, agents backup over `FileStore`, provider check script + CI jobs for rclone, SFTPGo, oCIS, Settings **Test** button | 8-9 | A (docs), netguard decision in 784.2(e) |
-| **C. CardDAV and DAV discovery** | RFC 6764 helper, CalDAV URL leak fixed, `carddav` connector, per-person vdirsyncer pairs from the registry, Radicale address book in `calendar_provision.py`, CardDAV check in CI | 4-5 | none (B for the guard) |
-| **D. Notes export/import (+ optional mirror)** | Markdown/Obsidian zip export and import over `NoteService`, one-way folder mirror job through `FileStore`, tests in the contract suite | 3 | B for the mirror only |
+| **C. CardDAV and DAV discovery** (done, with D, branch `track/providers`) | RFC 6764 helper, CalDAV URL leak fixed, `carddav` connector, per-person vdirsyncer pairs from the registry, Radicale address book in `calendar_provision.py`, CardDAV check in CI | 4-5 | none (B for the guard) |
+| **D. Notes export/import (+ optional mirror)** (done, with C; the mirror writes to a local folder today, to a `FileStore` once B exists) | Markdown/Obsidian zip export and import over `NoteService`, one-way folder mirror job through `FileStore`, tests in the contract suite | 3 | B for the mirror only |
 | **E. S3 (optional)** | `S3Store`, `s3` connector, Garage + SeaweedFS checks | 4 | B |
 
 Total A-D about 16-18 days, E +4. **Conflicts with work in progress:**
@@ -323,9 +324,69 @@ millions of files: bounded walk, per-pass cap, same as today.
 
 ### 784.7 Tests and what is verified
 
-This section is design only. What was **verified** on 2026-11-30 by reading the code: the map in §784.1 (paths and lines as
-quoted), that `docstores`/`tasks`/ingest do not use `netguard`, that no Markdown export of notes exists, that nothing creates a
-Radicale address book, that `features.py:100` ties the notes row to Nextcloud, that `nextcloud_upload`'s name is in the five
-files listed. **Not verified:** any behaviour of Radicale CardDAV, SFTPGo, oCIS, rclone or Garage with ERI's code, image sizes
+What was **verified** on 2026-11-30 by reading the code: the map in §784.1 (paths and lines as
+quoted), that `docstores`/`tasks`/ingest do not use `netguard`, that no Markdown export of notes exists, that nothing created a
+Radicale address book (until block C), that `features.py:100` ties the notes row to Nextcloud, that `nextcloud_upload`'s name is in the five
+files listed. **Verified for C (2026-11-30):** Radicale 3.9.2 does CardDAV (`MKCOL` addressbook, `PUT` vCard 3.0 and 4.0, `REPORT`, `.well-known` and `current-user-principal`), see §784.8. **Not verified:** SFTPGo, oCIS, rclone or Garage with ERI's code, Nextcloud/Baikal/SOGo CardDAV discovery against the real servers (only mocked layouts), Obsidian opening the exported vault, image sizes
 and memory (estimates), the licence states of third-party servers beyond the usual published ones (re-check before shipping a
 bundle), and whether the ingest's stale-deletion removes the documents of a source that is unlinked.
+
+### 784.8 Implementation of blocks C and D (branch `track/providers`, 2026-11-30)
+
+**Radicale probe (first task of C, done).** Radicale 3.9.2 (pip, no container) with htpasswd and `owner_only` rights: `PROPFIND
+/.well-known/carddav` answers `301 Location: /` (a **relative** redirect, which the discovery handles), `PROPFIND /` gives
+`current-user-principal` `/alice/`, the principal gives `addressbook-home-set` `/alice/` and `calendar-home-set` `/alice/`,
+`MKCOL /alice/contacts/` with the `addressbook` resourcetype is `201`, `PUT` of a vCard 3.0 and a 4.0 is `201`, `REPORT
+addressbook-query` returns both. So **no new container**: the `calendar` profile's Radicale hosts the address books, and
+`install/calendar_provision.py` now creates `contacts` next to `personal`. The check runs in CI (`providers.yml`, Radicale from a
+hash-pinned lock, no Docker).
+
+**DAV discovery (`packages/brain_core/dav.py`).** `url` → `/.well-known/<service>` → `current-user-principal` → `*-home-set` →
+(CardDAV) the address books by `PROPFIND Depth:1`. Rules: credentials only to the typed origin (a redirect or a home-set on another
+origin is refused), redirects followed by hand (5 hops), responses capped at 2 MB and refused with a DTD, errors carry the host and
+the step, never the URL, user or password. Results are cached per (kind, URL, user), ten minutes, failures two. `DAV_DISCOVERY=off`
+is the kill switch. The CalDAV leak of §784.1 is closed this way: `connectors/caldav.py` `collections_home` and `dav_root` read the
+cache, `tasks/caldav.py` (`CalDavBackend.discover()`, called by the resolver), the calendar endpoints of mem0-api, the Google mirror
+worker and the ingest run discovery first. An explicit `/dav/` CalDAV URL is used as typed, as always, and a server that does not
+answer discovery keeps the Nextcloud layout: **nothing that worked stops working**.
+
+**Guard (`packages/brain_core/netguard.py`).** Moved, not copied: `brain-assist/assist/mcp_client/netguard.py` is now a shim that
+*is* the shared module. `OUTBOUND_ALLOWED_NETWORKS` / `_HOSTS` win, `MCP_ALLOWED_*` still count. Modes: `OUTBOUND_GUARD_MODE=auto`
+(default) is **warn** for kinds that existed before (`caldav`, `nextcloud`) and **enforce** for new ones (`carddav`, later `webdav`,
+`s3`); `warn`/`enforce` force one mode. Applied to discovery, to every request of the task backend, and to the contacts plan. **Known
+limit, said plainly:** only discovery pins the vetted address; the later calendar/CardDAV requests re-check the host (cached 60 s) but
+connect by name, so a DNS answer that changes in between is not caught, and `vdirsyncer` connects by itself. The same-origin rules and
+the per-person credentials are what bound the damage.
+
+**Contacts sync: vdirsyncer kept, rendered per person.** The simplest *safe* choice: Monica's CardDAV endpoint plus vdirsyncer already
+does two-way sync with conflict rules; a direct implementation would be a second sync engine with a lossy vCard↔Monica mapping.
+`vdirsyncer/syncer.py` (stdlib only) replaces `entrypoint.sh` + `config.tmpl`. It asks mem0-api for
+`/v1/internal/contacts/sync-plan` (service token; `brain_core/contacts_sync.py`): one pair per person with a `carddav` connection **and**
+their own Monica (token + the new field `dav_email`), named `p_<sha1(user)[:10]>`; a person without Monica is skipped with a reason,
+never paired with somebody else's. `a wins` is the default, `master: monica` flips it. The historical environment pair is rendered
+byte for byte as before (`nc_monica_<profile>`, so vdirsyncer's saved state still applies); a plan pair for the same Monica login is
+dropped (one writer per book). Values are JSON-quoted in the config (a hostile value cannot add a line), the config is `0600`, and
+vdirsyncer's output is logged only after every secret in it is replaced. `carddav` is a connector (`brain_core/connectors/carddav.py`):
+URL (server or address book), user, app password, optional address-book name, `master`, `flavor` (`nextcloud` = fall back to
+`/remote.php/dav/addressbooks/users/<user>/contacts/` when the server does not answer discovery). The **Test** button is the discovery
+itself (outcome codes only). Proven against a real Radicale **and the real vdirsyncer** by `install/carddav_check.py --vdirsyncer`.
+
+**Notes as Markdown (`brain-assist/assist/notes_markdown.py`).** `GET /v1/notes/export` → a zip that is an Obsidian vault: one `.md`
+per note, folders = categories, front matter `title`, `modified` (ISO, UTC), `favorite`, `category`, `eri_id`; images and drawings in
+`_attachments/<id>/` with links rewritten to relative paths. **Deviations from §784.2b, on purpose:** the attachment folder is
+`_attachments/<id>/` and not `.attachments.<id>/` because Obsidian does not index dot-folders (the links would not render); there is no
+`created` (the store keeps only `modified`) and no `tags` (the store has none). `POST /v1/notes/import` takes the same zip or any
+Markdown/Obsidian vault: lenient YAML-subset front matter (no PyYAML dependency), `![](rel.png)` and `![[pic.png]]` found in the zip
+become attachments, the folder is the category, `.obsidian/` and dot-folders are skipped, a hostile zip is bounded (members, unpacked
+size, per-file size, no path is ever written to disk). **Dry run unless `apply=true`**; idempotent by a `source_ref` made of the vault id
+and the note's ERI id or path. Only the **internal store** is covered: a person in Nextcloud Notes already has Markdown files in their
+Notes folder, and gets `409 notes.internal_only` pointing to `assist.notes_migrate`. CLI: `python -m assist.notes_markdown export|import`.
+**Mirror:** the `notes-mirror` job (host cron, like the others; off unless `NOTES_MIRROR_ROOTS=alice=/srv/…`) writes the same vault into
+an admin-declared folder, per note only when its ETag changed, **overwrites only files it wrote** (manifest `.eri-mirror.json`), skips
+and reports a file that is somebody else's, never follows a symlink out of the folder, and refuses to delete when the list is empty or
+more than half would go (the failure the notes contract warns about). The target is a local folder today; block B adds a `FileStore`
+sink next to `LocalDirSink`.
+
+**Not done here, still open:** the `files_index`/`files_save` split of Features and the README/quickstart rows (another agent), the
+Nextcloud-through-vdirsyncer path against a real Nextcloud, a `webdav` connector (block B), and the Features row for the contacts sync
+state (the sync status is only in the vdirsyncer log for now).

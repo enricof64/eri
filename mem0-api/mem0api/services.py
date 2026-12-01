@@ -161,6 +161,9 @@ async def test_user_service(user_id: str, service: str, act = Depends(self_or_ad
     reg = registry()       # a save refreshes it (PATCH forces the reload)
     cfg = reg["services"].get((uid, service), {})
     effective = _with_env(service, cfg) if uid == reg["primary"] else dict(cfg)
+    if type(inst).check is not conn_catalog.Connector.check:
+        # A protocol-native test (CardDAV discovery): outcome and a hint, never server text.
+        return await _run_check(inst, effective)
     req = inst.probe(effective)
     if not req:
         return {"ok": False, "status": None, "reason": "incomplete"}
@@ -365,7 +368,7 @@ def _no_single_row_mailbox(service: str) -> None:
                             headers={"X-Error-Code": "connector.use_instances"})
 
 
-_TEST_KEYS = {"ok", "reason", "imap", "smtp", "missing", "status", "hint"}
+_TEST_KEYS = {"ok", "reason", "imap", "smtp", "missing", "status", "hint", "via", "count"}
 
 
 async def _run_check(inst, cfg) -> Dict[str, Any]:

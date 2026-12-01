@@ -92,6 +92,7 @@ TOKENS = {
 HASHES = {hashlib.sha256(t.encode()).hexdigest(): v for t, v in TOKENS.items()}
 
 os.environ.update({
+    "DAV_DISCOVERY": "off", "OUTBOUND_GUARD_MODE": "off",   # no network in tests
     "REST_AUTH_MODE": "enforce",
     "BRAIN_REST_TOKEN": T_SERVICE,
     "BRAIN_ADMIN_TOKEN": ADMIN_TOKEN,

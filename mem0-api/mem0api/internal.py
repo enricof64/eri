@@ -1,6 +1,7 @@
 """Ingest schedule and internal routes for the other services (/v1/settings/ingest, /v1/internal)."""
 
 import json
+import os
 import re
 from typing import Optional
 from brain_core.auth.deps import require_admin as admin_only
@@ -278,6 +279,20 @@ def internal_connections(service: str, act = Depends(require_service)):
     if env_cfg and primary not in out:
         out[primary] = env_cfg
     return {"service": service, "scope": scope, "users": out}
+
+@router.get("/v1/internal/contacts/sync-plan")
+def internal_contacts_sync_plan(act = Depends(require_service)):
+    """What `vdirsyncer` must sync: one pair per person who saved a `carddav` connection
+    AND has their own Monica (SPEC §784.2c). **Plaintext** credentials, so the same
+    protection as `/v1/internal/connections`: service token, and `/api/v1/internal/` is
+    blocked in nginx. Each address is resolved with RFC 6764 discovery behind the SSRF
+    guard (`brain_core.netguard`); a person whose address is refused or unreachable is
+    listed under `skipped` with a reason that holds no address and no secret."""
+    from brain_core import contacts_sync
+    carddav = internal_connections("carddav", act).get("users") or {}
+    monica = internal_connections("monica", act).get("users") or {}
+    return contacts_sync.build_plan(carddav, monica, monica_url=os.getenv("MONICA_URL", ""))
+
 
 def _missing_now(key: str, eff: dict) -> list:
     """Required fields with no value AND no default: a field with a default
