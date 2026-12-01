@@ -37,4 +37,13 @@
     <string name="settings_web">Altre impostazioni sul web</string>
     <string name="settings_web_body">Collegamenti, notifiche, modelli e tutto il resto si modificano sul web.</string>
     <string name="settings_dismiss">Chiudi</string>
+
+    <string name="project_picker_title">Aggiungi al progetto</string>
+    <string name="project_picker_search">Cerca progetti</string>
+    <string name="project_picker_empty">Nessun progetto corrisponde.</string>
+    <string-array name="project_picker_months">
+        <item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item>
+        <item>lug</item><item>ago</item><item>set</item><item>ott</item><item>nov</item><item>dic</item>
+    </string-array>
+    <string name="temp_chat_new_only_hint">Le chat temporanee si possono avviare solo da una nuova chat.</string>
 </resources>

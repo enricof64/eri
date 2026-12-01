@@ -49,6 +49,8 @@ const BY_CODE = {
   'history.read_only': 'read_only',
   'history.forbidden': 'forbidden',
   'history.cannot_regenerate': 'conflict',
+  'history.project_not_found': 'project_unavailable',
+  'history.project_other_space': 'project_unavailable',
   'file.too_large': 'too_large',
   'image.too_large': 'too_large',
   'file.too_many': 'too_many_files',

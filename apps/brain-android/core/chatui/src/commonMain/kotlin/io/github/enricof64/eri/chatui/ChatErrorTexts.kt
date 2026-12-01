@@ -71,6 +71,7 @@ private fun causeRes(k: ChatErrorKind): StringResource = when (k) {
     ChatErrorKind.MODEL_UNAVAILABLE -> Res.string.chat_err_c_model_unavailable
     ChatErrorKind.NOT_FOUND -> Res.string.chat_err_c_not_found
     ChatErrorKind.CONFLICT -> Res.string.chat_err_c_conflict
+    ChatErrorKind.PROJECT_UNAVAILABLE -> Res.string.chat_err_c_project_unavailable
     ChatErrorKind.READ_ONLY -> Res.string.chat_err_c_read_only
     ChatErrorKind.TOO_LARGE -> Res.string.chat_err_c_too_large
     ChatErrorKind.TOO_MANY_FILES -> Res.string.chat_err_c_too_many_files

@@ -183,6 +183,16 @@ class TemporaryTransportTest {
         assertTrue(t.state.value.messages.isEmpty())
     }
 
+    @Test fun a_chat_that_has_history_is_never_turned_into_a_temporary_one() = runTest {
+        val s = Sock(ready = ServerMessage.Ready("s1")); socks += s
+        val p = parent()
+        assertTrue(p.send("hello"))              // the chat now has a message (and a conversation)
+        testScheduler.advanceUntilIdle()
+        assertTrue(p.state.value.messages.isNotEmpty() || p.state.value.conversation != null, "the chat did not start")
+        p.startTemporaryVm()
+        assertNull(p.temporaryVm.value)
+    }
+
     @Test fun the_parent_holds_the_temporary_view_model_forwards_the_lifecycle_and_ends_it_on_close() = runTest {
         val s = Sock(); socks += s
         val p = parent()

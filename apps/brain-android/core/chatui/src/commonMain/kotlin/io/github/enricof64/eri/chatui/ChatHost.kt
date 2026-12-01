@@ -759,7 +759,7 @@ class ChatHost(
 
     /** The projects a chat can be moved to, or why they could not be read (SPEC §312.6). */
     suspend fun projectChoices(): io.github.enricof64.eri.chatui.more.ProjectChoices = try {
-        io.github.enricof64.eri.chatui.more.ProjectChoices(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.movable(backend.projects()))
+        io.github.enricof64.eri.chatui.more.ProjectChoices(backend.projects())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

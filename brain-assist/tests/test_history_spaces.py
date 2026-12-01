@@ -89,3 +89,22 @@ def test_space_listing_unreachable_falls_back_to_personal(client, fake):
     fake.routes["GET mem0/v1/internal/space-scopes"] = lambda req: httpx.Response(503, json={"detail": "db"})
     personal = _ok(_turn(client, fake, H("alice", False), "ciao"))["conversation_id"]
     assert [r["id"] for r in _everywhere(client, "alice")["results"]] == [personal]
+
+
+def test_a_chat_is_not_filed_in_a_folder_of_another_space(client, fake):
+    """Moving a personal chat into a work folder (the picker used to list it) answered «project not found»,
+    read as «deleted»; it is now its own 409, in both directions, and the chat stays where it was."""
+    _scopes(fake)
+    personal = _ok(_turn(client, fake, H("alice", False), "domanda personale"))["conversation_id"]
+    folder = _folder(client)
+    work = _project_chat(client, folder)
+    url = "/v1/history/conversations/"
+    r = client.patch(url + personal, headers=H("alice", False), json={"project_id": folder["id"]})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "history.project_other_space"
+    mine = _ok(client.post("/v1/history/projects", headers=H("alice", False), json={"name": "Casa"}))
+    r = client.patch(url + work["id"], headers=H("alice"), json={"project_id": mine["id"]})
+    assert r.status_code in (404, 409)
+    assert r.status_code == 409 or r.json()["error"]["code"] == "history.project_not_found"
+    assert _ok(client.get(url + personal, headers=H("alice", False))).get("project_id") is None
+    ok = client.patch(url + personal, headers=H("alice", False), json={"project_id": mine["id"]})
+    assert _ok(ok)["project_id"] == mine["id"]

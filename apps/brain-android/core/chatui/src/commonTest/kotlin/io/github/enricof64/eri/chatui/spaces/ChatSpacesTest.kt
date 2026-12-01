@@ -104,6 +104,12 @@ class ChatSpacesTest {
         assertEquals(listOf("a"), ChatSpaceRules.movable(projects).map { it.id })
     }
 
+    @Test fun aChatIsFiledOnlyInTheFoldersOfItsOwnSpace() {
+        val projects = listOf(HistoryProject(id = "a"), HistoryProject(id = "b", spaceId = ws), HistoryProject(id = "c", space = SpaceRef(ws, "Lavoro")))
+        assertEquals(listOf("a"), ChatSpaceRules.movableFor(projects, null).map { it.id })
+        assertEquals(listOf("b", "c"), ChatSpaceRules.movableFor(projects, ws).map { it.id })
+    }
+
     // ── opening and starting chats ──
 
     @Test fun openingAWorkChatEntersItsSpaceBeforeThePageIsAsked() = runTest {

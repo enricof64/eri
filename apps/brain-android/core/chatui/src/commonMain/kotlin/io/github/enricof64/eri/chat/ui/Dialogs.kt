@@ -24,6 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.graphics.Color
+import io.github.enricof64.eri.chat.history.ProjectPickerRules
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
@@ -80,11 +87,13 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
 }
 
 /**
- * Moves a conversation into a project (or out of any). Shared/system projects are marked.
- * The last three parameters are what ERI Chat on iOS adds (SPEC 614), where the list is read when the dialog opens:
- * [status] is one line shown in place of the list (loading, the error, «no projects yet») and turns «Move» off, and
- * [requireChange] keeps «Move» off until another project is chosen. The defaults are what Android does.
+ * «Add to project» bottom sheet: a search field, then one row per project (icon, name, date), the current one ticked, and
+ * «No project» first when the chat is in one. A tap moves at once, there is no confirm button. [projects] is already
+ * what the chat may be moved to (see `ChatSpaceRules.movableFor`).
+ * [status] is one line shown in place of the list (loading, the error, «no projects yet»); iOS reads the list when it opens.
+ * [requireChange]: tapping the current project only closes the sheet.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun MoveDialog(
     projects: List<HistoryProject>,
@@ -95,29 +104,75 @@ fun MoveDialog(
     requireChange: Boolean = false,
     onMove: (String?) -> Unit,
 ) {
-    var choice by rememberSaveable { mutableStateOf(currentProjectId) }
-    val targets = projects.filter { !it.system }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.move_to_project)) },
-        text = {
+    var query by rememberSaveable { mutableStateOf("") }
+    val targets = remember(projects, query) { ProjectPickerRules.filter(projects.filter { !it.system }, query) }
+    val months = org.jetbrains.compose.resources.stringArrayResource(Res.array.project_picker_months)
+    val sharedTag = stringResource(Res.string.shared)
+    fun pick(id: String?) {
+        if (!(requireChange && id == currentProjectId)) onMove(id)
+        onDismiss()
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                androidx.compose.material3.IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterStart)) {
+                    Icon(Icons.Rounded.Close, stringResource(Res.string.close))
+                }
+                Text(stringResource(Res.string.project_picker_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.align(Alignment.Center))
+            }
             if (status != null) {
-                Text(status, style = MaterialTheme.typography.bodySmall,
+                Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 24.dp),
                     color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            } else LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                item("none") { RadioRow(stringResource(Res.string.no_project), choice == null) { choice = null } }
-                items(targets, key = { it.id }) { p ->
-                    RadioRow((p.icon?.let { "$it " } ?: "") + p.name + if (p.shared) " · " + stringResource(Res.string.shared) else "", choice == p.id) { choice = p.id }
+            } else {
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(Res.string.project_picker_search)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(top = 8.dp)) {
+                    if (currentProjectId != null && query.isBlank()) item("none") {
+                        ProjectPickerRow(null, stringResource(Res.string.no_project), null, false) { pick(null) }
+                    }
+                    items(targets, key = { it.id }) { p ->
+                        ProjectPickerRow(
+                            p, p.name + if (p.shared) " · $sharedTag" else "",
+                            ProjectPickerRules.dateLabel(p.updatedAt, months), p.id == currentProjectId,
+                        ) { pick(p.id) }
+                    }
+                    if (targets.isEmpty()) item("empty") {
+                        Text(stringResource(Res.string.project_picker_empty), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
+                    }
+                    item("end") { Spacer(Modifier.height(24.dp)) }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onMove(choice); onDismiss() }, enabled = status == null && (!requireChange || choice != currentProjectId)) {
-                Text(stringResource(Res.string.move))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    )
+        }
+    }
+}
+
+/** One row of the sheet: the project's emoji (or a folder) on its colour, name, date, a tick when it is the current one. */
+@Composable
+private fun ProjectPickerRow(project: HistoryProject?, name: String, date: String?, selected: Boolean, onClick: () -> Unit) {
+    val tint = project?.color?.let { runCatching { Color(("ff" + it.removePrefix("#")).toLong(16)) }.getOrNull() }
+        ?: MaterialTheme.colorScheme.surfaceVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(tint.copy(alpha = if (project?.color != null) 0.28f else 1f)), contentAlignment = Alignment.Center) {
+            val emoji = project?.icon?.takeIf { it.isNotBlank() }
+            if (emoji != null) Text(emoji, style = MaterialTheme.typography.titleMedium)
+            else Icon(if (project == null) Icons.Rounded.FolderOff else Icons.Rounded.Folder, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (date != null) Text(date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable

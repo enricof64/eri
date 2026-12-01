@@ -410,7 +410,7 @@ fun ConversationPane(
     val extras = model.extras
     val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
     val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null ||
-        (actions.onTemporaryChat != null && extras == null && model.online))
+        (actions.onTemporaryChat != null && extras == null && model.online && isNewChat(s)))
     val canSend = if (extras != null) extras.canSend else s.canSend
     val offlineSendBlocked = stringResource(Res.string.offline_send_blocked)
     val orbLink = chatOrbLink(s, model.online)
@@ -709,6 +709,10 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
  * chat's own actions (show reasoning, rename, pin, archive, folders, move,
  * export, delete). Anchored above the composer, 14 dp from the sides.
  */
+/** A chat with nothing saved and nothing typed in it yet: the only place a temporary chat can start (SPEC §713). */
+internal fun isNewChat(s: io.github.enricof64.eri.chat.conversation.ConversationState): Boolean =
+    s.conversation == null && s.messages.isEmpty() && !s.busy
+
 @Composable
 private fun ChatPopup(
     model: ConversationPaneModel,
@@ -743,8 +747,11 @@ private fun ChatPopup(
             val showThinking = actions.onShowThinking
             val rows = mutableListOf<@Composable () -> Unit>()
             // SPEC §713: not in ERI Code's chat (its sessions are the server's), and not while offline
-            actions.onTemporaryChat?.takeIf { model.extras == null && model.online }?.let { temp ->
+            // only from a NEW chat: the hello of a temporary chat carries no conversation_id (400 ephemeral.unsupported), so a chat with
+            // history can neither become temporary nor be taken back; the hint tells why the row is not offered once the chat has started
+            actions.onTemporaryChat?.takeIf { model.extras == null && model.online && isNewChat(s) }?.let { temp ->
                 rows += { PopupRow(Icons.Rounded.VisibilityOff, stringResource(Res.string.temp_chat_menu), onClick = { onDismiss(); temp() }) }
+                rows += { Text(stringResource(Res.string.temp_chat_new_only_hint), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) }
             }
             if (showThinking != null) rows += {
                 PopupRow(Icons.Rounded.Psychology, stringResource(Res.string.show_thinking), onClick = { showThinking(!model.showThinking) },

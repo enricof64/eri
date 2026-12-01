@@ -57,4 +57,13 @@ object ChatSpaceRules {
 
     /** Chat folders a personal chat can be moved to: never a work project's (a chat does not change space). */
     fun movable(projects: List<HistoryProject>): List<HistoryProject> = projects.filter { spaceOf(it) == null }
+
+    /**
+     * Folders a chat of [chatSpaceId] (null = personal) can be filed in: its own space's, never another's — the server
+     * refuses those (`history.project_other_space`), and the full list of every space holds them all.
+     */
+    fun movableFor(projects: List<HistoryProject>, chatSpaceId: String?): List<HistoryProject> {
+        val here = chatSpaceId?.takeIf(SpaceRules::isWorkId)
+        return projects.filter { spaceOf(it) == here }
+    }
 }

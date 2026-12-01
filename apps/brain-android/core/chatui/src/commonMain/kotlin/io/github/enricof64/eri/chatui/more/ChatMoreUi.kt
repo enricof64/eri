@@ -228,7 +228,7 @@ fun MoveToProjectDialog(controller: ChatHost, cv: HistoryConversation, onDismiss
     val loading = stringResource(Res.string.settings_loading)
     val empty = stringResource(Res.string.move_empty)
     io.github.enricof64.eri.chat.ui.MoveDialog(
-        projects = ch?.targets.orEmpty(), currentProjectId = cv.projectId, onDismiss = onDismiss,
+        projects = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.movableFor(ch?.targets.orEmpty(), io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv)), currentProjectId = cv.projectId, onDismiss = onDismiss,
         onMove = { controller.moveToProject(cv, it) },
         status = when { ch == null -> loading; ch.error != null -> ch.error; ch.targets.isEmpty() -> empty; else -> null },
         statusIsError = ch?.error != null, requireChange = true,

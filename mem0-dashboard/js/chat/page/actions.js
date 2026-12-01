@@ -7,6 +7,7 @@ import { escHtml, toast, modal, icon } from '../../ui.js';
 import { api } from '../../api.js';
 import { personalSpace, spacesEnabled } from '../../space-state.js';
 import * as SC from '../space-chat.js';
+import * as PP from '../project-picker-model.js';
 import { exportName } from '../stream.js';
 import * as pf from '../project-folders-ui.js';
 import * as codeUi from '../code-ui.js';
@@ -61,26 +62,43 @@ export function renameConversation() {
 export function moveConversation() {
   const c = S.current?.conv;
   if (!c) return;
-  const options = [`<option value="">${escHtml(t('tab.chat.project.none'))}</option>`]
-    .concat(S.projects.filter(p => !p.system && p.owner === c.owner).map(p =>
-      `<option value="${escHtml(p.id)}"${p.id === c.project_id ? ' selected' : ''}>${escHtml(p.name)}</option>`));
+  const targets = PP.movableProjects(S.projects, c);
   const bk = modal(`
-    <h2 id="chat-move-h">${escHtml(t('tab.chat.move'))}</h2>
-    <form class="chat-form" data-form="move">
-      <select name="project" aria-labelledby="chat-move-h">` + options.join('') + `</select>
-      <div class="chat-form-actions">
-        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
-        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
-      </div>
-    </form>`);
+    <div class="chat-picker-head">
+      <button type="button" class="btn btn--ghost" data-close aria-label="${escHtml(t('common.close'))}">×</button>
+      <h2 id="chat-move-h">${escHtml(t('tab.chat.move_picker.title'))}</h2>
+    </div>
+    <input type="search" class="chat-search" data-picker-q placeholder="${escHtml(t('tab.chat.move_picker.search'))}"
+      aria-label="${escHtml(t('tab.chat.move_picker.search'))}">
+    <div class="chat-picker-list" data-picker-list role="listbox" aria-labelledby="chat-move-h"></div>`);
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-move-h');
-  bk.querySelector('[data-close]').onclick = () => bk.remove();
-  bk.querySelector('form').onsubmit = e => {
-    e.preventDefault();
-    const pid = bk.querySelector('select').value || null;
-    bk.remove();
-    patchConversation({ project_id: pid });
+  const list = bk.querySelector('[data-picker-list]');
+  const row = (id, icon, name, date) => {
+    const cur = !!id && id === c.project_id;
+    return `<button type="button" class="chat-picker-row" role="option" aria-selected="${escHtml(String(cur))}" data-pid="${escHtml(id || '')}">
+      <span class="chat-picker-ico">${escHtml(icon)}</span>
+      <span class="chat-picker-txt"><span>${escHtml(name)}</span>${date ? `<small>${escHtml(date)}</small>` : ''}</span>
+      ${cur ? '<span class="chat-picker-check" aria-hidden="true">✓</span>' : ''}</button>`;
   };
+  const paint = () => {
+    const q = bk.querySelector('[data-picker-q]').value;
+    const rows = PP.filterProjects(targets, q);
+    list.innerHTML = (PP.showNone(c, q) ? row('', '📂', t('tab.chat.project.none'), '') : '')
+      + rows.map(p => row(p.id, p.icon || '📁', p.name || '',
+        PP.dateLabel(p.updated_at, document.documentElement.lang))).join('')
+      + (rows.length ? '' : `<p class="chat-muted">${escHtml(t('tab.chat.move_picker.empty'))}</p>`);
+  };
+  paint();
+  bk.querySelector('[data-picker-q]').oninput = paint;
+  bk.querySelector('[data-close]').onclick = () => bk.remove();
+  list.onclick = e => {
+    const b = e.target.closest('[data-pid]');
+    if (!b) return;
+    const pid = b.dataset.pid || null;
+    bk.remove();
+    if (pid !== (c.project_id || null)) patchConversation({ project_id: pid });   // a tap moves at once: no OK button
+  };
+  bk.querySelector('[data-picker-q]').focus();
 }
 
 export async function deleteConversation() {

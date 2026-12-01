@@ -3362,6 +3362,11 @@
       "read_only_short": "sola lettura",
       "rename": "Rinomina",
       "move": "Sposta in un progetto",
+      "move_picker": {
+        "title": "Aggiungi al progetto",
+        "search": "Cerca progetti",
+        "empty": "Nessun progetto corrisponde."
+      },
       "export": "Esporta in Markdown",
       "more_actions": "Altre azioni",
       "pin": "Fissa",
@@ -3566,6 +3571,7 @@
           "budget": "il budget mensile dei modelli a pagamento è esaurito (quello della chiave o la tua quota). Scegli un altro modello o chiedi all'amministratore.",
           "model_unavailable": "questo modello non è disponibile ora. Scegline un altro dal selettore dei modelli.",
           "not_found": "l'elemento non esiste più (cancellato o spostato). Ricarica l'elenco.",
+          "project_unavailable": "quel progetto non è disponibile per questa chat: appartiene a un altro spazio, oppure è stato eliminato. Una chat resta nel suo spazio.",
           "conflict": "lo stato è cambiato nel frattempo (per esempio c'è già una risposta in corso). Ricarica la conversazione e riprova.",
           "read_only": "la conversazione è in sola lettura. Aprine una tua per scrivere.",
           "too_large": "il file è troppo grande per il server. Riducilo o scegline uno più piccolo.",

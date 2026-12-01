@@ -385,6 +385,18 @@ def _project_agent(project_id: str, acc: svc.Access) -> Optional[str]:
         return None
 
 
+def _check_same_space(project_id: Optional[str], conv: Dict[str, Any], acc: svc.Access) -> None:
+    """A chat never changes space by being filed: a folder of another space is
+    refused with its own code, not the «project not found» of a folder the
+    reach cannot see (that read as «deleted» to the person)."""
+    if not project_id or project_id in acc.shared_folders:
+        return
+    pr = svc.store().get_project(project_id)
+    if pr is not None and (pr.get("space_id") or None) != (conv.get("space_id") or None):
+        raise ApiError(409, "history.project_other_space",
+                       "a chat stays in its own space: this folder belongs to another space")
+
+
 def _check_project_target(project_id: Optional[str], owner: str, acc: svc.Access) -> None:
     """A conversation can only be filed in a project of its own owner."""
     if project_id:
@@ -604,6 +616,7 @@ async def patch_conversation(cid: str, req: ConversationPatch,
     if "project_id" in fields:
         if conv["read_only"]:
             raise ApiError(409, "history.read_only", "read-only conversations stay in their project")
+        _check_same_space(fields["project_id"], conv, acc)
         _check_project_target(fields["project_id"], conv["owner"], acc)
         upd["project_id"] = fields["project_id"] or None
     if "knowledge_folders" in fields:

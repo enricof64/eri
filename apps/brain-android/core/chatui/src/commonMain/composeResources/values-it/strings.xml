@@ -22,6 +22,7 @@
     <string name="chat_err_c_budget">Il budget mensile dei modelli a pagamento è esaurito (quello della chiave o la tua quota). Scegli un altro modello o chiedi all'amministratore.</string>
     <string name="chat_err_c_model_unavailable">Questo modello non è disponibile ora. Scegline un altro dal selettore dei modelli.</string>
     <string name="chat_err_c_not_found">Non trovato sul server (eliminato, o server non ancora aggiornato).</string>
+    <string name="chat_err_c_project_unavailable">Quel progetto non è disponibile per questa chat: appartiene a un altro spazio, oppure è stato eliminato. Una chat resta nel suo spazio.</string>
     <string name="chat_err_c_conflict">Lo stato è cambiato nel frattempo (per esempio c'è già una risposta in corso). Riapri la conversazione e riprova.</string>
     <string name="chat_err_c_read_only">Questa conversazione è in sola lettura.</string>
     <string name="chat_err_c_too_large">Il file è troppo grande per il server. Riducilo o scegline uno più piccolo.</string>

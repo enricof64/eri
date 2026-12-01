@@ -23,6 +23,9 @@ class ChatErrorKindsTest {
 
     @Test fun serverAnswersAreClassifiedByCodeThenStatus() {
         fun k(status: Int, code: String) = ChatErrorKinds.of(BrainApiException(status, code, "x")).kind
+        assertEquals(ChatErrorKind.PROJECT_UNAVAILABLE, k(404, "history.project_not_found"))
+        assertEquals(ChatErrorKind.PROJECT_UNAVAILABLE, k(409, "history.project_other_space"))
+        assertEquals(ChatErrorKind.NOT_FOUND, k(404, "http_404"))
         assertEquals(ChatErrorKind.BUDGET, k(402, "models.budget_exceeded"))
         assertEquals(ChatErrorKind.BUDGET, k(402, "http_402"))
         assertEquals(ChatErrorKind.AUTH, k(401, "auth.invalid"))

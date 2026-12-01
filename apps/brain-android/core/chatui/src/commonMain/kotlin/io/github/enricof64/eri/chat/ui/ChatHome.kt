@@ -1221,7 +1221,7 @@ fun ChatHome(
         is Dialog.Rename -> RenameDialog(d.conversation.title, onDismiss = { dialog = null }) { t ->
             if (d.fromPane) conversation.rename(t) else history.rename(d.conversation, t)
         }
-        is Dialog.Move -> MoveDialog(hs.projects, d.conversation.projectId, onDismiss = { dialog = null }) { pid ->
+        is Dialog.Move -> MoveDialog(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.movableFor(hs.projects.filter { !it.archived }, io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(d.conversation)), d.conversation.projectId, onDismiss = { dialog = null }) { pid ->
             if (d.fromPane) conversation.moveToProject(pid) else history.moveToProject(d.conversation, pid)
         }
         is Dialog.Delete -> ConfirmDialog(

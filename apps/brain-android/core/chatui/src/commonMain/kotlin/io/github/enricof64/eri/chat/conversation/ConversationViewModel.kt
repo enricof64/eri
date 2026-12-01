@@ -462,6 +462,8 @@ class ConversationViewModel(
 
     /** «Nuova chat temporanea» on the shared pane: ends the one on screen, if any, and opens a new one. */
     fun startTemporaryVm() {
+        // SPEC §713: a temporary chat starts from a NEW chat only; a chat that has history is never turned into one
+        if (_temporaryVm.value == null && (_state.value.conversation != null || _state.value.messages.isNotEmpty())) return
         _temporaryVm.value?.endTemporary()
         _temporaryVm.value = newTemporaryViewModel()
     }
