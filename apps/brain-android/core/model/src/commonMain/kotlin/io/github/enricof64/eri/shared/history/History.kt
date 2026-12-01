@@ -57,6 +57,8 @@ data class HistoryInfo(
     @SerialName("api_version") val apiVersion: String? = null,
     @SerialName("retention_days") val retentionDays: Double? = null,
     @SerialName("auto_title") val autoTitle: Boolean? = null,
+    /** SPEC §805: the server offers shared chat folders (`SHARED_FOLDERS`). */
+    @SerialName("shared_folders") val sharedFolders: Boolean = false,
 )
 
 @Serializable
@@ -88,6 +90,8 @@ data class HistoryProject(
     val space: SpaceRef? = null,
     /** SPEC §98: the chat folder of an ERI Work project — name, colour, archive and folders are the project's (read-only here). */
     val managed: Boolean = false,
+    /** The caller's own pin (per user); absent on servers that predate it. */
+    val pinned: Boolean = false,
 )
 
 /** A work space as the cross-space lists name it (SPEC §78). */
@@ -121,6 +125,8 @@ data class ProjectPatch(
     val icon: String? = null,
     val color: String? = null,
     val archived: Boolean? = null,
+    /** The caller's own pin; null = unchanged. */
+    val pinned: Boolean? = null,
     /** Linked folders (SPEC §21); null = unchanged, empty = unlink all. */
     @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder>? = null,
     /** null = unchanged, `""` = no default agent, else the agent id. */

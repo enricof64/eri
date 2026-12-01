@@ -10,18 +10,21 @@ import { headActions } from '../head-actions.js';
 import { safeSnippet } from '../stream.js';
 import { ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../artifacts.js';
 import * as pf from '../project-folders-ui.js';
+import * as PP from '../project-page.js';
+import * as sf from '../shared-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import * as studioUi from '../studio-ui.js';
-import { agentGlyph, findAgent, cssColor } from '../agents.js';
+import { api } from '../../api.js';
+import { agentGlyph, findAgent, cssColor, pickerAgents } from '../agents.js';
 import { ICONS as UI, convKind, isUnread, initials } from '../layout.js';
 import { chatFolders, closeSide, menuButton } from './actions.js';
-import { init, projectMoveSource, workChoices } from './boot.js';
+import { init, projectMoveSource, refreshLists, workChoices } from './boot.js';
 import { agentAvatar, renderGallery } from './cards.js';
 import {
   alive, art, assist, assistantName, CATEGORIES, chatError, currentAgent, errorText, projectById, root, S,
   SCOPES, setPending, viewSpace, viewSpaceId,
 } from './core.js';
-import { loadAgents, openConversation } from './data.js';
+import { loadAgents, loadProjects, openConversation } from './data.js';
 import { codeMarkHtml, codeView, renderMain, syncCode } from './main.js';
 
 // ── rendering ────────────────────────────────────────────────────────────────
@@ -291,6 +294,7 @@ export function renderHead() {
     const folders = c?.read_only ? [] : chatFolders();
     bar.innerHTML = pf.chatFoldersHtml(folders, { files: !!c });
     bar.hidden = !folders.length;
+    if (c?.shared_folder) { bar.innerHTML += sf.bannerHtml(); bar.hidden = false; }   // SPEC §805.5
   }
   const menuBtn = menuButton();
   if (!c) {
@@ -400,6 +404,14 @@ export async function openArtifact(id, version, cid) {
   renderHead();
 }
 
+// Shared chat folders (SPEC §805): offered by the server or not (`GET /v1/history` → `shared_folders`), read once.
+let sharedOn = null;
+function ensureShared() {
+  if (sharedOn !== null) return;
+  sharedOn = false;
+  assist('/v1/history').then(i => { sharedOn = !!(i && i.shared_folders); if (sharedOn && alive()) renderPage(); }).catch(() => {});
+}
+
 export function pageHead(title, extra = '') {
   return `<header class="chat-page-head">${menuButton()}
     <h2>${escHtml(title)}</h2><span class="chat-grow"></span>` + extra + '</header>';
@@ -425,20 +437,60 @@ export function renderPage() {
           <span class="chat-card-top"><strong>${escHtml(c.name)}</strong></span>
           <span class="chat-card-meta"><span>${escHtml(t('tab.chat.space.no_chats_yet'))}</span></span>
         </button>`).join('');
-    el.innerHTML = pageHead(t('tab.chat.nav.projects'), `<button type="button" class="btn btn--primary chat-page-btn" data-act="project-new">`
-      + UI.plus + `<span>${escHtml(t('tab.chat.project.new'))}</span></button>`)
-      + (list.length ? '<div class="chat-cards">' + list.map(p => {
-        const ag = findAgent(S.agents, p.default_agent_id);
-        return `<button type="button" class="chat-card" data-open-project="${escHtml(p.id)}">
+    const cardHtml = p => {
+      const ag = findAgent(S.agents, p.default_agent_id);
+      const pinLabel = t(p.pinned ? 'tab.chat.project.page_unpin' : 'tab.chat.project.page_pin');
+      return `<button type="button" class="chat-card" data-open-project="${escHtml(p.id)}">
           <span class="chat-card-top">` + projectDot(p) + `<strong>${escHtml(p.name)}</strong>
-            ${p.shared ? `<span class="chat-tag">⚭ ${escHtml(p.owner)}</span>` : ''}${SC.projectSpaceId(p) ? `<span class="chat-tag chat-tag--work" title="${escHtml((p.space && p.space.name) || '')}">${escHtml(t('tab.chat.project.work_marker'))}</span>` : ''}</span>
+            ${p.shared ? `<span class="chat-tag">⚭ ${escHtml(p.owner)}</span>` : ''}${SC.projectSpaceId(p) ? `<span class="chat-tag chat-tag--work" title="${escHtml((p.space && p.space.name) || '')}">${escHtml(t('tab.chat.project.work_marker'))}</span>` : ''}
+            <span class="chat-grow"></span><span role="button" tabindex="0" class="pp-pin${p.pinned ? ' is-on' : ''}" data-pin-toggle="${escHtml(p.id)}"
+              title="${escHtml(pinLabel)}" aria-label="${escHtml(pinLabel)}" aria-pressed="${p.pinned ? 'true' : 'false'}">★</span></span>
           <span class="chat-card-sub">${escHtml(p.description || '')}</span>
           <span class="chat-card-meta"><span>${escHtml(t('tab.chat.project.count', { n: String(p.conversation_count ?? 0) }))}</span>
             ${ag ? '<span class="chat-agent-badge">' + agentAvatar(ag, 'chat-agent-av--s') + `<span>${escHtml(ag.name)}</span></span>` : ''}</span>
         </button>`;
-      }).join('') + bareHtml + '</div>'
-        : bareHtml ? '<div class="chat-cards">' + bareHtml + '</div>'
-          : `<div class="chat-muted">${escHtml(t('tab.chat.project.empty'))}</div>`);
+    };
+    // «Pinned» then «All», filtered by the search box (client side: name and description)
+    const listHtml = query => {
+      const shown = PP.filterProjects(list, query);
+      const { pinned, rest } = PP.splitPinned(shown);
+      const searching = !!String(query || '').trim();
+      const pinnedHtml = !searching || pinned.length
+        ? `<h3 class="pp-section">${escHtml(t('tab.chat.project.projects_pinned'))}</h3>`
+          + (pinned.length ? '<div class="chat-cards">' + pinned.map(cardHtml).join('') + '</div>'
+            : `<div class="chat-muted">${escHtml(t('tab.chat.project.projects_pinned_empty'))}</div>`) : '';
+      const none = searching && !shown.length ? `<div class="chat-muted">${escHtml(t('tab.chat.project.projects_no_match'))}</div>` : '';
+      const cards = rest.map(cardHtml).join('') + (searching ? '' : bareHtml);
+      return pinnedHtml + none + `<h3 class="pp-section">${escHtml(t('tab.chat.project.projects_all'))}</h3>`
+        + (cards ? '<div class="chat-cards">' + cards + '</div>' : '');
+    };
+    el.innerHTML = pageHead(t('tab.chat.nav.projects'), `<button type="button" class="btn btn--primary chat-page-btn" data-act="project-new">`
+      + UI.plus + `<span>${escHtml(t('tab.chat.project.new'))}</span></button>`)
+      + (list.length || bareHtml
+        ? `<input type="search" class="pp-search" data-proj-search placeholder="${escHtml(t('tab.chat.project.projects_search'))}"
+             aria-label="${escHtml(t('tab.chat.project.projects_search'))}"><div data-proj-list>` + listHtml('') + '</div>'
+        : `<div class="chat-muted">${escHtml(t('tab.chat.project.empty'))}</div>`);
+    ensureShared();
+    if (sharedOn) {
+      const inv = document.createElement('div');
+      inv.className = 'shared-invitations'; inv.hidden = true;
+      el.querySelector('.chat-page-head')?.after(inv);
+      sf.mountInvitations(inv, () => { loadProjects().then(() => { if (alive()) renderPage(); }); });
+    }
+    const box = el.querySelector('[data-proj-list]');
+    el.querySelector('[data-proj-search]')?.addEventListener('input', e => { box.innerHTML = listHtml(e.target.value); });
+    el.addEventListener('click', async e => {
+      const pin = e.target.closest('[data-pin-toggle]');
+      if (!pin) return;
+      e.stopPropagation(); e.preventDefault();
+      const pr = projectById(pin.dataset.pinToggle); if (!pr) return;
+      try {
+        const saved = await assist(`/v1/history/projects/${encodeURIComponent(pr.id)}`, { method: 'PATCH', body: { pinned: !pr.pinned } });
+        const i = S.projects.findIndex(x => x.id === saved.id);
+        if (i >= 0) S.projects[i] = { ...saved, pinned: !!saved.pinned };
+        renderPage();
+      } catch (err) { toast(errorText(err)); }
+    }, true);
     return;
   }
   if (S.view === 'project') {
@@ -447,21 +499,39 @@ export function renderPage() {
     const ag = findAgent(S.agents, p.default_agent_id);
     const convs = S.projectConvs;
     const moveFrom = projectMoveSource(p);
-    el.innerHTML = pageHead(p.name, (p.system ? '' : `<button type="button" class="btn chat-page-btn" data-project-edit="${escHtml(p.id)}">${icon('edit', { size: 16 })} <span>${escHtml(t('tab.chat.project.edit'))}</span></button>`)
-      + (moveFrom ? `<button type="button" class="btn chat-page-btn" data-project-move="${escHtml(p.id)}">${icon('swap_horiz', { size: 16 })} <span>${escHtml(t('tab.sistema.spazi.move.action'))}</span></button>` : '')
-      + `<button type="button" class="btn btn--primary chat-page-btn" data-new-in="${escHtml(p.id)}">` + UI.plus
-      + `<span>${escHtml(t('tab.chat.new'))}</span></button>`)
-      + `<div class="chat-proj-info">` + projectDot(p)
-      + `<span>${escHtml(p.description || t('tab.chat.project.no_description'))}</span>
-        <span class="chat-agent-badge">${ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantName())}
-          <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent'))}</small></span>
-        ${p.instructions ? `<span class="chat-tag">${escHtml(t('tab.chat.project.has_instructions'))}</span>` : ''}</div>`
-      // «Cartelle e file» (SPEC §21.7): visible at the top, with an empty state
-      + (p.system ? '' : `<section class="pf-files pf-panel" data-pf-panel aria-label="${escHtml(t('tab.chat.pf.panel_title'))}"></section>`)
-      + `<button type="button" class="btn chat-back" data-act="projects">← ${escHtml(t('tab.chat.nav.projects'))}</button>`
+    const spaceProject = !!SC.projectSpaceId(p);
+    const agentHtml = (ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantName()))
+      + ` <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent'))}</small>`;
+    ensureShared();
+    const share = sf.shareMenuEntry(p, sharedOn, pr => sf.openShareDialog(pr, () => renderPage()));
+    const extras = share ? [share] : [];
+    el.innerHTML = pageHead(p.name, PP.menuHtml(p, { moveFrom, canDelete: !p.system && !p.managed, extras }))
+      + `<div class="pp">` + PP.bodyHtml(p, { agentHtml, memory: !spaceProject, visibilityHtml: sf.chipHtml(p) })
       + (convs === null ? `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`
         : convs.length ? '<div class="chat-list chat-list--page">' + convs.map(c => convRowHtml(c, null)).join('') + '</div>'
-          : `<div class="chat-muted">${escHtml(t('tab.chat.project.no_chats'))}</div>`);
+          : `<div class="chat-muted">${escHtml(t('tab.chat.project.no_chats'))}</div>`)
+      + `</div>` + PP.fabHtml(p);
+    el.querySelector('[data-shared-open]')?.addEventListener('click', () => sf.openShareDialog(p, () => renderPage()));
+    PP.mount(el, p, {
+      extras,
+      assist, api, userId: S.me?.user_id, errorText, agents: pickerAgents(S.agents, S.me?.user_id), assistantName: assistantName(),
+      memory: !spaceProject,
+      openArtifact,
+      onSaved: saved => {
+        const i = S.projects.findIndex(x => x.id === saved.id);
+        if (i >= 0) S.projects[i] = { ...saved, pinned: !!saved.pinned };
+        renderPage();
+      },
+      onDelete: async pr => {
+        if (!confirm(t('tab.chat.project.delete_confirm', { name: pr.name }))) return;
+        try {
+          await assist(`/v1/history/projects/${encodeURIComponent(pr.id)}`, { method: 'DELETE' });
+          if (S.projectId === pr.id) S.projectId = null;
+          showView('projects');
+          refreshLists();
+        } catch (e) { toast(errorText(e)); }
+      },
+    });
     const panel = el.querySelector('[data-pf-panel]');
     if (panel) {
       pf.foldersPanel(panel, {

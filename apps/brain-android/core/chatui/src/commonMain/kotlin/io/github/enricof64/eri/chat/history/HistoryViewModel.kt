@@ -406,6 +406,34 @@ class HistoryViewModel(
         }
     }
 
+    /** Edits ONE field of a project from its page (the custom instructions or the default agent); null leaves a field alone. */
+    private fun patchProject(p: HistoryProject, patch: ProjectPatch) {
+        if (p.system) return
+        viewModelScope.launch {
+            try {
+                val saved = source.updateProject(p.id, patch)
+                _state.update { s -> s.copy(projects = s.projects.map { if (it.id == saved.id) saved else it }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    /** Pins / unpins a project for the caller (the list's «Pinned» section). */
+    fun setProjectPinned(p: HistoryProject, pinned: Boolean) = patchProject(p, ProjectPatch(pinned = pinned))
+
+    /** Custom instructions of a project, edited in place on its page. */
+    fun setProjectInstructions(p: HistoryProject, instructions: String) {
+        if (p.managed) return
+        patchProject(p, ProjectPatch(instructions = instructions.trim()))
+    }
+
+    /** Default agent of a project, picked from its page; null = the plain assistant. */
+    fun setProjectDefaultAgent(p: HistoryProject, agentId: String?) =
+        patchProject(p, ProjectPatch(defaultAgentId = agentId.orEmpty()))
+
     /** Deletes the project; its conversations stay, without a project. */
     fun deleteProject(p: HistoryProject) {
         viewModelScope.launch {

@@ -48,7 +48,7 @@
     <string name="pf_text_rag_stale">Text from the ERI Brain index: the file changed since (indexed on %1$s)</string>
     <string name="pf_link_folder">Link folder</string>
     <string name="pf_panel_title">Folders and files</string>
-    <string name="pf_panel_empty">Link a Nextcloud or server folder: in this project\'s chats the assistant searches and reads its files.</string>
+    <string name="pf_panel_empty">Link a Nextcloud or server folder: in this project's chats the assistant searches and reads its files.</string>
     <string name="pf_all_files">All files</string>
     <string name="pf_chat_files">Chat files</string>
     <string name="pf_from_project">from the project</string>

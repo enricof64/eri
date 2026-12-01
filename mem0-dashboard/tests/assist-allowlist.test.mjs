@@ -146,6 +146,7 @@ const INDIRECT = {
   'js/chat/feedback.js': [['/v1/history/', 'assist']],
   'js/chat/project-folders-ui.js': [['/v1/history/', 'assist']],
   'js/chat/project-folders.js': [['/v1/history/', 'samples']],
+  'js/chat/shared-folders.js': [['/v1/history/', 'samples']],
   'js/chat/self-review.js': [['/v1/self-review', 'assist']],
   'js/chat/space-chat.js': [['/v1/history/', 'assist']],
   'js/chat/stream.js': [['/v1/assist/ws', 'assist']],
@@ -173,6 +174,10 @@ const SAMPLES = {
   'js/chat/code-files.js': ['/v1/code/projects/pr_' + U + '/files', '/v1/code/projects/pr_' + U + '/file',
     '/v1/code/sessions/0123456789abcdef/files', '/v1/code/sessions/0123456789abcdef/file'],
   'js/chat/project-folders.js': ['/v1/history/folders/0123456789abcdef', '/v1/history/projects/0123456789abcdef'],
+  // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
+  'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
+    '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/shared-invitations/0123456789abcdef/accept',
+    '/v1/history/shared-invitations/0123456789abcdef/decline'],
   // work/api.js app(sid, path): brain-assist's /v1/app/spaces/<sid><path>.
   'js/work/api.js#app': ['hub', 'code', 'architecture', 'forks', 'forks/cleanup', 'forks/graph', 'forks/commit',
     'links/check', 'tracker', 'tracker/preview', 'tracker/import', 'tracker/webhook', 'tracker/webhook/test']

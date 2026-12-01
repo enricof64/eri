@@ -414,3 +414,17 @@ def test_mermaid_bridge_requires_pan():
     assert "arch/1" not in doc_no_pan
     assert "function arch(" not in doc_no_pan
     assert "pz(" not in doc_no_pan  # Also no pan code
+
+
+def test_list_can_be_filtered_by_project(client, users):
+    pr = client.post("/v1/history/projects", json={"name": "Trip"}, headers=A).json()
+    conv = client.post("/v1/history/conversations", json={"project_id": pr["id"]}, headers=A).json()
+    art_turn(client, users, {"action": "create", "type": "html", "title": "In project", "content": PAGE},
+             conversation_id=conv["id"])
+    art_turn(client, users, {"action": "create", "type": "html", "title": "Elsewhere", "content": PAGE})
+    everything = client.get("/v1/artifacts", headers=A).json()["results"]
+    assert {a["title"] for a in everything} == {"In project", "Elsewhere"}
+    only = client.get(f"/v1/artifacts?project_id={pr['id']}", headers=A).json()["results"]
+    assert [a["title"] for a in only] == ["In project"]
+    assert only[0]["conversation_title"] is not None
+    assert client.get("/v1/artifacts?project_id=nope", headers=A).json()["results"] == []

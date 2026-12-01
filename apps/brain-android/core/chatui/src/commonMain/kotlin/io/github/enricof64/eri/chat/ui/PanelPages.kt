@@ -45,6 +45,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,6 +95,24 @@ class ProjectsPageActions(
     val onConvert: ((HistoryProject) -> Unit)? = null,
     /** Merge folder into a work project; null = not offered. */
     val onMerge: ((HistoryProject) -> Unit)? = null,
+    /** Deletes the project (its chats are kept); null = not offered. */
+    val onDelete: ((HistoryProject) -> Unit)? = null,
+    /** Pins / unpins a project for the person (long press on a row, ⋮ of the page); null = not offered. */
+    val onPin: ((HistoryProject, Boolean) -> Unit)? = null,
+    /** Shared chat folders (SPEC §805): invitations on the list, «Share…» / chip / sheet on a project page; null = not offered. */
+    val sharing: ProjectSharing? = null,
+    val myUserId: String = "",
+    /** Saves the custom instructions edited in place on the project page. */
+    val onSaveInstructions: ((HistoryProject, String) -> Unit)? = null,
+    /** Default agent picked from the chip under the title (null id = the plain assistant). */
+    val onPickAgent: ((HistoryProject, String?) -> Unit)? = null,
+    /** The project's memory (read, edit, forget); null = not offered. */
+    val memory: ProjectMemorySource? = null,
+    /** Every artifact already loaded in the library; the page keeps those of its own chats. null = not offered. */
+    val libraryArtifacts: List<ArtifactSummary>? = null,
+    val onOpenArtifact: (ArtifactSummary) -> Unit = {},
+    /** Extra entries of the project page's ⋮ menu (where a future «Share» goes). */
+    val menuExtras: List<ProjectMenuEntry> = emptyList(),
 )
 
 /** The «Cartelle e file» section of a project: its state and what it can ask for. */
@@ -119,12 +140,32 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                 ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.new_project), { actions.onEdit(null) })
             }
             if (state.projects.isEmpty() && actions.workSpaces.isEmpty()) {
+                SharedInvitationsList(actions.sharing)
                 EmptyPage(Icons.Rounded.Description, stringResource(Res.string.projects_empty))
                 return@Column
             }
+            var query by androidx.compose.runtime.remember { mutableStateOf("") }
+            ProjectSearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              item("invitations") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { SharedInvitationsList(actions.sharing) } }
+              val searching = query.isNotBlank()
+              val matching = filterProjects(UniqueKeys.unique(state.projects, "projects.page") { it.id }, query)
+              // «Pinned» first (any kind), then «All»: the rest
+              val pinned = matching.filter { it.pinned }
+              if (!searching || pinned.isNotEmpty()) {
+                  item("pinned-header") { PinnedHeader(empty = pinned.isEmpty()) }
+                  items(pinned, key = { "pin-" + it.id }) { p ->
+                      ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, actions.spaceName?.invoke(p)).joinToString(" · ").ifBlank { null },
+                          onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
+                  }
+              }
+              if (searching && matching.isEmpty()) item("no-match") {
+                  Text(stringResource(Res.string.projects_no_match), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall,
+                      color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.t3)
+              }
+              item("all-header") { io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_all), Modifier.padding(top = 8.dp)) }
               // SPEC §130: one list — split into Brain projects (any space, incl. personal) and plain folders
-              val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(UniqueKeys.unique(state.projects, "projects.page") { it.id })
+              val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(matching.filterNot { it.pinned })
 
               // an older server: work projects whose chat folder does not exist yet (SPEC §95.8)
               val withFolder = workProjects.mapNotNull { it.brainProjectId }.toSet()
@@ -156,25 +197,8 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                       }
                   }
                   items(workProjects, key = { it.id }) { p ->
-                      val agent = agents.firstOrNull { it.id == p.defaultAgentId }
-                      val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-                      val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                      Row(
-                          Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable { actions.onSelect(p.id) }
-                              .padding(horizontal = 16.dp, vertical = 14.dp),
-                          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                      ) {
-                          ProjectBadge(p, 44)
-                          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                              Text(p.name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                              val sub = listOfNotNull(p.description.ifBlank { null }, actions.spaceName?.invoke(p))
-                              if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
-                                  maxLines = 2, overflow = TextOverflow.Ellipsis)
-                          }
-                          p.conversationCount?.takeIf { it > 0 }?.let { n ->
-                              Text("$n ${stringResource(Res.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
-                          }
-                      }
+                      ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, actions.spaceName?.invoke(p)).joinToString(" · ").ifBlank { null },
+                          onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
                   }
               }
 
@@ -187,24 +211,8 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                   }
                   items(personalProjects, key = { it.id }) { p ->
                       val agent = agents.firstOrNull { it.id == p.defaultAgentId }
-                      val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-                      val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                      Row(
-                          Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable { actions.onSelect(p.id) }
-                              .padding(horizontal = 16.dp, vertical = 14.dp),
-                          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                      ) {
-                          ProjectBadge(p, 44)
-                          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                              Text(p.name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                              val sub = listOfNotNull(p.description.ifBlank { null }, agent?.name)
-                              if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
-                                  maxLines = 2, overflow = TextOverflow.Ellipsis)
-                          }
-                          p.conversationCount?.takeIf { it > 0 }?.let { n ->
-                              Text("$n ${stringResource(Res.string.project_chats).lowercase()}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2)
-                          }
-                      }
+                      ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, agent?.name).joinToString(" · ").ifBlank { null },
+                          onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
                   }
               }
 
@@ -232,62 +240,46 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
 @Composable
 private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<ChatAgent>, assistantName: String,
                           selectedId: String?, actions: ProjectsPageActions) {
-    PageTopBar(p.name, { actions.onSelect(null) }, subtitle = p.description.ifBlank { null }) {
-        ChatIconButton(Icons.Rounded.Edit, stringResource(Res.string.edit_project), { actions.onEdit(p) })
-    }
-    val agent = agents.firstOrNull { it.id == p.defaultAgentId }
-    LazyColumn(contentPadding = PaddingValues(bottom = Space.xl)) {
-        item("head") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProjectBadge(p, 44)
-                    Spacer(Modifier.width(Space.md))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(Res.string.project_default_agent) + ": " +
-                                (agent?.name ?: assistantName),
-                            style = MaterialTheme.typography.labelMedium, color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.t2,
-                        )
-                        if (p.instructions.isNotBlank()) Text(stringResource(Res.string.has_instructions), style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(Modifier.height(Space.md))
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.project_new_chat), onClick = { actions.onNewChat(p) },
-                        icon = Icons.Rounded.Add, height = 40.dp)
-                    if (p.knowledgeFolders.isNotEmpty() && actions.folders == null) actions.onFiles?.let { open ->
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.pf_project_files), onClick = { open(p) }, filled = false,
-                            icon = Icons.Rounded.FolderOpen, height = 40.dp)
-                    }
-                    if (!p.managed && !p.system && actions.onConvert != null) {
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.convert_to_work_project), onClick = { actions.onConvert(p) },
-                            filled = false, height = 40.dp)
-                    }
-                    if (!p.managed && !p.system && actions.onMerge != null) {
-                        io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.merge_into_project), onClick = { actions.onMerge(p) },
-                            filled = false, height = 40.dp)
-                    }
-                }
-            }
+    val rows = UniqueKeys.unique(state.pinned + state.items, "projects.folder.chats") { it.id }
+    val fa = actions.folders.takeIf { !p.system }
+    if (fa != null) {
+        // the first level of the selected folder, reloaded when the project's folders change
+        androidx.compose.runtime.LaunchedEffect(p.id, p.knowledgeFolders) {
+            if (p.knowledgeFolders.isNotEmpty()) fa.onShow(p, (fa.panel?.folder ?: 0).coerceAtMost(p.knowledgeFolders.lastIndex))
         }
-        if (!p.system) actions.folders?.let { fa ->
-            item("folders") {
-                // the first level of the selected folder, reloaded when the project's folders change
-                androidx.compose.runtime.LaunchedEffect(p.id, p.knowledgeFolders) {
-                    if (p.knowledgeFolders.isNotEmpty()) fa.onShow(p, (fa.panel?.folder ?: 0).coerceAtMost(p.knowledgeFolders.lastIndex))
-                }
-                val panel = fa.panel?.takeIf { it.scope == io.github.enricof64.eri.shared.history.FolderScope.project(p.id) }
+    }
+    val chatIds = rows.mapTo(HashSet()) { it.id }
+    val page = ProjectPageActions(
+        onBack = { actions.onSelect(null) },
+        onNewChat = { actions.onNewChat(p) },
+        onEdit = { actions.onEdit(p) },
+        onDelete = actions.onDelete?.let { del -> { del(p) } },
+        onConvert = actions.onConvert?.let { f -> { f(p) } },
+        onMerge = actions.onMerge?.let { f -> { f(p) } },
+        onFiles = if (p.knowledgeFolders.isNotEmpty() && fa == null) actions.onFiles?.let { f -> { f(p) } } else null,
+        onSaveInstructions = if (p.system || p.managed) null else actions.onSaveInstructions?.let { f -> { text: String -> f(p, text) } },
+        onPickAgent = if (p.system) null else actions.onPickAgent?.let { f -> { id: String? -> f(p, id) } },
+        onLinkFolder = fa?.let { f -> { f.onLink(p) } },
+        memory = actions.memory,
+        artifacts = actions.libraryArtifacts?.let { projectArtifacts(it, chatIds) },
+        onOpenArtifact = actions.onOpenArtifact,
+        menuExtras = actions.menuExtras,
+        onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } },
+        sharing = actions.sharing, myUserId = actions.myUserId,
+    )
+    ProjectPageLayout(
+        p, agents, assistantName, page,
+        context = fa?.let { f ->
+            {
+                val panel = f.panel?.takeIf { it.scope == io.github.enricof64.eri.shared.history.FolderScope.project(p.id) }
                 ProjectFoldersPanel(
                     folders = p.knowledgeFolders, panel = panel,
-                    onLink = { fa.onLink(p) }, onRemove = { f -> fa.onRemove(p, f) },
-                    onFolder = { i -> fa.onShow(p, i) }, onEntry = { i, e -> fa.onEntry(p, i, e) }, onAll = { i -> fa.onAll(p, i) },
-                    modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
+                    onLink = { f.onLink(p) }, onRemove = { k -> f.onRemove(p, k) },
+                    onFolder = { i -> f.onShow(p, i) }, onEntry = { i, e -> f.onEntry(p, i, e) }, onAll = { i -> f.onAll(p, i) },
                 )
             }
-        }
-        item("chats-head") { SectionLabel(stringResource(Res.string.project_chats)) }
-        val rows = UniqueKeys.unique(state.pinned + state.items, "projects.folder.chats") { it.id }
+        },
+    ) {
         items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
         when {
             state.loading -> item("loading") { Loading() }

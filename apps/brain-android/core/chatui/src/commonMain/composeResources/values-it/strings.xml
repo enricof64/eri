@@ -139,4 +139,26 @@ Collega un profilo per iniziare.</string>
     <string name="chat_reply_not_found">Risposta non inviata: il messaggio citato non è più in questa chat. Il testo è tornato nel campo; invialo di nuovo senza la citazione.</string>
     <string name="chat_reply_not_shown">Non trovo il messaggio originale: è su un altro ramo oppure è stato rimosso. Usa le frecce accanto a un messaggio per cambiare ramo.</string>
     <string name="chat_notice_dismiss">Chiudi</string>
+    <!-- Cartelle chat condivise (SPEC §805) -->
+    <string name="shared_menu_share">Condividi…</string>
+    <string name="shared_chip">Condivisa con %1$s</string>
+    <string name="shared_title">Condividi cartella</string>
+    <string name="shared_intro">Le persone che inviti vedono le stesse chat di questa cartella e possono scriverci. I tuoi ricordi personali, la posta e i documenti non vengono mai usati in queste chat.</string>
+    <string name="shared_owner_label">%1$s (proprietario)</string>
+    <string name="shared_pending">Invitato</string>
+    <string name="shared_role_writer">Può scrivere</string>
+    <string name="shared_role_viewer">Può solo leggere</string>
+    <string name="shared_invite_hint">Nome utente</string>
+    <string name="shared_invite_send">Invita</string>
+    <string name="shared_remove">Rimuovi</string>
+    <string name="shared_leave">Esci dalla cartella</string>
+    <string name="shared_full">La cartella ha raggiunto il numero massimo di membri.</string>
+    <string name="shared_banner">Visibile a tutti nella cartella. Questa chat usa solo ciò che la cartella condivide, non i tuoi dati privati.</string>
+    <string name="shared_author_you">Tu</string>
+    <string name="shared_invitation_title">%1$s ti ha invitato nella cartella «%2$s»</string>
+    <string name="shared_invitation_role">Potrai: %1$s</string>
+    <string name="shared_accept">Accetta</string>
+    <string name="shared_decline">Rifiuta</string>
+    <string name="shared_error_no_group">Tu e questa persona dovete far parte dello stesso gruppo condiviso (per esempio l'account famiglia). Chiedi all'amministratore del server.</string>
+    <string name="shared_error_generic">La condivisione non è riuscita. Riprova.</string>
 </resources>

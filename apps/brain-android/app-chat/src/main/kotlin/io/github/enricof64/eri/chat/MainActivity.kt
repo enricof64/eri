@@ -576,6 +576,10 @@ private fun ChatApp(
         queue = chatQueue,
         studio = studio,
         projectFolders = projectFolders,
+        projectMemory = remember(app) { io.github.enricof64.eri.chat.ui.SectionsProjectMemory { app.repository.sections() } },
+        projectSharing = androidx.compose.runtime.rememberCoroutineScope().let { sc ->
+            remember(app, sc) { io.github.enricof64.eri.chat.ui.ProjectSharing(sc, { app.repository.sharedFolders() }, { app.repository.history().info().sharedFolders }) }
+        },
         library = library,
         userName = userName,
         userDisplayName = userDisplayName,

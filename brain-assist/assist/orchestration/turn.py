@@ -5,6 +5,7 @@ import asyncio
 import json
 import time
 import uuid
+from dataclasses import replace
 from typing import Any, Awaitable, Callable, Dict, List, NamedTuple, Optional, Sequence
 
 from .. import reply_quote, agents, attachments, brain, egress, longjob, project_folders, prompt, research_brief, steps, vision, warmcache
@@ -142,6 +143,8 @@ def _resolve_agent(p: Principal, sess: Session, text: str, channel: Optional[dic
         # agents (and the installed presets) may carry personal instructions
         # or reach personal tool servers. Plain ERI instead.
         agent = None
+    if binding is not None and getattr(binding, "shared_folder", None):
+        agent = None        # SPEC §805.5: plain ERI in a shared folder, never a personal agent
     if consult:
         if agent is None:
             raise ApiError(404, "agents.not_found", "agent not found")
@@ -152,11 +155,12 @@ def _resolve_agent(p: Principal, sess: Session, text: str, channel: Optional[dic
 async def _bind_scope(p: Principal, acc: Any, binding: Any) -> tuple:
     """Phase 5: project folders and the scope the turn runs with (a shared account's conversation narrows `p`)."""
     # Project folders (SPEC §21): only for a recorded, writable conversation.
+    shared_sf = getattr(binding, "shared_folder", None) if binding is not None else None
     proj = (await project_folders.for_turn(binding.project_id, p.user_id,
                                            None if binding.new else binding.conversation_id,
                                            person=spaces_mod.person(p),
                                            space_scope=(p.user_id if getattr(p, "space", None) is not None else None))
-            if binding is not None and not binding.read_only else None)
+            if binding is not None and not binding.read_only and not shared_sf else None)
     # A SHARED account's conversation (e.g. `family`, read by every member)
     # runs with the shared scope ONLY (multi-user audit 2026-10-11, finding
     # 14): the speaker's personal memories, persona, documents, mail and MCP
@@ -164,7 +168,17 @@ async def _bind_scope(p: Principal, acc: Any, binding: Any) -> tuple:
     # The speaker is kept for the model choice, billing and the prompt.
     speaker = p
     reach = list(acc.owners)
-    if binding is not None and acc.shared(binding.owner):
+    if shared_sf:
+        # SPEC §805.5: a shared folder's turn, the owner's too: the folder's shared group only
+        from .. import shared_folders as sf_mod
+        reg = await brain.registry()
+        scope = sf_mod.folder_scope(shared_sf)
+        users = (reg or {}).get("users") or {}
+        if not scope or scope not in sf_mod._groups(users.get(speaker.user_id) or {}, users):
+            raise ApiError(403, "shared.scope_gone", "the folder's shared group no longer includes you")
+        p = replace(shared_principal(speaker, scope, reg), shared_folder=shared_sf)
+        reach = [scope]
+    elif binding is not None and acc.shared(binding.owner):
         reg = await brain.registry()
         if is_shared_account(binding.owner, reg) or binding.owner in acc.groups:
             p = shared_principal(speaker, binding.owner, reg)
@@ -247,6 +261,11 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
             # SPEC §692 (AGENT_TOOLS_MODE=scoped): declare only what the agent may call (its list, ALWAYS, the
             # general set). Same order as the role's block, so the bytes are stable per agent.
             r.server_tools = [n for n in r.server_tools if agent.allows(n)]
+    if getattr(p, "shared_folder", None):
+        # SPEC §805.5: only the closed list is declared to the model in a shared folder
+        r.server_tools = [n for n in r.server_tools if spaces_mod.tool_allowed(p, n)]
+        r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools]
+        r.device_tools = []
     r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
     if device_allowed is not None:
         r.device_tools = [n for n in r.device_tools if n in device_allowed]

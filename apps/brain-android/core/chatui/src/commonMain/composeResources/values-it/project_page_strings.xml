@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La pagina di un progetto / di una cartella di chat (un solo layout per entrambi) -->
+    <string name="project_page_agent_chip">Agente: %1$s</string>
+    <string name="project_page_menu">Altro</string>
+    <string name="project_page_context">Contesto</string>
+    <string name="project_page_context_empty">Collega una cartella perché l'assistente ne legga i file.</string>
+    <plurals name="project_page_folders_count">
+        <item quantity="one">%1$d cartella</item>
+        <item quantity="other">%1$d cartelle</item>
+    </plurals>
+    <string name="project_page_instructions">Istruzioni personalizzate</string>
+    <string name="project_page_instructions_empty">Dì all'assistente come lavorare in questo progetto.</string>
+    <string name="project_page_instructions_help">Inviate all'assistente a ogni messaggio di questo progetto.</string>
+    <string name="project_page_characters">%1$d / %2$d caratteri</string>
+    <string name="project_page_memory">Memoria</string>
+    <string name="project_page_memory_empty">Ancora nulla in memoria per questo progetto.</string>
+    <string name="project_page_memory_delete">Dimenticare questa memoria?</string>
+    <string name="project_page_artifacts">Artefatti</string>
+    <string name="project_page_artifacts_count">Artefatti · %1$d</string>
+    <string name="project_page_artifacts_empty">Ancora nessun artefatto nelle chat di questo progetto.</string>
+    <string name="projects_search">Cerca progetti</string>
+    <string name="projects_pinned">Fissati</string>
+    <string name="projects_all">Tutti</string>
+    <string name="projects_pinned_empty">Fissa i progetti che usi spesso.</string>
+    <string name="project_page_pin">Fissa</string>
+    <string name="project_page_unpin">Sblocca</string>
+    <string name="project_page_private">Privato</string>
+    <string name="project_page_shared_with">Condiviso con %1$s</string>
+    <string name="projects_no_match">Nessun progetto corrisponde alla ricerca.</string>
+</resources>

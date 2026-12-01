@@ -15,6 +15,7 @@ import io.github.enricof64.eri.shared.net.PersonPrefsApi
 import io.github.enricof64.eri.shared.net.PairingRedeemed
 import io.github.enricof64.eri.shared.net.ProjectFoldersApi
 import io.github.enricof64.eri.shared.net.SectionsApi
+import io.github.enricof64.eri.shared.net.SharedFoldersApi
 import io.github.enricof64.eri.shared.net.ServerUrlPolicy
 import io.github.enricof64.eri.shared.net.TranscribeApi
 import io.github.enricof64.eri.shared.net.normalizeServerUrl
@@ -97,6 +98,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return HistoryApi(p.serverUrl, token, http)
+    }
+
+    /** Shared chat folders (SPEC §805) of the active profile. */
+    suspend fun sharedFolders(): SharedFoldersApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return SharedFoldersApi(p.serverUrl, token, http)
     }
 
     /** The email composer card calls (SPEC §263) of the active profile; never in a work space (no space header). */

@@ -279,6 +279,9 @@ def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False
     and agent rules apply as before). Work space: the closed lists above;
     `extra` = an MCP/OpenAPI tool of a server the SPACE owns (never for a
     project-scoped member: a server is not filtered by project)."""
+    if getattr(p, "shared_folder", None):
+        from . import shared_folders        # SPEC §805.5: a shared folder's closed list
+        return shared_folders.tool_allowed(p, name, device=device, extra=extra)
     sp = getattr(p, "space", None)
     if sp is None:
         return True

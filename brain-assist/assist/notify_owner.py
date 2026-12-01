@@ -37,6 +37,8 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     # ERI Chat: conversations, ERI Code, what ERI answers or reminds in a chat
     "chat_turn": "chat", "eri-code": "chat", "code": "chat", "follow_up": "chat",
     "timer": "chat", "chat_feedback": "chat", "self_review": "chat", "code_task": "chat",
+    # SPEC §805: invitation, answer and new message of a shared chat folder
+    "shared_folder:invite": "chat", "shared_folder:answer": "chat", "shared_folder:message": "chat",
     # approvals: their category already says Chat; listed so the sources have a row too
     "mcp": "chat", "azione_server": "chat", "approval_deferred": "chat",
     # the content is a chat when there is one, otherwise it is the text itself

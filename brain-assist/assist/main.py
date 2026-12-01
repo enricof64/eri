@@ -42,6 +42,7 @@ from .text_transform import router as text_transform_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
 from .history.attachment_routes import router as attachment_router
+from .shared_folders import router as shared_folders_router
 from .live_routes import router as live_router
 from .feedback.routes import router as feedback_router
 from .selfreview.routes import router as self_review_router
@@ -326,6 +327,7 @@ app.include_router(work_merge_router)    # «Unisci a un progetto»: merge perso
 app.include_router(feedback_router)     # «Non va» on an answer → diagnosis → ticket (SPEC §152)
 app.include_router(self_review_router)  # the weekly review: recurring problems → proposals (SPEC §168)
 app.include_router(history_router)      # conversation history (SPEC §16)
+app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
 app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)

@@ -21,7 +21,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import migrations
 
@@ -51,6 +51,32 @@ def category_for(channel: str, meta: Optional[Dict[str, Any]] = None) -> str:
 
 def _owners(owner: Any) -> List[str]:
     return [owner] if isinstance(owner, str) else list(owner)
+
+
+class Reach(list):
+    """Owners a listing covers, plus the shared folders (SPEC §805) whose
+    `visibility='folder'` chats the viewer may also read. A plain list means
+    no shared folder, so every older caller is unchanged."""
+    extra_projects: Tuple[str, ...] = ()
+
+    def __init__(self, owners: Iterable[str] = (), extra_projects: Iterable[str] = ()):
+        super().__init__(owners)
+        self.extra_projects = tuple(extra_projects)
+
+
+def _extra(owner: Any) -> List[str]:
+    return list(getattr(owner, "extra_projects", ()) or ())
+
+
+def _owner_clause(owners: List[str], extra: List[str], a: str = "c") -> tuple:
+    """`owner IN (...)`, or that OR a chat of a shared folder (SPEC §805.7)."""
+    sql = f"{a}.owner IN ({','.join('?' * len(owners))})"
+    args: List[Any] = list(owners)
+    if extra:
+        sql = (f"({sql} OR ({a}.project_id IN ({','.join('?' * len(extra))}) "
+               f"AND {a}.visibility='folder'))")
+        args += extra
+    return sql, args
 
 
 def attachment_public(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -233,12 +259,17 @@ class SqliteStore(HistoryStore):
         """Projects of `owner` (one user or several). System projects (the
         secretary's) are listed only for the `viewer` itself. `vis`: the
         space clause (`folder_sql`)."""
-        owners = _owners(owner)
+        owners, extra = _owners(owner), _extra(owner)
         if not owners:
             return []
         viewer = viewer or owners[0]
-        where = [f"p.owner IN ({','.join('?' * len(owners))})", "(p.owner=? OR p.kind='user')"]
-        args: List[Any] = [*owners, viewer]
+        own = f"p.owner IN ({','.join('?' * len(owners))})"
+        oargs: List[Any] = list(owners)
+        if extra:
+            own = f"({own} OR p.id IN ({','.join('?' * len(extra))}))"
+            oargs += extra
+        where = [own, "(p.owner=? OR p.kind='user')"]
+        args: List[Any] = [*oargs, viewer]
         fw, fa = folder_sql(vis)
         if fw:
             where.append(fw)
@@ -248,9 +279,20 @@ class SqliteStore(HistoryStore):
             args.append(1 if archived else 0)
         return self.execute(
             "SELECT p.*, (SELECT COUNT(*) FROM conversations c WHERE c.project_id=p.id "
-            "AND c.deleted_at IS NULL) AS "
-            f"conversation_count FROM projects p WHERE {' AND '.join(where)} "
-            "ORDER BY p.kind <> 'user', p.updated_at DESC", args)
+            "AND c.deleted_at IS NULL) AS conversation_count, "
+            "COALESCE((SELECT s.pinned FROM project_user_state s WHERE s.project_id=p.id "
+            "AND s.user_id=?), 0) AS pinned "
+            f"FROM projects p WHERE {' AND '.join(where)} "
+            "ORDER BY p.kind <> 'user', p.updated_at DESC", [viewer, *args])
+
+    def project_pinned(self, pid: str, user_id: str) -> bool:
+        r = self.one("SELECT pinned FROM project_user_state WHERE project_id=? AND user_id=?", (pid, user_id))
+        return bool((r or {}).get("pinned"))
+
+    def set_project_pinned(self, pid: str, user_id: str, pinned: bool) -> None:
+        self.execute("INSERT INTO project_user_state (project_id, user_id, pinned, updated_at) VALUES (?,?,?,?) "
+                     "ON CONFLICT(project_id, user_id) DO UPDATE SET pinned=excluded.pinned, "
+                     "updated_at=excluded.updated_at", (pid, user_id, 1 if pinned else 0, time.time()))
 
     def update_project(self, pid: str, fields: Dict[str, Any]) -> None:
         allowed = ("name", "description", "instructions", "icon", "color", "archived",
@@ -374,13 +416,13 @@ class SqliteStore(HistoryStore):
         """Trashed conversations of `owner` (one user or several), newest
         deletion first, with the space clause of the listings (`vis_sql`). The
         service filters who may restore each one."""
-        owners = _owners(owner)
+        owners, extra = _owners(owner), _extra(owner)
         if not owners:
             return []
         viewer = viewer or owners[0]
-        where = [f"c.owner IN ({','.join('?' * len(owners))})", "(c.owner=? OR c.category <> 'secretary')",
-                 "c.deleted_at IS NOT NULL"]
-        args: List[Any] = [*owners, viewer]
+        ow, oa = _owner_clause(owners, extra)
+        where = [ow, "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NOT NULL"]
+        args: List[Any] = [*oa, viewer]
         vw, va = vis_sql(vis)
         if vw:
             where.append(vw)
@@ -411,14 +453,14 @@ class SqliteStore(HistoryStore):
         per-member state for conversations it does not own. Secretary
         conversations are only ever listed for their owner. `vis`: the space
         clause (`vis_sql`)."""
-        owners = _owners(owner)
+        owners, extra = _owners(owner), _extra(owner)
         if not owners:
             return []
         viewer = viewer or owners[0]
         eff_p, eff_a = self._EFF.format(f="pinned"), self._EFF.format(f="archived")
-        where = [f"c.owner IN ({','.join('?' * len(owners))})",
-                 "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
-        args: List[Any] = [*owners, viewer]
+        ow, oa = _owner_clause(owners, extra)
+        where = [ow, "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
+        args: List[Any] = [*oa, viewer]
         vw, va = vis_sql(vis)
         if vw:
             where.append(vw)
@@ -502,14 +544,14 @@ class SqliteStore(HistoryStore):
                         vis: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
         """{category: {count, last_updated_at}} for the UI tabs (same
         visibility rules as `list_conversations`)."""
-        owners = _owners(owner)
+        owners, extra = _owners(owner), _extra(owner)
         out: Dict[str, Dict[str, Any]] = {c: {"count": 0, "last_updated_at": None} for c in CATEGORIES}
         if not owners:
             return out
         viewer = viewer or owners[0]
-        where = [f"c.owner IN ({','.join('?' * len(owners))})",
-                 "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
-        args: List[Any] = [*owners, viewer]
+        ow, oa = _owner_clause(owners, extra)
+        where = [ow, "(c.owner=? OR c.category <> 'secretary')", "c.deleted_at IS NULL"]
+        args: List[Any] = [*oa, viewer]
         vw, va = vis_sql(vis)
         if vw:
             where.append(vw)
@@ -588,10 +630,11 @@ class SqliteStore(HistoryStore):
         best-scoring message and its snippet, with matches wrapped in
         \\x01…\\x02. Visibility rules are applied by the caller."""
         hits: Dict[str, Dict[str, Any]] = {}
-        owners = _owners(owner)
+        owners, extra = _owners(owner), _extra(owner)
         if not owners:
             return []
-        ph = ",".join("?" * len(owners))
+        ow, oa = _owner_clause(owners, extra)
+        ow2, _ = _owner_clause(owners, extra, a="conversations")
         if fts_query:
             rows = self.execute(
                 "SELECT m.conversation_id AS cid, m.id AS mid, "
@@ -599,16 +642,16 @@ class SqliteStore(HistoryStore):
                 "bm25(messages_fts) AS score "
                 "FROM messages_fts JOIN messages m ON m.pk = messages_fts.rowid "
                 "JOIN conversations c ON c.id = m.conversation_id "
-                f"WHERE messages_fts MATCH ? AND c.owner IN ({ph}) AND c.deleted_at IS NULL "
+                f"WHERE messages_fts MATCH ? AND {ow} AND c.deleted_at IS NULL "
                 "ORDER BY score LIMIT ?",
-                (fts_query, *owners, limit * 5))
+                (fts_query, *oa, limit * 5))
             for r in rows:
                 if r["cid"] not in hits:
                     hits[r["cid"]] = {"conversation_id": r["cid"], "message_id": r["mid"],
                                       "snippet": r["snip"], "score": r["score"]}
         if like:
-            for r in self.execute(f"SELECT id FROM conversations WHERE owner IN ({ph}) AND title LIKE ? "
-                                  "ESCAPE '\\' AND deleted_at IS NULL LIMIT ?", (*owners, like, limit)):
+            for r in self.execute(f"SELECT id FROM conversations WHERE {ow2} AND title LIKE ? "
+                                  "ESCAPE '\\' AND deleted_at IS NULL LIMIT ?", (*oa, like, limit)):
                 h = hits.setdefault(r["id"], {"conversation_id": r["id"], "message_id": None,
                                               "snippet": None, "score": 0.0})
                 h["title_match"] = True

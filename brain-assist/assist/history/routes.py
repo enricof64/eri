@@ -25,7 +25,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..project_folders import check_providers, normalize_folders
 from . import service as svc
-from .. import spaces, trash, work_folders
+from .. import shared_folders, spaces, trash, work_folders
 
 router = APIRouter(prefix="/v1/history")
 
@@ -118,7 +118,8 @@ async def info(p: Principal = Depends(require_principal)):
     return {"api_version": svc.API_VERSION, "export_format": svc.EXPORT_FORMAT,
             "export_version": svc.EXPORT_VERSION,
             "retention_days": svc.retention_days(p.user_id),
-            "auto_title": c["auto_title"], "whatsapp_split": c["wa_split"]}
+            "auto_title": c["auto_title"], "whatsapp_split": c["wa_split"],
+            "shared_folders": shared_folders.enabled()}
 
 
 class SettingsIn(BaseModel):
@@ -170,6 +171,8 @@ class ProjectPatch(BaseModel):
     icon: Optional[str] = Field(None, max_length=32)
     color: Optional[str] = Field(None, pattern=COLOR_PATTERN)
     archived: Optional[bool] = None
+    # the caller's own pin (per user, not a property of the project)
+    pinned: Optional[bool] = None
     knowledge_folders: Optional[List[Any]] = Field(None, max_length=20)
     default_agent_id: Optional[str] = Field(None, max_length=64)    # null/"" = none
     # SPEC §54.3: link a personal folder to a project of the personal space
@@ -191,11 +194,19 @@ def _differs(key: str, value: Any, pr: Dict[str, Any]) -> bool:
 
 def _project(pid: str, acc: svc.Access) -> Dict[str, Any]:
     pr = svc.store().get_project(pid)
+    if pr is not None and pid in acc.shared_folders and acc.space_id is None:
+        return pr                                  # SPEC §805: a folder shared with the person
     if (pr is None or not acc.can_read(pr["owner"])
             or (acc.shared(pr["owner"]) and (pr.get("kind") or "user") != "user")
             or not svc.folder_visible(pr, acc)):
         raise ApiError(404, "history.project_not_found", "project not found")
     return pr
+
+
+def _owner_only(pr: Dict[str, Any], acc: svc.Access) -> None:
+    """SPEC §805.3: a member reads and writes the chats; the folder is the owner's."""
+    if pr["owner"] != acc.user_id and pr["id"] in acc.shared_folders:
+        raise ApiError(403, "shared.owner_only", "only the owner of the folder can change it")
 
 
 @router.get("/projects")
@@ -252,7 +263,9 @@ async def get_project(pid: str, p: Principal = Depends(require_principal)):
 async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(require_principal)):
     acc = await svc.access(p)
     pr = _project(pid, acc)
+    _owner_only(pr, acc)
     fields = req.model_dump(exclude_unset=True)
+    shared_folders.refuse_on_shared(pr, fields)
     if work_folders.managed(pr):
         # SPEC §98: name, colour, archive and folders are the ERI Work project's;
         # a client re-sending the current value (a whole form) is not a change
@@ -265,6 +278,10 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
             fields.pop(k, None)
     if (pr.get("kind") or "user") != "user" and "instructions" in fields:
         raise ApiError(409, "history.system_project", "system projects have no instructions")
+    if "pinned" in fields:
+        pin = fields.pop("pinned")
+        if pin is not None:
+            svc.store().set_project_pinned(pid, acc.viewer, bool(pin))
     if "brain_project_id" in fields:
         bpid = (fields.pop("brain_project_id") or "").strip()
         if acc.space_id is not None:
@@ -300,6 +317,7 @@ async def delete_project(pid: str, delete_conversations: bool = False,
                          p: Principal = Depends(require_principal)):
     acc = await svc.access(p)
     pr = _project(pid, acc)
+    _owner_only(pr, acc)
     _forbid_delete(pr["owner"], acc)        # a work folder: owners/admins of the space
     if work_folders.managed(pr):
         raise ApiError(403, "history.project_managed",
@@ -314,6 +332,7 @@ async def delete_project(pid: str, delete_conversations: bool = False,
             if svc.store().trash_conversation(r["id"], acc.viewer) is not None:
                 _after_trash(r["id"])
                 n += 1
+    shared_folders.on_folder_delete(pr, acc.user_id)     # SPEC §805.4: members keep their own chats
     svc.store().delete_project(pid, False)
     return {"deleted": pid, "conversations_deleted": n, "conversations_trashed": n}
 
@@ -442,9 +461,16 @@ async def create_conversation(req: ConversationIn, p: Principal = Depends(requir
     if req.project_id:
         folder = svc.store().get_project(req.project_id) or {}
         p = await spaces.narrow_to(p, folder.get("space_id"))
-    owner, acc = await _target_owner(req.owner, p)
-    if req.project_id and not req.owner:
-        owner = _project(req.project_id, acc)["owner"]
+    acc0 = await svc.access(p)
+    if req.project_id and not req.owner and req.project_id in acc0.shared_folders:
+        # SPEC §805.4: a member starts a chat in a folder shared with them
+        owner, acc = svc.store().get_project(req.project_id)["owner"], acc0
+        if acc0.shared_folders[req.project_id] != "writer":
+            raise ApiError(403, "shared.read_only_role", "you can read this folder but not write in it")
+    else:
+        owner, acc = await _target_owner(req.owner, p)
+        if req.project_id and not req.owner:
+            owner = _project(req.project_id, acc)["owner"]
     _check_project_target(req.project_id, owner, acc)
     work: Dict[str, Any] = {}
     if acc.space_id is not None:
@@ -458,13 +484,22 @@ async def create_conversation(req: ConversationIn, p: Principal = Depends(requir
         raise ApiError(422, "history.visibility_work_only", "visibility applies to work-space chats")
     folders = normalize_folders(req.knowledge_folders) if req.knowledge_folders else []
     check_providers(folders, owner, spaces.person(p), space_scope=_space_scope(p))
-    agent_id = _agent_meta(req.agent_id, acc)
-    if req.project_id and "agent_id" not in req.model_fields_set:
-        agent_id = _project_agent(req.project_id, acc)
+    in_shared = bool(req.project_id) and shared_folders.is_shared(req.project_id)
+    if in_shared:
+        if folders or req.agent_id:
+            raise ApiError(409, "shared.folder_has_sources",
+                           "a chat in a shared folder has no document folders or personal agent")
+        agent_id = None
+    else:
+        agent_id = _agent_meta(req.agent_id, acc)
+        if req.project_id and "agent_id" not in req.model_fields_set:
+            agent_id = _project_agent(req.project_id, acc)
     conv = svc.store().create_conversation(
         owner, "app", title=req.title.strip(), title_source="user" if req.title.strip() else "none",
         project_id=req.project_id, model=req.model,
         meta={"agent_id": agent_id} if agent_id else None, **work)
+    if in_shared:
+        conv = shared_folders.stamp_new_chat(conv, acc.user_id)
     if folders:
         svc.store().update_conversation(conv["id"], {"knowledge_folders": folders})
         conv = svc.store().get_conversation(conv["id"]) or conv
@@ -496,14 +531,14 @@ async def condense(cid: str, p: Principal = Depends(require_principal)):
     """«Condensa ora» (SPEC §34.2): the older turns of the active branch become
     the conversation's summary now, the last `CONTEXT_KEEP_TURNS` stay."""
     from .. import turns
-    conv, _ = await svc.readable(cid, p)
+    conv, _ = await svc.readable(cid, p, write=True)
     if conv["read_only"]:
         raise ApiError(409, "history.read_only", "this conversation is read-only")
     run = turns.running(cid)
     if run is not None and not getattr(run, "finished", False):
         raise ApiError(409, "context.busy", "a turn of this conversation is running")
     res = await svc.condense_now(conv)
-    conv, _ = await svc.readable(cid, p)
+    conv, _ = await svc.readable(cid, p, write=True)
     return {**res, "context": await svc.context_info(conv)}
 
 
@@ -542,6 +577,18 @@ async def patch_conversation(cid: str, req: ConversationPatch,
     fields = req.model_dump(exclude_unset=True)
     upd: Dict[str, Any] = {}
     mine: Dict[str, Any] = {}
+    in_folder = bool(conv.get("project_id")) and shared_folders.narrowed(conv) is not None
+    if in_folder and set(fields) - {"pinned", "archived"}:
+        shared_folders.ensure_write(conv, acc.user_id)        # a viewer only pins/archives for themselves
+        if fields.get("knowledge_folders") or fields.get("agent_id"):
+            raise ApiError(409, "shared.folder_has_sources",
+                           "a chat in a shared folder has no document folders or personal agent")
+        if "project_id" in fields and conv["owner"] != acc.user_id:
+            raise ApiError(403, "shared.owner_only", "only the owner of the folder moves its chats")
+    if ("project_id" in fields and fields["project_id"] and not in_folder
+            and shared_folders.is_shared(fields["project_id"])):
+        raise ApiError(409, "shared.move_in_refused",
+                       "an existing chat cannot be moved into a shared folder: start a new chat there")
     if set(fields) & {"title", "project_id", "knowledge_folders", "agent_id", "visibility"}:
         _forbid_manage(conv, acc)
     if "visibility" in fields:
@@ -610,7 +657,11 @@ def _after_trash(cid: str) -> None:
 async def delete_conversation(cid: str, p: Principal = Depends(require_principal)):
     """SPEC §74: into the trash for TRASH_RETENTION_DAYS, then gone for good."""
     conv, acc = await svc.readable(cid, p)
-    if acc.space_id is not None:
+    fr = svc._folder_chat_rule(conv, acc)
+    if fr is not None:
+        if not fr:
+            raise ApiError(403, "history.forbidden", "only its author or the folder owner can delete this chat")
+    elif acc.space_id is not None:
         _forbid_manage(conv, acc)
     else:
         _forbid_delete(conv["owner"], acc)
@@ -697,7 +748,7 @@ async def promote(cid: str, req: Optional[PromoteIn] = None,
                   p: Principal = Depends(require_principal)):
     """Quick request(s) -> a real `chat` conversation: the messages are MOVED
     (not copied) out of the daily assistant/API conversation."""
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     req = req or PromoteIn()
     new = svc.promote(conv, req.message_id, req.through_message_id)
     _forget_sessions(cid, p)
@@ -713,13 +764,13 @@ class BranchIn(BaseModel):
 @router.post("/conversations/{cid}/branch")
 async def switch_branch(cid: str, req: BranchIn, p: Principal = Depends(require_principal)):
     """Make the branch through `message_id` the active one (its latest leaf)."""
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     m = svc.store().get_message(req.message_id)
     if m is None or m["conversation_id"] != conv["id"]:
         raise ApiError(404, "history.message_not_found", "message not found")
     svc.store().update_conversation(cid, {"current_leaf_id": svc.latest_leaf(cid, m["id"])})
     _forget_sessions(cid, p)
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     return {"conversation": svc.public_conversation(conv, acc), **svc.branch_page(conv, None, 50)}
 
 
@@ -745,7 +796,7 @@ async def append_offline_turns(cid: str, req: OfflineTurnsIn, p: Principal = Dep
     §16.9): stored as they are, after the active branch, flagged `offline`.
     Nothing is re-run here. Idempotent on `client_id`: a retried sync skips
     the messages already stored and chains the rest after them."""
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     if conv["read_only"] or (conv.get("category") or "chat") not in OFFLINE_CATEGORIES:
         raise ApiError(409, "history.read_only", "offline turns go to chats only")
     st = svc.store()
@@ -766,7 +817,7 @@ async def append_offline_turns(cid: str, req: OfflineTurnsIn, p: Principal = Dep
     if parent:
         st.update_conversation(cid, {"current_leaf_id": parent})
     _forget_sessions(cid, p)
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     return {"conversation": svc.public_conversation(conv, acc), "added": added, "skipped": skipped}
 
 
@@ -789,7 +840,7 @@ async def second_opinion(cid: str, req: SecondOpinionIn, p: Principal = Depends(
     """SPEC §193.2: ask another model — an API model of the person's — for an independent opinion on this
     conversation, without changing its model; the answer is added to the chat as a message with the model's name."""
     from .. import advisor
-    conv, _acc = await svc.readable(cid, p)
+    conv, _acc = await svc.readable(cid, p, write=True)
     if conv["read_only"]:
         raise ApiError(409, "history.read_only", "this conversation is read-only")
     return await advisor.second_opinion(p, conv, req.model, req.question)
@@ -808,7 +859,7 @@ async def regenerate(cid: str, req: Optional[RegenerateIn] = None,
     of the previous answer (both remain; see `siblings`). Images and files of
     the original turn are not stored, so they are not sent again."""
     from .. import orchestrator
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     if conv["read_only"]:
         raise ApiError(409, "history.read_only", "this conversation is read-only")
     st = svc.store()
@@ -883,7 +934,7 @@ async def regenerate(cid: str, req: Optional[RegenerateIn] = None,
     if run is not None:
         await run.emit({"type": "done", "turn_id": turn_id, "conversation_id": cid,
                         "message_id": res.message_id, "expect_followup": False, "timings": {}})
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     msg = st.get_message(res.message_id or "")
     kids = st.children(cid)
     return {"conversation": svc.public_conversation(conv, acc),
@@ -894,11 +945,11 @@ async def regenerate(cid: str, req: Optional[RegenerateIn] = None,
 @router.post("/conversations/{cid}/title")
 async def retitle(cid: str, p: Principal = Depends(require_principal)):
     """Generate the title again with the model (overrides a manual title)."""
-    await svc.readable(cid, p)
+    await svc.readable(cid, p, write=True)
     title = await svc.generate_title(cid, force=True)
     if title is None:
         raise ApiError(503, "history.title_unavailable", "title could not be generated")
-    conv, acc = await svc.readable(cid, p)
+    conv, acc = await svc.readable(cid, p, write=True)
     return svc.public_conversation(conv, acc)
 
 
@@ -927,6 +978,9 @@ async def export_all(include_archived: bool = True,
     convs: List[Dict[str, Any]] = st.list_conversations(
         owners, archived=None if include_archived else False, limit=1_000_000, viewer=acc.viewer,
         vis=acc.vis())
+    # SPEC §805.7: the other person's chats of a shared folder are not in MY export
+    convs = [c for c in convs if c["owner"] == acc.user_id or c["owner"] in acc.groups
+             or c.get("author") == acc.viewer]
     doc = svc.export_document(convs, st.list_projects(owners, viewer=acc.user_id, vis=acc.vis()), acc)
     return JSONResponse(doc, headers={"Content-Disposition": 'attachment; filename="history.json"'})
 

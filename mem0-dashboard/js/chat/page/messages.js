@@ -33,6 +33,7 @@ import { openConversation } from './data.js';
 import { codeView, renderComposer, renderMain } from './main.js';
 import { displayContent } from './render.js';
 import { replyNames } from './turns.js';
+import { senderName } from '../shared-folders.js';
 
 const attachmentsHtml = list => attUi.attachmentsHtml(list);   // SPEC §313: thumbnails + the viewer
 
@@ -151,7 +152,7 @@ export function messageHtml(m, { isLastAssistant, busy, readOnly, category, foot
   if (note === 'hide') return '';
   if (note === 'trim') m = { ...m, content: appr.noteFirstLine(m.content) };
   const who = m.role === 'user'
-    ? (m.sender || (S.me && S.me.display_name) || t('tab.chat.you'))
+    ? (senderName(m.sender) || (S.me && S.me.display_name) || t('tab.chat.you'))
     : speakerName();
   const actions = [];
   const btn = (a, glyph, label) => `<button type="button" class="chat-icon" data-msg-act="${escHtml(a)}"

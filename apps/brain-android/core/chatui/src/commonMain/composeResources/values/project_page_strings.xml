@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page of a project / chat folder (one layout for both) -->
+    <string name="project_page_agent_chip">Agent: %1$s</string>
+    <string name="project_page_menu">More</string>
+    <string name="project_page_context">Context</string>
+    <string name="project_page_context_empty">Link a folder so the assistant can read its files.</string>
+    <plurals name="project_page_folders_count">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="project_page_instructions">Custom instructions</string>
+    <string name="project_page_instructions_empty">Tell the assistant how to work in this project.</string>
+    <string name="project_page_instructions_help">Sent to the assistant with every message of this project.</string>
+    <string name="project_page_characters">%1$d / %2$d characters</string>
+    <string name="project_page_memory">Memory</string>
+    <string name="project_page_memory_empty">Nothing remembered for this project yet.</string>
+    <string name="project_page_memory_delete">Forget this memory?</string>
+    <string name="project_page_artifacts">Artifacts</string>
+    <string name="project_page_artifacts_count">Artifacts · %1$d</string>
+    <string name="project_page_artifacts_empty">No artifacts in this project's chats yet.</string>
+    <string name="projects_search">Search projects</string>
+    <string name="projects_pinned">Pinned</string>
+    <string name="projects_all">All</string>
+    <string name="projects_pinned_empty">Pin the projects you use often.</string>
+    <string name="project_page_pin">Pin</string>
+    <string name="project_page_unpin">Unpin</string>
+    <string name="project_page_private">Private</string>
+    <string name="project_page_shared_with">Shared with %1$s</string>
+    <string name="projects_no_match">No project matches your search.</string>
+</resources>

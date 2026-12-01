@@ -47,7 +47,7 @@
     <string name="pf_text_rag_stale">Testo dall\'indice di ERI Brain: il file è cambiato dopo (indicizzato il %1$s)</string>
     <string name="pf_link_folder">Collega cartella</string>
     <string name="pf_panel_title">Cartelle e file</string>
-    <string name="pf_panel_empty">Collega una cartella di Nextcloud o del server: nelle chat di questo progetto l\'assistente ne cerca e legge i file.</string>
+    <string name="pf_panel_empty">Collega una cartella di Nextcloud o del server: nelle chat di questo progetto l'assistente ne cerca e legge i file.</string>
     <string name="pf_all_files">Tutti i file</string>
     <string name="pf_chat_files">File della chat</string>
     <string name="pf_from_project">dal progetto</string>

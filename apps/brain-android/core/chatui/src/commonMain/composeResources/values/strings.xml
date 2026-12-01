@@ -139,4 +139,26 @@ Connect a profile to start.</string>
     <string name="chat_reply_not_found">Reply not sent: the quoted message is no longer in this chat. Your text is back in the field; send it again without the quote.</string>
     <string name="chat_reply_not_shown">The original message could not be found: it is on another branch or was removed. Use the arrows next to a message to change branch.</string>
     <string name="chat_notice_dismiss">Dismiss</string>
+    <!-- Shared chat folders (SPEC §805) -->
+    <string name="shared_menu_share">Share…</string>
+    <string name="shared_chip">Shared with %1$s</string>
+    <string name="shared_title">Share folder</string>
+    <string name="shared_intro">People you invite see the same chats in this folder and can write in them. Your personal memories, mail and documents are never used in these chats.</string>
+    <string name="shared_owner_label">%1$s (owner)</string>
+    <string name="shared_pending">Invited</string>
+    <string name="shared_role_writer">Can write</string>
+    <string name="shared_role_viewer">Can read</string>
+    <string name="shared_invite_hint">Username</string>
+    <string name="shared_invite_send">Invite</string>
+    <string name="shared_remove">Remove</string>
+    <string name="shared_leave">Leave folder</string>
+    <string name="shared_full">This folder has reached its member limit.</string>
+    <string name="shared_banner">Visible to everyone in this folder. This chat only uses what the folder shares, not your private data.</string>
+    <string name="shared_author_you">You</string>
+    <string name="shared_invitation_title">%1$s invited you to the folder «%2$s»</string>
+    <string name="shared_invitation_role">You will be able to: %1$s</string>
+    <string name="shared_accept">Accept</string>
+    <string name="shared_decline">Decline</string>
+    <string name="shared_error_no_group">You and this person must both be in the same shared group (for example the family account). Ask the server administrator.</string>
+    <string name="shared_error_generic">Sharing did not work. Try again.</string>
 </resources>

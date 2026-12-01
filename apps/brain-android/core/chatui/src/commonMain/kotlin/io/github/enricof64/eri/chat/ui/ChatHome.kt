@@ -110,6 +110,10 @@ fun ChatHome(
     schedules: SchedulesViewModel? = null,
     /** Project folders (SPEC §21); null = the feature is not offered. */
     projectFolders: ProjectFoldersViewModel? = null,
+    /** The memories of a project, read and edited from its page; null = the Memory row is not offered. */
+    projectMemory: ProjectMemorySource? = null,
+    /** Shared chat folders (SPEC §805): the host of the share sheet, the chip and the invitations; null = not offered. */
+    projectSharing: ProjectSharing? = null,
     library: ArtifactLibraryViewModel? = null,
     /** The user, for the avatar of the side panel. */
     userName: String = "",
@@ -955,9 +959,29 @@ fun ChatHome(
         when (settings) {
             SettingsPage.SCHEDULES -> if (schedules != null) SchedulesScreen(schedules, onClose = closePage,
                 onOpenChat = { id -> settings = null; normal.open(id) }, onNotice = ::toast, modifier = modifier) else return false
-            SettingsPage.PROJECTS -> ProjectsPage(
+            SettingsPage.PROJECTS -> {
+              // the artifacts of the project's chats: the library, kept to those chats on the page (the list is the whole library)
+              val libItems = library?.let { lib ->
+                  androidx.compose.runtime.LaunchedEffect(lib) { lib.refresh() }
+                  lib.state.collectLifecycle().value.items
+              }
+              ProjectsPage(
                 hs, ags.agents, assistantName, cs.conversation?.id,
                 ProjectsPageActions(
+                    onDelete = { p -> dialog = Dialog.DeleteProject(p) },
+                    onPin = { p, on -> history.setProjectPinned(p, on) },
+                    sharing = projectSharing?.also { it.onChanged = { history.refresh() } },
+                    myUserId = personId.orEmpty(),
+                    onSaveInstructions = { p, text -> history.setProjectInstructions(p, text) },
+                    onPickAgent = { p, id -> history.setProjectDefaultAgent(p, id) },
+                    memory = projectMemory,
+                    libraryArtifacts = libItems,
+                    onOpenArtifact = { a ->
+                        val ref = ArtifactLibraryViewModel.refOf(a)
+                        settings = null
+                        if (cs.conversation?.id == a.conversationId) artifacts.open(ref)
+                        else { pendingArtifact = ref; a.conversationId?.let { normal.open(it) } }
+                    },
                     onClose = closePage,
                     onSelect = { id ->
                         val p = id?.let { pid -> hs.projects.firstOrNull { it.id == pid } }
@@ -1024,7 +1048,8 @@ fun ChatHome(
                     },
                 ),
                 modifier = modifier,
-            )
+              )
+            }
             SettingsPage.ARTIFACTS -> if (library != null) {
                 val ls by library.state.collectLifecycle()
                 ArtifactsPage(ls, onClose = closePage, onRefresh = library::refresh, onMore = library::loadMore, onOpen = { a ->

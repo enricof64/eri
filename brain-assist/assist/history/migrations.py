@@ -271,6 +271,45 @@ ALTER TABLE attachments ADD COLUMN width INTEGER;
 ALTER TABLE attachments ADD COLUMN height INTEGER;
 ALTER TABLE attachments ADD COLUMN thumb INTEGER NOT NULL DEFAULT 0;
 """),
+    (14, "shared_folders", """
+-- Shared chat folders (SPEC §805). Two NEW tables, no existing column is
+-- touched: an older image ignores them and a folder with no row is private,
+-- exactly as before. The owner is `projects.owner`, never a row.
+CREATE TABLE shared_folder_members (
+  folder_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  invited_by TEXT NOT NULL,
+  invited_at REAL NOT NULL,
+  answered_at REAL,
+  updated_at REAL NOT NULL,
+  PRIMARY KEY (folder_id, user_id)
+);
+CREATE INDEX ix_sfm_user ON shared_folder_members(user_id, status);
+CREATE TABLE shared_folder_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  folder_id TEXT NOT NULL,
+  at REAL NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX ix_sfa_folder ON shared_folder_audit(folder_id, at);
+"""),
+    (15, "project_user_state", """
+-- A person pins the projects they use often: per user, so it never moves a
+-- project for the other members of a shared account.
+CREATE TABLE project_user_state (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  updated_at REAL NOT NULL,
+  PRIMARY KEY (project_id, user_id)
+);
+"""),
 ]
 
 

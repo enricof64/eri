@@ -111,15 +111,19 @@ async def list_for_conversation(cid: str, p: Principal = Depends(require_princip
 
 @router.get("/v1/artifacts")
 async def list_all(before: Optional[float] = None, limit: int = Query(50, ge=1, le=200),
+                   project_id: Optional[str] = None,
                    p: Principal = Depends(require_principal)):
     """Every artifact the caller can read, across conversations, newest first
     (the chat apps' "Artifacts" page). Visibility = the conversation's, so
-    artifacts of deleted or hidden conversations are left out."""
+    artifacts of deleted or hidden conversations are left out. `project_id`
+    keeps only the artifacts of the chats filed in that project (the project
+    page's "Artifacts" row)."""
     acc = await history.access(p)
     st, hs = store(), history.store()
     out: List[Dict[str, Any]] = []
     cursor = before
     titles: Dict[str, Optional[str]] = {}
+    in_project: Dict[str, bool] = {}
     while len(out) < limit:
         rows = st.by_owners(acc.scoped("all"), cursor, limit * 2, space_id=acc.space_id)
         if not rows:
@@ -130,7 +134,8 @@ async def list_all(before: Optional[float] = None, limit: int = Query(50, ge=1, 
             if cid not in titles:
                 conv = hs.get_conversation(cid)
                 titles[cid] = (conv.get("title") or "") if history.sees(conv, acc) else None
-            if titles[cid] is None:
+                in_project[cid] = bool(conv) and (not project_id or conv.get("project_id") == project_id)
+            if titles[cid] is None or not in_project[cid]:
                 continue
             out.append({**public(a), "conversation_title": titles[cid]})
             if len(out) >= limit:

@@ -227,6 +227,21 @@ object GalleryPages {
             }
             "progetti" -> ProjectsPage(history, agents, "ERI", null,
                 ProjectsPageActions(onClose = {}, onSelect = {}, onNewChat = {}, onEdit = {}, conversation = historyActions), chrome)
+            // one project page (instructions, memory, artifacts, ⋮ menu): `--es screen progetto`
+            "progetto" -> ProjectsPage(history.copy(filter = history.filter.copy(projectId = projects.first().id)), agents, "ERI", null,
+                ProjectsPageActions(
+                    onClose = {}, onSelect = {}, onNewChat = {}, onEdit = {}, conversation = historyActions,
+                    onDelete = {}, onSaveInstructions = { _, _ -> }, onPickAgent = { _, _ -> },
+                    onConvert = {}, onMerge = {},
+                    memory = object : io.github.enricof64.eri.chat.ui.ProjectMemorySource {
+                        override suspend fun list(p: HistoryProject) = listOf(
+                            io.github.enricof64.eri.shared.model.MemoryItem("m1", memory = "Prefers short answers, with the numbers first."),
+                            io.github.enricof64.eri.shared.model.MemoryItem("m2", memory = "The budget closes on the 15th."))
+                        override suspend fun update(id: String, text: String) {}
+                        override suspend fun delete(id: String) {}
+                    },
+                    libraryArtifacts = listOf(ArtifactSummary("a1", type = "chart", title = "Prezzo al m² per zona", updatedAt = now - 86400, conversationId = "c1", conversationTitle = "Prezzi")),
+                ), chrome)
             "artefatti" -> ArtifactsPage(ArtifactLibraryState(items = listOf(
                 ArtifactSummary("a1", type = "chart", title = "Prezzo al m² per zona a Torino", updatedAt = now - 5 * 86400, conversationTitle = "Prezzi immobili a Torino"),
                 ArtifactSummary("a2", type = "html", title = "Prezzo al m² a Torino — mediana", latestVersion = 3, updatedAt = now - 5 * 86400, conversationTitle = "Prezzi immobili a Torino"),

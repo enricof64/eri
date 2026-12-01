@@ -1,0 +1,108 @@
+package io.github.enricof64.eri.shared.net
+
+import io.github.enricof64.eri.shared.history.FolderShares
+import io.github.enricof64.eri.shared.history.InviteRequest
+import io.github.enricof64.eri.shared.history.RoleRequest
+import io.github.enricof64.eri.shared.history.SharedInvitations
+import io.github.enricof64.eri.shared.history.SharedMember
+import io.github.enricof64.eri.shared.model.ApiErrorBody
+import io.github.enricof64.eri.shared.model.BrainJson
+import io.ktor.client.HttpClient
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
+
+/**
+ * Shared chat folders (SPEC §805) for ONE profile: invite, accept/decline, members,
+ * role, revoke, leave. Same host, token and error handling ([BrainApiException]) as
+ * [HistoryApi]. The server answers 404 on every route while `SHARED_FOLDERS` is off:
+ * clients read `GET /v1/history` → `shared_folders` to know whether to show the feature.
+ */
+class SharedFoldersApi(
+    serverUrl: String,
+    private val token: String,
+    private val http: HttpClient,
+) {
+    val baseUrl: String = normalizeServerUrl(serverUrl)
+
+    suspend fun shares(folderId: String): FolderShares =
+        decode(call { http.get("$baseUrl${shares(folderId, null)}") { bearerAuth(token) } }, FolderShares.serializer())
+
+    /** Owner only. 422 `shared.no_common_scope` when the two people share no group. */
+    suspend fun invite(folderId: String, userId: String, role: String): SharedMember =
+        decode(call {
+            http.post("$baseUrl${shares(folderId, null)}") {
+                bearerAuth(token); contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(InviteRequest.serializer(), InviteRequest(userId, role)))
+            }
+        }, SharedMember.serializer())
+
+    suspend fun setRole(folderId: String, userId: String, role: String): SharedMember =
+        decode(call {
+            http.patch("$baseUrl${shares(folderId, userId)}") {
+                bearerAuth(token); contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(RoleRequest.serializer(), RoleRequest(role)))
+            }
+        }, SharedMember.serializer())
+
+    /** The owner revokes (also a pending invitation), or a member leaves ([userId] = themselves). */
+    suspend fun remove(folderId: String, userId: String): SharedMember =
+        decode(call { http.delete("$baseUrl${shares(folderId, userId)}") { bearerAuth(token) } }, SharedMember.serializer())
+
+    suspend fun invitations(): SharedInvitations =
+        decode(call { http.get("$baseUrl/v1/history/shared-invitations") { bearerAuth(token) } }, SharedInvitations.serializer())
+
+    suspend fun accept(folderId: String): SharedMember = answer(folderId, "accept")
+
+    suspend fun decline(folderId: String): SharedMember = answer(folderId, "decline")
+
+    private suspend fun answer(folderId: String, verb: String): SharedMember =
+        decode(call {
+            http.post("$baseUrl/v1/history/shared-invitations/${seg(folderId)}/$verb") { bearerAuth(token) }
+        }, SharedMember.serializer())
+
+    private fun shares(folderId: String, userId: String?) =
+        "/v1/history/projects/${seg(folderId)}/shares" + (userId?.let { "/${seg(it)}" } ?: "")
+
+    private fun seg(s: String) = s.encodeURLPathPart()
+
+    private suspend fun call(block: suspend () -> HttpResponse): HttpResponse {
+        val resp = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "network error", e)
+        }
+        if (!resp.status.isSuccess()) {
+            val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+            val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+            throw BrainApiException(
+                status = resp.status.value,
+                code = detail?.code ?: "http_${resp.status.value}",
+                message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
+            )
+        }
+        return resp
+    }
+
+    private suspend fun <T> decode(resp: HttpResponse, ser: KSerializer<T>): T {
+        val text = resp.bodyAsText()
+        return try {
+            BrainJson.decodeFromString(ser, text)
+        } catch (e: Exception) {
+            throw BrainApiException(resp.status.value, "decode", "Unexpected response format: ${e.message}", e)
+        }
+    }
+}

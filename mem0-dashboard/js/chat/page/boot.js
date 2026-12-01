@@ -16,6 +16,7 @@ import { renderMarkdown } from '../markdown.js';
 import { openSchedulesPanel } from '../automation-ui.js';
 import { createArtifactPanel } from '../artifacts-panel.js';
 import * as pf from '../project-folders-ui.js';
+import * as sf from '../shared-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import * as studioUi from '../studio-ui.js';
 import { ICONS as UI } from '../layout.js';
@@ -78,6 +79,8 @@ export async function init(el) {
   }));
   // Project folders (SPEC §21): logic and DOM in js/chat/project-folders*.js
   pf.configure({ assist, base: BASE, t, escHtml, toast, modal, errorText });
+  // Shared chat folders (SPEC §805): logic and DOM in js/chat/shared-folders*.js (hooks for the folder page)
+  sf.configure({ assist, t, escHtml, toast, modal, errorText, get me() { return S.me?.user_id || ''; } });
   // ERI Code (SPEC §25): the «Code» page, owner only
   studioUi.configure({
     me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText, assist, spaceId: viewSpaceId,

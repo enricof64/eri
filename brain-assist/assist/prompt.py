@@ -328,6 +328,10 @@ async def system_prompt(p: Principal, variant: str = "assistant", clarify: bool 
                 f"{p.user_id}): all its members read it. {who} is writing. Use and save ONLY this "
                 "account's shared data: you have no access to anyone's personal data; if needed, "
                 "suggest asking in a private conversation.")
+        if getattr(p, "shared_folder", None):
+            out += ("\n\nThis chat lives in a FOLDER shared by several people: everything said here, "
+                    "and every answer, is read by all of them. You only have the shared tools; never "
+                    "reveal or guess anyone's private data, and say so when something would need it.")
         abilities = await abilities_text(p, offered, mcp, client, packed=packed)
         if abilities:
             out += "\n" + abilities

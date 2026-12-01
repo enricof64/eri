@@ -41,15 +41,16 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from .. import steps as _steps
 from .. import sources as _sources
+from .. import shared_folders
 from ..config import settings
 from ..errors import ApiError
 from ..lang import default_lang
-from .store import CATEGORIES, HistoryStore, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
+from .store import CATEGORIES, HistoryStore, Reach, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
 
 log = logging.getLogger("brain-assist.history")
 
@@ -159,6 +160,9 @@ class Access:
     person: str = ""
     manager: bool = False
     projects: Optional[Tuple[str, ...]] = None
+    # SPEC §805: {folder id: role} of the shared chat folders the person is an
+    # active member of (personal space only; empty with SHARED_FOLDERS off)
+    shared_folders: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def viewer(self) -> str:
@@ -194,12 +198,14 @@ class Access:
         return owner != self.user_id
 
     def scoped(self, scope: str) -> List[str]:
-        """Owners for `scope=mine|shared|all`."""
+        """Owners for `scope=mine|shared|all`. The shared folders' chats count
+        as «shared» (SPEC §805.7): the list carries them in `extra_projects`."""
         if scope == "mine":
             return [self.user_id]
+        extra = tuple(self.shared_folders)
         if scope == "shared":
-            return list(self.groups)
-        return list(self.owners)
+            return Reach(self.groups, extra)
+        return Reach(self.owners, extra)
 
 
 def _access_from(p: Any, reg: Dict[str, Any]) -> Access:
@@ -218,7 +224,8 @@ def _access_from(p: Any, reg: Dict[str, Any]) -> Access:
         return Access(p.user_id, (), False, space_id=sp.id,
                       person=getattr(p, "speaker", "") or p.user_id, manager=sp.manager,
                       projects=sp.project_ids)
-    return Access(p.user_id, tuple(dict.fromkeys(groups)), authz.is_admin_user(p.user_id, reg))
+    return Access(p.user_id, tuple(dict.fromkeys(groups)), authz.is_admin_user(p.user_id, reg),
+                  shared_folders=shared_folders.reach(p.user_id))
 
 
 async def access(p: Any) -> Access:
@@ -236,12 +243,15 @@ def cached_access(p: Any) -> Access:
     return _access_from(p, brain._REG)
 
 
-async def readable(cid: str, p: Any) -> Tuple[Dict[str, Any], Access]:
+async def readable(cid: str, p: Any, write: bool = False) -> Tuple[Dict[str, Any], Access]:
     """The conversation if the principal may see it, else 404 (never 403:
     never confirm that someone else's conversation exists). Pinned/archived
     are the caller's own view."""
     acc = await access(p)
-    return view(_visible(cid, acc), acc), acc
+    conv = _visible(cid, acc)
+    if write:
+        shared_folders.ensure_write(conv, acc.user_id)     # SPEC §805.4: a viewer reads only
+    return view(conv, acc), acc
 
 
 def folder_visible(pr: Optional[Dict[str, Any]], acc: Access) -> bool:
@@ -250,6 +260,8 @@ def folder_visible(pr: Optional[Dict[str, Any]], acc: Access) -> bool:
     only those of their projects."""
     if pr is None:
         return False
+    if acc.space_id is None and pr.get("id") in acc.shared_folders:
+        return True                         # SPEC §805: a folder shared with the person
     sid = pr.get("space_id")
     if acc.space_id is None:
         return not sid
@@ -264,6 +276,10 @@ def sees(conv: Optional[Dict[str, Any]], acc: Access) -> bool:
     work row; in a work space a `private` chat is its author's, a `project`
     chat everyone's in the project (a project-scoped member: only in the
     folders of their projects)."""
+    if (conv is not None and acc.space_id is None and conv["owner"] != acc.user_id
+            and conv.get("project_id") in acc.shared_folders and conv.get("visibility") == "folder"
+            and not conv.get("space_id") and conv.get("category") != "secretary"):
+        return True         # SPEC §805: a chat started in a folder shared with the person
     if (conv is None or not acc.can_read(conv["owner"])
             or (acc.shared(conv["owner"]) and conv.get("category") == "secretary")):
         return False
@@ -294,6 +310,21 @@ def view(conv: Dict[str, Any], acc: Optional[Access]) -> Dict[str, Any]:
     return conv
 
 
+def _folder_chat_rule(conv: Dict[str, Any], acc: Access) -> Optional[bool]:
+    """SPEC §805.4: a chat of a shared folder is rearranged by the folder's owner,
+    or by a writer for the chats they authored. None = not such a chat."""
+    if acc.space_id is not None or not conv.get("project_id") or not shared_folders.enabled():
+        return None
+    if conv.get("visibility") != "folder" and conv["owner"] == acc.user_id:
+        return None
+    if conv["owner"] == acc.user_id:
+        return True
+    if conv.get("project_id") in acc.shared_folders:
+        return (acc.shared_folders[conv["project_id"]] == "writer"
+                and conv.get("author") == acc.user_id)
+    return None
+
+
 def can_delete(owner: str, acc: Access) -> bool:
     if acc.space_id is not None:
         return acc.manager      # a work chat: see `can_manage` (its author too)
@@ -309,13 +340,20 @@ def can_trash(conv: Dict[str, Any], acc: Access) -> bool:
     an owner/admin of the space; personal: §16.6)."""
     if not sees(conv, acc):
         return False
+    fr = _folder_chat_rule(conv, acc)
+    if fr is not None:
+        return fr
     return can_manage(conv, acc) if acc.space_id is not None else can_delete(conv["owner"], acc)
 
 
 def can_manage(conv: Dict[str, Any], acc: Access) -> bool:
     """Rename, refile, change visibility, delete a work chat: its author or an
     owner/admin of the space (members continue and act in shared chats, they
-    do not rearrange them). Personal: unchanged (§16.6)."""
+    do not rearrange them). Personal: unchanged (§16.6). A shared folder's chat:
+    §805.4."""
+    fr = _folder_chat_rule(conv, acc)
+    if fr is not None:
+        return fr
     if acc.space_id is None:
         return True
     return acc.manager or conv.get("author") in (None, "", acc.viewer)
@@ -366,6 +404,8 @@ class Binding:
     # from the store by this preparation.
     condensed: Optional[Dict[str, Any]] = None
     reloaded: bool = False
+    # SPEC §805: the shared folder this turn runs as (None = a normal chat)
+    shared_folder: Optional[str] = None
     # SPEC §54: a NEW conversation of a work space (its space, author, visibility)
     space_id: Optional[str] = None
     author: Optional[str] = None
@@ -527,6 +567,11 @@ def daily_title(category: str, day: datetime, lang: str) -> str:
     return f"{_DAILY_LABEL[lang].get(category, category)} — {day.day} {_MONTHS[lang][day.month - 1]}"
 
 
+def brain_registry() -> Dict[str, Any]:
+    from .. import brain
+    return brain._REG
+
+
 def prepare_turn(p: Any, sess: Any, channel: Optional[Dict[str, Any]] = None,
                  conversation_id: Optional[str] = None, parent_id: Optional[str] = None,
                  regenerate_of: Optional[str] = None,
@@ -635,6 +680,14 @@ def prepare_turn(p: Any, sess: Any, channel: Optional[Dict[str, Any]] = None,
             b.meta = {"daily": f"{day:%Y-%m-%d}"}
     if conv is not None:
         b.read_only, b.project_id = bool(conv["read_only"]), conv.get("project_id")
+        sf = shared_folders.narrowed(conv)
+        if sf:
+            # SPEC §805.5: a turn of a shared folder runs as a shared turn, whoever writes
+            shared_folders.ensure_write(conv, p.user_id)
+            b.shared_folder = sf
+            users = (brain_registry() or {}).get("users") or {}
+            b.sender = {"id": p.user_id,
+                        "name": (users.get(p.user_id) or {}).get("display_name") or p.user_id.capitalize()}
     if b.new and readers.space_id is not None and not secretary:
         # SPEC §54.2: a new work chat. Started by a turn it has no project
         # (the clients create project chats first, POST /conversations), so it
@@ -921,6 +974,8 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
     sess.conversation_id, sess.conversation_new = conv["id"], False
     first = not b.reuse_user_id and int(conv.get("message_count") or 0) == 0
     _after_record(conv, first)
+    if b.shared_folder:
+        spawn(shared_folders.on_message(conv, (b.sender or {}).get("id") or ""))
     return Recorded(conv["id"], um["id"], am["id"], int(um["seq"]), first, conv["owner"])
 
 
@@ -1271,6 +1326,10 @@ def public_project(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str,
                                  if isinstance(f, dict)],
            "default_agent_id": r.get("default_agent_id"),
            "created_at": r["created_at"], "updated_at": r["updated_at"]}
+    # the viewer's own pin (never another member's): the list carries it, a single project is looked up
+    # (only when set, so the shape of an unpinned project is unchanged)
+    if bool(r["pinned"]) if "pinned" in r else (acc is not None and store().project_pinned(r["id"], acc.viewer)):
+        out["pinned"] = True
     # SPEC §54.3: only when set, so a personal folder's shape is unchanged
     if r.get("space_id"):
         out["space_id"] = r["space_id"]
@@ -1280,6 +1339,13 @@ def public_project(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str,
             # SPEC §98: the chat folder of an ERI Work project; its name,
             # colour, archive and folders are changed there, not here
             out["managed"] = True
+    if shared_folders.enabled() and kind == "user" and not r.get("space_id"):
+        # SPEC §805: only when the folder is shared (absent otherwise, shape unchanged)
+        mine = r["owner"] == (acc.user_id if acc else None)
+        role = "owner" if mine else (acc.shared_folders.get(r["id"]) if acc else None)
+        if role and (not mine or shared_folders.is_shared(r["id"])):
+            out["sharing"] = {"role": role, "members": [x["user_id"] for x in shared_folders.members(
+                r["id"], ("active",))]}
     return out
 
 
@@ -1319,6 +1385,10 @@ def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict
                           "chat": meta.get("chat") or ""}
     if r.get("space_id"):
         _work_fields(out, r, acc)
+    elif r.get("visibility") == shared_folders.FOLDER:
+        # SPEC §805.4: a chat of a shared folder (absent otherwise): clients show its author and the banner
+        out["shared_folder"] = True
+        out["author"] = r.get("author")
     return out
 
 

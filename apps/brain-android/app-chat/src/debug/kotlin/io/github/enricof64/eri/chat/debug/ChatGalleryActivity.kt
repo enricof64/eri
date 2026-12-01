@@ -40,7 +40,7 @@ import io.github.enricof64.eri.ui.theme.TimeOfDay
  * screenshots in light and dark (no profile, no server):
  *
  *   adb shell am start -n io.github.enricof64.eri.chat.debug/io.github.enricof64.eri.chat.debug.ChatGalleryActivity \
- *       --es theme dark|light --es screen chat|phone|phone-offline|phone-thinking|offline-local|empty|empty-[agent-]sera[-anon]|popup|voice|drawer|agenti|studio|studio-modelli|studio-sorgenti|studio-skill|progetti|artefatti|pianificate|code|code-session[-prefill|-queued|-tool|-retry|-thinking|-new]|dictation|code-dictation
+ *       --es theme dark|light --es screen chat|phone|phone-offline|phone-thinking|offline-local|empty|empty-[agent-]sera[-anon]|popup|voice|drawer|agenti|studio|studio-modelli|studio-sorgenti|studio-skill|progetti|progetto|artefatti|pianificate|code|code-session[-prefill|-queued|-tool|-retry|-thinking|-new]|dictation|code-dictation
  */
 class ChatGalleryActivity : ComponentActivity() {
     /** Italian like the handoff (the emulator speaks English). */

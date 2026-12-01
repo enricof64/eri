@@ -56,6 +56,9 @@ class Principal:
     # (spaces.space_principal): user_id/scopes are then the space's, `speaker`
     # the person. None = the personal space, i.e. everything as before.
     space: Optional[Any] = None
+    # SPEC §805: set only on the principal of a turn in a SHARED chat folder
+    # (the folder id): shared scope only, a closed tool list.
+    shared_folder: Optional[str] = None
     # Trusted-proxy identity source (SPEC §39.6, §26.3): `oidc` = a real login
     # on the dashboard's OIDC port (e-mail verified by oauth2-proxy), `lan` =
     # the break-glass identity of the LAN port (no login at all), "" = a
