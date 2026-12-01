@@ -85,8 +85,6 @@ interface ChatHomePlatform : StudioPlatform {
     fun inlineCards(artifacts: ArtifactViewerModel, onCardMessage: (ArtifactRef, ArtifactCardChannel.Message) -> Unit): InlineCardSlot?
     /** The text of the task a «Manda a ERI Code» starts, with its two arguments (title, id) still to be filled. */
     @Composable fun artifactToCodeTask(): String
-    /** «Mappe» of a work project (SPEC §185): the code map in the locked web view. */
-    @Composable fun CodeMaps(spaceId: String, projectId: String, modifier: Modifier)
 
     // ERI Code.
     /** What a Code session plugs into the conversation pane. */

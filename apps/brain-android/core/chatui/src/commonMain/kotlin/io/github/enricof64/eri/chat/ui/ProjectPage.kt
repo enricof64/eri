@@ -152,6 +152,8 @@ class ProjectPageActions(
     /** The artifacts of the project's chats; null = not offered. */
     val artifacts: List<ArtifactSummary>? = null,
     val onOpenArtifact: (ArtifactSummary) -> Unit = {},
+    /** A project with a Work space: opens it in ERI Work (board, tickets, code, maps, links, name and colour); null = no such rows. */
+    val onOpenInWork: (() -> Unit)? = null,
     /** Extension point of the ⋮ menu (see [ProjectMenuEntry]). */
     val menuExtras: List<ProjectMenuEntry> = emptyList(),
     /** Pins / unpins the project for the person (⋮ menu); null = not offered. */
@@ -220,7 +222,7 @@ fun ProjectPageLayout(
                     if (actions.visibilityChip != null) actions.visibilityChip.invoke()
                     else if (folderShares != null && folderShares.activeNames.isNotEmpty())
                         io.github.enricof64.eri.chatui.shared.SharedWithChip(folderShares.activeNames, onClick = { shareSheet = true })
-                    else if (p.spaceId == null) {
+                    else {
                         val vis = actions.visibilityLabel
                             ?: if (p.shared && !p.owner.isNullOrBlank()) stringResource(Res.string.project_page_shared_with, p.owner!!)
                             else stringResource(Res.string.project_page_private)
@@ -265,6 +267,21 @@ fun ProjectPageLayout(
                 }
                 pages?.let { n ->
                     ProjectRow(stringResource(Res.string.project_page_wiki_count, n), null, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)) { }
+                }
+            }
+            actions.onOpenInWork?.let { open ->
+                // the Work space of a project: the same page, more rows (SPEC §809); the board itself lives in ERI Work
+                item("work") {
+                    ProjectRow(stringResource(Res.string.project_page_work), stringResource(Res.string.project_page_work_sub),
+                        Modifier.padding(horizontal = Space.gutter, vertical = Space.sm), open)
+                }
+                if (p.managed) item("work-links") {
+                    ProjectRow(stringResource(Res.string.project_page_connections), stringResource(Res.string.work_project_managed),
+                        Modifier.padding(horizontal = Space.gutter, vertical = Space.sm), open)
+                }
+                item("work-settings") {
+                    ProjectRow(stringResource(Res.string.project_page_work_settings), stringResource(Res.string.work_project_settings_read_only),
+                        Modifier.padding(horizontal = Space.gutter, vertical = Space.sm), open)
                 }
             }
             actions.artifacts?.let { list ->

@@ -563,7 +563,6 @@ fun ChatHome(
     // SPEC §78: no switcher. A new chat is personal; inside a work project it is that
     // project's (shared or private); a chat of another space opens in its space.
     var workStart by remember { mutableStateOf<HistoryProject?>(null) }
-    var workProjectIn by remember { mutableStateOf<String?>(null) }
     val acrossSpaces = spaces?.hasWork == true
     fun spaceOf(p: HistoryProject?): String? = p?.spaceId ?: p?.space?.id
     val spaceLabels = acrossSpaces && ChatSpaces.labelsShown(hs.projects.map { spaceOf(it) })
@@ -616,17 +615,6 @@ fun ChatHome(
             },
             onDismiss = { workStart = null },
         ) else workStart = null
-    }
-    workProjectIn?.let { sid ->
-        val sp = spaces
-        if (sp != null) NewWorkProjectDialog(sp.nameOf(sid), onCreate = { name ->
-            workProjectIn = null
-            scope.launch {
-                runCatching { sp.createWorkProject(sid, name) }
-                    .onSuccess { history.refresh() }
-                    .onFailure { e -> toast(platform.describeError(e)) }
-            }
-        }, onDismiss = { workProjectIn = null })
     }
     // a folder of another space asked from «Progetti»: after the move, show it here
     LaunchedEffect(spaces?.pendingFolder, hs.projects) {
@@ -994,12 +982,11 @@ fun ChatHome(
                         else history.setProject(id)
                     },
                     onNewChat = { p -> newChatIn(p.id) },
-                    // SPEC §78: inside a work space a project is the space's (no «Appartiene a»)
-                    onEdit = { p -> if (p == null && spaces?.active != null) workProjectIn = spaces.active.id else dialog = Dialog.Project(p) },
+                    // «+» always makes a plain project (a chat folder); the Work space of a project is opened from the project itself
+                    onEdit = { p -> dialog = Dialog.Project(p) },
                     // SPEC §95.10/§130: one merged list, so a personal Brain project also gets its label («Personale»)
                     spaceName = if (spaceLabels) { p -> spaces?.nameOf(spaceOf(p)) } else null,
                     personalName = spaces?.personalName,
-                    onNewWorkProject = if (acrossSpaces) { sid -> workProjectIn = sid } else null,
                     workSpaces = spaces?.workSpaces.orEmpty().map { it.id to it.name },
                     workProjectsWithoutChats = bareWork,
                     onStartWorkProject = { sid, pid, name ->
@@ -1020,24 +1007,15 @@ fun ChatHome(
                             onAll = { p, i -> vm.openFiles(p, i) },
                         )
                     },
-                    workActions = run {
-                        val serverUrl = active?.serverUrl
-                        WorkProjectActions(
-                            onBack = { history.setProject(null) },
-                            onNewChat = { hs.filter.projectId?.let { newChatIn(it) } },
-                            onOpenInWork = { p ->
-                                val ref = WorkProjectModel.workRef(p)
-                                if (ref == null) {
-                                    toast(notLinkedText)
-                                } else {
-                                    val (sid, pid) = ref
-                                    val uri = io.github.enricof64.eri.shared.work.WorkProjectRules.workProjectUri(sid, pid)
-                                    val webUrl = serverUrl?.let { io.github.enricof64.eri.shared.work.WorkProjectRules.webUrl(it, sid, pid) }
-                                    if (!platform.openWorkProject(uri, webUrl)) toast(brainMissingText)
-                                }
-                            },
-                            maps = { sid, pid -> platform.CodeMaps(sid, pid, Modifier) },
-                        )
+                    onOpenInWork = { p ->
+                        val ref = WorkProjectModel.workRef(p)
+                        if (ref == null) toast(notLinkedText)
+                        else {
+                            val (sid, pid) = ref
+                            val uri = io.github.enricof64.eri.shared.work.WorkProjectRules.workProjectUri(sid, pid)
+                            val webUrl = active?.serverUrl?.let { io.github.enricof64.eri.shared.work.WorkProjectRules.webUrl(it, sid, pid) }
+                            if (!platform.openWorkProject(uri, webUrl)) toast(brainMissingText)
+                        }
                     },
                     onConvert = spaces?.let { sp ->
                         WorkProjectModel.convertTargets(sp.workSpaces).takeIf { it.isNotEmpty() }?.let { targets ->

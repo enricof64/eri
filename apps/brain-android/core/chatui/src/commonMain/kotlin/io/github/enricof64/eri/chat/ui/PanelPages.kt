@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.artifacts.ArtifactLibraryState
 import io.github.enricof64.eri.chat.history.HistoryState
+import io.github.enricof64.eri.chat.projects.WorkProjectModel
 import io.github.enricof64.eri.shared.history.ArtifactSummary
 import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.shared.history.ChatAgent
@@ -85,15 +86,13 @@ class ProjectsPageActions(
     /** SPEC §78: the space of a folder (null = personal); null = one list as before. */
     val spaceName: ((HistoryProject) -> String?)? = null,
     val personalName: String? = null,
-    /** SPEC §78: «+» of a work space's group: a project of that space. */
-    val onNewWorkProject: ((spaceId: String) -> Unit)? = null,
     /** The person's work spaces (id, name), so an empty one still has its group. */
     val workSpaces: List<Pair<String, String>> = emptyList(),
     /** Work projects with no chat yet (space id → (project id, name)); a tap starts their first chat. */
     val workProjectsWithoutChats: Map<String, List<Pair<String, String>>> = emptyMap(),
     val onStartWorkProject: (spaceId: String, projectId: String, name: String) -> Unit = { _, _, _ -> },
-    /** Work Project actions (SPEC §98); null = work projects not offered. */
-    val workActions: io.github.enricof64.eri.chat.ui.WorkProjectActions? = null,
+    /** Opens the Work space of a project (ERI Work); null = not offered. */
+    val onOpenInWork: ((HistoryProject) -> Unit)? = null,
     /** Convert folder to work project; null = not offered. */
     val onConvert: ((HistoryProject) -> Unit)? = null,
     /** Merge folder into a work project; null = not offered. */
@@ -148,6 +147,7 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                 return@Column
             }
             var query by androidx.compose.runtime.remember { mutableStateOf("") }
+            val workTag = stringResource(Res.string.project_row_work)
             ProjectSearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               item("invitations") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { SharedInvitationsList(actions.sharing) } }
@@ -167,75 +167,36 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
                       color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.t3)
               }
               item("all-header") { io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_all), Modifier.padding(top = 8.dp)) }
-              // SPEC §130: one list — split into Brain projects (any space, incl. personal) and plain folders
-              val (workProjects, personalProjects) = io.github.enricof64.eri.chat.projects.WorkProjectModel.split(matching.filterNot { it.pinned })
-
+              // one list, «Tutti»: a project with a Work space carries a small «Work» tag in its detail line
+              val withFolder = matching.mapNotNull { it.brainProjectId }.toSet()
               // an older server: work projects whose chat folder does not exist yet (SPEC §95.8)
-              val withFolder = workProjects.mapNotNull { it.brainProjectId }.toSet()
               val bare = actions.workProjectsWithoutChats.flatMap { (sid, list) ->
                   list.filter { it.first !in withFolder }.map { Triple(sid, it.first, it.second) }
               }
-              // «Progetti»: every Brain project with a chat folder, managed or personal
-              if (workProjects.isNotEmpty() || bare.isNotEmpty()) {
-                  item("work-header") {
-                      Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                          io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_section_work), Modifier.weight(1f))
-                          val only = actions.workSpaces.singleOrNull()
-                          if (only != null) actions.onNewWorkProject?.let { add ->
-                              ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.space_new_project_in, only.second), { add(only.first) })
-                          }
-                      }
-                  }
-                  items(bare, key = { "bare-" + it.second }) { (sid, pid, name) ->
-                      val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-                      val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                      Row(
-                          Modifier.fillMaxWidth().clip(shape).border(1.dp, c.line, shape).clickable { actions.onStartWorkProject(sid, pid, name) }
-                              .padding(horizontal = 16.dp, vertical = 14.dp),
-                          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                      ) {
-                          Text(name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, modifier = Modifier.weight(1f),
-                              maxLines = 1, overflow = TextOverflow.Ellipsis)
-                          Text(stringResource(Res.string.space_project_no_chats), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
-                      }
-                  }
-                  items(workProjects, key = { it.id }) { p ->
-                      ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, actions.spaceName?.invoke(p)).joinToString(" · ").ifBlank { null },
-                          onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
+              items(bare, key = { "bare-" + it.second }) { (sid, pid, name) ->
+                  val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
+                  val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                  Row(
+                      Modifier.fillMaxWidth().clip(shape).border(1.dp, c.line, shape).clickable { actions.onStartWorkProject(sid, pid, name) }
+                          .padding(horizontal = 16.dp, vertical = 14.dp),
+                      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                  ) {
+                      Text(name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, modifier = Modifier.weight(1f),
+                          maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      Text(stringResource(Res.string.space_project_no_chats), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
                   }
               }
-
-              // Personal folders section
-              if (personalProjects.isNotEmpty()) {
-                  item("personal-header") {
-                      Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                          io.github.enricof64.eri.ui.components.Overline(stringResource(Res.string.projects_section_mine), Modifier.weight(1f))
-                      }
-                  }
-                  items(personalProjects, key = { it.id }) { p ->
-                      val agent = agents.firstOrNull { it.id == p.defaultAgentId }
-                      ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, agent?.name).joinToString(" · ").ifBlank { null },
-                          onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
-                  }
+              items(matching.filterNot { it.pinned }, key = { it.id }) { p ->
+                  val isWork = WorkProjectModel.hasWork(p)
+                  val agent = agents.firstOrNull { it.id == p.defaultAgentId }
+                  ProjectListRow(p, listOfNotNull(p.description.ifBlank { null }, actions.spaceName?.invoke(p), agent?.name.takeIf { !isWork },
+                      workTag.takeIf { isWork }).joinToString(" · ").ifBlank { null },
+                      onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } }) { actions.onSelect(p.id) }
               }
-
             }
         } else {
-            // Show work project or personal folder detail
-            val isWorkProject = open.managed || (open.spaceId != null && open.brainProjectId != null)
-            if (isWorkProject && actions.workActions != null) {
-                WorkProjectPage(open, actions.workActions) {
-                    val rows = UniqueKeys.unique(state.pinned + state.items, "projects.work.chats") { it.id }
-                    items(rows, key = { it.id }) { c -> ConversationRow(c, c.id == selectedId, state, actions.conversation) }
-                    if (state.loading) item("loading") { Loading() }
-                    else if (rows.isEmpty()) item("empty") {
-                        Text(stringResource(Res.string.project_no_chats), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                ProjectDetail(open, state, agents, assistantName, selectedId, actions)
-            }
+            // ONE page for a project, with or without a Work space (the Work rows appear when it has one)
+            ProjectDetail(open, state, agents, assistantName, selectedId, actions)
         }
     }
 }
@@ -270,6 +231,7 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
         onOpenArtifact = actions.onOpenArtifact,
         menuExtras = actions.menuExtras,
         onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } },
+        onOpenInWork = if (WorkProjectModel.workRef(p) != null) actions.onOpenInWork?.let { f -> { f(p) } } else null,
         sharing = actions.sharing, myUserId = actions.myUserId,
     )
     ProjectPageLayout(

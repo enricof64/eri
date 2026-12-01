@@ -110,10 +110,6 @@ class AndroidChatHomePlatform(private val context: Context) : ChatHomePlatform {
     override fun artifactToCodeTask(): String = stringResource(R.string.artifact_to_code_task)
 
     @Composable
-    override fun CodeMaps(spaceId: String, projectId: String, modifier: Modifier) =
-        io.github.enricof64.eri.chat.ui.CodeMapsPane(spaceId, projectId, modifier)
-
-    @Composable
     override fun codeExtras(o: OpenSession?, vm: CodeViewModel, onOpenCode: () -> Unit, onRetry: () -> Unit): ConversationExtras =
         io.github.enricof64.eri.chat.ui.codeExtras(o, vm, onOpenCode, onRetry)
 

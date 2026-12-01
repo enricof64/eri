@@ -5,14 +5,9 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 
-enum class WorkTab { CHAT, MAPS, SETTINGS }
-
 object WorkProjectModel {
-    val TABS: List<WorkTab> = listOf(WorkTab.CHAT, WorkTab.MAPS, WorkTab.SETTINGS)
-
-    /** The tabs of [p]: «Mappe» (SPEC §185) only for a project of a work space. */
-    fun tabsFor(p: HistoryProject): List<WorkTab> =
-        if (workRef(p)?.let { SpaceRules.isWorkId(it.first) } == true) TABS else TABS - WorkTab.MAPS
+    /** A project that already has a Work space (board, tickets, code): its page shows the extra Work rows and its list row a «Work» tag. */
+    fun hasWork(p: HistoryProject): Boolean = p.managed || workRef(p) != null
 
     /**
      * Extract space and project reference from a HistoryProject.

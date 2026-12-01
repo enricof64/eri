@@ -401,8 +401,13 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean {
                         if (projectId == null) return false
                         scope.launch {
-                            val name = runCatching { env.repository.spacesApi().projects(spaceId).firstOrNull { it.id == projectId }?.name }.getOrNull().orEmpty()
-                            val err = chat.startWorkChat(spaceId, io.github.enricof64.eri.shared.spaces.SpaceProject(id = projectId, name = name), private = visibility == "private")
+                            // the project's chat folder the list already holds: the plain-folder path, no spaces round trip
+                            val known = chat.history.state.value.projects.firstOrNull { it.brainProjectId == projectId }
+                            val err = if (known != null) chat.startChatInFolder(spaceId, known, private = visibility == "private")
+                            else {
+                                val name = try { env.repository.spacesApi().projects(spaceId).firstOrNull { it.id == projectId }?.name } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }.orEmpty()
+                                chat.startWorkChat(spaceId, io.github.enricof64.eri.shared.spaces.SpaceProject(id = projectId, name = name), private = visibility == "private")
+                            }
                             if (err != null) { toast(err); return@launch }
                             draft?.takeIf { it.isNotBlank() }?.let { chat.conv.setDraft(it) }
                             leaveLens(); router.select(ShellTab.CHAT)

@@ -171,9 +171,10 @@ fun NewWorkProjectDialog(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(Res.string.space_new_project_in, spaceName)) },
+        title = { Text(stringResource(Res.string.new_project)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(spaceName, style = BrainType.meta, color = c.t3)
                 OutlinedTextField(name, { name = it; error = null }, singleLine = true,
                     label = { Text(stringResource(Res.string.project_name)) }, modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, style = BrainType.bodySmall, color = c.rose) }

@@ -12,14 +12,10 @@ import kotlin.test.assertNull
 class WorkProjectModelTest {
 
     @Test
-    fun tabsAreChatMapsSettings() {
-        assertEquals(listOf(WorkTab.CHAT, WorkTab.MAPS, WorkTab.SETTINGS), WorkProjectModel.TABS)
-        // «Mappe» only for a project of a work space (SPEC §185)
-        val work = HistoryProject(id = "p1", name = "W", spaceId = "ws_01HZY3K8Q4N6V2B7C9D0E1F2G3", brainProjectId = "bp1")
-        assertEquals(WorkProjectModel.TABS, WorkProjectModel.tabsFor(work))
-        val personal = HistoryProject(id = "p2", name = "P", spaceId = "personal:alice", brainProjectId = "bp2")
-        assertEquals(listOf(WorkTab.CHAT, WorkTab.SETTINGS), WorkProjectModel.tabsFor(personal))
-        assertEquals(listOf(WorkTab.CHAT, WorkTab.SETTINGS), WorkProjectModel.tabsFor(HistoryProject(id = "p3")))
+    fun plainFolderHasNoWorkAndLinkedProjectDoes() {
+        assertEquals(false, WorkProjectModel.hasWork(HistoryProject(id = "f1", name = "Trip")))
+        assertEquals(true, WorkProjectModel.hasWork(HistoryProject(id = "p1", name = "W", spaceId = "s1", brainProjectId = "bp1")))
+        assertEquals(true, WorkProjectModel.hasWork(HistoryProject(id = "p2", name = "M", managed = true)))
     }
 
     @Test

@@ -31,4 +31,9 @@
     <string name="project_page_private">Privato</string>
     <string name="project_page_shared_with">Condiviso con %1$s</string>
     <string name="projects_no_match">Nessun progetto corrisponde alla ricerca.</string>
+    <string name="project_page_work">Lavoro</string>
+    <string name="project_page_work_sub">Board, ticket, codice e mappe in ERI Work</string>
+    <string name="project_page_connections">Collegamenti</string>
+    <string name="project_page_work_settings">Impostazioni del progetto</string>
+    <string name="project_row_work">Lavoro</string>
 </resources>

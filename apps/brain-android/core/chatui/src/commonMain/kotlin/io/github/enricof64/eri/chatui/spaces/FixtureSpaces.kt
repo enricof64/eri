@@ -23,6 +23,8 @@ class FixtureSpacesBackend(
 
     /** The network calls made (tests): none of them may happen when a space is only switched. */
     val networkCalls = mutableListOf<String>()
+    /** Test seam: what `folderFor` throws (a cancelled request, a non-API error). */
+    var folderFailure: Throwable? = null
 
     override fun workSpaces(): List<Space> = listOf(Space(id = FIXTURE_WORK_SPACE, kind = "work", name = FIXTURE_WORK_NAME, role = "member"))
     override fun active(): String? = active
@@ -43,6 +45,7 @@ class FixtureSpacesBackend(
 
     override suspend fun folderFor(spaceId: String, project: SpaceProject): HistoryProject {
         networkCalls += "folderFor"
+        folderFailure?.let { throw it }
         enter(spaceId)
         return HistoryProject(id = "f-" + project.id, name = project.name, brainProjectId = project.id, spaceId = spaceId, space = SpaceRef(spaceId, FIXTURE_WORK_NAME))
     }

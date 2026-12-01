@@ -352,8 +352,6 @@
     <string name="project_new_chat">New chat</string>
     <string name="project_no_chats">No chats in this project yet.</string>
     <string name="projects_empty">No projects yet: group chats, instructions and a default agent in one place.</string>
-    <string name="projects_section_mine">Folders</string>
-    <string name="projects_section_work">Projects</string>
     <string name="promote_to_chat">Continue as a chat</string>
     <string name="push_off_banner">Notifications off: answers and approvals won't arrive on this phone.</string>
     <string name="push_off_enable">Enable</string>
@@ -457,7 +455,6 @@
     <string name="space_needs_project">No project yet</string>
     <string name="space_new_chat_in">New chat in %1$s</string>
     <string name="space_new_chat_start">Start</string>
-    <string name="space_new_project_in">New project in %1$s</string>
     <string name="space_project_no_chats">no chats yet</string>
     <string name="space_switched">Switched to %1$s</string>
     <string name="space_unavailable">That space is not available on this profile.</string>
@@ -524,16 +521,10 @@
     <string name="voice_chat_thinking">Thinking…</string>
     <string name="voice_input">Dictate</string>
     <string name="work_project_brain_missing">ERI Brain is not installed.</string>
-    <string name="work_project_color">Project colour</string>
-    <string name="work_project_color_none">No colour</string>
     <string name="work_project_managed">Managed by ERI Work: links are changed there</string>
-    <string name="work_project_new_chat">New chat</string>
     <string name="work_project_not_linked">This project is not linked to ERI Work.</string>
     <string name="work_project_open_in_work">Open in ERI Work</string>
-    <string name="work_project_settings_name">Name</string>
     <string name="work_project_settings_read_only">Name and colour are changed in ERI Work.</string>
-    <string name="work_project_tab_chat">Chat</string>
-    <string name="work_project_tab_settings">Settings</string>
     <string name="archive">Archive</string>
     <string name="category_api">API</string>
     <string name="category_assistant">Assistant</string>
@@ -773,7 +764,6 @@
     <string name="sched_sum_every_hour">Every hour at :%s</string>
     <string name="sched_sum_every_hours">Every %d hours</string>
     <string name="sched_sum_cron">Cron: %s</string>
-    <string name="work_project_tab_maps">Maps</string>
     <string name="delete_conversation_text">Move «%1$s» to the trash? It is deleted for good after 30 days.</string>
     <string name="delete_shared_conversation_text">«%1$s» is shared: deleting it removes it for every member. It stays in the trash for 30 days.</string>
     <string name="space_opened_first">Opened in its space: do it from here.</string>

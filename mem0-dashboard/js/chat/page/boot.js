@@ -306,38 +306,6 @@ export async function pickProjectForChat() {
   };
 }
 
-/** A new project of the work space (mem0-api), with its chat folder. */
-export function workProjectForm() {
-  const ws = viewSpace();
-  const bk = modal(`
-    <h2 id="chat-wnew-h">${escHtml(t('tab.chat.project.new'))}</h2>
-    <form class="chat-form" data-form="work-project">
-      <label class="chat-field"><span>${escHtml(t('tab.chat.project.name'))}</span>
-        <input name="name" maxlength="120" required></label>
-      <p class="chat-muted chat-muted--s">${escHtml(t('tab.chat.space.project_hint', { space: ws.name || '' }))}</p>
-      <div class="chat-form-actions">
-        <span class="chat-grow"></span>
-        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
-        <button class="btn btn--primary">${escHtml(t('common.save'))}</button>
-      </div>
-    </form>`);
-  bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-wnew-h');
-  bk.querySelector('[data-close]').onclick = () => bk.remove();
-  bk.querySelector('input').focus();
-  bk.querySelector('form').onsubmit = async e => {
-    e.preventDefault();
-    const name = e.target.name.value.trim();
-    if (!name) return;
-    bk.remove();
-    try {
-      const p = await api(`/v1/spaces/${encodeURIComponent(ws.id)}/projects`, { body: { name }, space: false });
-      await loadSpaceProjects();
-      const folder = await ensureFolder({ id: p.id, name: p.name, folderId: null });
-      openProject(folder);
-    } catch (err) { toast(errorText(err)); }
-  };
-}
-
 /** A project of the space that has no chat folder yet: make it, open it. */
 export async function openBrainProject(pid) {
   const choice = workChoices().find(c => c.id === pid);

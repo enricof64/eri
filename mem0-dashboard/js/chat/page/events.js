@@ -26,7 +26,7 @@ import {
   chatFilesModal, closeSide, deleteConversation, dismissSide, exportConversation, linkChatFolder,
   moveConversation, openSide, patchConversation, projectForm, renameConversation, unlinkChatFolder,
 } from './actions.js';
-import { boot, moveProject, openBrainProject, refreshLists, workProjectForm } from './boot.js';
+import { boot, moveProject, openBrainProject, refreshLists } from './boot.js';
 import {
   galleryAction, openStudio, pickFromGallery, renderGalleryBody, sendAskAnswer, timerAction,
 } from './cards.js';
@@ -279,7 +279,7 @@ export function bind() {
       case 'more': loadConversations(true); break;
       case 'earlier': loadEarlier(); break;
       case 'project-new': S.footMenu = false; renderSideChrome();
-        if (viewSpace()) workProjectForm(); else projectForm(null);
+        projectForm(null);
         break;
       case 'visibility': {
         const wm = SC.convSpaceMeta(S.current?.conv);

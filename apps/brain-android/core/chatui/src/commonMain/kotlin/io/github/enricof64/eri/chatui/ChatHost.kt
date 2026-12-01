@@ -910,7 +910,26 @@ class ChatHost(
             val folder = sp.folderFor(spaceId, project)
             newWorkChat(spaceId, folder.id, folder.defaultAgentId, private, project.name)
             null
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { workChatFailure(e) }
+    }
+
+    /**
+     * The same «New chat» for a project whose chat folder the list already holds (the one project page): no round trip to find or
+     * make the folder, exactly what a plain folder does. Returns the reason in words when it did not start, null when it did.
+     */
+    fun startChatInFolder(spaceId: String, folder: io.github.enricof64.eri.shared.history.HistoryProject, private: Boolean): String? {
+        workChatBlocked()?.let { return it }
+        return try {
+            newWorkChat(spaceId, folder.id, folder.defaultAgentId, private, folder.name)
+            null
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { workChatFailure(e) }
+    }
+
+    /** A failure of a work chat in words; one that is not an API answer keeps its class and message, so «unexpected error» is traceable. */
+    private fun workChatFailure(e: Exception): String {
+        val said = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
+        return if (e is io.github.enricof64.eri.shared.net.BrainApiException) said
+        else said + " [" + (e::class.simpleName ?: "error") + (e.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(80) } ?: "") + "]"
     }
 
     /** A new project of a work space; returns it, or why it could not be made. */

@@ -352,8 +352,6 @@
     <string name="project_new_chat">Nuova chat</string>
     <string name="project_no_chats">Ancora nessuna chat in questo progetto.</string>
     <string name="projects_empty">Ancora nessun progetto: raccogli chat, istruzioni e un agente predefinito in un unico posto.</string>
-    <string name="projects_section_mine">Cartelle</string>
-    <string name="projects_section_work">Progetti</string>
     <string name="promote_to_chat">Continua come chat</string>
     <string name="push_off_banner">Notifiche spente: risposte e richieste di approvazione non arriveranno su questo telefono.</string>
     <string name="push_off_enable">Attiva</string>
@@ -457,7 +455,6 @@
     <string name="space_needs_project">Senza progetto</string>
     <string name="space_new_chat_in">Nuova chat in %1$s</string>
     <string name="space_new_chat_start">Inizia</string>
-    <string name="space_new_project_in">Nuovo progetto in %1$s</string>
     <string name="space_project_no_chats">ancora nessuna chat</string>
     <string name="space_switched">Passato a %1$s</string>
     <string name="space_unavailable">Questo spazio non è disponibile su questo profilo.</string>
@@ -524,16 +521,10 @@
     <string name="voice_chat_thinking">Ci penso…</string>
     <string name="voice_input">Detta</string>
     <string name="work_project_brain_missing">ERI Brain non è installato.</string>
-    <string name="work_project_color">Colore del progetto</string>
-    <string name="work_project_color_none">Nessun colore</string>
     <string name="work_project_managed">Gestito da ERI Work: i collegamenti si cambiano lì</string>
-    <string name="work_project_new_chat">Nuova chat</string>
     <string name="work_project_not_linked">Questo progetto non è collegato a ERI Work.</string>
     <string name="work_project_open_in_work">Apri in ERI Work</string>
-    <string name="work_project_settings_name">Nome</string>
     <string name="work_project_settings_read_only">Nome e colore si cambiano in ERI Work.</string>
-    <string name="work_project_tab_chat">Chat</string>
-    <string name="work_project_tab_settings">Impostazioni</string>
     <string name="archive">Archivia</string>
     <string name="category_api">API</string>
     <string name="category_assistant">Assistente</string>
@@ -773,7 +764,6 @@
     <string name="sched_sum_every_hour">Ogni ora al minuto %s</string>
     <string name="sched_sum_every_hours">Ogni %d ore</string>
     <string name="sched_sum_cron">Cron: %s</string>
-    <string name="work_project_tab_maps">Mappe</string>
     <string name="delete_conversation_text">Spostare «%1$s» nel cestino? Dopo 30 giorni viene eliminata per sempre.</string>
     <string name="delete_shared_conversation_text">«%1$s» è condivisa: eliminarla la toglie a tutti i membri. Resta nel cestino 30 giorni.</string>
     <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>

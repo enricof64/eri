@@ -29,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -156,6 +157,36 @@ class ChatSpacesTest {
         assertNotNull(created)
         assertEquals("private", created.visibility)
         assertEquals(ws, ChatSpaceRules.spaceOf(created))
+    }
+
+    @Test fun aNewChatInAWorkBackedProjectUsesItsFolderWithoutTheSpacesBridge() = runTest {
+        val backend = FixtureChatBackend(pieceDelayMs = 0, filters = true)
+        val c = controller(backend)
+        val folder = HistoryProject(id = "f-managed", name = "Micro Enterprise", brainProjectId = "pr_01M8RNY65ETTXC16B2TXVRAYMM", managed = true, spaceId = ws)
+        assertNull(c.startChatInFolder(ws, folder, private = false))
+        advanceUntilIdle()
+        assertTrue(c.state.value.open)
+        assertEquals(emptyList(), (backend.spaces as FixtureSpacesBackend).networkCalls.filter { it == "projects" || it == "folderFor" })
+        c.send("Hello"); advanceUntilIdle()
+        assertEquals("project", c.state.value.conversation.conversation?.visibility)
+    }
+
+    @Test fun aCancelledWorkChatStartIsRethrownNotTurnedIntoAToast() = runTest {
+        val backend = FixtureChatBackend(pieceDelayMs = 0, filters = true)
+        val c = controller(backend)
+        (backend.spaces as FixtureSpacesBackend).folderFailure = kotlinx.coroutines.CancellationException("closed")
+        assertFailsWith<kotlinx.coroutines.CancellationException> {
+            c.startWorkChat(ws, FixtureSpacesBackend.FIXTURE_SPACE_PROJECTS.first(), private = false)
+        }
+    }
+
+    @Test fun anUnexpectedFailureKeepsItsClassInTheMessage() = runTest {
+        val backend = FixtureChatBackend(pieceDelayMs = 0, filters = true)
+        val c = controller(backend)
+        (backend.spaces as FixtureSpacesBackend).folderFailure = IllegalStateException("boom")
+        val msg = c.startWorkChat(ws, FixtureSpacesBackend.FIXTURE_SPACE_PROJECTS.first(), private = false)
+        assertNotNull(msg)
+        assertTrue("IllegalStateException" in msg && "boom" in msg, msg)
     }
 
     @Test fun aSharedWorkChatIsSharedWithTheProject() = runTest {

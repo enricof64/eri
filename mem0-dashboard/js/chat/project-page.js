@@ -39,11 +39,10 @@ export function menuHtml(p, { moveFrom, canDelete, extras = [] }) {
 /** The body above the chat list. [agentHtml] is the chip's avatar + name (already escaped). */
 /**
  * The visibility chip under the title. Chat projects are «Private» (or «Shared with <owner>» in a shared account's);
- * a Work-space project shows none. The hook for folder sharing: pass `visibilityLabel` to override the text.
+ * the same chip for a project with a Work space (one page for every project). The hook for folder sharing: pass `visibilityLabel` to override the text.
  */
 export function visibilityOf(p, override) {
   if (override) return override;
-  if (p.space_id) return '';
   return p.shared && p.owner ? t('tab.chat.project.page_shared_with', { name: p.owner }) : t('tab.chat.project.page_private');
 }
 

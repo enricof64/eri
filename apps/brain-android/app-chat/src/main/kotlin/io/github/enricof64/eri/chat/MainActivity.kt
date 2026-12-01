@@ -359,6 +359,7 @@ private fun ChatApp(
     var pendingFolder by remember(active.id) { mutableStateOf<String?>(null) }
     var pendingDraft by remember(active.id) { mutableStateOf<Pair<String, String>?>(null) }
     val spaceJump by spaceRequests.collectAsStateWithLifecycle()
+    val jumpScope = androidx.compose.runtime.rememberCoroutineScope()
     val lastProjectPrefs = remember(active.id) { context.getSharedPreferences("chat-space-project-" + active.id.replace(Regex("[^A-Za-z0-9_-]"), "_"), Context.MODE_PRIVATE) }
     LaunchedEffect(spaceJump, active.id) {
         val j = spaceJump ?: return@LaunchedEffect
@@ -377,19 +378,25 @@ private fun ChatApp(
         if (j.newChat) chatRequests.value = ChatRequest()
         // SPEC §78: a chat in a work project — its folder (created on first use), then the chat
         if (target != null && j.projectId != null) {
-            runCatching {
-                val h = app.repository.history()
-                val name = runCatching { app.repository.spacesApi().projects(target) }.getOrNull()?.firstOrNull { it.id == j.projectId }?.name
-                val folder = h.projects(archived = null).firstOrNull { it.brainProjectId == j.projectId }
-                    ?: h.createProject(io.github.enricof64.eri.shared.history.ProjectCreate(name = name?.ifBlank { null } ?: j.projectId, brainProjectId = j.projectId))
-                val conv = h.createConversation(io.github.enricof64.eri.shared.history.ConversationCreate(
-                    projectId = folder.id, visibility = if (j.private) "private" else "project"))
-                lastProjectPrefs.edit().putString(target, j.projectId).apply()
-                conv.id
-            }.onSuccess { id ->
-                j.draft?.let { pendingDraft = id to it }
-                openRequests.value = id
-            }.onFailure { e -> Toast.makeText(context, describeError(context, e), Toast.LENGTH_LONG).show() }
+            // the folder comes from the history list (the same one a plain folder uses); the spaces bridge is only asked to NAME a folder it must create.
+            // Done in its own scope: clearing `spaceRequests` above restarts this effect, and a request cancelled by that is no failure (no toast)
+            jumpScope.launch {
+                try {
+                    val h = app.repository.history()
+                    val folder = h.projects(archived = null).firstOrNull { it.brainProjectId == j.projectId } ?: run {
+                        val name = try { app.repository.spacesApi().projects(target).firstOrNull { it.id == j.projectId }?.name } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                        h.createProject(io.github.enricof64.eri.shared.history.ProjectCreate(name = name?.ifBlank { null } ?: j.projectId, brainProjectId = j.projectId))
+                    }
+                    val conv = h.createConversation(io.github.enricof64.eri.shared.history.ConversationCreate(
+                        projectId = folder.id, visibility = if (j.private) "private" else "project"))
+                    lastProjectPrefs.edit().putString(target, j.projectId).apply()
+                    j.draft?.let { pendingDraft = conv.id to it }
+                    openRequests.value = conv.id
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                    android.util.Log.w("ChatSpaceJump", "new chat in project " + j.projectId + " failed: " + e::class.simpleName + ": " + e.message)
+                    Toast.makeText(context, describeError(context, e) + if (e is io.github.enricof64.eri.shared.net.BrainApiException) "" else " [" + e::class.simpleName + "]", Toast.LENGTH_LONG).show()
+                }
+            }
         } else if (j.draft != null && j.conversationId == null) draftRequests.value = j.draft
     }
     val bus = app.busFor(vmKey)
