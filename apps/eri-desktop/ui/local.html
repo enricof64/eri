@@ -23,6 +23,15 @@
     <div class="row"><button type="button" id="detect"></button><span id="detect-state" class="mute"></span></div>
     <ul id="found"></ul>
   </fieldset>
+  <fieldset><legend id="t-run"></legend>
+    <p class="mute" id="t-run-hint"></p>
+    <label for="r-server" id="t-r-server"></label><input id="r-server" placeholder="/opt/llama.cpp/build/bin/llama-server" spellcheck="false">
+    <label for="r-model" id="t-r-model"></label><input id="r-model" placeholder="/models/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf" spellcheck="false">
+    <label for="r-ctx" id="t-r-ctx"></label><input id="r-ctx" inputmode="numeric" value="32768" style="max-width:110px">
+    <div class="row"><button type="button" id="r-save"></button><button type="button" id="r-start"></button><button type="button" id="r-stop" hidden></button><span id="r-state" class="mute"></span></div>
+    <p class="mute" id="r-mem"></p>
+    <pre id="r-log" class="mute" hidden style="white-space:pre-wrap;max-height:9em;overflow:auto"></pre>
+  </fieldset>
   <fieldset><legend id="t-api"></legend>
     <p class="mute" id="t-api-hint"></p>
     <label for="a-provider" id="t-a-provider"></label>

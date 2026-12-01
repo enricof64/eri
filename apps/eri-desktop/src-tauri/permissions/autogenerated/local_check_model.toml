@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-local-check-model"
+description = "Enables the local_check_model command without any pre-configured scope."
+commands.allow = ["local_check_model"]
+
+[[permission]]
+identifier = "deny-local-check-model"
+description = "Denies the local_check_model command without any pre-configured scope."
+commands.deny = ["local_check_model"]

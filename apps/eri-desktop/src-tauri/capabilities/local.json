@@ -15,6 +15,11 @@
     "allow-local-chat",
     "allow-local-stop",
     "allow-local-open-server",
-    "allow-local-set-budget"
+    "allow-local-set-budget",
+    "allow-local-launch-state",
+    "allow-local-launch-set",
+    "allow-local-launch-start",
+    "allow-local-launch-stop",
+    "allow-local-check-model"
   ]
 }

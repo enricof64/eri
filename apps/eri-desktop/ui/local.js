@@ -5,6 +5,9 @@ const T = window.__TAURI__.core;
 const invoke = (c, a) => T.invoke(c, a);
 const TEXT = {
   en: {
+    runT: 'Start a model on this computer', runHint: 'Optional. Point the app at the llama-server you installed and a .gguf file you have, then Start. Nothing is downloaded and nothing starts by itself; it listens on this computer only (127.0.0.1:8181) and stops when you press Stop or quit the app. Suggested on a 24 GB Mac: Qwen3.6-35B-A3B UD-IQ3_XXS.', rServer: 'llama-server (full path)', rModel: 'Model file .gguf (full path)', rCtx: 'Context (tokens)', rSave: 'Save', rStart: 'Start', rStop: 'Stop',
+    rMem: (free, need) => free == null ? `Free memory cannot be measured on this system, so nothing is started. About ${need} GB are needed.` : `Free memory: ${free} GB; about ${need} GB are needed. Start it when the Mac is idle.`, rStopped: 'Not running.', rAlive: 'Starting, loading the model…', rReady: 'Running: press Detect to use it.', rExited: c => `It stopped${c == null ? '' : ' (exit code ' + c + ')'}: see the end of its log below.`,
+    check: 'Check this model', checking: 'Checking…', chkOk: ms => `Tool calls work (${ms} ms).`, chkNo: 'It answers in words and makes no tool call: fine for chat, not for tools.', chkText: 'The tool call comes out as text: start the server with --jinja.', chkBad: 'The tool call has bad arguments.', chkHttp: s => `The server refused (HTTP ${s}).`, chkGone: 'The model does not answer.',
     pick: 'Choose a model', thisComputer: 'This computer', api: 'API', server: 'Use the server', settings: 'Sources', send: 'Send', stop: 'Stop', ph: 'Write a message. /model changes the model.',
     empty: 'A plain chat with a model you choose. It does NOT have your Brain (memories, documents), ERI\'s tools or agents: it only knows what you write here.',
     none: 'No model yet. Start a model server on this computer (llama.cpp, Ollama, LM Studio, MLX) and press Detect, or add your own API key.',
@@ -22,6 +25,9 @@ const TEXT = {
     you: 'You', model_: 'Model', serverDown: 'The server does not answer.', conv: 'this conversation', month: 'this month', est: 'estimated',
   },
   it: {
+    runT: 'Avvia un modello su questo computer', runHint: 'Facoltativo. Indica il llama-server che hai installato e un file .gguf che hai, poi Avvia. Non scarica nulla e non parte da solo; ascolta solo su questo computer (127.0.0.1:8181) e si ferma con Ferma o quando chiudi l\'app. Consigliato su un Mac da 24 GB: Qwen3.6-35B-A3B UD-IQ3_XXS.', rServer: 'llama-server (percorso completo)', rModel: 'File del modello .gguf (percorso completo)', rCtx: 'Contesto (token)', rSave: 'Salva', rStart: 'Avvia', rStop: 'Ferma',
+    rMem: (free, need) => free == null ? `La memoria libera non si può misurare su questo sistema, quindi non parte nulla. Servono circa ${need} GB.` : `Memoria libera: ${free} GB; servono circa ${need} GB. Avvialo a Mac libero.`, rStopped: 'Non in esecuzione.', rAlive: 'Parte, carica il modello…', rReady: 'In esecuzione: premi Rileva per usarlo.', rExited: c => `Si è fermato${c == null ? '' : ' (codice ' + c + ')'}: guarda la fine del suo log qui sotto.`,
+    check: 'Verifica questo modello', checking: 'Verifico…', chkOk: ms => `Le chiamate agli strumenti funzionano (${ms} ms).`, chkNo: 'Risponde a parole e non chiama strumenti: va bene per chattare, non per gli strumenti.', chkText: 'La chiamata allo strumento esce come testo: avvia il server con --jinja.', chkBad: 'La chiamata allo strumento ha argomenti errati.', chkHttp: s => `Il server ha rifiutato (HTTP ${s}).`, chkGone: 'Il modello non risponde.',
     pick: 'Scegli un modello', thisComputer: 'Questo computer', api: 'API', server: 'Usa il server', settings: 'Fonti', send: 'Invia', stop: 'Ferma', ph: 'Scrivi un messaggio. /model cambia il modello.',
     empty: 'Una chat semplice con un modello a tua scelta. NON ha il tuo Brain (memorie, documenti), né gli strumenti o gli agenti di ERI: sa solo ciò che scrivi qui.',
     none: 'Nessun modello. Avvia un server di modelli su questo computer (llama.cpp, Ollama, LM Studio, MLX) e premi Rileva, oppure aggiungi la tua chiave API.',
@@ -48,7 +54,7 @@ const CTX_MIN = 16384, CTX_COMFORT = 32768;
 let state = null, current = null, history = [], convId = rid(), busy = null, spent = 0, estimated = false;
 function rid() { return Math.random().toString(36).slice(2, 12) + Date.now().toString(36); }
 
-for (const [id, k] of [['t-this', 'thisT'], ['t-this-hint', 'thisHint'], ['detect', 'detect'], ['t-api', 'apiT'], ['t-api-hint', 'apiHint'], ['t-a-provider', 'provider'], ['t-a-name', 'name'], ['t-a-url', 'url'], ['t-a-model', 'model'],
+for (const [id, k] of [['t-run', 'runT'], ['t-run-hint', 'runHint'], ['t-r-server', 'rServer'], ['t-r-model', 'rModel'], ['t-r-ctx', 'rCtx'], ['r-save', 'rSave'], ['r-start', 'rStart'], ['r-stop', 'rStop'], ['t-this', 'thisT'], ['t-this-hint', 'thisHint'], ['detect', 'detect'], ['t-api', 'apiT'], ['t-api-hint', 'apiHint'], ['t-a-provider', 'provider'], ['t-a-name', 'name'], ['t-a-url', 'url'], ['t-a-model', 'model'],
   ['t-a-key', 'key'], ['t-a-pin', 'pin'], ['t-a-pout', 'pout'], ['t-caps', 'capsT'], ['t-caps-hint', 'capsHint'], ['t-b-conv', 'bconv'], ['t-b-month', 'bmonth'], ['b-save', 'save'], ['a-save', 'save'], ['t-saved', 'saved'], ['t-sys', 'sysT'], ['send', 'send'], ['stop', 'stop'], ['server', 'server'], ['gear', 'settings']]) $(id).textContent = L[k];
 $('a-provider').querySelector('[value=custom]').textContent = L.custom;
 $('input').placeholder = L.ph;
@@ -121,12 +127,45 @@ function renderSaved() {
     const li = el('li'); li.append(el('strong', null, s.label), el('span', 'mute', `${s.kind === 'api' ? L.api : L.thisComputer} · ${s.model}${s.kind === 'api' ? ' · ' + (s.has_key ? L.keyPresent : L.keyMissing) : ''}`));
     const b = el('button', null, L.remove); b.type = 'button';
     b.addEventListener('click', async () => { await invoke('local_remove_source', { id: s.id }); if (current && current.id === s.id) { current = null; history = []; } await reload(true); });
-    li.append(b); ul.append(li);
+    li.append(b);
+    if (s.kind === 'local') {
+      const c = el('button', null, L.check); c.type = 'button'; const r = el('span', 'mute');
+      c.addEventListener('click', async () => {
+        c.disabled = true; r.textContent = L.checking;
+        try {
+          const v = await invoke('local_check_model', { sourceId: s.id }); const t = v.tools;
+          r.textContent = t.result === 'ok' ? L.chkOk(t.ms) : t.result === 'no_tool_call' ? L.chkNo : t.result === 'tool_as_text' ? L.chkText : t.result === 'bad_arguments' ? L.chkBad : t.result === 'http' ? L.chkHttp(t.status) : L.chkGone;
+        } catch (x) { r.textContent = String(x); }
+        c.disabled = false;
+      });
+      li.append(c, r);
+    }
+    ul.append(li);
   }
 }
 
-$('gear').addEventListener('click', () => { const open = $('panel').hidden; $('panel').hidden = !open; $('gear').setAttribute('aria-expanded', String(open)); if (open && !$('found').children.length) detect(); });
+$('gear').addEventListener('click', () => { const open = $('panel').hidden; $('panel').hidden = !open; runWatch(open); $('gear').setAttribute('aria-expanded', String(open)); if (open && !$('found').children.length) detect(); });
 $('server').addEventListener('click', async () => { $('server').disabled = true; const ok = await invoke('local_open_server'); if (!ok) { note('notice', L.serverDown, true); $('server').disabled = false; } });
+
+// ── start and stop the person's own llama-server (SPEC §789.13) ──────────────
+let runTimer = null, runLoaded = false;
+async function runRefresh() {
+  let v; try { v = await invoke('local_launch_state'); } catch (_) { return; }
+  if (!runLoaded && v.launcher) { $('r-server').value = v.launcher.server_path; $('r-model').value = v.launcher.model_path; $('r-ctx').value = v.launcher.context; }
+  runLoaded = true;
+  const alive = v.state === 'alive';
+  $('r-start').hidden = alive; $('r-stop').hidden = !alive; $('r-start').disabled = !v.launcher;
+  $('r-state').textContent = v.ready ? L.rReady : alive ? L.rAlive : v.state === 'exited' ? L.rExited(v.code) : L.rStopped;
+  $('r-mem').textContent = L.rMem(v.free_gb, v.need_gb);
+  $('r-log').hidden = !v.log_tail; $('r-log').textContent = v.log_tail || '';
+}
+function runWatch(on) { clearInterval(runTimer); runTimer = on ? setInterval(runRefresh, 3000) : null; if (on) runRefresh(); }
+$('r-save').addEventListener('click', async () => {
+  try { await invoke('local_launch_set', { launcher: { server_path: $('r-server').value.trim(), model_path: $('r-model').value.trim(), context: parseInt($('r-ctx').value, 10) || 32768 } }); $('r-state').textContent = L.savedOk; setTimeout(runRefresh, 800); }
+  catch (x) { $('r-state').textContent = String(x); }
+});
+$('r-start').addEventListener('click', async () => { $('r-start').disabled = true; try { await invoke('local_launch_start'); } catch (x) { $('r-state').textContent = String(x); } await runRefresh(); });
+$('r-stop').addEventListener('click', async () => { await invoke('local_launch_stop'); await runRefresh(); });
 
 // ── detect (SPEC §789.6) ────────────────────────────────────────────────────
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);

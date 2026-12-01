@@ -8,6 +8,7 @@
 pub mod budget;
 pub mod chat;
 pub mod keys;
+pub mod launcher;
 pub mod probe;
 pub mod sources;
 use self::chat::{ErrKind, Gate, Msg};
@@ -225,6 +226,95 @@ pub fn local_set_budget(budget: budget::Budget) -> Result<(), String> {
     budget::save(&budget)
 }
 
+// ── start and stop the person's own llama-server (SPEC §789.13) ─────────────
+
+#[derive(Serialize)]
+pub struct LaunchView {
+    launcher: Option<launcher::Launcher>,
+    #[serde(flatten)]
+    process: launcher::Process,
+    /// something answers the OpenAI list on 127.0.0.1:8181 (ours or the person's own)
+    ready: bool,
+    free_gb: Option<f64>,
+    need_gb: u64,
+    memory: launcher::Memory,
+    recommended: &'static str,
+    log_tail: String,
+}
+
+#[tauri::command]
+pub async fn local_launch_state(app: AppHandle) -> LaunchView {
+    let cfg = config_path(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let free = launcher::free_bytes();
+        LaunchView {
+            launcher: sources::load(&cfg).launcher,
+            process: launcher::process(),
+            ready: probe::inspect(&format!("http://127.0.0.1:{}/v1", launcher::PORT), std::time::Duration::from_millis(400)).is_some(),
+            free_gb: free.map(|f| (f as f64 / launcher::GIB as f64 * 10.0).round() / 10.0),
+            need_gb: launcher::NEED_FREE_BYTES / launcher::GIB,
+            memory: launcher::memory_verdict(free),
+            recommended: launcher::RECOMMENDED,
+            log_tail: launcher::log_tail(&launcher::log_path(&cfg), 12),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| LaunchView { launcher: None, process: launcher::Process::Stopped, ready: false, free_gb: None, need_gb: launcher::NEED_FREE_BYTES / launcher::GIB, memory: launcher::Memory::Unknown, recommended: launcher::RECOMMENDED, log_tail: String::new() })
+}
+
+/// The person's llama-server and model file; None forgets them. Only the shape is checked here (launcher::validate), the files when Start is pressed.
+#[tauri::command]
+pub fn local_launch_set(app: AppHandle, launcher: Option<launcher::Launcher>) -> Result<(), String> {
+    if let Some(l) = &launcher {
+        launcher::validate(l).map_err(|e| e.to_string())?;
+    }
+    let _g = FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let cfg = config_path(&app);
+    let mut all = sources::load(&cfg);
+    all.launcher = launcher;
+    sources::save(&cfg, &all)
+}
+
+/// Start, after the free-memory check (launcher::start refuses with the numbers).
+#[tauri::command]
+pub async fn local_launch_start(app: AppHandle) -> Result<(), String> {
+    let cfg = config_path(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let l = sources::load(&cfg).launcher.ok_or("choose llama-server and a model file first")?;
+        launcher::start(&l, &launcher::log_path(&cfg), launcher::free_bytes())
+    })
+    .await
+    .map_err(|_| "start failed".to_string())?
+}
+
+#[tauri::command]
+pub fn local_launch_stop() -> bool {
+    launcher::stop()
+}
+
+#[derive(Serialize)]
+pub struct CheckView {
+    tools: probe::ToolProbe,
+    context: Option<u64>,
+    warn: probe::Warn,
+}
+
+/// «Check this model» on a local source: the context it really runs and one tiny tool-call request (the only step that makes it generate).
+#[tauri::command]
+pub async fn local_check_model(app: AppHandle, source_id: String) -> Result<CheckView, String> {
+    let src = sources::load(&config_path(&app)).get(&source_id).cloned().ok_or("unknown source")?;
+    if src.kind != Where::Local {
+        return Err("only a model on this computer is checked".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = std::time::Duration::from_secs(3);
+        let ctx = probe::inspect(&src.base_url, t).map(|f| probe::context_of(&f, &src.model).tokens).unwrap_or(None);
+        CheckView { tools: probe::probe_tools(&src.base_url, &src.model), context: ctx, warn: probe::warn_for(ctx) }
+    })
+    .await
+    .map_err(|_| "check failed".to_string())
+}
+
 // ── a turn ──────────────────────────────────────────────────────────────────
 
 #[derive(Serialize, Clone)]
@@ -359,6 +449,11 @@ pub async fn local_open_server(app: AppHandle) -> bool {
     ok
 }
 
+/// Called when the app quits.
+pub fn launcher_stop() {
+    launcher::stop();
+}
+
 /// The offline window and the setup page may only open this window (SPEC §789.8): «No server? Use a model on this computer».
 #[tauri::command]
 pub fn local_open(app: AppHandle) {
@@ -391,7 +486,7 @@ mod glue_tests {
         assert!(c.get("remote").is_none(), "never a remote URL");
         let mut got: Vec<String> = c["permissions"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
         got.sort();
-        let mut want: Vec<String> = ["local_state", "local_detect", "local_save_source", "local_remove_source", "local_consent", "local_set_last", "local_chat", "local_stop", "local_open_server", "local_set_budget"].iter().map(|c| format!("allow-{}", c.replace('_', "-"))).collect();
+        let mut want: Vec<String> = ["local_state", "local_detect", "local_save_source", "local_remove_source", "local_consent", "local_set_last", "local_chat", "local_stop", "local_open_server", "local_set_budget", "local_launch_state", "local_launch_set", "local_launch_start", "local_launch_stop", "local_check_model"].iter().map(|c| format!("allow-{}", c.replace('_', "-"))).collect();
         want.sort();
         assert_eq!(got, want);
         // the two other bundled windows may only OPEN this one
@@ -403,7 +498,7 @@ mod glue_tests {
         let conf: Value = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/tauri.conf.json")).unwrap()).unwrap();
         assert!(conf["app"]["security"]["capabilities"].as_array().unwrap().iter().any(|x| x == "local"));
         let b = std::fs::read_to_string(format!("{dir}/build.rs")).unwrap();
-        for cmd in ["local_state", "local_detect", "local_save_source", "local_remove_source", "local_consent", "local_set_last", "local_chat", "local_stop", "local_open_server", "local_set_budget"] {
+        for cmd in ["local_state", "local_detect", "local_save_source", "local_remove_source", "local_consent", "local_set_last", "local_chat", "local_stop", "local_open_server", "local_set_budget", "local_launch_state", "local_launch_set", "local_launch_start", "local_launch_stop", "local_check_model"] {
             assert!(b.contains(&format!("\"{cmd}\"")), "{cmd} is in build.rs");
             assert!(std::path::Path::new(&format!("{dir}/permissions/autogenerated/{cmd}.toml")).exists(), "{cmd} permission file");
         }

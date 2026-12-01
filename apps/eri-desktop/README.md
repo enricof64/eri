@@ -67,7 +67,7 @@ With the server off, or simply not wanted: **menu View → «Chat with a Model o
 with a model you choose: llama.cpp, MLX, Ollama, LM Studio or vLLM on this computer (found by looking at `127.0.0.1` ports 8080, 8181, 11434, 1234, 8000; nothing is started or downloaded), or your own OpenRouter / OpenAI-compatible API key.
 It has **no Brain, no memories, no documents, no ERI tools or agents**: it only knows what you write. The header always says where the text goes («This computer» or «API · provider»). A server model is never replaced
 by a paid one by itself. Keys live in the macOS Keychain / Windows Credential Manager (a private 0600 file on Linux, said in the window), never in a log or the web view. API turns show their cost; a cap per conversation ($2) and per month ($20) stops them; the caps are the same file QuERI uses (`eri budget show|set`, `~/.eri/agent/eri-budget.json`), editable in the window or from the terminal.
-Suggested on a 24 GB Mac: Qwen3.6-35B-A3B UD-IQ3_XXS (about 15 GB free needed, start it when the Mac is idle). Code: `src-tauri/src/local_model/` (`probe.rs` detection and context as in QuERI §780, `sources.rs`, `keys.rs`, `chat.rs`), page `ui/local.*`.
+The Sources panel can also start and stop your own `llama-server` on request (you give it the path and a `.gguf`; it refuses below about 15 GB free memory, listens on 127.0.0.1:8181 only, stops when you quit) and check a model's tool calling. Suggested on a 24 GB Mac: Qwen3.6-35B-A3B UD-IQ3_XXS (about 15 GB free needed, start it when the Mac is idle). Code: `src-tauri/src/local_model/` (`probe.rs` detection and context as in QuERI §780, `sources.rs`, `keys.rs`, `chat.rs`), page `ui/local.*`.
 
 ## Server side
 

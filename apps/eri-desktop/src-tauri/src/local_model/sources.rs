@@ -49,6 +49,9 @@ pub struct Sources {
     /// the last `local` source (a saved `api` choice is never auto-selected, SPEC §789.5)
     #[serde(default)]
     pub last_local: Option<String>,
+    /// the person's own llama-server and model file, for «Start» (launcher.rs); nothing is started without it
+    #[serde(default)]
+    pub launcher: Option<crate::local_model::launcher::Launcher>,
     /// `YYYY-MM:source id` -> dollars spent on this computer
     #[serde(default)]
     pub spend: BTreeMap<String, f64>,

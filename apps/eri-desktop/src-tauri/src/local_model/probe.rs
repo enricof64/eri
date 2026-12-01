@@ -305,3 +305,86 @@ mod tests {
         assert!(inspect("http://127.0.0.1:1/v1", Duration::from_millis(300)).is_none());
     }
 }
+
+// ── does the model make a tool call? (port of `probeTools`, SPEC §780.1) ────
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum ToolProbe {
+    Ok { ms: u64 },
+    Unreachable,
+    Http { status: u16 },
+    /// it answered in words
+    NoToolCall,
+    /// the call came out as text: the server's template is not parsed
+    ToolAsText,
+    BadArguments,
+}
+
+/// What a probe answer means. Pure.
+pub fn read_tool_probe(status: u16, body: &Value, ms: u64) -> ToolProbe {
+    if !(200..300).contains(&status) {
+        return ToolProbe::Http { status };
+    }
+    let msg = body.get("choices").and_then(Value::as_array).and_then(|a| a.first()).and_then(|c| c.get("message")).cloned().unwrap_or(Value::Null);
+    if let Some(call) = msg.get("tool_calls").and_then(Value::as_array).and_then(|a| a.first()) {
+        let f = call.get("function").cloned().unwrap_or(Value::Null);
+        if f.get("name").and_then(Value::as_str) == Some("ping") {
+            let args_ok = match f.get("arguments") {
+                Some(Value::String(s)) => serde_json::from_str::<Value>(s).map(|v| v.is_object()).unwrap_or(false),
+                Some(v) => v.is_object(),
+                None => false,
+            };
+            return if args_ok { ToolProbe::Ok { ms } } else { ToolProbe::BadArguments };
+        }
+    }
+    let text = format!("{}{}", msg.get("content").and_then(Value::as_str).unwrap_or(""), msg.get("reasoning_content").and_then(Value::as_str).unwrap_or(""));
+    if text.contains("<tool_call>") || text.contains("\"name\": \"ping\"") || text.contains("\"name\":\"ping\"") || text.contains("ping(") {
+        ToolProbe::ToolAsText
+    } else {
+        ToolProbe::NoToolCall
+    }
+}
+
+/// One tiny non-streaming request with one `ping` tool. The only step that makes the model generate (a few tokens); the prompt is fixed, no personal data.
+pub fn probe_tools(base_url: &str, model: &str) -> ToolProbe {
+    let body = serde_json::json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "Call the tool \"ping\" with message \"hello\". Reply with the tool call only, no text."}],
+        "tools": [{"type": "function", "function": {"name": "ping", "description": "Returns pong. Call it when asked.", "parameters": {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}}}],
+        "tool_choice": "auto", "max_tokens": 512, "temperature": 0, "stream": false
+    });
+    let t0 = std::time::Instant::now();
+    let r = agent(Duration::from_secs(90)).post(&format!("{}/chat/completions", base_url.trim_end_matches('/'))).header("content-type", "application/json").header("authorization", "Bearer local").send(body.to_string());
+    match r {
+        Err(_) => ToolProbe::Unreachable,
+        Ok(mut r) => {
+            let status = r.status().as_u16();
+            let text = r.body_mut().read_to_string().unwrap_or_default();
+            read_tool_probe(status, &serde_json::from_str(&text).unwrap_or(Value::Null), t0.elapsed().as_millis() as u64)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tool_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_probe_answer_is_told_apart() {
+        let call = |args: Value| json!({"choices":[{"message":{"tool_calls":[{"function":{"name":"ping","arguments":args}}]}}]});
+        assert_eq!(read_tool_probe(200, &call(json!("{\"message\":\"hello\"}")), 7), ToolProbe::Ok { ms: 7 });
+        assert_eq!(read_tool_probe(200, &call(json!({"message":"hello"})), 7), ToolProbe::Ok { ms: 7 });
+        assert_eq!(read_tool_probe(200, &call(json!("not json")), 7), ToolProbe::BadArguments);
+        assert_eq!(read_tool_probe(200, &json!({"choices":[{"message":{"content":"I would call ping"}}]}), 1), ToolProbe::NoToolCall);
+        assert_eq!(read_tool_probe(200, &json!({"choices":[{"message":{"content":"<tool_call>{\"name\": \"ping\"}</tool_call>"}}]}), 1), ToolProbe::ToolAsText);
+        assert_eq!(read_tool_probe(500, &json!({}), 1), ToolProbe::Http { status: 500 });
+        assert_eq!(read_tool_probe(200, &Value::Null, 1), ToolProbe::NoToolCall);
+    }
+
+    #[test]
+    fn nothing_listening_is_unreachable() {
+        assert_eq!(probe_tools("http://127.0.0.1:1/v1", "m"), ToolProbe::Unreachable);
+    }
+}

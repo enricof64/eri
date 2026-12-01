@@ -987,7 +987,7 @@ pub fn run() {
         // SPEC §518: launch at login is OFF until the person turns it on in the settings (nothing here enables it);
         // an app started that way gets `--autostart` and stays in the tray
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry, local_model::local_state, local_model::local_detect, local_model::local_save_source, local_model::local_remove_source, local_model::local_consent, local_model::local_set_last, local_model::local_chat, local_model::local_stop, local_model::local_open_server, local_model::local_open, local_model::local_set_budget])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, request_accessibility, computer_ui::get_computer, computer_ui::set_computer, computer_ui::rearm_computer, computer_ui::get_pending, computer_ui::answer_approval, offline::offline_overview, offline::offline_conversation, offline::offline_note, offline::offline_retry, local_model::local_state, local_model::local_detect, local_model::local_save_source, local_model::local_remove_source, local_model::local_consent, local_model::local_set_last, local_model::local_chat, local_model::local_stop, local_model::local_open_server, local_model::local_open, local_model::local_set_budget, local_model::local_launch_state, local_model::local_launch_set, local_model::local_launch_start, local_model::local_launch_stop, local_model::local_check_model])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);
@@ -1045,6 +1045,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the ERI desktop app")
         .run(|app, event| {
+            // SPEC §789.13: a llama-server this app started does not outlive it
+            if matches!(event, tauri::RunEvent::Exit) {
+                local_model::launcher_stop();
+            }
             // macOS: a click on the Dock icon while every window is hidden (the app lives in the tray after a
             // window is closed) must bring the chat back; without this the icon does nothing until the app is quit.
             #[cfg(target_os = "macos")]
