@@ -307,6 +307,16 @@ def _step_figures(llm: List[Dict[str, Any]]) -> Dict[str, Any]:
             "cache_ratio": round(cached / prompt, 3) if prompt else None}
 
 
+def agent_id_of(p: Any, name: str) -> str:
+    """The id of the eval user's agent called `name` (SPEC §745.6; case-insensitive, else a ValueError)."""
+    from ..agents import service as agents
+    want = name.strip().casefold()
+    for a in agents.store().list([p.user_id], include_public=True):
+        if str(a.get("name") or "").casefold() == want and not a.get("archived"):
+            return a["id"]
+    raise ValueError(f"no agent called {name!r} for {p.user_id!r}")
+
+
 async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
                    verify_mode: str, prefs: Dict[str, Any],
                    here: Optional[Dict[str, Any]] = None,
@@ -323,6 +333,11 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     sess.history = [{"role": m["role"], "content": m["content"]} for m in case.get("setup") or []]
     # the phone's tools: the case's, else the set's (SPEC §180.7: the pill set's fake specs)
     o.set_device_tools(sess, case.get("device_tools") if case.get("device_tools") is not None else device_tools)
+    as_agent = case.get("as_agent") or (set_defaults or {}).get("as_agent")
+    agent_id = agent_id_of(p, as_agent) if as_agent else None
+    if as_agent:        # an eval turn leaves no «recently used» trace on the agent
+        from ..agents import service as _agents
+        _agents.note_use = lambda *a, **k: None
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
                "verify": verify_mode, "eval_attempts": []}
     fixtures_mod.install(channel, case.get("fixtures"))     # SPEC §735
@@ -335,6 +350,8 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     level = case.get("reasoning_level", sd.get("reasoning_level", prefs.get("reasoning_level")))
     out: Dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "question": case["question"], "tool_packs": tool_packs_mode(p.user_id)}
+    if as_agent:
+        out["agent_packs"] = os.environ.get("AGENT_TOOL_PACKS", "off") or "off"
     if seed is not None:
         out["seed"] = seed
     # multi-turn cases: earlier questions run as REAL turns of the same
@@ -346,7 +363,7 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
             res0 = await o.start_turn(p, sess, q, client=sess.client, channel=dict(channel),
                                       turn_id="eval-" + uuid.uuid4().hex[:8],
                                       thinking=thinking, reasoning_level=level if thinking else None,
-                                      model=case.get("model") or model)
+                                      model=case.get("model") or model, agent_id=agent_id)
             prior.append({"question": q, "tools": [c["name"] for c in turn_calls(sess.history[n0:])],
                           "packs": (res0.timings or {}).get("packs"), "ms": (res0.timings or {}).get("total")})
         except Exception as e:  # noqa: BLE001
@@ -369,7 +386,7 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
         res = await o.start_turn(p, sess, case["question"], client=sess.client, channel=channel,
                                  on_delta=_delta, turn_id="eval-" + uuid.uuid4().hex[:8],
                                  thinking=thinking, reasoning_level=level if thinking else None,
-                                 model=case.get("model") or model)
+                                 model=case.get("model") or model, agent_id=agent_id)
         # SPEC §180.9: the phone is simulated. Each device action gets the set's
         # canned result and the turn resumes, as when the app answers: the
         # model's follow-up step (call after contacts_search, the spoken

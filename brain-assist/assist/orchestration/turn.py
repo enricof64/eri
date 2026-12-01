@@ -409,7 +409,7 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
             packed = {t for ts in avail.values() for t in ts}
             ticket_names = [n for n in ticket_names if n not in packed]
             declared_mcp = [t for t in mcp if t.name not in packed]
-            pk = packs_mod.TurnPacks(pmode, avail, session=sess, profile=prof)
+            pk = packs_mod.TurnPacks(pmode, avail, session=sess, profile=prof, agent=agent_pk)
             r.packs = _turn_preloads(r, text, avail, bool(files or held), long_cmd, prof)
             if (prof == "pill" and "agents" in avail and not deep
                     and consult_mod.NAME in avail["agents"] and consult_mod.hint_block(p, text)):
@@ -501,7 +501,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
         offered=r.server_tools + ticket_names + [t.name for t in proj_tools],
         device=r.device_tools, mcp=declared_mcp, cite=ctx.sources is not None,
         irony=_ironic(speaker, sess, channel, input_kind, prompt_variant),
-        packs_index=packs_mod.index_block(pk.avail, pk.mode, pk.profile) if pk is not None else "",
+        packs_index=packs_mod.index_block(pk.avail, pk.mode, pk.profile, pk.agent) if pk is not None else "",
         packed=sorted(pk.tools()) if pk is not None else ()))
     know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                  if agent is not None and agent.knowledge else None)

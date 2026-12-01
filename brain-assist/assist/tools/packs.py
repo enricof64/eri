@@ -232,6 +232,10 @@ INDEX_HEAD = {
     "native": "Tool packs (call load_tools first, then call their tools directly; never say a tool "
               "is missing before loading its pack):",
 }
+#: SPEC §745.6: an agent's instructions often name its connector's tools; the model then called `use_tool` with
+#: guessed arguments (8 refused calls in 54 chef turns). Said once, in the index of an agent turn only.
+AGENT_INDEX_NOTE = ("A tool named in your instructions that is in a pack below still needs load_tools first: "
+                    "use_tool without the schema fails on the arguments.")
 HEAD = "[Tool packs loaded: "
 _BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, -]+)\.")
 LOAD_MAX_CHARS = 24000
@@ -519,11 +523,12 @@ def core(names: Sequence[str], avail: Dict[str, List[str]], mode: str) -> List[s
     return out[:at] + ([LOAD, USE] if mode == "dispatch" else [LOAD]) + out[at:]
 
 
-def index_block(avail: Dict[str, List[str]], mode: str, profile: str = "chat") -> str:
+def index_block(avail: Dict[str, List[str]], mode: str, profile: str = "chat", agent: bool = False) -> str:
     """The system prompt's pack index: fixed per profile (the packs it can see)."""
     if not avail:
         return ""
     return "\n".join([INDEX_HEAD.get(mode, INDEX_HEAD["dispatch"])]
+                     + ([AGENT_INDEX_NOTE] if agent else [])
                      + [f"- {pack(pid, profile).index}" for pid in avail if pack(pid, profile) is not None])
 
 
@@ -639,6 +644,7 @@ class TurnPacks:
     errors: int = 0                 # use_tool calls refused by the validation
     new_native: List[str] = field(default_factory=list)
     profile: str = "chat"           # SPEC §180.7: `chat` or `pill`
+    agent: bool = False             # SPEC §745: the packs of a scoped agent's turn
 
     def tools(self) -> set:
         return {t for ts in self.avail.values() for t in ts}
@@ -743,7 +749,7 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
                      + ("use_tool." if pk.mode == "dispatch" else "their names."))
     if unknown or not ids:
         parts.append((f"Unknown pack: {', '.join(unknown)}. " if unknown else "No pack named. ")
-                     + index_block(pk.avail, pk.mode, pk.profile))
+                     + index_block(pk.avail, pk.mode, pk.profile, pk.agent))
     return "\n".join(parts)
 
 

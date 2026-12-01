@@ -28,6 +28,8 @@ when the run's tool-pack mode is not `off`, `packs` (pack ids loaded) and
 INNER tool of a `use_tool` call. `any_of` is a list of alternative `expect`
 objects: it passes when every check of ONE of them passes (two right ways
 to serve a request, e.g. switching a light off or seeing it is already off).
+A case (or the set) may carry `as_agent: "<agent name>"` (SPEC §745.6): the turn runs as that agent
+of the eval user, read-only like any eval turn (the agent's own tools, scoped by `AGENT_TOOLS_MODE`).
 A set may carry `device_results` (`{phone tool: canned result}`, a case may
 override): the runner answers each phone action with it and resumes the turn.
 """
@@ -74,6 +76,8 @@ def validate(data: Dict[str, Any], name: str = "") -> Dict[str, Any]:
         for m in c.get("setup") or []:
             if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
                 raise ValueError(f"case {c['id']}: setup messages need role user|assistant")
+        if c.get("as_agent") is not None and not (isinstance(c["as_agent"], str) and c["as_agent"].strip()):
+            raise ValueError(f"case {c['id']}: `as_agent` is an agent's name")
         if not all(isinstance(q, str) and q.strip() for q in c.get("turns") or []):
             raise ValueError(f"case {c['id']}: `turns` is a list of questions")
         _check_expect(c["expect"], f"case {c['id']}")

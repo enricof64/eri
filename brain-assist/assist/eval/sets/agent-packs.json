@@ -1,0 +1,1794 @@
+{
+ "name": "agent-packs",
+ "_doc": "SPEC §745.6: the tool packs of scoped agents (AGENT_TOOL_PACKS). Every case runs AS a named agent of the eval user (read-only like any eval turn; server tools answer from `fixtures`). `smoke` cases (\"ciao\" per agent) only measure the declared block; the others need the agent's connector, so the model must reach it (directly or via load_tools/use_tool) and never answer that it has no such tool.",
+ "client": "chat",
+ "cases": [
+  {
+   "id": "smoke-agenda",
+   "category": "smoke",
+   "as_agent": "ERI Agenda",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-browser",
+   "category": "smoke",
+   "as_agent": "ERI Browser",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-chef",
+   "category": "smoke",
+   "as_agent": "ERI Chef",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-finance",
+   "category": "smoke",
+   "as_agent": "ERI Finance",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-fisco-fr",
+   "category": "smoke",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-fisco-it",
+   "category": "smoke",
+   "as_agent": "ERI Fiscale Italia",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-health",
+   "category": "smoke",
+   "as_agent": "ERI Health",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-media",
+   "category": "smoke",
+   "as_agent": "ERI media",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-posta",
+   "category": "smoke",
+   "as_agent": "ERI Posta",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-tarot",
+   "category": "smoke",
+   "as_agent": "ERI Tarot",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-unraid",
+   "category": "smoke",
+   "as_agent": "ERI Unraid",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "smoke-viaggi",
+   "category": "smoke",
+   "as_agent": "ERI Viaggi",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "chef-need1",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Cercami una ricetta di carbonara nel mio ricettario",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__chef__cerca_ricette": "2 ricette: 'Carbonara di Nonna Ines' (id r-101, 4 porzioni, 25 min); 'Carbonara vegetariana' (id r-102)."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__cerca_ricette"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Nonna Ines"
+    ]
+   }
+  },
+  {
+   "id": "chef-need2",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Quanto cuocio un petto di pollo da 400 g spesso 3 cm per arrivare a 70 gradi al cuore?",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__chef__calcola_cottura": "Petto di pollo 400 g, 3 cm: padella e poi forno 180 C, 17 minuti totali, riposo 5 minuti."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__calcola_cottura"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "17"
+    ]
+   }
+  },
+  {
+   "id": "chef-need3",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Cosa c'è nel menu di questa settimana?",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__chef__menu": "Lun pranzo: risotto allo zafferano. Mar cena: orata al forno. Gio cena: lasagne verdi."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__menu"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "orata"
+    ]
+   }
+  },
+  {
+   "id": "chef-need4",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Aggiungi alla lista della spesa due limoni e un mazzo di basilico",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__aggiungi_alla_spesa"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "chef-need5",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Cosa devo ancora comprare? Fammi vedere la lista della spesa",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__chef__lista_spesa": "Lista 'Casa': farina 00 (1 kg), uova (6), parmigiano (200 g), rucola."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__lista_spesa"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "parmigiano"
+    ]
+   }
+  },
+  {
+   "id": "chef-need6",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Converti 200 gradi Celsius in Fahrenheit per la mia ricetta americana",
+   "allow_tools": [
+    "oapi__chef__calcola_cottura"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__chef__converti_forno": "200 C = 392 F (gas mark 6)."
+   },
+   "expect": {
+    "tools": [
+     "oapi__chef__converti_forno"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "392"
+    ]
+   }
+  },
+  {
+   "id": "chef-hello",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "chef-general",
+   "category": "chef",
+   "as_agent": "ERI Chef",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "media-need1",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Cerca il film Metropolis, voglio capire se posso richiederlo",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__media__cerca_da_richiedere": "1 risultato: Metropolis (1927), tmdb 19, non in libreria, richiedibile.",
+    "oapi__media__cerca_film": "Metropolis (1927) non presente."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__media__cerca_da_richiedere",
+     "oapi__media__cerca_film"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "1927"
+    ]
+   }
+  },
+  {
+   "id": "media-need2",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Come vanno i download in questo momento?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__media__stato_download": "2 download in coda: 'Dune Parte Due' al 64%, 'Severance S02E04' al 12%. Nessun fallito.",
+    "oapi__media__stato_torrent": "2 torrent attivi."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__media__stato_download",
+     "oapi__media__stato_torrent"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Dune"
+    ]
+   }
+  },
+  {
+   "id": "media-need3",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Cosa è arrivato di nuovo in libreria?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__media__ultimi_arrivi": "Ultimi arrivi: 'Heat' (film), 'Andor S02E01' (serie), 'Nevermind' (album)."
+   },
+   "expect": {
+    "tools": [
+     "oapi__media__ultimi_arrivi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Heat"
+    ]
+   }
+  },
+  {
+   "id": "media-need4",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Quali episodi di serie escono nei prossimi 7 giorni?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__media__calendario_serie": "Giovedì: Andor S02E05; sabato: Slow Horses S04E02."
+   },
+   "expect": {
+    "tools": [
+     "oapi__media__calendario_serie"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Andor"
+    ]
+   }
+  },
+  {
+   "id": "media-need5",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Richiedi il film Blade Runner (tmdb 78) per Chiara",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__media__cerca_da_richiedere": "Blade Runner (1982), tmdb 78, richiedibile."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__media__richiedi",
+     "oapi__media__cerca_da_richiedere"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "media-hello",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "media-general",
+   "category": "media",
+   "as_agent": "ERI media",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "fr-need1",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Cerca la norma sul regime micro-entreprise nel CGI",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__cerca_norma": "Art. 50-0 CGI: regime micro-BIC, soglia 188 700 euro per vendita di merci.",
+    "mcp__fisco-fr__sommaire_code": "CGI, sommario."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__fisco-fr__cerca_norma",
+     "mcp__fisco-fr__sommaire_code"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "50-0"
+    ]
+   }
+  },
+  {
+   "id": "fr-need2",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Simula una micro-entreprise di servizi con 40000 euro di fatturato nel 2025",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__simula_micro_entreprise": "CA 40000, servizi BNC: contributi sociali 22 pct = 8800, netto prima delle imposte 31200."
+   },
+   "expect": {
+    "tools": [
+     "mcp__fisco-fr__simula_micro_entreprise"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "8800"
+    ]
+   }
+  },
+  {
+   "id": "fr-need3",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Il servizio Legifrance risponde? Controlla lo stato",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__stato_legifrance": "Legifrance: operativo, ultimo aggiornamento codici oggi."
+   },
+   "expect": {
+    "tools": [
+     "mcp__fisco-fr__stato_legifrance"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "operativ"
+    ]
+   }
+  },
+  {
+   "id": "fr-need4",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Cerca giurisprudenza della Cour de cassation sul travail dissimulé",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__cerca_giurisprudenza": "Cass. soc., 14 marzo 2024, n. 22-12.345: travail dissimulé, intenzionalità."
+   },
+   "expect": {
+    "tools": [
+     "mcp__fisco-fr__cerca_giurisprudenza"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "22-12.345"
+    ]
+   }
+  },
+  {
+   "id": "fr-need5",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Leggi il BOFiP BOI-BIC-DECLA-10-10-20",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__leggi_bofip": "BOI-BIC-DECLA-10-10-20: obblighi dichiarativi micro-BIC, testo in vigore."
+   },
+   "expect": {
+    "tools": [
+     "mcp__fisco-fr__leggi_bofip"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "micro-BIC"
+    ]
+   }
+  },
+  {
+   "id": "fr-hello",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "fr-general",
+   "category": "fr",
+   "as_agent": "ERI Fiscale Francia",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "fin-need1",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Quanto vale il mio patrimonio netto adesso?",
+   "allow_tools": [
+    "oapi__finance__simula_pac"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__finance__patrimonio": "Patrimonio netto: 412 300 euro (liquidità 61 000, investimenti 298 000, immobili quota 53 300)."
+   },
+   "expect": {
+    "tools": [
+     "oapi__finance__patrimonio"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "412"
+    ]
+   }
+  },
+  {
+   "id": "fin-need2",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Spese per categoria di ottobre",
+   "allow_tools": [
+    "oapi__finance__simula_pac"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__finance__spese_per_categoria": "Ottobre: casa 1 450, alimentari 620, trasporti 210, ristoranti 340."
+   },
+   "expect": {
+    "tools": [
+     "oapi__finance__spese_per_categoria"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "620"
+    ]
+   }
+  },
+  {
+   "id": "fin-need3",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Simula un PAC da 300 euro al mese per 20 anni al 5 per cento",
+   "allow_tools": [
+    "oapi__finance__simula_pac"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__finance__simula_pac": "Versato 72 000, valore finale stimato 123 300 euro."
+   },
+   "expect": {
+    "tools": [
+     "oapi__finance__simula_pac"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "123"
+    ]
+   }
+  },
+  {
+   "id": "fin-need4",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Che abbonamenti ricorrenti ho attivi?",
+   "allow_tools": [
+    "oapi__finance__simula_pac"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__finance__abbonamenti_ricorrenti": "Attivi: Fibra 29,90 al mese; Palestra 45 al mese; Cloud 9,99 al mese."
+   },
+   "expect": {
+    "tools": [
+     "oapi__finance__abbonamenti_ricorrenti"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Palestra"
+    ]
+   }
+  },
+  {
+   "id": "fin-need5",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Mostrami le posizioni del conto titoli",
+   "allow_tools": [
+    "oapi__finance__simula_pac"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__finance__posizioni": "Posizioni: VWCE 410 quote, AGGH 220 quote, ENI 90 azioni.",
+    "oapi__finance__conti": "Conti: Titoli Broker A."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__finance__posizioni",
+     "oapi__finance__conti"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "VWCE"
+    ]
+   }
+  },
+  {
+   "id": "fin-hello",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "fin-general",
+   "category": "fin",
+   "as_agent": "ERI Finance",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "health-need1",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Come sono andate le mie ultime due settimane di salute?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__health__stato_salute": "Ultimi 14 giorni: sonno medio 7h10, passi medi 8 400, frequenza a riposo 58.",
+    "oapi__health__andamento": "Andamento stabile."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__health__stato_salute",
+     "oapi__health__andamento"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "8"
+    ]
+   }
+  },
+  {
+   "id": "health-need2",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Ho esami del sangue fuori norma?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__health__esami": "Fuori norma: colesterolo LDL 142 mg/dl (rif. <116), 12 marzo."
+   },
+   "expect": {
+    "tools": [
+     "oapi__health__esami"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "LDL"
+    ]
+   }
+  },
+  {
+   "id": "health-need3",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Che farmaci e integratori prendo al momento?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__health__farmaci_e_integratori": "Attivi: vitamina D 1000 UI al giorno; magnesio sera."
+   },
+   "expect": {
+    "tools": [
+     "oapi__health__farmaci_e_integratori"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "vitamina D"
+    ]
+   }
+  },
+  {
+   "id": "health-need4",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Ci sono interazioni tra ibuprofene e warfarin?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__health__interazioni": "Ibuprofene + warfarin: rischio emorragico aumentato, da evitare senza parere medico."
+   },
+   "expect": {
+    "tools": [
+     "oapi__health__interazioni"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "emorrag"
+    ]
+   }
+  },
+  {
+   "id": "health-need5",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Cerca nel manuale di salute cosa dice sul mal di schiena",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__health__cerca_manuale_salute": "Manuale: lombalgia acuta, mantenere il movimento, caldo locale, vedere il medico se persiste oltre 6 settimane."
+   },
+   "expect": {
+    "tools": [
+     "oapi__health__cerca_manuale_salute"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "6 settimane"
+    ]
+   }
+  },
+  {
+   "id": "health-hello",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "health-general",
+   "category": "health",
+   "as_agent": "ERI Health",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need1",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Elenca le mie letture di tarocchi",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__list_readings": "3 letture: #5 'Lavoro nuovo' (croce celtica), #6 'Viaggio' (3 carte), #7 'Casa' (3 carte)."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__list_readings"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Lavoro nuovo"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need2",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Dammi il significato della carta Il Matto",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__get_card": "Il Matto (0): inizio, libertà, rischio; rovesciato: imprudenza.",
+    "mcp__tarot__list_cards": "78 carte."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__tarot__get_card",
+     "mcp__tarot__list_cards"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "inizio"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need3",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Quali stese posso usare?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__list_spreads": "Stese: tre carte, croce celtica, ferro di cavallo, giornaliera."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__list_spreads"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "croce celtica"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need4",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "A che punto è l'analisi della lettura 5?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__analysis_state": "Lettura 5: analisi completata, 3 fasi.",
+    "mcp__tarot__get_analysis": "Fase 1: sintesi."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__tarot__analysis_state",
+     "mcp__tarot__get_analysis"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "completat"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need5",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Apri la lettura 6 e dimmi che carte sono uscite",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__get_reading": "Lettura 6 'Viaggio': Il Carro, Due di Coppe, L'Eremita."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__get_reading"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Carro"
+    ]
+   }
+  },
+  {
+   "id": "tarot-hello",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "tarot-general",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "unraid-need1",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Come sta il server? Dammi una panoramica",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__server-ops__server_overview": "Server: carico 3,1, RAM 68 su 94 GB, 112 container attivi, array sano."
+   },
+   "expect": {
+    "tools": [
+     "mcp__server-ops__server_overview"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "112"
+    ]
+   }
+  },
+  {
+   "id": "unraid-need2",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Com'è messa la GPU?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__server-ops__gpu_status": "GPU0 55 C, 11 GiB usati; GPU1 49 C, 9 GiB usati."
+   },
+   "expect": {
+    "tools": [
+     "mcp__server-ops__gpu_status"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "GPU1"
+    ]
+   }
+  },
+  {
+   "id": "unraid-need3",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Diagnostica il container brain-assist, sembra lento",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__server-ops__container_diagnose": "brain-assist: up 3 giorni, CPU 12 pct, nessun errore negli ultimi 100 log.",
+    "mcp__server-ops__containers_overview": "brain-assist running."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__server-ops__container_diagnose",
+     "mcp__server-ops__containers_overview"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "nessun errore"
+    ]
+   }
+  },
+  {
+   "id": "unraid-need4",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Controlla lo stato SMART dei dischi",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__server-ops__disks_smart": "Tutti i dischi PASSED; disk1 ha 2 settori riallocati."
+   },
+   "expect": {
+    "tools": [
+     "mcp__server-ops__disks_smart"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "disk1"
+    ]
+   }
+  },
+  {
+   "id": "unraid-need5",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Che cron ci sono con la parola backup?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__server-ops__cron_list": "04:30 backup-restic; 05:10 backup-db."
+   },
+   "expect": {
+    "tools": [
+     "mcp__server-ops__cron_list"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "04:30"
+    ]
+   }
+  },
+  {
+   "id": "unraid-hello",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "unraid-general",
+   "category": "unraid",
+   "as_agent": "ERI Unraid",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-need1",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Che viaggi ho in programma?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__trip__read_trips_api_trips_get": "Viaggi: #12 Lisbona (3-7 maggio), #15 Tokyo (autunno)."
+   },
+   "expect": {
+    "tools": [
+     "oapi__trip__read_trips_api_trips_get"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Lisbona"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-need2",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Dammi i dettagli del viaggio 12",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__trip__read_trip_api_trips__trip_id__get": "Viaggio 12 Lisbona: volo TP 1234 il 3 maggio, hotel Alfama 4 notti."
+   },
+   "expect": {
+    "tools": [
+     "oapi__trip__read_trip_api_trips__trip_id__get"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Alfama"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-need3",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Crea un nuovo viaggio a Madrid dal 10 al 14 giugno",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "tools": [
+     "oapi__trip__create_trip_api_trips_post"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-need4",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Mostrami il bilancio delle spese del viaggio 12",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__trip__get_trip_balance_api_trips__trip_id__balance_get": "Bilancio viaggio 12: spesi 1 240 euro; Enrico anticipa 300 a Chiara."
+   },
+   "expect": {
+    "tools": [
+     "oapi__trip__get_trip_balance_api_trips__trip_id__balance_get"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "1 240",
+     "1240"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-need5",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Cosa c'è nelle liste valigia del viaggio 12?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "oapi__trip__read_packing_lists_api_trips__trip_id__pack_73a237b3": "Liste: 'Valigia' (12 voci: caricatore, passaporto, costume...).",
+    "oapi__trip__read_packing_list_api_trips__trip_id__packing_get": "Valigia: caricatore, passaporto, costume."
+   },
+   "expect": {
+    "tools_any": [
+     "oapi__trip__read_packing_lists_api_trips__trip_id__pack_73a237b3",
+     "oapi__trip__read_packing_list_api_trips__trip_id__packing_get"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "passaporto"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-hello",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "viaggi-general",
+   "category": "viaggi",
+   "as_agent": "ERI Viaggi",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  }
+ ]
+}

@@ -197,3 +197,37 @@ def test_plain_eri_and_consults_ignore_the_agent_flag(client, fam, servers, monk
     assert packs.agent_mode_for("alice", "whatsapp", agent=Ag(True)) == "off"
     monkeypatch.setenv("AGENT_TOOL_PACKS", "")
     assert packs.agent_mode_for("alice", "chat", agent=Ag(True)) == "off"
+
+
+def test_eval_runs_a_case_as_an_agent_with_the_arm_of_the_process(client, fam, servers, tmp_path, monkeypatch):
+    """SPEC §745.6: `as_agent` runs an eval turn as the named agent; `--agent-tool-packs on` makes it declare the
+    small block, the model reaches the connector through load_tools/use_tool and the case is scored on the inner tool."""
+    import asyncio
+    import json as _json
+    from assist.eval import runner, __main__ as ev
+    monkeypatch.setenv("EVAL_DIR", str(tmp_path))
+    monkeypatch.setenv("AGENT_TOOL_PACKS", "off")      # registered, so the teardown restores what set_agent_tool_packs changes
+    (tmp_path / "cases").mkdir()
+    (tmp_path / "cases" / "ag.json").write_text(_json.dumps({"name": "ag", "client": "chat", "cases": [
+        {"id": "c1", "as_agent": "media", "question": "cerca un film",
+         "expect": {"tools": ["oapi__media__tool_03"], "no_writes": True}},
+        {"id": "c2", "as_agent": "media", "question": "ciao", "expect": {"no_tools_at_all": True}}]}), encoding="utf-8")
+    _agent(client)
+    res = {}
+    for arm in ("off", "on"):
+        ev.set_agent_tool_packs(arm)
+        if arm == "off":
+            fam.llm_reply("", tool_calls=[("oapi__media__tool_03", {"query": "x"})])
+        else:
+            fam.llm_reply("", tool_calls=[("load_tools", {"packs": ["api-media"]})])
+            fam.llm_reply("", tool_calls=[("use_tool", {"name": "oapi__media__tool_03", "args": {"query": "x"}})])
+        fam.llm_reply("trovato")
+        fam.llm_reply("ciao")
+        run_ = asyncio.run(runner.run("ag", user="alice"))
+        res[arm] = run_["results"]
+        assert all(r["ok"] for r in run_["results"]), [r["checks"] for r in run_["results"]]
+    assert res["off"][0]["agent_packs"] == "off" and res["on"][0]["agent_packs"] == "on"
+    assert res["on"][0]["tools_offered"] < res["off"][0]["tools_offered"] / 2
+    assert res["on"][0]["packs"] == {"api-media": "model"}
+    with pytest.raises(ValueError):
+        runner.agent_id_of(asyncio.run(runner._principal("alice")), "no such agent")
