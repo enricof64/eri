@@ -277,4 +277,11 @@
     <string name="shopping_add_hint">Add: 2 kg potatoes, milk…</string>
     <string name="projects_title">Projects</string>
     <string name="project_board_unavailable">This server has no project board yet.</string>
+    <string name="checkin_title">Check-in</string>
+    <string name="checkin_yes">Yes</string>
+    <string name="checkin_snooze">Snooze 15 min</string>
+    <string name="checkin_no">No</string>
+    <string name="checkin_close">Close</string>
+    <string name="checkin_done">Already answered.</string>
+    <string name="checkin_failed">Could not reach the check-in. Try again from the app.</string>
 </resources>

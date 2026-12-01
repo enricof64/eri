@@ -171,7 +171,13 @@ fun TasksApp(env: TasksEnv) {
     // A tap on a reminder opens its task; a tap on the widget opens one, or asks to type a new one (SPEC §471)
     LaunchedEffect(env) { env.reminders?.opened?.collect { openTask.value = it } }
     LaunchedEffect(env) {
-        env.linkRequests?.collect { k -> if (k == "new") quick.value = vm.ui.value.quickText else openTask.value = k }
+        env.linkRequests?.collect { k ->
+            when {
+                k == "new" -> quick.value = vm.ui.value.quickText
+                k.startsWith("brain://") -> openLink.value = k       // SPEC §792: a tapped push notification (the check-in card)
+                else -> openTask.value = k
+            }
+        }
     }
     // SPEC §470: a share from another app lands in the quick-add line (as Android's ACTION_SEND); the person confirms it
     suspend fun takeShares() { env.shareDrain?.invoke()?.lastOrNull()?.let { quick.value = it } }

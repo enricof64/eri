@@ -20,10 +20,10 @@ set -euo pipefail
 
 APP="${1:-}"; ACTION="${2:-archive}"
 case "$APP" in
-  brain) NAME=ERIBrain; BUNDLE=io.github.enricof64.eri.brain.ios; EXTRAS="" ;;
-  chat)  NAME=ERIChat;  BUNDLE=io.github.enricof64.eri.chat.ios;  EXTRAS="share widgets" ;;
-  note)  NAME=ERINote;  BUNDLE=io.github.enricof64.eri.notes.ios; EXTRAS="share widgets" ;;
-  task)  NAME=ERITask;  BUNDLE=io.github.enricof64.eri.tasks.ios; EXTRAS="share widgets" ;;
+  brain) NAME=ERIBrain; BUNDLE=io.github.enricof64.eri.brain.ios; EXTRAS="nse" ;;
+  chat)  NAME=ERIChat;  BUNDLE=io.github.enricof64.eri.chat.ios;  EXTRAS="share widgets nse" ;;
+  note)  NAME=ERINote;  BUNDLE=io.github.enricof64.eri.notes.ios; EXTRAS="share widgets nse" ;;
+  task)  NAME=ERITask;  BUNDLE=io.github.enricof64.eri.tasks.ios; EXTRAS="share widgets nse" ;;
   *) echo "usage: $0 <brain|chat|note|task> <archive|export|check|validate|upload>" >&2; exit 2 ;;
 esac
 
@@ -188,6 +188,10 @@ sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
   # names the groups, the app's own first (where its older tokens live and where an item without a group lands), then the shared one.
   # Host apps only (bundle id `...<name>.ios`): the share extension and the widgets never touch the login.
   case "$bid" in
+    # SPEC 792: the Notification Service Extension reads the shared login only, so only the shared group
+    *.ios.nse)
+      local team; team="$(plutil -extract application-identifier raw -o - "$ent")"; team="${team%%.*}"
+      plutil -replace keychain-access-groups -json "[\"$team.io.github.enricof64.eri.shared\"]" "$ent" ;;
     *.ios)
       local team; team="$(plutil -extract application-identifier raw -o - "$ent")"; team="${team%%.*}"
       # Also `<TEAM>.*`: builds signed with the bare wildcard profile saved their tokens there, and a group missing from the

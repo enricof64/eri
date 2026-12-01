@@ -580,6 +580,15 @@ async def list_mine(series_id: Optional[str] = None, p: Principal = Depends(requ
             "sends": sends(p.user_id, 30)}
 
 
+@router.get("/v1/checkins/{cid}")
+async def one_route(cid: str, p: Principal = Depends(require_principal)):
+    """One of the caller's check-ins (SPEC §792): the card ERI Task opens when its notification is tapped."""
+    row = get(p.user_id, cid)
+    if row is None:
+        raise ApiError(404, "checkins.not_found", "check-in not found")
+    return row
+
+
 @router.post("/v1/checkins/{cid}/answer")
 async def answer_route(cid: str, body: AnswerIn, p: Principal = Depends(require_principal)):
     return answer(p.user_id, cid, body.answer.strip().lower())

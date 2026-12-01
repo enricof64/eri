@@ -205,6 +205,48 @@ def add_share_extension(project, host, app, root)
   ext
 end
 
+# The Notification Service Extension of [app] (SPEC 792): NotificationService/NotificationService.swift, one source for the four apps.
+# It confirms the delivery to the server and reconciles the lock screen when a push arrives, reading the login the apps leave in the shared
+# Keychain group. Entitlement: that Keychain group only (no App Group, no push capability: an extension never registers for push).
+def add_nse_extension(project, host, app, root)
+  name = "#{app[:name]}NSE"
+  ext = project.new_target(:app_extension, name, :ios, '16.0')
+  group = project.main_group.new_group(name, 'NotificationService')
+  ext.add_file_references([group.new_file('NotificationService.swift')])
+  group.new_file('Info.plist')   # for the editor only
+  add_privacy_manifest(project, ext)
+
+  ext.build_configurations.each do |c|
+    s = c.build_settings
+    s['PRODUCT_BUNDLE_IDENTIFIER'] = "#{app[:bundle]}.nse"
+    s['PRODUCT_NAME'] = '$(TARGET_NAME)'
+    s['GENERATE_INFOPLIST_FILE'] = 'YES'
+    s['INFOPLIST_FILE'] = 'NotificationService/Info.plist'
+    s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
+    s['MARKETING_VERSION'] = '0.1.0'
+    s['CURRENT_PROJECT_VERSION'] = '1'
+    s['SWIFT_VERSION'] = '5.0'
+    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['SKIP_INSTALL'] = 'YES'
+    s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+    s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
+    s['CODE_SIGN_STYLE'] = 'Automatic'
+  end
+  sign_with_team(ext, "NotificationService/#{name}.entitlements")
+  unless TEAM.empty?
+    path = File.join(root, 'NotificationService', "#{name}.entitlements")
+    FileUtils.mkdir_p(File.dirname(path))
+    Xcodeproj::Plist.write_to_path({ 'keychain-access-groups' => ["$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"] }, path)
+  end
+
+  host.add_dependency(ext)
+  embed = host.new_copy_files_build_phase('Embed Notification Service')
+  embed.dst_subfolder_spec = '13'
+  file = embed.add_file_reference(ext.product_reference)
+  file.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+  ext
+end
+
 wanted = ARGV.empty? ? APPS.map { |a| a[:name] } : ARGV
 unknown = wanted - APPS.map { |a| a[:name] }
 abort "unknown app(s): #{unknown.join(', ')}" unless unknown.empty?
@@ -325,6 +367,8 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
   end
+  # SPEC 792: with push on, the Notification Service Extension (ERI_NSE=0 leaves it out: one App ID and profile less to create)
+  add_nse_extension(project, target, app, root) if push && ENV['ERI_NSE'] != '0'
   # the apps call WidgetBridge from their SwiftUI App: it is compiled in with or without the extensions
   add_widget_bridge(project, target) if WIDGET_KINDS.key?(app[:name])
   project.save

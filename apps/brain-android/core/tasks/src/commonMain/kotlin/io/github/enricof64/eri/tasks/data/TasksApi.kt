@@ -38,6 +38,13 @@ import kotlinx.serialization.json.put
 class TaskConflictException(val current: RemoteTask?) :
     BrainApiException(412, "tasks.conflict", "the task changed on the server meanwhile")
 
+/** What the check-in card shows: the question and where it stands (`scheduled`, `waiting`, `snoozed`, `answered`, `missed`...). */
+@Serializable
+data class CheckinInfo(val id: String = "", val text: String = "", val status: String = "", val answer: String? = null) {
+    /** It still waits for an answer (a missed one may still be confirmed, like the notification buttons do). */
+    val open: Boolean get() = status in setOf("scheduled", "waiting", "snoozed", "missed")
+}
+
 @Serializable
 private data class ConflictBody(val task: RemoteTask? = null)
 
@@ -51,6 +58,15 @@ private data class TaskListBody(val tasks: List<RemoteTask> = emptyList())
 class TasksApi(serverUrl: String, private val token: String, private val http: HttpClient) : ShoppingRemote {
     private val serverBase: String = normalizeServerUrl(serverUrl)
     val baseUrl: String = "$serverBase/v1/tasks"
+
+    /** SPEC §792: one check-in of mine (the card a check-in notification opens). 404 for somebody else's. */
+    suspend fun checkin(id: String): CheckinInfo =
+        decode(call { http.get("$serverBase/v1/checkins/${seg(id)}") { auth() } }, CheckinInfo.serializer())
+
+    /** SPEC §792: answers it (`yes`, `no`, `snooze`) from the card; the server returns the check-in as it is now. */
+    suspend fun answerCheckin(id: String, answer: String): CheckinInfo = decode(call {
+        http.post("$serverBase/v1/checkins/${seg(id)}/answer") { auth(); json(buildJsonObject { put("answer", answer) }) }
+    }, CheckinInfo.serializer())
 
     suspend fun status(): TasksStatus = decode(call { http.get("$baseUrl/status") { auth() } }, TasksStatus.serializer())
 

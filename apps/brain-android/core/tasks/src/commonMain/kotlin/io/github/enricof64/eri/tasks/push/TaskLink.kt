@@ -47,3 +47,12 @@ data class TaskLink(val listKey: String, val taskUid: String? = null) {
         return (list?.id ?: task?.listId) to task?.localId
     }
 }
+
+/** `brain://checkin/<id>`: the check-in notification (SPEC §792). ERI Task opens its card; any other id shape is refused. */
+object CheckinLink {
+    const val PREFIX = "brain://checkin/"
+    private val ID = Regex("^[A-Za-z0-9_-]{1,32}$")
+
+    fun parse(link: String?): String? =
+        link?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.substringBefore('?')?.takeIf { ID.matches(it) }
+}

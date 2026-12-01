@@ -32,6 +32,7 @@ import io.github.enricof64.eri.profileshare.ProfileSharePlatform
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.profile.InviteParse
 import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.tasks.push.CheckinLink
 import io.github.enricof64.eri.tasks.push.TaskLink
 import io.github.enricof64.eri.tasks.push.TasksPushManager
 import io.github.enricof64.eri.tasks.sync.SyncScheduler
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         intent.getStringExtra(EXTRA_TASK)?.let { openTask.value = it }
         if (intent.action == Intent.ACTION_VIEW) {
-            intent.dataString?.takeIf { it.startsWith(TaskLink.ROOT) }?.let { link ->
+            intent.dataString?.takeIf { it.startsWith(TaskLink.ROOT) || CheckinLink.parse(it) != null }?.let { link ->
                 // the notification of another profile: switch to it first
                 val pid = intent.getStringExtra(EXTRA_PROFILE)
                 val st = tasksContainer.profiles.state.value

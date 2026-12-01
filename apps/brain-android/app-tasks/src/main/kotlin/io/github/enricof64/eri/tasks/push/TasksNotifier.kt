@@ -46,7 +46,7 @@ object TasksNotifier {
         }
         val ch = TasksPushChannel.forMessage(msg.type)
         // only this app's own links: anything else opens the app
-        val link = msg.deepLink?.takeIf { it.startsWith(TaskLink.ROOT) } ?: TaskLink.ROOT
+        val link = msg.deepLink?.takeIf { it.startsWith(TaskLink.ROOT) || CheckinLink.parse(it) != null } ?: TaskLink.ROOT
         val id = (msg.notificationId ?: link + msg.body).hashCode()
         val pi = PendingIntent.getActivity(context, id, openIntent(context, link, profileId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

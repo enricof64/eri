@@ -43,4 +43,13 @@ class TaskLinkTest {
         assertEquals(TaskLink("k1", "caff\u00e8"), TaskLink.parse("brain://tasks/list/k1/task/caff%C3%A8"))
         assertEquals(TaskLink("k\u00e8"), TaskLink.parse("brain://tasks/list/k\u00e8"))
     }
+
+    @Test fun aCheckinLinkOpensItsCard() {
+        assertEquals("ck_7", io.github.enricof64.eri.tasks.push.CheckinLink.parse("brain://checkin/ck_7"))
+        assertEquals("ck_7", io.github.enricof64.eri.tasks.push.CheckinLink.parse("brain://checkin/ck_7?x=1"))
+        assertNull(io.github.enricof64.eri.tasks.push.CheckinLink.parse("brain://checkin/"))
+        assertNull(io.github.enricof64.eri.tasks.push.CheckinLink.parse("brain://checkin/../x"))
+        assertNull(io.github.enricof64.eri.tasks.push.CheckinLink.parse("brain://tasks/list/k1"))
+        assertNull(io.github.enricof64.eri.tasks.push.CheckinLink.parse(null))
+    }
 }

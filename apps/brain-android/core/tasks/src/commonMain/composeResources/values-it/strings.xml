@@ -279,4 +279,11 @@
     <string name="shopping_add_hint">Aggiungi alla spesa…</string>
     <string name="projects_title">Progetti</string>
     <string name="project_board_unavailable">Questo server non ha ancora la bacheca dei progetti.</string>
+    <string name="checkin_title">Check-in</string>
+    <string name="checkin_yes">Sì</string>
+    <string name="checkin_snooze">Rimanda 15 min</string>
+    <string name="checkin_no">No</string>
+    <string name="checkin_close">Chiudi</string>
+    <string name="checkin_done">Hai già risposto.</string>
+    <string name="checkin_failed">Check-in non raggiungibile. Riprova dall\'app.</string>
 </resources>

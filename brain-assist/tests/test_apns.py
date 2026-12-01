@@ -920,3 +920,23 @@ def test_the_archive_row_tells_the_desktop_which_check_in_it_is(client, fake):
     assert "kind" not in other                                  # only the check-in sender's rows
     bad = inbox.public(inbox.get(inbox.record("erin", "reminder", "t", "x", "brain://checkin/../x", "checkin")))
     assert "kind" not in bad
+
+
+def test_alert_is_mutable_for_the_notification_service_extension(client, fake, apple, monkeypatch):
+    _register(client, fake)
+    run(notify.notify("erin", {"title": "T", "body": "B"}, channel="push", category="message", app="chat"))
+    assert apple.body()["aps"]["mutable-content"] == 1
+    monkeypatch.setenv("APNS_NSE", "0")
+    run(notify.notify("erin", {"title": "T2", "body": "B"}, channel="push", category="message", app="chat"))
+    assert "mutable-content" not in apple.body()["aps"]
+
+
+def test_a_checkin_card_is_readable_by_its_owner_only(client, fake):
+    import time
+    from assist import checkins
+    series = checkins.create_series("erin", "medication", "Pillola", [{"due_at": time.time() + 3600, "text": "Hai preso la pillola?"}])
+    cid = checkins.items_of("erin", series["id"])[0]["id"]
+    r = client.get(f"/v1/checkins/{cid}", headers=_tok(fake, "erin"))
+    assert r.status_code == 200 and r.json()["id"] == cid and r.json()["text"] == "Hai preso la pillola?"
+    assert client.get(f"/v1/checkins/{cid}", headers=_tok(fake, "mallory")).status_code == 404
+    assert client.get("/v1/checkins/nope", headers=_tok(fake, "erin")).status_code == 404

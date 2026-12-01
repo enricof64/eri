@@ -48,6 +48,7 @@ import io.github.enricof64.eri.tasks.data.WorkTaskRules
 import io.github.enricof64.eri.tasks.data.WorkTasks
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
+import io.github.enricof64.eri.tasks.push.CheckinLink
 import io.github.enricof64.eri.tasks.push.TaskLink
 import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.deleted
@@ -152,6 +153,8 @@ fun TasksHomeScreen(
     var searchText by rememberSaveable { mutableStateOf(dev?.search.orEmpty()) }
     /** The task in the detail sheet (phone). */
     var sheet by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
+    // SPEC §792: the card of a check-in whose notification was tapped
+    var checkinId by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
     var shopText by rememberSaveable { mutableStateOf("") }
     val drawer = rememberDrawerState(if (dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -203,6 +206,7 @@ fun TasksHomeScreen(
     LaunchedEffect(Unit) {
         openLink.collect { link ->
             if (link == null) return@collect
+            CheckinLink.parse(link)?.let { checkinId = it; onOpenLinkHandled(); return@collect }
             val target = TaskLink.parse(link)
             if (target != null) {
                 var (listId, localId) = target.resolve(store.lists(), store.all())
@@ -374,6 +378,7 @@ fun TasksHomeScreen(
         }
     }
 
+    checkinId?.let { id -> CheckinCard(id, api) { checkinId = null } }
     sheet?.let { id ->
         TaskSheetHost(vm, ui, id, onDismiss = { sheet = null }, onEdit = { sheet = null; selected = id })
     }

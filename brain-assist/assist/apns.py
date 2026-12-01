@@ -127,6 +127,8 @@ def _cfg() -> Dict[str, Any]:
         "max_per_user": max(1, int(e.get("APNS_MAX_PER_USER", "10"))),
         "max_age_s": float(e.get("APNS_MAX_AGE_DAYS", "180")) * 86400,
         # `content-available` on alerts, so the app wakes to ack them (APNS_WAKE=0 turns it off)
+        # `mutable-content` for the Notification Service Extension (APNS_NSE=0 turns it off; an app without the extension ignores it)
+        "nse": e.get("APNS_NSE", "1").strip().lower() not in ("0", "false", "no", "off"),
         "wake": e.get("APNS_WAKE", "1").strip().lower() not in ("0", "false", "no", "off"),
     }
 
@@ -397,6 +399,9 @@ def build_payload(reg: Dict[str, Any], clean: Dict[str, Any], kind: str) -> Tupl
     # Wake the app in the background so it can confirm the delivery (ack): best effort, Apple throttles it (SPEC §792)
     if _cfg()["wake"]:
         aps["content-available"] = 1
+    # The Notification Service Extension of the iOS apps (SPEC §792) runs for a push marked mutable: it acks, reconciles, sets the badge
+    if _cfg()["nse"]:
+        aps["mutable-content"] = 1
     ci = clean.get("checkin") if isinstance(clean.get("checkin"), dict) else None
     if ci and kind == "checkin" and _ID_RE.match(str(ci.get("id") or "")) and not clean.get("space"):
         eri["checkin"] = {"id": str(ci["id"])}
