@@ -200,9 +200,11 @@ def with_sampling(row: Dict[str, Any], m: mr.Model, option: Optional[str], perso
     sends it with every request of the session (Pi sends none of its own). API models: untouched."""
     if m.paid:
         return row
-    from .. import chat_prefs, sampling
-    prof = sampling.profile_for(chat_prefs.get(person) if person else None, "code")
-    row["sampling"] = sampling.params(prof, bool(option) and option != mr.REASONING_OFF)
+    from .. import chat_prefs, local_models, sampling
+    thinking = bool(option) and option != mr.REASONING_OFF
+    prof = sampling.explicit(chat_prefs.get(person) if person else None, "code")
+    # the person's own style wins; else the owner's ERI Code setting for this model (Settings, «Local models»)
+    row["sampling"] = sampling.params(prof, thinking) if prof else local_models.sampling_for("code", m.id, thinking)
     return row
 
 

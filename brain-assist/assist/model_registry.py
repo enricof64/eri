@@ -505,7 +505,8 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
     """Local models: everybody. A registry-file paid model: the paid users.
     A BYOK model: only its owner scope, and only while BYOK is allowed."""
     if not m.paid:
-        return True
+        from . import local_models
+        return local_models.person_ok(m.id, person)
     if m.owner:
         if m.owner == (scope or person) and byok_allowed(person):
             return True
@@ -546,14 +547,16 @@ def default_document() -> Dict[str, Any]:
                        "uses": ["chat", "code"], "code_roles": ["planner", "executor"], "max_tokens": 32768})
     ids = {m["id"] for m in models}
     return {"providers": [{"id": "litellm", "kind": "litellm"}],
-            "models": models + [x for x in env_chat_models() + env_code_models() if x["id"] not in ids],
-            "defaults": {"code_executor": executor, "code_planner": planner}}
+            "models": models + [x for x in local_rows(ids)],
+            "defaults": _stored_defaults({"code_executor": executor, "code_planner": planner},
+                                         ids | {x["id"] for x in local_rows(ids)})}
 
 
 def env_chat_models() -> List[Dict[str, Any]]:
     """ASSIST_CHAT_MODELS (SPEC §25.4.1): a JSON list of extra local chat models,
     `[{"id", "label", "vision"?, "thinking"?: {"preset": ...}, "uses"?: ["chat","code"],
-    "code_roles"?}]`, all LiteLLM models, for chat only unless `uses` says `code` too. Invalid JSON: none (logged)."""
+    "code_roles"?}]`, all LiteLLM models. `uses` defaults to ALL surfaces (chat, code; QuERI follows code): one
+    local model, one list. Say `"uses": ["chat"]` to keep a model out of ERI Code. Invalid JSON: none (logged)."""
     raw = os.getenv("ASSIST_CHAT_MODELS", "").strip()
     if not raw:
         return []
@@ -569,7 +572,7 @@ def env_chat_models() -> List[Dict[str, Any]]:
         if isinstance(r, dict) and r.get("id"):
             # `uses: ["chat","code"]` offers the same local model to ERI Code and QuERI too (their model list is
             # this registry); without it the model is chat only, as before
-            uses = [u for u in (r.get("uses") or ["chat"]) if u in USES] or ["chat"]
+            uses = [u for u in (r.get("uses") or list(USES)) if u in USES] or list(USES)
             row = {k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
                    if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
                                  "provider": "litellm", "uses": uses}
@@ -601,6 +604,48 @@ def env_code_models() -> List[Dict[str, Any]]:
             out.append({k: r[k] for k in ("id", "context_window", "max_tokens") if k in r}
                        | {"label": display_name(str(r.get("label") or r["id"]), False),
                           "provider": "litellm", "uses": ["code"], "code_roles": roles})
+    return out
+
+
+def _stored_defaults(defaults: Dict[str, str], ids: set) -> Dict[str, str]:
+    """The owner's default Code model (settings page) over the server's, when it is a model we have."""
+    from . import local_models
+    d = local_models.default_for("code")
+    return {**defaults, "code_executor": d} if d and d in ids else defaults
+
+
+def local_rows(known: Optional[set] = None) -> List[Dict[str, Any]]:
+    """The local models the server offers beyond the base ones: the env seed rows (ASSIST_CHAT_MODELS and
+    ASSIST_CODE_MODELS, the same id in both = ONE model with the uses united) and the models the owner
+    switched on in the settings page (`local_models`), whose stored switches override the seed."""
+    from . import local_models
+    rows: Dict[str, Dict[str, Any]] = {}
+    for r in env_chat_models() + env_code_models():
+        cur = rows.get(r["id"])
+        if cur is None:
+            rows[r["id"]] = dict(r)
+            continue
+        cur["uses"] = [u for u in USES if u in set(cur["uses"]) | set(r["uses"])]
+        roles = [x for x in CODE_ROLES if x in set(cur.get("code_roles") or []) | set(r.get("code_roles") or [])]
+        if roles:
+            cur["code_roles"] = roles
+        for k, v in r.items():
+            cur.setdefault(k, v)
+    for mid, st in local_models.state()["models"].items():
+        if mid not in rows and (known is None or mid not in known) and any(st.get(x) for x in local_models.SURFACES):
+            rows[mid] = {"id": mid, "label": display_name(mid, False), "provider": "litellm", "uses": [],
+                         "code_roles": ["executor"]}
+    out = []
+    for mid, r in rows.items():
+        st = local_models.stored(mid)
+        if st is not None:
+            r["uses"] = [u for u in USES if (st.get(u) if u in st else u in r["uses"])
+                         or (u == "code" and st.get("queri"))]
+        if not r["uses"]:
+            continue
+        if "code" in r["uses"] and not r.get("code_roles"):
+            r["code_roles"] = ["executor"]
+        out.append(r)
     return out
 
 
@@ -720,9 +765,9 @@ def load() -> Registry:
         mtime = os.stat(path).st_mtime if path else None
     except OSError:
         mtime = None
-    from . import paid_models
+    from . import local_models, paid_models
     key = (path, mtime, os.getenv("CODE_MODEL", ""), settings().model_deep, paid_models.version(),
-           os.getenv("ASSIST_CHAT_MODELS", ""), os.getenv("ASSIST_CODE_MODELS", ""))
+           os.getenv("ASSIST_CHAT_MODELS", ""), os.getenv("ASSIST_CODE_MODELS", ""), local_models.version())
     if _CACHE.get("key") == key:
         return _CACHE["reg"]
     if path and mtime is not None:
@@ -732,8 +777,8 @@ def load() -> Registry:
         doc.setdefault("defaults", base["defaults"])
         known = {str(x.get("id")) for x in doc.get("models") or []}
         if any(p.get("id") == "litellm" for p in doc.get("providers") or []):
-            doc["models"] = list(doc.get("models") or []) + [x for x in env_chat_models() + env_code_models()
-                                                             if x["id"] not in known]
+            doc["models"] = list(doc.get("models") or []) + local_rows(known)
+            doc["defaults"] = _stored_defaults(doc["defaults"], known | {x["id"] for x in local_rows(known)})
     else:
         doc = default_document()
     reg, _ = parse(doc)
@@ -797,10 +842,13 @@ def can_use_paid(user_id: str) -> bool:
 
 
 def visible(user_id: str, use: str, reg: Optional[Registry] = None,
-            scope: Optional[str] = None) -> List[Dict[str, Any]]:
+            scope: Optional[str] = None, surface: Optional[str] = None) -> List[Dict[str, Any]]:
     """The models a user sees for `use` (chat|code), with availability and
-    cost. `scope`: whose BYOK models (default: the person's own)."""
+    cost. `scope`: whose BYOK models (default: the person's own). `surface`
+    (chat|code|queri, default = `use`): QuERI reads the Code list through its own switch."""
+    from . import local_models
     reg = reg or load()
+    surface = surface or use
     hidden = hidden_chat_ids(reg) if use == "chat" else set()
     out = []
     for m in reg.models.values():
@@ -809,6 +857,8 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
         if use == "chat" and m.id in hidden:
             continue
         if not may_use(m, user_id, scope):
+            continue
+        if not m.paid and not local_models.surface_ok(m.id, surface):
             continue
         ok, why = available(m, reg, use)
         row = {"id": m.id, "label": m.label, "provider": m.provider, "kind": reg.providers[m.provider].kind,
@@ -850,6 +900,9 @@ def chat_model_ok(user_id: str, model_id: Optional[str], scope: Optional[str] = 
     if m is None or not m.enabled or "chat" not in m.uses:
         return False
     if not may_use(m, user_id, scope):
+        return False
+    from . import local_models
+    if not m.paid and not local_models.surface_ok(m.id, "chat"):
         return False
     return available(m, reg, "chat")[0]
 
@@ -894,6 +947,9 @@ def resolve_code(user_id: str, executor: Optional[str], planner: Optional[str],
             raise RegistryError(f"model {mid!r} is not available as Code {role}")
         if not may_use(m, user_id, scope):
             raise RegistryError(f"model {mid!r} is not available to you here")
+        from . import local_models
+        if not m.paid and not local_models.surface_ok(mid, "code"):
+            raise RegistryError(f"model {mid!r} is not offered in ERI Code")
         ok, why = available(m, reg, "code")
         if not ok:
             raise RegistryError(f"model {mid!r}: {why}")

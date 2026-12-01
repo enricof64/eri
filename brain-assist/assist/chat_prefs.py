@@ -37,7 +37,7 @@ DEFAULTS: Dict[str, Any] = {
     "projects_space": None,
     "work_mode": False,
     "feedback_project": None,
-    "sampling_chat": None,     # SPEC §199: profile of the local model in ERI Chat (None = bilanciato)
+    "sampling_chat": None,     # SPEC §199: the person's OWN style profile in ERI Chat (None = the owner's setting)
     "sampling_code": None,     # … and in ERI Code (None = preciso)
     "animations": "playful",   # SPEC §312: progress-list animations: playful | calm | off
 }
@@ -96,6 +96,12 @@ def get(user_id: str) -> Dict[str, Any]:
             out[k] = raw[k]
     if raw.get("animations") in ANIMATIONS:
         out["animations"] = raw["animations"]
+    if not out.get("default_model"):
+        # the owner's default model for ERI Chat (Settings, «Local models»), when this person may use it
+        from . import local_models, model_registry
+        d = local_models.default_for("chat")
+        if d and model_registry.chat_model_ok(user_id, d):
+            out["default_model"] = d
     return out
 
 

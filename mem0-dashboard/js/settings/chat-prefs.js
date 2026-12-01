@@ -16,10 +16,9 @@ import { sect } from './core.js';
 function samplingMenus(sampling, prefs, select, option, t) {
   if (!sampling.profiles.length) return '';
   const menu = (ctx, field, current, labelKey) => {
-    const def = sampling.defaults[ctx];
-    const opts = sampling.profiles.map(p => option(p.id,
-      p.id === def ? t('tab.sistema.chatprefs.sampling_default', { label: p.label }) : p.label,
-      (current || def) === p.id)).join('');
+    // no profile chosen = the owner's per-surface setting (Settings > Models > Local models)
+    const opts = option('', t('tab.sistema.chatprefs.sampling_owner'), !current)
+      + sampling.profiles.map(p => option(p.id, p.label, current === p.id)).join('');
     return select('chat-sampling-' + ctx, field, t(labelKey), opts);
   };
   return menu('chat', 'sampling_chat', prefs.samplingChat, 'tab.sistema.chatprefs.sampling_chat_label')

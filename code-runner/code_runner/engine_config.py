@@ -59,7 +59,7 @@ def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[
 _ENGINE_FILES = ("models.json", "settings.json", "mcp-adapter.json", "gitconfig")
 
 
-SAMPLING_KEYS = ("temperature", "top_p", "top_k", "presence_penalty")
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "repeat_penalty")
 
 
 def model_routes(models: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:

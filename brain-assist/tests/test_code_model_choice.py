@@ -65,9 +65,9 @@ class TestDescribe:
         assert rows["base-nothink"]["start_reasoning"] == "off"
 
 
-# SPEC §199: ERI Code's default profile is «preciso»
-SAMPLING_THINK = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0}
-SAMPLING_PLAIN = {"temperature": 0.3, "top_p": 0.8, "top_k": 20, "presence_penalty": 0.0}
+# the owner's ERI Code setting (local_models.DEFAULT_SAMPLING): lower than Chat, a person's own style wins
+SAMPLING_THINK = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "min_p": 0.0}
+SAMPLING_PLAIN = {"temperature": 0.3, "top_p": 0.95, "top_k": 20}
 
 
 class TestCreate:

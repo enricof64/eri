@@ -713,7 +713,7 @@ def _finish_state(st: TurnState, sess: Session, speaker: Principal, ctx: ToolCon
     """Phase 15: sampling, busy-offer flags and the telemetry the per-step trace reads."""
     ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
     from .. import chat_prefs, model_registry, sampling
-    st.sampling = sampling.profile_for(chat_prefs.get(model_registry.caller(speaker)[0]), "chat")
+    st.sampling = sampling.explicit(chat_prefs.get(model_registry.caller(speaker)[0]), "chat")
     if not (busy_wait or consult or (channel or {}).get("auto_resume")):
         who_, scope_ = model_registry.caller(speaker)
         cards = any((t.get("function") or {}).get("name") == ask_user.NAME for t in tools)

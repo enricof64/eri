@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Modelli: model roles, chat context window and the two `ai` shared connectors. */
 import { api, errMessage } from '../api.js';
+import { assist } from '../chat/client.js';
+import * as LM from './local-models-model.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { getCatalog, sect } from './core.js';
@@ -62,6 +64,8 @@ export async function renderModelli(body) {
   }).join('');
 
   body.innerHTML = `
+    ${sect(t('tab.sistema.models.local_title'), `<div id="local-models-box">${spinner()}</div>`)}
+
     ${sect(t('tab.sistema.models.roles_title'), `
       <div class="set-scroll"><table class="set-table">
         <tr><th>${escHtml(t('tab.sistema.models.col_role'))}</th>
@@ -76,6 +80,7 @@ export async function renderModelli(body) {
 
     ${sect(t('tab.sistema.models.config_title'), `<div id="shared-list">${spinner()}</div>`)}`;
 
+  renderLocalModels(body.querySelector('#local-models-box'));
   renderContextLimits(body.querySelector('#context-limits-box'));
   await renderSharedConnectors(body.querySelector('#shared-list'), c => c.category === 'ai');
 }
@@ -124,4 +129,107 @@ async function renderContextLimits(host) {
       btn.disabled = false;
     }
   });
+}
+
+// ── Local models (brain-assist `/v1/models/local`, owner only) ───────────────
+// ONE list for ERI Chat, ERI Code and QuERI, and their sampling per surface. Everything is decided on the server;
+// this page only edits (js/settings/local-models-model.js has the pure parts).
+async function renderLocalModels(host) {
+  if (!host) return;
+  let doc;
+  try {
+    doc = LM.normalize(await assist('/v1/models/local'));
+  } catch (e) {
+    host.innerHTML = `<div class="settings-note">${escHtml(e && e.status === 403 ? t('tab.sistema.models.local_forbidden')
+      : t('tab.sistema.models.local_error', { message: errMessage(e) }))}</div>`;
+    return;
+  }
+  const tt = k => t(`tab.sistema.models.${k}`);
+  const surfaceHeadHtml = LM.SURFACES.map(s => `<th>${escHtml(tt('local_col_' + s))}</th>`).join('');
+  const infoText = m => [m.size, m.vision ? tt('local_vision') : '', m.mtp ? tt('local_mtp') : '',
+    m.loaded === null ? '' : m.loaded ? tt('local_loaded') : tt('local_on_demand'),
+    m.inRegistry ? '' : tt('local_not_in_registry')].filter(Boolean).join(' · ');
+  const thinkLabel = { on: tt('local_thinking_on'), off: tt('local_thinking_off'), effort: tt('local_effort') };
+  // the model behind a nickname: a select of the llama-swap models; the nickname's own thinking defaults beside it
+  const behindHtml = m => {
+    const ids = doc.swapModels.includes(m.model) || !m.model ? doc.swapModels : [m.model, ...doc.swapModels];
+    const selHtml = ids.length ? `<select data-behind aria-label="${escHtml(tt('local_col_behind'))}">${ids.map(id =>
+      `<option value="${escHtml(id)}"${id === m.model ? ' selected' : ''}>${escHtml(id)}</option>`).join('')}</select>`
+      : `<span class="mono">${escHtml(m.model)}</span>`;
+    const line = LM.thinkingLine(m.thinking, thinkLabel);
+    const warnHtml = LM.NICKNAME_RX.test(m.id) || !m.model ? '' : `<div class="settings-dim">${escHtml(tt('local_legacy_name'))}</div>`;
+    return `${selHtml}<div class="settings-dim">${escHtml(m.modelLabel)}${line ? ' · ' + escHtml(line) : ''}</div>${warnHtml}`;
+  };
+  const rowsHtml = doc.models.map(m => { const cellHtml = behindHtml(m); return `<tr data-model="${escHtml(m.id)}">
+      <td><strong>${escHtml(m.label)}</strong><div class="mono settings-dim">${escHtml(m.id)}</div></td>
+      <td>${cellHtml}</td>
+      <td class="settings-dim">${escHtml(infoText(m))}</td>
+      ${LM.SURFACES.map(s => `<td><input type="checkbox" data-surface="${escHtml(s)}"${m.surfaces[s] ? ' checked' : ''}
+        aria-label="${escHtml(m.label + ' ' + tt('local_col_' + s))}"></td>`).join('')}
+      <td><input type="text" data-users size="14" value="${escHtml(m.users.join(', '))}" aria-label="${escHtml(tt('local_col_people'))}"></td>
+    </tr>`; }).join('');
+  const defaultsHtml = LM.SURFACES.map(s => `<label class="settings-field"><span>${escHtml(tt('local_surface_' + s))}</span>
+      <select data-default="${escHtml(s)}"><option value="">${escHtml(tt('local_default_none'))}</option>${doc.models
+        .filter(m => m.surfaces[s]).map(m => `<option value="${escHtml(m.id)}"${doc.defaults[s] === m.id ? ' selected' : ''}>${escHtml(m.label)}</option>`).join('')}
+      </select></label>`).join('');
+  const samplingHtml = LM.SURFACES.map(s => `<div class="settings-subsect" data-sampling="${escHtml(s)}">
+      <h4>${escHtml(tt('local_surface_' + s))}</h4>
+      <table class="set-table"><tr><th></th>${LM.PARAMS.map(k => `<th>${escHtml(tt('local_param_' + k))}</th>`).join('')}</tr>
+      ${LM.MODES.map(mode => `<tr data-mode="${escHtml(mode)}"><td>${escHtml(tt('local_mode_' + mode))}</td>${LM.PARAMS.map(k => {
+        const cell = doc.sampling[s][mode];
+        const r = doc.ranges[k] || {};
+        return `<td><input type="text" inputmode="decimal" size="5" data-param="${escHtml(k)}"
+          placeholder="${escHtml(String(cell.defaults[k] ?? ''))}" value="${cell.stored[k] == null ? '' : escHtml(String(cell.stored[k]))}"
+          title="${escHtml(`${r.min ?? ''} – ${r.max ?? ''}`)}"></td>`;
+      }).join('')}</tr>`).join('')}</table>
+      <button class="sb-btn" type="button" data-save-sampling="${escHtml(s)}">${escHtml(t('common.save'))}</button></div>`).join('');
+  const filterHtml = doc.models.length > 6
+    ? `<input type="search" id="local-filter" placeholder="${escHtml(tt('local_search'))}" aria-label="${escHtml(tt('local_search'))}">` : '';
+  host.innerHTML = `
+    ${doc.problem ? `<div class="settings-note">${escHtml(doc.problem)}</div>` : ''}
+    <div class="settings-note">${escHtml(tt('local_note'))}</div>
+    ${filterHtml}
+    ${doc.models.length ? `<div class="set-scroll"><table class="set-table" id="local-models-table">
+      <tr><th>${escHtml(tt('local_col_model'))}</th><th>${escHtml(tt('local_col_behind'))}</th><th>${escHtml(tt('local_col_info'))}</th>${surfaceHeadHtml}<th>${escHtml(tt('local_col_people'))}</th></tr>${rowsHtml}</table></div>
+      <button class="sb-btn" type="button" id="local-save">${escHtml(t('common.save'))}</button>`
+      : `<div class="empty">${escHtml(tt('local_empty'))}</div>`}
+    <h3>${escHtml(tt('local_default_title'))}</h3>${defaultsHtml}
+    <h3>${escHtml(tt('local_sampling_title'))}</h3><div class="settings-note">${escHtml(tt('local_sampling_note'))}</div>${samplingHtml}`;
+
+  const done = async (fn) => {
+    try { await fn(); toast(tt('local_saved')); await renderLocalModels(host); } catch (e) { toast(errMessage(e)); }
+  };
+  host.querySelector('#local-filter')?.addEventListener('input', ev => {
+    const q = ev.target.value.trim().toLowerCase();
+    host.querySelectorAll('#local-models-table tr[data-model]').forEach(tr => {
+      tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q);
+    });
+  });
+  host.querySelector('#local-save')?.addEventListener('click', () => done(async () => {
+    for (const tr of host.querySelectorAll('tr[data-model]')) {
+      const sw = Object.fromEntries(LM.SURFACES.map(s => [s, tr.querySelector(`[data-surface="${escHtml(s)}"]`).checked]));
+      const body = LM.modelPatch(sw, tr.querySelector('[data-users]').value);
+      const m = doc.models.find(x => x.id === tr.dataset.model);
+      const behind = tr.querySelector('[data-behind]');
+      if (m && behind && behind.value !== m.model) {
+        const res = await assist(`/v1/models/local/nicknames/${encodeURIComponent(m.id)}`, { method: 'PUT', body: { model: behind.value } });
+        (res.warnings || []).forEach(w => toast(w));
+      }
+      // only rows that changed are written (an untouched seed model stays «not stored»)
+      if (m && LM.SURFACES.every(s => m.surfaces[s] === body[s]) && m.users.join(',') === body.users.join(',')) continue;
+      await assist(`/v1/models/local/models/${encodeURIComponent(tr.dataset.model).replace(/%2F/g, '/')}`, { method: 'PATCH', body });
+    }
+    const defaults = Object.fromEntries(LM.SURFACES.map(s => [s, host.querySelector(`[data-default="${escHtml(s)}"]`).value]));
+    await assist('/v1/models/local/defaults', { method: 'PUT', body: defaults });
+  }));
+  host.querySelectorAll('[data-save-sampling]').forEach(btn => btn.addEventListener('click', () => done(async () => {
+    const s = btn.dataset.saveSampling;
+    const values = {};
+    host.querySelectorAll(`[data-sampling="${escHtml(s)}"] tr[data-mode]`).forEach(tr => {
+      values[tr.dataset.mode] = Object.fromEntries([...tr.querySelectorAll('[data-param]')].map(i => [i.dataset.param, i.value]));
+    });
+    let body;
+    try { body = LM.samplingBody(values, doc.ranges); } catch (e) { throw new Error(t('tab.sistema.models.local_bad_number', { param: e.message })); }
+    await assist(`/v1/models/local/sampling/${s}`, { method: 'PUT', body });
+  })));
 }

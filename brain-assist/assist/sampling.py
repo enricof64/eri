@@ -61,3 +61,10 @@ def params(profile: Optional[str], thinking: bool) -> Dict[str, Any]:
     """The request parameters of a profile ({} for an unknown one: the caller keeps its own)."""
     p = PROFILES.get(profile or "")
     return dict(p["think" if thinking else "plain"]) if p else {}
+
+
+def explicit(prefs: Optional[Dict[str, Any]], context: str) -> str:
+    """The profile a person CHOSE for `context` ('' = none: the owner's per-surface setting applies,
+    `local_models.sampling_for`). A person's own style is an explicit request and wins over it."""
+    name = (prefs or {}).get(f"sampling_{context}")
+    return name if valid(name) else ""

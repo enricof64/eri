@@ -243,7 +243,10 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `ASSIST_MODEL` | no | `eri-tastiera` | Chat model alias (LiteLLM) |
 | `ASSIST_MODEL_DEEP` | no | `eri-high` | Reasoning model alias |
 | `ASSIST_MODELS_ALLOWED` | no | (empty) | Models a client may request; empty = the two above plus the defaults |
-| `ASSIST_CHAT_MODELS` | no | (empty) | JSON list `[{id, label, vision?, thinking?, uses?, code_roles?}]` of extra local LiteLLM models for the ERI Chat picker; `"uses": ["chat","code"]` offers the same model to ERI Code and QuERI too (their list is this registry). A local model is visible to every person |
+| `ASSIST_CHAT_MODELS` | no | (empty) | JSON list `[{id, label, vision?, thinking?, uses?, code_roles?}]` of local LiteLLM models. SEED values of the one local-model list: a model is on ERI Chat, ERI Code and QuERI unless `uses` narrows it (`["chat"]`). The same id in `ASSIST_CODE_MODELS` is the same model (uses united). What the owner saves in Settings > Models > Local models overrides the seed, with no restart |
+| `LOCAL_MODELS_STORE` | no | `/data/local_models.json` | Owner-edited local-model state: per-model surface switches (Chat / Code / QuERI), people limit, default model per surface, sampling per surface (temperature, top_p, top_k, min_p, presence_penalty, repeat_penalty; plain and thinking). Defaults: Chat 0.6 / thinking 1.0 (vendor guidance for the Qwen 3.8 ThinkingCap everyday driver), Code and QuERI 0.3 / thinking 0.6 |
+| `LOCAL_MODEL_OWNERS` | no | `OPS_OWNERS`, then the primary user | Who may edit the local models and their sampling |
+| `LLAMA_SWAP_URL` | no | `http://llama-swap:8080` | Read-only `/running`, to show which local models are loaded now in the settings page |
 | `ASSIST_CODE_MODELS` | no | (empty) | JSON list `[{id, label, code_roles?, context_window?, max_tokens?}]` of extra local LiteLLM models offered to ERI Code and QuERI only; they have no reasoning selector (SPEC §709) |
 | `STT_MODEL` | no | `whisper-1` | Speech-to-text model alias |
 | `STT_VOCABULARY` | no | (empty) | Words to favour in speech recognition |

@@ -302,6 +302,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
 
             offer_tok = llm.BUSY_OFFER.set(st.busy_offer_ok and st.step == 1)
             samp_tok = llm.SAMPLING.set(st.sampling or None)
+            surf_tok = llm.SURFACE.set("chat")
             try:
                 info = await _orch._llm_step(st, None if last else st.tools,
                                        step_delta if on_delta is not None else None)
@@ -323,6 +324,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             finally:
                 llm.BUSY_OFFER.reset(offer_tok)
                 llm.SAMPLING.reset(samp_tok)
+                llm.SURFACE.reset(surf_tok)
             msg = info["message"]
             held = "".join(gate["buf"]) if gate["hold"] else ""
             u = info.get("usage") or {}

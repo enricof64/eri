@@ -131,4 +131,4 @@ def is_owner(who: Any, *env_vars: str, default_primary: bool = True) -> bool:
 def env_owner_vars() -> Sequence[str]:
     """The per-feature lists, for diagnostics."""
     return ("OPS_OWNERS", "MAIL_OWNERS", "MCP_OWNERS", "HOME_OWNERS", "CODE_OWNERS",
-            "MODEL_PAID_USERS")
+            "MODEL_PAID_USERS", "LOCAL_MODEL_OWNERS")

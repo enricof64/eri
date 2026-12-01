@@ -66,6 +66,8 @@ def _local_thinking(model: Optional[str], template_kwargs: Optional[Dict[str, An
 # The sampling profile of the chat turn in progress (SPEC §199), set by the orchestrator around its
 # LLM calls: structured calls (extraction, condensation) never see it and keep their own temperature.
 SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sampling", default=None)
+#: the surface whose per-surface sampling setting applies to the chat turn in progress (`local_models`)
+SURFACE: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_surface", default=None)
 #: SPEC §737: a sampling seed for the local model's requests (the eval's repetitions); None = none sent
 SEED: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("llm_seed", default=None)
 
@@ -135,9 +137,14 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
         # guidance: 0.6 / top_p 0.95). Local only: Anthropic wants temperature 1
         # with extended thinking, other APIs have their own defaults.
         p["temperature"], p["top_p"] = 0.6, 0.95
-    prof = SAMPLING.get()
-    if prof and not _is_cloud(model):
-        p.update(sampling.params(prof, _local_thinking(model, template_kwargs)))
+    prof, surf = SAMPLING.get(), SURFACE.get()
+    if (prof or surf) and not _is_cloud(model):
+        thinking = _local_thinking(model, template_kwargs)
+        if prof:                       # the person's own style profile: an explicit request
+            p.update(sampling.params(prof, thinking))
+        else:                          # the owner's setting for this surface (local_models), 0.8 thinking in Chat
+            from . import local_models
+            p.update(local_models.sampling_for(surf, model, thinking))
         if tools:
             # a step that may call a tool: its JSON repeats quotes, keys and ids on purpose
             p["presence_penalty"] = 0.0
@@ -145,7 +152,7 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
     if temperature is not None:
         # a structured call that must be reproducible (SPEC §223: the visual pointer), not the chat's sampling
         p["temperature"] = float(temperature)
-        for k in ("top_p", "presence_penalty", "top_k", "repetition_penalty"):
+        for k in ("top_p", "presence_penalty", "top_k", "repetition_penalty", "min_p", "repeat_penalty"):
             p.pop(k, None)
     if cloud:
         template_kwargs = _cloud_reasoning(model, template_kwargs, max_tokens, p)

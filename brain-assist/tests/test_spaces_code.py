@@ -4,7 +4,8 @@
 
 * golden: what the ERI Code owner reads and causes in Personal is the same as
   on main (`golden_personal_code.json`, produced on main from
-  `spaces_code_golden.py`), with the flag off AND on;
+  `spaces_code_golden.py`), with the flag off AND on; regenerated once for the owner's per-surface
+  sampling (`local_models`: Code plain top_p 0.95 instead of the old style's 0.8, no presence_penalty);
 * access by space role in a work space: owners/admins, a member with the
   `code` flag, a project-scoped member in their code projects; nobody else;
 * only a project's PRIMARY repo: catalog rows mapped by remote / code_path,

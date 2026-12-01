@@ -358,6 +358,8 @@ app.include_router(code_mod.cli_brain.router)  # a narrow window on the Second B
 app.include_router(code_mod.cli_sync.router)  # the eri CLI's sessions mirrored read-only (SPEC §253)
 app.include_router(code_mod.scheduled.router)  # scheduled ERI Code sessions (SPEC §803), off by default
 app.include_router(code_mod.cli_remote.router)  # remote control of the eri CLI, read-only turns (SPEC §580), off by default
+from .local_models_routes import router as local_models_router
+app.include_router(local_models_router)  # the one local model list + per-surface sampling (owner)
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)

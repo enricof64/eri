@@ -318,7 +318,7 @@ def _models(p: Principal) -> List[model_registry.Model]:
     person, scope = model_registry.caller(p)
     reg = model_registry.load()
     out = []
-    for row in model_registry.visible(person, "code", reg, scope=scope):
+    for row in model_registry.visible(person, "code", reg, scope=scope, surface="queri"):
         m = reg.models.get(row["id"])
         if m is not None and row.get("available") and "executor" in m.code_roles:
             out.append(m)
@@ -364,9 +364,12 @@ async def models(p: Principal = Depends(require_principal)):
     _caller(p)
     usable = _models(p)
     adv = {m.id for m in _advisors(p)}
+    from .. import local_models
+    dflt = local_models.default_for("queri")
+    usable = sorted(usable, key=lambda m: m.id != dflt)       # the owner's default first
     out = []
     for m in usable:
-        row = {"id": m.id, "object": "model", "owned_by": "eri", "name": m.label,
+        row = {"id": m.id, "object": "model", "owned_by": "eri", "name": m.label, "default": m.id == dflt,
                "context_window": m.context_window, "max_tokens": m.max_tokens, "paid": m.paid, "vision": m.vision,
                "roles": ["executor", *(["advisor"] if m.id in adv else [])]}
         price = _price(m)
@@ -423,6 +426,13 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
         except ApiError as e:
             return _openai_error(402, "code.budget_exceeded", e.message)
         meter = Meter(chosen.id, person, local_sid(p), est_in, rid)
+    if not chosen.paid:
+        # the QuERI setting of the owner (Settings, «Local models»): fills only what the client left out, so a flag
+        # the person passed on the command line (--temperature …) wins
+        from .. import llm, local_models
+        thinking = llm._local_thinking(chosen.id, body.get("chat_template_kwargs")) or bool(body.get("reasoning_effort"))
+        for k, v in local_models.sampling_for("queri", chosen.id, thinking).items():
+            body.setdefault(k, v)
     body["model"] = chosen.upstream or chosen.id
     upstreams = tuple(sorted({m.upstream or m.id for m in usable}))
     payload = json.dumps(body).encode()

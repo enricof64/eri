@@ -62,7 +62,7 @@ def test_chat_model_can_also_be_offered_to_code(_env):
     """ASSIST_CHAT_MODELS `uses: ["chat","code"]`: one local model in the chat picker AND in ERI Code / QuERI."""
     _env.setenv("ASSIST_CHAT_MODELS", json.dumps([
         {"id": "local-x", "label": "X (local)", "uses": ["chat", "code"], "code_roles": ["executor", "planner"]},
-        {"id": "local-chat-only", "label": "Y"}]))
+        {"id": "local-chat-only", "label": "Y", "uses": ["chat"]}]))
     model_registry.reset()
     chat = {r["id"] for r in model_registry.visible("someone", "chat")}
     code = {r["id"]: r for r in model_registry.visible("someone", "code")}
