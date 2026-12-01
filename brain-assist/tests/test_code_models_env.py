@@ -56,3 +56,18 @@ def test_merged_with_a_registry_file(_env, tmp_path):
 def test_invalid_json_is_ignored(_env):
     _set(_env, "not json")
     assert "x-nothink-tuned" not in model_registry.load().models
+
+
+def test_chat_model_can_also_be_offered_to_code(_env):
+    """ASSIST_CHAT_MODELS `uses: ["chat","code"]`: one local model in the chat picker AND in ERI Code / QuERI."""
+    _env.setenv("ASSIST_CHAT_MODELS", json.dumps([
+        {"id": "local-x", "label": "X (local)", "uses": ["chat", "code"], "code_roles": ["executor", "planner"]},
+        {"id": "local-chat-only", "label": "Y"}]))
+    model_registry.reset()
+    chat = {r["id"] for r in model_registry.visible("someone", "chat")}
+    code = {r["id"]: r for r in model_registry.visible("someone", "code")}
+    assert {"local-x", "local-chat-only"} <= chat
+    assert "local-x" in code and "local-chat-only" not in code
+    assert code["local-x"]["code_roles"] == ["executor", "planner"]
+    ex, pl = model_registry.resolve_code("someone", "local-x", "local-x")
+    assert ex.id == "local-x" and pl.id == "local-x"

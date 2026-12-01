@@ -552,8 +552,8 @@ def default_document() -> Dict[str, Any]:
 
 def env_chat_models() -> List[Dict[str, Any]]:
     """ASSIST_CHAT_MODELS (SPEC §25.4.1): a JSON list of extra local chat models,
-    `[{"id", "label", "vision"?, "thinking"?: {"preset": ...}}]`, all LiteLLM
-    models for chat only. Invalid JSON: none (logged)."""
+    `[{"id", "label", "vision"?, "thinking"?: {"preset": ...}, "uses"?: ["chat","code"],
+    "code_roles"?}]`, all LiteLLM models, for chat only unless `uses` says `code` too. Invalid JSON: none (logged)."""
     raw = os.getenv("ASSIST_CHAT_MODELS", "").strip()
     if not raw:
         return []
@@ -567,9 +567,15 @@ def env_chat_models() -> List[Dict[str, Any]]:
     out = []
     for r in rows:
         if isinstance(r, dict) and r.get("id"):
-            out.append({k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
-                        if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
-                                      "provider": "litellm", "uses": ["chat"]})
+            # `uses: ["chat","code"]` offers the same local model to ERI Code and QuERI too (their model list is
+            # this registry); without it the model is chat only, as before
+            uses = [u for u in (r.get("uses") or ["chat"]) if u in USES] or ["chat"]
+            row = {k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
+                   if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
+                                 "provider": "litellm", "uses": uses}
+            if "code" in uses:
+                row["code_roles"] = [x for x in (r.get("code_roles") or ["executor"]) if x in CODE_ROLES] or ["executor"]
+            out.append(row)
     return out
 
 
