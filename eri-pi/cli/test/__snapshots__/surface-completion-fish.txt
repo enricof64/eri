@@ -27,6 +27,7 @@ complete -c eri -n '__fish_use_subcommand' -a 'model' -d 'where the model comes 
 complete -c eri -n '__fish_use_subcommand' -a 'key' -d 'your own API keys in the system keychain'
 complete -c eri -n '__fish_use_subcommand' -a 'budget' -d 'spending caps for your own API models (shared with the desktop apps)'
 complete -c eri -n '__fish_use_subcommand' -a 'acp' -d 'eri as an agent for editors (Agent Client Protocol)'
+complete -c eri -n '__fish_use_subcommand' -a 'docs' -d 'the offline docs pack (search without a server)'
 complete -c eri -n '__fish_use_subcommand' -a 'completion' -d 'print a shell completion script'
 complete -c eri -n '__fish_seen_subcommand_from login' -l provider -x
 complete -c eri -n '__fish_seen_subcommand_from login' -l no-provider
@@ -115,6 +116,11 @@ complete -c eri -n '__fish_seen_subcommand_from budget' -l per-month -x
 complete -c eri -n '__fish_seen_subcommand_from budget' -l provider -x
 complete -c eri -n '__fish_seen_subcommand_from acp' -l access -xa 'ask auto plan'
 complete -c eri -n '__fish_seen_subcommand_from acp' -l profile -x
+complete -c eri -n '__fish_seen_subcommand_from docs; and test (count (commandline -opc)) -eq 2' -a 'sync'
+complete -c eri -n '__fish_seen_subcommand_from docs; and test (count (commandline -opc)) -eq 2' -a 'status'
+complete -c eri -n '__fish_seen_subcommand_from docs' -l pack -xa 'lite full'
+complete -c eri -n '__fish_seen_subcommand_from docs' -l url -x
+complete -c eri -n '__fish_seen_subcommand_from docs' -l prune
 complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'bash'
 complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'zsh'
 complete -c eri -n '__fish_seen_subcommand_from completion; and test (count (commandline -opc)) -eq 2' -a 'fish'

@@ -47,6 +47,7 @@ import { printWithPromptArg, settleIdleStdin } from "./stdin.ts";
 import { remoteCommand } from "./remote-cmd.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
 import { brainCommand } from "./brain-cmd.ts";
+import { docsCommand } from "./docs-cmd.ts";
 import { shellCommand } from "./shell-cmd.ts";
 import { profileCommand } from "./profile-cmd.ts";
 import { acpMain } from "./acp.ts";
@@ -113,6 +114,8 @@ eri commands:
   eri brain personal on|off|status [--yes]
                           Personal data (memories, tasks, notes, agenda) in the terminal: off by default,
                           work context only; never in -p / piped runs or with ERI_TOKEN (SPEC §482)
+  eri docs sync [--pack lite|full] [--url URL] [--prune] | status
+                          The offline docs pack on this machine (docs_search / docs_open without a server; ERI_DOCS_URL, ERI_DOCS_TOKEN, ERI_DOCS_DIR)
   eri --space ID          Work in a work space: tickets and work context (also ERI_SPACE, or space in the profile)
   eri --ticket ID         Work on a ticket: labels the mirrored session and steers the start recall
   eri about [--license]   What eri is built on, and the licence texts
@@ -294,6 +297,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       return budgetCommand(a.budgetArgs ?? {}, dir, lang, io);
     case "key":
       return keyCommand(a.keyArgs ?? {}, new KeyStore({ dir, env: io.env }), lang, io);
+    case "docs":
+      return docsCommand(a.docsArgs ?? {}, lang, io);
     case "brain":
       return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":

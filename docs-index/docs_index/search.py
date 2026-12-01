@@ -19,12 +19,13 @@ from .textconv import best_window, truncate_keep_code
 log = logging.getLogger("docs-index")
 RRF_K = 60
 EXCERPT_CHARS = 550
-FAMILIES = {"stackoverflow": ["so"], "so": ["so"], "stackexchange": ["se"], "se": ["se"], "devdocs": ["devdocs"],
+FAMILIES = {"stackoverflow": ["so", "so-hot"], "so": ["so", "so-hot"], "stackexchange": ["se"], "se": ["se"], "devdocs": ["devdocs"],
             "man": ["man"], "mdn": ["mdn"], "pep": ["pep"], "tldr": ["tldr"], "ours": ["ours"], "rfc": ["rfc"]}
 _STOP = {"the", "a", "an", "of", "to", "in", "is", "are", "how", "do", "does", "what", "why", "can", "i", "my", "and", "or",
          "for", "with", "on", "it", "this", "that", "be", "from", "as", "by", "at", "use", "using", "when"}
 _WORD = re.compile(r"[A-Za-z_#+][A-Za-z0-9_#+]*|\d+(?:\.\d+)*")
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+FAMILIES["xcode"] = ["swiftui-xcode"]                   # local-only shard built on a Mac with Xcode (xcode.py)
 
 
 def query_terms(q: str) -> list[str]:
@@ -54,7 +55,7 @@ def public_url(u: dict) -> str:
     src, book, path = u["source"], u.get("book") or "", u.get("url_path") or ""
     if path.startswith("http"):
         return path
-    if src == "so":
+    if src in ("so", "so-hot"):
         return f"https://stackoverflow.com/{path}"
     if src == "se":
         return f"https://{book.replace('se-', '')}.stackexchange.com/{path}"
@@ -67,16 +68,18 @@ def public_url(u: dict) -> str:
     return path
 
 
-SOURCE_LABEL = {"so": "Stack Overflow", "se": "Stack Exchange", "devdocs": "DevDocs", "mdn": "MDN Web Docs",
+SOURCE_LABEL = {"so": "Stack Overflow", "so-hot": "Stack Overflow", "se": "Stack Exchange", "devdocs": "DevDocs", "mdn": "MDN Web Docs",
                 "man": "mankier man pages", "pep": "Python PEP", "tldr": "tldr-pages", "ours": "Project docs"}
+
+
+SOURCE_LABEL["swiftui-xcode"] = "Xcode documentation"
 
 
 def attribution(u: dict) -> str:
     """One deterministic line for the Sources footer, built from index fields only."""
     label = SOURCE_LABEL.get(u["source"], u["source"])
-    if u["source"] in ("so", "se"):
-        aid = (u.get("answer_id") or u["id"].split(":")[-1])
-        site = "Stack Overflow" if u["source"] == "so" else f"Stack Exchange {u.get('book', '').replace('se-', '')}"
+    if u["source"] in ("so", "so-hot", "se"):
+        site = "Stack Overflow" if u["source"] != "se" else f"Stack Exchange {u.get('book', '').replace('se-', '')}"
         return f"{site} post {u['id'].split(':')[-1]} by {u.get('author') or 'unknown'}, {u.get('licence') or 'unknown licence'} ({u['url']})"
     book = u.get("book") or ""
     return f"{label} {book}: {u.get('title', '')}, {u.get('licence') or 'unknown licence'} ({u['url']})".replace("  ", " ")
@@ -107,6 +110,8 @@ class DocsIndex:
                 if sh.embedder and self.embed_name and sh.embedder != self.embed_name:
                     self.dense_disabled[src] = f"embedder mismatch {sh.embedder} != {self.embed_name}"
                     log.warning("shard %s: dense leg disabled (%s)", src, self.dense_disabled[src])
+        if "so" in self.shards and "so-hot" in self.shards:       # the hot tier is a subset of the full shard
+            self.shards.pop("so-hot").db.close()
 
     # ------------------------------------------------------------------------------------
     def _eligible(self, source: Optional[str]) -> tuple[list[str], Optional[str]]:
@@ -135,7 +140,7 @@ class DocsIndex:
         match = fts_match(terms)
         qvec = None
         mode = "keyword"
-        if self.embed is not None and any(n not in self.dense_disabled and self.shards[n].vec is not None for n in names):
+        if self.embed is not None and any(n not in self.dense_disabled and self.shards[n].vec is not None and self.shards[n].embedder for n in names):
             try:
                 qvec = self.embed(query)
                 mode = "hybrid"

@@ -7,6 +7,7 @@ import "./acp.ts";
 import "./brain-cmd.ts";
 import "./budget-cmd.ts";
 import "./completion.ts";
+import "./docs-cmd.ts";
 import "./key-cmd.ts";
 import "./login.ts";
 import "./model-cmd.ts";

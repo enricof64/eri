@@ -28,7 +28,7 @@ EX_RESUME = 75
 STOP = {"flag": False}
 
 
-def default_plan(zim_dir: str, src_dir: str) -> dict:
+def default_plan(zim_dir: str, src_dir: str, xcode_dir: str = "") -> dict:
     """Discover what is on disk. A missing input is skipped (and listed), never an error."""
     sd = Path(src_dir)
     zims: dict[str, Path] = {}
@@ -76,6 +76,9 @@ def default_plan(zim_dir: str, src_dir: str) -> dict:
     for d, book, lic, url in trees:
         if (sd / d).is_dir():
             shards["ours"].append({"type": "tree", "dir": str(sd / d), "shard": "ours", "book": book, "licence": lic, "url": url})
+    # Apple's documentation: only on the machine that has Xcode, in a shard flagged local_only (docs_index/xcode.py)
+    if xcode_dir:
+        shards["swiftui-xcode"] = [{"type": "docc", "dir": xcode_dir, "shard": "swiftui-xcode", "local_only": True}]
     return {"shards": {k: v for k, v in shards.items() if v}, "missing": [k for k, v in shards.items() if not v]}
 
 
@@ -112,6 +115,11 @@ def _gen(inputs: list[dict], cursor: Optional[str], workers: int) -> Iterator[tu
             elif inp["type"] == "tree":
                 for cur, units in sources.iter_tree(inp["dir"], shard=inp["shard"], book=inp["book"], licence=inp["licence"],
                                                     url_base=inp["url"], start=start):
+                    yield f"{k}:{cur}", units
+                yield f"{k + 1}:0", []
+            elif inp["type"] == "docc":
+                from .xcode import iter_docc
+                for cur, units in iter_docc(inp["dir"], start=start):
                     yield f"{k}:{cur}", units
                 yield f"{k + 1}:0", []
             elif inp["type"] == "tldr":
@@ -203,7 +211,8 @@ def build_shard(source: str, inputs: list[dict], out: str, *, embedder: Optional
         kw_only = w.db.execute("SELECT COUNT(*) FROM unit WHERE has_vec=0").fetchone()[0]
         m = w.finalize({"family": source, "inputs": names, "books": books, "licences": lic,
                         "embedder": embedder.name if embedder and kw_only < w.count else None,
-                        "keyword_only_units": kw_only})
+                        "keyword_only_units": kw_only,
+                        **({"local_only": True} if any(i.get("local_only") for i in inputs) else {})})
         log(f"[{source}] FINISHED units={m['units']} bytes={m['bytes']} in {time.time() - t0:.0f}s")
     else:
         log(f"[{source}] STOPPED (exit {status}) at {last_cursor}, units={w.count}; run again to resume")
@@ -225,6 +234,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--zim-dir", default=os.getenv("DOCS_ZIM_DIR", ""), help="folder(s) with ZIMs, separated by `:`")
     ap.add_argument("--src-dir", default=os.getenv("DOCS_SRC_DIR", ""))
+    ap.add_argument("--xcode-dir", default=os.getenv("DOCS_XCODE_DIR", ""),
+                    help="folder with Xcode's DocC render JSON (macOS): builds the LOCAL-ONLY shard swiftui-xcode")
     ap.add_argument("--plan", help="JSON plan (default: discover from --zim-dir/--src-dir)")
     ap.add_argument("--shards", default="", help="comma list; default all in the plan")
     ap.add_argument("--embed-url", default=os.getenv("EMBED_BASE_URL", ""))
@@ -242,7 +253,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the plan and exit")
     a = ap.parse_args(argv)
 
-    plan = json.loads(Path(a.plan).read_text()) if a.plan else default_plan(a.zim_dir, a.src_dir)
+    plan = json.loads(Path(a.plan).read_text()) if a.plan else default_plan(a.zim_dir, a.src_dir, a.xcode_dir)
     want = [s for s in a.shards.split(",") if s] or list(plan["shards"])
     if a.dry_run:
         print(json.dumps({k: plan["shards"].get(k) for k in want}, indent=1))
@@ -269,6 +280,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         rc = max(rc, r)
         if r:
             break
+    if rc == 0 and "so" in want and (Path(a.out) / "so.manifest.json").exists():
+        from .derive import derive_hot
+        derive_hot(a.out)                      # the `lite` pack's Stack Overflow tier
     write_root_manifest(a.out)
     return rc
 

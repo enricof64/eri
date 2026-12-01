@@ -11,10 +11,11 @@ _eri() {
     --access) COMPREPLY=($(compgen -W "ask auto plan" -- "$cur")); return ;;
     --output-format) COMPREPLY=($(compgen -W "text json stream-json" -- "$cur")); return ;;
     --when) COMPREPLY=($(compgen -W "today overdue week" -- "$cur")); return ;;
-    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out|--per-conversation|--per-month) return ;;
+    --pack) COMPREPLY=($(compgen -W "lite full" -- "$cur")); return ;;
+    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out|--per-conversation|--per-month|--url) return ;;
   esac
   if [[ -z "$cmd" ]]; then
-    COMPREPLY=($(compgen -W "login logout update doctor sync remote about ask task note agenda profile brain model key budget acp completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format" -- "$cur"))
+    COMPREPLY=($(compgen -W "login logout update doctor sync remote about ask task note agenda profile brain model key budget acp docs completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format" -- "$cur"))
     return
   fi
   local subs="" flags=""
@@ -36,6 +37,7 @@ _eri() {
     key) subs="set rm status"; flags="--stdin" ;;
     budget) subs="show set"; flags="--per-conversation --per-month --provider" ;;
     acp) subs=""; flags="--access --profile" ;;
+    docs) subs="sync status"; flags="--pack --url --prune" ;;
     completion) subs="bash zsh fish"; flags="" ;;
     *) return ;;
   esac

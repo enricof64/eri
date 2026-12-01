@@ -11,10 +11,11 @@ _eri() {
     --access) compadd -- ask auto plan; return ;;
     --output-format) compadd -- text json stream-json; return ;;
     --when) compadd -- today overdue week; return ;;
-    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out|--per-conversation|--per-month) return ;;
+    --pack) compadd -- lite full; return ;;
+    --profile|--space|--ticket|--provider|--pair|--model|--base-url|--due|--title|--server|--key-env|--context|--price-in|--price-out|--per-conversation|--per-month|--url) return ;;
   esac
   if [[ -z $cmd ]]; then
-    compadd -- login logout update doctor sync remote about ask task note agenda profile brain model key budget acp completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format
+    compadd -- login logout update doctor sync remote about ask task note agenda profile brain model key budget acp docs completion --color --lang --no-anim --access --profile --space --ticket --version --help --output-format
     return
   fi
   local -a subs flags
@@ -36,6 +37,7 @@ _eri() {
     key) subs=(set rm status); flags=(--stdin) ;;
     budget) subs=(show set); flags=(--per-conversation --per-month --provider) ;;
     acp) subs=(); flags=(--access --profile) ;;
+    docs) subs=(sync status); flags=(--pack --url --prune) ;;
     completion) subs=(bash zsh fish); flags=() ;;
     *) return ;;
   esac

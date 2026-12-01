@@ -130,15 +130,20 @@ class ShardWriter:
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         self.db.execute("INSERT INTO fts(fts) VALUES('optimize')")
         self.db.commit()
+        # a finished shard is a single plain file: a reader (another machine, a read-only mount) must not need a -wal/-shm
+        self.db.execute("PRAGMA journal_mode=DELETE")
         self.db.close()
         self._vec.close(); self._scale.close()
-        sha = hashlib.sha256()
-        with open(self.p_db, "rb") as f:
-            for b in iter(lambda: f.read(1 << 20), b""):
-                sha.update(b)
+        files = {}
+        for ext, path in (("sqlite", self.p_db), ("vec", self.p_vec), ("scale", self.p_scale)):
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for b in iter(lambda: f.read(1 << 20), b""):
+                    h.update(b)
+            files[ext] = {"size": os.path.getsize(path), "sha256": h.hexdigest()}
         m = dict(manifest)
         m.update(source=self.source, units=self.count, dim=self.dim, schema=SCHEMA_VERSION,
-                 sha256=sha.hexdigest(), built=time.strftime("%Y-%m-%d"),
+                 sha256=files["sqlite"]["sha256"], files=files, built=time.strftime("%Y-%m-%d"),
                  bytes=sum(os.path.getsize(p) for p in (self.p_db, self.p_vec, self.p_scale)))
         for ext, newp in (("sqlite", self.p_db), ("vec", self.p_vec), ("scale", self.p_scale)):
             final = self.dir / f"{self.source}.{ext}"

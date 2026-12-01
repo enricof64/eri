@@ -250,6 +250,20 @@ A saved yes never covers a command with `;`, `&&`, `|`, `$(…)` or a redirectio
 guard after private data, and does nothing for a turn started from the web. A repository may add a `deny` list in
 `.eri/permissions.json`; its `allow` is ignored (the agent could write it).
 
+## Offline docs pack (SPEC 781.6)
+
+`eri docs sync [--pack lite|full] [--url URL] [--prune]` downloads a pack of technical documentation (Stack Overflow good answers,
+DevDocs, MDN, man pages, PEPs, tldr, the docs of our tools) into `~/.eri/docs` (`ERI_DOCS_DIR`) from your docs server
+(`ERI_DOCS_URL`, token in `ERI_DOCS_TOKEN`). It is resumable, checks every file against the server's sha256, and does nothing when the
+pack is current. `eri docs status` shows what is on this machine. `lite` is about 3-4 GB, `full` about 13 GB.
+
+When the folder holds a pack, a session gets `docs_search` and `docs_open`: the same tools as ERI Code, with the same budget per turn
+(4 searches, 3 opens), the same `copy:` flag on every result and a `Sources:` footer added to the final answer by eri itself, from the
+tool log. They work with no server and no network. Keyword search always works; vector search also needs a local embedding server
+(`ERI_DOCS_EMBED_URL`, model `bge-m3` by default: `llama-server --embedding -m bge-m3-Q8_0.gguf`), and the header of a result says
+`mode: keyword` when it is off. A shard built on this machine and marked local-only (for example documentation you may not
+redistribute) is never replaced, removed or uploaded by `sync`. Needs Node 22.19+ with the built-in `node:sqlite` (FTS5 verified on Node 24).
+
 ## Built on Pi
 
 eri is built on [Pi](https://github.com/earendil-works/pi) (MIT, © 2025 Mario

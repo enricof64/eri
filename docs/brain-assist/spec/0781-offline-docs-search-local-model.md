@@ -419,3 +419,20 @@ all NOT activated), `docs_search` / `docs_open` / `docs_sources` in eri-coding-m
 60 calls per session; keyed by `X-Eri-Session` and `X-Eri-Turn`), the `copy:` flag and licence in every result, the Sources footer appended by the
 ERI Code runner from the tool log, and rule 12 of the working principles. Not in phase 1: QuERI and direct MCP clients do not get the footer
 (nothing calls `docs_sources` for them yet), the laptop pack (PR 2), the ERI Chat wrappers (PR 3).
+
+### 781.13 Phase 2: the portable pack (2026-11-30)
+
+Implemented: `eri docs sync|status` and the `docs_search` / `docs_open` tools over a local pack, `eri-pi/core/src/docs/`.
+- Reader: `node:sqlite` (loaded on first use; FTS5 verified on Node 24.16, NOT on Node 22) for the keyword leg, a TypedArray loop over the int8 vectors
+  (1024-row blocks) for the dense leg, RRF as on the server, no cross-encoder. `mode: keyword` or `hybrid` is in every result header. The query is embedded by
+  an OpenAI-compatible endpoint (`ERI_DOCS_EMBED_URL`, a local `llama-server --embedding`); the shard's manifest names the embedder and a different one
+  turns the dense leg off for that shard. A shard with no embedder is keyword-only.
+- Same budget (4/3/4000, 60 per session), same result text, same `copy:` flags and licences as the server; the `Sources:` footer is appended to the final
+  assistant message from the tool log (`message_end`), once.
+- Server side: `/v1/pack?profile=` (lists what a client may download; `lite` = DevDocs, MDN, man, PEP, tldr, our docs, hot tier of Stack Overflow; `full` =
+  the same with the full Stack Overflow shard plus the Stack Exchange sites) and `/v1/file/<name>` with HTTP Range. Every shard manifest now carries size and
+  sha256 of its three files; finished shards are plain files (no WAL). The builder derives `so-hot` (accepted answer and score >= 10) after building `so`.
+- `eri docs sync`: resumable, sha256-verified, free-space check, a no-op when current. A shard flagged `local_only` is never listed by the server, never
+  replaced or removed by `sync` (also when a server lists it) and never part of a release.
+- Not done: building the Xcode documentation shard (`swiftui-xcode`) on the Mac from Xcode's own cache (the format and the exclusion are in place, the extractor is not);
+  the pack is not in any release or in the public repository; vector search on a laptop needs a second `llama-server --embedding` process (about 0.6 GB for the Q8 file).

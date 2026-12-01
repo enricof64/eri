@@ -8,6 +8,7 @@
  *   eri update [--check]        the latest eri of the ERI server
  *   eri [--color C] [--lang L] [Pi's options and messages]
  */
+import type { DocsArgs } from "./docs-cmd.ts";
 import "./commands.ts";
 import { commandSpec, globalFlagSpecs, isCommandName } from "./registry.ts";
 import type { ModelArgs } from "./model-cmd.ts";
@@ -41,6 +42,8 @@ export interface EriArgs {
   keyArgs?: KeyArgs;
   /** `eri budget show|set` (SPEC §789.7). */
   budgetArgs?: BudgetArgs;
+  /** `eri docs sync|status [--pack lite|full] [--url URL] [--prune]` (SPEC 781). */
+  docsArgs?: DocsArgs;
   /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
   profileName?: string;
   profileServer?: string;

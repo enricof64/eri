@@ -10,7 +10,10 @@ from typing import Optional
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from fastapi.responses import FileResponse
+
 from .embedder import Embedder
+from .profiles import PROFILES, pack_listing, servable
 from .search import DocsIndex
 
 INDEX_DIR = os.getenv("DOCS_INDEX_DIR", "/index")
@@ -95,3 +98,20 @@ def manifest() -> dict:
 def reload() -> dict:
     index().reload()
     return index().stats()
+
+
+@app.get("/v1/pack", dependencies=[Depends(auth)])
+def pack(profile: str = "lite") -> dict:
+    """What a laptop may download for a profile (shards flagged local_only are never listed)."""
+    if profile not in PROFILES:
+        raise HTTPException(404, f"unknown profile (one of: {', '.join(PROFILES)})")
+    return pack_listing(INDEX_DIR, profile)
+
+
+@app.get("/v1/file/{name}", dependencies=[Depends(auth)])
+def file(name: str) -> FileResponse:
+    """One shard file, with HTTP Range (resumable); the name is validated and local_only shards are refused."""
+    p = servable(INDEX_DIR, name)
+    if p is None:
+        raise HTTPException(404, "no such file")
+    return FileResponse(p, media_type="application/octet-stream", filename=name)

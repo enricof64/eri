@@ -5,6 +5,7 @@
 import "./advisor-hints.ts";
 import "./checkpoints.ts";
 import "./claude-compat.ts";
+import "./docs/module.ts";
 import "./hooks.ts";
 import "./loopguard.ts";
 import "./security-review.ts";

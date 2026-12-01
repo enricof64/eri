@@ -1,0 +1,26 @@
+{
+ "built": "2026-11-30",
+ "bytes": 44044,
+ "dim": 1024,
+ "embedder": "fake-trigram@1",
+ "family": "so",
+ "files": {
+  "scale": {
+   "sha256": "8a912d49f10a24896a617b367e8fd4a2670795a720aaab707b20b546822a4063",
+   "size": 12
+  },
+  "sqlite": {
+   "sha256": "4d6ae52ccd9c83f6f51cf2d19347e9c0fc2bc401e24fd175fd7512a0b561d9ab",
+   "size": 40960
+  },
+  "vec": {
+   "sha256": "beded88579689c631f54dbe13edfc03e12b1ca70fa0b5c2d18d806f796d1333b",
+   "size": 3072
+  }
+ },
+ "schema": 1,
+ "sha256": "4d6ae52ccd9c83f6f51cf2d19347e9c0fc2bc401e24fd175fd7512a0b561d9ab",
+ "source": "so-hot",
+ "tier": "hot",
+ "units": 3
+}

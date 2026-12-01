@@ -48,6 +48,7 @@ import { RemoteClient, RemoteGate, installRemote, readRemoteState, type RemoteOp
 import { RemoteApprovals, readPinned, remoteApprovalsOn } from "./remote/approval.ts";
 import { RemoteQuestions } from "./remote/questions.ts";
 import { Redactor } from "./sync/redact.ts";
+export * from "./docs/index.ts";
 export { MAX_TTL_S, RemoteApprovals, commandHash, fingerprintOf, frameText, parseFrame, pinKey, readPinned, remoteApprovalsOn, unpinKey, validPublicKey, type ApprovalFrame, type PinnedKey, type Question } from "./remote/approval.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import "./modules.ts";
