@@ -32,6 +32,7 @@
     <string name="account_sb_not_shared">ERI Brain non ha condiviso un profilo.</string>
     <string name="account_qr_camera_denied">Senza fotocamera: incolla nel campo il contenuto del QR o il token.</string>
     <string name="account_qr_invalid">Non è un QR di profilo: %1$s</string>
+    <string name="account_logout_body_generic">Dovrai accedere di nuovo per usare questa app. Sul telefono non resta nient\'altro.</string>
     <string name="account_logout">Esci</string>
     <string name="account_logout_title">Uscire da «%1$s»?</string>
     <string name="account_logout_server_note">Il token viene cancellato da questo telefono. Sul server resta valido finché non lo revochi (dashboard → Impostazioni → Accessi).</string>

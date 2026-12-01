@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.shared
 
+import io.github.enricof64.eri.shared.profile.AccountManager
+import io.github.enricof64.eri.shared.profile.FirstOfSecretStorage
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import io.github.enricof64.eri.shared.profile.InMemorySecretStorage
 import io.github.enricof64.eri.shared.profile.KeychainGroups
@@ -14,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** A Keychain group that refuses every write (no entitlement, unsigned build): it reads back nothing. */
 private class RefusingSecretStorage : SecretStorage {
@@ -22,7 +25,64 @@ private class RefusingSecretStorage : SecretStorage {
     override fun remove(key: String) = Unit
 }
 
+/** A Keychain that answers with an error (e.g. errSecMissingEntitlement) to everything. */
+private class ThrowingSecretStorage : SecretStorage {
+    override fun get(key: String): String? = error("-34018")
+    override fun put(key: String, value: String) = error("-34018")
+    override fun remove(key: String) = error("-34018")
+}
+
 class SharedLoginTest {
+
+    @Test fun legacyOnlyLoginSurvives() {
+        val own = InMemorySecretStorage(); own.put("k", "old")
+        val s = MigratingSecretStorage(RefusingSecretStorage(), own)
+        assertEquals("old", s.get("k")); assertEquals("old", s.get("k"))
+    }
+
+    @Test fun sharedOnlyLoginWorks() {
+        val shared = InMemorySecretStorage(); shared.put("k", "new")
+        assertEquals("new", MigratingSecretStorage(shared, InMemorySecretStorage()).get("k"))
+    }
+
+    @Test fun aKeychainErrorFallsBackToTheLegacyItem() {
+        val own = InMemorySecretStorage(); own.put("k", "old")
+        val s = MigratingSecretStorage(ThrowingSecretStorage(), own)
+        assertEquals("old", s.get("k"))
+        assertEquals("old", own.get("k"))
+        s.put("k2", "x")                                   // a failing primary never loses a new login either
+        assertEquals("x", s.get("k2"))
+        s.remove("k")                                      // and a failing store does not block the removal
+        assertNull(own.get("k"))
+    }
+
+    @Test fun aLegacyErrorIsNotFatal() {
+        assertNull(MigratingSecretStorage(InMemorySecretStorage(), ThrowingSecretStorage()).get("k"))
+    }
+
+    @Test fun legacyTokenInAnyOldGroupIsFound() {
+        val own = InMemorySecretStorage(); val wildcard = InMemorySecretStorage()
+        wildcard.put("k", "wild")
+        val s = MigratingSecretStorage(InMemorySecretStorage(), FirstOfSecretStorage(listOf(own, wildcard)))
+        assertEquals("wild", s.get("k"))
+        assertNull(wildcard.get("k"))                      // moved only after the shared copy read back
+        wildcard.put("j", "w"); s.remove("j"); assertNull(wildcard.get("j"))
+    }
+
+    @Test fun wildcardDefaultGroupGivesTheTeamPrefix() {
+        assertEquals("ABCDE12345", KeychainGroups.teamPrefix("ABCDE12345.*", "io.github.enricof64.eri.chat.ios"))
+        assertEquals("ABCDE12345.*", KeychainGroups.wildcard("ABCDE12345"))
+    }
+
+    @Test fun logoutWithNoTokenStillResetsTheState() = runTest {
+        val store = PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage())
+        store.save(Profile("p1", "Chiara", serverUrl = "https://assist.example.org"), null)   // profile, no token
+        assertNull(store.token("p1"))
+        val m = AccountManager(store, { _, _ -> error("not used") })
+        m.logout("p1")
+        assertTrue(store.state.value.profiles.isEmpty())
+        assertNull(store.state.value.active)               // the UI shows the sign-in screen
+    }
 
     @Test fun oldTokenIsReadFromTheOwnGroupAndMovedToTheSharedOne() {
         val shared = InMemorySecretStorage(); val own = InMemorySecretStorage()

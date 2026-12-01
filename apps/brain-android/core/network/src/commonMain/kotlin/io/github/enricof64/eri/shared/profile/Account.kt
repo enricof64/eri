@@ -333,7 +333,8 @@ class AccountController(
             it.copy(logout = LogoutUi(p.id, p.name, LogoutUi.Step.CHECKING, canKeepLocal = hooks.canKeepLocal))
         }
         scope.launch {
-            val n = hooks.unsynced(p)
+            // A failing count must not leave the dialog spinning: the plain confirmation is shown instead.
+            val n = try { hooks.unsynced(p) } catch (e: CancellationException) { throw e } catch (_: Exception) { 0 }
             _state.update { s ->
                 val l = s.logout ?: return@update s
                 s.copy(logout = l.copy(step = if (n > 0) LogoutUi.Step.UNSYNCED else LogoutUi.Step.CONFIRM, unsynced = n))

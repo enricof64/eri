@@ -190,7 +190,9 @@ sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
   case "$bid" in
     *.ios)
       local team; team="$(plutil -extract application-identifier raw -o - "$ent")"; team="${team%%.*}"
-      plutil -replace keychain-access-groups -json "[\"$team.$bid\",\"$team.io.github.enricof64.eri.shared\"]" "$ent" ;;
+      # Also `<TEAM>.*`: builds signed with the bare wildcard profile saved their tokens there, and a group missing from the
+      # signature makes those items unreadable (the login looks lost). The profile carries the wildcard, so it is allowed.
+      plutil -replace keychain-access-groups -json "[\"$team.$bid\",\"$team.io.github.enricof64.eri.shared\",\"$team.*\"]" "$ent" ;;
   esac
   codesign --force --sign "$2" --keychain "$KC" --entitlements "$ent" --generate-entitlement-der "$b"
   echo "signed $bid"

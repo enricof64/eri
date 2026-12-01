@@ -162,7 +162,11 @@ object IosKeychain {
             if (prefix == null || bundleId == null) KeychainSecretStorage()
             else MigratingSecretStorage(
                 primary = KeychainSecretStorage(accessGroup = KeychainGroups.shared(prefix)),
-                legacy = KeychainSecretStorage(accessGroup = KeychainGroups.own(prefix, bundleId)),
+                legacy = FirstOfSecretStorage(listOf(
+                    KeychainSecretStorage(accessGroup = KeychainGroups.own(prefix, bundleId)),
+                    // Tokens saved by builds signed with the wildcard profile alone live in `<TEAM>.*`.
+                    KeychainSecretStorage(accessGroup = KeychainGroups.wildcard(prefix)),
+                )),
             )
         SharedLoginHub.offers = SharedLoginOffers(storage)
         return storage

@@ -5,8 +5,12 @@ import androidx.compose.runtime.remember
 import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.LogoutHooks
 import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.account_logout_body_generic
+import io.github.enricof64.eri.ui.account.AccountDialogs
 import io.github.enricof64.eri.ui.account.AccountSection
 import io.github.enricof64.eri.ui.account.AccountViewModel
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * What signing out of ERI Task on iOS loses and how it is handled (as Android's `TasksApplication.logoutHooks`): unsynced
@@ -29,4 +33,6 @@ internal class TaskLogoutHooks(
 internal fun TaskAccountCard(accounts: AccountManager, hooks: LogoutHooks) {
     val vm = remember(accounts) { AccountViewModel(accounts, hooks) }
     AccountSection(vm, online = true)
+    // Without the dialogs host, «Esci» and «Cambia token» opened a dialog nobody drew: the buttons did nothing.
+    AccountDialogs(vm, secondBrainPackage = null, logoutBody = stringResource(Res.string.account_logout_body_generic))
 }
