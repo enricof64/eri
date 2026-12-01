@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Settings → «Local models»: the one list and the per-surface sampling (owner only). See `local_models`.
 
-    GET   /v1/models/local                    models (discovered + registry + stored), defaults, sampling, ranges
-    PATCH /v1/models/local/models/{id}        {chat?, code?, queri?, users?, sampling?}
+    GET   /v1/models/local                    the models of the ONE configured LLM endpoint (`GET /v1/models`) + stored choices, defaults, sampling, ranges
+    PATCH /v1/models/local/models/{id}        {label?, chat?, code?, queri?, users?, sampling?}
     PUT   /v1/models/local/sampling/{surface} {plain?: {...}, think?: {...}}  (empty = back to the defaults)
-    PUT   /v1/models/local/nicknames/{nick}   {model, create?}  the llama-swap model behind a `local[-role]` nickname
     PUT   /v1/models/local/defaults           {chat?, code?, queri?}  ('' clears)
 """
 from __future__ import annotations
@@ -41,18 +40,17 @@ async def _document() -> Dict[str, Any]:
     except model_registry.RegistryError:
         reg = None
     for mid, m in (reg.models.items() if reg else ()):
-        if not m.paid and mid not in by_id and mid in {r["id"] for r in model_registry.local_rows()}:
-            by_id[mid] = {"id": mid, "upstream": m.upstream, "vision": m.vision, "size": None, "mtp": False,
-                          "loaded": None}
+        if m.paid:
+            by_id.pop(mid, None)        # an API model has its own page (Settings > My models), not this list
+        elif mid not in by_id and mid in {r["id"] for r in model_registry.local_rows()}:
+            by_id[mid] = {"id": mid, "name": "", "vision": m.vision, "size": None, "context": None}
     for mid in st["models"]:
-        by_id.setdefault(mid, {"id": mid, "upstream": mid, "vision": False, "size": None, "mtp": False,
-                               "loaded": None})
+        by_id.setdefault(mid, {"id": mid, "name": "", "vision": False, "size": None, "context": None})
     rows = []
     for mid, d in sorted(by_id.items()):
         m = reg.models.get(mid) if reg else None
-        row = {**d, "nickname": mid,
-               "label": m.label if m else model_registry.display_name(mid, False),
-               "model_label": model_registry.display_name(d.get("model") or mid, False),
+        row = {**d,
+               "label": m.label if m else model_registry.display_name(d.get("name") or mid, False),
                "in_registry": bool(m), "vision": bool(d.get("vision") or (m and m.vision)),
                "surfaces": {s: bool(m is not None and local_models.surface_ok(mid, s) and (
                    (s == "chat" and "chat" in m.uses) or (s != "chat" and "code" in m.uses))) for s in
@@ -62,25 +60,8 @@ async def _document() -> Dict[str, Any]:
         rows.append(row)
     return {"models": rows, "defaults": st["defaults"], "sampling": local_models.sampling_view(),
             "ranges": {k: {"min": v[0], "max": v[1], "integer": v[2]} for k, v in local_models.RANGES.items()},
-            "surfaces": list(local_models.SURFACES), "swap_models": found.get("swap_models") or [], "problem": found.get("problem"),
+            "surfaces": list(local_models.SURFACES), "problem": found.get("problem"),
             "note": "Seed rows (ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS) are the defaults; what is saved here overrides them."}
-
-
-class NicknamePut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    model: str
-    create: bool = False
-
-
-@router.put("/nicknames/{nickname}")
-async def put_nickname(nickname: str, req: NicknamePut, p: Principal = Depends(require_principal)):
-    """Point `local[-role]` at another llama-swap model (LiteLLM `/model/update`, live, no restart)."""
-    who = _owner(p)
-    try:
-        res = await local_models.set_nickname_model(who, nickname, req.model, req.create)
-    except local_models.LocalModelsError as e:
-        raise _fail(e)
-    return {**(await _document()), "warnings": res["warnings"]}
 
 
 @router.get("")
@@ -91,6 +72,7 @@ async def get_local(p: Principal = Depends(require_principal)):
 
 class ModelPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    label: Optional[str] = None
     chat: Optional[bool] = None
     code: Optional[bool] = None
     queri: Optional[bool] = None

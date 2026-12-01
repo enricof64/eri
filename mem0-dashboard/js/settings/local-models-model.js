@@ -13,11 +13,7 @@ export function normalize(raw) {
     label: String(m.label || m.id),
     vision: !!m.vision,
     size: m.size || '',
-    mtp: !!m.mtp,
-    model: String(m.model || ''),
-    modelLabel: String(m.model_label || m.model || ''),
-    thinking: m.thinking && typeof m.thinking === 'object' ? m.thinking : {},
-    loaded: m.loaded === true ? true : m.loaded === false ? false : null,
+    context: Number.isFinite(m.context) ? m.context : 0,
     inRegistry: !!m.in_registry,
     surfaces: Object.fromEntries(SURFACES.map(s => [s, !!(m.surfaces && m.surfaces[s])])),
     users: Array.isArray(m.users) ? m.users.map(String) : [],
@@ -28,8 +24,7 @@ export function normalize(raw) {
     return [m, { effective: cell.effective || {}, defaults: cell.default || {}, stored: cell.stored || {} }];
   }))]));
   const ranges = d.ranges && typeof d.ranges === 'object' ? d.ranges : {};
-  const swapModels = (Array.isArray(d.swap_models) ? d.swap_models : []).map(String);
-  return { models, swapModels, defaults: d.defaults || {}, sampling, ranges, problem: d.problem || null };
+  return { models, defaults: d.defaults || {}, sampling, ranges, problem: d.problem || null };
 }
 
 /** The people field: «enrico, chiara» → ['enrico','chiara'], empty = everybody (the household default). */
@@ -64,23 +59,11 @@ export function samplingBody(values, ranges) {
   return out;
 }
 
-/** PATCH body of a model row from its switches and people field. */
-export function modelPatch(switches, usersText) {
+/** PATCH body of a model row from its name, switches and people field. */
+export function modelPatch(switches, usersText, label = null) {
   const body = {};
+  if (label !== null && label !== undefined) body.label = String(label).trim();   // null = unchanged, '' = back to the default name
   for (const s of SURFACES) body[s] = !!switches[s];
   body.users = parseUsers(usersText);
   return body;
-}
-
-/** `local` or `local-<role>`: the nickname convention (eri-* is reserved for Brain API models). */
-export const NICKNAME_RX = /^local(-[a-z0-9][a-z0-9-]{0,30})?$/;
-
-/** A nickname's own thinking defaults as one short line: «thinking off · effort low» ('' when it sets none). */
-export function thinkingLine(thinking, label) {
-  const t = thinking || {};
-  const parts = [];
-  if (t.enable_thinking === false) parts.push(label.off);
-  else if (t.enable_thinking === true) parts.push(label.on);
-  if (t.reasoning_effort) parts.push(`${label.effort} ${t.reasoning_effort}`);
-  return parts.join(' · ');
 }

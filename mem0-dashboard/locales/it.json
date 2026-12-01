@@ -691,7 +691,7 @@
         "ctx_saved": "Limiti del contesto salvati",
         "config_title": "Endpoint dei modelli",
         "local_title": "Modelli locali",
-        "local_note": "Un solo elenco per ERI Chat, ERI Code e QuERI: qui accendi o spegni un modello per ogni superficie e tutte e tre lo seguono, senza riavvio. I modelli di ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS sono i valori di partenza; ciò che salvi qui li sostituisce.",
+        "local_note": "I modelli elencati sono quelli che il tuo endpoint LLM offre su /v1/models (imposta LLM_BASE_URL e LLM_API_KEY; qualsiasi server compatibile OpenAI). Scegli qui quali usano ERI Chat, ERI Code e QuERI e dai a ciascuno un nome leggibile: tutte e tre seguono, senza riavvio. ERI Brain non gestisce il server LLM. I modelli di ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS sono i valori di partenza; ciò che salvi qui li sostituisce.",
         "local_col_model": "Modello",
         "local_col_info": "Info",
         "local_col_chat": "Chat",
@@ -699,9 +699,6 @@
         "local_col_queri": "QuERI",
         "local_col_people": "Persone (vuoto = tutti)",
         "local_vision": "visione",
-        "local_mtp": "MTP",
-        "local_loaded": "caricato",
-        "local_on_demand": "on demand",
         "local_not_in_registry": "non ancora offerto",
         "local_default_title": "Modello predefinito per superficie",
         "local_default_none": "Predefinito del server",
@@ -723,12 +720,7 @@
         "local_error": "Modelli locali: {message}",
         "local_forbidden": "Solo un proprietario può modificare i modelli locali.",
         "local_empty": "Nessun modello locale trovato.",
-        "local_search": "Filtra i modelli",
-        "local_col_behind": "Modello dietro al nickname",
-        "local_thinking_on": "ragionamento acceso",
-        "local_thinking_off": "ragionamento spento",
-        "local_effort": "impegno",
-        "local_legacy_name": "Nome storico: i modelli diretti si chiamano local[-ruolo]; eri-* è per i modelli API del Brain."
+        "local_search": "Filtra i modelli"
       },
       "role": {
         "chat": "Assistente conversazionale",

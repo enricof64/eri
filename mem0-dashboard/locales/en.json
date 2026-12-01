@@ -684,7 +684,7 @@
         "ctx_saved": "Context limits saved",
         "config_title": "Model endpoints",
         "local_title": "Local models",
-        "local_note": "One list for ERI Chat, ERI Code and QuERI: switch a model on or off per surface here and all three follow, with no restart. Models named in ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS are the starting values; what you save here overrides them.",
+        "local_note": "The models listed are what your LLM endpoint offers on /v1/models (set LLM_BASE_URL and LLM_API_KEY; any OpenAI-compatible server). Choose here which ones ERI Chat, ERI Code and QuERI use, and give each a readable name: all three follow, with no restart. ERI Brain does not manage the LLM server itself. Models named in ASSIST_CHAT_MODELS / ASSIST_CODE_MODELS are the starting values; what you save here overrides them.",
         "local_col_model": "Model",
         "local_col_info": "Info",
         "local_col_chat": "Chat",
@@ -692,9 +692,6 @@
         "local_col_queri": "QuERI",
         "local_col_people": "People (empty = everybody)",
         "local_vision": "vision",
-        "local_mtp": "MTP",
-        "local_loaded": "loaded",
-        "local_on_demand": "on demand",
         "local_not_in_registry": "not offered yet",
         "local_default_title": "Default model per surface",
         "local_default_none": "Server default",
@@ -716,12 +713,7 @@
         "local_error": "Local models: {message}",
         "local_forbidden": "Only an owner can edit the local models.",
         "local_empty": "No local model found.",
-        "local_search": "Filter models",
-        "local_col_behind": "Model behind the nickname",
-        "local_thinking_on": "thinking on",
-        "local_thinking_off": "thinking off",
-        "local_effort": "effort",
-        "local_legacy_name": "Legacy name: direct models are named local[-role]; eri-* is for Brain API models."
+        "local_search": "Filter models"
       },
       "role": {
         "chat": "Conversational assistant",

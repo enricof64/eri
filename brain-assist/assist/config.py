@@ -172,8 +172,10 @@ class Settings:
             mem0_api=e.get("MEM0_API", "http://mem0-api:8050").rstrip("/"),
             rag_api=e.get("RAG_API_URL", "http://eri-rag-api:8771").rstrip("/"),
             brain_rest_token=e.get("BRAIN_REST_TOKEN", "").strip(),
-            litellm_base=e.get("LITELLM_BASE", "http://litellm:4000/v1").rstrip("/"),
-            litellm_key=e.get("LITELLM_KEY", "").strip(),
+            # THE LLM endpoint: any OpenAI-compatible server (LiteLLM, llama-swap, vLLM, Ollama...). `LLM_BASE_URL` /
+            # `LLM_API_KEY` are the neutral names; LITELLM_BASE / LITELLM_KEY keep working
+            litellm_base=(e.get("LLM_BASE_URL") or e.get("LITELLM_BASE") or "http://litellm:4000/v1").strip().rstrip("/"),
+            litellm_key=(e.get("LLM_API_KEY") or e.get("LITELLM_KEY") or "").strip(),
             model_default=inst["model_default"],
             model_deep=inst["model_deep"],
             extract_model=e.get("EXTRACT_MODEL", "").strip(),

@@ -639,6 +639,8 @@ def local_rows(known: Optional[set] = None) -> List[Dict[str, Any]]:
     for mid, r in rows.items():
         st = local_models.stored(mid)
         if st is not None:
+            if st.get("label"):
+                r["label"] = display_name(str(st["label"]), False)
             r["uses"] = [u for u in USES if (st.get(u) if u in st else u in r["uses"])
                          or (u == "code" and st.get("queri"))]
         if not r["uses"]:

@@ -12,8 +12,9 @@ ERI Chat, ERI Code and QuERI show the SAME local models. The owner adds or edits
   (`/data/local_models.json`) and overrides the seed: per model, the switches «visible in Chat / Code /
   QuERI», the people it is limited to (empty = everybody, the household default), sampling overrides of
   that model; per surface, the default model and the sampling parameters.
-* **Discovery**: the models the UI offers are read from LiteLLM (`/model/info`), never hard-coded. A
-  discovered model enters the registry when the owner switches a surface on for it.
+* **Discovery**: the models the UI offers are what the ONE configured OpenAI-compatible endpoint lists on
+  `GET /v1/models` (any server: LiteLLM, llama-swap, vLLM, Ollama...), never hard-coded and never managed from here.
+  A discovered model enters the registry when the owner switches a surface on for it.
 
 Sampling (local models only: an API model keeps its provider's defaults). Resolution, last wins:
 
@@ -205,6 +206,12 @@ async def patch_model(actor: str, model_id: str, patch: Dict[str, Any]) -> Dict[
         for s in SURFACES:
             if s in patch and patch[s] is not None:
                 row[s] = bool(patch[s])
+        if "label" in patch:
+            label = str(patch["label"] or "").strip()[:60]
+            if label:
+                row["label"] = label
+            else:
+                row.pop("label", None)
         if "users" in patch:
             users = [str(u).strip().lower() for u in (patch["users"] or []) if str(u).strip()]
             if len(users) > MAX_USERS:
@@ -264,143 +271,56 @@ async def put_defaults(actor: str, defaults: Dict[str, Optional[str]]) -> Dict[s
     return doc["defaults"]
 
 
-# ── discovery (LiteLLM + llama-swap), for the settings page ─────────────────
+# ── discovery: ONE OpenAI-compatible endpoint, `GET /v1/models` ──────────────
+# ERI Brain never manages the LLM layer (llama-swap, LiteLLM, vLLM, Ollama...): it connects to one endpoint
+# (`LLM_BASE_URL` + `LLM_API_KEY`, see config) and lists what it offers. Extra fields some servers add to
+# `/v1/models` are used when present and ignored when not.
 
 _SIZE_RX = re.compile(r"(?<![a-z0-9])(\d{1,3}(?:\.\d)?)b(?![a-z])", re.I)
-_NOT_CHAT = ("embedding", "audio_transcription", "audio_speech", "image_generation", "rerank", "moderation")
+#: not a chat model (embedding, speech, rerank...): left out of the list, by the server's own `type`/`mode` when it
+#: says, else by name
+_NOT_CHAT_KIND = {"embedding", "embeddings", "rerank", "audio_transcription", "audio_speech", "tts", "stt", "image_generation"}
+_NOT_CHAT_NAME = re.compile(r"(embed|rerank|whisper|(^|[-_/])tts|(^|[-_/])stt|speech|parakeet|(^|[-_/])bge)", re.I)
 
 
-#: a direct (llama-swap / LLM) model is a ROLE nickname: `local`, `local-nothink`, `local-keyboard`, `local-uncensored`.
-#: `eri-*` is reserved for API models that point at the Brain (the harness), see docs/operate/model-names.md
-NICKNAME_RX = re.compile(r"^local(-[a-z0-9][a-z0-9-]{0,30})?$")
-#: weights do not belong in a nickname (the owner swaps the model behind it): a warning, never an error
-_WEIGHT_WORDS = ("qwen", "gemma", "llama", "mistral", "heretic", "thinkingcap", "deepseek", "phi", "glm", "gpt-oss")
-
-
-def check_nickname(name: str) -> List[str]:
-    """Warnings for a valid nickname; LocalModelsError when it breaks the convention."""
-    name = (name or "").strip()
-    if name.startswith("eri-") or name == "eri":
-        raise LocalModelsError("eri-* is reserved for API models that point at the Brain; a direct model is local[-role]")
-    if not NICKNAME_RX.match(name):
-        raise LocalModelsError("a nickname is `local` or `local-<role>` (lowercase letters, digits, dashes)")
-    hits = [w for w in _WEIGHT_WORDS if w in name]
-    return [f"the name mentions the weights ({', '.join(hits)}): a nickname names a role, the model behind it can change"] if hits else []
-
-
-def thinking_defaults(deployment: Dict[str, Any]) -> Dict[str, Any]:
-    """The thinking parameters that belong to the nickname itself (`local-nothink` = enable_thinking false)."""
-    params = deployment.get("litellm_params") or {}
-    out: Dict[str, Any] = {}
-    for src in (params.get("extra_body") or {}, params):
-        kw = (src.get("chat_template_kwargs") if isinstance(src, dict) else None) or {}
-        for k in ("enable_thinking", "reasoning_effort"):
-            if k in kw:
-                out[k] = kw[k]
-    if "reasoning_effort" in params:
-        out["reasoning_effort"] = params["reasoning_effort"]
-    return out
-
-
-def swap_id(upstream: str) -> str:
-    """`openai/qwen38-27b` -> `qwen38-27b`: the llama-swap model id behind a LiteLLM deployment."""
-    return upstream.split("/", 1)[1] if "/" in upstream else upstream
-
-
-def describe(deployment: Dict[str, Any], loaded: Optional[set]) -> Optional[Dict[str, Any]]:
-    """One LiteLLM deployment as a settings row, or None when it is not a local chat model."""
-    alias = str(deployment.get("model_name") or "")
-    info = deployment.get("model_info") or {}
-    params = deployment.get("litellm_params") or {}
-    if not alias or info.get("eri_paid") or str(info.get("mode") or "chat") in _NOT_CHAT:
+def describe(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """One `/v1/models` entry as a settings row, or None when it is not a chat model. Only `id` is required; `name`,
+    `max_model_len` / `context_length`, `capabilities` and `modalities` are read when the server sends them."""
+    mid = str(item.get("id") or "")
+    kind = str(item.get("type") or item.get("mode") or "").lower()
+    if not mid or kind in _NOT_CHAT_KIND or _NOT_CHAT_NAME.search(mid):
         return None
-    upstream = str(params.get("model") or alias)
-    kind = upstream.split("/", 1)[0] if "/" in upstream else ""
-    if kind in ("anthropic", "openrouter", "gemini", "mistral", "azure", "bedrock", "vertex_ai"):
-        return None
-    name = upstream.rsplit("/", 1)[-1]
-    m = _SIZE_RX.search(name) or _SIZE_RX.search(alias)
-    return {"id": alias, "upstream": upstream, "model": swap_id(upstream), "deployment": info.get("id") or "",
-            "thinking": thinking_defaults(deployment),
-            "vision": bool(info.get("supports_vision")),
-            "size": (m.group(1) + "B") if m else None,
-            "mtp": bool(info.get("eri_mtp")) or "mtp" in name.lower(),
-            "loaded": (name in loaded or alias in loaded) if loaded is not None else None}
+    caps = [str(c).lower() for c in (item.get("capabilities") or []) if isinstance(c, (str, int))]
+    mods = item.get("modalities") or (item.get("architecture") or {}).get("input_modalities") or []
+    ctx = next((item[k] for k in ("max_model_len", "context_length", "context_window", "n_ctx")
+                if isinstance(item.get(k), int) and item[k] > 0), None)
+    m = _SIZE_RX.search(mid)
+    return {"id": mid, "name": str(item.get("name") or "")[:80],
+            "vision": "vision" in caps or "image" in [str(x).lower() for x in mods if isinstance(x, str)],
+            "size": (m.group(1) + "B") if m else None, "context": ctx}
 
 
 async def discover() -> Dict[str, Any]:
-    """`{models: [...], problem}`: best effort. LiteLLM says which models exist; llama-swap (`/running`) says which
-    are loaded now. Size and MTP come from the name (LiteLLM has no such field): a hint, not a measurement."""
-    from . import http, paid_models
+    """`{models, problem}` from the one configured endpoint. A server that does not answer is a `problem` text for the
+    page, never an exception: the list then shows what is already in the registry."""
+    from . import http
     from .config import settings
-    url, admin = paid_models.litellm_admin()
-    key = admin or settings().litellm_key
-    problem = None
-    rows: List[Dict[str, Any]] = []
+    base, key = settings().litellm_base, settings().litellm_key
+    problem, rows = None, []
     try:
-        r = await http.client().get(f"{url}/model/info", timeout=15,
+        r = await http.client().get(f"{base}/models", timeout=15,
                                     headers={"Authorization": f"Bearer {key}"} if key else {})
         if r.status_code >= 300:
-            problem = f"LiteLLM refused the model list (HTTP {r.status_code})"
+            problem = f"the LLM endpoint refused the model list (HTTP {r.status_code})"
         else:
-            rows = [x for x in (r.json().get("data") or []) if isinstance(x, dict)]
+            data = r.json()
+            rows = [x for x in (data.get("data") if isinstance(data, dict) else None) or [] if isinstance(x, dict)]
     except Exception as e:  # noqa: BLE001
-        problem = f"LiteLLM unreachable ({type(e).__name__})"
-    loaded: Optional[set] = None
-    swap = os.getenv("LLAMA_SWAP_URL", "http://llama-swap:8080").rstrip("/")
-    try:
-        r = await http.client().get(f"{swap}/running", timeout=5)
-        if r.status_code < 300:
-            loaded = {str(x.get("model")) for x in (r.json().get("running") or []) if isinstance(x, dict)}
-    except Exception:  # noqa: BLE001 - llama-swap is optional: «loaded» stays unknown
-        loaded = None
-    swap_models: List[str] = []
-    try:
-        r = await http.client().get(f"{swap}/v1/models", timeout=5)
-        if r.status_code < 300:
-            swap_models = sorted({str(x.get("id")) for x in (r.json().get("data") or []) if isinstance(x, dict) and x.get("id")})
-    except Exception:  # noqa: BLE001 - the list of models to choose from is then empty
-        swap_models = []
+        problem = f"the LLM endpoint is unreachable ({type(e).__name__})"
     seen, out = set(), []
-    for d in rows:
-        row = describe(d, loaded)
+    for item in rows:
+        row = describe(item)
         if row and row["id"] not in seen:
             seen.add(row["id"])
             out.append(row)
-    return {"models": sorted(out, key=lambda x: x["id"]), "swap_models": swap_models, "problem": problem,
-            "ts": time.time()}
-
-
-async def set_nickname_model(actor: str, nickname: str, model: str, create: bool = False) -> Dict[str, Any]:
-    """Point the nickname at another llama-swap model through LiteLLM's own API (`STORE_MODEL_IN_DB`: no restart).
-    `create` registers a NEW nickname with the connection settings of an existing local one."""
-    from . import paid_models
-    warnings = check_nickname(nickname)
-    if not _ID_RX.match(model or ""):
-        raise LocalModelsError("invalid model id")
-    found = await discover()
-    if found["swap_models"] and model not in found["swap_models"]:
-        raise LocalModelsError(f"llama-swap has no model {model!r}")
-    cur = next((m for m in found["models"] if m["id"] == nickname), None)
-    if cur is None and not create:
-        raise LocalModelsError(f"no nickname {nickname!r}")
-    rows = await paid_models._deployments()
-    by_name = {d.get("model_name"): d for d in rows}
-    if cur is not None:
-        lid = cur.get("deployment")
-        if not lid:
-            raise LocalModelsError("LiteLLM reports no deployment id: change it in LiteLLM")
-        r = await paid_models._admin_call("PATCH", f"/model/{lid}/update", json={
-            "litellm_params": {"model": f"openai/{model}"}})
-    else:
-        template = next((by_name[m["id"]] for m in found["models"] if m["id"] in by_name
-                         and (by_name[m["id"]].get("litellm_params") or {}).get("api_base")), None)
-        if template is None:
-            raise LocalModelsError("no existing local model to copy the connection from")
-        params = {**template["litellm_params"], "model": f"openai/{model}"}
-        r = await paid_models._admin_call("POST", "/model/new", json={
-            "model_name": nickname, "litellm_params": params, "model_info": {"eri_local": True}})
-    if r.status_code >= 300:
-        raise LocalModelsError(f"LiteLLM refused the change (HTTP {r.status_code}); the mapping needs STORE_MODEL_IN_DB")
-    _audit(actor, "nickname", nickname=nickname, model=model, created=cur is None)
-    return {"nickname": nickname, "model": model, "warnings": warnings}
+    return {"models": sorted(out, key=lambda x: x["id"]), "problem": problem, "ts": time.time()}

@@ -6,9 +6,9 @@ import * as LM from '../js/settings/local-models-model.js';
 
 const DOC = {
   models: [
-    { id: 'local-a', label: 'A', vision: true, size: '27B', mtp: true, loaded: true, in_registry: true,
+    { id: 'local-a', label: 'A', vision: true, size: '27B', in_registry: true,
       surfaces: { chat: true, code: true, queri: false }, users: ['enrico'] },
-    { id: 'local-b', loaded: false, surfaces: {} },
+    { id: 'local-b', surfaces: {} },
     null, {},
   ],
   defaults: { code: 'local-a' },
@@ -22,7 +22,6 @@ test('normalize: rows, switches per surface, defaults for every surface and mode
   assert.deepEqual(d.models[0].surfaces, { chat: true, code: true, queri: false });
   assert.deepEqual(d.models[1].surfaces, { chat: false, code: false, queri: false });
   assert.equal(d.models[1].label, 'local-b');
-  assert.equal(d.models[1].loaded, false);
   assert.equal(d.sampling.chat.think.defaults.temperature, 0.8);
   assert.deepEqual(d.sampling.queri.plain, { effective: {}, defaults: {}, stored: {} });
   assert.deepEqual(LM.normalize(null).models, []);
@@ -56,14 +55,15 @@ test('modelPatch: the three switches and the people list', () => {
   assert.deepEqual(LM.modelPatch({}, ''), { chat: false, code: false, queri: false, users: [] });
 });
 
-test('nickname convention and the thinking line', () => {
-  for (const ok of ['local', 'local-nothink', 'local-uncensored']) assert.ok(LM.NICKNAME_RX.test(ok), ok);
-  for (const bad of ['eri-nothink', 'locale-1-high', 'Local', 'qwen38-27b']) assert.ok(!LM.NICKNAME_RX.test(bad), bad);
-  const label = { on: 'on', off: 'off', effort: 'effort' };
-  assert.equal(LM.thinkingLine({ enable_thinking: false }, label), 'off');
-  assert.equal(LM.thinkingLine({ enable_thinking: true, reasoning_effort: 'low' }, label), 'on · effort low');
-  assert.equal(LM.thinkingLine(null, label), '');
-  const d = LM.normalize({ models: [{ id: 'local', model: 'qwen38-27b', thinking: { enable_thinking: false } }], swap_models: ['a', 'b'] });
-  assert.deepEqual(d.swapModels, ['a', 'b']);
-  assert.equal(d.models[0].model, 'qwen38-27b');
+test('modelPatch: the label is sent only when it changed; empty clears it', () => {
+  assert.deepEqual(LM.modelPatch({ chat: true }, '', null), { chat: true, code: false, queri: false, users: [] });
+  assert.equal(LM.modelPatch({}, '', '  Fast  ').label, 'Fast');
+  assert.equal(LM.modelPatch({}, '', '').label, '');
+});
+
+test('normalize: only the standard /v1/models facts are needed', () => {
+  const d = LM.normalize({ models: [{ id: 'x', context: 32768 }, { id: 'y', context: 'big' }] });
+  assert.equal(d.models[0].context, 32768);
+  assert.equal(d.models[1].context, 0);
+  assert.equal(d.models[0].label, 'x');
 });

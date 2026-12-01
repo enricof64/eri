@@ -174,51 +174,15 @@ def api(fake, tmp_path, monkeypatch):
         st["relayed"].append(json.loads(req.content))
         return httpx.Response(200, content=b"data: [DONE]\n\n", headers={"content-type": "text/event-stream"})
     fake.routes["POST code-egress/v1/chat/completions"] = egress
-    fake.routes["GET llm/model/info"] = lambda req: httpx.Response(200, json={"data": [
-        {"model_name": "local-keyboard", "litellm_params": {
-            "model": "openai/qwen38-27b-thinkingcap", "api_base": "http://llama-swap:8080/v1",
-            "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}},
-         "model_info": {"supports_vision": True, "id": "dep-1"}},
-        {"model_name": "jarvis-embed", "litellm_params": {"model": "openai/bge-m3"}, "model_info": {"mode": "embedding"}}]})
-    monkeypatch.setenv("LITELLM_ADMIN_KEY", "adm")
-    st["patched"] = []
-    fake.routes["GET llama-swap/v1/models"] = lambda req: httpx.Response(200, json={"data": [
-        {"id": "qwen38-27b"}, {"id": "qwen38-heretic"}]})
-    fake.routes["PATCH llm/model/dep-1/update"] = lambda req: (st["patched"].append(json.loads(req.content)),
-                                                              httpx.Response(200, json={}))[1]
-    fake.routes["POST llm/model/new"] = lambda req: (st["patched"].append(json.loads(req.content)),
-                                                     httpx.Response(200, json={}))[1]
+    # a plain OpenAI-compatible server: only GET /v1/models, with a few of the optional extra fields
+    fake.routes["GET llm/v1/models"] = lambda req: httpx.Response(200, json={"object": "list", "data": [
+        {"id": "local-keyboard", "object": "model", "name": "Keyboard (fast)", "max_model_len": 32768},
+        {"id": "local-vision-9b", "object": "model", "capabilities": ["vision"]},
+        {"id": "bge-m3", "object": "model"}, {"id": "whisper-1", "object": "model"},
+        {"id": "plain-one", "object": "model"}]})
     yield st
     model_registry.reset()
     local_llm.reset()
-
-
-def test_nickname_convention():
-    assert local_models.check_nickname("local") == [] and local_models.check_nickname("local-nothink") == []
-    assert local_models.check_nickname("local-qwen-fast")             # a warning, not an error
-    for bad in ("eri-nothink", "eri", "qwen38", "Local", "local_x", "locale-1-high"):
-        with pytest.raises(local_models.LocalModelsError):
-            local_models.check_nickname(bad)
-
-
-def test_a_nickname_shows_its_model_and_thinking_defaults(client, api):
-    d = client.get("/v1/models/local", headers=OWNER).json()
-    row = {r["id"]: r for r in d["models"]}["local-keyboard"]
-    assert row["model"] == "qwen38-27b-thinkingcap" and row["thinking"] == {"enable_thinking": False}
-    assert row["nickname"] == "local-keyboard" and row["model_label"]
-    assert d["swap_models"] == ["qwen38-27b", "qwen38-heretic"]
-
-
-def test_pointing_a_nickname_at_another_model_goes_through_litellm(client, api):
-    r = client.put("/v1/models/local/nicknames/local-keyboard", json={"model": "qwen38-heretic"}, headers=OWNER)
-    assert r.status_code == 200, r.text
-    assert api["patched"][-1] == {"litellm_params": {"model": "openai/qwen38-heretic"}}
-    assert client.put("/v1/models/local/nicknames/local-keyboard", json={"model": "nope"}, headers=OWNER).status_code == 422
-    assert client.put("/v1/models/local/nicknames/eri-x", json={"model": "qwen38-27b", "create": True}, headers=OWNER).status_code == 422
-    assert client.put("/v1/models/local/nicknames/local-keyboard", json={"model": "qwen38-27b"}, headers=OTHER).status_code == 403
-    r = client.put("/v1/models/local/nicknames/local-image", json={"model": "qwen38-27b", "create": True}, headers=OWNER)
-    assert r.status_code == 200 and api["patched"][-1]["model_name"] == "local-image"
-    assert api["patched"][-1]["litellm_params"]["api_base"] == "http://llama-swap:8080/v1"
 
 
 def test_only_an_owner_edits(client, api):
@@ -231,8 +195,10 @@ def test_only_an_owner_edits(client, api):
 def test_the_settings_document_and_a_live_edit(client, api):
     d = client.get("/v1/models/local", headers=OWNER).json()
     rows = {r["id"]: r for r in d["models"]}
-    assert "local-keyboard" in rows and "jarvis-embed" not in rows          # discovered, embeddings left out
-    assert rows["local-keyboard"]["vision"] is True and rows["local-keyboard"]["size"] == "27B"
+    assert "local-keyboard" in rows and "bge-m3" not in rows and "whisper-1" not in rows   # embeddings/speech left out
+    assert rows["local-keyboard"]["context"] == 32768 and rows["local-keyboard"]["label"] == "Keyboard (fast)"
+    assert rows["local-vision-9b"]["vision"] is True and rows["local-vision-9b"]["size"] == "9B"
+    assert rows["plain-one"]["vision"] is False and rows["plain-one"]["size"] is None   # only `id` is required
     assert rows["local-uncensored"]["surfaces"] == {"chat": True, "code": True, "queri": True}
     assert d["sampling"]["chat"]["think"]["effective"]["temperature"] == 1.0
     r = client.put("/v1/models/local/sampling/chat", json={"think": {"temperature": 7}}, headers=OWNER)
@@ -262,3 +228,31 @@ def test_queri_sampling_fills_only_what_the_client_left_out(client, api):
     client.put("/v1/models/local/sampling/queri", json={"plain": {"temperature": 0.2, "repeat_penalty": 1.1}}, headers=OWNER)
     client.post("/v1/code/llm/v1/chat/completions", json=body, headers=CLI)
     assert api["relayed"][-1]["temperature"] == 0.2 and api["relayed"][-1]["repeat_penalty"] == 1.1
+
+
+def test_discovery_needs_nothing_but_v1_models_and_degrades(client, api, fake):
+    # no extra API of the LLM server is called: not LiteLLM's /model/info, not llama-swap's /running
+    proprietary = []
+    for k in ("GET llm/model/info", "GET llama-swap/running", "GET llm/v1/model/info"):
+        fake.routes[k] = lambda req: (proprietary.append(str(req.url)), httpx.Response(200, json={}))[1]
+    assert client.get("/v1/models/local", headers=OWNER).status_code == 200
+    assert proprietary == []
+    # the endpoint is down or refuses: a problem text, and what is already stored/seeded still lists
+    fake.routes["GET llm/v1/models"] = lambda req: httpx.Response(401, json={})
+    d = client.get("/v1/models/local", headers=OWNER).json()
+    assert "HTTP 401" in d["problem"] and "local-uncensored" in {r["id"] for r in d["models"]}
+    fake.routes["GET llm/v1/models"] = lambda req: httpx.Response(200, content=b"not json")
+    assert client.get("/v1/models/local", headers=OWNER).json()["problem"]
+
+
+def test_a_readable_label_is_the_owners_and_old_stores_still_load(client, api, tmp_path):
+    (tmp_path / "local_models.json").write_text(json.dumps({"models": {"plain-one": {
+        "chat": True, "code": False, "queri": False, "users": ["enrico"]}}, "sampling": {"chat": {"think": {"temperature": 0.9}}}}))
+    local_models._CACHE.clear()
+    model_registry.reset()
+    assert local_models.sampling_for("chat", None, True)["temperature"] == 0.9      # a #968 store keeps working
+    assert "plain-one" in ids("chat", person="enrico") and "plain-one" not in ids("code")
+    r = client.patch("/v1/models/local/models/plain-one", json={"label": "Plain - local"}, headers=OWNER)
+    assert r.status_code == 200
+    assert {x["id"]: x for x in r.json()["models"]}["plain-one"]["label"] == "Plain"
+    assert next(m for m in model_registry.load().models.values() if m.id == "plain-one").label == "Plain"
