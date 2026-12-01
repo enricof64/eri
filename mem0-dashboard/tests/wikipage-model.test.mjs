@@ -73,3 +73,12 @@ test('hub rows: null hides a kind, zero is shown, links carry ids only', () => {
   assert.equal(R.projectFromUrl(`?p=${pid}`), pid);
   assert.equal(R.projectFromUrl('?p=evil'), '');
 });
+
+test('canCreateIn: writable wikis only, never a reference or SiYuan one', async () => {
+  const { canCreateIn } = await import('../js/wiki/model.js');
+  assert.equal(canCreateIn({ writable: true, kind: 'custom' }), true);
+  assert.equal(canCreateIn({ writable: false, kind: 'custom' }), false);
+  assert.equal(canCreateIn({ writable: true, kind: 'reference' }), false);
+  assert.equal(canCreateIn({ writable: true, kind: 'siyuan' }), false);
+  assert.equal(canCreateIn(null), false);
+});

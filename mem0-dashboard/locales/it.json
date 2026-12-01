@@ -7737,6 +7737,8 @@
     "new_wiki": "Nuova wiki",
     "no_wikis": "Ancora nessuna wiki. Creane una per iniziare.",
     "empty_wiki": "Ancora nessuna pagina.",
+    "create_first": "Crea la prima pagina",
+    "read_only_wiki": "Questa wiki è in sola lettura: non si possono aggiungere pagine.",
     "no_results": "Nessun risultato.",
     "pick": "Scegli una pagina dall'albero.",
     "back": "Pagine",

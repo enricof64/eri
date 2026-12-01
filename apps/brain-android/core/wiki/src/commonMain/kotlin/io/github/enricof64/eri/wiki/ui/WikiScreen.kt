@@ -2,7 +2,9 @@
 package io.github.enricof64.eri.wiki.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +75,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -171,6 +175,7 @@ fun WikiSection(host: WikiHost, modifier: Modifier = Modifier, startPageId: Stri
             }
         }
     }
+    CreateSheets(s, controller)
     s.createTitle?.let { title ->
         AlertDialog(
             onDismissRequest = controller::dismissCreate,
@@ -203,7 +208,10 @@ private fun WikiTopBar(host: WikiHost, controller: WikiController, s: WikiState,
         Text(title, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val page = s.page?.page
         when (s.route) {
-            WikiState.Route.Wiki -> if (s.wiki?.writable == true) IconButton({ controller.startCreate() }) {
+            WikiState.Route.Home -> IconButton({ controller.openCreateMenu() }) {
+                Icon(Icons.Rounded.Add, stringResource(Res.string.wiki_create_menu), tint = c.t1)
+            }
+            WikiState.Route.Wiki -> if (WikiLogic.canCreateIn(s.wiki)) IconButton({ controller.newPageHere() }) {
                 Icon(Icons.Rounded.Add, stringResource(Res.string.wiki_new_page), tint = c.t1)
             }
             WikiState.Route.Page -> if (page != null) {
@@ -211,6 +219,9 @@ private fun WikiTopBar(host: WikiHost, controller: WikiController, s: WikiState,
                     Icon(Icons.Rounded.AutoAwesome, stringResource(Res.string.wiki_ask_eri), tint = c.t1)
                 }
                 if (canWrite(s)) {
+                    if (WikiLogic.canCreateIn(pageWiki(s))) IconButton({ controller.newSubPage() }) {
+                        Icon(Icons.Rounded.Add, stringResource(Res.string.wiki_new_subpage), tint = c.t1)
+                    }
                     ReadEditToggle(editing = false, onRead = {}, onEdit = { controller.startEdit() })
                     IconButton({ confirmDelete = true }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.wiki_delete), tint = c.t2) }
                 } else ReadOnlyLabel(WikiLogic.isSiyuanSource(page, s.wikis.firstOrNull { it.space == page.space && it.slug == page.wiki } ?: s.wiki))
@@ -262,6 +273,11 @@ private fun ReadOnlyLabel(siyuan: Boolean) {
         stringResource(if (siyuan) Res.string.wiki_readonly_siyuan else Res.string.wiki_readonly), style = BrainType.meta, color = c.t3,
         modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(50)).background(c.s2).padding(horizontal = 10.dp, vertical = 5.dp),
     )
+}
+
+private fun pageWiki(s: WikiState): WikiInfo? {
+    val p = s.page?.page ?: return s.wiki
+    return s.wikis.firstOrNull { it.space == p.space && it.slug == p.wiki } ?: s.wiki
 }
 
 /** The wiki that holds the open page says whether the person may change it. */
@@ -359,7 +375,7 @@ private fun groupKey(g: WikiLogic.Group): String = when (g) {
 }
 
 @Composable
-private fun groupTitle(g: WikiLogic.Group): String = when (g) {
+internal fun groupTitle(g: WikiLogic.Group): String = when (g) {
     is WikiLogic.Group.Server -> stringResource(Res.string.wiki_group_server)
     is WikiLogic.Group.Home -> stringResource(Res.string.wiki_group_home)
     is WikiLogic.Group.Project -> g.title
@@ -369,17 +385,28 @@ private fun groupTitle(g: WikiLogic.Group): String = when (g) {
 // ── a wiki: its tree ─────────────────────────────────────────────────────────
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun WikiScreen(s: WikiState, controller: WikiController) {
     val c = BrainTheme.colors
     val rows = remember(s.tree, s.open) { WikiLogic.flattenTree(s.tree, s.open) }
     LazyColumn(Modifier.fillMaxSize()) {
         item { SearchBox(s, controller) }
-        if (s.tree.isEmpty() && !s.loading) item { Text(stringResource(Res.string.wiki_empty_wiki), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(20.dp)) }
+        val creatable = WikiLogic.canCreateIn(s.wiki)
+        if (s.tree.isEmpty() && !s.loading) item {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(Res.string.wiki_empty_wiki), style = BrainType.bodySmall, color = c.t3)
+                if (creatable) Button(controller::newPageHere) { Text(stringResource(Res.string.wiki_create_first)) }
+            }
+        }
+        if (!creatable && s.wiki != null) item { Text(stringResource(Res.string.wiki_readonly_hint), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
         items(rows, key = { "t" + it.key }) { r ->
             val n = r.node
             Row(
-                Modifier.fillMaxWidth().clickable { if (n.id != null) controller.openPage(n.id) else controller.toggleFolder(r.key) }
-                    .padding(start = (20 + r.depth * 18).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().combinedClickable(
+                    onClick = { if (n.id != null) controller.openPage(n.id) else controller.toggleFolder(r.key) },
+                    onLongClickLabel = if (creatable) stringResource(Res.string.wiki_new_page_here) else null,
+                    onLongClick = if (creatable) ({ controller.newPageHere(parentId = n.id, directory = if (n.id == null) n.path else null, parentTitle = n.title) }) else null,
+                ).padding(start = (20 + r.depth * 18).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (n.children.isNotEmpty()) Icons.Rounded.Folder else Icons.Rounded.Description, null, tint = c.t3, modifier = Modifier.size(20.dp))
@@ -474,6 +501,9 @@ private fun PageScreen(host: WikiHost, s: WikiState, controller: WikiController)
                 }
             },
             footer = {
+                if (WikiLogic.canCreateIn(pageWiki(s)) && canWrite(s)) {
+                    TextButton(controller::newSubPage) { Text(stringResource(Res.string.wiki_new_subpage)) }
+                }
                 // the pages under this one, BELOW its own text: no arrow to find
                 if (kids.isNotEmpty()) {
                     Overline(stringResource(Res.string.wiki_children), Modifier.padding(top = 12.dp))
@@ -587,6 +617,16 @@ private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) 
     val history = remember(e.id ?: "new") { EditHistory(TextFieldValue(e.body).asResult()) }
     var tick by remember { mutableStateOf(0) }   // recompose the undo/redo buttons
     var preview by remember { mutableStateOf(false) }
+    // a page just created: the cursor lands where typing starts (the title when empty, else the body) and the keyboard comes up
+    val titleFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val bodyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(e.id ?: "new") {
+        if (e.fresh) {
+            runCatching { (if (e.title.isBlank()) titleFocus else bodyFocus).requestFocus() }
+            keyboard?.show()
+        }
+    }
     val pages = remember(s.tree) { WikiLogic.pagesOf(s.tree).map { WikiPage(id = it.id ?: "", title = it.title) } }
     val fragment = WikiLogic.openWikilinkFragment(body.text, body.selection.end)
     val suggestions = if (fragment == null) emptyList() else WikiLogic.suggestLinks(pages, fragment)
@@ -631,7 +671,7 @@ private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) 
                 Spacer(Modifier.height(2.dp))
                 BasicTextField(
                     title, { v -> title = v; controller.editTitle(v.text) }, singleLine = true,
-                    textStyle = BrainType.cardTitle.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth(),
+                    textStyle = BrainType.cardTitle.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth().focusRequester(titleFocus),
                     decorationBox = { inner -> Box { if (title.text.isEmpty()) Text(stringResource(Res.string.wiki_title_label), style = BrainType.cardTitle, color = c.t3); inner() } },
                 )
                 HorizontalDivider(color = c.line)
@@ -639,7 +679,7 @@ private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) 
                     Box(m.verticalScroll(rememberScrollState())) {
                         BasicTextField(
                             body, ::onBody, visualTransformation = style,
-                            textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp),
+                            textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).focusRequester(bodyFocus),
                         )
                     }
                 }

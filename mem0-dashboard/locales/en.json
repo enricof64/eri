@@ -7624,6 +7624,8 @@
     "new_wiki": "New wiki",
     "no_wikis": "No wiki yet. Create one to start.",
     "empty_wiki": "No pages yet.",
+    "create_first": "Create the first page",
+    "read_only_wiki": "This wiki is read-only: pages cannot be added here.",
     "no_results": "Nothing found.",
     "pick": "Pick a page from the tree.",
     "back": "Pages",

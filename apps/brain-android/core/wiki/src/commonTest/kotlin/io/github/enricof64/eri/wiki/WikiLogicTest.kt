@@ -139,4 +139,29 @@ class WikiLogicTest {
         assertFalse(WikiLogic.isSiyuanSource(WikiPage(id = id), null))
         assertTrue(WikiLogic.isSiyuanSource(WikiPage(id = id), WikiInfo(space = "s", slug = "x", kind = "siyuan")))
     }
+
+    @Test fun creationRules() {
+        fun w(kind: String, writable: Boolean = true) = WikiInfo(space = "personal:a", slug = "x", kind = kind, writable = writable)
+        assertTrue(WikiLogic.canCreateIn(w("custom")))
+        assertFalse(WikiLogic.canCreateIn(w("custom", writable = false)))
+        assertFalse(WikiLogic.canCreateIn(w("reference")))
+        assertFalse(WikiLogic.canCreateIn(w("siyuan")))
+        assertFalse(WikiLogic.canCreateIn(null))
+        assertEquals("a b", WikiLogic.cleanTitle("  a \n  b  "))
+        assertEquals("casa-nostra-e-citta", WikiLogic.slugify("Casa nostra è Città!"))
+        assertEquals("wiki", WikiLogic.slugify("???"))
+        assertEquals(40, WikiLogic.slugify("x".repeat(100)).length)
+        assertEquals("a", WikiLogic.uniqueSlug("a", setOf("b")))
+        assertEquals("a-3", WikiLogic.uniqueSlug("a", setOf("a", "a-2")))
+        assertEquals("personal", WikiLogic.spaceKind("personal:enrico"))
+        assertEquals("work", WikiLogic.spaceKind("ws_01H"))
+        assertEquals("family", WikiLogic.spaceName("shared:family"))
+        val tree = listOf(TreeNode(id = id, title = "Disk", path = "disk", children = listOf(TreeNode(id = "01JABCDEFGHJKMNPQRSTVWXYZ1", title = "Child", path = "disk/child"))),
+            TreeNode(title = "Folder", path = "folder", folder = true, children = listOf(TreeNode(id = "01JABCDEFGHJKMNPQRSTVWXYZ2", title = "In folder", path = "folder/in"))))
+        assertTrue(WikiLogic.titleTaken(tree, null, " disk "))
+        assertFalse(WikiLogic.titleTaken(tree, null, "Child"))
+        assertTrue(WikiLogic.titleTaken(tree, id, "child"))
+        assertTrue(WikiLogic.titleTaken(tree, "folder", "In Folder"))
+        assertFalse(WikiLogic.titleTaken(tree, null, ""))
+    }
 }

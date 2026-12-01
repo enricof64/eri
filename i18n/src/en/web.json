@@ -6260,6 +6260,8 @@
   "nwiki.new_wiki": "New wiki",
   "nwiki.no_wikis": "No wiki yet. Create one to start.",
   "nwiki.empty_wiki": "No pages yet.",
+  "nwiki.create_first": "Create the first page",
+  "nwiki.read_only_wiki": "This wiki is read-only: pages cannot be added here.",
   "nwiki.no_results": "Nothing found.",
   "nwiki.pick": "Pick a page from the tree.",
   "nwiki.back": "Pages",

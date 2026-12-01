@@ -37,6 +37,10 @@ class WikiCache(
     fun enabled(): Boolean? = kv.getString(k("enabled"))?.let { it == "1" }
     fun setEnabled(on: Boolean) = kv.putString(k("enabled"), if (on) "1" else "0")
 
+    /** `space/slug` of the wiki a page was last created in. */
+    fun lastWiki(): String? = kv.getString(k("lastwiki"))
+    fun setLastWiki(key: String) = kv.putString(k("lastwiki"), key)
+
     // ── wikis and trees ──────────────────────────────────────────────────────
     fun wikis(): List<WikiInfo>? = read(k("wikis"), WikisBody.serializer())?.wikis
     fun putWikis(list: List<WikiInfo>) = write(k("wikis"), WikisBody.serializer(), WikisBody(list))
@@ -71,7 +75,7 @@ class WikiCache(
     fun clear() {
         wikis()?.forEach { kv.putString(k("tree.${it.space}/${it.slug}"), null) }
         recentIds().forEach { kv.putString(k("page.$it"), null) }
-        for (n in listOf("recent", "wikis", "enabled")) kv.putString(k(n), null)
+        for (n in listOf("recent", "wikis", "enabled", "lastwiki")) kv.putString(k(n), null)
     }
 
     private fun <T> read(key: String, ser: kotlinx.serialization.KSerializer<T>): T? =

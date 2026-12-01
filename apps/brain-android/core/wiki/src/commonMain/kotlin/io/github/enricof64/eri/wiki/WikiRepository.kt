@@ -120,6 +120,21 @@ class WikiRepository(private val identity: WikiIdentity, val cache: WikiCache) {
         return CachedPage(saved).also { cache.putPage(it) }
     }
 
+    /** The spaces this person may name when creating a wiki (the server's own list). */
+    suspend fun status(): WikiStatus = identity.api().status()
+
+    /** The page templates of [w]; never fails the sheet: an unreachable list means «blank only». */
+    suspend fun templates(w: WikiInfo): List<WikiTemplate> = runCatching { identity.api().templates(w.space, w.slug) }.getOrDefault(emptyList())
+
+    suspend fun createWiki(w: WikiCreate): WikiInfo = identity.api().createWiki(w)
+
+    /** The project this host is narrowed to (`pr_…`), or null. */
+    val projectId: String? get() = identity.projectId
+
+    /** The wiki a page was last created in: the default of the «New page» sheet. */
+    fun lastWiki(): String? = cache.lastWiki()
+    fun setLastWiki(key: String) = cache.setLastWiki(key)
+
     suspend fun delete(id: String) {
         identity.api().delete(id)
         cache.forget(id)

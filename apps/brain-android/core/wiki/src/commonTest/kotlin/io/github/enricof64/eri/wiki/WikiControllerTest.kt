@@ -166,4 +166,121 @@ class WikiControllerTest {
         assertTrue(c.state.value.offline)
         assertEquals("Disk replacement", c.state.value.page?.page?.title)
     }
+
+    // ── creating from the phone ──────────────────────────────────────────────
+    private val WIKIS = """{"wikis":[
+        {"space":"personal:alice","slug":"server","title":"Server","kind":"server","pages":2,"writable":true},
+        {"space":"personal:alice","slug":"kia","title":"Kia manual","kind":"reference","pages":9,"writable":true},
+        {"space":"shared:family","slug":"casa","title":"Casa","kind":"home","pages":9,"writable":false},
+        {"space":"shared:family","slug":"notes","title":"Notes","kind":"custom","pages":1,"writable":true}]}"""
+
+    private fun creating(): FakeWiki = FakeWiki { req ->
+        val p = req.url.encodedPath
+        when {
+            p == "/v1/wiki/wikis" && req.method.value == "GET" -> respond(WIKIS, HttpStatusCode.OK, JSON_HEADERS)
+            p == "/v1/wiki/wikis" && req.method.value == "POST" -> respond("""{"space":"personal:alice","slug":"my-home-2","title":"My home","kind":"custom","pages":0,"writable":true}""", HttpStatusCode.Created, JSON_HEADERS)
+            p.endsWith("/templates") -> respond("""{"templates":[{"name":"daily","builtin":true},{"name":"meeting","builtin":true}]}""", HttpStatusCode.OK, JSON_HEADERS)
+            p == "/v1/wiki/pages" && req.method.value == "POST" -> respond(pageJson(id = OTHER_ID, title = "Trip", rev = 1, body = ""), HttpStatusCode.Created, JSON_HEADERS)
+            p == "/v1/wiki/status" -> respond("""{"enabled":true,"personal_space":"personal:alice","spaces":["personal:alice","shared:family","ws_01HZZZZZZZZZZZZZZZZZZZZZZZ"],"templates":[]}""", HttpStatusCode.OK, JSON_HEADERS)
+            else -> FakeWiki.run { happy(req) }
+        }
+    }
+
+    @Test fun newPageFromTheHomeAsksWhichWikiAndSkipsTheOnesThatAreNotForWriting() = runTest {
+        val fake = creating()
+        val c = controller(fake, this)
+        c.start(); c.until { it.wikis.size == 4 && !it.loading }
+        c.newPageFromHome()
+        val d = assertNotNull(c.state.value.newPage)
+        assertEquals(listOf("server", "notes"), d.choices.map { it.slug })          // reference and read-only are not offered
+        assertEquals("server", d.wiki?.slug)
+        c.until { it.newPage?.templates?.isNotEmpty() == true }
+        assertEquals(listOf("daily", "meeting"), c.state.value.newPage?.templates)
+        c.pickNewPageWiki(d.choices.last()); c.setNewPageTitle("  Trip   plan "); c.setNewPageTemplate("meeting")
+        c.submitNewPage(); c.until { it.route == WikiState.Route.Edit && it.edit != null }
+        val post = fake.seen.toList().single { it.url.encodedPath == "/v1/wiki/pages" }
+        // the request: cleaned title, the picked wiki and template; the page opens in the editor, keyboard up
+        val sent = (post.body as io.ktor.http.content.TextContent).text
+        assertTrue(sent.contains(""""title":"Trip plan"""") && sent.contains(""""wiki":"notes"""") && sent.contains(""""space":"shared:family"""") && sent.contains(""""template":"meeting""""), sent)
+        val e = assertNotNull(c.state.value.edit)
+        assertEquals(OTHER_ID, e.id); assertTrue(e.fresh); assertNull(c.state.value.newPage)
+        assertEquals("notes", c.state.value.wiki?.slug)
+    }
+
+    @Test fun theLastWikiUsedIsTheNextDefaultAndTheHomeRefreshesAfterCreating() = runTest {
+        val fake = creating()
+        val c = controller(fake, this)
+        c.start(); c.until { it.wikis.size == 4 && !it.loading }
+        c.newPageFromHome(); c.pickNewPageWiki(c.state.value.newPage!!.choices.last()); c.setNewPageTitle("Trip"); c.submitNewPage()
+        c.until { it.route == WikiState.Route.Edit }
+        val before = fake.seen.toList().count { it.url.encodedPath == "/v1/wiki/wikis" && it.method.value == "GET" }
+        c.back(); c.back(); c.back(); c.until { it.route == WikiState.Route.Home }
+        c.until { fake.seen.toList().count { r -> r.url.encodedPath == "/v1/wiki/wikis" && r.method.value == "GET" } > before }   // back to the home re-reads the wikis
+        c.newPageFromHome()
+        assertEquals("notes", c.state.value.newPage?.wiki?.slug)
+    }
+
+    @Test fun aNewWikiGetsAFreeSlugFromItsTitleAndOpens() = runTest {
+        val fake = creating()
+        val c = controller(fake, this)
+        c.start(); c.until { it.wikis.size == 4 && !it.loading }
+        c.newWikiFromHome(); c.until { it.newWiki?.loading == false }
+        val d = assertNotNull(c.state.value.newWiki)
+        assertEquals(listOf("personal:alice", "shared:family"), d.spaces)           // no work space on a phone form
+        assertEquals("personal:alice", d.space)
+        c.setNewWikiTitle("  My   Hôme "); c.setNewWikiKind("home"); c.setNewWikiSpace("shared:family")
+        c.submitNewWiki(); c.until { it.route == WikiState.Route.Wiki }
+        val post = fake.seen.toList().single { it.url.encodedPath == "/v1/wiki/wikis" && it.method.value == "POST" }
+        val sent = (post.body as io.ktor.http.content.TextContent).text
+        assertTrue(sent.contains(""""slug":"my-home"""") && sent.contains(""""title":"My Hôme"""") && sent.contains(""""space":"shared:family"""") && sent.contains(""""kind":"home""""), sent)
+        assertNull(c.state.value.newWiki)
+        assertEquals("my-home-2", c.state.value.wiki?.slug)
+    }
+
+    @Test fun aSubPageGoesUnderTheOpenPage() = runTest {
+        val fake = creating()
+        val c = controller(fake, this)
+        c.openPage(PAGE_ID); c.until { it.page != null && it.wiki != null && !it.loading }
+        c.newSubPage()
+        val d = assertNotNull(c.state.value.newPage)
+        assertEquals(PAGE_ID, d.parentId); assertEquals("Disk replacement", d.parentTitle); assertEquals(1, d.choices.size)
+        c.setNewPageTitle("Child"); c.submitNewPage(); c.until { it.route == WikiState.Route.Edit }
+        val sent = (fake.seen.toList().single { it.url.encodedPath == "/v1/wiki/pages" }.body as io.ktor.http.content.TextContent).text
+        assertTrue(sent.contains(""""parent":"$PAGE_ID""""), sent)
+    }
+
+    @Test fun aReadOnlyOrReferenceWikiOffersNoCreation() = runTest {
+        val c = controller(creating(), this)
+        c.start(); c.until { it.wikis.size == 4 && !it.loading }
+        c.openWiki(c.state.value.wikis.first { it.kind == "reference" }); c.until { !it.loading }
+        c.newPageHere()
+        assertNull(c.state.value.newPage)
+        assertEquals(WikiLogic.WikiError.Forbidden, c.state.value.error?.kind)
+        c.dismissError()
+        c.back(); c.openWiki(c.state.value.wikis.first { it.slug == "casa" }); c.until { !it.loading }
+        c.startCreate("x"); assertNull(c.state.value.edit)
+    }
+
+    @Test fun anEmptyWikiOffersTheFirstPage() = runTest {
+        val fake = FakeWiki { req ->
+            if (req.url.encodedPath.endsWith("/tree")) respond("""{"tree":[]}""", HttpStatusCode.OK, JSON_HEADERS) else FakeWiki.run { happy(req) }
+        }
+        val c = controller(fake, this)
+        c.start(); c.until { it.wikis.isNotEmpty() && !it.loading }
+        c.openWiki(c.state.value.wikis.single()); c.until { !it.loading }
+        assertTrue(c.state.value.tree.isEmpty()); assertTrue(WikiLogic.canCreateIn(c.state.value.wiki))
+        c.newPageHere()
+        assertNotNull(c.state.value.newPage)
+        assertNull(c.state.value.newPage?.parentId)
+    }
+
+    @Test fun aSameNameInTheSamePlaceOnlyWarns() = runTest {
+        val c = controller(creating(), this)
+        c.openPage(PAGE_ID); c.until { it.tree.isNotEmpty() && it.wiki != null && !it.loading }
+        c.newPageHere()
+        c.setNewPageTitle("disk REPLACEMENT")
+        assertTrue(c.state.value.newPage?.duplicate == true)
+        c.setNewPageTitle("Something else")
+        assertFalse(c.state.value.newPage?.duplicate == true)
+    }
 }

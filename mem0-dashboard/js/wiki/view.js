@@ -132,7 +132,7 @@ export function mountWiki(el, opts = {}) {
     const names = { server: t('nwiki.section_server'), home: t('nwiki.section_home'), other: t('nwiki.section_rest') };
     let html = `<div class="nw-search"><label class="visually-hidden" for="nw-q">${escHtml(t('nwiki.search_label'))}</label>
       <input id="nw-q" type="search" value="${escHtml(S.query)}" placeholder="${escHtml(t('nwiki.search_ph'))}" autocomplete="off">
-      <button type="button" class="btn" data-act="new" title="${escHtml(t('nwiki.new_page'))}" aria-label="${escHtml(t('nwiki.new_page'))}">${icon('add', { size: 16 })}</button></div>`;
+      ${M.canCreateIn(S.cur) ? `<button type="button" class="btn" data-act="new" title="${escHtml(t('nwiki.new_page'))}" aria-label="${escHtml(t('nwiki.new_page'))}">${icon('add', { size: 16 })}</button>` : ''}</div>`;
     if (S.query.trim() && S.results) {
       html += S.results.length
         ? `<ul class="nw-tree">${S.results.map(h => `<li><button type="button" class="nw-row" data-act="open" data-id="${escHtml(h.id)}"><span>${escHtml(h.title)}</span></button><div class="nw-crumbs">${escHtml(h.snippet || '')}</div></li>`).join('')}</ul>`
@@ -160,7 +160,13 @@ export function mountWiki(el, opts = {}) {
 
   function treeHtml() {
     const rows = M.flattenTree(S.tree, S.open);
-    if (!rows.length) return `<div class="nw-empty">${escHtml(t('nwiki.empty_wiki'))}</div>`;
+    if (!rows.length) {
+      // an empty wiki says what to do next: the first page, or why nothing can be added here
+      return `<div class="nw-empty">${escHtml(t('nwiki.empty_wiki'))}</div>`
+        + (M.canCreateIn(S.cur)
+          ? `<button type="button" class="btn btn--primary" data-act="new">${escHtml(t('nwiki.create_first'))}</button>`
+          : `<div class="nw-empty">${escHtml(t('nwiki.read_only_wiki'))}</div>`);
+    }
     return `<ul class="nw-tree" role="tree" id="nw-tree">${rows.map(r => {
       const sel = r.node.id && S.page && S.page.id === r.node.id;
       return `<li role="treeitem" ${r.hasKids ? `aria-expanded="${r.open}"` : ''} aria-selected="${!!sel}" aria-level="${r.depth + 1}">

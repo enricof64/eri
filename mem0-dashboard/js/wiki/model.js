@@ -270,6 +270,13 @@ export function wikilinkResolver(outgoing, pages) {
   return (target) => { const id = ids.get(String(target || '').toLowerCase().trim()); return id ? pageHash(id) : null; };
 }
 
+/** Can pages be added to this wiki? The server says writable; a reference wiki and a SiYuan source stay as they are (same rule as the apps). */
+export function canCreateIn(wiki) {
+  if (!wiki || wiki.writable !== true) return false;
+  const kind = String(wiki.kind || '').toLowerCase();
+  return kind !== 'reference' && kind !== 'siyuan';
+}
+
 /** Why a page cannot be edited: '' (it can), 'wiki' (a read-only wiki) or 'siyuan' (imported from SiYuan, read-only). */
 export function readOnlyReason(page, wiki) {
   const props = (page && page.props) || {};

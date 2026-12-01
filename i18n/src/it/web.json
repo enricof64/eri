@@ -6373,6 +6373,8 @@
   "nwiki.new_wiki": "Nuova wiki",
   "nwiki.no_wikis": "Ancora nessuna wiki. Creane una per iniziare.",
   "nwiki.empty_wiki": "Ancora nessuna pagina.",
+  "nwiki.create_first": "Crea la prima pagina",
+  "nwiki.read_only_wiki": "Questa wiki è in sola lettura: non si possono aggiungere pagine.",
   "nwiki.no_results": "Nessun risultato.",
   "nwiki.pick": "Scegli una pagina dall'albero.",
   "nwiki.back": "Pagine",

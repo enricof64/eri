@@ -34,6 +34,37 @@ data class WikiEdit(
     val dirty: Boolean = false,
     /** The last save was automatic and went through: «Saved» in the bar, the editor stays open. */
     val autosaved: Boolean = false,
+    /** Just created: the editor takes the focus (and the keyboard) when it opens. */
+    val fresh: Boolean = false,
+)
+
+/** The «New page» sheet: where, what, from which template. */
+data class NewPageDraft(
+    /** The wiki the page goes in; null when no wiki accepts new pages. */
+    val wiki: WikiInfo?,
+    /** The wikis to choose from (only those that accept pages); one entry = the wiki is fixed (opened from inside it). */
+    val choices: List<WikiInfo>,
+    val title: String = "",
+    /** "" = blank. */
+    val template: String = "",
+    val templates: List<String> = emptyList(),
+    /** The page it goes under (sub-page), or a bare folder's path. */
+    val parentId: String? = null,
+    val directory: String? = null,
+    val parentTitle: String = "",
+    val busy: Boolean = false,
+    /** A page with this title already sits in that place: the server will still create it (as a «-2» file). */
+    val duplicate: Boolean = false,
+)
+
+/** The «New wiki» sheet. */
+data class NewWikiDraft(
+    val title: String = "",
+    val space: String = "",
+    val spaces: List<String> = emptyList(),
+    val kind: String = "custom",
+    val loading: Boolean = true,
+    val busy: Boolean = false,
 )
 
 /** The state of the whole section. One screen at a time: [route] says which. */
@@ -57,6 +88,10 @@ data class WikiState(
     /** A tap on an unresolved link: «create “x”?». */
     val createTitle: String? = null,
     val savedNotice: Boolean = false,
+    /** The «+» of the home: «New page» / «New wiki». */
+    val createMenu: Boolean = false,
+    val newPage: NewPageDraft? = null,
+    val newWiki: NewWikiDraft? = null,
 ) {
     enum class Route { Home, Wiki, Page, Edit, Search }
 }
@@ -178,7 +213,11 @@ class WikiController(
             }
             WikiState.Route.Search -> { _state.update { it.copy(route = if (it.wiki != null) WikiState.Route.Wiki else WikiState.Route.Home, query = "", hits = null) }; true }
             WikiState.Route.Wiki -> {
-                if (onlyWiki) false else { _state.update { it.copy(route = WikiState.Route.Home, wiki = null, tree = emptyList(), error = null) }; true }
+                if (onlyWiki) false else {
+                    _state.update { it.copy(route = WikiState.Route.Home, wiki = null, tree = emptyList(), error = null) }
+                    scope.launch { refreshWikis() }       // the home must not show counts from before the last page was added
+                    true
+                }
             }
             WikiState.Route.Home -> false
         }
@@ -208,10 +247,148 @@ class WikiController(
     /** A new page: [title] may come from an unresolved link; [parent] is the page it goes under. */
     fun startCreate(title: String = "", parent: String? = null) {
         val w = _state.value.wiki ?: _state.value.page?.page?.let { p -> _state.value.wikis.firstOrNull { it.space == p.space && it.slug == p.wiki } } ?: return
-        if (!w.writable) { _state.update { it.copy(error = WikiFailure(WikiLogic.WikiError.Forbidden)) }; return }
+        if (!WikiLogic.canCreateIn(w)) { _state.update { it.copy(error = WikiFailure(WikiLogic.WikiError.Forbidden)) }; return }
         _state.update {
             it.copy(route = WikiState.Route.Edit, createTitle = null, error = null,
-                edit = WikiEdit(null, title, "", 0, space = w.space, wiki = w.slug, parent = parent))
+                edit = WikiEdit(null, title, "", 0, space = w.space, wiki = w.slug, parent = parent, fresh = true))
+        }
+    }
+
+
+    // ── create: new page, sub-page, new wiki ─────────────────────────────────
+    /** The wiki a page open now belongs to. */
+    private fun currentWiki(s: WikiState = _state.value): WikiInfo? =
+        s.wiki ?: s.page?.page?.let { p -> s.wikis.firstOrNull { it.space == p.space && it.slug == p.wiki } }
+
+    /** The home's «+». */
+    fun openCreateMenu() = _state.update { it.copy(createMenu = true) }
+
+    fun closeSheets() = _state.update { it.copy(createMenu = false, newPage = null, newWiki = null) }
+
+    /** «New page» from the home: asks which wiki; the default is the one a page was last created in. */
+    fun newPageFromHome() {
+        val choices = _state.value.wikis.filter { WikiLogic.canCreateIn(it) }
+        val last = repo.lastWiki()
+        val pick = choices.firstOrNull { it.key == last } ?: choices.firstOrNull { it.key == _state.value.wiki?.key } ?: choices.firstOrNull()
+        _state.update { it.copy(createMenu = false, newPage = NewPageDraft(pick, choices)) }
+        pick?.let(::loadTemplates)
+    }
+
+    /**
+     * «New page» inside the open wiki, optionally under a page ([parentId]) or a bare folder ([directory]).
+     * Does nothing in a wiki that does not accept pages (the screens do not offer it there).
+     */
+    fun newPageHere(parentId: String? = null, directory: String? = null, parentTitle: String = "") {
+        val w = currentWiki()
+        if (!WikiLogic.canCreateIn(w) || w == null) { _state.update { it.copy(error = WikiFailure(WikiLogic.WikiError.Forbidden)) }; return }
+        _state.update { it.copy(createMenu = false, newPage = NewPageDraft(w, listOf(w), parentId = parentId, directory = directory, parentTitle = parentTitle)) }
+        loadTemplates(w)
+    }
+
+    /** «New sub-page» on the page that is open. */
+    fun newSubPage() {
+        val p = _state.value.page?.page ?: return
+        newPageHere(parentId = p.id, parentTitle = p.title)
+    }
+
+    private fun loadTemplates(w: WikiInfo) {
+        scope.launch {
+            val names = repo.templates(w).map { it.name }
+            _state.update { s -> s.newPage?.takeIf { it.wiki?.key == w.key }?.let { d -> s.copy(newPage = d.copy(templates = names)) } ?: s }
+        }
+    }
+
+    fun pickNewPageWiki(w: WikiInfo) {
+        _state.update { s -> s.copy(newPage = s.newPage?.copy(wiki = w, template = "", templates = emptyList(), duplicate = false)) }
+        loadTemplates(w)
+        _state.update { s -> s.newPage?.let { d -> s.copy(newPage = d.copy(duplicate = isDuplicate(s, d))) } ?: s }
+    }
+
+    fun setNewPageTitle(t: String) = _state.update { s -> s.newPage?.let { d -> val n = d.copy(title = t); s.copy(newPage = n.copy(duplicate = isDuplicate(s, n))) } ?: s }
+
+    fun setNewPageTemplate(name: String) = _state.update { s -> s.copy(newPage = s.newPage?.copy(template = name)) }
+
+    /** The open tree is only known for the wiki that is open: no warning for another wiki. */
+    private fun isDuplicate(s: WikiState, d: NewPageDraft): Boolean =
+        d.wiki != null && s.wiki?.key == d.wiki.key && WikiLogic.titleTaken(s.tree, d.parentId ?: d.directory, d.title)
+
+    /** Creates the page, then opens it for typing (Edit mode, keyboard up). */
+    fun submitNewPage() {
+        val d = _state.value.newPage ?: return
+        val w = d.wiki ?: return
+        val title = WikiLogic.cleanTitle(d.title)
+        if (d.busy || title.isEmpty()) return
+        _state.update { it.copy(newPage = d.copy(busy = true), error = null) }
+        guarded {
+            try {
+                val saved = repo.create(PageWrite(
+                    title = title, space = w.space, wiki = w.slug, parent = d.parentId,
+                    directory = if (d.parentId == null) d.directory else null,
+                    template = d.template.ifBlank { null }, projectId = repo.projectId,
+                ))
+                repo.setLastWiki(w.key)
+                _state.update {
+                    it.copy(
+                        newPage = null, createMenu = false, route = WikiState.Route.Edit, wiki = w, page = saved,
+                        readable = WikiLogic.linkify(saved.rendered ?: saved.page.body, saved.outgoing), loading = false, recent = repo.recent(),
+                        edit = WikiEdit(saved.page.id, saved.page.title, saved.page.body, saved.page.rev, fresh = true),
+                    )
+                }
+                runCatching { repo.tree(w) }.getOrNull()?.let { t -> _state.update { it.copy(tree = t.value) } }
+                refreshWikis()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (x: Throwable) {
+                _state.update { it.copy(newPage = it.newPage?.copy(busy = false), error = fail(x)) }
+            }
+        }
+    }
+
+    /** The home's «New wiki»: asks the server which spaces this person may use. */
+    fun newWikiFromHome() {
+        _state.update { it.copy(createMenu = false, newWiki = NewWikiDraft()) }
+        guarded {
+            try {
+                val st = repo.status()
+                val project = repo.projectId
+                // a project host creates next to its existing wiki (same space, linked to the project); otherwise the personal and shared spaces
+                val spaces = if (project != null) listOfNotNull(_state.value.wikis.firstOrNull()?.space ?: st.personalSpace.ifBlank { null })
+                else (listOf(st.personalSpace) + st.spaces).filter { it.isNotBlank() && WikiLogic.spaceKind(it) != "work" }.distinct()
+                _state.update { it.copy(newWiki = it.newWiki?.copy(spaces = spaces, space = spaces.firstOrNull().orEmpty(), loading = false)) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (x: Throwable) {
+                _state.update { it.copy(newWiki = null, error = fail(x)) }
+            }
+        }
+    }
+
+    fun setNewWikiTitle(t: String) = _state.update { s -> s.copy(newWiki = s.newWiki?.copy(title = t)) }
+    fun setNewWikiSpace(space: String) = _state.update { s -> s.copy(newWiki = s.newWiki?.copy(space = space)) }
+    fun setNewWikiKind(kind: String) = _state.update { s -> s.copy(newWiki = s.newWiki?.copy(kind = kind)) }
+
+    /** Creates the wiki (slug from the title, never clashing with a wiki of that space) and opens it. */
+    fun submitNewWiki() {
+        val d = _state.value.newWiki ?: return
+        val title = WikiLogic.cleanTitle(d.title, 120)
+        if (d.busy || d.loading || title.isEmpty() || d.space.isEmpty()) return
+        _state.update { it.copy(newWiki = d.copy(busy = true), error = null) }
+        guarded {
+            try {
+                val taken = _state.value.wikis.filter { it.space == d.space }.map { it.slug }.toSet()
+                val project = repo.projectId
+                val made = repo.createWiki(WikiCreate(
+                    space = d.space, slug = WikiLogic.uniqueSlug(WikiLogic.slugify(title), taken), title = title,
+                    kind = if (WikiLogic.spaceKind(d.space) == "work") "work-project" else d.kind, projectId = project,
+                ))
+                _state.update { it.copy(newWiki = null) }
+                refreshWikis()
+                openWiki(_state.value.wikis.firstOrNull { it.key == made.key } ?: made)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (x: Throwable) {
+                _state.update { it.copy(newWiki = it.newWiki?.copy(busy = false), error = fail(x)) }
+            }
         }
     }
 
@@ -261,6 +438,7 @@ class WikiController(
                     _state.update { it.copy(edit = null, savedNotice = true) }
                 }
                 refreshTree()
+                if (e.id == null) refreshWikis()
             } catch (st: WikiStaleException) {
                 val server = st.current
                 _state.update {
@@ -295,7 +473,13 @@ class WikiController(
             repo.delete(p.id)
             _state.update { it.copy(page = null, route = WikiState.Route.Wiki, savedNotice = false) }
             refreshTree()
+            refreshWikis()
         }
+    }
+
+    /** Re-reads the wikis (page counts, new wikis) without a spinner; a failure keeps the list we have. */
+    private suspend fun refreshWikis() {
+        runCatching { repo.wikis() }.getOrNull()?.let { w -> _state.update { it.copy(wikis = w.value, offline = w.offline) } }
     }
 
     private suspend fun refreshTree() {

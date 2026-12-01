@@ -54,6 +54,19 @@ class WikiApi(
 
     suspend fun wikis(): List<WikiInfo> = get("/wikis", WikisBody.serializer()).wikis
 
+    /** Creates a wiki (`POST /wikis`); a taken slug is 409 `wiki.exists`, a space you cannot write is 403/404. */
+    suspend fun createWiki(w: WikiCreate): WikiInfo = decode(call {
+        http.post("$baseUrl$BASE/wikis") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(BrainJson.encodeToString(WikiCreate.serializer(), w))
+        }
+    }, WikiInfo.serializer())
+
+    /** The page templates of one wiki (the built-in ones and its own). */
+    suspend fun templates(space: String, slug: String): List<WikiTemplate> =
+        get("/wikis/${seg(space)}/${seg(slug)}/templates", TemplatesBody.serializer()).templates
+
     suspend fun tree(space: String, slug: String): List<TreeNode> =
         get("/wikis/${seg(space)}/${seg(slug)}/tree", TreeBody.serializer()).tree
 

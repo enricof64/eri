@@ -147,4 +147,26 @@ data class PageWrite(
     val wiki: String? = null,
     val parent: String? = null,
     val tags: List<String>? = null,
+    /** A template of the wiki (`note`, `meeting`, ... or its own): the server fills the body, `{{title}}` included. */
+    val template: String? = null,
+    /** A bare folder of the wiki (its tree `path`) a new page goes in; [parent] wins when both are set. */
+    val directory: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
 )
+
+/** What `POST /wikis` takes (the same fields as the web's «New wiki»). */
+@Serializable
+data class WikiCreate(
+    val space: String,
+    val slug: String,
+    val title: String,
+    val kind: String = "custom",
+    @SerialName("project_id") val projectId: String? = null,
+)
+
+/** One of `GET /wikis/{space}/{slug}/templates`. */
+@Serializable
+data class WikiTemplate(val name: String, val builtin: Boolean = false)
+
+@Serializable
+internal data class TemplatesBody(val templates: List<WikiTemplate> = emptyList())

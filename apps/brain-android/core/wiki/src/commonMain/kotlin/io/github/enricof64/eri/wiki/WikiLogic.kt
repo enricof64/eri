@@ -239,6 +239,65 @@ object WikiLogic {
         return (text.substring(0, at) + insert + text.substring(c)) to (at + insert.length)
     }
 
+
+    // ── creating ─────────────────────────────────────────────────────────────
+    /** The kinds the «New wiki» form offers (the web asks for the same five); work wikis come from a work space. */
+    val WIKI_KINDS = listOf("custom", "product", "reference", "home", "server")
+
+    /** Where new pages may be added: the server says writable; a reference wiki and a SiYuan source are kept as they are. */
+    fun canCreateIn(w: WikiInfo?): Boolean = w != null && w.writable && w.kind != "reference" && w.kind != "siyuan"
+
+    /** A title as the server keeps it: spaces collapsed, trimmed, at most [max] characters. */
+    fun cleanTitle(t: String, max: Int = 200): String = t.replace(Regex("\\s+"), " ").trim().take(max).trim()
+
+    private val FOLD = mapOf(
+        'à' to "a", 'á' to "a", 'â' to "a", 'ã' to "a", 'ä' to "a", 'å' to "a", 'æ' to "ae", 'ç' to "c",
+        'è' to "e", 'é' to "e", 'ê' to "e", 'ë' to "e", 'ì' to "i", 'í' to "i", 'î' to "i", 'ï' to "i", 'ñ' to "n",
+        'ò' to "o", 'ó' to "o", 'ô' to "o", 'õ' to "o", 'ö' to "o", 'ø' to "o", 'œ' to "oe",
+        'ù' to "u", 'ú' to "u", 'û' to "u", 'ü' to "u", 'ý' to "y", 'ÿ' to "y", 'ß' to "ss",
+    )
+
+    /** The slug a wiki title suggests (the server wants a-z, 0-9 and «-», at most 48): accents folded, never empty. */
+    fun slugify(title: String): String {
+        val folded = buildString { for (ch in title.lowercase()) append(FOLD[ch] ?: ch.toString()) }
+        val s = folded.replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trim('-')
+        return s.ifEmpty { "wiki" }
+    }
+
+    /** [base], or `base-2`, `base-3`... until it is not in [taken] (the slugs already in that space). */
+    fun uniqueSlug(base: String, taken: Set<String>): String {
+        if (base !in taken) return base
+        var n = 2
+        while ("$base-$n" in taken) n++
+        return "$base-$n"
+    }
+
+    /** What kind of space [id] is: «personal», «shared» (the family or another shared scope) or «work». */
+    fun spaceKind(id: String): String = when {
+        id.startsWith("personal:") -> "personal"
+        id.startsWith("shared:") -> "shared"
+        id.startsWith("ws_") -> "work"
+        else -> "other"
+    }
+
+    /** The name after the colon of a shared space (`shared:family` → `family`). */
+    fun spaceName(id: String): String = id.substringAfter(':', id)
+
+    /**
+     * Is there already a page called [title] under [parentKey] (a page id or a folder path; null = the top of the wiki)?
+     * The server accepts it (the file gets a «-2» name), so this only warns.
+     */
+    fun titleTaken(tree: List<TreeNode>, parentKey: String?, title: String): Boolean {
+        val t = cleanTitle(title).lowercase()
+        if (t.isEmpty()) return false
+        fun find(nodes: List<TreeNode>): TreeNode? {
+            for (n in nodes) { if (n.key == parentKey) return n; find(n.children)?.let { return it } }
+            return null
+        }
+        val siblings = if (parentKey == null) tree else find(tree)?.children.orEmpty()
+        return siblings.any { it.id != null && it.title.trim().lowercase() == t }
+    }
+
     // ── errors ───────────────────────────────────────────────────────────────
     /** The kinds of failure the screens explain; each maps to a catalogue string in the UI layer. */
     enum class WikiError { Disabled, NotFound, Forbidden, Stale, Conflict, Secret, TooLarge, Exists, Offline, Unauthorized, Other }
