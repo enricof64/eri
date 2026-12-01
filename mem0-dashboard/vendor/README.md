@@ -27,6 +27,7 @@ by vendoring: see `js/tabs/mappa.js` and `TILE_URL` in `index.html`.
 | `leaflet/` | 1.9.4 | BSD-2-Clause | `unpkg.com/leaflet@1.9.4/dist/` |
 | `leaflet-heat/` | 0.2.0 | BSD-2-Clause | `unpkg.com/leaflet.heat@0.2.0/dist/` |
 | `d3/` | 7.8.5 | ISC | `cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/` |
+| `3d-force-graph/` | 1.80.0 (bundles three.js 0.183) | MIT | `npm pack 3d-force-graph@1.80.0`, `dist/3d-force-graph.min.js`, unchanged. Used by the 3D graph (SPEC 808). Its `ngraph` engine builds code with `new Function`, which our CSP forbids: only the default d3-force-3d engine is used, never `forceEngine('ngraph')` |
 | `qrcode-generator/` | 2.0.4 | MIT | `cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.mjs` |
 
 `sha256`, first 16 hex characters, at vendoring time (2026-07-29):

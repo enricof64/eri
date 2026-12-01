@@ -158,6 +158,21 @@ def test_full_session_flows_to_the_server_once(env):
     assert len(srv.events) == n
 
 
+def test_replay_is_idempotent_across_a_second_boundary(env, monkeypatch):
+    srv, proj, _ = env
+    import itertools, time as _t
+    clock, real = itertools.count(1_700_000_000), _t.gmtime       # every call lands in a new second
+    monkeypatch.setattr(core.time, "gmtime", lambda *a: real(next(clock)))
+    a = core.make_event("assistant", "done 2")
+    b = core.make_event("assistant", "done 2")
+    assert a["ts"] != b["ts"] and a["id"] == b["id"]
+    assert core.make_event("tool", "", tool="Edit", uid="u1")["id"] != core.make_event("tool", "", tool="Edit", uid="u2")["id"]
+    for _ in range(2):
+        _hook("claude", hook_event_name="Stop", session_id="s-2", cwd=str(proj), last_assistant_message="done 2")
+        core.flush(force=True)
+    assert len(srv.events) == 1
+
+
 def test_trivial_sessions_get_no_summary(env):
     srv, proj, _ = env
     _hook("codex", hook_event_name="UserPromptSubmit", session_id="t1", cwd=str(proj), prompt="hi")

@@ -193,6 +193,9 @@ def _build_metadata(req: AddRequest) -> Dict[str, Any]:
     # bi-temporality: every fact carries when it became true (Graphiti-style
     # validity window; valid_to is implicit = superseded_at on replacement)
     meta.setdefault("valid_from", datetime.now(timezone.utc).date().isoformat())
+    if meta.get("kind") == "belief":
+        # SPEC 807 M4: an inference never carries a fact_key, so it cannot enter supersession or retire a fact
+        meta.pop("fact_key", None)
     return meta
 
 def _match_meta(meta: Any, tags=None, category=None, project=None, mtype=None) -> bool:

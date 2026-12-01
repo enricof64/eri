@@ -68,6 +68,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "packages"))
 from brain_core.facts.insights import from_llm_items  # noqa: E402
+from brain_core.facts import beliefs as _beliefs  # noqa: E402
 
 import _secrets  # noqa: E402
 import _spaces  # noqa: E402
@@ -93,6 +94,13 @@ MAX_MEMORIES = int(os.getenv("INSIGHTS_MAX_MEMORIES", "160"))
 # "contraddizione" è quasi sempre il modello che riempie il vuoto.
 MIN_MEMORIES = int(os.getenv("INSIGHTS_MIN_MEMORIES", "20"))
 MAX_PER_USER = int(os.getenv("INSIGHTS_MAX_PER_USER", "5"))
+
+# SPEC 807 M5, the reflect step: OFF unless BRAIN_BELIEFS_ENABLED and BRAIN_REFLECT_ENABLED are both on. Budgeted:
+# at most REFLECT_MAX_LLM_CALLS model calls and REFLECT_MAX_NEW new beliefs per run (one call per person). It runs in
+# this nightly job, so it inherits its schedule (the other nightly jobs wait for an idle GPU) and its dry run.
+REFLECT_MAX_LLM_CALLS = int(os.getenv("REFLECT_MAX_LLM_CALLS", "3"))
+REFLECT_MAX_NEW = int(os.getenv("REFLECT_MAX_NEW", "5"))
+REFLECT_RECENT = int(os.getenv("REFLECT_RECENT", "80"))
 
 # Memorie che non sono fatti personali: la review non le guarda, per lo stesso
 # motivo per cui non le guardano consolidate.py e full-consolidation.py.
@@ -277,6 +285,8 @@ def fetch_memories(user):
         meta = m.get("metadata") or {}
         if meta.get("type") in SKIP_TYPES or meta.get("trust") == "untrusted" or SKIP_TAGS & set(meta.get("tags") or []):
             continue
+        if meta.get("kind") == "belief":      # an inference is never evidence for another insight
+            continue
         if not (m.get("id") and m.get("memory")):
             continue
         out.append(m)
@@ -326,6 +336,85 @@ def persist(user, insights):
     sql("\n".join(stmts))
 
 
+# ── Reflect (SPEC 807 M5) ───────────────────────────────────────────────────
+REFLECT_PROMPT = """You are reviewing the stored memories of '%(user)s' to propose AT MOST %(max)d BELIEFS: cautious inferences about this person that several memories point to together but that no single memory states (a habit, a preference, a recurring plan). Fewer is better; an empty list is the right answer unless the evidence is real.
+
+Never write a belief about anybody else, never one about health, money amounts, identity documents or relationships. Never restate one memory as a belief.
+
+Each numbered line is one memory. For each belief return:
+  "i":          NUMBERS of the memories that support it (at least 2; never invent numbers)
+  "subject":    stable snake_case key naming what the belief is about (the same every night for the same belief)
+  "text":       one sentence, max 200 characters, in the language of the memories, phrased as an inference ("probably", "tends to")
+  "about":      "owner" (anything else is dropped)
+  "contradicts": optional array of NUMBERS of memories that argue against it
+
+EXISTING BELIEFS (keep the same subject if you still hold one):
+%(existing)s
+
+Return JSON only: {"beliefs": [ ... ]}
+
+MEMORIES:
+%(listing)s
+"""
+
+
+def api_send(method, path, body=None, timeout=60):
+    req = urllib.request.Request(f"{MEM0_API}{path}", method=method, headers={"Content-Type": "application/json"},
+                                 data=json.dumps(body).encode() if body is not None else None)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw) if raw else {}
+
+
+def parse_beliefs(text):
+    text = (text or "").strip()
+    for i in reversed([k for k, ch in enumerate(text) if ch == "{"][-40:]):
+        for j in reversed([k for k, ch in enumerate(text) if ch == "}" and k > i][:40]):
+            try:
+                val = json.loads(text[i:j + 1])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(val, dict) and isinstance(val.get("beliefs"), list):
+                return val["beliefs"]
+            break
+    return []
+
+
+def reflect_user(user, mems, calls_left):
+    """Plan (and, unless dry run, apply) tonight's belief changes for one person. Returns the plan or None."""
+    if calls_left <= 0 or len(mems) < MIN_MEMORIES:
+        return None
+    existing = api_get(f"/v1/beliefs?user_id={user}").get("items", [])
+    tomb = {i.get("belief_key") for i in api_get(f"/v1/beliefs?user_id={user}&state=rejected").get("items", [])}
+    recent = mems[:REFLECT_RECENT]
+    ids = [m["id"] for m in recent]
+    listing = listing_of(recent)
+    raw = llm(REFLECT_PROMPT % {"user": _spaces.name_of(user), "max": REFLECT_MAX_NEW, "listing": listing,
+                                "existing": "\n".join(f"- {e['belief_key']}: {e['text']}" for e in existing) or "(none)"})
+    proposals = []
+    for it in parse_beliefs(raw):
+        idx = [i for i in (it.get("i") or []) if isinstance(i, int) and 0 <= i < len(recent)]
+        b = _beliefs.build_belief(it.get("subject"), it.get("text"), [ids[i] for i in idx], ids,
+                                  about=it.get("about", "owner"), tombstones=tomb)
+        if b and len(b["evidence_ids"]) >= 2:
+            b["contra"] = len([i for i in (it.get("contradicts") or []) if isinstance(i, int) and 0 <= i < len(recent)])
+            proposals.append(b)
+    live = [m["id"] for m in mems]
+    plan = _beliefs.plan(existing, proposals, live, tomb, max_new=REFLECT_MAX_NEW)
+    print(f"  {user}: reflect → {len(plan['create'])} new, {len(plan['update'])} updated, {len(plan['delete'])} removed")
+    if DRY_RUN:
+        return plan
+    for c in plan["create"]:
+        api_send("POST", "/v1/memories/", {"messages": [{"role": "user", "content": c["text"]}], "user_id": user,
+                                           "infer": False, "metadata": _beliefs.metadata(c)})
+    for u in plan["update"]:
+        patch = {"confidence": u["confidence"], "evidence_ids": u["evidence_ids"], "updated_by": _beliefs.UPDATED_BY}
+        sql(f"UPDATE mem0_memories SET payload = payload || {_s(json.dumps(patch))}::jsonb WHERE id::text={_s(u['id'])};")
+    for mid in plan["delete"]:
+        api_send("DELETE", f"/v1/memories/{mid}")
+    return plan
+
+
 # ── Main ────────────────────────────────────────────────────────────────────
 def run_user(user, now):
     mems = fetch_memories(user)
@@ -362,6 +451,7 @@ def main():
 
     users = fetch_users()
     saltati, scritti = [], 0
+    reflect_calls = REFLECT_MAX_LLM_CALLS
     for user in users:
         try:
             with _spaces.acting_in(user):          # SPEC §60: a work scope inside its space
@@ -373,6 +463,13 @@ def main():
             print(f"  {user}: saltato — {type(e).__name__}: {e}")
             saltati.append(user)
             continue
+        if _beliefs.reflect_enabled() and reflect_calls > 0:
+            try:
+                with _spaces.acting_in(user):
+                    reflect_user(user, fetch_memories(user), reflect_calls)
+                reflect_calls -= 1
+            except (urllib.error.URLError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
+                print(f"  {user}: reflect saltato — {type(e).__name__}: {e}")
         if insights is None:
             continue
         if DRY_RUN or not ENABLED:

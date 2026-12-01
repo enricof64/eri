@@ -2581,3 +2581,62 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .sms-reply-row { display: flex; align-items: center; gap: 10px; }
 .sms-status { font-size: 0.9em; opacity: 0.85; }
 .sms-warn { color: var(--danger, #c0392b); margin: 0; }
+
+/* ── Graph v2: the 3D view (SPEC 808, js/tabs/graph3d.js) ─────────────────────
+ * Colours come from the same `--tone` tokens as the 2D view (read through a probe in JS), the
+ * panel from the surface tokens, so both themes work. The 2D controls that mean nothing in 3D are
+ * hidden while it is on; the 2D SVG stays in the DOM and comes back when 3D is switched off. */
+.graph-canvas.g3-on .graph-svg { display: none; }
+.graph--3d .graph-range, .graph--3d #btn-color, .graph--3d #btn-zoom-in,
+.graph--3d #btn-zoom-out, .graph--3d #btn-zoom-reset { display: none; }
+.g3 { position: absolute; inset: 0; }
+.g3-stage { position: absolute; inset: 0; }
+.g3-stage[hidden], .g3-table[hidden] { display: none; }
+.g3-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.g3-label {
+  position: absolute; left: 0; top: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-family: var(--font);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg-2) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone, var(--text-dim)) 55%, transparent);
+  transform-origin: 0 0;
+}
+.g3 [data-type] { --tone: var(--text-dim); }
+.g3-label[data-type="Person"] { --tone: var(--violet); }
+.g3-label[data-type="Place"] { --tone: var(--cyan); }
+.g3-label[data-type="Project"] { --tone: var(--accent); }
+.g3-label[data-type="Organization"] { --tone: var(--amber); }
+.g3-label[data-type="Event"] { --tone: var(--green); }
+.g3-label[data-type="Document"] { --tone: var(--accent-2); }
+.g3-table { position: absolute; inset: 0; overflow: auto; padding: 12px; background: var(--bg-2); }
+.g3-table table { border-collapse: collapse; font-size: 12px; min-width: min(100%, 520px); }
+.g3-table th, .g3-table td { padding: 4px 10px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-2); }
+.g3-table caption { text-align: left; color: var(--text-dim); padding-bottom: 6px; }
+.g3-panel {
+  position: absolute; top: 10px; left: 10px;
+  max-width: min(340px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-btn);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.g3-panel summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.g3-shown { margin-left: 6px; font-family: var(--font-mono); font-weight: 400; color: var(--text-dim); }
+.g3-warn { margin: 6px 0 0; color: var(--amber); }
+.g3-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.g3-lab { min-width: 4.6em; color: var(--text-dim); }
+.g3-seg { display: inline-flex; gap: 3px; }
+.g3-inline { display: inline-flex; align-items: center; gap: 4px; }
+.g3-inline input[type="number"] { width: 5em; }
+.g3-kinds { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.g3-val { font-family: var(--font-mono); color: var(--cyan); }
+.g3 input[type="range"] { width: 90px; accent-color: var(--accent); }
+.g3-actions { margin-top: 10px; }
+@media (max-width: 899.98px) { .g3-panel { top: auto; bottom: 10px; max-height: 55%; } }

@@ -55,6 +55,7 @@ import { escHtml, spinner, empty, icon } from '../ui.js';
 import { topEntity, typeCounts, neighbours, ringPoints } from './graph-ring.js';
 import * as GL from './graph-layout.js';
 import { state, showTab } from '../app.js';
+import * as G3 from './graph3d.js';           // SPEC 808: the 3D view (2D stays the default and the fallback)
 import * as LiveBrain from './live-brain.js';   // SPEC §221: the Live Brain View overlay
 import { t, n as num, d as fmtDate } from '../i18n.js';
 
@@ -175,6 +176,7 @@ function modeSegHtml() {
 // RING — the centred entity and its neighbours (desktop and mobile)
 // ─────────────────────────────────────────────────────────────────────────────
 async function initRing(el) {
+  G3.unmount();            // leaving the full graph for the ring: no render loop, no WebGL context left behind
   if (live) { live.destroy(); live = null; }
   mode = 'ring';
   el.innerHTML = `
@@ -333,6 +335,8 @@ async function initDesktop(el) {
                      aria-label="${escHtml(t('tab.grafo.min_label'))}">
               <span id="graph-min-val" class="graph-range-val">1</span>
             </label>
+            <button type="button" class="graph-btn" id="btn-3d" aria-pressed="false"
+                    title="${escHtml(t('tab.grafo.g3.toggle_title'))}">${escHtml(t('tab.grafo.g3.toggle'))}</button>
             <button type="button" class="graph-btn" id="btn-color" aria-pressed="false"
                     title="${escHtml(t('tab.grafo.color_title'))}">${escHtml(t('tab.grafo.color_type'))}</button>
             <button type="button" class="graph-btn" id="btn-unfocus" hidden
@@ -421,7 +425,8 @@ function clearFocus() {
 // redraws the current snapshot honoring the active filters, without network
 function redrawWithFilter() {
   const svgEl = root.querySelector('#graph-svg');
-  if (!svgEl || !snapshotData) return;
+  if (!svgEl || !hasSnapshot()) return;
+  if (G3.isMounted()) { G3.refresh(); return; }       // the 3D view applies its own filters to the same snapshot
   const svg = d3.select(svgEl);
   svg.selectAll('*').remove();
   const { nodes, links } = applyFilters(snapshotData.nodes || [], snapshotData.links || []);
@@ -481,6 +486,11 @@ function handleDesktopClick(e) {
     root.querySelector('#btn-live')?.setAttribute('aria-pressed', String(!!live?.isOpen));
     return;
   }
+  if (e.target.closest('#btn-3d')) {
+    G3.setSettings({ enabled: !G3.getSettings().enabled });
+    sync3d(true);
+    return;
+  }
   if (e.target.closest('#btn-refresh'))    { loadGraphDesktop(true); return; }
   if (e.target.closest('#btn-rebuild'))    { recomputeGraph(); return; }
   if (e.target.closest('#btn-unfocus'))    { clearFocus(); return; }
@@ -508,8 +518,20 @@ function handleDesktopClick(e) {
   }
   if (e.target.closest('[data-action="goto-memory"]')) { showTab('memorie'); return; }
   if (e.target.closest('[data-action="goto-doc"]'))    { showTab('wiki'); return; }
+  const keep = e.target.closest('[data-action="keepout"]');
+  if (keep) { keepOut(keep.dataset.source, keep.dataset.ref); return; }
   const navBtn = e.target.closest('[data-action="nav-entity"]');
   if (navBtn) { setFocus(navBtn.dataset.name); openEntityPanel(navBtn.dataset.name, false); return; }
+}
+
+async function keepOut(source, ref) {
+  const msg = root.querySelector('#keepout-msg');
+  try {
+    await api('/v1/graph/exclusions', { method: 'PUT', body: { source, ref, reason: 'dashboard' } });
+    if (msg) msg.textContent = t('tab.grafo.g3.keepout_done');
+  } catch (e) {
+    if (msg) msg.textContent = t('tab.grafo.g3.keepout_failed', { msg: String(e.message || e) });
+  }
 }
 
 async function recomputeGraph() {
@@ -518,6 +540,52 @@ async function recomputeGraph() {
     await api(`/v1/graph/rebuild?user_id=${encodeURIComponent(state.user)}`, { method: 'POST' });
   } catch { /* regeneration is an extra: if it fails we reload anyway */ }
   await loadGraphDesktop(true);
+}
+
+const hasSnapshot = () => !!snapshotData;
+
+// SPEC 808: the 3D view is opt-in per device (settings), and only where it can work. True when it is on screen.
+async function sync3d(redraw) {
+  const container = root?.querySelector('#graph-container');
+  const btn = root?.querySelector('#btn-3d');
+  if (!container || !snapshotData) return false;
+  const sup = G3.support((snapshotData.nodes || []).length);
+  const can = sup.renderer === '3d';
+  if (btn) {
+    btn.disabled = !can;
+    btn.title = can ? t('tab.grafo.g3.toggle_title') : t(`tab.grafo.g3.why_${sup.reason.replace('-', '_')}`);
+  }
+  const on = can && G3.getSettings().enabled;
+  const section = root.querySelector('.graph');
+  const setOn = v => {
+    container.classList.toggle('g3-on', v);
+    section?.classList.toggle('graph--3d', v);
+    btn?.setAttribute('aria-pressed', String(v));
+  };
+  if (!on) {
+    const was = G3.isMounted();
+    G3.unmount();
+    setOn(false);
+    if (was && redraw) redrawWithFilter();
+    return false;
+  }
+  try {
+    await G3.mount(container, {
+      getSnapshot: () => snapshotData,
+      getFocus: () => focusEntity,
+      onSelect: name => { openEntityPanel(name, false); },
+      loadReference: async () => (await api(`/v1/graph/reference?user_id=${encodeURIComponent(state.user)}`)).items || [],
+    });
+    setOn(true);
+    return true;
+  } catch (e) {
+    G3.unmount();
+    G3.setSettings({ enabled: false });          // the 2D view stays: a library that fails to load must not blank the tab
+    setOn(false);
+    if (btn) { btn.disabled = true; btn.title = t('tab.grafo.g3.load_error'); }   // said on the button, not over the canvas
+    if (redraw) redrawWithFilter();
+    return false;
+  }
 }
 
 function showBlank(on, msg) {
@@ -553,6 +621,7 @@ async function loadGraphDesktop(forceLayout) {
     const saved = forceLayout ? {} : loadPositions(currentGraphKey);
 
     updateStats(nodes.length, links.length, data.generated_at);
+    if (await sync3d(false)) return;               // 3D is on and drew the same snapshot: no 2D simulation behind it
     drawGraph(svg, nodes, links, saved);
   } catch (e) {
     showBlank(true, t('tab.grafo.error', { msg: e.message }));
@@ -891,6 +960,15 @@ async function openEntityPanel(name, onMobile) {
     }
 
     if (!neighbours.length && !mems.length) html += empty(t('tab.grafo.no_detail'));
+    // SPEC 808: a wiki page that is really reference material (a manual) can be kept out of the graph in one click.
+    // The server decides who may (administrators); it leaves the graph at the next rebuild and stays searchable.
+    const self = findNode(dd.entity.name || name);
+    if (self && self.doc_id) {
+      html += `<div class="graph-block-label">${escHtml(t('tab.grafo.g3.keepout_label'))}</div>
+        <button type="button" class="graph-btn" data-action="keepout" data-source="siyuan_page" data-ref="${escHtml(self.doc_id)}">${escHtml(t('tab.grafo.g3.keepout_page'))}</button>` +
+        (self.box ? `<button type="button" class="graph-btn" data-action="keepout" data-source="siyuan_notebook" data-ref="${escHtml(self.box)}">${escHtml(t('tab.grafo.g3.keepout_notebook'))}</button>` : '') +
+        '<p class="graph-ins-count" id="keepout-msg" role="status"></p>';
+    }
     panel.innerHTML = html;
     renderRelatedInto(panel, dd.entity.name || name);
   } catch (e) {

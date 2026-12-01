@@ -222,12 +222,17 @@ def normalize_text(text: str) -> str:
     return "".join(out)
 
 
-def make_event(kind: str, text: str = "", tool: str = "", files: Iterable[str] = (), ts: str = "") -> dict:
+def make_event(kind: str, text: str = "", tool: str = "", files: Iterable[str] = (), ts: str = "",
+               uid: str = "") -> dict:
+    """`id` is the server's idempotency key. It never depends on the wall clock: a live hook event (no `ts`
+    given) is keyed on its content (+ the client's own `uid`, e.g. tool_use_id, when there is one), so replaying
+    the same payload, even across a second boundary, is a duplicate. Transcript events keep their own `ts`."""
+    idts = ts                                   # "" for live events: stamped below, but not part of the key
     ts = ts or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     text = redact(normalize_text((text or "")[:MAX_TEXT * 2]))[:MAX_TEXT]        # cap, normalise, THEN redact
     tool = redact(normalize_text((tool or "")[:64]))[:64]
     files = [redact(normalize_text(str(f)[:300]))[:300] for f in list(files)[:20]]
-    eid = hashlib.sha1(f"{kind}|{ts}|{tool}|{text}|{','.join(files)}".encode()).hexdigest()[:20]
+    eid = hashlib.sha1(f"{kind}|{idts}|{uid}|{tool}|{text}|{','.join(files)}".encode()).hexdigest()[:20]
     return {"id": eid, "ts": ts, "kind": kind, "text": text, "tool": tool or None, "files": files}
 
 

@@ -46,7 +46,7 @@ def _tool_event(payload: dict, root: str) -> Optional[dict]:
         text = ti["description"][:300]
     if any(is_secret_path(p) for p in raw_paths):
         text = ""               # the path is kept, never what was done with it
-    return core.make_event("tool", text, tool=name, files=files)
+    return core.make_event("tool", text, tool=name, files=files, uid=str(payload.get("tool_use_id") or "")[:80])
 
 
 def _last_assistant_from_claude_transcript(path: str) -> str:

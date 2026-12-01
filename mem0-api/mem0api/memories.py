@@ -25,6 +25,7 @@ from .identity import (
 )
 from . import agent_notes as _notes
 from . import provenance as _prov
+from brain_core.facts import beliefs as _beliefs
 from .models import AddRequest, PatchRequest, SearchRequest, _build_metadata, _match_meta
 
 router = APIRouter()
@@ -369,6 +370,15 @@ def search_memories(req: SearchRequest):
         _SCARTA = {"superseded", "archived", "supersession", "full-consolidation"}
         results = [m for m in results
                    if not (_SCARTA & set((m.get("metadata") or {}).get("tags") or []))]
+        # SPEC 807 M4: a belief is an inference. Flag off: invisible to search (MCP search_memories, prefetch);
+        # flag on: shown, and labelled so no client presents it as a fact.
+        if _beliefs.enabled():
+            for m in results:
+                md = m.get("metadata") or {}
+                if md.get("kind") == "belief":
+                    m["label"] = _beliefs.label(md)
+        else:
+            results = [m for m in results if (m.get("metadata") or {}).get("kind") != "belief"]
         if has_filters:
             results = [m for m in results
                        if _match_meta(m.get("metadata"), req.tags, req.category, req.project, req.type)]

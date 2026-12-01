@@ -20,12 +20,15 @@ from . import agent_notes as _agent_notes
 from .identity import _lc, default_user, merge_scopes, norm_user, registry
 from .llm import _extract_json, llm_conf
 from .models import extract_entities
+from . import graph_exclusions as _gx
 
 router = APIRouter()
 
 # SPEC §728: a memory that was superseded or archived is no longer a fact about the
 # person: it must not feed the graph (it kept nodes alive after the memory was retired).
 _NOT_RETIRED = " AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)"
+# SPEC 807 M4: a belief is an inference, never evidence for the graph
+_NOT_BELIEF = " AND COALESCE(payload->>'kind', '') <> 'belief'"
 
 
 @router.get("/v1/graph/")
@@ -151,6 +154,8 @@ def _ensure_graph_cache():
         # when each canonical node was last seen in an extraction so singletons
         # mentioned once and never again can be soft-excluded from the snapshot
         # after N days without deleting them from Kuzu.
+        # Reference material kept out of the graph (SPEC 808 G1): additive table, read at snapshot time.
+        cur.execute(_gx.CREATE_SQL)
         cur.execute("""CREATE TABLE IF NOT EXISTS graph_node_seen (
             name TEXT PRIMARY KEY, user_id TEXT,
             first_seen TIMESTAMPTZ DEFAULT now(),
@@ -179,18 +184,59 @@ def _siyuan_sql(stmt: str) -> list:
         print(f"siyuan sql failed: {type(e).__name__}: {e}")
         return []
 
-def _siyuan_docs_for_graph(limit: int = 300) -> list:
+def _siyuan_doc_attrs(doc_ids: List[str]) -> Dict[str, Dict[str, str]]:
+    """{doc_id: {custom attribute: value}} for the attributes SPEC 808 reads. Best-effort: {} on failure
+    (then no page flag is seen; the collection, importer and source rules still apply)."""
+    out: Dict[str, Dict[str, str]] = {}
+    ids = [i for i in doc_ids if re.fullmatch(r"[0-9A-Za-z-]{6,40}", i or "")]
+    names = ",".join(f"'{n}'" for n in _gx.ATTR_NAMES)
+    for i in range(0, len(ids), 200):
+        chunk = ",".join(f"'{d}'" for d in ids[i:i + 200])
+        for r in _siyuan_sql(f"SELECT block_id, name, value FROM attributes WHERE name IN ({names}) "
+                             f"AND block_id IN ({chunk})"):
+            out.setdefault(r.get("block_id"), {})[(r.get("name") or "").lower()] = r.get("value") or ""
+    return out
+
+def _siyuan_docs_for_graph(limit: int = 300, excluded_out: Optional[list] = None, scan: int = 3600) -> list:
     """List SiYuan documents with a concatenated text body for extraction.
-    Returns [{doc_id, title, hpath, text}]. Best-effort; empty on any failure."""
+    Returns [{doc_id, title, hpath, text}]. Best-effort; empty on any failure.
+
+    Reference material (SPEC 808, `graph_exclusions.decide`) is dropped BEFORE any body is read, so its text never
+    reaches entity extraction and it cannot crowd real notes out of `limit`; its metadata (no text) is appended to
+    `excluded_out` when given: [{doc_id, title, box, hpath, reason}]. `scan` is how many pages are looked at to decide
+    (the size of an import is counted over them); `limit` only caps the bodies that are read."""
     docs = _siyuan_sql(
         "SELECT id, content, hpath, box FROM blocks WHERE type='d' "
-        f"ORDER BY updated DESC LIMIT {int(limit)}")
+        f"ORDER BY updated DESC LIMIT {int(max(scan, limit, 1))}")
+    metas = [{"doc_id": d.get("id"), "box": d.get("box") or "", "hpath": d.get("hpath") or ""}
+             for d in docs if d.get("id")]
+    counts = _gx.root_counts(metas)
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn.cursor() as cur:
+                exclusions = _gx.load(cur)
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"graph exclusions unreadable, only flags and heuristics apply: {type(e).__name__}: {e}")
+        exclusions = set()
+    attrs = _siyuan_doc_attrs([m["doc_id"] for m in metas])
+    sources = _gx.excluded_sources()
     out = []
     for d in docs:
         did = d.get("id")
         if not did:
             continue
         title = (d.get("content") or "").strip() or (d.get("hpath") or "").strip("/")
+        meta = {"doc_id": did, "box": d.get("box") or "", "hpath": d.get("hpath") or ""}
+        why = _gx.decide(meta, attrs.get(did) or {}, exclusions, counts, sources)
+        if why:
+            if excluded_out is not None:
+                excluded_out.append({**meta, "title": title, "reason": why})
+            continue
+        if len(out) >= limit:
+            continue
         # pull descendant text-bearing blocks in one query per doc
         blocks = _siyuan_sql(
             "SELECT content FROM blocks WHERE root_id='" + did.replace("'", "") + "' "
@@ -471,7 +517,7 @@ def _build_graph(user_id: str) -> dict:
     conn = get_pg_conn(); cur = conn.cursor()
     # include the user's own + shared-scope memories in one graph
     cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = ANY(%s)"
-                + _NOT_RETIRED + _agent_notes.sql_not_note(), (merge_scopes(user),))
+                + _NOT_RETIRED + _NOT_BELIEF + _agent_notes.sql_not_note(), (merge_scopes(user),))
     rows = cur.fetchall()
     # drop the extraction cache of the retired ones: no orphan entities, and the
     # Brain View resolver stops naming them (a restored memory is simply re-extracted)
@@ -557,14 +603,19 @@ def _build_graph(user_id: str) -> dict:
     # Solo i taccuini leggibili da `user`, ognuno col suo proprietario: il
     # grafo e' per-utente e prima conteneva TUTTE le note come `family`
     # (audit 2026-10-11, finding 8/13). Mappa illeggibile → niente note.
+    ref_excluded: list = []
     try:
         _nb_map = _siyuan_notebook_owner_map()
         _readable = merge_scopes(user)
         siy_docs = []
-        for _d in _siyuan_docs_for_graph():
+        _skipped: list = []
+        for _d in _siyuan_docs_for_graph(excluded_out=_skipped):
             _o = _labels.visible_notebook(_d.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)
             if _o:
                 siy_docs.append({**_d, "owner": _o})
+        # only what this person may read is counted: the number must not reveal another notebook
+        ref_excluded = [x for x in _skipped
+                        if _labels.visible_notebook(x.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)]
     except Exception as e:
         print(f"siyuan doc listing skipped: {type(e).__name__}: {e}")
         siy_docs = []
@@ -615,7 +666,7 @@ def _build_graph(user_id: str) -> dict:
             if dname not in nodes:
                 nodes[dname] = {"id": dname, "label": dname, "type": "Document",
                                 "user_id": meta.get("owner") or SIYUAN_OWNER, "count": 0,
-                                "doc_id": did, "hpath": meta.get("hpath", "")}
+                                "doc_id": did, "hpath": meta.get("hpath", ""), "box": meta.get("box", "")}
             elif nodes[dname].get("type") != "Document":
                 # a plain entity and a doc share a title → keep entity, but tag the
                 # doc id so the panel can still link out
@@ -736,6 +787,7 @@ def _build_graph(user_id: str) -> dict:
     for nm, n in kept_nodes.items():
         n["cluster"] = comp.get(nm, 0)
         n["community"] = communities.get(nm, 0)
+        n["kind"] = _gx.node_kind(n.get("type", ""))
     node_list = sorted(kept_nodes.values(),
                        key=lambda x: (x.get("type") == "Document", x["count"]),
                        reverse=True)
@@ -750,7 +802,8 @@ def _build_graph(user_id: str) -> dict:
                 "user_id": user, "generated_at": datetime.now(timezone.utc).isoformat(),
                 "extracted_new": misses, "hidden_singletons": len(hidden),
                 "communities": (max((n.get("community", 0) for n in node_list), default=-1) + 1),
-                "doc_nodes": sum(1 for n in node_list if n.get("type") == "Document")}
+                "doc_nodes": sum(1 for n in node_list if n.get("type") == "Document"),
+                "reference_excluded": len(ref_excluded)}
 
     pathlib.Path(SNAP_DIR).mkdir(parents=True, exist_ok=True)
     with open(f"{SNAP_DIR}/{user}.json", "w") as f: json.dump(snapshot, f)
@@ -775,6 +828,54 @@ async def graph_snapshot(user_id: str = "", refresh: bool = False):
             with open(path) as f: return json.load(f)
         except Exception: pass
     return await asyncio.to_thread(_build_graph, user)
+
+@router.get("/v1/graph/reference")
+def graph_reference(user_id: str = "", act=Depends(require_scope_dep())):
+    """Pages kept out of the graph as reference material (SPEC 808 G1) and why, for «Show reference material».
+    Titles and paths only (no text), and only notebooks this person may read. Never persisted client-side."""
+    user = norm_user(user_id)
+    skipped: list = []
+    _siyuan_docs_for_graph(limit=0, excluded_out=skipped, scan=20000)
+    try:
+        nb_map = _siyuan_notebook_owner_map()
+    except Exception:
+        return {"items": [], "count": 0}
+    readable = merge_scopes(user)
+    items = []
+    for x in skipped:
+        o = _labels.visible_notebook(x.get("box") or "", readable, nb_map, SIYUAN_OWNER)
+        if o:
+            items.append({"id": x["title"][:120], "label": x["title"][:120], "doc_id": x["doc_id"], "box": x["box"],
+                          "hpath": x["hpath"], "reason": x["reason"], "kind": "document", "reference": True})
+    return {"items": items[:500], "count": len(items)}
+
+class ExclusionReq(BaseModel):
+    source: str
+    ref: str
+    reason: str = "manual"
+
+@router.get("/v1/graph/exclusions")
+def graph_exclusions_list(admin=Depends(admin_only)):
+    _ensure_graph_cache()
+    return {"items": _gx.list_rows(get_pg_conn)}
+
+@router.put("/v1/graph/exclusions")
+def graph_exclusions_put(req: ExclusionReq, admin=Depends(admin_only)):
+    """Keep a SiYuan notebook (`siyuan_notebook`) or page (`siyuan_page`) out of the graph; it stays searchable."""
+    if req.source not in _gx.SOURCES:
+        raise HTTPException(400, f"source must be one of {sorted(_gx.SOURCES)}")
+    if not re.fullmatch(r"[0-9A-Za-z-]{6,40}", req.ref):
+        raise HTTPException(400, "invalid ref")
+    _ensure_graph_cache()
+    _gx.put(get_pg_conn, "family", req.source, req.ref, req.reason[:80], getattr(admin, "user_id", "") or "admin")
+    return {"ok": True}
+
+@router.delete("/v1/graph/exclusions")
+def graph_exclusions_delete(source: str, ref: str, admin=Depends(admin_only)):
+    if source not in _gx.SOURCES:
+        raise HTTPException(400, f"source must be one of {sorted(_gx.SOURCES)}")
+    _gx.remove(get_pg_conn, source, ref)
+    return {"ok": True}
 
 class MemoryEntitiesReq(BaseModel):
     memory_ids: List[str]

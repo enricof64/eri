@@ -26,13 +26,15 @@ from brain_core.retrieval import (
 from brain_core.scopes import labels as _labels
 from datetime import datetime, timedelta, timezone
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
-from typing import Any, Dict, List
+from pydantic import BaseModel, Field, field_validator
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter
 from .config import MONICA_URL, RAG_API, SIYUAN_OWNER, SIYUAN_URL, _REST_H, _siyuan_headers
 from .store import memory
 from . import agent_notes as _agent_notes
 from . import provenance as _prov
+from . import ask_recall as _recall
+from brain_core.facts import beliefs as _beliefs
 from .memory_review import on_access as _conflict_check
 from .identity import _clamp_users, merge_scopes, norm_user, registry
 from .llm import llm_conf
@@ -68,6 +70,24 @@ class AskRequest(BaseModel):
     user_id: str = Field(default="", max_length=80)
     limit: int = Field(default=12, ge=1, le=50)
     include_shared: bool = True
+    # SPEC 807 H1, all optional: without them the request is exactly what it was.
+    as_of: Optional[str] = Field(default=None, max_length=40)           # «what was true at this day»
+    between: Optional[List[str]] = Field(default=None, max_length=2)    # [first day, last day], inclusive
+    entity: Optional[str] = Field(default=None, max_length=120)         # boost what names (or neighbours) this entity
+
+    @field_validator("as_of")
+    @classmethod
+    def _as_of_is_a_day(cls, v):
+        if v and not _recall.parse_day(v):
+            raise ValueError("as_of must be an ISO date (YYYY-MM-DD)")
+        return v
+
+    @field_validator("between")
+    @classmethod
+    def _between_is_two_days(cls, v):
+        if v is not None and (len(v) != 2 or not all(_recall.parse_day(x) or x == "" for x in v)):
+            raise ValueError("between must be [first, last] ISO dates; use an empty string for an open end")
+        return v
 
 # Fetch depth of the documents layer, PER SCOPE. It used to be 10, and it was not free:
 # every extra result requested from eri-rag-api costs ~250 ms, because the
@@ -127,6 +147,9 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
             continue
         if _agent_notes.memory_is_note(m):      # SPEC §422: an agent's scratchpad is never an answer
             continue
+        is_belief = meta.get("kind") == "belief"
+        if is_belief and not _beliefs.enabled():
+            continue                           # SPEC 807 M4: flag off, a belief is invisible to recall
         layer = meta.get("type") if meta.get("type") in ("journal", "coding_session") else "memory"
         # salta journal infra-daily (rumore di monitoraggio)
         if layer == "journal" and "infra-daily" in (meta.get("tags") or []):
@@ -142,14 +165,17 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
             "text": m.get("memory", ""), "score": m.get("score"),
             "date": (meta.get("date") or m.get("updated_at") or m.get("created_at") or "")[:10],
             "meta": {k: meta.get(k) for k in
-                     ("tags", "category", "project", "title", "source", "doc_id") if meta.get(k)},
+                     ("tags", "category", "project", "title", "source", "doc_id",
+                      "valid_from", "kind", "confidence", "evidence_ids") if meta.get(k)},
         }
         if meta.get("trust") == "untrusted" or meta.get("type") == "coding_lesson":
             # SPEC §810: written by a summariser reading a transcript: shown as fenced DATA, never as a statement of fact
             from .capture import fence as _fence
             item["text"] = _fence(item["text"])
             item["meta"]["trust"] = "untrusted"
-        if layer == "memory":
+        if is_belief:
+            item["label"] = _beliefs.label(meta)     # «belief, N evidence»: an inference, not a fact
+        elif layer == "memory":
             # SPEC §166: where the fact comes from, for the client's label
             item["provenance"] = _prov.of(m)
         layers[layer].append(item)
@@ -734,6 +760,9 @@ def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
                     mult = 1 + 0.5 * (0.5 ** (age / 180))
                 except (ValueError, TypeError): pass
             s *= mult
+            if (it.get("meta") or {}).get("kind") == "belief":
+                # an inference ranks below a fact of equal relevance, more so when it is doubtful
+                s *= 0.5 + 0.4 * _beliefs.clamp((it.get("meta") or {}).get("confidence"))
             it["rank_score"] = round(s, 6)
             merged.append(it)
             rank += 1
@@ -742,6 +771,22 @@ def _fuse_layers(layers: Dict[str, List[Dict]]) -> List[Dict]:
     for it in merged:
         it.pop("_norm", None)
     return merged
+
+def _safe_aliases() -> Dict[str, str]:
+    try:
+        return _load_aliases()
+    except Exception:
+        return {}
+
+def _neighbour_names(entity: Optional[str], user: str) -> List[str]:
+    """Graph neighbours of `entity` (a weaker signal than naming it). Best effort: Kuzu may be down or locked."""
+    if not entity:
+        return []
+    try:
+        rel = _graph_related(entity, limit=8, user_id=user)
+        return [e.get("name") or "" for e in rel.get("related_entities", [])[:8] if isinstance(e, dict)]
+    except Exception:
+        return []
 
 @router.post("/v1/ask")
 async def ask_brain(req: AskRequest):
@@ -789,6 +834,14 @@ async def ask_brain(req: AskRequest):
 
     await _rerank_memories(req.query, layers, timings)
 
+    # SPEC 807 H1: temporal window and entity boost, after the rerank so they reshape the final candidate lists.
+    win = _recall.window(req.as_of, req.between)
+    if win:
+        _recall.filter_window(layers, win)
+    if req.entity or req.as_of:
+        direct, near = _recall.entity_terms(req.entity or "", _safe_aliases(), _neighbour_names(req.entity, user))
+        _recall.fuse(layers, direct, near, req.as_of)
+
     # SPEC §166: memories and documents retrieved together — numbers that
     # disagree are flagged now (deterministic; ambiguous pairs go to the
     # low-priority LLM lane). On access only, never a sweep.
@@ -798,8 +851,16 @@ async def ask_brain(req: AskRequest):
         timings["conflicts"] = round(time.perf_counter() - _t_cf, 3)
 
     merged = _fuse_layers(layers)
-    out = {"query": req.query, "user_id": user, "results": merged[:req.limit],
+    results = merged[:req.limit]
+    for it in results:            # derived on read, never stored (SPEC 807 M1)
+        net = _recall.network_of(it)
+        if net:
+            it["network"] = net
+    out = {"query": req.query, "user_id": user, "results": results,
            "timings": timings}
+    if win or req.entity:
+        out["recall"] = {k: v for k, v in (("as_of", req.as_of), ("between", req.between),
+                                           ("window", list(win) if win else None), ("entity", req.entity)) if v}
     # The recognised window is the only thing that distinguishes «you have nothing
     # this week» from «I did not understand you were asking about the week».
     # Without exposing it, that diagnosis has to be redone by hand every time.
@@ -844,11 +905,20 @@ ANSWER_SYSTEM = (
     "{who}. Address them in the second person; never hedge about who they are."
 )
 
+REFLECT_SYSTEM = (
+    "\n- Reflect: compare the excerpts before answering. Say where they disagree and which is newer or better "
+    "supported. An excerpt labelled «belief» is an inference, not a fact: say so when you use it, and never present "
+    "it as established."
+)
+
 class AskAnswerRequest(AskRequest):
     # Lower than the `limit` of /v1/ask on purpose: here the passages end up in
     # a prompt, and beyond a dozen the model starts citing the least
     # relevant one just for the sake of using it. Retrieval stays at `limit`.
     synth_limit: int = Field(default=8, ge=1, le=20)
+    # SPEC 807 M5: spend more reasoning on this one question. Read-only by construction (nothing in this route
+    # writes), and ignored unless BRAIN_REFLECT_ENABLED is on.
+    reflect: bool = False
 
 def _sse(event: dict) -> bytes:
     return f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
@@ -892,10 +962,14 @@ async def ask_answer(req: AskAnswerRequest):
         who = (((registry().get("users") or {}).get(retrieval["user_id"]) or {})
                .get("display_name") or retrieval["user_id"].capitalize())
         system = ANSWER_SYSTEM.replace("{who}", who)
+        limit = req.synth_limit
+        if req.reflect and _beliefs.reflect_enabled():
+            limit = min(20, req.synth_limit * 2)
+            system += REFLECT_SYSTEM
 
         excerpts = []
-        for i, r in enumerate(results[:req.synth_limit], 1):
-            label = (r.get("meta") or {}).get("title") or r["layer"]
+        for i, r in enumerate(results[:limit], 1):
+            label = r.get("label") or (r.get("meta") or {}).get("title") or r["layer"]
             excerpts.append(f"[{i}] ({label}) {r['text'][:1200]}")
         prompt = f"Question: {req.query}\n\nExcerpts:\n" + "\n\n".join(excerpts)
 
