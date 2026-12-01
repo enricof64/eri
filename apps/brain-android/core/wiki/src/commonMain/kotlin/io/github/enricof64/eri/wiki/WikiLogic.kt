@@ -94,6 +94,37 @@ object WikiLogic {
     fun ancestorKeys(tree: List<TreeNode>, id: String): Set<String> =
         trail(tree, id).dropLast(1).map { it.key }.toSet()
 
+    /** A page that comes from the SiYuan import is a read-only mirror: it is edited in SiYuan, never here. */
+    fun isSiyuanSource(page: WikiPage, wiki: WikiInfo?): Boolean {
+        fun prop(k: String) = (page.props[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.lowercase()
+        return prop("source") == "siyuan" || prop("import_kind") == "siyuan" || wiki?.kind == "siyuan"
+    }
+
+    /** The nodes under page [id] (empty when it is a leaf or absent). */
+    fun childrenOf(tree: List<TreeNode>, id: String): List<TreeNode> = trail(tree, id).lastOrNull()?.children.orEmpty()
+
+    /** The page above [id] in the tree (skipping bare folders), or null at the top. */
+    fun parentPage(tree: List<TreeNode>, id: String): TreeNode? = trail(tree, id).dropLast(1).lastOrNull { it.id != null }
+
+    /** The pages before and after [id] among the pages of the same parent. */
+    fun siblingsOf(tree: List<TreeNode>, id: String): io.github.enricof64.eri.shared.text.Neighbours<TreeNode> {
+        val t = trail(tree, id)
+        if (t.isEmpty()) return io.github.enricof64.eri.shared.text.Neighbours(null, null)
+        val level = if (t.size == 1) tree else t[t.size - 2].children
+        return io.github.enricof64.eri.shared.text.neighboursOf(level.filter { it.id != null }) { it.id == id }
+    }
+
+    /** Rows of the children block of a page: a bare folder opens in place (when its key is in [open]), a page opens as a page. */
+    fun childRows(children: List<TreeNode>, open: Set<String>): List<TreeRow> {
+        val out = ArrayList<TreeRow>()
+        for (n in children) {
+            val isOpen = n.id == null && n.key in open
+            out += TreeRow(n, 0, isOpen, n.id == null && n.children.isNotEmpty())
+            if (isOpen) n.children.forEach { out += TreeRow(it, 1, false, false) }
+        }
+        return out
+    }
+
     /** Every page of the tree in reading order (folders without a page are skipped), for suggestions. */
     fun pagesOf(tree: List<TreeNode>): List<TreeNode> {
         val out = ArrayList<TreeNode>()

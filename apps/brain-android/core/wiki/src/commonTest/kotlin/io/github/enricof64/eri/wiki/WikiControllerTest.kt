@@ -93,6 +93,25 @@ class WikiControllerTest {
         assertEquals(2, s.page?.page?.rev); assertTrue(s.savedNotice)
     }
 
+    @Test fun autosaveKeepsTheEditorOpenAndMovesTheBase() = runTest {
+        val fake = FakeWiki { req ->
+            if (req.method.value == "PUT") respond(pageJson(rev = 2, title = "Disk replacement", body = "typed"), HttpStatusCode.OK, JSON_HEADERS) else FakeWiki.run { happy(req) }
+        }
+        val c = controller(fake, this)
+        c.openPage(PAGE_ID); c.until { it.page != null && !it.loading }
+        c.startEdit()
+        c.editBody("typed")
+        assertTrue(c.state.value.edit?.dirty == true)
+        c.until { it.edit?.autosaved == true }
+        val s = c.state.value
+        assertEquals(WikiState.Route.Edit, s.route)
+        assertEquals(2, s.edit?.baseRev); assertFalse(s.edit?.dirty == true)
+        // back to Read with nothing pending: the page, no second save
+        c.finishEdit()
+        assertEquals(WikiState.Route.Page, c.state.value.route)
+        assertEquals(1, fake.seen.count { it.method.value == "PUT" })
+    }
+
     @Test fun aStaleSaveKeepsTheTextAndOffersTheChoice() = runTest {
         val fake = FakeWiki { req ->
             if (req.method.value == "PUT")

@@ -160,3 +160,105 @@ export function errorKey(code) {
 export function resolveStale(localBody, serverPage) {
   return { keep: localBody, server: serverPage.body, rev: serverPage.rev, same: localBody.trim() === String(serverPage.body || '').trim() };
 }
+
+// ── navigation (same behaviour as core:wiki on the phones) ────────────────────
+
+const keyOf = n => n.id || n.path;
+
+function findNode(tree, key) {
+  const walk = (nodes) => {
+    for (const n of nodes || []) {
+      if (keyOf(n) === key) return n;
+      const hit = walk(n.children);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return walk(tree);
+}
+
+/** Direct children of a page (or folder key), in tree order: `{id, title, path, count}`; [] for a leaf. */
+export function childrenOf(tree, id) {
+  const n = findNode(tree, id);
+  return ((n && n.children) || []).map(c => ({ id: c.id || null, title: c.title, path: c.path || '', count: (c.children || []).length }));
+}
+
+/** Previous and next page among the pages that share this page's parent: `{prev, next}` (null at the ends). */
+export function siblings(tree, id) {
+  const walk = (nodes) => {
+    const pages = (nodes || []).filter(n => n.id);
+    const at = pages.findIndex(n => n.id === id);
+    if (at >= 0) {
+      const pick = n => (n ? { id: n.id, title: n.title } : null);
+      return { prev: pick(pages[at - 1]), next: pick(pages[at + 1]) };
+    }
+    for (const n of nodes || []) { const hit = walk(n.children); if (hit) return hit; }
+    return null;
+  };
+  return walk(tree) || { prev: null, next: null };
+}
+
+/** Plain text of a heading: inline markers and link syntax removed. */
+function plainHeading(s) {
+  return String(s)
+    .replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .trim();
+}
+
+/**
+ * Headings of a Markdown body: `[{level, text, id, index}]`. Front matter and fenced code are skipped.
+ * `id` is `nw-h-<index>`: the view stamps the same ids on the rendered headings, in document order.
+ */
+export function outline(markdown) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  let at = 0;
+  if (/^---[ \t]*$/.test(lines[0] || '')) {
+    const end = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)[ \t]*$/.test(l));
+    if (end > 0 && lines.slice(1, end).some(l => /^[\w"'. -]+\s*:/.test(l))) at = end + 1;
+  }
+  const out = [];
+  let fence = '';
+  for (let i = at; i < lines.length; i++) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i]);
+    if (f) { const c = f[1][0]; fence = !fence ? c : (fence === c ? '' : fence); continue; }
+    if (fence) continue;
+    const m = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(lines[i]);
+    if (m && plainHeading(m[2])) out.push({ level: m[1].length, text: plainHeading(m[2]), id: `nw-h-${out.length}`, index: out.length });
+  }
+  return out;
+}
+
+/** A trail of crumbs shortened to at most `max` items: first, an ellipsis item holding the hidden ones, then the last ones. */
+export function crumbsCollapsed(trail, max = 4) {
+  const list = trail || [];
+  const m = Math.max(3, max | 0);
+  if (list.length <= m) return list.slice();
+  const tail = list.slice(list.length - (m - 2));
+  return [list[0], { ellipsis: true, hidden: list.slice(1, list.length - (m - 2)) }, ...tail];
+}
+
+/** The "recently opened" list: newest first, no duplicates, at most `max`. */
+export function pushRecent(list, item, max = 8) {
+  if (!item || !item.id) return (list || []).slice(0, max);
+  return [{ id: item.id, title: item.title || '' }, ...(list || []).filter(x => x && x.id !== item.id)].slice(0, max);
+}
+
+/** Wikilink resolver for renderMarkdown: target text → `#wp/<id>` or null. Outgoing links first, then titles and aliases. */
+export function wikilinkResolver(outgoing, pages) {
+  const ids = new Map();
+  const add = (name, id) => { const k = String(name || '').toLowerCase().trim(); if (k && id && !ids.has(k)) ids.set(k, id); };
+  for (const l of outgoing || []) if (l.id) add(l.target_text, l.id);
+  for (const p of pages || []) { add(p.title, p.id); for (const a of p.aliases || []) add(a, p.id); }
+  return (target) => { const id = ids.get(String(target || '').toLowerCase().trim()); return id ? pageHash(id) : null; };
+}
+
+/** Why a page cannot be edited: '' (it can), 'wiki' (a read-only wiki) or 'siyuan' (imported from SiYuan, read-only). */
+export function readOnlyReason(page, wiki) {
+  const props = (page && page.props) || {};
+  const src = String(props.import_kind || props.source || (page && page.source) || '').toLowerCase();
+  if (src === 'siyuan' || String((wiki && wiki.kind) || '').toLowerCase() === 'siyuan') return 'siyuan';
+  if (wiki && wiki.writable === false) return 'wiki';
+  return '';
+}

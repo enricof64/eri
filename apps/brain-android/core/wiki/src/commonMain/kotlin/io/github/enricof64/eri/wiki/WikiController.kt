@@ -30,6 +30,10 @@ data class WikiEdit(
     val saving: Boolean = false,
     /** Set after a 412: the person's text stays in [body]; this is what the server has now. */
     val stale: WikiLogic.Stale? = null,
+    /** Changed since the last save (the autosave is waiting, or the save failed). */
+    val dirty: Boolean = false,
+    /** The last save was automatic and went through: «Saved» in the bar, the editor stays open. */
+    val autosaved: Boolean = false,
 )
 
 /** The state of the whole section. One screen at a time: [route] says which. */
@@ -65,11 +69,13 @@ class WikiController(
     private val repo: WikiRepository,
     private val scope: CoroutineScope,
     private val searchDelayMs: Long = 250,
+    private val autosaveMs: Long = 1500,
 ) {
     private val _state = MutableStateFlow(WikiState())
     val state: StateFlow<WikiState> = _state.asStateFlow()
     private var searchJob: Job? = null
     private var loadJob: Job? = null
+    private var autoJob: Job? = null
 
     private fun fail(e: Throwable): WikiFailure = when (e) {
         is WikiStaleException -> WikiFailure(WikiLogic.WikiError.Stale, e.message)
@@ -111,6 +117,9 @@ class WikiController(
         }
     }
 
+    /** Back to the tree of the open wiki (the first step of the page's path). */
+    fun openTree() { if (_state.value.wiki != null) _state.update { it.copy(route = WikiState.Route.Wiki, page = null, error = null) } }
+
     fun toggleFolder(key: String) = _state.update { it.copy(open = if (key in it.open) it.open - key else it.open + key) }
 
     /** Opens page [id] (from the tree, a link, a hit, a backlink or a deep link). */
@@ -137,7 +146,7 @@ class WikiController(
     private fun show(c: CachedPage, offline: Boolean) {
         _state.update {
             it.copy(route = WikiState.Route.Page, page = c, readable = WikiLogic.linkify(c.rendered ?: c.page.body, c.outgoing),
-                loading = false, offline = offline, error = null)
+                loading = false, offline = offline, error = null, recent = repo.recent())
         }
     }
 
@@ -158,9 +167,12 @@ class WikiController(
     fun back(): Boolean {
         val s = _state.value
         return when (s.route) {
-            WikiState.Route.Edit -> { _state.update { it.copy(route = if (it.page != null) WikiState.Route.Page else WikiState.Route.Wiki, edit = null) }; true }
+            WikiState.Route.Edit -> { autoJob?.cancel(); _state.update { it.copy(route = if (it.page != null) WikiState.Route.Page else WikiState.Route.Wiki, edit = null) }; true }
             WikiState.Route.Page -> {
-                if (s.wiki != null) _state.update { it.copy(route = WikiState.Route.Wiki, page = null, error = null) }
+                // one back = the parent page, when the page has one; otherwise the wiki's tree
+                val parent = s.page?.page?.id?.let { WikiLogic.parentPage(s.tree, it) }
+                if (parent?.id != null) openPage(parent.id)
+                else if (s.wiki != null) _state.update { it.copy(route = WikiState.Route.Wiki, page = null, error = null) }
                 else _state.update { it.copy(route = WikiState.Route.Home, page = null, error = null) }
                 true
             }
@@ -203,10 +215,29 @@ class WikiController(
         }
     }
 
-    fun editTitle(t: String) = _state.update { s -> s.copy(edit = s.edit?.copy(title = t)) }
-    fun editBody(b: String) = _state.update { s -> s.copy(edit = s.edit?.copy(body = b)) }
+    fun editTitle(t: String) { _state.update { s -> s.copy(edit = s.edit?.copy(title = t, dirty = true, autosaved = false)) }; scheduleAutosave() }
+    fun editBody(b: String) { _state.update { s -> s.copy(edit = s.edit?.copy(body = b, dirty = true, autosaved = false)) }; scheduleAutosave() }
 
-    fun save() {
+    /** The text is saved by itself a moment after the person stops typing; a conflict (412) shows the usual banner. */
+    private fun scheduleAutosave() {
+        autoJob?.cancel()
+        val e = _state.value.edit ?: return
+        if (e.stale != null || e.title.isBlank() || (e.id == null && e.body.isBlank())) return
+        autoJob = scope.launch {
+            delay(autosaveMs)
+            save(stay = true)
+        }
+    }
+
+    /** Read mode: saves what is pending, then shows the page. */
+    fun finishEdit() {
+        autoJob?.cancel()
+        val e = _state.value.edit
+        if (e != null && e.dirty && e.title.isNotBlank() && e.stale == null) save() else back()
+    }
+
+    fun save(stay: Boolean = false) {
+        autoJob?.cancel()
         val e = _state.value.edit ?: return
         if (e.saving || e.title.isBlank()) return
         _state.update { it.copy(edit = e.copy(saving = true), error = null) }
@@ -214,19 +245,32 @@ class WikiController(
             try {
                 val saved = if (e.id == null) repo.create(PageWrite(title = e.title.trim(), body = e.body, space = e.space, wiki = e.wiki, parent = e.parent))
                 else repo.save(e.id, PageWrite(title = e.title.trim(), body = e.body), e.baseRev)
-                show(saved, false)
-                _state.update { it.copy(edit = null, savedNotice = true) }
+                if (stay) {
+                    // keep typing: only the base moves to the new rev; text typed meanwhile stays in the editor
+                    _state.update {
+                        val cur = it.edit
+                        it.copy(
+                            page = saved, readable = WikiLogic.linkify(saved.rendered ?: saved.page.body, saved.outgoing),
+                            edit = cur?.copy(id = saved.page.id, baseRev = saved.page.rev, saving = false, stale = null, autosaved = true,
+                                dirty = cur.body != e.body || cur.title != e.title),
+                        )
+                    }
+                    if (_state.value.edit?.dirty == true) scheduleAutosave()
+                } else {
+                    show(saved, false)
+                    _state.update { it.copy(edit = null, savedNotice = true) }
+                }
                 refreshTree()
             } catch (st: WikiStaleException) {
                 val server = st.current
                 _state.update {
-                    it.copy(edit = e.copy(saving = false, stale = server?.let { s -> WikiLogic.resolveStale(e.body, s) }),
+                    it.copy(edit = (it.edit ?: e).copy(saving = false, stale = server?.let { s -> WikiLogic.resolveStale((it.edit ?: e).body, s) }),
                         error = fail(st))
                 }
             } catch (c: CancellationException) {
                 throw c
             } catch (x: Throwable) {
-                _state.update { it.copy(edit = e.copy(saving = false), error = fail(x)) }
+                _state.update { it.copy(edit = (it.edit ?: e).copy(saving = false), error = fail(x)) }
             }
         }
     }

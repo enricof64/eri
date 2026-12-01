@@ -43,20 +43,24 @@ const KW = {
   rs: 'as async await break const continue crate else enum false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
   css: 'important',
   json: 'true false null',
+  kt: 'abstract annotation as break by catch class companion const constructor continue crossinline data do else enum external false final finally for fun get if import in infix init inline inner interface internal is lateinit noinline null object open operator out override package private protected public reified return sealed set super suspend tailrec this throw true try typealias val var vararg when where while',
+  swift: 'Any actor as associatedtype async await break case catch class continue default defer deinit do else enum extension fallthrough false fileprivate for func guard if import in indirect init inout internal is lazy let mutating nil open operator override private protocol public repeat rethrows return self Self some static struct subscript super switch throw throws true try typealias var weak where while',
+  html: '',
+  md: '',
 };
 const ALIAS = {
   javascript: 'js', ts: 'js', typescript: 'js', jsx: 'js', tsx: 'js', mjs: 'js', node: 'js',
   python: 'py', python3: 'py', bash: 'sh', shell: 'sh', zsh: 'sh', console: 'sh', shellscript: 'sh',
   postgres: 'sql', postgresql: 'sql', sqlite: 'sql', mysql: 'sql', golang: 'go',
-  java: 'c', kotlin: 'c', kt: 'c', cpp: 'c', 'c++': 'c', cs: 'c', csharp: 'c', swift: 'c',
-  dart: 'c', php: 'c', rust: 'rs', scss: 'css', less: 'css', yaml: 'sh', yml: 'sh',
+  java: 'c', kotlin: 'kt', kts: 'kt', cpp: 'c', 'c++': 'c', cs: 'c', csharp: 'c',
+  dart: 'c', xml: 'html', svg: 'html', htm: 'html', vue: 'html', markdown: 'md', mdx: 'md', php: 'c', rust: 'rs', scss: 'css', less: 'css', yaml: 'sh', yml: 'sh',
   toml: 'sh', ini: 'sh', dockerfile: 'sh', make: 'sh', makefile: 'sh',
 };
 const HASH_COMMENT = new Set(['py', 'sh']);
 
 export function langFamily(lang) {
   const l = String(lang || '').trim().toLowerCase();
-  return KW[l] ? l : (ALIAS[l] || '');
+  return Object.hasOwn(KW, l) ? l : (ALIAS[l] || '');
 }
 
 /** Escaped, coloured HTML of `code`. Unknown language → escaped only. */
@@ -64,16 +68,26 @@ export function highlight(code, lang) {
   const fam = langFamily(lang);
   if (!fam) return escHtml(code);
   const kws = new Set(KW[fam].split(' '));
-  const parts = [
-    fam === 'sql' ? '--[^\\n]*' : null,
-    HASH_COMMENT.has(fam) ? '#[^\\n]*' : null,
-    fam === 'json' || HASH_COMMENT.has(fam) ? null : '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)',
-    fam === 'py' ? '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)' : null,
-    '"(?:[^"\\\\\\n]|\\\\.)*"?|\'(?:[^\'\\\\\\n]|\\\\.)*\'?',
-    fam === 'js' || fam === 'go' || fam === 'sh' ? '`(?:[^`\\\\]|\\\\.)*`?' : null,
-    '\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b|\\b0x[0-9a-fA-F]+\\b',
-    '[A-Za-z_$][\\w$]*',
-  ].filter(Boolean);
+  const markup = fam === 'html' || fam === 'md';
+  let parts;
+  if (fam === 'html') {
+    parts = ['<!--[\\s\\S]*?(?:-->|$)', '<\\/?[A-Za-z][\\w:-]*', '"[^"\\n]*"?'];
+  } else if (fam === 'md') {
+    parts = ['(?:^|(?<=\\n))#{1,6}[^\\n]*', '`[^`\\n]*`?'];
+  } else {
+    parts = [
+      fam === 'sql' ? '--[^\\n]*' : null,
+      HASH_COMMENT.has(fam) ? '#[^\\n]*' : null,
+      fam === 'json' || HASH_COMMENT.has(fam) ? null : '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)',
+      fam === 'py' ? '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)' : null,
+      '"(?:[^"\\\\\\n]|\\\\.)*"?|\'(?:[^\'\\\\\\n]|\\\\.)*\'?',
+      fam === 'js' || fam === 'go' || fam === 'sh' ? '`(?:[^`\\\\]|\\\\.)*`?' : null,
+      fam === 'css' ? '@[\\w-]+|#[0-9a-fA-F]{3,8}\\b' : null,
+      '\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b|\\b0x[0-9a-fA-F]+\\b',
+      '[A-Za-z_$][\\w$]*',
+    ];
+  }
+  parts = parts.filter(Boolean);
   const re = new RegExp(parts.join('|'), 'g');
   let out = '', last = 0, m;
   while ((m = re.exec(code)) !== null) {
@@ -82,8 +96,13 @@ export function highlight(code, lang) {
     const tok = m[0];
     let cls = '';
     const c0 = tok[0];
-    if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('--')
+    if (markup) {
+      if (tok.startsWith('<!--')) cls = 'tok-c';
+      else if (c0 === '<' || c0 === '#') cls = 'tok-k';
+      else cls = 'tok-s';
+    } else if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('--')
         || (c0 === '#' && HASH_COMMENT.has(fam))) cls = 'tok-c';
+    else if (fam === 'css' && (c0 === '@' || c0 === '#')) cls = c0 === '@' ? 'tok-k' : 'tok-n';
     else if (c0 === '"' || c0 === "'" || c0 === '`') cls = 'tok-s';
     else if (/^\d|^0x/.test(tok)) cls = 'tok-n';
     else if (kws.has(fam === 'sql' ? tok.toLowerCase() : tok)) cls = 'tok-k';
@@ -97,24 +116,73 @@ export function highlight(code, lang) {
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 
 function linkHtml(text, url) {
+  if (url.startsWith('#')) return '<a href="' + escHtml(url) + '">' + text + '</a>';
   return '<a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">' + text + '</a>';
 }
 
-/** Inline markdown of one line (or a few joined lines) → escaped HTML. */
-export function inline(src) {
+/** Image sources we render: https, or a relative / same-origin path. Never data:, javascript:, http:, `//host`. */
+export function safeImageUrl(url) {
+  const u = String(url || '').trim();
+  if (!u || /[\u0000-\u001f\s]/.test(u)) return '';
+  if (/^https:\/\//i.test(u)) return u;
+  if (u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) return '';
+  return u;
+}
+
+/**
+ * Inline markdown of one line (or a few joined lines) → escaped HTML.
+ * `opts` (all optional): `wikilink(target, label) → href|null`, `image(url) → url|null`, `idPrefix`,
+ * and the footnote state the block renderer passes down.
+ */
+export function inline(src, opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
   // Code spans first: their content is literal and must not be formatted.
   const slots = [];
   const keep = html => '\u0000' + (slots.push(html) - 1) + '\u0000';
   let s = String(src ?? '').replace(/\u0000/g, '');
   s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g,
     (_, __, code) => keep('<code>' + escHtml(code.trim() || code) + '</code>'));
-  // [text](url) — only http(s) and mailto; anything else stays plain text.
+  // ![alt](url) — https or relative only; anything else stays plain text.
+  s = s.replace(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, alt, url) => {
+    let u = safeImageUrl(url);
+    if (u && typeof o.image === 'function') u = safeImageUrl(o.image(u));
+    return u ? keep('<img src="' + escHtml(u) + '" alt="' + escHtml(alt) + '" loading="lazy">') : all;
+  });
+  // [[page]] / [[page|label]] (also ![[page]]; the renderer cannot embed, so it links)
+  if (typeof o.wikilink === 'function') {
+    s = s.replace(/!?\[\[([^\[\]\n|]+?)(?:\|([^\[\]\n]*))?\]\]/g, (_m, target, label) => {
+      const name = target.split('#')[0].trim();
+      const shown = (label || '').trim() || target.trim();
+      const href = name ? o.wikilink(name, shown) : null;
+      return keep(href
+        ? '<a href="' + escHtml(href) + '" data-wikilink="' + escHtml(name) + '">' + escHtml(shown) + '</a>'
+        : '<span class="md-wikilink-missing" data-wikilink="' + escHtml(name) + '">' + escHtml(shown) + '</span>');
+    });
+  }
+  // [^1] footnote references (only when the note is defined)
+  const fn = o._fn;
+  if (fn) {
+    s = s.replace(/\[\^([^\]\s]+)\](?!:)/g, (all, id) => {
+      if (!Object.hasOwn(fn.defs, id)) return all;
+      let n = fn.order.indexOf(id);
+      const first = n < 0;
+      if (first) { fn.order.push(id); n = fn.order.length - 1; }
+      const pre = escHtml(o.idPrefix || 'md');
+      return keep('<sup class="md-fnref"><a href="#' + pre + '-fn-' + escHtml(id) + '"'
+        + (first ? ' id="' + pre + '-fnref-' + escHtml(id) + '"' : '')
+        + ' data-footnote="' + escHtml(id) + '">' + (n + 1) + '</a></sup>');
+    });
+  }
+  // [text](url) — only http(s), mailto and in-page #anchors; anything else stays plain text.
   s = s.replace(/\[([^\]\n]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, text, url) =>
-    SAFE_URL.test(url) ? keep(linkHtml(formatEmphasis(escHtml(text)), url)) : all);
+    (SAFE_URL.test(url) || /^#[\w./%:-]*$/.test(url)) ? keep(linkHtml(formatEmphasis(escHtml(text)), url)) : all);
   // bare URLs
-  s = s.replace(/\bhttps?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g, url => keep(linkHtml(escHtml(url), url)));
+  s = s.replace(/\bhttps?:\/\/[^\s<>"'`\u0000]+[^\s<>"'`.,;:!?)\]\u0000]/g, url => keep(linkHtml(escHtml(url), url)));
   s = formatEmphasis(escHtml(s));
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => slots[+i]);
+  // Slots can hold other slots (a link around a code span): unwrap until none is left.
+  const back = (_, i) => slots[+i];
+  for (let n = 0; n < 4 && s.includes('\u0000'); n++) s = s.replace(/\u0000(\d+)\u0000/g, back);
+  return s;
 }
 
 function formatEmphasis(h) {
@@ -148,13 +216,13 @@ function splitRow(line) {
   return cells;
 }
 
-function tableHtml(head, sep, rows) {
+function tableHtml(head, sep, rows, o) {
   const align = splitRow(sep).map(c => {
     const l = c.startsWith(':'), r = c.endsWith(':');
     return l && r ? 'center' : r ? 'right' : l ? 'left' : '';
   });
   const cell = (tag, txt, i) => '<' + tag + (align[i] ? ' class="md-al-' + align[i] + '"' : '')
-    + '>' + inline(txt) + '</' + tag + '>';
+    + '>' + inline(txt, o) + '</' + tag + '>';
   const cols = head.length;
   let h = '<div class="md-table"><table><thead><tr>' + head.map((c, i) => cell('th', c, i)).join('')
     + '</tr></thead><tbody>';
@@ -176,7 +244,7 @@ export function codeBlockHtml(code, lang, labels = {}) {
     + '</code></pre></div>';
 }
 
-function listHtml(items) {
+function listHtml(items, o) {
   // items: [{indent, ordered, start, text}] → nested lists by indentation
   let html = '';
   const stack = [];   // [{indent, tag}]
@@ -195,9 +263,9 @@ function listHtml(items) {
     const task = /^\[([ xX])\]\s+(.*)$/.exec(it.text);
     html += task
       ? '<li class="md-task"><input type="checkbox" disabled' + (task[1] !== ' ' ? ' checked' : '')
-        + '> ' + inline(task[2])
-      : '<li>' + inline(it.text);
-    for (const extra of it.more) html += '<br>' + inline(extra);
+        + '> ' + inline(task[2], o)
+      : '<li>' + inline(it.text, o);
+    for (const extra of it.more) html += '<br>' + inline(extra, o);
   }
   while (stack.length) html += '</li></' + stack.pop().tag + '>';
   return html;
@@ -233,17 +301,30 @@ export function splitRunOnList(line) {
   return out;
 }
 
-/**
- * Markdown → safe HTML.
- * @param {string} md
- * @param {{copy?: string}} [labels] translated UI strings used in the markup
- */
-export function renderMarkdown(md, labels = {}) {
-  const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
+const CALLOUT = /^\[!(note|tip|warning|danger|info)\][+-]?[ \t]*(.*)$/i;
+const FRONT_MATTER = /^\uFEFF?---[ \t]*\n(?=[ \t]*[\w"'. -]+[ \t]*:)[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
+
+/** Footnote definitions `[^id]: text` out of the lines (fences respected) → {lines, defs}. */
+function takeFootnotes(lines) {
+  const defs = {}, out = [];
+  let fence = '', last = '';
+  for (const line of lines) {
+    const f = FENCE.exec(line);
+    if (f) { const c = f[1][0]; fence = !fence ? c : (fence === c ? '' : fence); out.push(line); last = ''; continue; }
+    const d = !fence && /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(line);
+    if (d) { defs[d[1]] = d[2]; last = d[1]; continue; }
+    if (!fence && last && /^( {2,}|\t)\S/.test(line)) { defs[last] += ' ' + line.trim(); continue; }
+    last = '';
+    out.push(line);
+  }
+  return { lines: out, defs };
+}
+
+function blocks(lines, labels, o) {
   let html = '';
   let para = [];
   const flushPara = () => {
-    if (para.length) { html += '<p>' + para.map(inline).join('<br>') + '</p>'; para = []; }
+    if (para.length) { html += '<p>' + para.map(x => inline(x, o)).join('<br>') + '</p>'; para = []; }
   };
   let i = 0;
   while (i < lines.length) {
@@ -267,7 +348,7 @@ export function renderMarkdown(md, labels = {}) {
     if ((m = HEADING.exec(line))) {
       flushPara();
       const lvl = m[1].length;
-      html += '<h' + lvl + '>' + inline(m[2]) + '</h' + lvl + '>';
+      html += '<h' + lvl + '>' + inline(m[2], o) + '</h' + lvl + '>';
       i++; continue;
     }
     if (HR.test(line)) { flushPara(); html += '<hr>'; i++; continue; }
@@ -275,7 +356,18 @@ export function renderMarkdown(md, labels = {}) {
       flushPara();
       const quote = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
-      html += '<blockquote>' + renderMarkdown(quote.join('\n'), labels) + '</blockquote>';
+      const co = CALLOUT.exec(quote[0]);
+      if (co) {
+        const type = co[1].toLowerCase();
+        const title = co[2].trim() || labels['callout_' + type] || (type[0].toUpperCase() + type.slice(1));
+        const rest = quote.slice(1);
+        html += '<div class="md-callout md-callout-' + type + '" role="note"><div class="md-callout-title">'
+          + inline(title, o) + '</div>'
+          + (rest.some(x => x.trim()) ? '<div class="md-callout-body">' + blocks(rest, labels, o) + '</div>' : '')
+          + '</div>';
+      } else {
+        html += '<blockquote>' + blocks(quote, labels, o) + '</blockquote>';
+      }
       continue;
     }
     if (line.includes('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])
@@ -285,7 +377,7 @@ export function renderMarkdown(md, labels = {}) {
       const rows = [];
       i += 2;
       while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(splitRow(lines[i])); i++; }
-      html += tableHtml(head, sep, rows);
+      html += tableHtml(head, sep, rows, o);
       continue;
     }
     if ((m = LIST_ITEM.exec(line))) {
@@ -302,12 +394,38 @@ export function renderMarkdown(md, labels = {}) {
           items[items.length - 1].more.push(lines[i].trim()); i++;
         } else break;
       }
-      html += listHtml(items);
+      html += listHtml(items, o);
       continue;
     }
     para.push(line.trim());
     i++;
   }
   flushPara();
+  return html;
+}
+
+/**
+ * Markdown → safe HTML.
+ * @param {string} md
+ * @param {{copy?: string}} [labels] translated UI strings used in the markup (`copy`, `fn_back`,
+ *   `callout_note|tip|warning|danger|info`)
+ * @param {{wikilink?: (target: string, label: string) => (string|null), image?: (url: string) => (string|null),
+ *   idPrefix?: string}} [opts]
+ */
+export function renderMarkdown(md, labels = {}, opts = {}) {
+  let text = String(md ?? '').replace(/\r\n?/g, '\n');
+  text = text.replace(FRONT_MATTER, '');
+  const notes = takeFootnotes(text.split('\n'));
+  const o = { ...opts, _fn: { defs: notes.defs, order: [] } };
+  let html = blocks(notes.lines, labels || {}, o);
+  const pre = escHtml(o.idPrefix || 'md');
+  let done = '';
+  for (let k = 0; k < o._fn.order.length; k++) {      // a note may cite another: the list grows while we walk it
+    const id = o._fn.order[k];
+    done += '<li id="' + pre + '-fn-' + escHtml(id) + '">' + inline(notes.defs[id], o)
+      + ' <a class="md-fn-back" href="#' + pre + '-fnref-' + escHtml(id) + '" data-footnote="' + escHtml(id)
+      + '" aria-label="' + escHtml((labels && labels.fn_back) || 'Back') + '">\u21a9</a></li>';
+  }
+  if (done) html += '<section class="md-footnotes"><ol>' + done + '</ol></section>';
   return html;
 }

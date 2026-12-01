@@ -52,4 +52,9 @@
     <string name="kn_graph_memories">Memories</string>
     <string name="kn_graph_docs">Documents</string>
     <string name="kn_graph_linked">linked to</string>
+    <string name="kn_wiki_children">Pages inside</string>
+    <string name="kn_wiki_prev">Previous</string>
+    <string name="kn_wiki_next">Next</string>
+    <string name="kn_wiki_outline">On this page</string>
+    <string name="kn_wiki_recent">Recent</string>
 </resources>

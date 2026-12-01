@@ -112,4 +112,31 @@ class WikiLogicTest {
         assertEquals(3, same.rev)
         assertFalse(WikiLogic.resolveStale("mine", WikiPage("x", rev = 4, body = "theirs")).same)
     }
+
+    private fun node(id: String?, title: String, vararg kids: TreeNode) = TreeNode(id = id, title = title, path = title, children = kids.toList())
+
+    @Test fun childrenSiblingsAndParentFollowTheTree() {
+        val a = "01JABCDEFGHJKMNPQRSTVWXYZ1"; val b = "01JABCDEFGHJKMNPQRSTVWXYZ2"; val c = "01JABCDEFGHJKMNPQRSTVWXYZ3"; val d = "01JABCDEFGHJKMNPQRSTVWXYZ4"
+        val tree = listOf(node(a, "Cars", node(null, "bare", node(b, "Inside")), node(c, "Kia", node(d, "Manual"))), node(id, "Other"))
+        assertEquals(listOf("bare", "Kia"), WikiLogic.childrenOf(tree, a).map { it.title })
+        assertEquals(emptyList(), WikiLogic.childrenOf(tree, d))
+        assertEquals(a, WikiLogic.parentPage(tree, c)?.id)
+        // a bare folder is skipped: the parent of a page inside it is the page above the folder
+        assertEquals(a, WikiLogic.parentPage(tree, b)?.id)
+        assertNull(WikiLogic.parentPage(tree, a))
+        assertEquals(null to id, WikiLogic.siblingsOf(tree, a).let { it.previous?.id to it.next?.id })
+        assertEquals(a to null, WikiLogic.siblingsOf(tree, id).let { it.previous?.id to it.next?.id })
+        // a bare folder opens in place; a page child does not
+        val rows = WikiLogic.childRows(WikiLogic.childrenOf(tree, a), setOf("bare"))
+        assertEquals(listOf("bare", "Inside", "Kia"), rows.map { it.node.title })
+        assertEquals(listOf(0, 1, 0), rows.map { it.depth })
+        assertEquals(listOf("bare", "Kia"), WikiLogic.childRows(WikiLogic.childrenOf(tree, a), emptySet()).map { it.node.title })
+    }
+
+    @Test fun siyuanPagesAreReadOnlyMirrors() {
+        val p = WikiPage(id = id, props = mapOf("source" to kotlinx.serialization.json.JsonPrimitive("SiYuan")))
+        assertTrue(WikiLogic.isSiyuanSource(p, null))
+        assertFalse(WikiLogic.isSiyuanSource(WikiPage(id = id), null))
+        assertTrue(WikiLogic.isSiyuanSource(WikiPage(id = id), WikiInfo(space = "s", slug = "x", kind = "siyuan")))
+    }
 }

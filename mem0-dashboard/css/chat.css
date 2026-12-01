@@ -419,9 +419,19 @@ button.chat-title:hover { color: var(--accent); }
 .chat-md hr { border: 0; border-top: 1px solid var(--border); }
 .chat-md a { text-decoration: underline; text-underline-offset: 2px; }
 .chat-md :not(pre) > code {
-  font-family: var(--font-mono); font-size: .9em; padding: 1px 5px;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+  font-family: var(--font-mono); font-size: .9em; padding: .1em .35em; border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; overflow-wrap: anywhere;
 }
+.md-callout { border: 1px solid var(--border); border-left: 4px solid var(--callout, var(--text-muted)); border-radius: var(--radius-s); padding: 8px 12px; background: color-mix(in srgb, var(--callout, var(--text-muted)) 8%, transparent); }
+.md-callout-title { font-weight: 600; margin-bottom: 2px; }
+.md-callout-note, .md-callout-info { --callout: var(--blue, var(--text-muted)); }
+.md-callout-tip { --callout: var(--green); }
+.md-callout-warning { --callout: var(--amber); }
+.md-callout-danger { --callout: var(--red); }
+.md-footnotes { border-top: 1px solid var(--border); font-size: .9em; }
+.chat-md img { max-width: 100%; height: auto; }
+.md-wikilink-missing { text-decoration: underline dotted; }
 .md-code { border: 1px solid var(--border-2); border-radius: var(--radius-m); overflow: hidden; background: var(--bg-2); }
 .md-code-head {
   display: flex; align-items: center; justify-content: space-between;

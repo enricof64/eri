@@ -12,34 +12,50 @@ import { renderMarkdown } from '../chat/markdown.js';
 import { escHtml, toast, icon } from '../ui.js';
 import { t, d } from '../i18n.js';
 import * as M from './model.js';
-import * as NF from '../tabs/note-format.js';
+import * as E from './md-edit.js';
 import { api, WikiError } from './host.js';
 
 const TOOLS = [
   { fmt: 'bold', icon: 'format_bold', label: 'nwiki.fmt_bold' },
   { fmt: 'italic', icon: 'format_italic', label: 'nwiki.fmt_italic' },
-  { fmt: 'h2', icon: 'title', label: 'nwiki.fmt_heading' },
-  { fmt: 'bullet', icon: 'format_list_bulleted', label: 'nwiki.fmt_bullet' },
-  { fmt: 'check', icon: 'check_box', label: 'nwiki.fmt_check' },
   { fmt: 'code', icon: 'code', label: 'nwiki.fmt_code' },
-  { fmt: 'wikilink', icon: 'link', label: 'nwiki.fmt_wikilink' },
+  { fmt: 'codeblock', icon: 'data_object', label: 'nwiki.fmt_codeblock' },
+  { fmt: 'heading', icon: 'title', label: 'nwiki.fmt_heading_cycle' },
+  { fmt: 'bullet', icon: 'format_list_bulleted', label: 'nwiki.fmt_bullet' },
+  { fmt: 'numbered', icon: 'format_list_numbered', label: 'nwiki.fmt_numbered' },
+  { fmt: 'check', icon: 'check_box', label: 'nwiki.fmt_check' },
+  { fmt: 'quote', icon: 'format_quote', label: 'nwiki.fmt_quote' },
+  { fmt: 'link', icon: 'link', label: 'nwiki.fmt_link' },
+  { fmt: 'wikilink', icon: 'add_link', label: 'nwiki.fmt_wikilink' },
 ];
 const FORMATS = {
-  bold: (x, s, e) => NF.toggleInline(x, s, e, 'bold'),
-  italic: (x, s, e) => NF.toggleInline(x, s, e, 'italic'),
-  code: (x, s, e) => NF.toggleInline(x, s, e, 'code'),
-  h2: (x, s, e) => NF.setHeading(x, s, e, 2),
-  bullet: NF.toggleBullet,
-  check: NF.toggleChecklist,
-  wikilink: (x, s, e) => ({ text: `${x.slice(0, s)}[[${x.slice(s, e)}]]${x.slice(e)}`, start: s + 2, end: s + 2 + (e - s) }),
+  bold: (x, s, e) => E.wrapSelection(x, s, e, '**'),
+  italic: (x, s, e) => E.wrapSelection(x, s, e, '*'),
+  code: (x, s, e) => E.wrapSelection(x, s, e, '\x60'),
+  codeblock: (x, s, e) => E.toggleCodeBlock(x, s, e),
+  heading: (x, s, e) => E.toggleHeading(x, s, e),
+  bullet: (x, s, e) => E.toggleLinePrefix(x, s, e, '- '),
+  numbered: (x, s, e) => E.toggleNumbered(x, s, e),
+  check: (x, s, e) => E.toggleLinePrefix(x, s, e, '- [ ] '),
+  quote: (x, s, e) => E.toggleLinePrefix(x, s, e, '> '),
+  link: (x, s, e) => E.insertLink(x, s, e),
+  wikilink: (x, s, e) => E.insertWikilink(x, s, e),
 };
+const RECENT_KEY = 'eri.wiki.recent';
+const loadRecent = () => {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.id).slice(0, 8) : []; } catch { return []; }
+};
+const saveRecent = (list) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode: no recent list */ } };
+const isWide = () => { try { return window.matchMedia('(min-width: 900px)').matches; } catch { return false; } };
+const LIST_LINE = /^\s*(?:[-*+] |\d{1,9}[.)] )/;
 
 export function mountWiki(el, opts = {}) {
   const project = opts.project || '';
   const S = {
     wikis: [], cur: null, tree: [], open: new Set(), page: null, mode: 'read', busy: false,
     results: null, query: '', outgoing: [], backlinks: [], mentions: [], rendered: null, versions: [],
-    pageIndex: [], templates: [], trash: null, banner: '', draft: '', suggest: [],
+    pageIndex: [], templates: [], trash: null, banner: '', draft: '', suggest: [], suggestAt: 0,
+    recent: loadRecent(), preview: false, draftFor: '', crumbsOpen: false,
   };
   const gone = { v: false };
   el.innerHTML = '';
@@ -81,7 +97,7 @@ export function mountWiki(el, opts = {}) {
   async function openPage(id, { quiet } = {}) {
     try {
       const p = await api.page(id);
-      S.page = p; S.mode = 'read'; S.banner = ''; S.versions = []; S.trash = null; S.results = null;
+      S.page = p; S.mode = 'read'; S.banner = ''; S.versions = []; S.trash = null; S.results = null; S.crumbsOpen = false;
       const w = S.wikis.find(x => x.space === p.space && x.slug === p.wiki);
       if (w && (!S.cur || S.cur.slug !== w.slug || S.cur.space !== w.space)) await selectWiki(w);
       for (const k of M.ancestorKeys(S.tree, id)) S.open.add(k);
@@ -90,14 +106,19 @@ export function mountWiki(el, opts = {}) {
         /!\[\[/.test(p.body) ? api.render(id).catch(() => null) : Promise.resolve(null)]);
       S.outgoing = out; S.backlinks = back; S.mentions = ment; S.rendered = rend;
       if (location.hash !== M.pageHash(id)) { try { history.replaceState(null, '', M.pageHash(id)); } catch { /* ok */ } }
+      S.recent = M.pushRecent(S.recent, { id, title: p.title }, 8); saveRecent(S.recent);
       if (!quiet) draw();
-    } catch (e) { if (!quiet) fail(e); else { S.page = null; } }
+    } catch (e) {
+      if (e && e.code === 'wiki.not_found') { S.recent = S.recent.filter(x => x.id !== id); saveRecent(S.recent); }
+      if (!quiet) fail(e); else { S.page = null; }
+    }
   }
 
   // ── drawing ────────────────────────────────────────────────────────────────
   function draw() {
     if (gone.v) return;
     root.classList.toggle('nw-reading', !!S.page);
+    root.classList.toggle('nw-editing', S.mode === 'edit');
     root.innerHTML = `
       <nav class="nw-side" aria-label="${escHtml(t('nwiki.tree_label'))}">${sideHtml()}</nav>
       <article class="nw-main" id="nw-main">${mainHtml()}</article>
@@ -116,6 +137,10 @@ export function mountWiki(el, opts = {}) {
         ? `<ul class="nw-tree">${S.results.map(h => `<li><button type="button" class="nw-row" data-act="open" data-id="${escHtml(h.id)}"><span>${escHtml(h.title)}</span></button><div class="nw-crumbs">${escHtml(h.snippet || '')}</div></li>`).join('')}</ul>`
         : `<div class="nw-empty">${escHtml(t('nwiki.no_results'))}</div>`;
       return html;
+    }
+    if (S.recent.length) {
+      html += '<div class="nw-group-title">' + escHtml(t('nwiki.recent')) + '</div><ul class="nw-recent">'
+        + S.recent.map(r => '<li><button type="button" class="nw-row" data-act="open" data-id="' + escHtml(r.id) + '"><span>' + escHtml(r.title) + '</span></button></li>').join('') + '</ul>';
     }
     if (!S.wikis.length) return html + `<div class="nw-empty">${escHtml(t('nwiki.no_wikis'))}</div><button type="button" class="btn btn--primary" data-act="new-wiki">${escHtml(t('nwiki.new_wiki'))}</button>`;
     for (const g of groups) {
@@ -143,46 +168,117 @@ export function mountWiki(el, opts = {}) {
     }).join('')}</ul>`;
   }
 
+  function mdLabels() {
+    return {
+      copy: t('nwiki.copy'), fn_back: t('nwiki.fn_back'),
+      callout_note: t('nwiki.callout_note'), callout_tip: t('nwiki.callout_tip'), callout_warning: t('nwiki.callout_warning'),
+      callout_danger: t('nwiki.callout_danger'), callout_info: t('nwiki.callout_info'),
+    };
+  }
+  const bodyHtml = (text) => renderMarkdown(text, mdLabels(),
+    { wikilink: M.wikilinkResolver(S.outgoing, S.pageIndex), idPrefix: 'nw' });
+
+  function crumbsHtml(p, w) {
+    const trail = [{ wiki: true, title: w.title || '', space: w.space, slug: w.slug }, ...M.breadcrumbs(S.tree, p.id)];
+    const list = S.crumbsOpen ? trail : M.crumbsCollapsed(trail, 4);
+    const items = list.map((b, i) => {
+      if (b.ellipsis) return '<li><button type="button" class="nw-crumb-more" data-act="crumbs-more" aria-label="' + escHtml(t('nwiki.crumbs_more')) + '" title="' + escHtml(t('nwiki.crumbs_more')) + '">…</button></li>';
+      const last = i === list.length - 1;
+      if (last) return '<li><span aria-current="page">' + escHtml(b.title) + '</span></li>';
+      if (b.wiki) return '<li><button type="button" class="nw-crumb" data-act="wiki" data-space="' + escHtml(b.space) + '" data-slug="' + escHtml(b.slug) + '">' + escHtml(b.title) + '</button></li>';
+      return b.id
+        ? '<li><button type="button" class="nw-crumb" data-act="open" data-id="' + escHtml(b.id) + '">' + escHtml(b.title) + '</button></li>'
+        : '<li><span>' + escHtml(b.title) + '</span></li>';
+    });
+    return '<nav class="nw-crumbs nw-crumbs-scroll" id="nw-crumbs" aria-label="' + escHtml(t('nwiki.crumbs_label')) + '"><ol>' + items.join('') + '</ol></nav>';
+  }
+
+  function childrenHtml(p) {
+    const kids = M.childrenOf(S.tree, p.id);
+    if (!kids.length) return '';
+    return '<section class="nw-children" aria-label="' + escHtml(t('nwiki.children')) + '"><h2>' + escHtml(t('nwiki.children')) + '</h2><ul class="nw-child-list">'
+      + kids.map(k => '<li>' + (k.id
+        ? '<button type="button" class="nw-child" data-act="open" data-id="' + escHtml(k.id) + '"><span>' + escHtml(k.title) + '</span>' + (k.count ? '<span class="nw-crumbs">' + escHtml(String(k.count)) + '</span>' : '') + icon('chevron_right', { size: 16 }) + '</button>'
+        : '<span class="nw-child nw-child-folder">' + escHtml(k.title) + '</span>') + '</li>').join('') + '</ul></section>';
+  }
+
+  function pagerHtml(p) {
+    const sib = M.siblings(S.tree, p.id);
+    if (!sib.prev && !sib.next) return '';
+    const one = (x, cls, label, ic) => x
+      ? '<button type="button" class="nw-pager-' + cls + '" data-act="open" data-id="' + escHtml(x.id) + '"><small>' + escHtml(label) + '</small><span>' + (cls === 'prev' ? icon(ic, { size: 16 }) : '') + escHtml(x.title) + (cls === 'next' ? icon(ic, { size: 16 }) : '') + '</span></button>'
+      : '<span></span>';
+    return '<nav class="nw-pager" aria-label="' + escHtml(t('nwiki.pager_label')) + '">' + one(sib.prev, 'prev', t('nwiki.prev_page'), 'arrow_back') + one(sib.next, 'next', t('nwiki.next_page'), 'arrow_forward') + '</nav>';
+  }
+
+  function tocHtml(text) {
+    const heads = M.outline(text);
+    if (heads.length < 3) return '';
+    const base = Math.min(...heads.map(h => h.level));
+    return '<details class="nw-toc" open><summary>' + escHtml(t('nwiki.toc')) + '</summary><ul>'
+      + heads.map(h => '<li style="padding-left:' + escHtml(String(Math.min(h.level - base, 4) * 12)) + 'px"><a href="#' + escHtml(h.id) + '" data-toc="' + escHtml(h.id) + '">' + escHtml(h.text) + '</a></li>').join('') + '</ul></details>';
+  }
+
   function mainHtml() {
     if (S.trash) return trashHtml();
     if (!S.page) return `<div class="nw-empty">${escHtml(t(S.wikis.length ? 'nwiki.pick' : 'nwiki.no_wikis'))}</div>`;
     const p = S.page;
     const w = S.wikis.find(x => x.space === p.space && x.slug === p.wiki) || {};
-    const can = w.writable !== false;
-    const crumbs = M.breadcrumbs(S.tree, p.id).slice(0, -1).map(b => b.id
-      ? `<a href="${escHtml(M.pageHash(b.id))}">${escHtml(b.title)}</a>` : escHtml(b.title)).join(' / ');
+    const ro = M.readOnlyReason(p, w);
+    const can = ro === '';
     const chipsHtml = [...p.tags.map(x => `#${x}`), ...(p.type ? [p.type] : []), ...(p.status ? [p.status] : [])]
       .map(x => `<span class="nw-chip">${escHtml(x)}</span>`).join('');
+    const segHtml = can
+      ? '<div class="nw-seg" role="group" aria-label="' + escHtml(t('nwiki.mode_label')) + '">'
+        + '<button type="button" data-act="mode-read" aria-pressed="' + (S.mode !== 'edit') + '">' + escHtml(t('nwiki.mode_read')) + '</button>'
+        + '<button type="button" data-act="edit" aria-pressed="' + (S.mode === 'edit') + '">' + escHtml(t('nwiki.mode_edit')) + '</button></div>' : '';
     const headHtml = `<div class="nw-head">
       <button type="button" class="btn" data-act="back-list">${icon('arrow_back', { size: 16 })}${escHtml(t('nwiki.back'))}</button>
-      <span class="nw-crumbs">${escHtml(w.title || '')}${crumbs ? ' / ' + crumbs : ''}</span>
+      ${segHtml}
       <span style="flex:1"></span>
-      ${can ? `<button type="button" class="btn" data-act="edit">${escHtml(t('nwiki.edit'))}</button>
-      <button type="button" class="btn" data-act="child">${escHtml(t('nwiki.new_child'))}</button>
+      ${can ? `<button type="button" class="btn" data-act="child">${escHtml(t('nwiki.new_child'))}</button>
       <button type="button" class="btn" data-act="daily">${escHtml(t('nwiki.daily'))}</button>` : ''}
       <button type="button" class="btn" data-act="history">${escHtml(t('nwiki.history'))}</button>
       ${can ? `<button type="button" class="btn" data-act="move">${escHtml(t('nwiki.move'))}</button>
       <button type="button" class="btn" data-act="delete">${escHtml(t('nwiki.delete'))}</button>` : ''}</div>`;
-    if (S.mode === 'edit') return headHtml + editorHtml(p);
+    const stickyHtml = '<div class="nw-sticky">' + crumbsHtml(p, w) + '<h1 class="nw-title">' + escHtml(p.title) + '</h1></div>';
+    const roHtml = ro ? '<div class="nw-banner nw-ro" role="note">' + icon('lock', { size: 16 }) + ' ' + escHtml(t(ro === 'siyuan' ? 'nwiki.readonly_siyuan' : 'nwiki.readonly_wiki')) + '</div>' : '';
+    if (S.mode === 'edit' && can) return headHtml + editorHtml(p);
     if (S.mode === 'history') return headHtml + historyHtml(p);
     const body = S.rendered ? S.rendered.body : p.body;
-    return `${headHtml}<h1 class="nw-title">${escHtml(p.title)}</h1><div class="nw-chips">${chipsHtml}</div>
+    const tocBlockHtml = tocHtml(body), articleHtml = bodyHtml(body), tailHtml = childrenHtml(p) + pagerHtml(p);
+    return `${headHtml}${stickyHtml}<div class="nw-chips">${chipsHtml}</div>${roHtml}
       ${S.banner ? `<div class="nw-banner" role="status">${escHtml(S.banner)}</div>` : ''}
-      <div class="chat-md nw-body" id="nw-body">${renderMarkdown(M.linkify(body, S.outgoing))}</div>`;
+      ${tocBlockHtml}
+      <div class="chat-md nw-body" id="nw-body">${articleHtml}</div>${tailHtml}`;
   }
 
   function editorHtml(p) {
+    const toolsHtml = TOOLS.map(x => '<button type="button" class="btn" data-fmt="' + x.fmt + '" aria-label="' + escHtml(t(x.label)) + '" title="' + escHtml(t(x.label)) + '">' + icon(x.icon, { size: 16 }) + '</button>').join('');
+    const previewHtml = bodyHtml(S.draft);
+    const itemsHtml = suggestItems();
     return `<div class="nw-editor">
       <label class="visually-hidden" for="nw-title-in">${escHtml(t('nwiki.title_label'))}</label>
       <input id="nw-title-in" class="nw-title" value="${escHtml(p.title)}" maxlength="200">
       ${S.banner ? `<div class="nw-banner" role="alert">${escHtml(S.banner)}</div>` : ''}
-      <div class="nw-bar" role="toolbar" aria-label="${escHtml(t('nwiki.fmt_toolbar'))}">${TOOLS.map(x => `<button type="button" class="btn" data-fmt="${x.fmt}" aria-label="${escHtml(t(x.label))}" title="${escHtml(t(x.label))}">${icon(x.icon, { size: 16 })}</button>`).join('')}</div>
-      <label class="visually-hidden" for="nw-text">${escHtml(t('nwiki.text_label'))}</label>
-      <textarea id="nw-text" spellcheck="true">${escHtml(S.draft)}</textarea>
-      <ul class="nw-suggest" id="nw-suggest" role="listbox" ${S.suggest.length ? '' : 'hidden'}>${S.suggest.map(s => `<li><button type="button" role="option" data-act="pick-link" data-title="${escHtml(s.title)}">${escHtml(s.title)}${s.via ? ` <span class="nw-crumbs">(${escHtml(s.via)})</span>` : ''}</button></li>`).join('')}</ul>
+      <div class="nw-bar" role="toolbar" aria-label="${escHtml(t('nwiki.fmt_toolbar'))}">
+        <button type="button" class="btn" data-hist="undo" aria-label="${escHtml(t('nwiki.undo'))}" title="${escHtml(t('nwiki.undo'))}">${icon('undo', { size: 16 })}</button>
+        <button type="button" class="btn" data-hist="redo" aria-label="${escHtml(t('nwiki.redo'))}" title="${escHtml(t('nwiki.redo'))}">${icon('redo', { size: 16 })}</button>
+        ${toolsHtml}
+        <button type="button" class="btn nw-preview-btn" data-act="toggle-preview" aria-pressed="${escHtml(String(S.preview))}">${icon('visibility', { size: 16 })} ${escHtml(t(S.preview ? 'nwiki.preview_hide' : 'nwiki.preview'))}</button></div>
+      <div class="nw-split${S.preview ? ' is-preview' : ''}" id="nw-split">
+        <div class="nw-pane">
+          <label class="visually-hidden" for="nw-text">${escHtml(t('nwiki.text_label'))}</label>
+          <textarea id="nw-text" spellcheck="true">${escHtml(S.draft)}</textarea></div>
+        <div class="chat-md nw-body nw-preview" id="nw-preview" aria-label="${escHtml(t('nwiki.preview'))}">${previewHtml}</div></div>
+      <ul class="nw-suggest" id="nw-suggest" role="listbox" aria-label="${escHtml(t('nwiki.suggest_label'))}" ${S.suggest.length ? '' : 'hidden'}>${itemsHtml}</ul>
       <label>${escHtml(t('nwiki.tags_label'))} <input id="nw-tags-in" value="${escHtml(p.tags.join(', '))}"></label>
       <div class="nw-head"><button type="button" class="btn" data-act="cancel">${escHtml(t('common.cancel'))}</button>
         <button type="button" class="btn btn--primary" data-act="save" ${S.busy ? 'disabled' : ''}>${escHtml(t('common.save'))}</button></div></div>`;
+  }
+
+  function suggestItems() {
+    return S.suggest.map((s, i) => '<li><button type="button" role="option" aria-selected="' + (i === S.suggestAt) + '" data-act="pick-link" data-title="' + escHtml(s.title) + '">' + escHtml(s.title) + (s.via ? ' <span class="nw-crumbs">(' + escHtml(s.via) + ')</span>' : '') + '</button></li>').join('');
   }
 
   function historyHtml(p) {
@@ -200,18 +296,14 @@ export function mountWiki(el, opts = {}) {
   function asideHtml() {
     if (!S.page) return '';
     const p = S.page;
-    const heads = [...String(p.body).matchAll(/^(#{1,4})\s+(.+)$/gm)].slice(0, 30);
     const unresolved = S.outgoing.filter(l => !l.resolved && l.kind === 'link');
     const listHtml = (items, fn) => { const itemsHtml = items.map(fn).join(''); return (items.length ? `<ul>${itemsHtml}</ul>` : `<div class="nw-crumbs">${escHtml(t('nwiki.none'))}</div>`); };
-    const outlineHtml = heads.length
-      ? `<div class="nw-card"><h3>${escHtml(t('nwiki.outline'))}</h3>${listHtml(heads, m => `<li style="padding-left:${escHtml(String((m[1].length - 1) * 10))}px">${escHtml(m[2])}</li>`)}</div>` : '';
     const backHtml = listHtml(S.backlinks, b => `<li><a href="${escHtml(M.pageHash(b.id))}">${escHtml(b.title)}</a><div class="nw-crumbs">${escHtml(b.snippet || '')}</div></li>`);
     const mentionHtml = listHtml(S.mentions, m => `<li><a href="${escHtml(M.pageHash(m.id))}">${escHtml(m.title)}</a><div class="nw-crumbs">${escHtml(m.snippet || '')}</div><button type="button" class="btn" data-act="link-mention" data-src="${escHtml(m.id)}" data-text="${escHtml(m.text)}">${escHtml(t('nwiki.make_link'))}</button></li>`);
     const todoHtml = unresolved.length
       ? `<div class="nw-card"><h3>${escHtml(t('nwiki.unresolved'))}</h3>${listHtml(unresolved, l => `<li><a href="#wp-new/${escHtml(encodeURIComponent(l.target_text))}">${escHtml(l.target_text)}</a></li>`)}</div>` : '';
     const propsHtml = listHtml(Object.entries(p.props || {}), ([k, v]) => `<li>${escHtml(k)}: ${escHtml(String(v))}</li>`);
     return `
-      ${outlineHtml}
       <div class="nw-card"><h3>${escHtml(t('nwiki.backlinks'))} (${escHtml(String(S.backlinks.length))})</h3>${backHtml}</div>
       <div class="nw-card"><h3>${escHtml(t('nwiki.mentions'))} (${escHtml(String(S.mentions.length))})</h3>${mentionHtml}</div>
       ${todoHtml}
@@ -236,17 +328,22 @@ export function mountWiki(el, opts = {}) {
     if (q) q.addEventListener('input', () => doSearch(q.value));
     const ta = root.querySelector('#nw-text');
     if (ta) {
-      ta.addEventListener('input', () => { S.draft = ta.value; suggestFor(ta); });
-      ta.addEventListener('keydown', (ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); save(); } });
+      ta.addEventListener('input', () => { S.draft = ta.value; S.draftFor = S.page ? S.page.id : ''; suggestFor(ta); renderPreview(); });
+      ta.addEventListener('keydown', (ev) => onEditorKey(ev, ta));
     }
-    const body = root.querySelector('#nw-body');
-    if (body) body.addEventListener('click', (ev) => {
-      const a = ev.target.closest('a[href^="#wp"]');
+    const crumbs = root.querySelector('#nw-crumbs');
+    if (crumbs) crumbs.scrollLeft = crumbs.scrollWidth;      // the current page is always the visible end
+    for (const box of root.querySelectorAll('.nw-body')) {
+      if (box.id === 'nw-body') stampHeadings(box);
+      box.addEventListener('click', (ev) => onBodyClick(ev, box));
+    }
+    const toc = root.querySelector('.nw-toc');
+    if (toc) toc.addEventListener('click', (ev) => {
+      const a = ev.target.closest('a[data-toc]');
       if (!a) return;
       ev.preventDefault();
-      const href = a.getAttribute('href');
-      const id = M.pageIdFromHash(href);
-      if (id) openPage(id); else { const title = M.newTitleFromHref(href); if (title) createPage({ title }); }
+      const h = root.querySelector('[id="' + a.dataset.toc + '"]');
+      if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start' });
     });
     root.querySelectorAll('#nw-tree [role=treeitem] .nw-row').forEach((row) => {
       row.addEventListener('keydown', (ev) => {
@@ -268,14 +365,120 @@ export function mountWiki(el, opts = {}) {
     });
   }
 
+  /** The rendered headings get the ids M.outline() computed, in document order (headings inside quotes and callouts do not count). */
+  function stampHeadings(box) {
+    let n = 0;
+    for (const h of box.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (h.closest('blockquote,.md-callout') || !h.textContent.trim()) continue;
+      h.id = 'nw-h-' + n; n++;
+    }
+  }
+
+  function onBodyClick(ev, box) {
+    const copy = ev.target.closest('[data-action="copy-code"]');
+    if (copy) {
+      const code = copy.closest('.md-code');
+      const txt = code && code.querySelector('code') ? code.querySelector('code').textContent : '';
+      try { navigator.clipboard.writeText(txt).then(() => toast(t('common.copied')), () => {}); } catch { /* no clipboard */ }
+      return;
+    }
+    const miss = ev.target.closest('.md-wikilink-missing');
+    if (miss) { ev.preventDefault(); if (miss.dataset.wikilink && S.mode !== 'edit') createPage({ title: miss.dataset.wikilink }); return; }
+    const fn = ev.target.closest('a[data-footnote]');
+    if (fn) {
+      ev.preventDefault();
+      const target = box.querySelector('[id="' + fn.getAttribute('href').slice(1) + '"]');
+      if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center' });
+      return;
+    }
+    const a = ev.target.closest('a[href^="#wp"]');
+    if (!a) return;
+    ev.preventDefault();
+    const href = a.getAttribute('href');
+    const id = M.pageIdFromHash(href);
+    if (id) openPage(id); else { const title = M.newTitleFromHref(href); if (title) createPage({ title }); }
+  }
+
+  // ── editor ────────────────────────────────────────────────────────────────
+  let previewRaf = 0;
+  function renderPreview() {
+    if (previewRaf) return;
+    previewRaf = requestAnimationFrame(() => {
+      previewRaf = 0;
+      const pv = root.querySelector('#nw-preview');
+      if (pv) pv.innerHTML = bodyHtml(S.draft);
+    });
+  }
+
+  /** Write a transform's result into the textarea through the browser's own edit path, so Ctrl+Z still works. */
+  function applyEdit(ta, r) {
+    const old = ta.value;
+    if (r.text !== old) {
+      let pre = 0;
+      const max = Math.min(old.length, r.text.length);
+      while (pre < max && old[pre] === r.text[pre]) pre++;
+      let suf = 0;
+      while (suf < max - pre && old[old.length - 1 - suf] === r.text[r.text.length - 1 - suf]) suf++;
+      const ins = r.text.slice(pre, r.text.length - suf);
+      ta.focus();
+      ta.setSelectionRange(pre, old.length - suf);
+      let ok = false;
+      try { ok = ins ? document.execCommand('insertText', false, ins) : document.execCommand('delete'); } catch { ok = false; }
+      if (!ok || ta.value !== r.text) { ta.value = r.text; ta.dispatchEvent(new Event('input')); }
+    }
+    ta.focus();
+    ta.setSelectionRange(r.selStart, r.selEnd);
+    S.draft = ta.value; S.draftFor = S.page ? S.page.id : '';
+    suggestFor(ta);
+    renderPreview();
+  }
+
+  function onEditorKey(ev, ta) {
+    const mod = ev.metaKey || ev.ctrlKey;
+    const key = String(ev.key || '');
+    if (mod && key.toLowerCase() === 's') { ev.preventDefault(); save(); return; }
+    if (S.suggest.length && !mod) {
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        ev.preventDefault();
+        S.suggestAt = (S.suggestAt + (key === 'ArrowDown' ? 1 : S.suggest.length - 1)) % S.suggest.length;
+        const box = root.querySelector('#nw-suggest'); if (box) box.innerHTML = suggestItems();
+        return;
+      }
+      if (key === 'Enter' || key === 'Tab') { ev.preventDefault(); insertLink(S.suggest[S.suggestAt].title); return; }
+      if (key === 'Escape') { ev.preventDefault(); S.suggest = []; const box = root.querySelector('#nw-suggest'); if (box) box.hidden = true; return; }
+    }
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    if (mod && !ev.shiftKey && !ev.altKey) {
+      const k = key.toLowerCase();
+      const fmt = k === 'b' ? 'bold' : k === 'i' ? 'italic' : k === 'k' ? 'link' : '';
+      if (fmt) { ev.preventDefault(); applyEdit(ta, FORMATS[fmt](ta.value, s, e)); return; }
+    }
+    if (key === 'Tab' && !mod && !ev.altKey) {
+      const v = ta.value;
+      const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+      const nl = v.indexOf('\n', s);
+      const onList = LIST_LINE.test(v.slice(lineStart, nl < 0 ? v.length : nl));
+      if (v.slice(s, e).includes('\n') || onList) {
+        ev.preventDefault();
+        applyEdit(ta, (ev.shiftKey ? E.outdentLines : E.indentLines)(v, s, e));
+      }
+      return;
+    }
+    if (key === 'Enter' && !mod && !ev.shiftKey && !ev.altKey && !ev.isComposing && s === e) {
+      const r = E.continueList(ta.value, s);
+      if (r) { ev.preventDefault(); applyEdit(ta, r); }
+    }
+  }
+
   function suggestFor(ta) {
     const before = ta.value.slice(0, ta.selectionStart);
     const m = /\[\[([^\[\]\n|#]*)$/.exec(before);
     S.suggest = m ? M.suggestLinks(S.pageIndex, m[1]) : [];
+    S.suggestAt = 0;
     const box = root.querySelector('#nw-suggest');
     if (!box) return;
     box.hidden = !S.suggest.length;
-    box.innerHTML = S.suggest.map(s => `<li><button type="button" role="option" data-act="pick-link" data-title="${escHtml(s.title)}">${escHtml(s.title)}${s.via ? ` <span class="nw-crumbs">(${escHtml(s.via)})</span>` : ''}</button></li>`).join('');
+    box.innerHTML = suggestItems();
   }
 
   function insertLink(title) {
@@ -283,10 +486,10 @@ export function mountWiki(el, opts = {}) {
     if (!ta) return;
     const pos = ta.selectionStart;
     const before = ta.value.slice(0, pos).replace(/\[\[[^\[\]\n|#]*$/, '');
-    ta.value = `${before}[[${title}]]${ta.value.slice(pos)}`;
-    S.draft = ta.value; S.suggest = [];
+    const after = ta.value.slice(pos).replace(/^\]\]/, '');
     const caret = before.length + title.length + 4;
-    ta.focus(); ta.setSelectionRange(caret, caret); suggestFor(ta);
+    S.suggest = [];
+    applyEdit(ta, { text: before + '[[' + title + ']]' + after, selStart: caret, selEnd: caret });
   }
 
   async function createPage(extra = {}) {
@@ -304,7 +507,7 @@ export function mountWiki(el, opts = {}) {
         parent: extra.parent || undefined, project_id: project || undefined });
       await selectWiki(S.cur);
       await openPage(p.id);
-      if (!template) { S.mode = 'edit'; S.draft = S.page.body; draw(); }
+      if (!template) { S.mode = 'edit'; S.draft = S.page.body; S.draftFor = S.page.id; draw(); }
     } catch (e) { fail(e); }
   }
 
@@ -316,7 +519,7 @@ export function mountWiki(el, opts = {}) {
     S.busy = true;
     try {
       const p = await api.savePage(S.page.id, S.page.rev, { title, body: S.draft, tags });
-      S.page = p; S.mode = 'read'; S.banner = ''; S.busy = false;
+      S.page = p; S.mode = 'read'; S.banner = ''; S.busy = false; S.draftFor = '';
       await selectWiki(S.cur);
       await openPage(p.id);
     } catch (e) {
@@ -334,8 +537,14 @@ export function mountWiki(el, opts = {}) {
     const fmtBtn = ev.target.closest('[data-fmt]');
     if (fmtBtn) {
       const ta = root.querySelector('#nw-text');
-      const r = FORMATS[fmtBtn.dataset.fmt](ta.value, ta.selectionStart, ta.selectionEnd);
-      if (r) { ta.value = r.text; S.draft = r.text; ta.focus(); ta.setSelectionRange(r.start, r.end); }
+      const f = FORMATS[fmtBtn.dataset.fmt];
+      if (ta && f) applyEdit(ta, f(ta.value, ta.selectionStart, ta.selectionEnd));
+      return;
+    }
+    const histBtn = ev.target.closest('[data-hist]');
+    if (histBtn) {
+      const ta = root.querySelector('#nw-text');
+      if (ta) { ta.focus(); try { document.execCommand(histBtn.dataset.hist); } catch { /* no native undo */ } S.draft = ta.value; renderPreview(); }
       return;
     }
     const el2 = ev.target.closest('[data-act]');
@@ -349,8 +558,13 @@ export function mountWiki(el, opts = {}) {
       else if (act === 'child') await createPage({ parent: S.page.id });
       else if (act === 'new-wiki') await newWiki();
       else if (act === 'back-list') { S.page = null; S.mode = 'read'; draw(); }
-      else if (act === 'edit') { S.draft = S.page.body; S.mode = 'edit'; S.banner = ''; draw(); }
-      else if (act === 'cancel') { S.mode = 'read'; S.banner = ''; draw(); }
+      else if (act === 'edit') {
+        if (S.draftFor !== S.page.id) S.draft = S.page.body;          // an unsaved draft survives a trip to Read
+        S.draftFor = S.page.id; S.mode = 'edit'; S.banner = ''; draw();
+      } else if (act === 'mode-read') { S.mode = 'read'; S.banner = ''; draw(); }
+      else if (act === 'toggle-preview') { S.preview = !S.preview; draw(); }
+      else if (act === 'crumbs-more') { S.crumbsOpen = true; draw(); }
+      else if (act === 'cancel') { S.mode = 'read'; S.banner = ''; S.draftFor = ''; draw(); }
       else if (act === 'save') await save();
       else if (act === 'pick-link') insertLink(el2.dataset.title);
       else if (act === 'delete') {

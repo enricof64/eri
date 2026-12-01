@@ -47,7 +47,11 @@ import io.github.enricof64.eri.shared.model.WikiDocEntry
 import io.github.enricof64.eri.shared.model.WikiHit
 import io.github.enricof64.eri.shared.model.WikiNotebook
 import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.MarkdownText
+import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
+import io.github.enricof64.eri.ui.components.MarkdownPage
+import io.github.enricof64.eri.shared.text.collapseCrumbs
+import io.github.enricof64.eri.shared.text.neighboursOf
+import androidx.compose.runtime.remember
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.CoroutineScope
@@ -75,10 +79,25 @@ data class WikiUi(
     val selectedId: String? = null,
     val selectedTitle: String = "",
     val doc: Load<WikiDoc>? = null,
+    /** The pages under the open page, shown BELOW its text on the same screen (null = it has none). */
+    val children: Load<List<WikiDocEntry>>? = null,
+    /** Where the open page sits: notebook, ancestors, the page. A crumb with an empty path is not tappable. */
+    val trail: List<WikiCrumb> = emptyList(),
+    /** The pages next to the open one (for «previous / next»). */
+    val siblings: List<WikiDocEntry> = emptyList(),
+    /** Pages opened recently, newest first. */
+    val recent: List<WikiRecent> = emptyList(),
 )
+
+data class WikiRecent(val id: String, val title: String, val entry: WikiDocEntry? = null)
+
+/** The id inside a SiYuan path (`/20240101000000-abcdefg/20240102000000-hijklmn.sy`), null for `/` or a path without one. */
+fun docIdOfPath(path: String): String? =
+    path.trimEnd('/').substringAfterLast('/').removeSuffix(".sy").takeIf { Regex("""\d{14}-[0-9a-z]{7}""").matches(it) }
 
 /** Notebooks, folders (cached: going back is instant), search and the open page. [scope] is the screen's. */
 class WikiController(private val backend: KnowledgeBackend, private val scope: CoroutineScope) {
+    private companion object { const val MAX_RECENT = 8 }
     private val _state = MutableStateFlow(WikiUi())
     val state: StateFlow<WikiUi> = _state.asStateFlow()
     /** The folders visited (notebook + path). */
@@ -86,6 +105,7 @@ class WikiController(private val backend: KnowledgeBackend, private val scope: C
     private var listJob: Job? = null
     private var searchJob: Job? = null
     private var docJob: Job? = null
+    private var childJob: Job? = null
     private var started = false
 
     /** The first load, once (a screen that comes back finds what it left). */
@@ -97,7 +117,7 @@ class WikiController(private val backend: KnowledgeBackend, private val scope: C
 
     /** Another profile: the data is another person's. */
     fun reset() {
-        listJob?.cancel(); searchJob?.cancel(); docJob?.cancel()
+        listJob?.cancel(); searchJob?.cancel(); docJob?.cancel(); childJob?.cancel()
         started = true
         folders.clear()
         _state.value = WikiUi()
@@ -160,13 +180,78 @@ class WikiController(private val backend: KnowledgeBackend, private val scope: C
         }
     }
 
+    /** Opens a page from a search hit or a link: the path is what its text says ([WikiDoc.hpath]), not tappable. */
     fun open(id: String?, title: String = "") {
-        docJob?.cancel()
-        _state.update { it.copy(selectedId = id, selectedTitle = title, doc = if (id == null) null else Load.Loading) }
-        if (id == null) return
+        if (id == null) { closeDoc(); return }
+        showDoc(id, title, trail = listOf(WikiCrumb("", title)), entry = null, siblings = emptyList(), keepRecent = WikiRecent(id, title))
+    }
+
+    /** A tap on a page of the list: its OWN text on top and, below, the pages under it (if it has any), on one screen. */
+    fun openEntry(e: WikiDocEntry) {
+        val nb = _state.value.notebook?.name ?: ""
+        showDoc(e.id, e.name, listOf(WikiCrumb("/", nb), WikiCrumb(e.path, e.name)), e, _state.value.let { (it.docs as? Load.Loaded)?.value }.orEmpty(), WikiRecent(e.id, e.name, e))
+    }
+
+    /** A tap on a page listed under the open one: the path grows by one. */
+    fun openChild(e: WikiDocEntry) {
+        val s = _state.value
+        showDoc(e.id, e.name, s.trail + WikiCrumb(e.path, e.name), e, (s.children as? Load.Loaded)?.value.orEmpty(), WikiRecent(e.id, e.name, e))
+    }
+
+    /** «Previous / next» at the foot of a page: a page beside the open one (same parent, same siblings). */
+    fun openSibling(e: WikiDocEntry) {
+        val s = _state.value
+        showDoc(e.id, e.name, s.trail.dropLast(1) + WikiCrumb(e.path, e.name), e, s.siblings, WikiRecent(e.id, e.name, e))
+    }
+
+    /** A tap on the [i]th step of the path: that ancestor (its text and its children); the notebook step closes the page. */
+    fun openAncestor(i: Int) {
+        val s = _state.value
+        val c = s.trail.getOrNull(i) ?: return
+        val id = docIdOfPath(c.path)
+        if (id == null) { if (i == 0) closeDoc(); return }
+        showDoc(id, c.name, s.trail.take(i + 1), WikiDocEntry(id, c.name, c.path, children = 1), emptyList(), WikiRecent(id, c.name))
+    }
+
+    /** One back = the parent: the page above the open one; from a page of the list, back to the list. */
+    fun detailUp() {
+        val t = _state.value.trail
+        if (t.size >= 3 && docIdOfPath(t[t.size - 2].path) != null) openAncestor(t.size - 2) else closeDoc()
+    }
+
+    private fun closeDoc() {
+        docJob?.cancel(); childJob?.cancel()
+        _state.update { it.copy(selectedId = null, selectedTitle = "", doc = null, children = null, trail = emptyList(), siblings = emptyList()) }
+    }
+
+    private fun showDoc(id: String, title: String, trail: List<WikiCrumb>, entry: WikiDocEntry?, siblings: List<WikiDocEntry>, keepRecent: WikiRecent) {
+        docJob?.cancel(); childJob?.cancel()
+        val hasKids = (entry?.children ?: 0) > 0
+        _state.update {
+            it.copy(
+                selectedId = id, selectedTitle = title, doc = Load.Loading, trail = trail, siblings = siblings,
+                children = if (hasKids) Load.Loading else null,
+                recent = (listOf(keepRecent) + it.recent.filter { r -> r.id != id }).take(MAX_RECENT),
+            )
+        }
         docJob = scope.launch {
             val r = loadResult { backend.wikiDoc(id) }
-            _state.update { it.copy(doc = r) }
+            _state.update { st ->
+                if (st.selectedId != id) st else {
+                    // a page reached without its ancestors (a search hit): the names of its path, from the text itself
+                    val named = (r as? Load.Loaded)?.value?.hpath?.trim('/')?.split('/')?.filter { n -> n.isNotBlank() }.orEmpty()
+                    val t = if (st.trail.size == 1 && st.trail[0].path.isEmpty() && named.size > 1) named.map { n -> WikiCrumb("", n) } else st.trail
+                    st.copy(doc = r, trail = t)
+                }
+            }
+        }
+        val nb = _state.value.notebook
+        if (hasKids && nb != null && entry != null) {
+            childJob = scope.launch {
+                val key = nb.id + entry.path
+                val r = loadResult { folders[key] ?: backend.wikiDocs(nb.id, entry.path).docs.also { folders[key] = it } }
+                _state.update { st -> if (st.selectedId == id) st.copy(children = r) else st }
+            }
         }
     }
 
@@ -194,7 +279,7 @@ fun WikiScreen(controller: WikiController, onOpenLink: ((String) -> Unit)? = nul
     androidx.compose.runtime.LaunchedEffect(controller) { controller.start() }
     ListDetail(
         hasSelection = ui.selectedId != null,
-        onCloseDetail = { controller.open(null) },
+        onCloseDetail = { controller.detailUp() },
         list = { _ ->
             // back up the hierarchy before leaving the section
             if (ui.selectedId == null && ui.crumbs.size > 1 && ui.results == null) PlatformBackHandler { controller.up() }
@@ -215,6 +300,7 @@ fun WikiScreen(controller: WikiController, onOpenLink: ((String) -> Unit)? = nul
                         Column(Modifier.fillMaxSize()) {
                             if (nbs.isEmpty()) { EmptyHint(Icons.AutoMirrored.Rounded.MenuBook, stringResource(Res.string.kn_wiki_no_books)); return@Column }
                             ChipRow(nbs, ui.notebook, { it.name }, { controller.pickNotebook(it) }, allLabel = null)
+                            RecentRow(ui.recent) { r -> r.entry?.let(controller::openEntry) ?: controller.open(r.id, r.title) }
                             Crumbs(ui.crumbs, controller::back)
                             ui.docs?.let { d ->
                                 KnowledgeBox(d, onRetry = { controller.loadFolder(true) }) { docs, refreshing ->
@@ -222,7 +308,7 @@ fun WikiScreen(controller: WikiController, onOpenLink: ((String) -> Unit)? = nul
                                         if (docs.isEmpty()) EmptyHint(Icons.Rounded.FolderOpen, stringResource(Res.string.kn_wiki_empty_folder))
                                         else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
                                             items(docs, key = { it.id }) { e ->
-                                                DocRow(e, e.id == ui.selectedId, onOpen = { controller.open(e.id, e.name) }, onEnter = { controller.enter(e) })
+                                                DocRow(e, e.id == ui.selectedId, onOpen = { controller.openEntry(e) })
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = Space.gutter))
                                             }
                                         }
@@ -240,30 +326,47 @@ fun WikiScreen(controller: WikiController, onOpenLink: ((String) -> Unit)? = nul
 }
 
 @Composable
-private fun Crumbs(crumbs: List<WikiCrumb>, onPick: (Int) -> Unit) {
+private fun Crumbs(crumbs: List<WikiCrumb>, onPick: (Int) -> Unit, tappableLast: Boolean = false) {
     if (crumbs.size <= 1) return
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        crumbs.forEachIndexed { i, c ->
-            if (i > 0) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { onPick(i) }, enabled = i < crumbs.size - 1) {
-                Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+    val shown = remember(crumbs) { collapseCrumbs(crumbs.map { it.name }, 4) }
+    val scroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(crumbs) { scroll.scrollTo(scroll.maxValue) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        shown.forEachIndexed { n, c ->
+            if (n > 0) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            val i = c.index
+            TextButton(onClick = { if (i != null) onPick(i) }, enabled = i != null && (tappableLast || i < crumbs.size - 1)) {
+                Text(c.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
             }
         }
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
-private fun DocRow(e: WikiDocEntry, selected: Boolean, onOpen: () -> Unit, onEnter: () -> Unit) {
+private fun DocRow(e: WikiDocEntry, selected: Boolean, onOpen: () -> Unit) {
+    // A tap opens the page's own text AND the pages under it, on one screen: the count and the chevron only hint that there is more.
     DirectoryRow(
         e.name.ifBlank { stringResource(Res.string.kn_untitled) }, selected, onOpen, titleLines = 2,
         leading = { LeadingTile(if (e.children > 0) Icons.Rounded.FolderOpen else Icons.AutoMirrored.Rounded.Article) },
         trailing = if (e.children > 0) ({
-            BrainButton("${e.children}", onEnter, filled = false, height = 32.dp, icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${e.children}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }) else null,
     )
+}
+
+@Composable
+private fun RecentRow(recent: List<WikiRecent>, onPick: (WikiRecent) -> Unit) {
+    if (recent.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.kn_wiki_recent), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.sm))
+        recent.forEach { r ->
+            TextButton(onClick = { onPick(r) }) { Text(r.title.ifBlank { stringResource(Res.string.kn_untitled) }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp)) }
+        }
+    }
 }
 
 @Composable
@@ -280,18 +383,40 @@ private fun HitRow(h: WikiHit, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun WikiDocPane(ui: WikiUi, wide: Boolean, controller: WikiController, openLink: (String) -> Unit) {
     val d = (ui.doc as? Load.Loaded)?.value
+    val labels = ChatMarkdownLabels(
+        copyCode = stringResource(Res.string.work_md_copy_code), copied = stringResource(Res.string.work_md_copied), code = stringResource(Res.string.work_md_code),
+    )
     Column(Modifier.fillMaxSize()) {
-        DetailTopBar(d?.title?.ifBlank { null } ?: ui.selectedTitle, wide, onBack = { controller.open(null) }) {
+        DetailTopBar(d?.title?.ifBlank { null } ?: ui.selectedTitle, wide, onBack = { controller.detailUp() }) {
             d?.link?.let { l -> IconButton(onClick = { openLink(l) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.kn_open_siyuan)) } }
         }
+        // the page's tree path stays under the title bar (sticky), tappable up to the parent
+        Crumbs(ui.trail, controller::openAncestor)
         KnowledgeBox(ui.doc ?: Load.Loading, onRetry = { controller.open(ui.selectedId, ui.selectedTitle) }) { doc, _ ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter, vertical = Space.sm)) {
-                if (doc.hpath.isNotBlank() && doc.hpath.trim('/') != doc.title) Text(doc.hpath.asBreadcrumb(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(Space.sm))
-                SelectionContainer { MarkdownText(doc.body.ifBlank { stringResource(Res.string.kn_wiki_blank) }, Modifier.widthIn(max = 760.dp)) }
-                if (doc.truncated) Text(stringResource(Res.string.kn_wiki_cut), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = Space.md))
-                Spacer(Modifier.height(Space.xxl))
-            }
+            val kids = (ui.children as? Load.Loaded)?.value.orEmpty()
+            val near = neighboursOf(ui.siblings) { it.id == ui.selectedId }
+            MarkdownPage(
+                md = doc.body.ifBlank { stringResource(Res.string.kn_wiki_blank) }, labels = labels,
+                outlineLabel = stringResource(Res.string.kn_wiki_outline), modifier = Modifier.fillMaxSize().widthIn(max = 760.dp),
+                header = { Text(doc.title.ifBlank { ui.selectedTitle }, style = MaterialTheme.typography.headlineSmall) },
+                footer = {
+                    if (doc.truncated) Text(stringResource(Res.string.kn_wiki_cut), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = Space.md))
+                    if (ui.children != null) {
+                        Text(stringResource(Res.string.kn_wiki_children), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md))
+                        kids.forEach { e ->
+                            DocRow(e, false, onOpen = { controller.openChild(e) })
+                        }
+                    }
+                    if (near.previous != null || near.next != null) {
+                        Row(Modifier.fillMaxWidth().padding(top = Space.md), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                            near.previous?.let { p -> TextButton(onClick = { controller.openSibling(p) }) { Text("‹ " + stringResource(Res.string.kn_wiki_prev) + ": " + p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)) } }
+                            Spacer(Modifier.weight(1f))
+                            near.next?.let { n -> TextButton(onClick = { controller.openSibling(n) }) { Text(stringResource(Res.string.kn_wiki_next) + ": " + n.name + " ›", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)) } }
+                        }
+                    }
+                    Spacer(Modifier.height(Space.xxl))
+                },
+            )
         }
     }
 }
