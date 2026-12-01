@@ -109,7 +109,7 @@ describe("the task tool with worktree: true", () => {
     const e = env(home);
     const r = repo(e);
     let tool: any;
-    const pi: any = { registerTool: (t: unknown) => (tool = t), on() {}, registerCommand() {}, registerShortcut() {} };
+    const pi: any = { registerTool: (t: any) => t.name === "task" && (tool = t), on() {}, registerCommand() {}, registerShortcut() {} };
     const cwds: string[] = [];
     installSubagents(pi, {
       lang: "en", agentDir: join(home, ".eri", "agent"), mode: () => "ask", isPrivate: () => false, env: e, commitTrailers: ["Assisted-by: AI"],
@@ -137,7 +137,7 @@ describe("the task tool with worktree: true", () => {
     const home = tmp();
     const e = env(home);
     let tool: any;
-    const pi: any = { registerTool: (t: unknown) => (tool = t), on() {}, registerCommand() {}, registerShortcut() {} };
+    const pi: any = { registerTool: (t: any) => t.name === "task" && (tool = t), on() {}, registerCommand() {}, registerShortcut() {} };
     installSubagents(pi, { lang: "en", agentDir: join(home, ".eri", "agent"), mode: () => "ask", isPrivate: () => false, env: e, run: async (o) => ({ ok: true, text: `done ${o.task}`, turns: 1, tools: 0 }) });
     const out = await tool.execute("1", { tasks: [{ agent: "worker", task: "a", worktree: true }, { agent: "worker", task: "b" }] }, undefined, undefined, { cwd: tmp(), model: { provider: "eri", id: "m" } });
     assert.match(out.content[0].text, /## worker #1 \(failed\)\nworktree: not in a git repository/);

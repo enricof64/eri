@@ -238,6 +238,8 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
     if (remote && !REMOTE_TURN_TOOLS.includes(event.toolName) && !(o.remoteApprove && REMOTE_APPROVABLE.includes(event.toolName))) {
       return { block: true, reason: fill(s.blocked, { reason: `${event.toolName}: not available in a remote turn (read-only)` }) };
     }
+    // reading the answer of a background sub-agent the session itself started (subagent-jobs.ts): nothing to ask
+    if (event.toolName === "task_result") return undefined;
     if (event.toolName === "task" && o.taskGate) {
       const why = o.taskGate(input, ctx.cwd);
       return why ? { block: true, reason: fill(s.blocked, { reason: why }) } : undefined;

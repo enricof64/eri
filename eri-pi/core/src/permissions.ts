@@ -8,8 +8,8 @@
  *   <agentDir>/permissions.json   { allow: [...], deny: [...], projects: { "<project root>": { allow, deny } } }
  * The agent directory is protected from the agent's own file tools and shell
  * (policy.ts), so a model or a cloned repository cannot grant itself a rule.
- * `<workspace>/.eri/permissions.json` is read for `deny` ONLY: a repository
- * can ask to be stricter, never looser.
+ * `<workspace>/.eri/permissions.json` is read for `deny` always (a repository can ask to be stricter), and for `allow`
+ * ONLY with the flag on and the person's approval of that exact content (project-rules.ts, SPEC §804).
  *
  * Rule syntax (the one of Claude Code's settings, so it is familiar):
  *   Bash(npm test:*)   the command starts with these words (`:*` or a trailing ` *`)
@@ -30,6 +30,7 @@ import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { Decision } from "./policy.ts";
 import { gitInfo } from "./project.ts";
+import { projectRulesState, REPO_PERMISSIONS_REL } from "./project-rules.ts";
 
 export const PERMISSIONS_FILE = "permissions.json";
 
@@ -174,6 +175,7 @@ export class Permissions {
   readonly file: string;
   private cache: { mtime: number; store: Store } | null = null;
   private projectDeny: { path: string; mtime: number; deny: string[] } | null = null;
+  private projectAllow: { stamp: string; allow: string[] } | null = null;
 
   readonly dir: string;
   private readonly env: MatchEnv;
@@ -219,6 +221,24 @@ export class Permissions {
     return deny;
   }
 
+  /** The repository's shared ALLOW rules: only with the flag on and the person's approval of this exact content (project-rules.ts). */
+  private repoAllow(): string[] {
+    const key = (p: string) => {
+      try {
+        return statSync(p).mtimeMs;
+      } catch {
+        return -1;
+      }
+    };
+    const root = this.root();
+    const stamp = `${root}:${key(join(root, REPO_PERMISSIONS_REL))}:${key(join(this.dir, "permission-trust.json"))}:${key(this.file)}:${process.env.ERI_PROJECT_PERMISSIONS ?? ""}`;
+    if (this.projectAllow && this.projectAllow.stamp === stamp) return this.projectAllow.allow;
+    const st = projectRulesState(this.dir, root);
+    const allow = st.state === "trusted" ? st.allow : [];
+    this.projectAllow = { stamp, allow };
+    return allow;
+  }
+
   /** Every rule in force for this project, with where it came from. */
   list(): { rule: string; list: "allow" | "deny"; origin: "user" | "project" | "repo" }[] {
     const s = this.load();
@@ -229,6 +249,7 @@ export class Permissions {
       ...this.repoDeny().map((rule) => ({ rule, list: "deny" as const, origin: "repo" as const })),
       ...s.allow.map((rule) => ({ rule, list: "allow" as const, origin: "user" as const })),
       ...p.allow.map((rule) => ({ rule, list: "allow" as const, origin: "project" as const })),
+      ...this.repoAllow().map((rule) => ({ rule, list: "allow" as const, origin: "repo" as const })),
     ];
   }
 
@@ -285,7 +306,8 @@ export class Permissions {
 
   private save(s: Store): void {
     const projects = Object.fromEntries(Object.entries(s.projects).filter(([, v]) => v.allow.length || v.deny.length));
-    const out = { allow: s.allow, deny: s.deny, projects };
+    const keep = (obj(readJson(this.file)) as { projectRules?: unknown }).projectRules;
+    const out = { ...(keep === undefined ? {} : { projectRules: keep }), allow: s.allow, deny: s.deny, projects };
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(out, null, 2)}\n`, { mode: 0o600 });

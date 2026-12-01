@@ -353,7 +353,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     else if (o.endpoint || o.advisor) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
     if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
     installSessionCost(pi, { lang });
-    installModules("session", { pi, o, lang, env, agentDir });
+    installModules("session", { pi, o, lang, env, agentDir, mode: approvals.mode });
     installCommands(pi, {
       lang,
       eriVersion,

@@ -25,6 +25,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { killTree } from "./proc.ts";
 import { fireSubagentStop } from "./hooks.ts";
+import { DEFAULT_MAX_MINUTES, JobRegistry, describeJob, resumeBrief, writeBackgroundSettings } from "./subagent-jobs.ts";
 import { trustedProjects, trustedRootsFor } from "./trust.ts";
 export { trustedProjects };
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -302,6 +303,7 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
   const env = o.env ?? process.env;
   const run = o.run ?? runChild;
   const agents = (cwd: string) => loadAgents(o.agentDir, cwd);
+  const jobs = new JobRegistry(join(o.agentDir, "subagent-jobs"));
   pi.registerTool({
     name: "task",
     label: "Task",
@@ -312,6 +314,8 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
         agent: { type: "string", description: "Agent name (default worker)" },
         task: { type: "string", description: "A complete, self-contained brief" },
         tasks: { type: "array", description: "Several independent briefs, run in parallel", items: { type: "object", properties: { agent: { type: "string" }, task: { type: "string" }, worktree: { type: "boolean" } }, required: ["task"] } },
+        background: { type: "boolean", description: "Start the job(s) and return at once with ids; read them later with task_result. Works only when the person turned background sub-agents on (/subagents on); otherwise the call says so." },
+        resume: { type: "string", description: "The id of a FINISHED background job: a new agent gets its brief and answer plus your `task` as the follow-up." },
         worktree: { type: "boolean", description: "Give each agent that changes files its own git worktree and branch (from HEAD, without your uncommitted changes); you merge the branch afterwards. Use it when several agents edit the same repository at once." },
       },
     } as never,
@@ -320,14 +324,20 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
       const mode = o.mode();
       const why = taskBlock(params, mode, list);
       if (why) return { content: [{ type: "text", text: why }], details: {}, isError: true } as never;
-      const items = taskItems(params);
-      const running = new Map<number, string>();
-      const show = () => onUpdate?.({ content: [{ type: "text", text: [...running.values()].join("\n") || "…" }], details: {} });
-      const results = await pool(items, CONCURRENCY, async (it, i) => {
+      let items = taskItems(params);
+      const bg = params.background === true;
+      const resumeId = typeof params.resume === "string" ? params.resume : "";
+      if (resumeId) {
+        const prev = jobs.get(resumeId);
+        if (!prev || prev.status === "running") return { content: [{ type: "text", text: `task: no finished job ${resumeId}` }], details: {}, isError: true } as never;
+        if (items.length !== 1) return { content: [{ type: "text", text: "task: resume takes one `task` (the follow-up)" }], details: {}, isError: true } as never;
+        items = [{ agent: items[0].agent ?? prev.agent, task: resumeBrief(prev, items[0].task), worktree: items[0].worktree }];
+      }
+      // every item names an agent that exists (also after a resume, whose agent comes from the job)
+      const why2 = taskBlock({ tasks: items }, mode, list);
+      if (why2) return { content: [{ type: "text", text: why2 }], details: {}, isError: true } as never;
+      const runItem = async (it: TaskItem, tag: string, signal: AbortSignal | undefined, onTool: (n: string) => void) => {
         const agent = list.find((x) => x.name === (it.agent ?? "worker"))!;
-        const tag = `${agent.name}${items.length > 1 ? ` #${i + 1}` : ""}`;
-        running.set(i, `${tag}: starting`);
-        show();
         let wt: ReturnType<typeof createWorktree> | null = null;
         if (it.worktree && !agent.readonly) {
           wt = createWorktree(ctx.cwd, agent.name, { agentDir: o.agentDir, env });
@@ -343,19 +353,111 @@ export function installSubagents(pi: ExtensionAPI, o: SubagentOptions): { gate: 
           profile: o.profile,
           private: o.isPrivate(),
           signal,
-          onTool: (n) => {
-            running.set(i, `${tag}: ${n}`);
-            show();
-          },
+          onTool,
         });
         const stopWhy = await fireSubagentStop({ agent: agent.name, task: it.task, ok: r.ok, text: r.text });
         if (stopWhy) r.text = `${r.text}\n[SubagentStop hook] ${stopWhy}`;
         const wtText = wt ? finishWorktree(wt, { task: it.task, trailers: o.commitTrailers, env }).text : "";
         return { tag, r, wtText };
+      };
+      if (bg) {
+        const settings = jobs.settings(o.agentDir, env);
+        const blocked = jobs.canStart(settings);
+        if (blocked) return { content: [{ type: "text", text: `task: ${blocked}` }], details: {}, isError: true } as never;
+        // never more jobs in one call than the limit leaves room for
+        const room = settings.maxParallel - jobs.running().length;
+        if (items.length > room) return { content: [{ type: "text", text: `task: ${items.length} jobs asked, room for ${room} (limit ${settings.maxParallel})` }], details: {}, isError: true } as never;
+        const minutes = Math.max(1, Number(env.ERI_SUBAGENT_MAX_MIN) || DEFAULT_MAX_MINUTES);
+        const started: string[] = [];
+        for (const it of items) {
+          const ac = new AbortController();
+          const agentName = it.agent ?? "worker";
+          const job = jobs.start(agentName, it.task, minutes, () => ac.abort());
+          started.push(`${job.id} (${agentName})`);
+          void runItem(it, job.id, ac.signal, () => {}).then(({ r, wtText }) => {
+            const rec = jobs.finish(job.id, { ok: r.ok, text: `${capOutput(r.text)}${wtText ? `\n${wtText}` : ""}`, turns: r.turns, tools: r.tools });
+            if (rec && rec.status !== "killed") {
+              ctx.ui?.notify?.(`Background sub-agent ${rec.id} ${rec.status}: ${describeJob(rec)}`, rec.status === "done" ? "info" : "warning");
+              // the model sees it on its next turn; nothing is started by it
+              try {
+                void pi.sendMessage({ customType: "eri-subagent", content: `[background sub-agent ${rec.id} ${rec.status}] Read it with task_result {id: "${rec.id}"}.`, display: false }, { deliverAs: "nextTurn" });
+              } catch {
+                // no way to queue a message: task_result still answers
+              }
+            }
+          });
+        }
+        return { content: [{ type: "text", text: `Started in the background: ${started.join(", ")}. They keep running while you work; read each with task_result {id}. Do not wait for them in a loop: finish other work first, then collect. At most ${settings.maxParallel} run at once.` }], details: { summary: `${started.length} background` } } as never;
+      }
+      const running = new Map<number, string>();
+      const show = () => onUpdate?.({ content: [{ type: "text", text: [...running.values()].join("\n") || "…" }], details: {} });
+      const results = await pool(items, CONCURRENCY, async (it, i) => {
+        const agent = list.find((x) => x.name === (it.agent ?? "worker"))!;
+        const tag = `${agent.name}${items.length > 1 ? ` #${i + 1}` : ""}`;
+        running.set(i, `${tag}: starting`);
+        show();
+        return runItem(it, tag, signal, (n) => {
+          running.set(i, `${tag}: ${n}`);
+          show();
+        });
       });
       const text = results.map(({ tag, r, wtText }) => `${items.length > 1 || !r.ok ? `## ${tag}${r.ok ? "" : " (failed)"}\n` : ""}${capOutput(r.text)}${wtText ? `\n${wtText}` : ""}`).join("\n\n");
       const done = results.map(({ tag, r }) => `${tag}: ${r.turns} turns, ${r.tools} tools`).join(" · ");
       return { content: [{ type: "text", text }], details: { summary: done }, isError: results.every(({ r }) => !r.ok) } as never;
+    },
+  });
+  // the results of background jobs
+  pi.registerTool({
+    name: "task_result",
+    label: "Task result",
+    description: "The state and final answer of a background sub-agent started with task {background: true} (or the list of them with no id). It never waits: a job still running says so.",
+    parameters: { type: "object", properties: { id: { type: "string", description: "Job id; omit to list" } } } as never,
+    async execute(_id: string, params: Record<string, unknown>) {
+      const id = typeof params.id === "string" ? params.id : "";
+      if (!id) {
+        const all = jobs.list();
+        return { content: [{ type: "text", text: all.length ? all.map((j) => describeJob(j)).join("\n") : "no background jobs in this session" }], details: {} } as never;
+      }
+      const j = jobs.get(id);
+      if (!j) return { content: [{ type: "text", text: `task_result: no job ${id}` }], details: {}, isError: true } as never;
+      const head = describeJob(j);
+      return { content: [{ type: "text", text: j.status === "running" ? `${head}\nstill running: do other work first, check again later (do not poll in a loop)` : `${head}\n\n${j.result ?? "(no output)"}` }], details: {} } as never;
+    },
+  });
+  pi.on("session_shutdown", () => {
+    jobs.killAll();
+  });
+  const T = {
+    it: { desc: "Sub-agenti in background: /subagents [on|off|max N|default on|off [N]], /agents [kill ID]", status: "Sub-agenti in background: {s}, massimo {n} insieme. Job: {j}.", on: "acceso", off: "spento", saved: "Salvato come predefinito: {s}, massimo {n}.", killed: "Fermato {id}.", nojob: "Nessun job {id} in corso." },
+    en: { desc: "Background sub-agents: /subagents [on|off|max N|default on|off [N]], /agents [kill ID]", status: "Background sub-agents: {s}, at most {n} at once. Jobs: {j}.", on: "on", off: "off", saved: "Saved as the default: {s}, at most {n}.", killed: "Stopped {id}.", nojob: "No running job {id}." },
+  }[o.lang];
+  pi.registerCommand("subagents", {
+    description: T.desc,
+    handler: async (args, ctx) => {
+      const [w, x, y] = args.trim().split(/\s+/);
+      const cur = jobs.settings(o.agentDir, env);
+      if (w === "on" || w === "off") jobs.override.enabled = w === "on";
+      else if (w === "max" && Number(x) >= 1) jobs.override.maxParallel = Number(x);
+      else if (w === "default" && (x === "on" || x === "off")) {
+        const n = y ? Number(y) : cur.maxParallel;
+        writeBackgroundSettings(o.agentDir, { enabled: x === "on", maxParallel: n });
+        ctx.ui.notify(T.saved.replace("{s}", x === "on" ? T.on : T.off).replace("{n}", String(Math.min(8, Math.max(1, n || 2)))), "info");
+        return;
+      }
+      const now = jobs.settings(o.agentDir, env);
+      ctx.ui.notify(T.status.replace("{s}", now.enabled ? T.on : T.off).replace("{n}", String(now.maxParallel)).replace("{j}", String(jobs.running().length)), "info");
+    },
+  });
+  pi.registerCommand("agents", {
+    description: T.desc,
+    handler: async (args, ctx) => {
+      const [w, id] = args.trim().split(/\s+/);
+      if (w === "kill" && id) {
+        ctx.ui.notify((jobs.kill(id, "stopped by the person") ? T.killed : T.nojob).replace("{id}", id), "info");
+        return;
+      }
+      const all = jobs.list();
+      ctx.ui.notify(all.length ? all.map((j) => describeJob(j)).join("\n") : "—", "info");
     },
   });
   return { gate: (input, cwd) => taskBlock(input, o.mode(), agents(cwd)) };

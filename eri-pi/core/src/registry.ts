@@ -19,6 +19,8 @@ export interface ModuleCtx {
   lang: Lang;
   env: NodeJS.ProcessEnv;
   agentDir: string;
+  /** The permission mode now (approvals), for modules that must not act in Bypass. */
+  mode?: () => string;
 }
 
 export interface EriModule {

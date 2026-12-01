@@ -104,7 +104,7 @@ describe("sub-agents: the tool and the gate", () => {
   it("registers `task`, runs children in parallel with the parent's current mode, and gates itself", async () => {
     let tool: any;
     const handlers = new Map<string, any>();
-    const pi: any = { registerTool: (t: unknown) => (tool = t), on: (n: string, h: unknown) => handlers.set(n, h), registerCommand() {}, registerShortcut() {} };
+    const pi: any = { registerTool: (t: any) => t.name === "task" && (tool = t), on: (n: string, h: unknown) => handlers.set(n, h), registerCommand() {}, registerShortcut() {} };
     let mode: any = "ask";
     const seen: string[] = [];
     const h = installSubagents(pi, {
@@ -131,5 +131,7 @@ describe("sub-agents: the tool and the gate", () => {
     const call = (input: unknown) => handlers.get("tool_call")({ toolName: "task", input }, { cwd: "/w", hasUI: false, mode: "print" });
     assert.equal(await call({ task: "ok" }), undefined);
     assert.equal((await call({ task: "bad" })).block, true);
+    // reading a background job's answer is not a question
+    assert.equal(await handlers.get("tool_call")({ toolName: "task_result", input: { id: "j1" } }, { cwd: "/w", hasUI: false, mode: "print" }), undefined);
   });
 });

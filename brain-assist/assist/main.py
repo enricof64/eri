@@ -185,6 +185,7 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("MCP: refresh at startup")
     await schedules.start()
+    await code_mod.scheduled.start()      # scheduled ERI Code sessions (SPEC §803), off unless CODE_SCHEDULES=1
     from . import alias_check
     alias_check.start()                   # logs every model alias LiteLLM no longer serves
     paid_models.start()                   # the chat key may use every paid model (access group), hourly
@@ -243,6 +244,7 @@ async def _lifespan(_app):
             await memory_end.stop_worker()
             await ctx_budget.stop()
             await schedules.stop()
+            await code_mod.scheduled.stop()
             await work_folders.stop()
             await code_mod.service.stop_watchers()
             await lifecycle.stop_lag_monitor()
@@ -346,6 +348,7 @@ app.include_router(code_mod.local_llm.router)  # the eri CLI's models, relayed t
 app.include_router(code_mod.cli_work.router)  # tickets and work context of one work space for the eri CLI (SPEC §497)
 app.include_router(code_mod.cli_brain.router)  # a narrow window on the Second Brain for the eri CLI (SPEC §482)
 app.include_router(code_mod.cli_sync.router)  # the eri CLI's sessions mirrored read-only (SPEC §253)
+app.include_router(code_mod.scheduled.router)  # scheduled ERI Code sessions (SPEC §803), off by default
 app.include_router(code_mod.cli_remote.router)  # remote control of the eri CLI, read-only turns (SPEC §580), off by default
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
