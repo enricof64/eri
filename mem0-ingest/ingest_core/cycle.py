@@ -6,6 +6,7 @@ from datetime import datetime
 
 import httpx
 
+from ingest_core import config as _cfg
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
 from ingest_core.scopes import refresh_shared_config
@@ -47,6 +48,17 @@ async def _run_source(name: str, func) -> bool:
     """
     started = datetime.now().isoformat()
     _enqueue_failures.clear()
+    if name == "siyuan" and not _cfg.siyuan_ingest_on():
+        # Retired on purpose (INGEST_SIYUAN=off): not a failure, and the job body never runs.
+        state = load_state()
+        details = {"last_started_at": started, "last_completed_at": started, "last_error": "", "not_queued": 0}
+        state.setdefault("_source_health", {})[name] = {"status": "retired", **details}
+        save_state(state)
+        try:
+            await _rag_post(f"/v1/ingest-status/{name}", params={"status": "retired"}, json=details)
+        except Exception as e:
+            log.warning(f"{name}: status publish failed: {e}")
+        return True
     try:
         await func()
     except Exception as e:

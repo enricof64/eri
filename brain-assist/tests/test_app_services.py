@@ -239,3 +239,20 @@ def test_downsample_has_no_duplicates():
     pts = [{"date": f"d{i:03d}", "value": i} for i in range(179)]
     out = services_app._downsample(pts, 120)
     assert len({p["date"] for p in out}) == len(out) <= 120 and out[-1] == pts[-1]
+
+
+def test_wiki_siyuan_source_off_advertises_nothing_and_never_calls_siyuan(client, fake, monkeypatch):
+    sent, _ = _siyuan(fake)
+    monkeypatch.setenv("WIKI_SIYUAN_SOURCE", "off")
+    h = _tok(fake)
+    assert client.get("/v1/app/wiki/notebooks", headers=h).json() == {"notebooks": []}
+    assert client.get("/v1/app/wiki/docs?notebook=20260101000000-aaaaaaa", headers=h).json()["docs"] == []
+    assert client.get("/v1/app/wiki/search?q=olio", headers=h).json()["results"] == []
+    assert client.get("/v1/app/wiki/doc/20260101000001-xxxxxxx", headers=h).status_code == 404
+    assert sent == []
+
+
+def test_wiki_siyuan_source_defaults_on(client, fake, monkeypatch):
+    monkeypatch.delenv("WIKI_SIYUAN_SOURCE", raising=False)
+    _siyuan(fake)
+    assert client.get("/v1/app/wiki/notebooks", headers=_tok(fake)).json()["notebooks"]

@@ -51,6 +51,8 @@ from .graph import (
     _siyuan_doc_owners,
     _siyuan_notebook_owner_map,
 )
+from . import graph_wiki as _gw
+from . import knowledge_wiki as _kw
 
 router = APIRouter()
 
@@ -221,12 +223,39 @@ async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[st
                         if isinstance(h.get(k), int) and not isinstance(h.get(k), bool)}},
         })
 
+def _collect_knowledge_wiki(query: str, layers: Dict[str, List[Dict]], users: List[str]) -> None:
+    """The `knowledge` layer from the native wiki (KNOWLEDGE_BACKEND=wiki): same item shape as the SiYuan one.
+    Only pages whose space owner is among the scopes the requester may read (personal:<u> -> u, shared:<s> -> s)."""
+    svc, act = _kw.ctx()
+    ok = {u.strip().lower() for u in users}
+    hits = svc.search(act, query, limit=24)
+    pages = {p["id"]: p for p in svc.list_pages(act)}
+    for h in hits:
+        p = pages.get(h["id"])
+        owner = _gw.space_owner(h["space"])
+        if not p or not owner or owner not in ok:
+            continue
+        if len(layers["knowledge"]) >= 8:
+            break
+        layers["knowledge"].append({
+            "layer": "knowledge", "id": h["id"], "user_id": owner,
+            "text": (h.get("snippet") or h["title"])[:500], "score": 1.0,
+            "date": _kw.day_of(p.get("updated")),
+            "meta": {"title": h["title"], "source": "wiki", "wiki_link": _gw.link_for(h["id"])},
+        })
+
+
 async def _collect_knowledge(query: str, layers: Dict[str, List[Dict]], users: List[str]) -> None:
     # SiYuan is ONE instance with everyone's notebooks: the layer shows only the
     # blocks of notebooks whose owner is among the scopes readable
     # by the requester (audit 2026-10-11, finding 8 — before, everything was
     # `family`, i.e. Alice's private notes reached Bob). The
     # filter comes AFTER the search, so more is requested and cut down to 8.
+    if _kw.backend_is_wiki():
+        await asyncio.to_thread(_collect_knowledge_wiki, query, layers, users)
+        return
+    if not _kw.siyuan_source_on():
+        return                                          # WIKI_SIYUAN_SOURCE=off: the SiYuan layer is skipped
     nb_map = await asyncio.to_thread(_siyuan_notebook_owner_map)
     async with httpx.AsyncClient(timeout=15) as c:
         r = await c.post(f"{SIYUAN_URL}/api/search/fullTextSearchBlock",
@@ -607,7 +636,12 @@ async def _collect_graph(query: str, layers: Dict[str, List[Dict]], users: List[
             # Same per-notebook filter as the `knowledge` layer: the graph may
             # have been built before the fix and
             # contain other people's notes. A document whose notebook is unknown does not pass.
-            doc_owner = _siyuan_doc_owners([d.get("doc_id") or "" for _, d in linked], users)
+            _ids = [d.get("doc_id") or "" for _, d in linked]
+            if _gw.source_on():
+                _svc, _act = _kw.ctx()
+                doc_owner = _gw.doc_owners(_svc, _act, _ids, users)
+            else:
+                doc_owner = _siyuan_doc_owners(_ids, users)
             for ename, d in linked:
                 did = d.get("doc_id") or ""
                 if not did or did in seen_docs or did not in doc_owner:

@@ -170,10 +170,17 @@ async function loadTree() {
       .catch(() => []);   // SiYuan off: fall back to the RAG documents only
 
     // The real tree: every document with its storage path (owner-only route).
-    const docs = await fetch('/api/v1/knowledge/tree')
+    const treeJson = await fetch('/api/v1/knowledge/tree')
       .then(r => r.ok ? r.json() : null)
-      .then(j => j && Array.isArray(j.docs) ? j.docs : null)
       .catch(() => null);
+    // `WIKI_SIYUAN_SOURCE=off` (the server says `siyuan_source: false`): the pages live in the native
+    // wiki now. No SiYuan tree, no RAG fallback list: a pointer to the native wiki instead.
+    if (treeJson && treeJson.siyuan_source === false) {
+      treeState = 'ready';
+      treeEl.innerHTML = `<p class="settings-note"><a href="wiki.html">${escHtml(t('nwiki.switch_wiki'))}</a></p>`;
+      return;
+    }
+    const docs = treeJson && Array.isArray(treeJson.docs) ? treeJson.docs : null;
     const rag = loadRag();   // chunk counts; and the whole list when the tree route fails
     if (docs) {
       treeMode = 'tree';

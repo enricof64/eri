@@ -708,7 +708,7 @@ def about():
         "description": (
             "Document knowledge base for ERI. Documents from "
             "Paperless (scanned/archived docs), Nextcloud (personal files), AFFiNE "
-            "(notes), SiYuan (wiki), HiNotes (transcripts), Monica (CRM) and other "
+            "(notes), SiYuan and the native ERI wiki, HiNotes (transcripts), Monica (CRM) and other "
             "ingested sources are chunked (~800 chars, paragraph-aware), embedded "
             "with bge-m3 and stored in pgvector. Search is cosine similarity, "
             "filtered per user_id and optionally per source."

@@ -363,6 +363,33 @@ class TestSiYuanDefault(unittest.TestCase):
         self.assertEqual(fetched, [])
 
 
+class TestSiYuanIngestOff(unittest.TestCase):
+    def test_off_touches_nothing_and_never_purges(self):
+        import os
+        from unittest import mock
+        mod = load_ingest(SIYUAN_URL="http://siyuan.example", SIYUAN_TOKEN="tok")
+        calls = []
+
+        async def _routes():
+            calls.append("routes")
+            return {}
+
+        async def _fetch_known(source, only_user=""):
+            calls.append("known")
+            return {"siyuan:20260101000000-aaaaaaa": {}}
+
+        async def _del(*a, **k):
+            calls.append("delete")
+            return 1
+
+        mod.siyuan_notebook_routes = _routes
+        mod.rag_fetch_known = _fetch_known
+        mod.rag_delete_known_owners = _del
+        with mock.patch.dict(os.environ, {"INGEST_SIYUAN": "off"}):
+            _run(mod.ingest_siyuan())
+        self.assertEqual(calls, [])
+
+
 # ── fatti distillati ────────────────────────────────────────────────────────
 
 class TestPurgeDistilled(unittest.TestCase):

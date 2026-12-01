@@ -434,6 +434,11 @@ async def support_health_services(act = Depends(any_actor)):
         t0 = time.monotonic()
         if name == "mem0-api":
             return {"name": name, "ok": True, "ms": 0}
+        if name == "siyuan":
+            from . import knowledge_wiki as _kw
+            if _kw.siyuan_retired():
+                # replaced by the native wiki (KNOWLEDGE_BACKEND=wiki + WIKI_SIYUAN_SOURCE=off): a stopped container is not an outage
+                return {"name": name, "ok": True, "ms": 0, "retired": True}
         if name == "postgres":
             try:
                 conn = get_pg_conn()

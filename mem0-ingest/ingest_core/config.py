@@ -95,6 +95,14 @@ SIYUAN_TOKEN    = os.getenv("SIYUAN_TOKEN",           "")
 # dashboard (audit 2026-10-11, finding 13 — it used to default to `family`).
 SIYUAN_OWNER    = (os.getenv("SIYUAN_OWNER") or os.getenv("INGEST_USER") or _DEFAULT_OWNER).strip().lower()
 
+
+def siyuan_ingest_on() -> bool:
+    """`INGEST_SIYUAN` (default on). `off` once the pages live in the native wiki, whose pages reach the RAG as
+    source `wiki` through mem0-api: the siyuan job is then skipped entirely (status `retired`) and, above all, never
+    runs its stale-document purge. Read at call time. Unset it to roll back."""
+    return os.getenv("INGEST_SIYUAN", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
 MONICA_URL      = os.getenv("MONICA_URL",             "")
 
 MONICA_TOKEN    = os.getenv("MONICA_TOKEN",           "")

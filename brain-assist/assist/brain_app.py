@@ -167,6 +167,11 @@ def source_link(source: str, doc_id: str) -> Optional[str]:
         # SiYuan's protocol opens the block in the app, if installed.
         bid = did.split(":")[-1]
         return f"siyuan://blocks/{bid}" if re.match(r"^\d{14}-[a-z0-9]{7}$", bid) else None
+    if s == "wiki":
+        # Native wiki page (SPEC 806): the dashboard opens it at `#wp/<id>`; needs WEB_PUBLIC_URL.
+        base = _pub("WEB_PUBLIC_URL")
+        pid = did.split(":")[-1]
+        return f"{base}/#wp/{pid}" if (base and re.match(r"^[0-9A-HJKMNP-TV-Z]{26}$", pid)) else None
     if s == "immich":
         base = _pub("PUBLIC_IMMICH_URL")
         return f"{base}/photos" if base else None

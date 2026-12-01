@@ -57,6 +57,8 @@ async def ingest_siyuan():
     """Embed SiYuan wiki notes into RAG so the shared knowledge base is
     semantically searchable (not just live keyword search) and rank-fused into
     ask_brain's document layer. The live /v1/knowledge/* path stays for freshness."""
+    if not config.siyuan_ingest_on():
+        log.info("SiYuan: INGEST_SIYUAN=off, skip (no purge)"); return
     if not is_configured(config.SIYUAN_URL, config.SIYUAN_TOKEN):
         log.info("SiYuan: non configurato, skip"); return
     routes = await siyuan_notebook_routes()

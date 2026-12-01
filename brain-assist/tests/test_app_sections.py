@@ -298,3 +298,13 @@ def test_memory_search_limit_capped_for_mem0(client, fake):
                                                               or httpx.Response(200, json={"results": []}))
     assert client.get("/v1/app/memory-list?q=crossfit&limit=60", headers=h).status_code == 200
     assert seen[0]["limit"] == 100
+
+
+def test_source_link_native_wiki(monkeypatch):
+    from assist import brain_app
+    monkeypatch.setenv("WEB_PUBLIC_URL", "https://eri.example.org")
+    pid = "01JABCDEFGHJKMNPQRSTVWXYZ0"
+    assert brain_app.source_link("wiki", pid) == f"https://eri.example.org/#wp/{pid}"
+    assert brain_app.source_link("wiki", "not-an-id") is None
+    monkeypatch.delenv("WEB_PUBLIC_URL")
+    assert brain_app.source_link("wiki", pid) is None

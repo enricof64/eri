@@ -276,6 +276,11 @@ services:
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       # Native wiki (SPEC §806): off by default; the same value as brain-assist.
       WIKI_ENABLED: ${WIKI_ENABLED:-0}
+      # SiYuan retirement switches (SPEC §806.10); the defaults keep SiYuan exactly as it is. See .env.example.
+      KNOWLEDGE_BACKEND: ${KNOWLEDGE_BACKEND:-siyuan}
+      KNOWLEDGE_WIKI_MAP: ${KNOWLEDGE_WIKI_MAP:-}
+      WIKI_SIYUAN_SOURCE: ${WIKI_SIYUAN_SOURCE:-on}
+      GRAPH_WIKI_SOURCE: ${GRAPH_WIKI_SOURCE:-off}
       WIKI_ROOT: /data/wiki
     volumes:
       # Grafo Kuzu: l'UNICO mount scrivibile di mem0-api. Si rigenera, ma il
@@ -543,6 +548,7 @@ services:
       # Native wiki (SPEC §806): the same switch as mem0-api (brain-assist only proxies it and
       # tells the apps whether to show the Wiki section).
       WIKI_ENABLED: ${WIKI_ENABLED:-0}
+      WIKI_SIYUAN_SOURCE: ${WIKI_SIYUAN_SOURCE:-on}
       # SPEC §788: the same switch as mem0-api/eri-rag-api (off unless ERI_API_DOCS=1 in .env), and the
       # publish spec of port 8790 so brain-assist can warn at start-up when it is open beyond loopback
       # (a process in a container cannot see the host's bind address). Informational: not used for access.
@@ -840,6 +846,7 @@ services:
       WEARABLES_OWNER: ${WEARABLES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       HINOTES_OWNER: ${HINOTES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      INGEST_SIYUAN: ${INGEST_SIYUAN:-on}
 
       # ── Servizi ausiliari non inclusi nello stack ─────────────────────────
       # OCR delle immagini scansionate, trascrizione audio e modello di visione

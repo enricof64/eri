@@ -16,14 +16,27 @@ from .models import (
     ProjectDocRequest,
 )
 from .project_registry import _ensure_projects_table
+from . import knowledge_wiki as _kw
 
 router = APIRouter()
+
+
+def _wiki_call(fn):
+    """Run `fn(service, actor)` against the native wiki; a wiki refusal becomes the same HTTP status."""
+    from wikilib.service import WikiError
+    svc, act = _kw.ctx()
+    try:
+        return fn(svc, act)
+    except WikiError as e:
+        raise HTTPException(e.status, e.message, headers={"X-Error-Code": e.code})
 
 # ── SiYuan knowledge proxy ───────────────────────────────────────────────────
 
 @router.post("/v1/knowledge/search")
 async def knowledge_search(req: KnowledgeSearchRequest):
     require_owner()
+    if _kw.backend_is_wiki():
+        return _wiki_call(lambda svc, act: _kw.search(svc, act, req.query, req.limit))
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{SIYUAN_URL}/api/search/fullTextSearchBlock",
             json={"query": req.query, "method": 0, "pageSize": req.limit, "page": 1},
@@ -34,6 +47,8 @@ async def knowledge_search(req: KnowledgeSearchRequest):
 @router.get("/v1/knowledge/doc/{block_id}")
 async def knowledge_get(block_id: str):
     require_owner()
+    if _kw.backend_is_wiki():
+        return _wiki_call(lambda svc, act: _kw.get_doc(svc, act, block_id))
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{SIYUAN_URL}/api/block/getBlockKramdown",
             json={"id": block_id}, headers=_siyuan_headers())
@@ -54,6 +69,13 @@ async def knowledge_tree():
     the rest of /v1/knowledge. The statement is fixed: no request value reaches
     the SQL."""
     require_owner()
+    if not _kw.siyuan_source_on() and not _kw.backend_is_wiki():
+        return {"docs": [], "truncated": False, "siyuan_source": False}
+    if _kw.backend_is_wiki():
+        out = _wiki_call(lambda svc, act: _kw.tree(svc, act))
+        if not _kw.siyuan_source_on():
+            out["siyuan_source"] = False
+        return out
     docs, offset = [], 0
     async with httpx.AsyncClient(timeout=30) as c:
         while offset < _TREE_MAX:
@@ -102,6 +124,13 @@ async def knowledge_note(req: KnowledgeNoteRequest):
     only create when the path is genuinely new. NB: removeDocByID is async in
     SiYuan — never delete+recreate the same path back-to-back."""
     require_owner()
+    if _kw.backend_is_wiki():
+        name = req.notebook or SIYUAN_DEFAULT_NOTEBOOK
+        space, slug = _kw._resolve_wiki(name)
+        if not space:
+            raise HTTPException(422, "notebook required: pass `notebook` or set SIYUAN_DEFAULT_NOTEBOOK "
+                                     "(a name listed in KNOWLEDGE_WIKI_MAP)")
+        return _wiki_call(lambda svc, act: _kw.upsert_note(svc, act, space, slug, req.path, req.markdown))
     notebook = req.notebook or (_get_notebook_id(SIYUAN_DEFAULT_NOTEBOOK) if SIYUAN_DEFAULT_NOTEBOOK else "")
     if not notebook:
         raise HTTPException(422, "notebook required: pass `notebook` or set SIYUAN_DEFAULT_NOTEBOOK")
@@ -132,6 +161,10 @@ async def knowledge_note(req: KnowledgeNoteRequest):
 @router.get("/v1/knowledge/notebooks")
 async def knowledge_notebooks():
     require_owner()
+    if _kw.backend_is_wiki():
+        return _kw.notebooks(SIYUAN_DEFAULT_NOTEBOOK)
+    if not _kw.siyuan_source_on():
+        return {"notebooks": [], "default": SIYUAN_DEFAULT_NOTEBOOK, "siyuan_source": False}
     async with httpx.AsyncClient(timeout=15) as c:
         r = await c.post(f"{SIYUAN_URL}/api/notebook/lsNotebooks", json={},
                          headers=_siyuan_headers())
@@ -146,6 +179,8 @@ async def knowledge_update_doc(block_id: str, req: KnowledgeDocUpdateRequest):
     """Rewrites the markdown content of a document (updateBlock on the root doc
     id: keeps the id stable, same technique as knowledge_note)."""
     require_owner()
+    if _kw.backend_is_wiki():
+        return _wiki_call(lambda svc, act: _kw.put_doc(svc, act, block_id, req.markdown))
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{SIYUAN_URL}/api/block/updateBlock",
             json={"id": block_id, "data": req.markdown, "dataType": "markdown"},
@@ -159,6 +194,8 @@ async def knowledge_update_doc(block_id: str, req: KnowledgeDocUpdateRequest):
 @router.post("/v1/knowledge/append")
 async def knowledge_append(req: KnowledgeAppendRequest):
     require_owner()
+    if _kw.backend_is_wiki():
+        return _wiki_call(lambda svc, act: _kw.append(svc, act, req.parent_id, req.markdown))
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(f"{SIYUAN_URL}/api/block/appendBlock",
             json={"parentID": req.parent_id, "data": req.markdown, "dataType": "markdown"},
@@ -172,6 +209,8 @@ async def knowledge_project_doc_append(slug: str, req: ProjectDocRequest):
     projects.siyuan_doc_id so repeated calls append to the same doc."""
     require_owner()
     slug = slug.strip().lower()
+    if _kw.backend_is_wiki():
+        return _wiki_call(lambda svc, act: _kw.project_doc_append(svc, act, slug, req.markdown))
     _ensure_projects_table()
     conn = get_pg_conn()
     try:
@@ -208,6 +247,11 @@ async def knowledge_project_doc_append(slug: str, req: ProjectDocRequest):
 async def knowledge_project_doc_get(slug: str):
     require_owner()
     slug = slug.strip().lower()
+    if _kw.backend_is_wiki():
+        doc = _wiki_call(lambda svc, act: _kw.project_doc_get(svc, act, slug))
+        if doc is None:
+            raise HTTPException(404, f"no project doc yet for '{slug}'")
+        return doc
     _ensure_projects_table()
     conn = get_pg_conn()
     try:

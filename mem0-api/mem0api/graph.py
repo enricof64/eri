@@ -22,6 +22,7 @@ from .identity import _lc, default_user, merge_scopes, norm_user, registry
 from .llm import _extract_json, llm_conf
 from .models import extract_entities
 from . import graph_exclusions as _gx
+from . import graph_wiki as _gw
 
 router = APIRouter()
 
@@ -605,21 +606,33 @@ def _build_graph(user_id: str) -> dict:
     # grafo e' per-utente e prima conteneva TUTTE le note come `family`
     # (audit 2026-10-11, finding 8/13). Mappa illeggibile → niente note.
     ref_excluded: list = []
-    try:
-        _nb_map = _siyuan_notebook_owner_map()
-        _readable = merge_scopes(user)
-        siy_docs = []
-        _skipped: list = []
-        for _d in _siyuan_docs_for_graph(excluded_out=_skipped):
-            _o = _labels.visible_notebook(_d.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)
-            if _o:
-                siy_docs.append({**_d, "owner": _o})
-        # only what this person may read is counted: the number must not reveal another notebook
-        ref_excluded = [x for x in _skipped
-                        if _labels.visible_notebook(x.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)]
-    except Exception as e:
-        print(f"siyuan doc listing skipped: {type(e).__name__}: {e}")
-        siy_docs = []
+    if _gw.source_on():
+        # GRAPH_WIKI_SOURCE=on: the native wiki replaces SiYuan as the document source (same Document nodes, keyed by page id)
+        try:
+            from . import knowledge_wiki as _kw
+            _svc, _act = _kw.ctx()
+            _skipped = []
+            siy_docs = _gw.docs_for_graph(_svc, _act, merge_scopes(user), excluded_out=_skipped)
+            ref_excluded = _skipped
+        except Exception as e:
+            print(f"wiki doc listing skipped: {type(e).__name__}: {e}")
+            siy_docs = []
+    else:
+        try:
+            _nb_map = _siyuan_notebook_owner_map()
+            _readable = merge_scopes(user)
+            siy_docs = []
+            _skipped: list = []
+            for _d in _siyuan_docs_for_graph(excluded_out=_skipped):
+                _o = _labels.visible_notebook(_d.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)
+                if _o:
+                    siy_docs.append({**_d, "owner": _o})
+            # only what this person may read is counted: the number must not reveal another notebook
+            ref_excluded = [x for x in _skipped
+                            if _labels.visible_notebook(x.get("box") or "", _readable, _nb_map, SIYUAN_OWNER)]
+        except Exception as e:
+            print(f"siyuan doc listing skipped: {type(e).__name__}: {e}")
+            siy_docs = []
     if siy_docs:
         dconn = get_pg_conn(); dcur = dconn.cursor()
         dcur.execute("SELECT doc_id, content_hash, entities, relations FROM doc_graph_cache")
@@ -667,7 +680,8 @@ def _build_graph(user_id: str) -> dict:
             if dname not in nodes:
                 nodes[dname] = {"id": dname, "label": dname, "type": "Document",
                                 "user_id": meta.get("owner") or SIYUAN_OWNER, "count": 0,
-                                "doc_id": did, "hpath": meta.get("hpath", ""), "box": meta.get("box", "")}
+                                "doc_id": did, "hpath": meta.get("hpath", ""), "box": meta.get("box", ""),
+                                **({"wiki_link": meta["wiki_link"], "source": "wiki"} if meta.get("wiki_link") else {})}
             elif nodes[dname].get("type") != "Document":
                 # a plain entity and a doc share a title → keep entity, but tag the
                 # doc id so the panel can still link out
@@ -836,6 +850,13 @@ def graph_reference(user_id: str = "", act=Depends(require_scope_dep())):
     Titles and paths only (no text), and only notebooks this person may read. Never persisted client-side."""
     user = norm_user(user_id)
     skipped: list = []
+    if _gw.source_on():
+        from . import knowledge_wiki as _kw
+        svc, act0 = _kw.ctx()
+        _gw.docs_for_graph(svc, act0, merge_scopes(user), limit=0, excluded_out=skipped)
+        return {"items": [{"id": x["title"][:120], "label": x["title"][:120], "doc_id": x["doc_id"], "box": x["box"],
+                           "hpath": x["hpath"], "reason": x["reason"], "kind": "document", "reference": True,
+                           "wiki_link": _gw.link_for(x["doc_id"])} for x in skipped][:500], "count": len(skipped)}
     _siyuan_docs_for_graph(limit=0, excluded_out=skipped, scan=20000)
     try:
         nb_map = _siyuan_notebook_owner_map()

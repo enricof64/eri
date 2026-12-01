@@ -55,6 +55,35 @@ class TestRunAllBookkeeping(_IngestCase):
         self.assertEqual(self._health("siyuan")["status"], "complete")
         self.assertEqual(self._health("siyuan")["not_queued"], 0)
 
+    def test_siyuan_retired_is_not_run_and_not_red(self):
+        """INGEST_SIYUAN=off: the job body never runs, the status is `retired`, the cycle stays clean."""
+        ran = []
+
+        async def _siyuan():
+            ran.append(1)
+
+        self.patch("ingest_siyuan", _siyuan)
+        with mock.patch.dict(os.environ, {"INGEST_SIYUAN": "off"}):
+            _run(ING.run_all())
+        self.assertEqual(ran, [])
+        self.assertEqual(self._health("siyuan")["status"], "retired")
+        self.assertNotIn("last_failed_sources", self._meta())
+        published = dict(self.status_posts)
+        self.assertEqual(published["/v1/ingest-status/siyuan"]["params"]["status"], "retired")
+
+    def test_siyuan_runs_by_default(self):
+        ran = []
+
+        async def _siyuan():
+            ran.append(1)
+
+        self.patch("ingest_siyuan", _siyuan)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("INGEST_SIYUAN", None)
+            _run(ING.run_all())
+        self.assertEqual(ran, [1])
+        self.assertEqual(self._health("siyuan")["status"], "complete")
+
     def test_una_sorgente_che_solleva_non_rinfresca_l_heartbeat(self):
         """A stale heartbeat must stay stale: it is the signal that makes the
         container `unhealthy`, and rewriting it on a broken cycle would be a

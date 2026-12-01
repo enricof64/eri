@@ -13,6 +13,7 @@ or SiYuan.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import time
 from datetime import date, timedelta
@@ -198,6 +199,14 @@ async def health_scores(user_id: str, limit: int) -> dict:
 
 # ── Wiki (SiYuan, sola lettura) ─────────────────────────────────────────────
 _OWNERS: Dict[str, Any] = {"exp": 0.0, "map": {}}
+
+
+def siyuan_source_on() -> bool:
+    """`WIKI_SIYUAN_SOURCE` (default on). `off` once the pages live in the native wiki: the read-only SiYuan
+    source then advertises nothing (no notebooks, no hits) and never calls SiYuan. Unset it to roll back."""
+    return os.getenv("WIKI_SIYUAN_SOURCE", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
 SIYUAN_ID = re.compile(r"^\d{14}-[a-z0-9]{7}$")
 
 
@@ -247,6 +256,8 @@ def notebook_visible(owner: Optional[str], scope: Iterable[str], household: bool
 
 
 async def wiki_notebooks(scope: List[str], household: bool) -> List[dict]:
+    if not siyuan_source_on():
+        return []
     owners = await notebook_owners()
     names = _OWNERS.get("names") or {}
     out = []
@@ -265,6 +276,8 @@ async def _check_notebook(nid: str, scope: List[str], household: bool) -> None:
 
 
 async def wiki_docs(notebook: str, path: str, scope: List[str], household: bool) -> dict:
+    if not siyuan_source_on():
+        return {"notebook": notebook, "path": path or "/", "docs": []}
     await _check_notebook(notebook, scope, household)
     if not re.match(r"^/[0-9a-z/\-]*(\.sy)?$", path or "/"):
         raise ApiError(422, "request.invalid", "invalid path")
@@ -285,6 +298,8 @@ def _clean(s: str) -> str:
 
 
 async def wiki_search(q: str, scope: List[str], household: bool, limit: int) -> List[dict]:
+    if not siyuan_source_on():
+        return []
     owners = await notebook_owners()
     allowed = {nid for nid, o in owners.items() if notebook_visible(o, scope, household)}
     names = _OWNERS.get("names") or {}
@@ -310,6 +325,8 @@ WIKI_TEXT_CAP = 80_000
 
 
 async def wiki_doc(doc_id: str, scope: List[str], household: bool) -> dict:
+    if not siyuan_source_on():
+        raise ApiError(404, "not_found", "document not found")
     if not SIYUAN_ID.match(doc_id or ""):
         raise ApiError(422, "request.invalid", "invalid document id")
     info = await _sy("/api/block/getBlockInfo", {"id": doc_id})
