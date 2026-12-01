@@ -336,6 +336,15 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `MCP_ALLOWED_HOSTS` | no | (empty) | Host names the SSRF guard lets through. Also read as `OUTBOUND_ALLOWED_HOSTS`, which wins |
 | `MCP_OWNERS` | no | (empty) | Who may add, change or delete MCP servers; empty = MAIL_OWNERS |
 
+## brain-assist: ERI Architect (SPEC §811)
+
+| Variable | Required? | Default / example | What it does |
+|---|---|---|---|
+| `ARCHITECT_ENABLED` | no | `0` (off) | Switches on the owner-only «ERI Architect» agent that creates agents and registers MCP/OpenAPI servers from a chat. Off: its tools do not exist for anybody and the preset is hidden |
+| `ARCHITECT_MAX_WRITES` | no | `3` | Approval cards (and, separately, test questions) one conversation may open in 24 hours |
+
+Who counts as the owner is `MCP_OWNERS` (empty = `MAIL_OWNERS`). See [ERI Architect](eri-architect.md).
+
 ## Outbound guard and DAV discovery (SPEC §784)
 
 The same SSRF guard as for MCP servers now covers the CalDAV and CardDAV addresses people type (mem0-api, brain-assist, the contacts sync).

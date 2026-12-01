@@ -33,7 +33,7 @@ BATCH_CALLS_PER_MIN = 20       # decision calls per person per minute
 
 # Kinds that are NEVER batched: they act on the host, on credentials, on a
 # browser session, on code or accounts, or are a generic UI card.
-NO_BATCH_KINDS = ("ops", "credential", "browser", "code_task", "code_project", "ui_action",
+NO_BATCH_KINDS = ("ops", "credential", "architect", "browser", "code_task", "code_project", "ui_action",
                   "tickets", "interview", "terapia")
 
 # Tool-name classes that need an individual confirmation (money, destruction,

@@ -16,6 +16,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. |
 | [publish-eri-cli.md](publish-eri-cli.md) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. |
 | [image-generation.md](image-generation.md) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. |
+| [eri-architect.md](eri-architect.md) | Turning on ERI Architect: what it can and cannot do, the approval cards, secrets, the deny-list, rollback. |
 | [temporary-chat.md](temporary-chat.md) | What a temporary chat keeps, what it turns off, and what ERI cannot promise (LiteLLM, the model's RAM cache, web search). |
 | [memories-from-documents.md](memories-from-documents.md) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). |
 

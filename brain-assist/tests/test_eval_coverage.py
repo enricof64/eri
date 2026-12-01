@@ -24,6 +24,9 @@ EXCEPTIONS = {
     "save_skill": "writes a skill file: a refused write in an eval turn, behaviour not worth a case yet",
     "load_skill": BACKLOG,
     "agent_notes_rewrite": BACKLOG,
+    **{t: "owner-only, off by default (ARCHITECT_ENABLED): covered by tests/test_architect.py, not by an eval case"
+       for t in ("agent_blueprint", "agent_draft", "agent_create", "agent_update", "mcp_register",
+                 "mcp_from_openapi", "agent_test")},
     "leave_message": BACKLOG,
     "check_availability": BACKLOG,
     "convert_file": "needs an attached file (the harness cannot pass one yet, audit extension I)",

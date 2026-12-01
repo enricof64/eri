@@ -35,13 +35,17 @@ KEY = {
     "ticket_create": "creates a work-space ticket (draft + confirm_id)",
     "ticket_comment": "comments a work-space ticket (draft + confirm_id)",
     "azione_server": "asks the owner's approval of a server action",
+    "agent_create": "opens an approval card to create an agent (ERI Architect, SPEC §811)",
+    "agent_update": "opens an approval card to change or enable an agent (ERI Architect)",
+    "mcp_register": "opens an approval card to register a tool server (ERI Architect)",
+    "mcp_from_openapi": "opens an approval card to register an OpenAPI allowlist (ERI Architect)",
     "save_skill": "saves a procedure as a skill",
     "home_control": "Home Assistant: only action=toggle is guarded (on/off/set are idempotent)",
     "generate_image": "spends GPU time or money on a picture (a paid alias: only the confirm_id call is guarded)",
 }
 # "natural": read-only, or doing it again leaves the same state.
 NATURAL = {
-    "aderenza_terapia", "agent_notes_rewrite", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
+    "aderenza_terapia", "agent_blueprint", "agent_draft", "agent_notes_rewrite", "agent_test", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
     "browser_back", "browser_close", "browser_download", "browser_look", "browser_open", "browser_read",
     "browser_scroll", "browser_wait", "calendar_free", "calendar_list", "calendar_move", "camera_look",
     "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",

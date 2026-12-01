@@ -77,7 +77,7 @@ async def get_catalog(kind: Optional[str] = Query(None), lang: Optional[str] = Q
     have = agents_routes._servers_of(p)
     items: List[Dict[str, Any]] = []
     builtin_ids = {s.id for s in sk.builtins()}
-    packaged = studio.packaged()
+    packaged = agents_routes._packaged_for(p)
     hubs: List[Dict[str, Any]] = [{"id": catalog.BUNDLED, "name": None, "url": None, "official": True,
                                    "verified": True, "error": None,
                                    "count": len(packaged) + len(builtin_ids)}]
@@ -139,7 +139,7 @@ async def _resolve(hub: str, kind: str, iid: str, lang: Optional[str], commit: s
     have = agents_routes._servers_of(p)
     if hub == catalog.BUNDLED:
         if kind == "agent":
-            pr = next((x for x in studio.packaged() if x["id"] == iid), None)
+            pr = next((x for x in agents_routes._packaged_for(p) if x["id"] == iid), None)
             if pr is None:
                 raise ApiError(404, "hub.item_not_found", "no such item in the hub")
             preset = {k: v for k, v in pr.items() if k != "id"}
@@ -263,7 +263,7 @@ async def install(req: HubItemInstallIn, p: Principal = Depends(require_principa
     iid = res["item"]["id"]
     if bundled:
         key, ref, origin = studio.PRESET_SOURCE + iid, f"bundled/{iid}", iid
-        pr = next((x for x in studio.packaged() if x["id"] == iid), None)
+        pr = next((x for x in agents_routes._packaged_for(p) if x["id"] == iid), None)
         taken = studio.installed_preset(owner, pr) if pr else svc.store().by_source(owner, key)
     else:
         key, origin = f"hub:{res['where']}/{iid}", f"hub:{iid}"

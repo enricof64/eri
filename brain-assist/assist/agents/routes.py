@@ -151,6 +151,13 @@ async def tools(p: Principal = Depends(require_principal)):
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
 
+def _packaged_for(p: Principal) -> List[Dict[str, Any]]:
+    """The packaged presets this caller may see: «ERI Architect» (SPEC §811) only for the owner, only while
+    `ARCHITECT_ENABLED` is on; for everybody else it does not exist (not listed, not installable)."""
+    from .. import architect
+    return [pr for pr in studio.packaged() if pr["id"] != "eri-architect" or architect.visible_to(p)]
+
+
 def _servers_of(p: Principal) -> set:
     try:
         from ..mcp_client import registry as mcp
@@ -167,7 +174,7 @@ async def templates(lang: str = Query("en", max_length=8), p: Principal = Depend
     lg = studio.lang_of(lang)
     have = _servers_of(p)
     presets = [studio.preset_card(pr, have, studio.installed_preset(p.user_id, pr), lang)
-               for pr in studio.packaged()]
+               for pr in _packaged_for(p)]
     return {"templates": studio.templates(lg), "presets": presets}
 
 
@@ -184,7 +191,7 @@ async def install_preset(pid: str, req: InstallIn, p: Principal = Depends(requir
     """A private agent of the caller (or of a shared account it belongs to)
     from a packaged preset. Once per owner: a second install is a 409."""
     owner, acc = await _owner(req.owner, p)
-    pr = next((x for x in studio.packaged() if x["id"] == pid), None)
+    pr = next((x for x in _packaged_for(p) if x["id"] == pid), None)
     if pr is None:
         raise ApiError(404, "agents.preset_not_found", "preset not found")
     key = studio.PRESET_SOURCE + pid

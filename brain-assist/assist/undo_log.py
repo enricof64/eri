@@ -138,6 +138,11 @@ REVERSIBILITY: Dict[str, Rev] = {
     "leave_message": Rev(IRREVERSIBLE),
     "azione_server": Rev(IRREVERSIBLE),
     "code_task": Rev(IRREVERSIBLE),
+    # ERI Architect (SPEC §811): each only opens an approval card; the executor's own audit line records the effect
+    "agent_create": Rev(IRREVERSIBLE),
+    "agent_update": Rev(IRREVERSIBLE),
+    "mcp_register": Rev(IRREVERSIBLE),
+    "mcp_from_openapi": Rev(IRREVERSIBLE),
     "generate_image": Rev(IRREVERSIBLE),     # GPU time or money spent (the artifact itself can be deleted)
     "browser_click": Rev(IRREVERSIBLE),
     "browser_type": Rev(IRREVERSIBLE),
@@ -158,7 +163,7 @@ NO_EFFECT = (
     "code_architecture", "consult_agent", "conta_documenti", "contact_info", "convert_file", "create_office_file",
     "elenca_documenti", "estrai_da_documenti", "github_issue", "github_issues", "github_repo",
     "github_repos", "home_state", "isocrona", "leggi_documento", "leggi_wiki", "load_skill", "load_tools",
-    "agent_notes_rewrite", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
+    "agent_notes_rewrite", "agent_blueprint", "agent_draft", "agent_test", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
     "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "python", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search",

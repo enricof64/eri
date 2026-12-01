@@ -448,4 +448,5 @@ from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §1
 # (kept unchanged by this change); it belongs there on its next edit.
 if "artifact" in REGISTRY and not REGISTRY["artifact"].ability:
     REGISTRY["artifact"].ability = "documents in the side panel"
+from . import architect as _architect_tools  # noqa: E402,F401  (ERI Architect, SPEC §811; owner only, outside CANONICAL)
 from . import agent_notes  # noqa: E402,F401  (agent_notes_rewrite, SPEC §422: offered only by `offer()`)
