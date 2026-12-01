@@ -341,3 +341,17 @@ def test_an_agent_stopped_by_its_loop_guard_is_not_relayed(client, fam, monkeypa
     ctx = _ctx()
     out = asyncio.run(consult.run(ctx, {"agent": "Finance", "question": "q"}))
     assert ctx.relays == [] and "stopped before finishing" in out and consult.RELAY_SHOWN not in out
+
+
+def test_two_fiscal_agents_are_told_apart_and_both_consultable_in_one_turn():
+    """ERI Fiscale Italia / ERI Fiscale Francia: separate corpora, routed by their own words; a cross-border
+    question hints both, and the main turn may consult both (per-turn limit of ERI itself is >= 2)."""
+    data = routing_eval.load()
+    rows = [{"name": a["name"], "meta": {"keywords": a["keywords"]}} for a in data["agents"]]
+
+    def who(q):
+        return {n for n, _ in consult.matches(rows, q, limit=2)}
+    assert who("Regime forfettario: come si calcola l'imposta sostitutiva?") == {"ERI Fiscale Italia"}
+    assert who("Franchise en base de TVA per una micro-entreprise") == {"ERI Fiscale Francia"}
+    assert who("Reddito da lavoro in Francia e in Italia: IVA e TVA come funzionano?") == {"ERI Fiscale Italia", "ERI Fiscale Francia"}
+    assert consult.cfg()["per_turn"] >= 2
