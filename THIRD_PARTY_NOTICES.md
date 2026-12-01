@@ -232,6 +232,7 @@ this scan should be repeated before each release.
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
 | `openpyxl` | MIT | `playwright` | Apache-2.0 |
 | `pytest-xdist` | MIT | `execnet` (its dependency) | MIT |
+| `pytest-timeout` | MIT | | |
 | `numpy` | BSD-3-Clause | `zstandard` | BSD-3-Clause |
 | `libzim` (python-libzim, docs-index build job only, not in an image) | GPL-3.0-or-later | `lxml` | BSD-3-Clause |
 

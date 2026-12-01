@@ -32,7 +32,7 @@ def test_flags_off_nothing_new(client, fake, env):
     row = client.get("/v1/agents/proposals", headers=HA).json()["results"][0]
     assert "age_s" not in row and row["agent_name"] == a["name"]
     assert "proposals_inbox" not in client.get("/v1/agents/tools", headers=HA).json()["autonomy"]
-    assert env["notify"].sent == [] or not any("proposta" in str(x).lower() for x in env["notify"].sent)
+    assert env["notify"].sent == [] or not any("proposal" in str(x).lower() for x in env["notify"].sent)
 
 
 def test_summary_counts_per_person_and_agent(client, fake, env, on):
@@ -96,7 +96,7 @@ def test_a_run_that_proposes_pushes_once(client, fake, env, monkeypatch):
     monkeypatch.setattr(proposals_inbox, "_in_quiet", lambda u, n: False)
     proposals_inbox.reset()
     _propose(client, fake, env, n=2)
-    mine = [x for x in env["notify"].sent if "proposta" in str(x).lower()]
+    mine = [x for x in env["notify"].sent if "proposal" in str(x).lower()]
     assert len(mine) == 1
 
 

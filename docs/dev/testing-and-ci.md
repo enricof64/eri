@@ -62,6 +62,22 @@ comparisons, broken format strings), not style. Its version is pinned
   header, a URL outside the allowlist, and a write without confirmation.
 - **Secrets in tests** are obviously fake (`tok-alice`, `sk-FAKE…`). gitleaks
   scans the test files too.
+- **Language.** The brain-assist suite runs on the product default, **English**:
+  `tests/conftest.py` removes `ASSIST_LANG` and `CHAT_HISTORY_LANG` before every test, so
+  a test sees what a new user sees. A test that checks Italian on purpose says so with
+  `@pytest.mark.lang("it")` (or `pytestmark = pytest.mark.lang("it")` for a file); the fixture
+  sets and restores `ASSIST_LANG` (`assist.lang.default_lang()` reads it on every call, no
+  cache). Constants computed at import (`assist.prompt.LANGUAGE`) do not follow the marker:
+  that is what the CI step "percorso italiano" is for, it runs
+  `tests/test_lang_it_sanity.py` with `ASSIST_TEST_LANG=it` (the whole process on Italian,
+  from import on). Keep that file small: user texts, system prompt, briefing, notifications.
+  Prefer asserting on keys and structure; when a test must read a text, read the English one.
+  Golden files (`tests/golden_personal_*.json`) are English; regenerate with `REGEN_GOLDEN=1`.
+- **Time limit.** `pytest.ini` at the repo root gives every Python suite `timeout = 120`
+  with `timeout_method = thread` (`pytest-timeout`, pinned in `.github/requirements-ci.lock`):
+  a test that waits for ever fails after two minutes instead of holding the job until the
+  45-minute limit. A test that is really slow says so with `@pytest.mark.timeout(300)`.
+  Never wait without a bound in a test (`ws.receive_text()` on a frame that may not come).
 - **A new suite** needs a step in `.github/workflows/tests.yml` (job `test`)
   with its own `working-directory`. A suite that is not in CI stops being run.
 

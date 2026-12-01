@@ -34,6 +34,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "packages"))
 
+# CI's Italian sanity step runs the whole process on `it`, import-time constants included
+# (e.g. `assist.prompt.LANGUAGE`); every other run leaves the language unset = the product default, English.
+if os.environ.get("ASSIST_TEST_LANG"):
+    os.environ["ASSIST_LANG"] = os.environ["ASSIST_TEST_LANG"]
 os.environ.update({
     "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
     "LITELLM_BASE": "http://llm/v1", "LITELLM_KEY": "k", "HA_URL": "http://ha",
@@ -63,9 +67,6 @@ os.environ.update({
     "BRAIN_DEFAULT_USER": "erin", "BRAIN_OWNER_NAME": "Erin",
     "OPS_SSH_TARGET": "root@192.0.2.10",
     "WEATHER_HOME_NAME": "Springfield", "WEATHER_HOME_LAT": "48.90", "WEATHER_HOME_LON": "2.31",
-    # The suite was written against the Italian texts; the server default is English since
-    # 2026-11-30 (tests/test_lang_default.py covers the default itself).
-    "ASSIST_LANG": "it",
 })
 # P9: archivi su disco in una cartella temporanea (mai /data), worker dei
 # lavori in background spento (i test lo pilotano con process_next), posta e
@@ -285,6 +286,30 @@ def sse(item) -> bytes:
         events.append({"choices": [{"delta": {}, "finish_reason": finish}]})
     events.append({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
     return ("".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n").encode()
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", 'lang(code): run the test with ASSIST_LANG=<code> (default: unset, i.e. the product default "en")')
+
+
+@pytest.fixture(autouse=True)
+def _server_language(request, monkeypatch):
+    """The suite runs on the product default (English): `ASSIST_LANG` and the older `CHAT_HISTORY_LANG`
+    are removed (the development container may set them) unless the test carries `@pytest.mark.lang("it")`.
+    `assist.lang.default_lang()` reads the environment on every call (no cache), so setting and
+    restoring the variable here is the whole switch; `pytest.mark.parametrize` + `lang` works too
+    via `monkeypatch.setenv` in the test itself. Deliberately Italian tests are the Italian sanity
+    suite (tests/test_lang_it_sanity.py), which CI also runs once with ASSIST_TEST_LANG=it."""
+    monkeypatch.delenv("ASSIST_LANG", raising=False)
+    monkeypatch.delenv("CHAT_HISTORY_LANG", raising=False)
+    suite = os.environ.get("ASSIST_TEST_LANG")        # CI's Italian sanity step: the whole process on `it`
+    if suite:
+        monkeypatch.setenv("ASSIST_LANG", suite)
+    m = request.node.get_closest_marker("lang")
+    if m:
+        monkeypatch.setenv("ASSIST_LANG", m.args[0])
+    yield
 
 
 @pytest.fixture(autouse=True)

@@ -164,7 +164,7 @@ def test_nothing_before_the_approval_then_the_session(client, chat):
     assert r["author"] == "bob" and r["project_id"] == P1
     # «Sessione ERI Code avviata su Acme» in the same chat, with its card
     notes = _notes(conv["id"])
-    assert len(notes) == 1 and "avviata su Acme" in notes[0]["content"]
+    assert len(notes) == 1 and "started on Acme" in notes[0]["content"]
     st = notes[0]["meta"]["steps"][0]
     assert st["state"] == "running" and st["session"] == row["ref"]
     # the turn's card, read again when the chat is loaded
@@ -194,7 +194,7 @@ def test_denied_or_expired_closes_the_task(client, chat):
     client.post(f"/v1/app/approvals/{ar['id']}", headers=H("bob"), json={"decision": "deny", "nonce": nonce})
     row = bgtasks.get(row["id"])
     assert row["status"] == "failed" and row["error"] == "denied" and ct.state(row) == "denied"
-    assert "approvazione negata" in _notes(conv["id"])[-1]["content"]
+    assert "approval denied" in _notes(conv["id"])[-1]["content"]
     assert _sessions(chat) == []
     # an expiry (the sweeper)
     _call(_ctx(conv=conv), project="acme", task="y")
@@ -203,7 +203,7 @@ def test_denied_or_expired_closes_the_task(client, chat):
     asyncio.run(approvals.sweep())
     row = bgtasks.get(row["id"])
     assert row["status"] == "failed" and row["error"] == "expired"
-    assert "scaduta" in _notes(conv["id"])[-1]["content"] and _sessions(chat) == []
+    assert "expired" in _notes(conv["id"])[-1]["content"] and _sessions(chat) == []
     # the executor never starts a task that is no longer waiting
     ok, _t, why = asyncio.run(ct.execute_approved(_approval(row)))
     assert ok is False and why == "the task is gone" and _sessions(chat) == []
@@ -241,7 +241,7 @@ def test_run_done_posts_the_summary_in_the_chat(chat):
     # an approval the run waits for is said in the chat
     asyncio.run(svc.handle(sid, {"type": "approval_pending", "seq": 2, "request_id": "r1",
                                  "reason": "bash", "args": "npm install\n--save"}))
-    assert "aspetta una tua approvazione" in _notes(conv["id"])[-1]["content"]
+    assert "waits for your approval" in _notes(conv["id"])[-1]["content"]
     assert "npm install" in _notes(conv["id"])[-1]["content"]
     pr = f"{GH}/acme/app/pull/9"
     asyncio.run(svc.handle(sid, {"type": "done", "seq": 3, "status": "ok", "text": f"Login sistemato. {pr}",
@@ -271,7 +271,7 @@ def test_failed_run_and_pr_later(chat):
     sid = row["ref"]
     asyncio.run(svc.handle(sid, {"type": "done", "seq": 1, "status": "timeout", "text": ""}))
     row = bgtasks.get(row["id"])
-    assert row["status"] == "failed" and ct.state(row) == "failed" and "fermato" in row["result"]
+    assert row["status"] == "failed" and ct.state(row) == "failed" and "stopped" in row["result"]
     asyncio.run(ct.on_pr(svc.row(sid), f"{GH}/acme/app/pull/12"))
     assert "pull/12" in _notes(conv["id"])[-1]["content"]
     assert json.loads(bgtasks.get(row["id"])["meta"])["pr_url"].endswith("/12")

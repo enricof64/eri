@@ -294,7 +294,7 @@ def test_card_shows_the_signed_origin_and_nothing_secret(env, client):
     assert f["origin"] == ORIGIN and v["origin_hint"] == ORIGIN
     # the push says the same, with fixed text
     push = env["notify"].sent[-1]["payload"]
-    assert ORIGIN in json.dumps(push) and "password" not in json.dumps(push).lower().replace("la password", "")
+    assert ORIGIN in json.dumps(push) and "password" not in json.dumps(push).lower().replace("the password", "")
 
 
 def test_never_automatic_never_rememberable(env, monkeypatch, tmp_path):

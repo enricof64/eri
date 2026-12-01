@@ -110,6 +110,7 @@ def test_own_route_per_person(wa, fake):
             run(checkins.own_route(who))
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_ambiguous_or_shared_numbers_are_refused(wa):
     from assist.channels import identity
     c = conf_with()
@@ -167,6 +168,7 @@ def test_changed_mapping_means_no_send(wa):
     assert checkins.sends("erin")[0]["ok"] == 0 and "refused" in checkins.sends("erin")[0]["error"]
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_dry_run_records_masked_recipient_and_sends_nothing(client, fake, wa, monkeypatch):
     monkeypatch.setenv("CHECKINS_MODE", "dry_run")
     series("erin")
@@ -203,6 +205,7 @@ def test_push_only_person_gets_their_own_push(wa, fake, tmp_path, monkeypatch):
 
 # ── the nudge state machine ─────────────────────────────────────────────────
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_unanswered_is_nudged_then_missed(wa):
     s = series("erin")
     for t in (1, 899, 901, 1801, 1802, 1800 + 899):
@@ -216,6 +219,7 @@ def test_unanswered_is_nudged_then_missed(wa):
     assert len(wa.fake_bridge.sent) == 3
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_yes_on_whatsapp_stops_the_nudges(wa):
     s = series("erin")
     run(checkins.sweep(T0 + 1))
@@ -227,6 +231,7 @@ def test_yes_on_whatsapp_stops_the_nudges(wa):
     assert sent_to(wa).count(ERIN) == 2                               # the question and the ack only
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_snooze_then_answer(wa, monkeypatch):
     s = series("erin")
     run(checkins.sweep(T0 + 1))

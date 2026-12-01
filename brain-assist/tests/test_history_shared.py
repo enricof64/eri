@@ -202,8 +202,8 @@ def test_assistant_requests_share_one_conversation_per_day(client, fam):
     from zoneinfo import ZoneInfo
     from assist.config import settings
     today = datetime.now(ZoneInfo(settings().timezone))
-    assert c["conversation"]["title"] == svc.daily_title("assistant", today, "it")
-    assert c["conversation"]["title"].startswith("Assistente — ")
+    assert c["conversation"]["title"] == svc.daily_title("assistant", today, "en")
+    assert c["conversation"]["title"].startswith("Assistant — ")
     assert c["conversation"]["daily"] is True and c["conversation"]["message_count"] == 4
     # the second invocation did not get the first as context
     assert {"role": "user", "content": "timer 5 minutes"} not in fam.llm_requests[-1]["messages"]

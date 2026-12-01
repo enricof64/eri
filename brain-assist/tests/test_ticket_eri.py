@@ -224,7 +224,7 @@ def test_start_opens_a_session_on_the_ticket(client, world, tickets):  # noqa: F
     assert t["links"] == [{"kind": "code_session", "ref": sid, "meta": {"deep_link": f"brain://code/{sid}"}}]
     assert t["assignee"] == "bob" and t["status"] == "in_progress"
     hello = tickets.eri_comments()
-    assert len(hello) == 1 and "Ho iniziato" in hello[0]["body"]
+    assert len(hello) == 1 and "I started working" in hello[0]["body"]
     writes = [c for c in tickets.calls if c[0] in ("PATCH", "POST")]
     assert writes and all(c[2] == "bob" and c[3] == "eri:code" for c in writes)
     # a second tap: the same session, nothing new
@@ -262,7 +262,7 @@ def test_an_open_blocker_stops_the_start_until_the_second_tap(client, world, tic
     assert len(world["runner"].of("POST", "/sessions")) == n and tickets.eri_comments() == []
     out = _ok(client.post(_url(), headers=H("bob"), json={"plan": False, "force": True}))
     assert out["started"] is True
-    assert any("DOCS-1" in c["body"] and "nonostante" in c["body"] for c in tickets.t[TID]["comments"])
+    assert any("DOCS-1" in c["body"] and "Started anyway" in c["body"] for c in tickets.t[TID]["comments"])
 
 
 def test_a_closed_blocker_does_not_block(client, world, tickets):  # noqa: F811
@@ -352,9 +352,9 @@ def test_one_comment_per_finished_run_and_the_pr(client, world, tickets):  # noq
     assert tickets.t[TID]["status"] == "in_review"
     # a stop and a question are said as such
     asyncio.run(svc.handle(sid, {"type": "done", "seq": 4, "status": "timeout", "text": ""}))
-    assert "Mi sono fermato" in tickets.eri_comments()[-1]["body"]
+    assert "I stopped" in tickets.eri_comments()[-1]["body"]
     asyncio.run(svc.handle(sid, {"type": "done", "seq": 5, "status": "ok", "text": "Tengo la cache o la tolgo?"}))
-    assert "risposta" in tickets.eri_comments()[-1]["body"]
+    assert "your answer" in tickets.eri_comments()[-1]["body"]
     assert tickets.t[TID]["status"] == "in_review"                     # never moved back
 
 
@@ -366,7 +366,7 @@ def test_draft_pr_approved_on_the_phone(client, world, tickets):  # noqa: F811
     assert ok and url == f"{GH}/acme/app/pull/7"
     assert any(x["kind"] == "pr" and x["ref"] == url for x in tickets.t[TID]["links"])
     assert tickets.t[TID]["status"] == "in_review"
-    assert "Ho aperto la PR" in tickets.eri_comments()[-1]["body"]
+    assert "I opened the PR" in tickets.eri_comments()[-1]["body"]
     n = len(tickets.eri_comments())
     asyncio.run(svc.handle(sid, {"type": "done", "seq": 9, "status": "ok", "text": f"PR aperta: {url}"}))
     assert len([x for x in tickets.t[TID]["links"] if x["kind"] == "pr"]) == 1      # not twice
@@ -420,7 +420,7 @@ def test_plan_first_then_execute(client, world, tickets):  # noqa: F811
     assert create["code_mode"] == "plan" and create["openspec_init"] is True   # ERI Code's own Plan mode
     t = tickets.t[TID]
     assert t["assignee"] == "bob" and t["status"] == "todo"                      # planning is not work yet
-    assert "piano" in tickets.eri_comments()[-1]["body"]
+    assert "plan" in tickets.eri_comments()[-1]["body"]
     st = _ok(client.get(_url(), headers=H("bob")))
     assert st["session"]["code_mode"] == "plan" and st["session"]["can_execute"] is False
     r = client.post(_url(tail="eri/execute"), headers=H("bob"))
@@ -440,7 +440,7 @@ def test_plan_first_then_execute(client, world, tickets):  # noqa: F811
     for seq in (5, 6):
         asyncio.run(svc.handle(sid, {"type": "plan", "seq": seq, "plan": {"state": "proposed", "revision": 1}}))
     eri = tickets.eri_comments()
-    assert len(eri) == 3 and eri[-1]["body"].startswith("Piano aggiornato")
+    assert len(eri) == 3 and eri[-1]["body"].startswith("Plan updated")
     # who cannot drive the session cannot run the plan
     st = _ok(client.get(_url(), headers=H("dave")))
     assert st["session"]["can_execute"] is False

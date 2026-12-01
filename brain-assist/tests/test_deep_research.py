@@ -420,6 +420,7 @@ def test_deep_search_question_then_answer_starts_the_research(client, fake, monk
     assert len(bgtasks._exec("SELECT * FROM bg_tasks")) == 1
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_no_evidence_task_is_titled_as_such(fake, monkeypatch):
     routes(fake, broken_scrape=True)
     sent = []

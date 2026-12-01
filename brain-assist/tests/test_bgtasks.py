@@ -75,6 +75,7 @@ def test_delegate_then_worker_notifies_with_deep_link(client, fake, monkeypatch)
     assert msgs[-1]["kind"] == "background_task" and msgs[-1]["content"].startswith("Frecciarossa")
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_failed_task_is_notified_as_failed(client, fake):
     fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
     seen = _ntfy(fake)
@@ -105,6 +106,7 @@ def test_forbidden_tool_is_not_executed(client, fake):
     assert not [c for c in fake.calls if c.url.host == "ha"]
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_budget_timeout(client, fake, monkeypatch):
     _ntfy(fake)
     monkeypatch.setenv("BG_BUDGET_S", "0.01")

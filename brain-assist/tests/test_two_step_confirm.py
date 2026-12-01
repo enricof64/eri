@@ -150,7 +150,7 @@ def test_result_note_waits_for_the_running_turn(client, fake, env, phone):  # no
                 return
     asyncio.run(scenario())
     notes = [m for m in _messages(client, cid) if m["kind"] == "mcp_approval"]
-    assert len(notes) == 1 and notes[0]["content"].startswith("Fatto")
+    assert len(notes) == 1 and notes[0]["content"].startswith("Done")
 
 
 def test_owner_risk_read_on_a_preview_keeps_the_next_step_line(client, fake, env, phone):  # noqa: F811

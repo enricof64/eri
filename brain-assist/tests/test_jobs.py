@@ -78,6 +78,7 @@ def test_compleanni_one_llm_call_no_tools(client, fake, tmp_path):
     assert sent["type"] == "reminder" and "Joyeux" in sent["body"] and "Marie" in sent["title"]
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_compleanni_llm_down_still_notifies(client, fake, tmp_path):
     _register(tmp_path)
     seen = _ntfy(fake)
@@ -240,6 +241,7 @@ def test_briefing_weather_empty_without_any_place(fake, monkeypatch):
               "WEATHER_HOME_LAT", "WEATHER_HOME_LON"):
         monkeypatch.delenv(k, raising=False)
     assert asyncio.run(jobs._weather_line()) == ""
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_briefing_retry_reuses_the_same_brief_and_alerts_once(client, fake, tmp_path, monkeypatch):
     """Token revocato -> il cron ritentava ogni 15 minuti e ogni giro rifaceva
     il briefing con l'LLM, lo ripubblicava e aggiungeva una voce «Non
@@ -297,6 +299,7 @@ def test_briefing_pending_of_yesterday_is_not_retried(client, fake, tmp_path, mo
     assert r.status_code == 200 and json.loads(seen[0].content)["body"] == "nuovo"
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_explain_revoked_token():
     res = notify.DeliveryResult(user_id="erin", category="briefing", requested="push", channels={
         "push": {"ok": False, "error": "registration made with a revoked token: the app must re-register"},

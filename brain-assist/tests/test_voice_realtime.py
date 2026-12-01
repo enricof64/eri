@@ -4,6 +4,8 @@ the user talked over marked as interrupted."""
 import array
 import json
 
+import pytest
+
 from assist import voice_rt
 from assist.history import service as history
 
@@ -33,6 +35,7 @@ def test_first_piece_cuts_at_a_comma_or_before_a_clause():
     assert voice_rt.first_piece("La temperatura sarà di 12,5 gradi") is None
 
 
+@pytest.mark.lang("it")      # the open-word rule is Italian-only (voice_rt._OPEN_WORDS)
 def test_utterance_complete():
     assert voice_rt.utterance_complete("Che tempo fa domani a Parigi?") is True
     assert voice_rt.utterance_complete("Accendi la luce in cucina.") is True
@@ -128,6 +131,7 @@ def test_pause_transcript_is_reused_and_hints_the_endpoint(client, fake):
     assert msgs[-1]["timings"]["stt_early"] >= 0
 
 
+@pytest.mark.lang("it")      # «e» as a last word reads unfinished in Italian only
 def test_unfinished_sentence_hints_to_wait(client, fake):
     with _open(client, fake) as ws:
         _hello(ws, tts=False)

@@ -295,7 +295,7 @@
     {
      "attachments": [],
      "channel": "code",
-     "content": "PR bozza aperta: https://github.test/alice/app/pull/1",
+     "content": "Draft PR opened: https://github.test/alice/app/pull/1",
      "created_at": "<ts>",
      "id": "<id7>",
      "input": "text",
@@ -355,7 +355,7 @@
   "status": 200
  },
  "finish.pr.executed": [
-  "PR bozza aperta",
+  "Draft PR opened",
   "https://github.test/alice/app/pull/1",
   true
  ],
@@ -459,9 +459,9 @@
      "text": "Code: bash: rm -rf build",
      "verb": "tool"
     },
-    "body": "Sessione «Add a clamp() helper» vuole eseguire: rm -rf build. Scade fra 2 min. Se non l'hai chiesto tu, nega.",
+    "body": "Session «Add a clamp() helper» wants to run: rm -rf build. Expires in 2 min. If you did not ask for it, deny.",
     "deep_link": "brain://approvals/<id0>",
-    "title": "ERI Code chiede: bash?",
+    "title": "ERI Code asks: bash?",
     "type": "approval"
    },
    "source": "eri-code",
@@ -478,12 +478,12 @@
      "nonce": "<id10>",
      "open_link": "brain://chat/<id4>",
      "requester": "ERI per Alice (code)",
-     "text": "Code: PR bozza da eri/code/golden",
+     "text": "Code: draft PR from eri/code/golden",
      "verb": "pr"
     },
-    "body": "Ramo eri/code/golden di github alice/app. Sessione «Add a clamp() helper».",
+    "body": "Branch eri/code/golden of github alice/app. Session «Add a clamp() helper».",
     "deep_link": "brain://approvals/<id8>",
-    "title": "ERI Code: pubblicare il ramo e aprire una PR bozza?",
+    "title": "ERI Code: push the branch and open a draft PR?",
     "type": "approval"
    },
    "source": "eri-code",
@@ -492,9 +492,9 @@
   {
    "category": "job",
    "payload": {
-    "body": "«Add a clamp() helper»\nDone: clamp() added.\n1 file: a.py\n1:15 · 4 chiamate LLM",
+    "body": "«Add a clamp() helper»\nDone: clamp() added.\n1 files: a.py\n1:15 · 4 LLM calls",
     "deep_link": "brain://code/<id2>",
-    "title": "ERI Code ha finito"
+    "title": "ERI Code is done"
    },
    "source": "eri-code",
    "user_id": "alice"

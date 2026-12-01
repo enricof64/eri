@@ -283,7 +283,7 @@ def test_a_403_becomes_a_short_message_not_the_provider_json(client, fake):
         asyncio.run(llm.chat([{"role": "user", "content": "x"}], None, "pb609/deepseek/x"))
     assert e.value.code == "llm.model_unavailable"
     assert "invalid_request" not in e.value.message and "LiteLLM" not in e.value.message
-    assert "Impostazioni" in e.value.message
+    assert "Settings" in e.value.message
     assert paid_models._call_errors["pb609/deepseek/x"]["status"] == 403
 
 

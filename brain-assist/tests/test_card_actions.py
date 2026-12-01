@@ -335,6 +335,7 @@ def test_execution_rechecks_the_agent_permission(client, fake, env):
     assert env["tool"].calls == []
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_whatsapp_numbers_actions_and_asks_for_approval(ch, fake):
     fake.llm_reply("", tool_calls=[("mostra_ui", {"openui": PROG, "testo": "Bolletta da pagare oggi.",
                                                   "titolo": "Bolletta"})])

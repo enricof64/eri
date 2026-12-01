@@ -45,7 +45,7 @@ def test_the_answer_joins_the_chat_labelled_and_costed(client, chat, fake):
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["model"] == chat["mid"] and out["label"] == "claude-test-1"
-    assert out["text"].startswith("**Secondo parere · ") and "Concordo, ma controllerei il meteo." in out["text"]
+    assert out["text"].startswith("**Second opinion · ") and "Concordo, ma controllerei il meteo." in out["text"]
     # what the other model was shown: the conversation and the question, nothing else of the person
     sent = fake.llm_requests[-1]
     assert sent["model"] == chat["mid"]
@@ -54,7 +54,7 @@ def test_the_answer_joins_the_chat_labelled_and_costed(client, chat, fake):
     # the message is in the conversation, with the model recorded
     msgs = history.store().branch(cid, history.store().get_conversation(cid)["current_leaf_id"])
     last = msgs[-1]
-    assert last["role"] == "assistant" and "Secondo parere" in last["content"]
+    assert last["role"] == "assistant" and "Second opinion" in last["content"]
     meta = json.loads(last["meta"]) if isinstance(last["meta"], str) else last["meta"]
     assert meta["kind"] == "second_opinion" and meta["model"] == chat["mid"]
     # the cost is the conversation's paid usage: 1200 in * 3/M + 80 out * 15/M
@@ -119,7 +119,7 @@ def test_a_model_failure_adds_nothing_and_costs_nothing(client, chat, fake, monk
     r = client.post(f"/v1/history/conversations/{cid}/second-opinion", headers=APP, json={"model": chat["mid"]})
     assert r.status_code == 502
     leaf = history.store().get_conversation(cid)["current_leaf_id"]
-    assert "Secondo parere" not in history.store().get_message(leaf)["content"]
+    assert "Second opinion" not in history.store().get_message(leaf)["content"]
     assert client.get(f"/v1/models/paid/usage?ref={cid}", headers=APP).json()["total"]["amount"] == 0
 
 

@@ -138,6 +138,15 @@ jobs:
         working-directory: brain-assist
         run: python -m pytest tests -q -ra --tb=short -n 3
 
+      # The suite above runs on the product default (English). The Italian path (Enrico and Chiara:
+      # ASSIST_LANG=it) gets a small sanity file, run once with the whole process on `it` so that
+      # import-time language reads are covered too: seconds, not a second suite.
+      - name: Test di brain-assist (percorso italiano, sanità)
+        working-directory: brain-assist
+        env:
+          ASSIST_TEST_LANG: it
+        run: python -m pytest tests/test_lang_it_sanity.py -q -ra --tb=short
+
       # code-runner (ERI Code, SPEC §25): real `git` on temporary repos, no
       # Docker and no network (the engine pipe and the egress upstream are
       # fakes). Same dependencies as brain-assist (fastapi, httpx).

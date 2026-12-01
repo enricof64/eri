@@ -49,7 +49,7 @@ def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     # A «planning» comment was written as bob with as_eri: True
     eri_comments = tickets.eri_comments()
     assert len(eri_comments) >= 1
-    assert any("piano" in c["body"].lower() for c in eri_comments)
+    assert any("plan" in c["body"].lower() for c in eri_comments)
 
 
 def test_plan_is_posted_in_the_ticket(client, world, tickets):  # noqa: F811

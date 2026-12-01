@@ -67,6 +67,7 @@ def _routes(fake):
     fake.routes["POST firecrawl/v1/scrape"] = lambda req: httpx.Response(408)
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_a_viewer_sees_brief_searches_reads_and_the_report(client, fake, pushes):
     cid = _conversation(client, fake)
     conn = _viewer(ERIN, cid)
@@ -126,6 +127,7 @@ def test_reopening_the_chat_finds_the_running_research(client, fake, pushes, mon
     assert events == ["web_search"]          # replayed on attach
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_ferma_stops_the_research_without_a_push(client, fake, pushes, monkeypatch):
     cid = _conversation(client, fake)
     conn = _viewer(ERIN, cid)

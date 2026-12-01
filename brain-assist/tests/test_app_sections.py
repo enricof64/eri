@@ -117,7 +117,7 @@ def test_transcribe_dictation(client, fake):
                     files={"audio": ("d.wav", b"RIFF" + b"\0" * 100, "audio/wav")})
     assert r.status_code == 200 and r.json() == {"text": "Scrivi una mail a Bianca"}
     stt = [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"][-1]
-    assert b'name="language"\r\n\r\nit' in stt.content
+    assert b'name="language"\r\n\r\nen' in stt.content
 
 
 def test_transcribe_auto_language_and_errors(client, fake):

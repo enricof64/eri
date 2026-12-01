@@ -90,6 +90,7 @@ def test_slash_lavoro_asks_for_a_plan(client, fake):
     assert "/lavoro crea un progetto" not in last_user
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_failing_subtask_does_not_stop_the_job(client, fake, phone, monkeypatch):
     cid, tid = _start(client, fake)
     orig_turn = longjob._turn

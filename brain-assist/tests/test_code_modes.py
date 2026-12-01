@@ -94,7 +94,7 @@ def test_plan_review_and_mode_endpoints(client, code_env, fake):  # noqa: F811
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"code_mode": "plan"})
     assert r.status_code == 200 and svc.row(sid)["code_mode"] == "plan"
     msgs = _messages(d["conversation_id"])
-    assert any(m["content"] == "Piano approvato" for m in msgs)
+    assert any(m["content"] == "Plan approved" for m in msgs)
     # only the owner
     assert client.get(f"/v1/code/sessions/{sid}/plan", headers=bearer("sbmcp_cleo")).status_code == 403
     assert run.calls  # the fake runner saw the creation
@@ -108,14 +108,14 @@ def test_plan_ready_goes_to_history_and_phone(client, code_env):  # noqa: F811
     asyncio.run(svc.handle(sid, {"seq": 2, "type": "done", "status": "ok", "text": "Plan: 3 tasks.",
                                  "plan": PLAN}))
     n = code_env["notify"].sent[-1]["payload"]
-    assert "piano pronto" in n["title"].lower() and "add-clamp" in n["body"] and "3" in n["body"]
+    assert "plan ready" in n["title"].lower() and "add-clamp" in n["body"] and "3" in n["body"]
     msgs = _messages(d["conversation_id"])
     assert "add-clamp" in msgs[-2]["content"]
     meta = msgs[-1]["meta"] if isinstance(msgs[-1]["meta"], dict) else json.loads(msgs[-1]["meta"])
     assert meta["code"]["plan"]["state"] == "proposed"
 
 
-@pytest.mark.parametrize("state,words", [("blocked", "compito 1.2"), ("archived", "completato"),
+@pytest.mark.parametrize("state,words", [("blocked", "task 1.2"), ("archived", "completed"),
                                          ("failed", "verifica")])
 def test_plan_end_notifications(client, code_env, state, words):  # noqa: F811
     d = _create(client, code_mode="plan", plan_tasks=True, openspec_init=True).json()
@@ -136,7 +136,7 @@ def test_auto_cap_is_pushed_even_when_attached(client, code_env):  # noqa: F811
                                          "error_code": "auto.cap_calls",
                                          "error": "Auto mode: 200 LLM calls used up"}))
         n = code_env["notify"].sent[-1]["payload"]
-        assert "limite" in n["title"].lower() and "200 LLM calls" in n["body"]
+        assert "cap" in n["title"].lower() and "200 LLM calls" in n["body"]
     finally:
         svc.ATTACHED.clear()
 
@@ -180,14 +180,14 @@ def test_permission_mode_create_and_switch(client, code_env, fake):  # noqa: F81
     assert r.status_code == 200 and r.json()["code_mode"] == "plan"
     assert seen[-1]["code_mode"] == "plan" and seen[-1].get("confirmed") is False
     msgs = _messages(d["conversation_id"])
-    assert msgs[-1]["content"] == "Modalità: Plan" and msgs[-1]["role"] == "user"
+    assert msgs[-1]["content"] == "Mode: Plan" and msgs[-1]["role"] == "user"
     # legacy permission_mode="auto" → code_mode="semi_auto" (needs confirmation)
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"permission_mode": "auto"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "code.mode_confirm"
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP,
                     json={"permission_mode": "auto", "confirmed": True})
     assert r.status_code == 200 and seen[-1].get("confirmed") is True
-    assert _messages(d["conversation_id"])[-1]["content"] == "Modalità: Semi-auto"
+    assert _messages(d["conversation_id"])[-1]["content"] == "Mode: Semi-auto"
     # legacy permission_mode="bypass" → code_mode="full_auto" (not available)
     r = client.post(f"/v1/code/sessions/{sid}/mode", headers=APP, json={"permission_mode": "bypass",
                                                                          "confirmed": True})

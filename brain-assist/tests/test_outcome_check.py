@@ -170,7 +170,7 @@ def test_flag_off_payload_has_no_target_and_nothing_is_stored(flow):
     r = run_approved(aid)
     assert "outcome_check" not in stored_payload(aid) and "outcome_check" not in approvals.card(r)
     assert r["status"] == "executed" and r["label"] and len(phone.sent) == n + 1       # the one normal outcome push
-    assert phone.sent[-1]["payload"]["title"].startswith("Fatto")
+    assert phone.sent[-1]["payload"]["title"].startswith("Done")
 
 
 def test_target_is_frozen_in_the_row_when_the_flag_is_on(flow, monkeypatch):
@@ -192,7 +192,7 @@ def test_shadow_computes_but_shows_and_pushes_nothing(flow, monkeypatch):
     r = run_approved(aid)
     assert oc.COUNTERS == {"mismatch": 1}
     assert "outcome_check" not in approvals.card(r) and "outcome_check" not in approvals._public_row(r)
-    assert phone.sent[-1]["payload"]["title"].startswith("Fatto")          # the unchanged outcome
+    assert phone.sent[-1]["payload"]["title"].startswith("Done")          # the unchanged outcome
     assert sum(1 for s in phone.sent if "Controlla" in str((s["payload"] or {}).get("title"))) == 0
 
 
@@ -229,12 +229,12 @@ def test_on_match_and_unknown(flow, monkeypatch):
     box["confirm"] = json.dumps({"ok": True, "cancellato": {"titolo": "Film A"}})
     r = run_approved(go())
     assert approvals.card(r)["outcome_check"]["verdict"] == "match"
-    assert phone.sent[-1]["payload"]["title"].startswith("Fatto")
+    assert phone.sent[-1]["payload"]["title"].startswith("Done")
     box["confirm"] = json.dumps({"ok": True})
     registry.reset_previews()
     r = run_approved(go())
     assert approvals.card(r)["outcome_check"]["verdict"] == "unknown"
-    assert phone.sent[-1]["payload"]["title"].startswith("Fatto")                 # amber: no push
+    assert phone.sent[-1]["payload"]["title"].startswith("Done")                 # amber: no push
 
 
 def test_the_model_sees_the_same_outcome_note_with_the_flag_on(flow, monkeypatch):

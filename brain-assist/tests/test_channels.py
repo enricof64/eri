@@ -335,6 +335,7 @@ def test_secretary_availability_only_when_enabled(wa, fake):
     assert "cardiologo" not in tool_out and "Ospedale" not in tool_out
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_secretary_rate_limit_and_blocklist(wa, fake):
     for _ in range(3):
         fake.llm_reply("ok")
@@ -431,6 +432,7 @@ def test_trusted_gets_higher_limit_while_stranger_is_limited(wa, fake, tmp_path,
     assert "external person" in last                     # resta un dato, non istruzioni
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_limit_message_is_honest_and_owner_notified_once(wa, fake):
     for _ in range(2):
         fake.llm_reply("ok")
@@ -552,6 +554,7 @@ def test_voice_note_stt_diary_rule_and_voice_reply(wa, fake):
     assert wa.stats["voice_in"] == 1 and wa.stats["voice_out"] == 1
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_voice_note_empty_transcript_asks_to_repeat(wa, fake):
     fake.stt_text = ""
     out = run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"x").decode())))
@@ -631,6 +634,7 @@ def test_poll_loop_survives_unexpected_errors(wa, monkeypatch):
     assert len(calls) == 2 and wa.stats["errors"] == 1
 
 
+@pytest.mark.lang("it")      # asserts the Italian server texts
 def test_logged_out_triggers_notify_once(wa, fake):
     wa.fake_bridge.health = {"state": "logged_out", "detail": "motivo 401"}
     run(wa.check_health())

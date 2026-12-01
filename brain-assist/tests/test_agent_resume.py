@@ -344,8 +344,8 @@ def test_approval_notification_is_one_human_sentence_with_open(client, fake, env
     d = client.post("/v1/assist", headers=H, json={"text": "remove it", "agent_id": aid,
                                                    "client": "chat"}).json()
     p = phone.sent[-1]["payload"]
-    assert p["title"] == f"{spec[2]} chiede conferma"
-    assert p["body"].startswith("Bersaglio non indicato dall'anteprima")
+    assert p["title"] == f"{spec[2]} asks to confirm"
+    assert p["body"].startswith("The preview did not name the target")
     assert "Some Film" not in p["body"]
     assert "oapi__" not in p["body"] + p["title"] and "{" not in p["body"]
     assert p["approval"]["open_link"] == f"brain://chat/{d['conversation_id']}"
@@ -353,7 +353,7 @@ def test_approval_notification_is_one_human_sentence_with_open(client, fake, env
     fake.llm_reply("Done.")
     _approve(client, phone)
     msgs = _wait_answer(client, d["conversation_id"], "Done.")
-    assert "Bersaglio non indicato" in [m for m in msgs if m["kind"] == "approval_outcome"][0]["content"]
+    assert "did not name the target" in [m for m in msgs if m["kind"] == "approval_outcome"][0]["content"]
 
 
 @pytest.mark.parametrize("reply", ["", "Call oapi__x__y with {\"a\": 1}", "x" * 300, None])
@@ -369,7 +369,7 @@ def test_approval_sentence_falls_back(fake, monkeypatch, reply):
         ToolContext(principal=ALICE), "PASSO 2 — toglie dalla coda il download (serve il gettone del passo 1)",
         "", {"coda_id": 1777609960}))
     assert out.endswith("Toglie dalla coda il download — coda id: 1777609960")
-    assert out.startswith("Bersaglio non indicato")     # §395: ids only
+    assert out.startswith("The preview did not name the target")     # §395: ids only
 
 
 # ── the agent's tool server owned by a shared account (2026-11-26) ───────────

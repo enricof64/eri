@@ -368,9 +368,9 @@ def test_params_text_hides_empty_params():
 def test_mcp_texts_have_no_raw_braces():
     from assist.mcp_client.texts import t
     body = t("approval_body", mins=2)
-    assert "{}" not in body and "Parametri" not in body
-    assert t("approval_title", assistant="ERI media", label="usare «Importa» su Libreria") \
-        == "ERI media vuole usare «Importa» su Libreria"
+    assert "{}" not in body and "Parameters" not in body
+    assert t("approval_title", assistant="ERI media", label="use «Import» in Library") \
+        == "ERI media wants to use «Import» in Library"
 
 
 def test_ops_tool_reports_inline(env, monkeypatch):
