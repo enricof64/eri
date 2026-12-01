@@ -355,6 +355,6 @@ def test_gate_runs_before_each_batch(env):
 def test_map_option_parses_space_slug_and_kind():
     m = S.parse_map(["Casa=shared:family/casa:home", "Scratch=personal:alice/zz-x"])
     assert m["casa"] == ("shared:family", "casa", "home") and m["scratch"] == ("personal:alice", "zz-x", "custom")
-    assert m["jarvis"][0] == "personal:enrico"
+    assert m["jarvis"][0] == "shared:family"
     with pytest.raises(SystemExit):
         S.parse_map(["broken"])

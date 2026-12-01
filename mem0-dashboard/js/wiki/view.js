@@ -14,6 +14,7 @@ import { t, d } from '../i18n.js';
 import * as M from './model.js';
 import * as E from './md-edit.js';
 import { api, WikiError } from './host.js';
+import { BASE } from '../chat/client.js';
 
 const TOOLS = [
   { fmt: 'bold', icon: 'format_bold', label: 'nwiki.fmt_bold' },
@@ -176,7 +177,7 @@ export function mountWiki(el, opts = {}) {
     };
   }
   const bodyHtml = (text) => renderMarkdown(text, mdLabels(),
-    { wikilink: M.wikilinkResolver(S.outgoing, S.pageIndex), idPrefix: 'nw' });
+    { wikilink: M.wikilinkResolver(S.outgoing, S.pageIndex), image: (u) => M.assetUrl(S.page, u, BASE), idPrefix: 'nw' });
 
   function crumbsHtml(p, w) {
     const trail = [{ wiki: true, title: w.title || '', space: w.space, slug: w.slug }, ...M.breadcrumbs(S.tree, p.id)];

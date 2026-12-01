@@ -60,7 +60,7 @@ def test_switch_defaults_keep_the_old_behaviour():
 
 def test_default_map_names_the_three_notebooks(monkeypatch):
     monkeypatch.delenv("KNOWLEDGE_WIKI_MAP", raising=False)
-    assert kw.parse_map() == {"Jarvis": ("personal:enrico", "jarvis"), "Projects": ("personal:enrico", "projects"),
+    assert kw.parse_map() == {"Jarvis": ("shared:family", "jarvis"), "Projects": ("personal:enrico", "projects"),
                               "Casa": ("shared:family", "casa")}
     assert kw.parse_map("bad,X=nospace,Y=a:b/c") == {"Y": ("a:b", "c")}
 

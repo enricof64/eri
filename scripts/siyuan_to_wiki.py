@@ -65,7 +65,7 @@ SOURCE_KEYS = ("source", "source_id", "source_box", "source_hpath", "source_upda
 # Where each notebook goes unless --map says otherwise: notebook name -> (space, slug, kind). Names are matched
 # case-insensitively; a notebook without a rule is skipped with a message (never guessed).
 DEFAULT_MAP = {
-    "jarvis": ("personal:enrico", "jarvis", "server"),
+    "jarvis": ("shared:family", "jarvis", "server"),
     "projects": ("personal:enrico", "projects", "custom"),
     "casa": ("shared:family", "casa", "home"),
 }

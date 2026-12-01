@@ -6,7 +6,7 @@ native wiki (SPEC §806) acting as the primary user, and SiYuan is no longer cal
 over a `WikiService` + an actor, so it is tested with the in-memory service (no network, no database).
 
 Rules worth knowing:
-* a notebook NAME maps to a wiki through `KNOWLEDGE_WIKI_MAP` (`Jarvis=personal:enrico/jarvis,...`);
+* a notebook NAME maps to a wiki through `KNOWLEDGE_WIKI_MAP` (`Jarvis=shared:family/jarvis,...`);
 * `note` is a real upsert: the chain of titles is resolved page by page (a page with children is
   `dir/_index.md`), missing parents are created, an existing leaf is updated in place and never duplicated
   (SiYuan's `createDocWithMd` created a copy on every call);
@@ -22,7 +22,7 @@ import time
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-DEFAULT_MAP = "Jarvis=personal:enrico/jarvis,Projects=personal:enrico/projects,Casa=shared:family/casa"
+DEFAULT_MAP = "Jarvis=shared:family/jarvis,Projects=personal:enrico/projects,Casa=shared:family/casa"
 _TRUE = ("1", "true", "yes", "on")
 
 

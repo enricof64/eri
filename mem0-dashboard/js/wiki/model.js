@@ -245,6 +245,22 @@ export function pushRecent(list, item, max = 8) {
   return [{ id: item.id, title: item.title || '' }, ...(list || []).filter(x => x && x.id !== item.id)].slice(0, max);
 }
 
+/**
+ * Image resolver for renderMarkdown: a page-relative path that lands in the wiki's `_assets/` folder (the importers write
+ * `../_assets/siyuan/x.jpeg`) becomes the authenticated asset route; anything else is returned as it is.
+ * `base` is the public prefix of the assistant API (same cookie as the page calls).
+ */
+export function assetUrl(page, url, base) {
+  const u = String(url || '');
+  if (!page || /^([a-z][a-z0-9+.-]*:|\/)/i.test(u)) return u;
+  const parts = String(page.path || '').split('/').slice(0, -1);
+  for (const seg of u.split('?')[0].split('#')[0].split('/')) {
+    if (seg === '..') { if (!parts.length) return u; parts.pop(); } else if (seg && seg !== '.') { let d = seg; try { d = decodeURIComponent(seg); } catch { /* keep as written */ } parts.push(d); }
+  }
+  if (parts[0] !== '_assets' || parts.length < 2) return u;
+  return `${base}/v1/wiki/wikis/${encodeURIComponent(page.space)}/${encodeURIComponent(page.wiki)}/assets/${parts.slice(1).map(encodeURIComponent).join('/')}`;
+}
+
 /** Wikilink resolver for renderMarkdown: target text → `#wp/<id>` or null. Outgoing links first, then titles and aliases. */
 export function wikilinkResolver(outgoing, pages) {
   const ids = new Map();
