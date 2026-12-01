@@ -17,7 +17,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..tools import ToolContext
 from ..artifacts import tool as artifact_tool
-from .. import livebus
+from .. import livebus, toollog
 from .. import busy_offer, sources, suspended, timers, toolcall_text, verify
 from .. import here as here_mod
 from .. import context as budget
@@ -51,6 +51,14 @@ LOOP_WRAPUP_NOTE = ("[{tool} was stopped: the last calls repeated earlier ones w
 # Appended only when the person has an API model: «Secondo parere» is a button that exists for them.
 LOOP_HELP_HINT = (" [If you could not work out how to do it, say so plainly and suggest the person asks "
                   "«Secondo parere» from an API model.]")
+
+
+async def _guard_skip(ctx: Any, call: dict, msg: str) -> tuple:
+    """A call the loop guard does not run (same page again, too many failed reads)."""
+    name = (call.get("function") or {}).get("name", "")
+    entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0,
+                         False, "tool.looping")
+    return (call.get("id") or "", name, msg, False, 0, entry)
 
 
 LOOP_SKIPPED = "Not executed: this call repeats earlier ones; the tool is stopped for this turn."
@@ -447,7 +455,16 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             st.ctx.progress_cb = lambda cid_, d_, _st=st: _st.steps.tool_progress(f"s{_st.step}-{cid_}", d_)
             for c in server:
                 await st.steps.tool_start(f"s{st.step}-{c['id']}", shown[c["id"]][0], args_of[c["id"]])
+            skipped = {c["id"]: st.guard.refuse(c["function"]["name"], args_of.get(c["id"]))
+                       for c in server}
+            for c in server:
+                r = skipped[c["id"]]
+                if r and st.guard.first_warning(c["function"]["name"], args_of.get(c["id"]), r[1]):
+                    st.timings.setdefault("loops", []).append({"tool": c["function"]["name"],
+                                                               "count": r[2], "reason": r[1]})
+                    await st.steps.loop(c["function"]["name"], r[2], r[1])
             for cid, name, out, ok, ms, entry in await asyncio.gather(*(
+                    _guard_skip(st.ctx, c, skipped[c["id"]][0]) if skipped[c["id"]] else
                     _reject_args(st.ctx, c, bad[c["id"]], truncated) if c["id"] in bad
                     else _orch._exec_tool(st.ctx, c) if ((c["function"]["name"] in offered
                                                     or _pack_call(st, c["function"]["name"]))
@@ -466,6 +483,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                         out = f"{out}\n\n" + steps.LOOP_NOTE.format(tool=name)
                         st.timings.setdefault("loops", []).append({"tool": name, "count": n})
                         await st.steps.loop(name, n)
+                    elif (nudge := st.guard.take_nudge()):
+                        out = f"{out}\n\n{nudge}"
                 st.messages.append({"role": "tool", "tool_call_id": cid, "content": out})
                 if ok:
                     st.executed[name] = True

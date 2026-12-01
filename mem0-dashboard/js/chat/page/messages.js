@@ -305,7 +305,7 @@ export function stepsHtml(steps, scope, { fold = false, totalMs = null, live = f
     if (r.type === 'text') return '<div class="chat-step-text chat-md">' + renderMarkdown(r.text, mdLabels()) + '</div>';
     if (r.type === 'loop') {
       return `<div class="chat-step chat-step--loop" role="status"><span aria-hidden="true">${icon('warning', { size: 15 })}</span> ${escHtml(
-        t('tab.chat.steps.loop', { tool: toolLabel(r.tool), n: r.count }))}</div>`;
+        t(r.reason === 'same_page' ? 'tab.chat.steps.loop_same_page' : r.reason === 'read_errors' ? 'tab.chat.steps.loop_read_errors' : 'tab.chat.steps.loop', { tool: toolLabel(r.tool), n: r.count }))}</div>`;
     }
     if (r.type === 'task') {
       // one task of an ERI Code plan (§25.16): ✓ / ✗ / running, "1.2 · text"

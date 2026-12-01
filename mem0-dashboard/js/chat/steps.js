@@ -48,7 +48,7 @@ export function applyReasoningDelta(list, id, delta) {
  *   {type:'reasoning', key, ms, text, running}
  *   {type:'tool', key, name, count, calls, error, running, ms}
  *   {type:'text', key, text}
- *   {type:'loop', key, tool, count}
+ *   {type:'loop', key, tool, count, reason}
  *   {type:'task', key, task, text, status, ms, error}     (task: the plan task id, "1.2")
  *   {type:'auto', key, tool, args, reason, readonly}   (readonly: «auto (sola lettura)», §27.8)
  *   {type:'perm', key, mode}                           (the permission mode was switched, §25.17)
@@ -111,7 +111,7 @@ export function groupSteps(steps) {
     } else if (s.kind === 'text') {
       if (String(s.text || '').trim()) rows.push({ type: 'text', key, text: String(s.text) });
     } else {
-      rows.push({ type: 'loop', key, tool: String(s.tool || ''), count: Number(s.count) || 0 });
+      rows.push({ type: 'loop', key, tool: String(s.tool || ''), count: Number(s.count) || 0, reason: String(s.reason || '') });
     }
   }
   return rows;

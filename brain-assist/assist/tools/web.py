@@ -34,6 +34,12 @@ _down_until = 0.0
 
 log = logging.getLogger(__name__)
 
+# Said after every search, outside the untrusted block: the model must open
+# only URLs it was given, never build deep links from memory (2026-12-01: a
+# research on French VAT read invented bofip.impots.gouv.fr paths, all 404).
+OPEN_HINT = ("(To read a page, call read_url with one of the URLs above exactly as written. "
+             "Never build a URL from memory.)")
+
 
 def reset() -> None:
     """Forget a recent failure (tests; also a config change)."""
@@ -79,12 +85,15 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     # SPEC §39: titles and snippets are the web's words, data only; the
     # citation hint is ours and stays outside the block.
     hint = f"\n{sources.TOOL_HINT}" if ts is not None else ""
-    return wrap_untrusted(f"web search: {q[:60]}", clip("\n".join(out), 3000)) + hint
+    return (wrap_untrusted(f"web search: {q[:60]}", clip("\n".join(out), 3000)) + hint
+            + "\n" + OPEN_HINT)
 
 
 register(ServerTool(
     "web_search",
-    "Search the web (news, facts, prices, hours, anything not in the Brain). Returns titles, URLs and snippets: use read_url for details.",
+    "Search the web (news, facts, prices, hours, anything not in the Brain). Returns titles, full URLs and snippets: "
+    "use read_url on one of THESE URLs for details. Never invent a URL; a narrower query (or `site:domain.tld topic`) "
+    "finds the right page.",
     {"type": "object", "properties": {"query": {"type": "string"},
                                       "language": {"type": "string", "description": "e.g. it, fr, en"}},
      "required": ["query"]},
@@ -368,6 +377,35 @@ async def fetch(url: str, headers: Optional[Dict[str, str]] = None) -> Fetched:
     raise ValueError(f"too many redirects (max {MAX_REDIRECTS})")
 
 
+def _norm_url(u: str) -> str:
+    c = sources.clean_url(u) or ""
+    return c.rstrip("/").lower()
+
+
+def seen_urls(ctx: ToolContext) -> set:
+    """The URLs this turn has already met: search results and pages read."""
+    ts = getattr(ctx, "sources", None)
+    items = getattr(ts, "items", None) or []
+    return {_norm_url(x.get("url") or "") for x in items if x.get("kind") == "web"} - {""}
+
+
+def not_found_text(ctx: ToolContext, url: str, status: int = 404) -> str:
+    """What the model reads when a page does not exist: the URL is wrong, so
+    retrying variants is useless; go back to the search. Adds a soft warning
+    when the URL was in no search result of this turn (a guessed link)."""
+    host = (urlparse(url).hostname or "").lower()
+    host = host[4:] if host.startswith("www.") else host
+    out = (f"HTTP {status}: this URL does not exist. Do not retry variants of it and do not "
+           f"construct other URLs. Use web_search"
+           + (f" (for example `site:{host} <topic>`)" if host else "")
+           + " and open one of the result URLs with read_url.")
+    if _norm_url(url) not in seen_urls(ctx):
+        out += (" Warning: this URL was not in any search result of this turn: it looks "
+                "guessed. Only read URLs from web_search results, from pages you already "
+                "read, or given by the user.")
+    return out
+
+
 async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
     url = (args.get("url") or "").strip()
     report(source=f"web:{(urlparse(url).hostname or '?')}")
@@ -379,6 +417,8 @@ async def _read_url(ctx: ToolContext, args: Dict[str, Any]) -> str:
     url = f.url
     if f.status >= 400:
         report(err=f"http_{f.status}")
+        if f.status in (404, 410):
+            return not_found_text(ctx, url, f.status) + _repo_hint(url)
         return f"URL responded HTTP {f.status}." + _repo_hint(url)
     try:
         body = f.body.decode(f.charset, errors="replace")
@@ -448,9 +488,9 @@ def _repo_hint(url: str) -> str:
 
 register(ServerTool(
     "read_url",
-    "Read a web page, ~3800 characters at a time. A long page ends with a line saying "
-    "the next offset: call again with it, e.g. read_url(url=\"https://x.org/a\", offset=3800). "
-    "GitHub repositories: use github_repo.",
+    "Read a web page, ~3800 chars at a time (continue with offset). Only URLs from web_search "
+    "results, pages already read, or the user; never build URLs from memory. On 404 search again, "
+    "no variants. GitHub repos: github_repo.",
     {"type": "object", "properties": {"url": {"type": "string"},
                                       "offset": {"type": "integer",
                                                  "description": "start character, default 0"}},

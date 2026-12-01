@@ -38,3 +38,11 @@ rispondi con quello che hai o chiedi all'utente»), a `loop_detected` step is em
 turn ends with an honest message («Mi fermo qui: stavo ripetendo …»); `timings.loop_stopped`
 names the tool.
 
+
+#### read_url (2026-12-01)
+Judged apart: no cap on the number of DIFFERENT pages. Same page (URL, query, offset) read
+`READ_URL_SAME_LIMIT` (3) times: the next attempt is refused for that page only
+(`loop_detected` step, `reason: same_page`). `READ_URL_FAIL_BUDGET` (10) failed reads per turn:
+further reads refused (`reason: read_errors`). `READ_URL_NOT_FOUND_NUDGE` (2) 404s in a row with
+no `web_search` between: a note tells the model to search. The web client words the warning
+after `reason`.

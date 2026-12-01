@@ -4685,6 +4685,8 @@
         "used": "Ha usato {tool}",
         "used_n": "Ha usato {tool} ({n})",
         "loop": "Possibile loop: {tool} ripetuto {n} volte",
+        "loop_same_page": "Stessa pagina ripetuta: {tool} fermato per quella pagina ({n} letture)",
+        "loop_read_errors": "Troppi errori di lettura ({n}): {tool} fermato",
         "running": "in corso",
         "ok": "ok",
         "failed": "errore",

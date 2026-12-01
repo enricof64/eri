@@ -3908,6 +3908,8 @@
   "tab.chat.steps.used": "Used {tool}",
   "tab.chat.steps.used_n": "Used {tool} ({n})",
   "tab.chat.steps.loop": "Possible loop: {tool} repeated {n} times",
+  "tab.chat.steps.loop_same_page": "Same page read repeatedly: {tool} stopped for that page ({n} reads)",
+  "tab.chat.steps.loop_read_errors": "Too many failed page reads ({n}): {tool} stopped",
   "tab.chat.steps.running": "running",
   "tab.chat.steps.ok": "ok",
   "tab.chat.steps.failed": "error",

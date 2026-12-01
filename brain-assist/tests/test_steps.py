@@ -241,8 +241,8 @@ def test_reading_many_files_with_some_404_is_not_a_loop():
 def test_five_failures_in_a_row_still_stop():
     from assist.steps import LoopGuard
     g = LoopGuard()
-    hit = [g.observe("read_url", {"url": f"https://example.org/x{i}"}, "HTTP 404", failed=True) for i in range(5)]
-    assert hit[-1] == 5 and g.blocked("read_url")
+    hit = [g.observe("fetch_thing", {"url": f"https://example.org/x{i}"}, "HTTP 404", failed=True) for i in range(5)]
+    assert hit[-1] == 5 and g.blocked("fetch_thing")
 
 
 def test_same_result_twice_after_five_calls_stops():

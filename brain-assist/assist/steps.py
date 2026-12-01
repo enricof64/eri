@@ -55,9 +55,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit, urlunsplit
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from . import toollog, user_texts
@@ -99,6 +101,51 @@ REASON_CHARS = 240
 
 LOOP_NOTE = ("[System note: you are repeating {tool} without getting anything new. "
              "Stop: answer with what you already have, or ask the user.]")
+# read_url is judged apart from the other tools (2026-12-01): reading MANY DIFFERENT
+# pages is research, not a loop, so there is no cap on the number of pages.
+# Three numbers, all set by env:
+#   READ_URL_SAME_LIMIT      the same page (same query, same offset) read this many
+#                            times is fine; one more is refused, that page only.
+#   READ_URL_FAIL_BUDGET     failed reads (404, timeout, blocked...) in one turn,
+#                            whatever the URL; the next read is refused.
+#   READ_URL_NOT_FOUND_NUDGE 404s in a row, no web_search between, after which the
+#                            model is told to search instead of guessing.
+READ_SAME_LIMIT = 3
+READ_FAIL_BUDGET = 10
+NOT_FOUND_NUDGE = 2
+READ_SAME_NOTE = ("Not executed: you already read this page {n} times in this turn. Use what you "
+                  "already have from it, or read a different page (a URL from web_search results).")
+READ_FAIL_NOTE = ("Not executed: {n} page reads failed in this turn, so read_url is stopped. Use "
+                  "web_search, or answer with what you have and say what you could not verify.")
+NOT_FOUND_NOTE = ("[System note: read_url answered 404 {n} times: those URLs do not exist. "
+                  "Call web_search with a narrower query now and read only a URL from its "
+                  "results. Do not try more URL variants.]")
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.environ.get(name, "") or default))
+    except ValueError:
+        return default
+
+
+def read_key(args: Optional[Dict[str, Any]]) -> str:
+    """The page a read_url call asks for: no fragment, host in lower case, no
+    trailing slash, query kept, offset (the chunk of the page) part of the key."""
+    a = args or {}
+    try:
+        u = urlsplit(str(a.get("url") or "").strip())
+        url = urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/"), u.query, ""))
+    except ValueError:
+        url = str(a.get("url") or "").strip()
+    try:
+        off = max(0, int(a.get("offset") or 0))
+    except (TypeError, ValueError):
+        off = 0
+    return f"{url}#{off}"
+
+
+_NOT_FOUND = re.compile(r"HTTP (404|410)\b")
 # Phrases of a tool result that speak to the MODEL: cut from the reason the person reads.
 _MODEL_TAILS = re.compile(r"\s*(Fix it and call the tool again\.?|Do not call \w+ again.*|"
                           r"The user sees it.*|Do NOT .*|Ask the user .*)$", re.S)
@@ -199,6 +246,38 @@ class LoopGuard:
     stale_hits: Dict[str, int] = field(default_factory=dict)  # tool -> successful results already seen
     fails: Dict[str, int] = field(default_factory=dict)       # tool -> consecutive failures
     streak: Dict[str, int] = field(default_factory=dict)      # tool -> consecutive calls with nothing new
+    not_found: int = 0          # read_url 404s since the last web_search
+    read_same: int = field(default_factory=lambda: _env_int("READ_URL_SAME_LIMIT", READ_SAME_LIMIT))
+    read_fails: int = field(default_factory=lambda: _env_int("READ_URL_FAIL_BUDGET", READ_FAIL_BUDGET))
+    nf_nudge: int = field(default_factory=lambda: _env_int("READ_URL_NOT_FOUND_NUDGE", NOT_FOUND_NUDGE))
+    page_reads: Dict[str, int] = field(default_factory=dict)
+    failed_reads: int = 0
+    warned: set = field(default_factory=set)
+    nudge: str = ""             # a message for the model, set by observe, taken by take_nudge
+
+    def refuse(self, name: str, args: Optional[Dict[str, Any]]):
+        """A read_url call that must not run: (message for the model, reason, count)
+        or None. Reason `same_page` blocks that page only, `read_errors` every read."""
+        if name.rsplit("__", 1)[-1] != "read_url":
+            return None
+        if self.failed_reads >= self.read_fails:
+            return READ_FAIL_NOTE.format(n=self.failed_reads), "read_errors", self.failed_reads
+        k = read_key(args)
+        if self.page_reads.get(k, 0) >= self.read_same:
+            return READ_SAME_NOTE.format(n=self.page_reads[k]), "same_page", self.page_reads[k]
+        return None
+
+    def first_warning(self, name: str, args: Optional[Dict[str, Any]], reason: str) -> bool:
+        """True once per (reason, page): the person is shown one warning, not one per refusal."""
+        key = reason if reason == "read_errors" else reason + read_key(args)
+        if key in self.warned:
+            return False
+        self.warned.add(key)
+        return True
+
+    def take_nudge(self) -> str:
+        n, self.nudge = self.nudge, ""
+        return n
 
     def blocked(self, name: str) -> bool:
         """The tool was flagged as looping in this turn: do not run it again."""
@@ -214,6 +293,21 @@ class LoopGuard:
                 failed: bool = False) -> Optional[int]:
         """Record an executed call; the repeat count when it makes a loop (once per tool)."""
         n = self.calls[name] = self.calls.get(name, 0) + 1
+        short_name = name.rsplit("__", 1)[-1]
+        if short_name == "web_search":
+            self.not_found = 0
+            self.fails["read_url"] = 0         # a new search is a new approach
+        elif short_name == "read_url":
+            k = read_key(args)
+            self.page_reads[k] = self.page_reads.get(k, 0) + 1
+            if failed:
+                self.failed_reads += 1
+            if failed and _NOT_FOUND.search(result or ""):
+                self.not_found += 1
+                if self.not_found >= self.nf_nudge:
+                    self.nudge = NOT_FOUND_NOTE.format(n=self.not_found)
+            else:
+                self.not_found = 0
         action = str((args or {}).get("action") or "").lower()
         k = name + "\x00" + args_key(args)
         if action in RESULT_KEYED:
@@ -236,6 +330,11 @@ class LoopGuard:
         self.fails[name] = self.fails.get(name, 0) + 1 if failed else 0
         self.last[name] = (result, failed)
         if name in self.flagged:
+            return None
+        if short_name == "read_url":
+            # judged by refuse(): no cap on different pages, no generic loop rules
+            if self.failed_reads == self.read_fails and failed:
+                self.nudge = READ_FAIL_NOTE.format(n=self.failed_reads)
             return None
         # The stricter limit is for calls that CREATE something (a second identical
         # create is a duplicate). Reading the same artifact twice to check it is
@@ -386,9 +485,13 @@ class StepLog:
             st["display"] = disp          # the FINAL state is always sent (never throttled)
         await self.put(st)
 
-    async def loop(self, name: str, count: int) -> None:
-        await self.put({"id": f"loop-{name}", "kind": "loop_detected", "tool": name,
-                        "count": count})
+    async def loop(self, name: str, count: int, reason: str = "") -> None:
+        """`reason` (read_url only): `same_page` | `read_errors`, so the app says why."""
+        st: Dict[str, Any] = {"id": f"loop-{name}" + (f"-{reason}" if reason else ""),
+                              "kind": "loop_detected", "tool": name, "count": count}
+        if reason:
+            st["reason"] = reason
+        await self.put(st)
 
     def stored(self) -> List[Dict[str, Any]]:
         """What goes on the assistant message: finished steps only (a tool
