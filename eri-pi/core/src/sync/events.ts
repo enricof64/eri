@@ -14,7 +14,7 @@ export interface MirrorEvent {
   id: string;
   seq: number;
   ts: number;
-  kind: "message" | "tool_call" | "tool_result" | "model" | "compaction";
+  kind: "message" | "tool_call" | "tool_result" | "model" | "compaction" | "board";
   body: Record<string, unknown>;
 }
 
@@ -28,6 +28,23 @@ export interface EntryLike {
   modelId?: string;
   summary?: string;
   tokensBefore?: number;
+  /** `custom` entries: the session board (SPEC §779) is the one the mirror reads. */
+  customType?: string;
+  data?: unknown;
+}
+
+/** The board as the mirror carries it (SPEC §779.4): trimmed, every free text through the redactor. */
+export function boardBody(data: unknown, r: Redactor): Record<string, unknown> | null {
+  const b = data as { rev?: unknown; state?: unknown; running_card?: unknown; review_each?: unknown; subagents?: unknown; cards?: unknown } | null;
+  if (!b || typeof b !== "object" || !Array.isArray(b.cards) || typeof b.rev !== "number") return null;
+  const t = (s: unknown, n: number) => r.text(String(s ?? "")).slice(0, n);
+  const cards = (b.cards as Record<string, unknown>[]).slice(0, 60).map((c) => ({
+    id: t(c.id, 40), n: c.n, title: t(c.title, 120), prompt: t(c.prompt, 2000), column: c.column, rank: c.rank, priority: c.priority,
+    deps: Array.isArray(c.deps) ? c.deps.slice(0, 60).map((d) => t(d, 40)) : [], source: c.source, executor: c.executor, context: c.context,
+    verify: c.verify, attempts: c.attempts, elapsed_s: c.elapsed_s, result: t(c.result, 600),
+    blocked: c.blocked && typeof c.blocked === "object" ? { reason: (c.blocked as Record<string, unknown>).reason, text: t((c.blocked as Record<string, unknown>).text, 300) } : null,
+  }));
+  return { rev: b.rev, state: b.state, running_card: b.running_card ?? null, review_each: !!b.review_each, subagents: b.subagents, cards, order: cards.map((c) => c.id) };
 }
 
 export const MAX_TEXT = 24 * 1024;
@@ -166,8 +183,11 @@ export class EventBuilder {
       push({ id: en.id, ts, kind: "model", body: { provider: r.text(String(en.provider ?? "")), model: r.text(String(en.modelId ?? "")) } });
     } else if (en.type === "compaction") {
       push({ id: en.id, ts, kind: "compaction", body: { tokens_before: en.tokensBefore ?? null, ...clip(r.text(String(en.summary ?? ""))) } });
+    } else if (en.type === "custom" && en.customType === "eri.board") {
+      const body = boardBody(en.data, r);
+      if (body) push({ id: en.id, ts, kind: "board", body });
     }
-    // everything else (thinking levels, labels, custom entries, usage) is not mirrored
+    // everything else (thinking levels, labels, other custom entries, usage) is not mirrored
     }
   }
 }

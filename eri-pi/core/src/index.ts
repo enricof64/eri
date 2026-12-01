@@ -324,7 +324,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven) });
-    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBoard(pi, { lang, env });   // SPEC §779, off unless ERI_BOARD=1
+    if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBoard(pi, { lang, env, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1" });   // SPEC §779, off unless ERI_BOARD=1
     if (o.background && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBackground(pi, { lang });
     if (o.startupNotice) {
       const notice = o.startupNotice;

@@ -113,6 +113,12 @@ interface CodeBackend {
     /** The plan and its Markdown documents (`GET /v1/code/sessions/{id}/plan`): 404 `code.plan_none` = no plan yet. */
     suspend fun plan(id: String): CodePlanResponse = CodePlanResponse()
 
+    /** The session board (SPEC §779); an older backend has none. */
+    suspend fun board(id: String): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardPreview(id: String, card: String, to: String): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean): JsonObject = throw UnsupportedOperationException("board")
+
     /** «Revoke internet» (`POST /v1/code/sessions/{id}/net-access`, SPEC §138.2): it only takes power away, no approval. */
     suspend fun revokeNet(id: String) { throw UnsupportedOperationException() }
 
@@ -189,6 +195,10 @@ class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBacke
     override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = repository.code().reviewPlan(id, action, feedback)
 
     override suspend fun plan(id: String): CodePlanResponse = repository.code().plan(id)
+    override suspend fun board(id: String): JsonObject = repository.code().board(id)
+    override suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray): JsonObject = repository.code().boardOps(id, rev, ops)
+    override suspend fun boardPreview(id: String, card: String, to: String): JsonObject = repository.code().boardPreview(id, card, to)
+    override suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean): JsonObject = repository.code().boardExport(id, target, preview, confirmed)
 
     override suspend fun revokeNet(id: String) { repository.code().revokeNet(id) }
 

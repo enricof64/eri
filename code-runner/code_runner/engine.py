@@ -65,6 +65,7 @@ HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 # (`CODE_BOARD`). The model-written plan (`board_plan`, `board_add`) has its own switch (`CODE_BOARD_MODEL_PLAN`).
 BOARD_TOOLS = ("board_done", "board_block", "board_note", "board_status")
 BOARD_PLAN_TOOLS = ("board_plan", "board_add")
+KID_READ_TOOLS = ("read", "grep", "find", "ls")        # SPEC §779 (F3): what a read-only board child may use
 
 
 def board_tools(on: bool, model_plan: bool = False) -> Tuple[str, ...]:
@@ -274,7 +275,7 @@ class Engine:
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
                 host_request: bool = False, toolchains_note: str = "",
-                advisor: bool = False, board: Tuple[str, ...] = ()) -> List[str]:
+                advisor: bool = False, board: Tuple[str, ...] = (), kid: str = "") -> List[str]:
         raise NotImplementedError
 
     def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -449,9 +450,17 @@ class PiEngine(Engine):
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
                 host_request: bool = False, toolchains_note: str = "",
-                advisor: bool = False, board: Tuple[str, ...] = ()) -> List[str]:
+                advisor: bool = False, board: Tuple[str, ...] = (), kid: str = "") -> List[str]:
+        # SPEC §779 (F3): a board child never gets the session's tool set. `kid` = "readonly": the four read tools
+        # only; "none": no tool at all (the clean packet to a cloud model, which can read nothing of the worktree)
+        if kid == "none":
+            tools = ["--no-tools"]
+        elif kid == "readonly":
+            tools = ["--tools", ",".join(KID_READ_TOOLS)]
+        else:
+            tools = ["--tools", _tools_arg(host_tools, full_access, host_request, advisor, board)]
         argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
-                "--tools", _tools_arg(host_tools, full_access, host_request, advisor, board), "--no-skills",
+                *tools, "--no-skills",
                 "--no-prompt-templates", "-e", GATE, "--session-id", sid]
         # SPEC §203: always loaded. With the advisor off its tool stays out of `--tools` (no prompt text, no
         # tool schema) and the extension only watches for a streak of failures to OFFER the advisor.

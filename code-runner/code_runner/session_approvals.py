@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 from . import approvalguard
 from .session_common import (
+    KID_REFUSAL,
     _clip,
     log,
 )
@@ -39,6 +40,12 @@ class ApprovalsMixin:
         `approval_resolved`). Returns (approved, request id, reason).
         `remember_key`: the owner may approve this rule + path for the rest of
         the session (SPEC §97.5)."""
+        meta = getattr(sess, "meta", None) or {}
+        if meta.get("child_of"):
+            # SPEC §779 (F3): a board child is headless. Nothing is asked, no card, no push: the answer is no, and the
+            # card learns what it could not do (`blocked(approval)` when the child produced nothing else)
+            meta.setdefault("kid_needed", {"tool": tool, "args": _clip(args, 160)})
+            return False, "", KID_REFUSAL
         refused = await self._approval_guard(sess, tool, args)
         if refused is not None:
             return False, "", refused

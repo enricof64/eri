@@ -46,7 +46,7 @@ MAX_BATCH = 100
 MAX_SESSION_BYTES = 20 * 1024 * 1024
 MAX_PERSON_BYTES = 500 * 1024 * 1024
 RATE_PER_MIN = 40               # a watched session flushes every ~2 s (SPEC §771), so 30 a minute plus the resume checks
-KINDS = ("message", "tool_call", "tool_result", "model", "compaction", "label")
+KINDS = ("message", "tool_call", "tool_result", "model", "compaction", "label", "board")
 
 _hits: Dict[str, Deque[float]] = defaultdict(deque)
 

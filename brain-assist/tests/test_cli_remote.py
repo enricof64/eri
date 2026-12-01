@@ -1,4 +1,5 @@
 """SPEC §580 + §771 phase 1: remote control of the eri CLI (assist/code/cli_remote.py). Fictional people only."""
+import json
 import pathlib
 import re
 import time
@@ -505,3 +506,33 @@ def test_stream_off_when_the_feature_is_off(client, remote, monkeypatch):
     seed_mirror(client, 1)
     monkeypatch.delenv("CODE_CLI_REMOTE")
     assert client.get(f"/v1/code/cli/sessions/{session}/stream", headers=PHONE).status_code == 404
+
+
+def test_board_messages_are_closed_rate_limited_and_audited_without_text(client, remote):
+    """SPEC §779.4: the phone drives a terminal's session board with the closed op set, ids and text only."""
+    a, session = live2(client)
+    mid = a["machine_id"]
+    ops = [{"op": "add", "title": "Write the handler", "prompt": "SECRET-LOOKING-BODY"}, {"op": "run"}]
+    r = ctl(client, mid, session, "nonce-b-00001", kind="board", rev=0, ops=ops)
+    assert r.status_code == 200, r.text
+    got = pollj(client, a)["messages"]
+    assert got[0]["kind"] == "board" and got[0]["rev"] == 0 and got[0]["ops"] == ops
+    rows = client.get("/v1/code/cli/remote/audit", headers=PHONE).json()["results"]
+    row = next(x for x in rows if x["action"].startswith("board."))
+    assert "SECRET-LOOKING-BODY" not in json.dumps(rows) and "Write the handler" not in json.dumps(rows)   # lengths only
+    assert row["action"] == "board.add" and "add::" in row["detail"]
+    assert ctl(client, mid, session, "nonce-pp-0001", kind="board", rev=0, ops=[{"op": "edit", "card": "c1", "parallel_ok": True}]).status_code == 200
+    bad = [{"ops": [{"op": "exec", "command": "ls"}]}, {"ops": [{"op": "add", "title": "x", "command": "rm -rf /"}]},
+           {"ops": [{"op": "edit", "card": "c1", "path": "/etc/passwd"}]}, {"ops": []}, {"rev": 0}, {"ops": [{"op": "run"}] * 21}]
+    for i, f in enumerate(bad):
+        assert ctl(client, mid, session, f"nonce-bb-{i:04d}", kind="board", **{"rev": 0, **f}).status_code == 422, f
+    assert ctl(client, mid, session, "nonce-bt-0001", kind="board", rev=0, ops=[{"op": "run"}], text="x").status_code == 422
+
+
+def test_a_board_drag_does_not_starve_approvals(client, remote):
+    a, session = live2(client)
+    mid = a["machine_id"]
+    for i in range(cli_remote.MAX_CONTROL_QUEUED):                               # the control queue is full ...
+        assert ctl(client, mid, session, f"nonce-c-{i:05d}", kind="mode", mode="plan").status_code == 200
+    # ... and board messages still go through, in their own bucket and queue
+    assert ctl(client, mid, session, "nonce-bd-0001", kind="board", rev=0, ops=[{"op": "run"}]).status_code == 200

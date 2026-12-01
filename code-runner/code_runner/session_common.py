@@ -167,3 +167,8 @@ def rel_work(p: str) -> str:
     if p.startswith("/work/"):
         return p[len("/work/"):]
     return p.lstrip("./") if not p.startswith("/") else p
+
+
+# SPEC §779 (F3): what a headless board child is told when it asks for something that needs a yes
+KID_REFUSAL = ("this is a headless sub-agent of a board card: what would need a yes is refused. "
+               "Do not retry it; say in your answer what was not possible.")

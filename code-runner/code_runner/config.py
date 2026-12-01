@@ -163,6 +163,9 @@ class Settings:
     # 10-task acceptance run says it is no worse than no board.
     board_enabled: bool = False
     board_model_plan: bool = False
+    # The board's children (SPEC §779, phase F3): parallel read-only sub-agents and the clean packet of a private
+    # session. Off by default; needs `board_enabled` too. A child is a headless engine of its own (see session_kids.py).
+    subagents_enabled: bool = False
     # Code graph + coding journal for the sandbox's graph_* tools (SPEC §28.4):
     # the eri-coding MCP, bearer read from a FILE (never env, never the sandbox)
     graph_mcp_url: str = ""
@@ -351,6 +354,7 @@ class Settings:
             plan_max_tasks=_int("CODE_PLAN_MAX_TASKS", 60),
             board_enabled=e.get("CODE_BOARD", "") in ("1", "true", "yes"),
             board_model_plan=e.get("CODE_BOARD_MODEL_PLAN", "") in ("1", "true", "yes"),
+            subagents_enabled=e.get("CODE_SUBAGENTS", "") in ("1", "true", "yes"),
             graph_mcp_url=e.get("CODE_GRAPH_MCP_URL", "").strip(),
             graph_mcp_token=read_secret(e.get("CODE_GRAPH_MCP_TOKEN_FILE", "")),
             graph_timeout_s=_num("CODE_GRAPH_TIMEOUT_S", 30),

@@ -28,6 +28,7 @@ from .engine_config import (
     model_routes,
     registry_config,
 )
+from .session_kids import kid_engine_args
 from .session_model import (
     Session,
 )
@@ -103,6 +104,8 @@ class RunMixin:
         for rid, fut in list(sess.pending.items()):
             if not fut.done():
                 fut.set_result({"approved": False, "reason": "session aborted"})
+        for kid in list(self._kids_live(sess)):          # SPEC §779 (F3): the board's children stop with the session
+            await self._kid_cancel(sess, kid, "abort")
         if sess.eng is not None:
             try:
                 await sess.eng.abort()
@@ -130,17 +133,21 @@ class RunMixin:
     # ── the run loop ────────────────────────────────────────────────────────
     async def _docker_engine(self, sess: Session, run_no: int, model: str):
         cls = engines.engine_class(sess.engine)
+        # SPEC §779 (F3): a board child gets a bare engine: no MCP, GitHub identity, registries, advisor, extra
+        # files, skills, toolchains, maps or tool set of the session (`kid_engine_args`); the sandbox is the same
+        kid = str(sess.meta.get("kid_kind") or "") if sess.meta.get("child_of") else ""
         agent_dir = os.path.join(self._dir(sess.id), "agent")
         os.makedirs(agent_dir, exist_ok=True)
         ttl = self.s.wall_s + self.s.approval_timeout_s * 4 + 300
         if sess.session_mode in modes.PLANNED:
             # a plan run feeds several prompts (one per task) to one container
             ttl += self.s.wall_s * min(self.s.plan_max_tasks, 30)
-        registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress
-        remote_mcp = self.s.full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
+        registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress and not kid
+        full_access = bool(self.s.full_access) and not kid
+        remote_mcp = full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
         # SPEC §193: the advisor's API model is one more model of THIS run (the egress lets it through, Pi
         # lists it); the session's own list — executor, planner — is untouched
-        adv = advisor_of(sess)
+        adv = None if kid else advisor_of(sess)
         run_models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
         if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
             run_models.append(adv["spec"])
@@ -152,8 +159,8 @@ class RunMixin:
         # there: GitHub pushes run in the runner (`_runner_push`), the MCP
         # bearer is added by the egress proxy.
         github = mcp = None
-        extra_files = _extra_files(self.s.pi_extra_dir)
-        if self.s.full_access:
+        extra_files = {} if kid else _extra_files(self.s.pi_extra_dir)
+        if full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
             mcp = _mcp_config(self.s, self.s.egress_url, tok)
         files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
@@ -174,24 +181,28 @@ class RunMixin:
         workspace.chown_tree(agent_dir, self.s)
         has_skills = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, "INDEX.md"))
         has_always = os.path.isfile(os.path.join(agent_dir, engines.SKILLS_SUBDIR, engines.SKILLS_ALWAYS))
-        tc_view, tc_args = await self._toolchains(sess)
-        # SPEC §181.15: the project's code map, read-only at /eri/maps (a work
-        # session: the person driving it has the code permission)
-        tc_args = list(tc_args) + await asyncio.to_thread(maps_auto.session_mounts, sess.meta, self.s)
-        argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir,
-                                   cls.command(model, sess.id, reply_language=self.s.reply_language,
-                                               host_tools=self.host_allowed(sess),
-                                               host_request=(not self.host_allowed(sess)
-                                                             and not self.host_request_problem(sess)),
-                                               skills_dir=(f"{sandbox.AGENT_DIR}/{engines.SKILLS_SUBDIR}"
-                                                           if has_skills else ""),
-                                               full_access=self.s.full_access,
-                                               skills_always=has_always,
-                                               toolchains_note=toolchains.note(tc_view) if tc_view else "",
-                                               advisor=bool(adv),
-                                               board=engines.board_tools(self.s.board_enabled,
-                                                                         self.s.board_model_plan)),
-                                   registries=registries, full_access=self.s.full_access,
+        if kid:
+            tc_view, tc_args = None, []
+            command = cls.command(model, sess.id, reply_language=self.s.reply_language, **kid_engine_args(kid))
+        else:
+            tc_view, tc_args = await self._toolchains(sess)
+            # SPEC §181.15: the project's code map, read-only at /eri/maps (a work
+            # session: the person driving it has the code permission)
+            tc_args = list(tc_args) + await asyncio.to_thread(maps_auto.session_mounts, sess.meta, self.s)
+            command = cls.command(model, sess.id, reply_language=self.s.reply_language,
+                                  host_tools=self.host_allowed(sess),
+                                  host_request=(not self.host_allowed(sess)
+                                                and not self.host_request_problem(sess)),
+                                  skills_dir=(f"{sandbox.AGENT_DIR}/{engines.SKILLS_SUBDIR}"
+                                              if has_skills else ""),
+                                  full_access=self.s.full_access,
+                                  skills_always=has_always,
+                                  toolchains_note=toolchains.note(tc_view) if tc_view else "",
+                                  advisor=bool(adv),
+                                  board=engines.board_tools(self.s.board_enabled,
+                                                            self.s.board_model_plan))
+        argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir, command,
+                                   registries=registries, full_access=full_access,
                                    toolchains=tc_args)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
         await pipe.start()

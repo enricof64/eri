@@ -144,6 +144,7 @@ from .session_uploads import UploadsMixin
 from .session_run import RunMixin
 from .session_plan import PlanMixin
 from .session_board import BoardMixin
+from .session_kids import KidsMixin
 from .session_pump import PumpMixin
 from .session_context import ContextMixin
 from .session_limits import LimitsMixin
@@ -163,6 +164,7 @@ class Manager(
     RunMixin,
     PlanMixin,
     BoardMixin,
+    KidsMixin,
     PumpMixin,
     ContextMixin,
     LimitsMixin,

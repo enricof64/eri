@@ -17,6 +17,8 @@ import type { Question, RemoteApprovals } from "./approval.ts";
 import type { QuestionInfo, QuestionTransport, RemoteQuestions } from "./questions.ts";
 import type { PermissionMode } from "../policy.ts";
 import { appendRemoteLog } from "./log.ts";
+import { boardBridge } from "../board/bridge.ts";
+import type { Op } from "../board/model.ts";
 
 /** Shared with `installApprovals`: true from the moment a remote message starts a turn until that turn ends. */
 export class RemoteGate {
@@ -60,7 +62,7 @@ export function writeRemoteState(dir: string, s: RemoteState): void {
   renameSync(tmp, file(dir));
 }
 
-export type RemoteKind = "prompt" | "interrupt" | "mode" | "answer";
+export type RemoteKind = "prompt" | "interrupt" | "mode" | "answer" | "board";
 
 export interface RemoteMessage {
   id: string;
@@ -74,6 +76,30 @@ export interface RemoteMessage {
   requestId?: string;
   decision?: "allow" | "deny";
   remember?: boolean;
+  /** `board` (SPEC §779.4): the board's revision the ops were made against, and the ops of the closed set. */
+  rev?: number;
+  ops?: Op[];
+}
+
+/** The keys an op of a `board` message may carry: ids and text, never a command, path or tool. */
+const BOARD_OP_KEYS = ["op", "card", "title", "prompt", "after", "before", "column", "deps", "priority", "verify", "limits", "now", "continue", "note", "on", "cap", "to", "confirm", "confirm_swap", "parallel_ok", "clean"];
+const MAX_BOARD_OPS = 20;
+
+export function cleanBoardOps(raw: unknown): Op[] | null {
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_BOARD_OPS) return null;
+  const out: Op[] = [];
+  for (const o of raw) {
+    if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+    const clean: Op = {};
+    for (const k of BOARD_OP_KEYS) {
+      const v = (o as Record<string, unknown>)[k];
+      if (v === undefined) continue;
+      clean[k] = typeof v === "string" ? v.replace(CTRL, "").slice(0, 8192) : v;
+    }
+    if (typeof clean.op !== "string") return null;
+    out.push(clean);
+  }
+  return out;
 }
 
 /** What the server tells the machine next to the messages: someone is watching, so flush the mirror more often. */
@@ -98,7 +124,7 @@ const QID = /^q_[0-9a-f]{20}$/;
 /** What the server may hand us is DATA: bounded, stripped of control characters, ids checked, kinds closed. */
 export function cleanMessage(m: unknown): RemoteMessage | null {
   if (!m || typeof m !== "object") return null;
-  const { id, session, text, kind, mode, request_id, decision, remember } = m as Record<string, unknown>;
+  const { id, session, text, kind, mode, request_id, decision, remember, rev, ops } = m as Record<string, unknown>;
   if (typeof id !== "string" || !ID.test(id)) return null;
   const sess = typeof session === "string" ? session.slice(0, 80) : "";
   const k = kind === undefined ? "prompt" : kind;
@@ -112,6 +138,10 @@ export function cleanMessage(m: unknown): RemoteMessage | null {
   if (k === "answer") {
     if (typeof request_id !== "string" || !QID.test(request_id) || (decision !== "allow" && decision !== "deny")) return null;
     return { id, session: sess, kind: "answer", text: "", requestId: request_id, decision, remember: remember === true };
+  }
+  if (k === "board") {
+    const clean = cleanBoardOps(ops);
+    return clean && typeof rev === "number" && Number.isInteger(rev) && rev >= 0 ? { id, session: sess, kind: "board", text: "", rev, ops: clean } : null;
   }
   return null;
 }
@@ -451,6 +481,13 @@ export function installRemote(pi: ExtensionAPI, o: RemoteOptions): void {
       if (ok && ctx.mode === "tui") ctx.ui.notify(s.modeSet.replace("{mode}", next), "info");
       kick();
       return client.ack(secret, m.id, ok ? "done" : "refused", ok ? "" : "mode");
+    }
+    if (m.kind === "board") {
+      // SPEC §779.4: the same ops the terminal's /board takes; the board module decides, the audit keeps kinds, not text
+      const why = boardBridge.apply ? boardBridge.apply(m.rev ?? -1, m.ops ?? [], ctx) : "board.disabled";
+      log("board", (m.ops ?? []).map((o) => o.op).join(","), undefined, why ?? "done");
+      kick();
+      return client.ack(secret, m.id, why ? "refused" : "done", why ?? "");
     }
     // answer: only a question THIS machine opened and that is still open can take it
     const took = drive.questions.answer(m.requestId ?? "", m.decision ?? "deny", m.remember === true);

@@ -121,6 +121,33 @@ async def board_ops(sid: str, req: OpsIn, p: Principal = Depends(require_princip
         raise
 
 
+ASSUMED_OUTPUT_TOKENS = 4000       # a card's answer, for the estimate only
+
+
+def price_estimate(model_id: str, tokens_in: int) -> Optional[Dict[str, Any]]:
+    """The cost of sending a card to a PAID model from the registry's own price: what the preview shows next to the
+    token estimate. None for a free or unknown model. An estimate: the output is assumed, the history counts too."""
+    from .. import model_registry, paid_models
+    try:
+        m = model_registry.load().models.get((model_id or "").split("@", 1)[0])
+    except Exception:  # noqa: BLE001 - no registry, no price: the preview still works
+        return None
+    cost = dict(getattr(m, "cost", None) or {}) if m is not None and getattr(m, "paid", False) else {}
+    if not cost.get("input_per_mtok") and not cost.get("output_per_mtok"):
+        return None
+    amount = paid_models.cost_of(cost, tokens_in, ASSUMED_OUTPUT_TOKENS)
+    return {"amount": amount, "currency": str(cost.get("currency") or "USD"), "assumed_output_tokens": ASSUMED_OUTPUT_TOKENS}
+
+
+@router.get("/v1/code/sessions/{sid}/board/preview")
+async def board_preview(sid: str, card: str, to: str, p: Principal = Depends(require_principal)):
+    """What a delegation of `card` to `to` would send (§779.6), with the price when the model is paid. Nothing is sent."""
+    r = _owned(sid, p)
+    out = await svc.runner("GET", f"/sessions/{r['id']}/board/preview", params={"card": card, "to": to})
+    out["price"] = price_estimate(to, int(out.get("tokens_estimate") or 0)) if out.get("where") == "api" else None
+    return out
+
+
 async def _write_tasks(p: Principal, board_: Dict[str, Any], sid: str, title: str) -> Dict[str, Any]:
     from ..tasks import service as ts
     ctx = await ts.for_principal(p)

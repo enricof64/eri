@@ -488,6 +488,31 @@ class CodeApi(
     /** The plan of a Plan / Task session with its documents (404 `code.plan_none` when it has none). */
     suspend fun plan(id: String): CodePlanResponse = get("/v1/code/sessions/${seg(id)}/plan", CodePlanResponse.serializer())
 
+    /** The session board (SPEC §779): the whole board as the server sends it (404 `board.disabled` while it is off). */
+    suspend fun board(id: String): JsonObject = get("/v1/code/sessions/${seg(id)}/board", JsonObject.serializer())
+
+    /** The ops of the closed set, against revision [rev]; 409 `board.stale` = the board changed, reload. */
+    suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/board/ops",
+            kotlinx.serialization.json.buildJsonObject {
+                put("rev", kotlinx.serialization.json.JsonPrimitive(rev))
+                put("ops", ops)
+            }.toString(), JsonObject.serializer())
+
+    /** What a delegation of [card] to [to] would send, and what to confirm first (§779.6). Nothing is sent. */
+    suspend fun boardPreview(id: String, card: String, to: String): JsonObject =
+        get("/v1/code/sessions/${seg(id)}/board/preview?card=${seg(card)}&to=${seg(to)}", JsonObject.serializer())
+
+    /** «Salva come…» (§779.7): [target] `task` or `project`; [preview] only lists what would be written. */
+    suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean = false, projectId: String = ""): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/board/export",
+            kotlinx.serialization.json.buildJsonObject {
+                put("target", kotlinx.serialization.json.JsonPrimitive(target))
+                put("preview", kotlinx.serialization.json.JsonPrimitive(preview))
+                put("confirmed", kotlinx.serialization.json.JsonPrimitive(confirmed))
+                if (projectId.isNotBlank()) put("project_id", kotlinx.serialization.json.JsonPrimitive(projectId))
+            }.toString(), JsonObject.serializer())
+
     /** `approve` | `revise` (with [feedback]) | `reject` a proposed plan (SPEC §25.16). */
     suspend fun reviewPlan(id: String, action: String, feedback: String = ""): JsonObject =
         post("/v1/code/sessions/${seg(id)}/plan/review",

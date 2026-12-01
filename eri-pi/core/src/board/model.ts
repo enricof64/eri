@@ -8,6 +8,8 @@
  * only by the person's `run` / `resume` op.
  */
 
+import { createHash } from "node:crypto";
+
 export const MAX_CARDS = 60;
 export const MAX_TITLE = 120;
 export const MAX_PROMPT = 8 * 1024;
@@ -29,7 +31,9 @@ const VIEW_SOURCES = ["openspec", "import"]; // shown on the board, never run by
 const VERIFY_KINDS = ["none", "project_check"];
 export const BLOCK_REASONS = ["approval", "denied", "expired", "failed", "interrupted", "budget", "dependency", "stopped"];
 export const OPS = ["add", "edit", "move", "deps", "run", "pause", "resume", "stop", "skip", "retry", "approve", "delegate", "review_each", "subagents"];
-const UNAVAILABLE_OPS = ["delegate", "subagents"];
+const UNAVAILABLE_OPS: string[] = []; // B1 refused `delegate` and `subagents`; both exist since B2
+export const MAX_SUBAGENTS = 4;
+export const DEFAULT_SUBAGENTS = 2;
 const DEFAULT_MAX_STEPS = 40;
 const DEFAULT_WALL_S = 20 * 60;
 export const RESUME_NOTE = "You were interrupted while working on this card. Check what you already did (files, git status) before repeating any step.";
@@ -44,7 +48,7 @@ export interface Card {
   priority: string;
   deps: string[];
   source: string;
-  executor: { kind: string; where: string; model?: string };
+  executor: { kind: string; where: string; model?: string; packet?: string };
   context: string;
   parallel_ok: boolean;
   verify: { kind: string };
@@ -67,6 +71,7 @@ export interface Board {
   running_card: string | null;
   review_each: boolean;
   subagents: { on: boolean; cap: number };
+  delegations: Record<string, boolean>;
   cards: Card[];
   created_by: string;
   only: string | null;
@@ -93,7 +98,7 @@ const SECRET =
 export const redact = (s: unknown): string => String(s ?? "").replace(SECRET, "***");
 
 export function newBoard(createdBy = ""): Board {
-  return { rev: 0, state: "idle", running_card: null, review_each: false, subagents: { on: false, cap: 2 }, cards: [], created_by: createdBy, only: null, pause_now: false, stop: null, stop_continue: false };
+  return { rev: 0, state: "idle", running_card: null, review_each: false, subagents: { on: false, cap: DEFAULT_SUBAGENTS }, delegations: {}, cards: [], created_by: createdBy, only: null, pause_now: false, stop: null, stop_continue: false };
 }
 
 function blankCard(id: string, n: number, title: string, prompt: string, source: string, now: number): Card {
@@ -186,7 +191,69 @@ function finishIfDone(b: Board): void {
   }
 }
 
-export function applyOp(b: Board, op: Op, now: number, newId?: string | null, actor = "user"): string[] {
+/** What `delegate` needs to know about the session: the models of its list (the egress claims). */
+export interface BoardEnv {
+  models?: Record<string, { cloud?: boolean; provider?: string }>;
+  model?: string;
+  private?: boolean;
+  /** `CODE_SUBAGENTS` on the runner: the board has children, so a clean packet can be sent. */
+  kids?: boolean;
+}
+
+export const providerOf = (model: string, entry?: { provider?: string }): string => String(entry?.provider || String(model).split("/")[0].split(":")[0]).slice(0, 60);
+
+/**
+ * §779.6 (F3): the ONLY thing a clean child receives: the card and the results of its dependencies (each at most 600
+ * chars), redacted. The preview shows this text and the child is sent exactly this text. Twin of `board.clean_packet`.
+ */
+export function cleanPacket(b: Board, card: Card): string {
+  const by = new Map(b.cards.map((c) => [c.id, c]));
+  const deps = card.deps.map((d) => by.get(d)).filter((c): c is Card => !!c);
+  const lines = [
+    "You are a sub-agent with a clean context: you only have the task below and the results of the cards it depends on, nothing else from the session.",
+    "", "# Task", clip(card.title, MAX_TITLE), redact(card.prompt), "", "# Results of the cards this task depends on",
+    ...deps.map((d) => `- #${d.n} ${clip(redact(d.title), MAX_TITLE)}: ${clip(redact(d.result), MAX_RESULT)}`),
+  ];
+  if (!deps.length) lines.push("(none)");
+  lines.push("", "Reply with the result as plain text: a short summary first, then the details.");
+  return lines.join("\n");
+}
+
+export const packetHash = (packet: string): string => createHash("sha256").update(packet, "utf8").digest("hex").slice(0, 16);
+
+function delegate(b: Board, card: Card, op: Op, env: BoardEnv): void {
+  if (card.column !== "todo") throw new BoardError("board.bad_op", "only a card that has not started can be delegated");
+  const to = op.to as string | null | undefined;
+  const clean = !!op.clean;
+  if (clean && !env.kids) throw new BoardError("board.unavailable", "a clean packet needs the board's sub-agents (CODE_SUBAGENTS)");
+  if (to === null || to === undefined || to === "" || to === "session") {
+    card.executor = { kind: "session", where: "here" };
+    card.context = "shared";
+    return;
+  }
+  const models = env.models ?? {};
+  if (!(to in models) || to === env.model) throw new BoardError("board.bad_op", "that model is not in this session's list");
+  const where = models[to]?.cloud ? "api" : "server";
+  if (where === "api") {
+    if (env.private) {
+      if (!clean) throw new BoardError("board.private", "this session read private data: it is not sent to a cloud model");
+      if (!op.confirm) throw new BoardError("board.preview_required", "show the clean packet first: it is what leaves");
+      if (!depsDone(b, card)) throw new BoardError("board.bad_op", "the packet carries the results of the dependencies: they must be done");
+      card.executor = { kind: "model", model: to, where, packet: packetHash(cleanPacket(b, card)) };
+      card.context = "clean";
+      return;
+    }
+    const prov = providerOf(to, models[to]);
+    if (!b.delegations[prov]) {
+      if (!op.confirm) throw new BoardError("board.preview_required", `show the preview of what leaves for ${prov} first`);
+      b.delegations[prov] = true;
+    }
+  } else if (!op.confirm_swap) throw new BoardError("board.swap_required", "this model replaces the one loaded on the server: confirm it");
+  card.executor = { kind: "model", model: to, where };
+  card.context = clean ? "clean" : "shared";
+}
+
+export function applyOp(b: Board, op: Op, now: number, newId?: string | null, actor = "user", env: BoardEnv = {}): string[] {
   const kind = op && typeof op === "object" ? op.op : undefined;
   if (!kind || !OPS.includes(kind)) throw new BoardError("board.bad_op", `unknown op '${kind}'`);
   if (UNAVAILABLE_OPS.includes(kind)) throw new BoardError("board.unavailable", `${kind} is not available yet`);
@@ -217,6 +284,12 @@ export function applyOp(b: Board, op: Op, now: number, newId?: string | null, ac
   }
   if (kind === "review_each") {
     b.review_each = !!op.on;
+    return [];
+  }
+  if (kind === "subagents") {
+    const cap = Math.trunc(Number(op.cap ?? b.subagents.cap));
+    if (!Number.isFinite(cap)) throw new BoardError("board.bad_op", "cap must be a number");
+    b.subagents = { on: !!op.on, cap: Math.max(1, Math.min(MAX_SUBAGENTS, cap)) };
     return [];
   }
   if (kind === "pause") {
@@ -255,6 +328,7 @@ export function applyOp(b: Board, op: Op, now: number, newId?: string | null, ac
       if (!PRIORITIES.includes(op.priority as string)) throw new BoardError("board.bad_op", "bad priority");
       card.priority = op.priority as string;
     }
+    if (op.parallel_ok !== undefined && op.parallel_ok !== null) card.parallel_ok = !!op.parallel_ok; // F3: a read-only card that may run beside another
     if (op.verify !== undefined && op.verify !== null) card.verify = validateVerify(op.verify);
     if (op.limits !== undefined && op.limits !== null) card.limits = { ...card.limits, ...validateLimits(op.limits) };
     sizeCheck(b);
@@ -302,6 +376,10 @@ export function applyOp(b: Board, op: Op, now: number, newId?: string | null, ac
     card.blocked = null;
     return [card.id];
   }
+  if (kind === "delegate") {
+    delegate(b, card, op, env);
+    return [card.id];
+  }
   if (kind === "approve") {
     if (card.column !== "verify") throw new BoardError("board.bad_op", "only a card in verification can be approved");
     card.column = "done";
@@ -312,7 +390,7 @@ export function applyOp(b: Board, op: Op, now: number, newId?: string | null, ac
 }
 
 /** All-or-nothing, one `rev` bump; `newIds` are handed to the `add` ops in order. */
-export function applyOps(b: Board, rev: number, ops: Op[], now: number, newIds: string[] = [], actor = "user"): string[] {
+export function applyOps(b: Board, rev: number, ops: Op[], now: number, newIds: string[] = [], actor = "user", env: BoardEnv = {}): string[] {
   if (rev !== b.rev) throw new BoardError("board.stale", "the board changed");
   if (!Array.isArray(ops) || !ops.length || ops.length > MAX_OPS) throw new BoardError("board.too_big", `between 1 and ${MAX_OPS} ops`);
   const work: Board = structuredClone(b);
@@ -320,7 +398,7 @@ export function applyOps(b: Board, rev: number, ops: Op[], now: number, newIds: 
   const changed: string[] = [];
   for (const op of ops) {
     const nid = op && typeof op === "object" && op.op === "add" && ids.length ? (ids.shift() as string) : null;
-    for (const c of applyOp(work, op, now, nid, actor)) if (!changed.includes(c)) changed.push(c);
+    for (const c of applyOp(work, op, now, nid, actor, env)) if (!changed.includes(c)) changed.push(c);
   }
   work.rev += 1;
   Object.assign(b, work);

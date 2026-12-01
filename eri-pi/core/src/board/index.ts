@@ -12,7 +12,9 @@
  * as well. The rules are `model.ts` (golden-tested against the runner's `board.py`).
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { costKind } from "../cost.ts";
 import type { Lang } from "../i18n.ts";
+import { boardBridge } from "./bridge.ts";
 import * as B from "./model.ts";
 
 export const BOARD_ENTRY = "eri.board";
@@ -24,7 +26,7 @@ const S = {
     off: "La bacheca è spenta (ERI_BOARD=1 per accenderla).",
     empty: "(la bacheca è vuota: /board add <titolo>)",
     cols: { todo: "Da fare", doing: "In corso", verify: "In verifica", done: "Fatto", blocked: "Bloccato" },
-    usage: "Uso: /board [add <titolo> | edit N <testo> | move N before|after M | run [N] | pause [now] | resume | stop [continue] | skip N | retry N [nota] | approve N | review on|off | export]",
+    usage: "Uso: /board [add <titolo> | edit N <testo> | move N before|after M | run [N] | parallel N [on|off] | pause [now] | resume | stop [continue] | skip N | retry N [nota] | approve N | review on|off | export]",
     noCard: "Nessuna scheda numero {n}.",
     started: "Bacheca avviata: una scheda alla volta.",
     unavailable: "Non ancora disponibile: la delega arriva con le app.",
@@ -58,7 +60,7 @@ export function renderColumns(b: B.Board, lang: Lang): string {
     lines.push(`${s.cols[col]} (${cs.length})`);
     for (const c of cs) {
       const extra = c.column === "blocked" && c.blocked ? ` ⛔ ${c.blocked.reason}: ${c.blocked.text}` : c.column === "doing" ? " ▶" : c.result ? ` — ${B.clip(c.result, 60)}` : "";
-      lines.push(`  ${c.source === "agent" ? "✦" : " "}#${c.n} ${c.title}${extra}`);
+      lines.push(`  ${c.source === "agent" ? "✦" : " "}${c.parallel_ok ? "∥" : ""}#${c.n} ${c.title}${extra}`);
     }
   }
   return lines.join("\n");
@@ -75,7 +77,7 @@ export function renderWidget(b: B.Board, lang: Lang): string[] | undefined {
 }
 
 /** `/board` arguments to one op of the closed set (or an error text). Cards are named by their number. */
-export function parseCommand(b: B.Board, args: string, lang: Lang): { op?: B.Op; ops?: B.Op[]; error?: string; special?: string } {
+export function parseCommand(b: B.Board, args: string, lang: Lang): { op?: B.Op; ops?: B.Op[]; error?: string; special?: string; card?: string; to?: string; confirm?: boolean; clean?: boolean } {
   const s = S[lang];
   const [verb = "", ...rest] = args.trim().split(/\s+/).filter(Boolean);
   const byN = (x: string | undefined): B.Card | undefined => b.cards.find((c) => String(c.n) === String(x ?? "").replace(/^#/, ""));
@@ -120,8 +122,18 @@ export function parseCommand(b: B.Board, args: string, lang: Lang): { op?: B.Op;
     }
     case "review":
       return { op: { op: "review_each", on: rest[0] !== "off" } };
-    case "delegate":
-      return { error: s.unavailable };
+    case "delegate": {
+      // `/board delegate N <provider/model|session> [confirm]`: the first call shows the preview, `confirm` sends
+      const c = need(rest[0]);
+      if (typeof c === "string") return { error: c };
+      if (!rest[1]) return { error: s.usage };
+      return { special: "delegate", card: c.id, to: rest[1], confirm: rest.slice(2).includes("confirm"), clean: rest.slice(2).includes("clean") };
+    }
+    case "parallel": {
+      // a read-only card that may run beside another (needs the board's sub-agents; the terminal's driver runs one at a time)
+      const c = need(rest[0]);
+      return typeof c === "string" ? { error: c } : { op: { op: "edit", card: c.id, parallel_ok: rest[1] !== "off" } };
+    }
     case "export":
       return { special: "export" };
     case "":
@@ -169,6 +181,41 @@ export function restoreBoard(entries: readonly unknown[]): B.Board | null {
 export interface BoardOptions {
   lang: Lang;
   env: Record<string, string | undefined>;
+  /** True once this session read private data (the Brain): such a session never sends a card to a cloud model. */
+  isPrivate?: () => boolean;
+}
+
+interface ModelLike { provider: string; id: string; baseUrl?: string; cost?: { input?: number; output?: number } }
+type DelegateEntry = { cloud: boolean; provider: string; cost?: ModelLike["cost"] };
+
+/** The models a card may be delegated to: the ones the terminal can use now, keyed `provider/id`. */
+export function delegateModels(all: readonly ModelLike[]): Record<string, DelegateEntry> {
+  const out: Record<string, DelegateEntry> = {};
+  for (const m of all) {
+    const kind = costKind(m);
+    // local = this machine; the ERI server's models are the shared ones (a swap to confirm); the rest leaves the machine
+    out[`${m.provider}/${m.id}`] = { cloud: kind === "paid" || kind === "unknown", provider: m.provider, cost: m.cost };
+  }
+  return out;
+}
+
+/** What delegating a card would send and cost: its text, the results of its dependencies, a token estimate, the price when known. */
+export function delegatePreview(b: B.Board, card: B.Card, to: string, entry: DelegateEntry, lang: Lang): string {
+  const deps = card.deps.map((d) => b.cards.find((c) => c.id === d)).filter((c): c is B.Card => !!c).map((c) => `#${c.n} ${c.title}: ${B.clip(c.result, 600)}`);
+  const chars = card.prompt.length + deps.reduce((n, d) => n + d.length, 0);
+  const tokens = Math.floor(chars / 4) + 1;
+  const price = entry.cost && ((entry.cost.input ?? 0) > 0 || (entry.cost.output ?? 0) > 0) ? (tokens * (entry.cost.input ?? 0) + 4000 * (entry.cost.output ?? 0)) / 1e6 : null;
+  const it = lang === "it";
+  return [
+    it ? `Delega della scheda #${card.n} a ${to}` : `Delegating card #${card.n} to ${to}`,
+    entry.cloud ? (it ? "Esce da questa macchina: va al fornitore del modello." : "Leaves this machine: it goes to the model's provider.") : it ? "Non esce dalla rete." : "Stays on your network.",
+    it ? "Il testo della scheda:" : "The text of the card:",
+    card.prompt.slice(0, 600),
+    ...(deps.length ? [it ? "Risultati delle dipendenze:" : "Results of its dependencies:", ...deps] : []),
+    it ? `Stima: circa ${tokens} token` : `Estimate: about ${tokens} tokens`,
+    ...(price !== null ? [it ? `Costo stimato: circa $${price.toFixed(4)} (risposta supposta di 4000 token)` : `Estimated cost: about $${price.toFixed(4)} (answer assumed at 4000 tokens)`] : []),
+    it ? "La cronologia della sessione viaggia con la scheda. Per inviare: aggiungi «confirm»." : "The session history goes with the card. To send it, add «confirm».",
+  ].join("\n");
 }
 
 export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
@@ -200,6 +247,26 @@ export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
   pi.on("session_start", reload);
   pi.on("session_tree", reload);
 
+  /** The model a card runs on is set for its turn only and put back when it ends (SPEC §779.6). */
+  let restoreModel: { provider: string; id: string } | null = null;
+  const useCardModel = async (card: B.Card, ctx: ExtensionContext): Promise<boolean> => {
+    const ex = card.executor;
+    if (ex.kind !== "model" || !ex.model) return true;
+    const [prov, ...rest] = ex.model.split("/");
+    const m = ctx.modelRegistry?.find?.(prov, rest.join("/"));
+    if (!m) return false;
+    const before = ctx.model ? { provider: ctx.model.provider, id: ctx.model.id } : null;
+    if (!(await pi.setModel(m))) return false;
+    restoreModel = before;
+    return true;
+  };
+  const putModelBack = async (ctx: ExtensionContext): Promise<void> => {
+    const back = restoreModel;
+    restoreModel = null;
+    const m = back ? ctx.modelRegistry?.find?.(back.provider, back.id) : undefined;
+    if (m) await pi.setModel(m);
+  };
+
   const feed = (ctx: ExtensionContext): void => {
     const cid = B.nextCard(b);
     if (!cid) {
@@ -220,7 +287,14 @@ export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
       ctx.abort();
     }, card.limits.wall_s * 1000);
     timer.unref?.();                                   // a closed terminal must not wait for a card's clock
-    pi.sendUserMessage(cardPrompt(b, card));
+    if (card.executor.kind !== "model") return void pi.sendUserMessage(cardPrompt(b, card));
+    // a delegated card: the model is set for its turn first (async), the card goes right after
+    void useCardModel(card, ctx).then((ok) => {
+      if (ok) return void pi.sendUserMessage(cardPrompt(b, card));
+      clearTimer();
+      B.block(b, cid, "failed", "the delegate model is not available");
+      save(ctx);
+    });
   };
 
   pi.on("tool_execution_end", (e, ctx) => {
@@ -241,7 +315,7 @@ export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
     if (Array.isArray(todos) && B.syncTodos(b, todos, Date.now() / 1000)) save(ctx);
   });
 
-  pi.on("agent_settled", (e, ctx) => {
+  pi.on("agent_settled", async (e, ctx) => {
     const cid = b.running_card;
     if (!cid) return;
     clearTimer();
@@ -267,18 +341,43 @@ export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
       B.verifyResult(b, cid, null, "");                  // the terminal has no project check: «non verificata»
       if (B.find(b, cid).column === "verify") b.state = "paused"; // review each card: waits for «Approva»
     }
+    await putModelBack(ctx);
     save(ctx);
     if (b.state === "running" && !limitHit) feed(ctx);
   });
 
+  const envOf = (ctx: ExtensionContext): B.BoardEnv => {
+    const models = delegateModels(ctx.modelRegistry?.getAvailable?.() ?? []);
+    return { models, model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined, private: o.isPrivate?.() === true };
+  };
+
   const apply = (ctx: ExtensionContext, ops: B.Op[], actor = "user"): string | null => {
     try {
-      B.applyOps(b, b.rev, ops, Date.now() / 1000, ops.map(newId), actor);
+      B.applyOps(b, b.rev, ops, Date.now() / 1000, ops.map(newId), actor, envOf(ctx));
     } catch (e) {
       if (e instanceof B.BoardError) return `${e.code}: ${e.detail}`;
       throw e;
     }
     save(ctx);
+    return null;
+  };
+
+  /** What follows an op the person (or the phone) applied: interrupt the turn, or start feeding. */
+  const afterOps = (ctx: ExtensionContext, kinds: (string | undefined)[]): void => {
+    if ((kinds.includes("pause") && b.pause_now) || kinds.includes("stop")) ctx.abort();
+    else if ((kinds.includes("run") || kinds.includes("resume")) && !b.running_card && b.state === "running") feed(ctx);
+  };
+
+  // the phone's `board` messages (SPEC §779.4): same ops, same rules; the session decides, never the phone
+  boardBridge.apply = (rev, ops, ctx) => {
+    try {
+      B.applyOps(b, rev, ops, Date.now() / 1000, ops.map(newId), "user");
+    } catch (e) {
+      if (e instanceof B.BoardError) return e.code;
+      throw e;
+    }
+    save(ctx);
+    afterOps(ctx, ops.map((o) => o.op as string | undefined));
     return null;
   };
 
@@ -289,15 +388,24 @@ export function installBoard(pi: ExtensionAPI, o: BoardOptions): void {
       if (p.error) return ctx.ui.notify(p.error, "warning");
       if (p.special === "show") return ctx.ui.notify(renderColumns(b, o.lang), "info");
       if (p.special === "export") return ctx.ui.notify(exportMarkdown(b), "info");
+      if (p.special === "delegate") {
+        const card = B.find(b, p.card as string);
+        const entry = envOf(ctx).models?.[p.to as string];
+        if (p.to !== "session" && !entry) return ctx.ui.notify(`board.bad_op: ${p.to} is not a model this terminal can use`, "warning");
+        if (p.clean) {                                    // a clean packet is a child's job: the terminal has none, and says so
+          const err = apply(ctx, [{ op: "delegate", card: card.id, to: p.to, clean: true, confirm: true }]);
+          return ctx.ui.notify(err ?? renderColumns(b, o.lang), err ? "warning" : "info");
+        }
+        if (!p.confirm && entry) return ctx.ui.notify(delegatePreview(b, card, p.to as string, entry as DelegateEntry, o.lang), "info");
+        const err = apply(ctx, [{ op: "delegate", card: card.id, to: p.to, confirm: true, confirm_swap: true }]);
+        return ctx.ui.notify(err ?? renderColumns(b, o.lang), err ? "warning" : "info");
+      }
       const kind = p.op?.op;
       if ((kind === "run" || kind === "resume") && !ctx.isIdle() && !b.running_card) return ctx.ui.notify("The agent is working: wait for it.", "warning");
       const err = apply(ctx, [p.op as B.Op]);
       if (err) return ctx.ui.notify(err, "warning");
-      if ((kind === "pause" && b.pause_now) || kind === "stop") ctx.abort();
-      else if ((kind === "run" || kind === "resume") && !b.running_card && b.state === "running") {
-        ctx.ui.notify(s.started, "info");
-        feed(ctx);
-      }
+      if ((kind === "run" || kind === "resume") && !b.running_card && b.state === "running") ctx.ui.notify(s.started, "info");
+      afterOps(ctx, [kind]);
       ctx.ui.notify(renderColumns(b, o.lang), "info");
     },
   });

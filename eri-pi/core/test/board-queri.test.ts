@@ -129,7 +129,8 @@ describe("session board in the terminal", () => {
     const b = B.newBoard();
     B.applyOps(b, 0, [{ op: "add", title: "A" }, { op: "add", title: "B" }], 1, ["c1", "c2"]);
     assert.deepEqual(parseCommand(b, "move 2 before 1", "en").op, { op: "move", card: "c2", before: "c1" });
-    assert.ok(parseCommand(b, "delegate 1 some-model", "en").error);
+    assert.equal(parseCommand(b, "delegate 1 acme/big", "en").special, "delegate");     // a preview first, never a direct op
+    assert.ok(parseCommand(b, "delegate 1", "en").error);
     assert.ok(parseCommand(b, "rm 1", "en").error);
     assert.ok(parseCommand(b, "skip 9", "en").error);
     assert.match(renderColumns(b, "en"), /To do \(2\)/);

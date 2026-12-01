@@ -19,7 +19,7 @@ def call(b, st):
     fn = st["fn"]
     try:
         if fn == "ops":
-            return B.apply_ops(b, st["rev"], st["ops"], st["now"], st.get("ids"), st.get("actor", "user"))
+            return B.apply_ops(b, st["rev"], st["ops"], st["now"], st.get("ids"), st.get("actor", "user"), st.get("env"))
         if fn == "next":
             return B.next_card(b)
         if fn == "start":
@@ -44,6 +44,10 @@ def call(b, st):
             return B.ledger(b)
         if fn == "tasks":
             return B.from_tasks(b, st["tasks"], st["now"])
+        if fn == "packet":
+            return B.clean_packet(b, B.find(b, st["card"]))
+        if fn == "packet_hash":
+            return B.packet_hash(B.clean_packet(b, B.find(b, st["card"])))
         if fn == "delta":
             return B.delta(b, st.get("changed"), st.get("snapshot", False))
     except B.BoardError as e:
@@ -57,6 +61,11 @@ def add(rev, *titles, ids=None, **kw):
     return {"fn": "ops", "rev": rev, "ops": [{"op": "add", "title": t, "prompt": f"do {t}"} for t in titles],
             "now": 1.0, "ids": ids, **kw}
 
+
+ENV = {"model": "main-m", "models": {"main-m": {}, "local-m": {}, "cloud-m": {"cloud": True, "provider": "acme"}}}
+
+KIDS = {**ENV, "kids": True}
+PRIV = {**KIDS, "private": True}
 
 SCEN = {
     "add_run_one_at_a_time": [
@@ -129,8 +138,6 @@ SCEN = {
     "closed_set_and_limits": [
         add(0, "A"),
         {"fn": "ops", "rev": "cur", "ops": [{"op": "rm", "card": "c1"}], "now": 2.0},
-        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c1", "to": "m"}], "now": 2.0},
-        {"fn": "ops", "rev": "cur", "ops": [{"op": "subagents", "on": True, "cap": 2}], "now": 2.0},
         {"fn": "ops", "rev": "cur", "ops": [{"op": "add", "title": "x" * 121}], "now": 2.0},
         {"fn": "ops", "rev": "cur", "ops": [{"op": "edit", "card": "c1", "verify": {"kind": "command"}}], "now": 2.0},
         {"fn": "ops", "rev": "cur", "ops": [{"op": "edit", "card": "c1", "title": "A2", "verify": {"kind": "project_check"},
@@ -148,6 +155,45 @@ SCEN = {
         {"fn": "ops", "rev": "cur", "ops": [{"op": "add", "title": "g3"}], "now": 2.0, "ids": ["g3"], "actor": "agent"},
         {"fn": "ops", "rev": "cur", "ops": [{"op": "add", "title": "g4"}], "now": 2.0, "ids": ["g4"], "actor": "agent"},
         {"fn": "ops", "rev": "cur", "ops": [{"op": "skip", "card": "c1"}], "now": 2.0, "actor": "agent"},
+    ],
+    "delegation_needs_preview_and_confirmation": [
+        add(0, "A", "B"),
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c1", "to": "cloud-m"}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c1", "to": "cloud-m", "confirm": True}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "cloud-m"}], "now": 2.0, "env": ENV},   # remembered
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "nowhere"}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "local-m"}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "local-m", "confirm_swap": True}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "session"}], "now": 2.0, "env": ENV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c1", "to": "cloud-m", "confirm": True}], "now": 2.0,
+         "env": {**ENV, "private": True}},                                 # private data never goes to a cloud model
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "run"}], "now": 3.0},
+        {"fn": "start", "card": "c1", "now": 4.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c1", "to": "session"}], "now": 5.0, "env": ENV},   # started
+    ],
+    "parallel_flag_and_clean_packet": [
+        add(0, "A", "B", "C"),
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "edit", "card": "c1", "parallel_ok": True}], "now": 2.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "edit", "card": "c1", "parallel_ok": False}], "now": 2.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "cloud-m", "clean": True, "confirm": True}], "now": 2.0, "env": ENV},   # no children
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "cloud-m", "clean": True}], "now": 2.0, "env": PRIV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "deps", "card": "c2", "deps": ["c1"]}], "now": 2.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "cloud-m", "clean": True, "confirm": True}], "now": 2.0, "env": PRIV},   # dep not done
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "run"}], "now": 3.0},
+        {"fn": "start", "card": "c1", "now": 4.0},
+        {"fn": "report_done", "card": "c1", "summary": "A done, token=placeholdervalue1"},
+        {"fn": "verify", "card": "c1", "ok": True, "text": ""},
+        {"fn": "packet", "card": "c2"},
+        {"fn": "packet_hash", "card": "c2"},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c2", "to": "cloud-m", "clean": True, "confirm": True}], "now": 5.0, "env": PRIV},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c3", "to": "local-m", "clean": True, "confirm_swap": True}], "now": 5.0, "env": KIDS},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "delegate", "card": "c3", "to": "session"}], "now": 5.0, "env": KIDS},
+    ],
+    "subagents_are_opt_in": [
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "subagents", "on": True}], "now": 1.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "subagents", "on": True, "cap": 9}], "now": 1.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "subagents", "on": False, "cap": 0}], "now": 1.0},
+        {"fn": "ops", "rev": "cur", "ops": [{"op": "subagents", "on": True, "cap": "x"}], "now": 1.0},
     ],
     "agent_plan_is_whole": [
         {"fn": "ops", "rev": "cur", "ops": [{"op": "add", "title": f"t{i}"} for i in range(5)], "now": 1.0,

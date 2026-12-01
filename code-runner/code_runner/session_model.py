@@ -201,6 +201,13 @@ class Session:
         # SPEC §28.5: created without a task, waiting for the first message
         d["awaiting_first_message"] = not self.task
         d.pop("auto", None)
+        # SPEC §779: never the whole board in the session's JSON (256 KiB): a compact line, and only when it is on
+        d.pop("board", None)
+        from .config import settings
+        if settings().board_enabled:
+            cards = self.board.get("cards") or []
+            d["board"] = {"enabled": True, "state": self.board.get("state") or "idle",
+                          "done": sum(1 for c in cards if c.get("column") == "done"), "total": len(cards)}
         d["context_usage"] = dict(self.context_usage) if self.context_usage else None
         if not self.actor:
             d.pop("actor", None)

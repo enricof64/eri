@@ -83,6 +83,11 @@ class BoardMixin:
             self.save(sess)
             self._append(sess, bd.delta(sess.board, snapshot=True))
 
+    def _board_env(self, sess: Session) -> Dict[str, Any]:
+        """What `delegate` checks against: the session's own model list (the egress claims), never a free model name."""
+        return {"model": sess.model, "private": bool(sess.meta.get("private_read")), "kids": self._kids_on(),
+                "models": {m["id"]: {"cloud": bool(m.get("cloud")), "provider": m.get("provider")} for m in sess.models}}
+
     # ── routes ──────────────────────────────────────────────────────────────
     def board_get(self, sid: str) -> Dict[str, Any]:
         self._board_required()
@@ -90,7 +95,11 @@ class BoardMixin:
         b = self._board_of(sess)
         self._board_project(sess)
         return {**bd.delta(b, snapshot=True), "enabled": True, "model_plan": bool(self.s.board_model_plan),
-                "created_by": b["created_by"], "ledger": bd.ledger(b)}
+                "created_by": b["created_by"], "ledger": bd.ledger(b),
+                "models": [{"id": m["id"], "cloud": bool(m.get("cloud")), "current": m["id"] == sess.model}
+                           for m in sess.models],
+                "private": bool(sess.meta.get("private_read")), "delegations": dict(b.get("delegations") or {}),
+                "children": self._kids_on()}
 
     def _board_project(self, sess: Session) -> None:
         """A session with an OpenSpec change shows its `tasks.md` tasks as cards (a read-only view in B1)."""
@@ -112,16 +121,51 @@ class BoardMixin:
         if kinds & {"run", "resume"} and running and not self._board_active(sess):
             raise bd.BoardError("board.busy", "the agent is working on a message: wait for it or stop it")
         ids = [new_card_id() for o in ops if isinstance(o, dict) and o.get("op") == "add"]
-        changed = bd.apply_ops(b, rev, ops, time.time(), ids)
+        changed = bd.apply_ops(b, rev, ops, time.time(), ids, env=self._board_env(sess))
         await self._board_emit(sess, changed)
-        if b["state"] == "paused" and b["pause_now"] and b["running_card"]:
-            await self.abort(sid)                       # «Pausa subito»: interrupt at the next step boundary
+        if b["state"] == "paused" and b["pause_now"] and (b["running_card"] or self._kids_live(sess)):
+            for kid in list(self._kids_live(sess)):
+                await self._kid_cancel(sess, kid, "pause")      # every child goes back to todo, its engine stopped
+            if b["running_card"]:
+                await self.abort(sid)                   # «Pausa subito»: interrupt at the next step boundary
+            else:
+                b["pause_now"] = False                  # only children were running: nothing else to wait for
+        elif b["stop"] and b["stop"] in self._kids_live(sess):
+            await self._kid_cancel(sess, b["stop"], "stop")     # «Ferma la scheda» of a child: only that child
         elif b["stop"] and b["running_card"] == b["stop"]:
             await self.abort(sid)                       # «Ferma la scheda»: abort only this card's turn
         elif b["state"] == "running" and not self._board_active(sess):
             sess.abort_requested = False
             sess.task_handle = asyncio.get_running_loop().create_task(self._run(sess, "", "board", None))
         return {"rev": b["rev"], "changed": changed, "state": b["state"]}
+
+    def board_preview(self, sid: str, card_id: str, to: str) -> Dict[str, Any]:
+        """§779.6: what would leave the machine if this card went to `to` — the card's prompt and the results of its
+        dependencies (each at most 600 chars) — and what the person must confirm first. Nothing is sent."""
+        self._board_required()
+        sess = self.get(sid)
+        b = self._board_of(sess)
+        card = bd.find(b, card_id)
+        env = self._board_env(sess)
+        entry = env["models"].get(to)
+        if entry is None or to == sess.model:
+            raise bd.BoardError("board.bad_op", "that model is not in this session's list")
+        by = {c["id"]: c for c in b["cards"]}
+        deps = [{"n": by[d]["n"], "title": by[d]["title"], "result": bd.clip(by[d]["result"], 600)}
+                for d in card["deps"] if d in by]
+        chars = len(card["prompt"]) + sum(len(d["result"]) + len(d["title"]) for d in deps)
+        where = "api" if entry["cloud"] else "server"
+        prov = bd.provider_of(to, entry)
+        return {"card": card_id, "to": to, "where": where, "provider": prov, "prompt": card["prompt"], "deps": deps,
+                "tokens_estimate": chars // 4 + 1, "private": env["private"],
+                "needs_preview": where == "api" and not (b.get("delegations") or {}).get(prov),
+                "needs_swap": where == "server",
+                # F3: the exact text a clean child receives (the same function the child is sent), and whether this
+                # private session may send it (only as a clean packet, previewed and confirmed every time)
+                "packet": bd.clean_packet(b, card), "clean_available": self._kids_on(),
+                "private_needs_clean": bool(env["private"] and where == "api"),
+                "note": "the card runs in this session on that model for its turn (shared context); "
+                        "the session's history goes with it"}
 
     # ── the driver ──────────────────────────────────────────────────────────
     async def _drive_board(self, sess: Session, wrap) -> str:
@@ -131,12 +175,20 @@ class BoardMixin:
         first = True
         try:
             while True:
-                cid = bd.next_card(b)
+                await self._kids_top_up(sess)                       # F3: children first (no-op with the flag off)
+                cid = self._next_main_card(sess)
                 if cid is None:
+                    if await self._kids_wait(sess):                 # a child is still working: its end may free a card
+                        continue
                     bd.settle(b)
                     await self._board_emit(sess, snapshot=True)
                     break
                 card = bd.find(b, cid)
+                if card["executor"].get("where") == "api" and sess.meta.get("private_read"):
+                    # the session read private data after the card was delegated: its history never goes to the cloud
+                    bd.block(b, cid, "failed", "this session read private data: not sent to a cloud model (board.private)")
+                    await self._board_emit(sess, [cid])
+                    break
                 bd.start(b, cid, time.time())                       # written before it is acted on
                 sess.meta["board_report"] = None
                 await self._board_emit(sess, [cid])
@@ -152,12 +204,14 @@ class BoardMixin:
                 text = modes.prompt("board_card", mode_label=modes.MODE_LABELS.get(sess.session_mode, ""),
                                     n=card["n"], total=len(b["cards"]), ledger=bd.ledger(b), title=card["title"],
                                     prompt=card["prompt"], guidance="")
+                ex = card["executor"]
+                model = ex["model"] if ex.get("kind") == "model" and ex.get("model") else sess.model
                 try:
-                    outcome = await self._phase(sess, sess.model, wrap(text) if first else text, "execute")
+                    outcome = await self._phase(sess, model, wrap(text) if first else text, "execute")
                     first = False
                     elapsed = sess.elapsed()
                     if outcome == "ok" and sess.meta.get("board_report") is None:
-                        outcome = await self._phase(sess, sess.model, modes.prompt(
+                        outcome = await self._phase(sess, model, modes.prompt(
                             "board_nudge", n=card["n"], title=card["title"]), "execute")
                     card["elapsed_s"] = round(card["elapsed_s"] + elapsed, 1)
                 finally:
@@ -179,6 +233,7 @@ class BoardMixin:
                 if not cont:
                     break
         finally:
+            await self._kids_finish(sess, cancel=bool(sess.abort_requested or b.get("pause_now")))
             sess.meta.pop("board_driver", None)
             sess.meta.pop("board_report", None)
             if b["running_card"]:                                    # the run died under a card: nothing resumes
@@ -198,6 +253,9 @@ class BoardMixin:
             bd.block(b, cid, "stopped", "stopped by the person", pause=not cont)
             b["stop"] = None
             return cont
+        if outcome == "budget" and card["executor"].get("kind") == "model":
+            bd.block(b, cid, "budget", "the budget of the key or the session ran out; never retried by itself")
+            return False
         if outcome != "ok":
             why = sess.error or {"budget": "limit: LLM calls", "timeout": "limit: time", "stall": "no progress",
                                  "loop": "stopped by the loop guard"}.get(outcome, outcome)

@@ -60,6 +60,10 @@ class StoreMixin:
 
     # ── storage ─────────────────────────────────────────────────────────────
     def _dir(self, sid: str) -> str:
+        if sid in self.__dict__.get("_kid_st", ({}, {}, set(), {}))[2]:
+            # a board child (SPEC §779, F3): its agent dir and log live apart, are never loaded as a session, and are
+            # removed when the child ends
+            return os.path.join(self.s.state_dir, "children", sid)
         return os.path.join(self.s.state_dir, "sessions", sid)
 
     def save(self, sess: Session) -> None:
@@ -122,6 +126,8 @@ class StoreMixin:
         ev = {"seq": sess.seq, "ts": round(time.time(), 3), **ev}
         if getattr(sess, "board", None):             # (test doubles may lack it)
             self._board_track(sess, ev)                  # tags the running card's log events (SPEC §779)
+        elif (getattr(sess, "meta", None) or {}).get("child_of"):
+            self._kid_track(sess, ev)                    # a board child's steps and files, on its card (F3)
         sess.events.append(ev)
         try:
             os.makedirs(self._dir(sess.id), exist_ok=True)

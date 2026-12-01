@@ -17,6 +17,8 @@ kotlin {
             api(project(":core:designsystem"))
             // the «Needs you» card (brain-assist SPEC §421) is drawn by the same composable as ERI Brain's Today
             implementation(project(":core:today"))
+            // the session board (SPEC §779) is drawn by the shared board component (§778.2)
+            implementation(project(":core:kanban"))
             // the voice-chat bridge (VoiceChatBridge) reads :core:assist's voice state; the iOS phone tools implement its device-tool contracts
             implementation(project(":core:assist"))
             implementation(libs.kotlinx.coroutines.core)

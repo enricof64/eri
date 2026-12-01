@@ -558,6 +558,8 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
                   "plan_tasks", "plan", "auto", "context_usage", "permission_mode", "permission_modes", "host_tools",
                   # SPEC §90: the live activity line and the access regime of the banner
                   "activity", "full_access", "session_rules",
+                  # SPEC §779: the session board's compact line (absent while the board is off)
+                  "board",
                   # SPEC §138: internet after a private read (open | guarded | on)
                   "net_access"):
             if k in live:

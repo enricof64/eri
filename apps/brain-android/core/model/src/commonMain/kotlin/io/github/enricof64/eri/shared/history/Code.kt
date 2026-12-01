@@ -17,6 +17,10 @@ import kotlinx.serialization.json.contentOrNull
  * `waiting_approval` · `idle` · `pending_approval` (direct mode, waiting for the
  * phone) · `denied` · `error` · `finished` · `discarded`.
  */
+/** SPEC §779: `{enabled, state: idle|running|paused|done, done, total}`; the whole board is `GET …/board`. */
+@Serializable
+data class CodeBoardLine(val enabled: Boolean = false, val state: String = "idle", val done: Int = 0, val total: Int = 0)
+
 @Serializable
 data class CodeSession(
     val id: String,
@@ -68,6 +72,8 @@ data class CodeSession(
     val paid: Boolean = false,
     /** SPEC §193: the advisor, an API model the agent may consult for a second opinion; null = an older server. */
     val advisor: CodeAdvisor? = null,
+    /** SPEC §779: the session board's compact line; null while the board is off (older server, or `CODE_BOARD` unset). */
+    val board: CodeBoardLine? = null,
     /** The last run was interrupted or failed: «Resume» (`POST …/resume`) makes sense. */
     val resumable: Boolean = false,
     /** The worktree was archived by the stale-worktree cleanup; the next message restores it. */

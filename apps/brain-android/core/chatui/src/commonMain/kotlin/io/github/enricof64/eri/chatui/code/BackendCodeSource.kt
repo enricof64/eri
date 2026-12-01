@@ -57,6 +57,10 @@ class BackendCodeSource(private val backend: CodeBackend) : CodeSource {
     override suspend fun approval(approvalId: String): ApprovalRequest = backend.approval(approvalId)
     override suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean) = backend.decide(id, key, decision, nonce, remember)
     override suspend fun plan(id: String): CodePlanResponse = backend.plan(id)
+    override suspend fun board(id: String): JsonObject = backend.board(id)
+    override suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray): JsonObject = backend.boardOps(id, rev, ops)
+    override suspend fun boardPreview(id: String, card: String, to: String): JsonObject = backend.boardPreview(id, card, to)
+    override suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean): JsonObject = backend.boardExport(id, target, preview, confirmed)
     override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = backend.reviewPlan(id, action, feedback)
     override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?): CodeModeResult =
         backend.setCodeMode(id, codeMode, openspecInit, confirmed)

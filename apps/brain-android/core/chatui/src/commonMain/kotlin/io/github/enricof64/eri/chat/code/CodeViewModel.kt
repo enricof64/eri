@@ -83,6 +83,11 @@ interface CodeSource {
     suspend fun remoteRevoke(machineId: String) { throw UnsupportedOperationException() }
     /** The live stream of a mirrored session (events, state, requests, acks); ends when the server closes it. */
     fun cliStream(id: String, after: Int): Flow<io.github.enricof64.eri.shared.history.RemoteFrame?> = kotlinx.coroutines.flow.emptyFlow()
+    /** SPEC §779: the session board (default: the server has none). */
+    suspend fun board(id: String): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardPreview(id: String, card: String, to: String): JsonObject = throw UnsupportedOperationException("board")
+    suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean): JsonObject = throw UnsupportedOperationException("board")
     suspend fun projects(): CodeProjectList
     /** The picker (SPEC §28.1): projects with forge badges + connections; default = the plain folders. */
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
@@ -220,6 +225,10 @@ class ApiCodeSource(
     override suspend fun merge(sessionId: String) = api().merge(sessionId)
     override suspend fun extend(sessionId: String) = api().extend(sessionId)
     override suspend fun plan(id: String) = api().plan(id)
+    override suspend fun board(id: String) = api().board(id)
+    override suspend fun boardOps(id: String, rev: Int, ops: kotlinx.serialization.json.JsonArray) = api().boardOps(id, rev, ops)
+    override suspend fun boardPreview(id: String, card: String, to: String) = api().boardPreview(id, card, to)
+    override suspend fun boardExport(id: String, target: String, preview: Boolean, confirmed: Boolean) = api().boardExport(id, target, preview, confirmed)
     override suspend fun reviewPlan(id: String, action: String, feedback: String) = api().reviewPlan(id, action, feedback)
     override suspend fun setCodeMode(id: String, codeMode: String, planTasks: Boolean?, openspecInit: Boolean?, confirmed: Boolean?) =
         api().setCodeMode(id, codeMode, planTasks, openspecInit, confirmed)
@@ -247,7 +256,7 @@ enum class CodePage { HOME, NEW, SESSION }
 /** Whether this profile may use Code: the server says (403 `code.forbidden`, 503 `code.not_configured`). */
 enum class CodeAccess { UNKNOWN, OK, FORBIDDEN, NOT_CONFIGURED }
 
-enum class CodeTab { ACTIVITY, PLAN, CHANGES, FILES }
+enum class CodeTab { ACTIVITY, PLAN, CHANGES, FILES, BOARD }
 
 object CodeSessionSource {
     const val WORKTREE = "worktree"
@@ -492,6 +501,8 @@ data class OpenSession(
     val codeModes: List<String> get() = session.codeModes.filter { it in CodeMode.ALL }.ifEmpty { CodeMode.ALL }
     /** The live plan (a `plan` event) wins over the session's. */
     val plan: CodePlan? get() = live.plan?.let { CodePlans.merge(session.plan, it) } ?: session.plan
+    /** The «Bacheca» tab (SPEC §779) is shown: the server has the session board on (a compact `board` line in the session). */
+    val hasBoard: Boolean get() = session.board?.enabled == true
     /** The «Piano» tab is shown: Plan/Task mode, or a plan exists. */
     val hasPlan: Boolean get() = codeMode == CodeMode.PLAN || plan?.state != null
     /** Mode targets: only strictly stricter modes, and not on a closed session. */
@@ -499,8 +510,8 @@ data class OpenSession(
     val autoView: CodeAutoView? get() =
         CodeAutoView.of(codeMode, session, live)
     /** The tabs of a phone-sized screen, in order. */
-    val tabs: List<CodeTab> get() = if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES, CodeTab.FILES)
-        else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES, CodeTab.FILES)
+    val tabs: List<CodeTab> get() = (if (hasPlan) listOf(CodeTab.ACTIVITY, CodeTab.PLAN, CodeTab.CHANGES, CodeTab.FILES)
+        else listOf(CodeTab.ACTIVITY, CodeTab.CHANGES, CodeTab.FILES)) + (if (hasBoard) listOf(CodeTab.BOARD) else emptyList())
 
     /** brain-assist's status wins where the runner knows nothing (start approval, denied, closed). */
     val status: String get() = when {
@@ -619,6 +630,8 @@ class CodeViewModel(
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
     private val _state = MutableStateFlow(CodeUiState())
     val state: StateFlow<CodeUiState> = _state.asStateFlow()
+    /** What the session board's pane talks to (SPEC §779): the same source as everything else on this screen. */
+    val codeSource: CodeSource get() = source
     private val _notices = MutableSharedFlow<CodeNotice>(extraBufferCapacity = 8)
     val notices: SharedFlow<CodeNotice> = _notices
     private var streamJob: Job? = null

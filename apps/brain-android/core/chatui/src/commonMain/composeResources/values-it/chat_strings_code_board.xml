@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code: la bacheca di sessione (SPEC §779) -->
+    <string name="code_tab_board">Bacheca</string>
+    <string name="board_col_todo">Da fare</string>
+    <string name="board_col_doing">In corso</string>
+    <string name="board_col_verify">In verifica</string>
+    <string name="board_col_done">Fatto</string>
+    <string name="board_col_blocked">Bloccato</string>
+    <string name="board_state_idle">Non avviata</string>
+    <string name="board_state_running">In esecuzione</string>
+    <string name="board_state_paused">In pausa</string>
+    <string name="board_state_done">Finita</string>
+    <string name="board_run">Esegui</string>
+    <string name="board_pause">Pausa</string>
+    <string name="board_pause_now">Pausa subito</string>
+    <string name="board_resume">Riprendi</string>
+    <string name="board_stop">Ferma la scheda</string>
+    <string name="board_review_each">Rivedi ogni scheda</string>
+    <string name="board_subagents_off">Sub-agenti: spenti</string>
+    <string name="board_subagents_on">Sub-agenti: accesi (max %1$d)</string>
+    <string name="board_unavailable">La bacheca di sessione è spenta su questo server.</string>
+    <string name="board_run_card">Esegui questa scheda</string>
+    <string name="board_skip">Salta</string>
+    <string name="board_retry">Riprova</string>
+    <string name="board_approve">Approva</string>
+    <string name="board_delegate">Delega…</string>
+    <string name="board_close">Chiudi</string>
+    <string name="board_prompt">Cosa chiede la scheda</string>
+    <string name="board_result">Risultato</string>
+    <string name="board_last_steps">Ultimi passi</string>
+    <string name="board_files">File toccati</string>
+    <string name="board_blocked_why">Bloccata: %1$s</string>
+    <string name="board_save_as">Salva come…</string>
+    <string name="board_save_tasks">Come attività in ERI Task</string>
+    <string name="board_save_project">Come schede del progetto</string>
+    <string name="board_save_preview">%1$d schede verranno scritte in %2$s.</string>
+    <string name="board_saved">Salvato: %1$d schede.</string>
+    <string name="board_delegate_title">Delega a un altro modello</string>
+    <string name="board_delegate_here">Il modello della sessione</string>
+    <string name="board_delegate_api">Esce da questa macchina: %1$s riceve il testo della scheda e i risultati delle sue dipendenze (circa %2$d token).</string>
+    <string name="board_delegate_price">Costo stimato: circa %1$s %2$s (risposta supposta di 4000 token).</string>
+    <string name="board_delegate_server">Questo modello sostituisce quello caricato sul server, per tutti, finché non viene scaricato.</string>
+    <string name="board_delegate_private">Questa sessione ha letto dati privati: non va a un modello cloud.</string>
+    <string name="board_delegate_confirm">Invia</string>
+    <string name="board_stop_n">Ferma #%1$d</string>
+    <string name="board_parallel_on">Parallela: sì (sola lettura)</string>
+    <string name="board_parallel_off">Parallela: no</string>
+    <string name="board_delegate_clean">Invia come pacchetto pulito (solo la scheda e le sue dipendenze)</string>
+    <string name="board_delegate_packet">Esattamente ciò che viene inviato</string>
+    <string name="board_cancel">Annulla</string>
+    <string name="board_no_models">Nessun altro modello in questa sessione.</string>
+</resources>

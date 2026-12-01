@@ -59,6 +59,7 @@ fun codeConversationExtras(
         CodeTab.CHANGES -> { m -> Box(m) { ChangesPane(o, vm) } }
         CodeTab.PLAN -> if (o.hasPlan) { m -> Box(m) { PlanPane(o, vm) } } else null
         CodeTab.FILES -> { m -> Box(m) { files(o, vm) } }
+        CodeTab.BOARD -> if (o.hasBoard) { m -> Box(m) { SessionBoardPane(vm.codeSource, o.session.id) } } else null
         CodeTab.ACTIVITY -> null
     }
     val fold = rememberCodeFold(o.session.id, screenWidthDp, imeVisible)
@@ -87,6 +88,7 @@ fun codeConversationExtras(
                 when {
                     o.tab == CodeTab.PLAN && o.hasPlan -> PlanPane(o, vm)
                     o.tab == CodeTab.FILES -> files(o, vm)
+                    o.tab == CodeTab.BOARD && o.hasBoard -> SessionBoardPane(vm.codeSource, o.session.id)
                     else -> ChangesPane(o, vm)
                 }
             }

@@ -869,6 +869,10 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
             onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
             icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
+        // SPEC §779: the agent's own board, only when the server has it on
+        if (o.hasBoard) ChatChip(stringResource(Res.string.code_tab_board) + (s.board?.takeIf { it.total > 0 }?.let { " ${it.done}/${it.total}" } ?: ""),
+            selected = o.tab == CodeTab.BOARD, onClick = { vm.selectTab(if (o.tab == CodeTab.BOARD) CodeTab.ACTIVITY else CodeTab.BOARD) },
+            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
         // PR chip when available
         s.pr?.let { pr ->
             val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"

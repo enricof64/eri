@@ -15,6 +15,7 @@ takes the first eligible `todo` card, one at a time.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 from typing import Any, Dict, List, Optional
@@ -40,7 +41,9 @@ VERIFY_KINDS = ("none", "project_check")          # `command` arrives with the g
 BLOCK_REASONS = ("approval", "denied", "expired", "failed", "interrupted", "budget", "dependency", "stopped")
 OPS = ("add", "edit", "move", "deps", "run", "pause", "resume", "stop", "skip", "retry", "approve",
        "delegate", "review_each", "subagents")
-UNAVAILABLE_OPS = ("delegate", "subagents")      # in the closed set, refused until the apps/delegation PR (B2)
+UNAVAILABLE_OPS: tuple = ()                      # B1 refused `delegate` and `subagents`; both exist since B2
+MAX_SUBAGENTS = 4
+DEFAULT_SUBAGENTS = 2
 DEFAULT_MAX_STEPS = 40
 DEFAULT_WALL_S = 20 * 60
 RESUME_NOTE = ("You were interrupted while working on this card. Check what you already did "
@@ -72,7 +75,8 @@ def redact(s: Any) -> str:
 
 def new_board(created_by: str = "") -> Dict[str, Any]:
     return {"rev": 0, "state": "idle", "running_card": None, "review_each": False,
-            "subagents": {"on": False, "cap": 2}, "cards": [], "created_by": created_by,
+            "subagents": {"on": False, "cap": DEFAULT_SUBAGENTS}, "cards": [], "created_by": created_by,
+            "delegations": {},
             "only": None, "pause_now": False, "stop": None, "stop_continue": False}
 
 
@@ -165,8 +169,78 @@ def _move(board: Dict[str, Any], cid: str, before: Optional[str] = None, after: 
     cards.insert(i if before else i + 1, card)
 
 
+def provider_of(model: str, entry: Optional[Dict[str, Any]] = None) -> str:
+    """The provider key of a model id (the first-delegation preview is per session and per provider)."""
+    return str((entry or {}).get("provider") or str(model).split("/")[0].split(":")[0])[:60]
+
+
+def clean_packet(board: Dict[str, Any], card: Dict[str, Any]) -> str:
+    """§779.6 (F3): the ONLY thing a clean child receives: the card and the results of its dependencies (each at most
+    600 chars), redacted. The preview shows this text and the child is sent exactly this text (one function, so what
+    the person confirmed is what leaves). Never the session's history, files or Brain data."""
+    by = {c["id"]: c for c in board["cards"]}
+    deps = [by[d] for d in card["deps"] if d in by]
+    lines = ["You are a sub-agent with a clean context: you only have the task below and the results of the cards it "
+             "depends on, nothing else from the session.", "", "# Task", clip(card["title"], MAX_TITLE),
+             redact(card["prompt"]), "", "# Results of the cards this task depends on"]
+    lines += [f"- #{d['n']} {clip(redact(d['title']), MAX_TITLE)}: {clip(redact(d['result']), MAX_RESULT)}" for d in deps]
+    if not deps:
+        lines.append("(none)")
+    lines += ["", "Reply with the result as plain text: a short summary first, then the details."]
+    return "\n".join(lines)
+
+
+def packet_hash(packet: str) -> str:
+    return hashlib.sha256(packet.encode("utf-8")).hexdigest()[:16]
+
+
+def _delegate(board: Dict[str, Any], card: Dict[str, Any], op: Dict[str, Any], env: Dict[str, Any]) -> None:
+    """§779.6: a card that has NOT started goes to another model of the session's list (the egress claims) or back
+    to the session's own. Only the person does it, and an API model only after the preview of its provider.
+    `clean` (F3, `env.kids` = CODE_SUBAGENTS): the card runs as a child that gets `clean_packet` only; it is the one
+    way a private session may send a card to the cloud, and then EVERY send is previewed and confirmed (the
+    per-provider memory does not exempt it) and the confirmed packet is pinned by its hash."""
+    if card["column"] != "todo":
+        raise BoardError("board.bad_op", "only a card that has not started can be delegated")
+    to = op.get("to")
+    clean = bool(op.get("clean"))
+    if clean and not env.get("kids"):
+        raise BoardError("board.unavailable", "a clean packet needs the board's sub-agents (CODE_SUBAGENTS)")
+    if to in (None, "", "session"):
+        card["executor"] = {"kind": "session", "where": "here"}
+        card["context"] = "shared"
+        return
+    models = env.get("models") or {}
+    if to not in models or to == env.get("model"):
+        raise BoardError("board.bad_op", "that model is not in this session's list")
+    entry = models[to] or {}
+    where = "api" if entry.get("cloud") else "server"
+    if where == "api":
+        if env.get("private"):
+            if not clean:
+                raise BoardError("board.private", "this session read private data: it is not sent to a cloud model")
+            if not op.get("confirm"):
+                raise BoardError("board.preview_required", "show the clean packet first: it is what leaves")
+            if not _deps_done(board, card):
+                raise BoardError("board.bad_op", "the packet carries the results of the dependencies: they must be done")
+            card["executor"] = {"kind": "model", "model": to, "where": where,
+                                "packet": packet_hash(clean_packet(board, card))}
+            card["context"] = "clean"
+            return
+        prov = provider_of(to, entry)
+        seen = board.setdefault("delegations", {})
+        if not seen.get(prov):
+            if not op.get("confirm"):
+                raise BoardError("board.preview_required", f"show the preview of what leaves for {prov} first")
+            seen[prov] = True
+    elif not op.get("confirm_swap"):
+        raise BoardError("board.swap_required", "this model replaces the one loaded on the server: confirm it")
+    card["executor"] = {"kind": "model", "model": to, "where": where}
+    card["context"] = "clean" if clean else "shared"
+
+
 def apply_op(board: Dict[str, Any], op: Dict[str, Any], now: float, new_id: Optional[str] = None,
-             actor: str = "user") -> List[str]:
+             actor: str = "user", env: Optional[Dict[str, Any]] = None) -> List[str]:
     """Apply ONE op of the closed set to `board` (in place). Returns the ids of the cards it changed.
     `actor` is `user` or `agent`: the model may only `add` (and only decomposing, §779.3 rule 7)."""
     kind = op.get("op") if isinstance(op, dict) else None
@@ -207,6 +281,13 @@ def apply_op(board: Dict[str, Any], op: Dict[str, Any], now: float, new_id: Opti
     if kind == "review_each":
         board["review_each"] = bool(op.get("on"))
         return []
+    if kind == "subagents":
+        try:
+            cap = int(op.get("cap", board["subagents"]["cap"]))
+        except (TypeError, ValueError):
+            raise BoardError("board.bad_op", "cap must be a number")
+        board["subagents"] = {"on": bool(op.get("on")), "cap": max(1, min(MAX_SUBAGENTS, cap))}
+        return []
     if kind == "pause":
         if board["state"] != "running":
             raise BoardError("board.bad_op", "the board is not running")
@@ -246,6 +327,8 @@ def apply_op(board: Dict[str, Any], op: Dict[str, Any], now: float, new_id: Opti
             if op["priority"] not in PRIORITIES:
                 raise BoardError("board.bad_op", "bad priority")
             card["priority"] = op["priority"]
+        if op.get("parallel_ok") is not None:           # F3 (Code runner): a read-only card that may run beside another
+            card["parallel_ok"] = bool(op["parallel_ok"])
         if op.get("verify") is not None:
             card["verify"] = _validate_verify(op["verify"])
         if op.get("limits") is not None:
@@ -294,6 +377,9 @@ def apply_op(board: Dict[str, Any], op: Dict[str, Any], now: float, new_id: Opti
             card["prompt"] = (card["prompt"] + "\n\n" + RESUME_NOTE)[:MAX_PROMPT]
         card["column"], card["blocked"] = "todo", None
         return [card["id"]]
+    if kind == "delegate":
+        _delegate(board, card, op, env or {})
+        return [card["id"]]
     if kind == "approve":
         if card["column"] != "verify":
             raise BoardError("board.bad_op", "only a card in verification can be approved")
@@ -304,7 +390,7 @@ def apply_op(board: Dict[str, Any], op: Dict[str, Any], now: float, new_id: Opti
 
 
 def apply_ops(board: Dict[str, Any], rev: int, ops: List[Dict[str, Any]], now: float,
-              new_ids: Optional[List[str]] = None, actor: str = "user") -> List[str]:
+              new_ids: Optional[List[str]] = None, actor: str = "user", env: Optional[Dict[str, Any]] = None) -> List[str]:
     """The `POST …/board/ops` body: all-or-nothing (a failed op leaves the board as it was), one `rev` bump.
     `new_ids`: the ids handed to the `add` ops in order."""
     if rev != board["rev"]:
@@ -316,7 +402,7 @@ def apply_ops(board: Dict[str, Any], rev: int, ops: List[Dict[str, Any]], now: f
     changed: List[str] = []
     for op in ops:
         nid = ids.pop(0) if (isinstance(op, dict) and op.get("op") == "add" and ids) else None
-        for c in apply_op(work, op, now, nid, actor):
+        for c in apply_op(work, op, now, nid, actor, env):
             if c not in changed:
                 changed.append(c)
     work["rev"] += 1

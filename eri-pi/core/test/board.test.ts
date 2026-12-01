@@ -14,7 +14,7 @@ const scenarios = readFileSync(join(eriPiRoot(), "core/policy/board_golden.jsonl
 
 function call(b: B.Board, s: Step): unknown {
   switch (s.fn) {
-    case "ops": return B.applyOps(b, s.rev, s.ops, s.now, s.ids, s.actor ?? "user");
+    case "ops": return B.applyOps(b, s.rev, s.ops, s.now, s.ids, s.actor ?? "user", s.env ?? {});
     case "next": return B.nextCard(b);
     case "start": return B.start(b, s.card, s.now) ?? null;
     case "step": return B.addStep(b, s.card, s.text) ?? null;
@@ -28,6 +28,8 @@ function call(b: B.Board, s: Step): unknown {
     case "ledger": return B.ledger(b);
     case "tasks": return B.fromTasks(b, s.tasks, s.now);
     case "delta": return B.delta(b, s.changed, s.snapshot ?? false);
+    case "packet": return B.cleanPacket(b, B.find(b, s.card));
+    case "packet_hash": return B.packetHash(B.cleanPacket(b, B.find(b, s.card)));
   }
   throw new Error(`unknown step ${s.fn}`);
 }

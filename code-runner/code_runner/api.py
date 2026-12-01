@@ -28,6 +28,7 @@
     GET  /sessions/{id}/plan          the OpenSpec plan: state, tasks, proposal/design/tasks/specs (§25.16)
     POST /sessions/{id}/plan/review   {action: approve|revise|reject, feedback?}
     GET  /sessions/{id}/board         the session board (SPEC §779; 404 board.disabled when CODE_BOARD is off)
+    GET  /sessions/{id}/board/preview ?card=&to= what a delegation would send, and what to confirm first (§779.6)
     POST /sessions/{id}/board/ops     {rev, ops[<=20]} the closed op set; 409 board.stale
     POST /sessions/{id}/mode          {code_mode: classic|plan|semi_auto|full_auto, plan_tasks?, openspec_init?,
                                        confirmed?, approval_id?, dry_run?, by?} (§25.22); the older
@@ -175,7 +176,8 @@ async def _mode(_req, exc: ModeError):
 @app.exception_handler(BoardError)
 async def _board(_req, exc: BoardError):
     status = {"board.stale": 409, "board.busy": 409, "board.disabled": 404, "board.closed": 409,
-              "board.unavailable": 409}.get(exc.code, 422)
+              "board.unavailable": 409, "board.preview_required": 409, "board.swap_required": 409,
+              "board.private": 403}.get(exc.code, 422)
     return _err(status, exc.code, exc.message[:300])
 
 
@@ -762,6 +764,11 @@ async def plan_review(sid: str, req: ReviewIn):
 @app.get("/sessions/{sid}/board", dependencies=[Depends(_auth)])
 async def board(sid: str):
     return manager().board_get(sid)
+
+
+@app.get("/sessions/{sid}/board/preview", dependencies=[Depends(_auth)])
+async def board_preview(sid: str, card: str = Query(max_length=64), to: str = Query(max_length=120)):
+    return manager().board_preview(sid, card, to)
 
 
 class BoardOpsIn(BaseModel):

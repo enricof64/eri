@@ -131,3 +131,21 @@ def test_export_writes_tickets_with_idempotency_keys(client, code_env, fake, mon
     assert [c[3]["Idempotency-Key"] for c in creates] == [f"{sid}/c_1", f"{sid}/c_2", f"{sid}/c_3"]
     assert any(c[1].endswith("/transition") and c[2] == {"status": "done"} for c in calls)     # the done card
     assert sum(1 for c in calls if c[1].endswith("/links") and c[2]["kind"] == "code_session") == 3
+
+
+def test_preview_carries_the_price_of_a_paid_model(client, code_env, fake, monkeypatch):  # noqa: F811
+    from assist import model_registry
+    paid = type("M", (), {"paid": True, "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "EUR"}})()
+    free = type("M", (), {"paid": False, "cost": {}})()
+    sid = _create(client).json()["id"]
+    monkeypatch.setattr(model_registry, "load", lambda: type("R", (), {"models": {"cloud-m": paid, "local-m": free}})())
+
+    def runner(req):
+        to = req.url.params["to"]
+        return httpx.Response(200, json={"card": "c_1", "to": to, "where": "api" if to == "cloud-m" else "server",
+                                         "tokens_estimate": 1000, "prompt": "p", "deps": []})
+
+    fake.routes[f"GET runner/sessions/{sid}/board/preview"] = runner
+    r = client.get(f"/v1/code/sessions/{sid}/board/preview?card=c_1&to=cloud-m", headers=APP).json()
+    assert r["price"] == {"amount": round((1000 * 3.0 + 4000 * 15.0) / 1e6, 6), "currency": "EUR", "assumed_output_tokens": 4000}
+    assert client.get(f"/v1/code/sessions/{sid}/board/preview?card=c_1&to=local-m", headers=APP).json()["price"] is None

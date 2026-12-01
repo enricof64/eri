@@ -49,6 +49,14 @@ ONLINE_S = 45                    # a machine accepts messages while its last pol
 STALE_S = 120                    # SPEC §771: the session state turns `offline` after this
 SEND_PER_MIN = 10                # prompts, per person
 CONTROL_PER_MIN = 30             # interrupt / mode / answer, per person (an approval must never starve behind prompts)
+BOARD_PER_MIN = 60               # SPEC §779.4: its own bucket, a drag is many small ops
+MAX_BOARD_QUEUED = 20            # board messages waiting, per machine
+MAX_BOARD_JSON = 64 * 1024
+BOARD_OPS = ("add", "edit", "move", "deps", "run", "pause", "resume", "stop", "skip", "retry", "approve", "delegate",
+             "review_each", "subagents")
+# the keys an op may carry: ids and text, never a command, a path or a tool
+BOARD_OP_KEYS = frozenset(("op", "card", "title", "prompt", "after", "before", "column", "deps", "priority", "verify",
+                           "limits", "now", "continue", "note", "on", "cap", "to", "confirm", "confirm_swap", "parallel_ok", "clean"))
 POLL_PER_MIN = 60                # per machine
 MAX_QUEUED = 3                   # prompts waiting, per machine
 MAX_CONTROL_QUEUED = 10          # control messages waiting, per machine
@@ -63,6 +71,7 @@ STATES = ("running", "idle", "waiting")
 
 _sends: Dict[str, Deque[float]] = defaultdict(deque)
 _controls: Dict[str, Deque[float]] = defaultdict(deque)
+_boards: Dict[str, Deque[float]] = defaultdict(deque)
 _polls: Dict[str, Deque[float]] = defaultdict(deque)
 _watch: Dict[str, float] = {}
 _streams: Dict[str, int] = defaultdict(int)
@@ -97,6 +106,7 @@ def _float_env(name: str, default: float) -> float:
 def reset() -> None:
     _sends.clear()
     _controls.clear()
+    _boards.clear()
     _polls.clear()
     _watch.clear()
     _streams.clear()
@@ -384,6 +394,8 @@ def _deliver(r: Dict[str, Any]) -> Dict[str, Any]:
         out["mode"] = pl.get("mode")
     elif kind == "answer":
         out.update({"request_id": pl.get("request_id"), "decision": pl.get("decision"), "remember": bool(pl.get("remember"))})
+    elif kind == "board":
+        out.update({"rev": pl.get("rev"), "ops": pl.get("ops")})
     return out
 
 
@@ -413,7 +425,7 @@ async def poll(sid: str = Query("", max_length=80), wait: int = Query(20, ge=0, 
         out: List[Dict[str, Any]] = []
         if store_id:
             for r in _q("SELECT * FROM cli_remote_inbox WHERE machine_id=? AND status='queued' AND session=? "
-                        "ORDER BY CASE kind WHEN 'interrupt' THEN 0 WHEN 'answer' THEN 1 WHEN 'mode' THEN 2 ELSE 3 END, ts LIMIT ?",
+                        "ORDER BY CASE kind WHEN 'interrupt' THEN 0 WHEN 'answer' THEN 1 WHEN 'mode' THEN 2 WHEN 'board' THEN 3 ELSE 4 END, ts LIMIT ?",
                         (m["id"], store_id, POLL_BATCH)):
                 if _exec("UPDATE cli_remote_inbox SET status='delivered', status_ts=? WHERE id=? AND status='queued'", (now, r["id"])):
                     out.append(_deliver(r))
@@ -509,24 +521,34 @@ class MessageIn(BaseModel):
     model_config = {"extra": "forbid"}
     session: str = Field(max_length=40, pattern=r"^cli-[0-9a-f]{24}$")
     nonce: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
-    kind: str = Field(default="prompt", pattern=r"^(prompt|interrupt|mode|answer)$")
+    kind: str = Field(default="prompt", pattern=r"^(prompt|interrupt|mode|answer|board)$")
     text: Optional[str] = Field(default=None, min_length=1, max_length=MAX_TEXT)
     mode: Optional[str] = Field(default=None, pattern=r"^(classic|plan|semi_auto|full_auto)$")
     auto_confirmed: bool = False
     request_id: Optional[str] = Field(default=None, pattern=r"^q_[0-9a-f]{20}$")
     decision: Optional[str] = Field(default=None, pattern=r"^(allow|deny)$")
     remember: bool = False
+    # SPEC §779.4: the session board's ops (the closed set), made against revision `rev`
+    rev: Optional[int] = Field(default=None, ge=0)
+    ops: Optional[List[Dict[str, Any]]] = Field(default=None, min_length=1, max_length=20)
 
     @model_validator(mode="after")
     def _shape(self):
-        need = {"prompt": {"text"}, "interrupt": set(), "mode": {"mode"}, "answer": {"request_id", "decision"}}[self.kind]
-        have = {k for k in ("text", "mode", "request_id", "decision") if getattr(self, k) is not None}
+        need = {"prompt": {"text"}, "interrupt": set(), "mode": {"mode"}, "answer": {"request_id", "decision"},
+                "board": {"rev", "ops"}}[self.kind]
+        have = {k for k in ("text", "mode", "request_id", "decision", "rev", "ops") if getattr(self, k) is not None}
         if have != need:
             raise ValueError(f"kind {self.kind} takes exactly {sorted(need)}")
         if self.remember and self.kind != "answer":
             raise ValueError("remember belongs to answer")
         if self.auto_confirmed and self.kind != "mode":
             raise ValueError("auto_confirmed belongs to mode")
+        if self.kind == "board":
+            for o in self.ops or []:
+                if o.get("op") not in BOARD_OPS or set(o) - BOARD_OP_KEYS:
+                    raise ValueError("board ops take only the closed op set and its keys")
+            if len(json.dumps(self.ops)) > MAX_BOARD_JSON:
+                raise ValueError("board ops too big")
         return self
 
 
@@ -586,6 +608,15 @@ def _enqueue(p: Principal, m: Dict[str, Any], body: MessageIn, text: str, payloa
     return {"id": rid, "status": "queued", "expires_in": ttl_s()}
 
 
+def _board_detail(body: "MessageIn") -> str:
+    """The audit of a board message: kinds, ids and lengths of the text, never the text (SPEC §779.4)."""
+    parts = []
+    for o in body.ops or []:
+        n = sum(len(str(o.get(k) or "")) for k in ("title", "prompt", "note"))
+        parts.append(f"{o.get('op')}:{str(o.get('card') or '')[:40]}:{n}")
+    return f"rev={body.rev} " + ",".join(parts)
+
+
 @router.post("/v1/code/cli/remote/machines/{mid}/message")
 async def send_message(mid: str, body: MessageIn, p: Principal = Depends(require_principal)):
     driver(p)
@@ -611,6 +642,8 @@ async def send_message(mid: str, body: MessageIn, p: Principal = Depends(require
         payload = {"mode": body.mode}
     elif body.kind == "answer":
         payload = {"request_id": body.request_id, "decision": body.decision, "remember": bool(body.remember)}
+    elif body.kind == "board":
+        payload = {"rev": body.rev, "ops": body.ops}
     dup = _q("SELECT id, status FROM cli_remote_inbox WHERE machine_id=? AND nonce=?", (m["id"], body.nonce))
     if dup:
         return {"id": dup[0]["id"], "status": dup[0]["status"], "duplicate": True}
@@ -620,9 +653,15 @@ async def send_message(mid: str, body: MessageIn, p: Principal = Depends(require
                      (m["id"],))[0]["n"]
         if pending >= MAX_QUEUED:
             raise ApiError(429, "remote.busy", "that machine still has messages waiting")
+    elif body.kind == "board":
+        _rate(_boards, p.user_id, BOARD_PER_MIN)
+        pending = _q("SELECT COUNT(*) AS n FROM cli_remote_inbox WHERE machine_id=? AND kind='board' AND status IN ('queued','delivered')",
+                     (m["id"],))[0]["n"]
+        if pending >= MAX_BOARD_QUEUED:
+            raise ApiError(429, "remote.busy", "that machine still has messages waiting")
     else:
         _rate(_controls, p.user_id, CONTROL_PER_MIN)
-        pending = _q("SELECT COUNT(*) AS n FROM cli_remote_inbox WHERE machine_id=? AND kind!='prompt' AND status IN ('queued','delivered')",
+        pending = _q("SELECT COUNT(*) AS n FROM cli_remote_inbox WHERE machine_id=? AND kind NOT IN ('prompt','board') AND status IN ('queued','delivered')",
                      (m["id"],))[0]["n"]
         if pending >= MAX_CONTROL_QUEUED:
             raise ApiError(429, "remote.busy", "that machine still has messages waiting")
@@ -639,8 +678,10 @@ async def send_message(mid: str, body: MessageIn, p: Principal = Depends(require
               (time.time(), m["id"]))
     out = _enqueue(p, m, body, text, payload)
     detail = {"prompt": f"len={len(text)}", "interrupt": "", "mode": f"mode={body.mode}",
-              "answer": f"request={body.request_id} {body.decision}{' remember' if body.remember else ''}"}[body.kind]
-    action = {"prompt": "send", "interrupt": "interrupt", "mode": "mode", "answer": "answer"}[body.kind]
+              "answer": f"request={body.request_id} {body.decision}{' remember' if body.remember else ''}",
+              "board": _board_detail(body)}[body.kind]
+    action = {"prompt": "send", "interrupt": "interrupt", "mode": "mode", "answer": "answer",
+              "board": "board." + str((body.ops or [{}])[0].get("op"))}[body.kind]
     _audit(p.user_id, p.token_name, action, m["id"], body.session, detail)
     return out
 

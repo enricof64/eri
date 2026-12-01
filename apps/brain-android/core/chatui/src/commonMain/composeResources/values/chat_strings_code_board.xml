@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code: the session board (SPEC §779) -->
+    <string name="code_tab_board">Board</string>
+    <string name="board_col_todo">To do</string>
+    <string name="board_col_doing">Doing</string>
+    <string name="board_col_verify">Verifying</string>
+    <string name="board_col_done">Done</string>
+    <string name="board_col_blocked">Blocked</string>
+    <string name="board_state_idle">Not started</string>
+    <string name="board_state_running">Running</string>
+    <string name="board_state_paused">Paused</string>
+    <string name="board_state_done">Finished</string>
+    <string name="board_run">Run</string>
+    <string name="board_pause">Pause</string>
+    <string name="board_pause_now">Pause now</string>
+    <string name="board_resume">Resume</string>
+    <string name="board_stop">Stop the card</string>
+    <string name="board_review_each">Review each card</string>
+    <string name="board_subagents_off">Sub-agents: off</string>
+    <string name="board_subagents_on">Sub-agents: on (max %1$d)</string>
+    <string name="board_unavailable">The session board is off on this server.</string>
+    <string name="board_run_card">Run this card</string>
+    <string name="board_skip">Skip</string>
+    <string name="board_retry">Retry</string>
+    <string name="board_approve">Approve</string>
+    <string name="board_delegate">Delegate…</string>
+    <string name="board_close">Close</string>
+    <string name="board_prompt">What the card asks</string>
+    <string name="board_result">Result</string>
+    <string name="board_last_steps">Last steps</string>
+    <string name="board_files">Files touched</string>
+    <string name="board_blocked_why">Blocked: %1$s</string>
+    <string name="board_save_as">Save as…</string>
+    <string name="board_save_tasks">As tasks in ERI Task</string>
+    <string name="board_save_project">As cards of the project</string>
+    <string name="board_save_preview">%1$d cards will be written to %2$s.</string>
+    <string name="board_saved">Saved: %1$d cards.</string>
+    <string name="board_delegate_title">Delegate to another model</string>
+    <string name="board_delegate_here">The model of this session</string>
+    <string name="board_delegate_api">Leaves this machine: %1$s receives the text of the card and the results of its dependencies (about %2$d tokens).</string>
+    <string name="board_delegate_price">Estimated cost: about %1$s %2$s (the answer is assumed at 4000 tokens).</string>
+    <string name="board_delegate_server">This model replaces the one loaded on the server, for everyone, until it is unloaded.</string>
+    <string name="board_delegate_private">This session read private data: it is not sent to a cloud model.</string>
+    <string name="board_delegate_confirm">Send</string>
+    <string name="board_stop_n">Stop #%1$d</string>
+    <string name="board_parallel_on">Parallel: on (read-only)</string>
+    <string name="board_parallel_off">Parallel: off</string>
+    <string name="board_delegate_clean">Send as a clean packet (only the card and its dependencies)</string>
+    <string name="board_delegate_packet">Exactly what is sent</string>
+    <string name="board_cancel">Cancel</string>
+    <string name="board_no_models">No other model in this session.</string>
+</resources>
