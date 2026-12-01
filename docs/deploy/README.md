@@ -34,15 +34,13 @@ off until you ask for it.
 | `--profile convert` | `gotenberg` | office/HTML → PDF conversion |
 | `--profile browser` | `browser-agent`, `browser-egress` | ERI's browser (SPEC §157) |
 | `--profile chef` / `finance` / `health` | `chef-agent` / `finance-agent` / `health-agent` | packaged agents, experimental |
-| `--profile agentmemory` | `agentmemory-gateway` | per-person door to an agentmemory you build yourself ([`../agentmemory.md`](../agentmemory.md)) |
 | `-f docker-compose.code.yml` | `code-docker-proxy`, `code-runner`, `code-egress`; `code-hostd` with `--profile code-host`; `code-sandbox` image with `--profile code-image` | **ERI Code**, experimental (SPEC §25, §27). Needs two host folders and four secrets: see the file's header |
 | `-f docker-compose.contacts.yml` | `monica`, `monica-db`, `vdirsyncer` | a Monica run by this stack, synced with your Nextcloud contacts. Skip it if you already run Monica: set `MONICA_URL` |
 
 Overlays combine: `docker compose -f docker-compose.yml -f docker-compose.code.yml
 -f docker-compose.contacts.yml --profile auth up -d`.
 
-Not shipped: `agentmemory` itself (image not published, the iii engine's
-licence), LiteLLM, the model servers, and the services ERI reads from
+Not shipped: LiteLLM, the model servers, and the services ERI reads from
 (Nextcloud, Paperless, Immich, Home Assistant…).
 
 **Names in the reference installation.** The author's machine predates this

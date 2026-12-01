@@ -48,7 +48,6 @@ export const NAV = [
   // Impostazioni since the redesign (DESIGN.md §4: «move them out of the main
   // nav»); their old ids are aliases below.
   { group: 'sistema', items: [
-    { id: 'agentmem',   icon: 'memory' },
     { id: 'sistema',    icon: 'settings' },
   ]},
 ];
@@ -162,7 +161,7 @@ export const ARCHIVE_TABS = WORK_NAV.find(g => g.group === 'conoscenza').items.m
  * of Journal now; «Accessi» and «Gestisci utenti» are sub-sections of
  * Impostazioni (DESIGN.md §4).
  */
-export const ALIASES = { voce: 'journal', accessi: 'sistema', gestisci: 'sistema' };
+export const ALIASES = { agentmem: 'sistema', voce: 'journal', accessi: 'sistema', gestisci: 'sistema' };
 
 /** The Impostazioni sub-section an old section id opens (js/tabs/sistema.js). */
 export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };

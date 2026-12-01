@@ -92,12 +92,9 @@ jobs:
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           # Immagini `"privata": true` nel catalogo: si costruiscono SOLO se il
           # loro nome è nella variabile di repository PRIVATE_IMAGES (separati
-          # da spazi) e mai da un fork. Oggi è solo `agentmemory`: contiene il
-          # motore `iii` (Elastic-2.0), che non va ridistribuito come immagine
-          # pubblica. Il proprietario la tiene nel SUO registro privato con
-          # PRIVATE_IMAGES="agentmemory" (Settings → Variables → Actions) e il
-          # pacchetto GHCR `agentmemory` privato; chi clona la costruisce da sé
-          # (docs/agentmemory.md). Variabile vuota = nessuna immagine privata.
+          # da spazi) e mai da un fork. Oggi nessuna (agentmemory, l'unica, è stata
+          # ritirata: SPEC §810); il meccanismo resta per un'immagine con una
+          # licenza che non permette di ridistribuirla. Variabile vuota = nessuna.
           PRIVATE_IMAGES: ${{ vars.PRIVATE_IMAGES || '' }}
           # The catalog itself lives in .github/images.json (tests read it too).
         run: |

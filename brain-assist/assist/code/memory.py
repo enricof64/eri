@@ -9,7 +9,9 @@ builds a SHORT context block that code-runner prepends to the first prompt:
 - the project doc (mem0-api `/v1/knowledge/project-doc/<repo>`);
 - the code graph: `query_graph(repo, task)` on the eri-coding MCP
   (`CODE_MEMORY_MCP_URL` + `CODE_MEMORY_MCP_TOKEN_FILE`, optional);
-- agentmemory lessons for the task text (`CODE_AGENTMEMORY_URL`, optional).
+- lessons of the project from the native capture store (`/v1/capture/lessons`, SPEC §810, flag
+  `CODE_CAPTURE_LESSONS`, on by default); the retired agentmemory (`CODE_AGENTMEMORY_URL`) is only a fallback
+  when that store has none.
 
 Every source is best effort with a short timeout: a slow or missing source
 never delays a session by more than `CODE_MEMORY_TIMEOUT_S`, and the block is
@@ -37,7 +39,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import http
+from .. import http, untrusted
 
 log = logging.getLogger("brain-assist.code.memory")
 
@@ -119,8 +121,11 @@ async def _journal(owner: str, slug: str, limit: int = 3) -> List[str]:
             continue                                         # conversations, not development
         if (meta.get("project") or "").lower() != slug:
             continue
-        out.append(f"- {str(s.get('created_at') or '')[:10]} ({meta.get('source_ui') or '?'}): "
-                   f"{_one_line(s.get('memory'), 400)}")
+        body = _one_line(untrusted.unfence_recalled(s.get("memory")), 400)        # cut BEFORE fencing, never after
+        if meta.get("trust") == "untrusted" or "capture" in (meta.get("tags") or []):
+            # written by a summariser reading a transcript: this prompt goes to an agent with a shell, so DATA
+            body = untrusted.wrap_untrusted("recalled coding session (capture)", body)
+        out.append(f"- {str(s.get('created_at') or '')[:10]} ({meta.get('source_ui') or '?'}): {body}")
         if len(out) >= limit:
             break
     return out
@@ -163,7 +168,29 @@ async def _graph(slug: str, task: str) -> str:
     return _clip("\n\n".join(parts), 2800)
 
 
-async def _lessons(task: str) -> List[str]:
+async def _capture_lessons(owner: str, slug: str) -> List[str]:
+    if os.environ.get("CODE_CAPTURE_LESSONS", "1").lower() in ("0", "false", "no", "off") or not slug:
+        return []
+    from ..brain import _m, _req
+    try:
+        d = await _req("GET", _m("/v1/capture/lessons"), params={"user_id": owner, "project": slug, "limit": 5},
+                       timeout=cfg()["timeout"])
+    except Exception as e:  # noqa: BLE001 - old server without the route: fall back
+        log.info("capture lessons unavailable: %s", type(e).__name__)
+        return []
+    out = []
+    for r in (d or {}).get("results") or []:
+        t = re.sub(r"^\[Coding lesson[^\]]*\]\s*", "", untrusted.unfence_recalled(r.get("memory")))
+        t = _one_line(t, 240)                                       # cut BEFORE fencing
+        if t:
+            out.append("- " + untrusted.wrap_untrusted("recalled coding lesson (capture)", t))
+    return out[:3]
+
+
+async def _lessons(task: str, owner: str = "", slug: str = "") -> List[str]:
+    got = await _capture_lessons(owner, slug)
+    if got:
+        return got
     c = cfg()
     if not c["agentmemory_url"]:
         return []
@@ -208,7 +235,7 @@ async def context_block(owner: str, mode: str, path: Optional[str], task: str,
         _safe(_journal(owner, slug), []) if slug else asyncio.sleep(0, []),
         _safe(_project_doc(slug), "") if slug and not work else asyncio.sleep(0, ""),
         _safe(_graph(gid, task), "") if gid and (slug or work) else asyncio.sleep(0, ""),
-        _safe(_lessons(task), []) if not work else asyncio.sleep(0, []))
+        _safe(_lessons(task, owner, slug), []) if not work else asyncio.sleep(0, []))
     parts: List[str] = []
     sessions = local + journal
     if sessions:

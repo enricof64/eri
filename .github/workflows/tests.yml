@@ -94,6 +94,11 @@ jobs:
           fi
           cd integrations/hermes && python -m pytest tests -q -ra --tb=short
 
+      # eri-capture (SPEC §810): il client di cattura delle sessioni di codice. Solo
+      # libreria standard + pytest; il server e' un finto su loopback.
+      - name: Test di eri-capture (integrations/eri-capture)
+        run: cd integrations/eri-capture && python -m pytest tests -q -ra --tb=short
+
       # Le due suite dei servizi. Stanno accanto al codice che provano, come
       # quelle di packages/, e si caricano il modulo per percorso: nessun
       # PYTHONPATH da impostare qui, perché ciascuna aggiunge da sé la radice
@@ -201,13 +206,6 @@ jobs:
         working-directory: health-agent
         run: python -m pytest tests -q -ra --tb=short
 
-      # agentmemory-gateway (audit 2026-10-11 #10): auth per user and per-owner
-      # namespacing in front of agentmemory. mem0-api and agentmemory are fakes
-      # behind httpx.MockTransport: no network. Dependencies: fastapi + httpx.
-      - name: Test di agentmemory-gateway
-        working-directory: agentmemory-gateway
-        run: python -m pytest tests -q -ra --tb=short
-
       # noop-bridge: NOOP (via noop_sync) → Open Wearables. noop_sync is a
       # SQLite file built in the test with its real schema; Open Wearables is a
       # fake. Standard library only: no extra dependencies.
@@ -252,7 +250,6 @@ jobs:
             echo "| Test di finance-agent | \`cd finance-agent && python -m pytest tests -q\` |"
             echo "| Test di matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
             echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"
-            echo "| Test di agentmemory-gateway | \`cd agentmemory-gateway && python -m pytest tests -q\` |"
             echo "| Test di noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
             echo "| Test di mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
             echo "| Test di eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"

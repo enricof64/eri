@@ -1,5 +1,7 @@
 # Agent memory: ownership, access grants, agentmemory gateway
 
+> **Retired 2026-12-01 (SPEC §810):** agentmemory and its gateway are gone from this repository; coding sessions are captured natively by `eri-capture`. Kept for history.
+
 Coding and home agents (Claude Code, Pi, Hermes, an agentmemory client…)
 write memories. Those memories **belong to the person who runs the agents**.
 This page explains the model, how a new person connects their own agents, and

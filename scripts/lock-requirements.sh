@@ -34,7 +34,6 @@ TARGETS=(
   "eri-coding-mcp/requirements.lock   3.14.8  gnu  eri-coding-mcp/requirements.txt"
   "docs-index/requirements.lock       3.14.8  gnu  docs-index/requirements.txt"
   "noop-bridge/requirements.lock         3.14.8  gnu  noop-bridge/requirements.txt"
-  "agentmemory-gateway/requirements.lock 3.14.8  gnu  agentmemory-gateway/requirements.txt"
   "chef-agent/requirements.lock          3.14.8  gnu  chef-agent/requirements.txt"
   "finance-agent/requirements.lock       3.14.8  gnu  finance-agent/requirements.txt"
   "health-agent/requirements.lock        3.14.8  gnu  health-agent/requirements.txt"

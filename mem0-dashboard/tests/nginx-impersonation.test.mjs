@@ -26,7 +26,6 @@ test('every location that proxies to mem0-api or the RAG overwrites both headers
 });
 
 test('while a session is active, the proxies that would act as the administrator are closed', () => {
-  assert.match(body('location /api/agentmemory/'), /if \(\$imp_active\) \{ return 403; \}/);
   assert.match(body('location /voice/'), /if \(\$imp_active\) \{ return 403; \}/);
   const lines = conf.split('\n');
   const at = lines.findIndex(l => l.trim().startsWith('location ~ "^/assist/v1/'));

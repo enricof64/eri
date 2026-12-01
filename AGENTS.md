@@ -33,14 +33,14 @@ OpenAI-compatible model. The architecture diagram is in
 | `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
 | `eri-pi/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |
-| `agentmemory/`, `agentmemory-gateway/` | Third-party agent memory, plus a per-owner auth gateway in front of it |
+| `integrations/eri-capture/` | Records coding sessions of any CLI into the Second Brain (SPEC §810) |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
 | `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, plus `core:*` libraries |
 | `integrations/` | Code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |
 | `docs/` | `brain-assist/SPEC.md` (contract, numbered §), `adr/`, `design/` (design docs before big changes), `deploy/`, `identity/`, `i18n.md`, `dev/` (these guides) |
-| `docker-compose.yml`, `.env.example` | The whole stack. Optional services sit behind profiles: `auth`, `code`, `chef`, `finance`, `health`, `agentmemory`, `browser`. |
+| `docker-compose.yml`, `.env.example` | The whole stack. Optional services sit behind profiles: `auth`, `code`, `chef`, `finance`, `health`, `browser`. |
 
 Each service directory has the same name as its compose service and its
 published image (`.github/images.json`); a rename moves all three together.
@@ -81,7 +81,7 @@ node --test mem0-dashboard/tests/*.test.mjs
 (cd mem0-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
 for d in mem0-api brain-assist code-runner code-docker-proxy chef-agent \
-         finance-agent health-agent agentmemory-gateway noop-bridge browser-agent \
+         finance-agent health-agent noop-bridge browser-agent \
          mem0-mcp eri-coding-mcp; do
   (cd $d && python -m pytest tests -q) || break
 done

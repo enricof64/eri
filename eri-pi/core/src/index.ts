@@ -55,6 +55,7 @@ import "./modules.ts";
 import { installModules } from "./registry.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
+import { installCapture } from "./capture.ts";
 import { installSubagents, subagentsAvailable } from "./subagents.ts";
 import { installRoles, type Roles } from "./roles.ts";
 export { ROLE_NAMES, installRoles, isRole, parseRoles, type RoleName, type Roles } from "./roles.ts";
@@ -64,6 +65,7 @@ export { BG_OUTPUT_TOOL, BG_STOP_TOOL, BG_TOOL, BackgroundJobs, installBackgroun
 export { type AgentDef, childAccess, loadAgents, taskBlock, installSubagents, subagentsAvailable } from "./subagents.ts";
 export { HOOK_EVENTS, HOOKS_FILE, blockReason, loadHooks, runHook, type HookTable } from "./hooks.ts";
 
+export { Capture, installCapture, redact as redactCapture } from "./capture.ts";
 export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
 export { browserCommand, isUnder, killPlan, killTree } from "./proc.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
@@ -323,6 +325,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       taskGate = installSubagents(pi, { lang, agentDir, mode: approvals.mode, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1", profile: o.profile, env, commitTrailers: o.commitTrailers, roles: o.roles }).gate;
     }
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
+    if (o.brain && o.server && o.endpoint && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installCapture(pi, { server: o.server, token: o.endpoint.token, env });   // SPEC §810, only if the server offers it
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven) });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBoard(pi, { lang, env, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1" });   // SPEC §779, off unless ERI_BOARD=1

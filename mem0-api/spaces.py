@@ -106,6 +106,13 @@ TOKEN_VERIFY_BOUND_SQL = (
     "UPDATE mcp_tokens SET last_used_at=now() "
     "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
     "RETURNING name, user_scope, space_id, created_by, project_id, capabilities")
+#: SPEC §810: an UNBOUND token narrowed to `code.capture` (no space, no project).
+#: params: name, hash, prefix, user_scope, created_by, days|None, days|None, capabilities
+TOKEN_INSERT_CAPS_SQL = (
+    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, created_by, "
+    "expires_at, capabilities) VALUES (%s,%s,%s,%s,%s, "
+    "CASE WHEN %s::text IS NULL THEN NULL ELSE now() + (%s || ' days')::interval END, %s) "
+    "RETURNING id, created_at, expires_at")
 TOKEN_VERIFY_LEGACY_SQL = (
     "UPDATE mcp_tokens SET last_used_at=now() "
     "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "

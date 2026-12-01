@@ -72,7 +72,7 @@ the code. Each Python suite runs **from its own directory**.
 ```
 
 Same shape for `code-docker-proxy`, `chef-agent`, `finance-agent`,
-`health-agent`, `agentmemory-gateway`, `noop-bridge`, `browser-agent`,
+`health-agent`, `noop-bridge`, `browser-agent`,
 `mem0-mcp`, `eri-coding-mcp`: `cd <dir> && python -m pytest tests -q`.
 Run one file or one test while you work: `python -m pytest tests/test_x.py -q -k name`.
 

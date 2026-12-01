@@ -96,7 +96,7 @@ MAX_PER_USER = int(os.getenv("INSIGHTS_MAX_PER_USER", "5"))
 
 # Memorie che non sono fatti personali: la review non le guarda, per lo stesso
 # motivo per cui non le guardano consolidate.py e full-consolidation.py.
-SKIP_TYPES = {"coding_session", "journal"}
+SKIP_TYPES = {"coding_session", "coding_lesson", "journal"}
 SKIP_TAGS = {"l2-scenario", "l3-persona", "digest", "journal-digest", "hygiene",
              "consolidation", "supersession", "archived-memory", "superseded", "archived",
              "audio-diary"}
@@ -275,7 +275,7 @@ def fetch_memories(user):
     out = []
     for m in rows:
         meta = m.get("metadata") or {}
-        if meta.get("type") in SKIP_TYPES or SKIP_TAGS & set(meta.get("tags") or []):
+        if meta.get("type") in SKIP_TYPES or meta.get("trust") == "untrusted" or SKIP_TAGS & set(meta.get("tags") or []):
             continue
         if not (m.get("id") and m.get("memory")):
             continue

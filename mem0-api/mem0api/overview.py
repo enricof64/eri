@@ -410,8 +410,6 @@ _HEALTH_TARGETS = [
     ("mem0-api",        None),                                  # siamo noi
     ("eri-rag-api",     f"{RAG_API}/health"),
     ("postgres",        None),                                  # via query
-    ("agentmemory",     os.getenv("AGENTMEMORY_URL", "http://agentmemory:3111")
-                        + "/agentmemory/health"),
     ("siyuan",          f"{SIYUAN_URL}/api/system/version"),
     ("brain-assist",    f"{ASSIST_URL}/health"),
     ("monica",          f"{MONICA_URL}/"),

@@ -255,7 +255,6 @@ component that talks to agent tool servers on a person's behalf.
 | `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |
 | `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
 | `chef-agent`, `finance-agent`, `health-agent` *(profiles)* | Tool servers of the packaged agents, **experimental** — see [Agents](#agents) |
-| `agentmemory-gateway` *(profile `agentmemory`)* | Per-owner authentication and namespacing in front of an agentmemory instance shared by coding agents ([`docs/identity/agent-memory.md`](docs/identity/agent-memory.md)) |
 | `wa-bridge` *(profile `whatsapp`)* | WhatsApp sidecar (Go, whatsmeow), [`docs/brain-assist/whatsapp-pairing.md`](docs/brain-assist/whatsapp-pairing.md) |
 | `noop-bridge` | Optional: wearable data from the NOOP app into Open Wearables ([`noop-bridge/README.md`](noop-bridge/README.md)) |
 | `code-runner`, `code-egress`, `code-docker-proxy`, `code-sandbox`, `code-hostd` *(overlay `docker-compose.code.yml`)* | **ERI Code**, experimental — see below |
@@ -696,9 +695,8 @@ client calls `how_this_brain_works` once to learn the conventions,
 `search_memories` at the start of a conversation, and `log_coding_session` at
 the end of a development session.
 
-Coding agents that share an agentmemory instance can go through
-`agentmemory-gateway` with a "connect an agent" token, so each one reads and
-writes only its own namespace. Plugins for third-party agent hosts live in
+Coding sessions of any coding CLI (Claude Code, Codex, Pi, QuERI...) are recorded
+by [`integrations/eri-capture`](integrations/eri-capture/README.md) with a capture-only token (SPEC §810). Plugins for third-party agent hosts live in
 [`integrations/`](integrations/README.md).
 
 **Optional add-ons**
@@ -786,11 +784,7 @@ docker compose --profile search up -d        # web search (SearXNG); also set SE
 docker compose --profile chef up -d          # Chef agent tool server (experimental)
 docker compose --profile finance up -d       # Finance agent tool server (experimental)
 docker compose --profile health up -d        # Health agent tool server (experimental)
-docker compose --profile agentmemory up -d   # gateway in front of agentmemory
 ```
-
-agentmemory itself is a side service you build locally: see
-[`docs/agentmemory.md`](docs/agentmemory.md).
 
 Each agent profile then needs its `scripts/register.py` run once, and its URL
 trusted in brain-assist (`MCP_BROKER_TRUSTED` / `MCP_USER_CONNECTORS`, documented

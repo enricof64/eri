@@ -35,6 +35,19 @@ def _exclude_agent_notes(rows):
     while AGENT_NOTES_ENABLED is off."""
     return _notes.exclude(rows)
 
+def _fence_untrusted_rows(rows):
+    """SPEC §810: rows written by capture (sessions and lessons, `trust: untrusted`) leave a general read as fenced DATA,
+    so every client (MCP, apps, scripts) gets the same protection. Other rows are returned as they are."""
+    from .capture import fence
+    out = []
+    for m in rows:
+        meta = (m.get("metadata") or {}) if isinstance(m, dict) else {}
+        if meta.get("trust") == "untrusted" or meta.get("type") in ("coding_lesson", "coding_session"):
+            m = {**m, "memory": fence(m.get("memory") or ""), "metadata": {**meta, "trust": "untrusted"}}
+        out.append(m)
+    return out
+
+
 # ── Supersession trail (Graphiti-inspired): facts are invalidated, not lost.
 # Whenever mem0's ADD/UPDATE logic rewrites or deletes an existing memory, the
 # previous text is recorded as a #supersession journal entry — a permanent,
@@ -347,7 +360,7 @@ def search_memories(req: SearchRequest):
         fetch = req.limit * 5 if has_filters else max(req.limit * 2, 15)
         res = memory.search(req.query, filters={"user_id": norm_user(req.user_id, project_filtered=True)},
                             limit=fetch)
-        results = _exclude_agent_notes(_project_visible(res.get("results", [])))
+        results = _fence_untrusted_rows(_exclude_agent_notes(_project_visible(res.get("results", []))))
         # Retired ones out, and with them the supersession traces: they say "X has
         # been replaced by Y", so they contain the text of both and
         # resemble the question more than the answer does. Measured on 2026-08-01
@@ -408,7 +421,7 @@ def get_all(user_id: str = "", category: Optional[str] = None,
     try:
         # mem0's get_all caps at top_k=20 by default — pass it explicitly
         res = memory.get_all(filters={"user_id": norm_user(user_id, project_filtered=True)}, top_k=limit)
-        res = {**res, "results": [_prov.attach(m) for m in _exclude_agent_notes(_project_visible(res.get("results", [])))
+        res = {**res, "results": [_prov.attach(m) for m in _fence_untrusted_rows(_exclude_agent_notes(_project_visible(res.get("results", []))))
                                    if not ({"superseded", "archived"} & set((m.get("metadata") or {}).get("tags") or []))]}
         if category or project or type:
             results = [m for m in res.get("results", [])
@@ -424,7 +437,7 @@ def get_memory(memory_id: str, act = Depends(any_actor)):
         m = memory.get(memory_id)
         if not m: raise HTTPException(404, "memory not found")
         _guard_memory(act, m)
-        return _prov.attach(m)
+        return _prov.attach(_fence_untrusted_rows([m])[0])
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")
 

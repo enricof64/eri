@@ -8,7 +8,7 @@ import { welcomeState, coreState, isLinked, shouldShow, CORE } from '../js/welco
 const MINIMAL_HEALTH = { services: [
   { name: 'mem0-api', ok: true }, { name: 'eri-rag-api', ok: true },
   { name: 'postgres', ok: true }, { name: 'brain-assist', ok: true },
-  { name: 'agentmemory', ok: false }, { name: 'siyuan', ok: false },
+  { name: 'siyuan', ok: false },
   { name: 'monica', ok: false }, { name: 'reranker', ok: false },
 ] };
 const NOTHING_LINKED = { services: {

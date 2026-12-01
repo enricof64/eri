@@ -546,7 +546,7 @@ Off by default; see [image-generation.md](image-generation.md).
 | `RESEARCH_READER_URL` | no | (empty) | Optional reader service URL template with {url}; empty = direct fetch + Firecrawl only. Privacy note: sends URLs to the reader. |
 | Other `RESEARCH_*` env | no | — | Individual overrides: `RESEARCH_QUERIES_PER_ROUND`, `RESEARCH_MAX_QUERIES`, `RESEARCH_TRY_PER_QUERY`, `RESEARCH_EXTRACT_MIN_CHARS`, `RESEARCH_NOTE_CHARS`, `RESEARCH_REPORT_CHARS`, etc. (see SPEC §76.6) |
 
-## Agent memory (agentmemory behind agentmemory-gateway)
+## Agent memory (retired: agentmemory and its gateway are gone, SPEC §810)
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|

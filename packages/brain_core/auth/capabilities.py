@@ -16,7 +16,7 @@ import re
 from typing import FrozenSet, Iterable, Optional
 
 CAPABILITIES = ("memory.read", "memory.write", "tickets.read", "tickets.write",
-                "docs.read", "docs.write", "code.read")
+                "docs.read", "docs.write", "code.read", "code.capture")
 
 #: Always allowed: who am I, which spaces, health.
 _ALWAYS = (re.compile(r"^/v1/me/?$"), re.compile(r"^/v1/spaces/?$"), re.compile(r"^/health"),
@@ -25,6 +25,9 @@ _ALWAYS = (re.compile(r"^/v1/me/?$"), re.compile(r"^/v1/spaces/?$"), re.compile(
 _SPACE = r"/v1/spaces/[^/]+"
 _RULES = (
     # (path regex, capability for reads, capability for writes)
+    # SPEC §810: the coding-session capture routes, BEFORE the generic rule below,
+    # or a capture token would fall into memory.write.
+    (re.compile(r"^/v1/capture(/.*)?$"), "code.capture", "code.capture"),
     (re.compile(rf"^{_SPACE}/projects/[^/]+/docs(/.*)?$"), "docs.read", "docs.write"),
     (re.compile(rf"^{_SPACE}/projects/[^/]+/memories/?$"), "memory.read", "memory.write"),
     (re.compile(rf"^{_SPACE}/(tickets|attachments)(/.*)?$"), "tickets.read", "tickets.write"),
@@ -37,6 +40,11 @@ _RULES = (
 #: POSTs that only read.
 _READ_POSTS = (re.compile(r"^/v1/memories/search/?$"), re.compile(r"^/v1/ask/?$"),
                re.compile(r"^/v1/search/?$"))
+
+
+#: The only capability an unbound token (no space) may carry (SPEC §810): it
+#: can only narrow what the token reaches, never widen it.
+UNBOUND_OK = frozenset({"code.capture"})
 
 
 def clean(values: Optional[Iterable[str]]) -> Optional[FrozenSet[str]]:

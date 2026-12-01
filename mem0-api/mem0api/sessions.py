@@ -68,6 +68,11 @@ def _recent_identical_session(cur, content: str, user_id: str) -> Optional[str]:
 
 @router.post("/v1/sessions/")
 def add_session(req: SessionRequest):
+    """Records a session (see `record_session`); the caller must be able to write for `req.user_id`."""
+    return record_session(req, require_writable_user(req.user_id))
+
+
+def record_session(req: SessionRequest, user: str):
     """Records a session, without duplicating it if it arrives twice.
 
     Two keys, in order: the `session_id` when the client sends it, otherwise
@@ -112,9 +117,10 @@ def add_session(req: SessionRequest):
         # `type` stays "coding_session" for all: it is the key that list_sessions and
         # half the system filter on, changing it would break the consumers.
         # `session_type` is the finer information, alongside and not instead.
+        if "capture" in (req.tags or []):
+            meta["trust"] = "untrusted"      # SPEC §810: written by a summariser reading a transcript: recalled as DATA
         if req.session_type and req.session_type != "coding_session":
             meta["session_type"] = req.session_type
-        user = require_writable_user(req.user_id)
         if req.session_id:
             meta["session_id"] = req.session_id
             lock_key = f"coding_session:{user}:{req.session_id}"
@@ -169,7 +175,7 @@ def list_sessions(user_id: str = "", project: Optional[str] = None, limit: int =
         return {"results": _project_visible([
             {"id": str(r[0]), "memory": r[1],
              "metadata": {"project": r[2], "tags": r[3], "source_ui": r[4],
-                          "session_id": r[6]},
+                          "session_id": r[6], **({"trust": "untrusted"} if "capture" in (r[3] or []) else {})},
              "created_at": r[5]} for r in rows])}
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")
@@ -204,7 +210,7 @@ def update_session_project(session_id: str, req: SessionPatch):
     conn = get_pg_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("""SELECT payload->>'data', payload->>'user_id' FROM mem0_memories
+            cur.execute("""SELECT payload->>'trust', payload->>'data', payload->>'user_id' FROM mem0_memories
                            WHERE id::text = %s AND payload->>'type' = 'coding_session'""",
                         (session_id,))
             row = cur.fetchone()
@@ -212,12 +218,16 @@ def update_session_project(session_id: str, req: SessionPatch):
         conn.close()
     if not row:
         raise HTTPException(404, "session not found")
-    _actor().ensure_write(norm_user(row[1] or ""))
-    nuovo = _SESSION_PREFIX_RE.sub(f"[Coding session — {proj}]", row[0] or "")
+    data, owner = row[-2], row[-1]
+    trust = row[0] if len(row) == 3 else None
+    _actor().ensure_write(norm_user(owner or ""))
+    nuovo = _SESSION_PREFIX_RE.sub(f"[Coding session — {proj}]", data or "")
     try:
         # update() regenerates embedding and hash, and merges the metadata: the new
         # project and the new text stay consistent with each other and with the vector.
-        memory.update(session_id, text=nuovo, metadata={"project": proj})
+        # `trust` is carried explicitly: a re-tag must never turn an untrusted (capture) session into a trusted one
+        memory.update(session_id, text=nuovo, metadata={"project": proj,
+                                                        **({"trust": trust} if trust else {})})
     except Exception:
         print(traceback.format_exc()); raise HTTPException(500, "internal server error")
     return {"status": "updated", "id": session_id, "project": proj}

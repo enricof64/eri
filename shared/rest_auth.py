@@ -43,17 +43,54 @@ def current_scope() -> str:
     return _current_scope.get()
 
 
+# SPEC §810: a token narrowed to `code.capture` (mcp_tokens.capabilities) may
+# reach ONLY these paths. Checked here, at the front door, because the actor
+# resolver only runs on routes that ask who is calling: a route that never
+# does would be open to any capture token with a valid scope.
+CAPTURE_ONLY_PREFIXES = ("/v1/capture/",)          # prefixes, ending in "/"
+CAPTURE_ONLY_EXACT = ("/v1/me", "/v1/me/", "/health", "/health/")
+_CAPTURE_CAP = "code.capture"
+_caps: dict[str, bool] = {}     # token hash -> "capture-only"; filled by _verify_hash
+
+
+def capture_only_allows(path: str) -> bool:
+    """On a SEGMENT boundary: `/v1/me` is not a prefix of `/v1/memories`, `/health` not of `/healthz`."""
+    p = path or ""
+    return p in CAPTURE_ONLY_EXACT or any(p.startswith(x) for x in CAPTURE_ONLY_PREFIXES)
+
+
+_UNDEFINED_COLUMN = "42703"      # PostgreSQL SQLSTATE: the `capabilities` column (0009) does not exist
+
+
 def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
     conn = conn_factory()
     try:
         with conn, conn.cursor() as cur:
-            cur.execute(
-                "UPDATE mcp_tokens SET last_used_at=now() "
-                "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
-                "RETURNING user_scope", (token_hash,))
-            row = cur.fetchone()
+            try:
+                cur.execute(
+                    "UPDATE mcp_tokens SET last_used_at=now() "
+                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
+                    "RETURNING user_scope, capabilities", (token_hash,))
+                row = cur.fetchone()
+            except Exception as e:
+                if getattr(e, "pgcode", None) != _UNDEFINED_COLUMN:
+                    raise           # ANY other failure denies (fail closed); only a missing column falls back
+                conn.rollback()     # schema without the capabilities column (0009)
+                cur.execute(
+                    "UPDATE mcp_tokens SET last_used_at=now() "
+                    "WHERE token_hash=%s AND (expires_at IS NULL OR expires_at > now()) "
+                    "RETURNING user_scope", (token_hash,))
+                row = cur.fetchone()
             if not row:
+                _caps.pop(token_hash, None)
                 return None
+            caps = row[1] if len(row) > 1 else None
+            # Any capability set that includes capture is capture-ONLY here: the
+            # minting route never mixes it with another one.
+            if isinstance(caps, (list, tuple)) and _CAPTURE_CAP in caps:
+                _caps[token_hash] = True
+            else:
+                _caps.pop(token_hash, None)
             # Uno scope NULL/vuoto non è una concessione ma un dato malformato:
             # niente ripiego su "all" (era `row[0] or "all"`).
             scope = (row[0] or "").strip().lower()
@@ -128,9 +165,13 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
         if MODE == "off" or request.method == "OPTIONS" or request.url.path in public:
             return await call_next(request)
 
+        if len(request.headers.getlist("authorization")) > 1:
+            from fastapi.responses import JSONResponse     # two credentials: which one is meant? neither
+            return JSONResponse({"detail": "more than one Authorization header"}, status_code=400)
         auth = request.headers.get("authorization", "")
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         scope = None
+        failed = False
         if token:
             h = hashlib.sha256(token.encode()).hexdigest()
             now = time.time()
@@ -142,11 +183,22 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
                     scope = _verify_hash(conn_factory, h)
                 except Exception as e:
                     log.warning(f"token verify error: {e}")
-                    scope = None  # fail closed in enforce, noisy in log mode
-                if len(_cache) > 1000:
-                    _cache.clear()
-                _cache[h] = (now + CACHE_TTL, scope)
+                    scope, failed = None, True      # fail closed in enforce, noisy in log mode
+                if not failed:                       # a failure is never remembered, as a grant or as a denial
+                    if len(_cache) > 1000:
+                        _cache.clear()
+                    _cache[h] = (now + CACHE_TTL, scope)
 
+        if scope and token and _caps.get(h) and not capture_only_allows(request.url.path):
+            from fastapi.responses import JSONResponse
+            log.warning(f"REST auth: capture-only token refused on {request.method} {request.url.path}")
+            return JSONResponse({"detail": "this token is not allowed to do that"}, status_code=403,
+                                headers={"X-Error-Code": "token.capability"})
+        if failed and MODE != "enforce" and _caps.get(h) and not capture_only_allows(request.url.path):
+            # log mode lets requests through (also while the database is still being created: first start), but a
+            # token KNOWN to be capture-only whose lookup failed is still held to the capture routes
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "token could not be verified"}, status_code=401)
         if scope:
             scope_token = _current_scope.set(scope)
             try:

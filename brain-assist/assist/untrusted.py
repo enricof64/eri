@@ -168,3 +168,13 @@ def cap(name: str, text: str, declared: Optional[int] = None) -> str:
     room = max(MIN_MAX_CHARS // 2, n - len(truncation_note(n, len(text))) - len(CLOSE) - 8)
     cut = shorten(text, room)
     return f"{cut}\n{truncation_note(room, len(text))}"
+
+
+# ── recalled capture data (SPEC §810) ────────────────────────────────────────
+# mem0-api fences rows written by session capture with `<<<ERI-RECALLED-DATA-<nonce> ...>>>` markers. A consumer that
+# builds its own data block (`wrap_untrusted`) peels those first, so a length cap can never cut a marker in half.
+_RECALLED = re.compile(r"<<<ERI-RECALLED-DATA-[0-9a-f]{16} (?:BEGIN[^\n]*|END)>>>")
+
+
+def unfence_recalled(text: str) -> str:
+    return _RECALLED.sub("", str(text or "")).strip()

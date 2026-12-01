@@ -17,8 +17,3 @@ noop-bridge/compose.example.yml | image-floating | eri/noop-bridge:latest | exam
 # Opt-in build arg, empty by default: the operator chooses the packages (and
 # the Dockerfile comment shows them pinned). Nothing floats in the published image.
 mem0-ingest/Dockerfile | pip-variable | INGEST_EXTRAS | opt-in copyleft extras chosen at build time by the operator; empty in published images
-
-# agentmemory/ was just rewritten by PR #225 (versions of agentmemory, iii and
-# iii-sdk pinned and cross-checked there). The iii engine is now pinned by
-# digest; node:22-slim has a digest but still floats by tag (follow-up).
-agentmemory/Dockerfile | from-unpinned | FROM node:22-slim | TODO follow-up: node:22.23.3-bookworm-slim@sha256:… (same Node as the running image)

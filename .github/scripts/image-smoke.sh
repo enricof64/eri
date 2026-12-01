@@ -121,10 +121,6 @@ case "$SVC" in
     imports --path /app/packages --optional extract_msg --optional pymupdf --optional fitz ingest
     import_ "${FAKE[@]}" -- ingest
     ;;
-  agentmemory-gateway)
-    imports gateway
-    import_ "${FAKE[@]}" -- gateway
-    ;;
   brain-assist)
     imports assist.main
     import_ "${FAKE[@]}" -- assist.main
@@ -196,9 +192,6 @@ case "$SVC" in
     # run a tiny program for real; a bare `cc --version` would pass even with
     # a compiler that cannot actually link.
     cmd sh -c 'echo "int main(void){return 0;}" > /tmp/t.c && cc /tmp/t.c -o /tmp/t && /tmp/t && echo "cc link ok"'
-    ;;
-  agentmemory)
-    cmd sh -c 'iii --version && agentmemory --version'
     ;;
   *)
     echo "::error::no smoke test for image '$SVC': add a case to .github/scripts/image-smoke.sh" >&2

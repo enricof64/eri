@@ -71,9 +71,6 @@ def check(env: Dict[str, str]) -> List[Tuple[str, str]]:
             found.append((sev, f"{var}={spec}: {what} is reachable from the network. "
                                "Put TLS and authentication in front of it, or set it back to "
                                f"{default} (docs/operate/hardening.md)."))
-    bind = get("SB_AGENTMEM_BIND", "127.0.0.1")
-    if not is_loopback_publish(bind + ":0"):
-        found.append(("warning", f"SB_AGENTMEM_BIND={bind}: the agent memory gateway is reachable from the network."))
     mode = get("REST_AUTH_MODE", "log").lower()
     if mode != "enforce":
         found.append(("warning", f"REST_AUTH_MODE={mode or 'log'}: requests without a token are not refused. "

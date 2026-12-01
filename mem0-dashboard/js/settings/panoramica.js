@@ -36,15 +36,13 @@ async function serviceStatus() {
     const d = await api('/v1/health/services');
     if (Array.isArray(d?.services) && d.services.length) return d.services;
   } catch { /* older backend: falls back below */ }
-  const [memOk, ragOk, amOk] = await Promise.all([
+  const [memOk, ragOk] = await Promise.all([
     probe('/api/health'),
     probe(`${RAG}/sources?user_id=${encodeURIComponent(state.user || state.primary || 'owner')}`),
-    probe('/api/agentmemory/agentmemory/health'),
   ]);
   return [
     { name: 'mem0-api', ok: memOk },
     { name: 'eri-rag-api', ok: ragOk },
-    { name: 'agentmemory', ok: amOk },
   ];
 }
 

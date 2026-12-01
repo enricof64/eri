@@ -39,7 +39,7 @@ from mem0api import (  # noqa: E402
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect,
-    impersonation, phone_sms, agent_notes, proposals, lifecycle,
+    impersonation, phone_sms, agent_notes, proposals, lifecycle, capture,
 )
 
 # Registration order = the order of the routes in the single-file server.
@@ -48,10 +48,11 @@ ROUTERS = (
     transformations, status, memory_review, proposals, lifecycle, history, factkey_restore, factkey_policies, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, google_connect, impersonation, phone_sms, agent_notes,
+    calendar, today, feeds, google_connect, impersonation, phone_sms, agent_notes, capture,
 )
 for _module in ROUTERS:
     app.include_router(_module.router)
+app.add_middleware(capture.BodyLimit)      # SPEC §810: a capture body is size-checked before it is read
 
 # Warm the home page's slow aggregates (stats, CRM birthday index) after a
 # restart and keep them warm: no request should pay for a cold cache.

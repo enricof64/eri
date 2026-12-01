@@ -29,9 +29,6 @@ graphify-global/
 monica/
 hf-cache/
 codegraph-data/
-agentmemory-data/
-agentmemory/state_store.db/
-agentmemory/stream_store/
 vdirsyncer/status/
 
 # ── Segreti ─────────────────────────────────────────────────────────────────
@@ -68,14 +65,13 @@ node_modules/
 
 # ── Non servono a nessun runtime ────────────────────────────────────────────
 # Services copied as a whole directory (mem0-api, mem0-ingest, eri-rag-api,
-# agentmemory-gateway, mem0-mcp, eri-coding-mcp): their tests and fixtures
+# mem0-mcp, eri-coding-mcp): their tests and fixtures
 # stay out of the image. Anchored per service on purpose: the tests inside
 # packages/ stay in (see below).
 mem0-api/tests/
 mem0-ingest/fixtures/
 mem0-ingest/test_*.py
 eri-rag-api/test_*.py
-agentmemory-gateway/tests/
 mem0-mcp/tests/
 eri-coding-mcp/tests/
 # tests/ è alla radice; i test dentro packages/ (test_auth.py, test_registry.py)

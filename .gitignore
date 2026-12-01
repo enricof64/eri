@@ -16,9 +16,6 @@ integrations/hermes/second-brain/trace.log
 # Un segreto si ruota; i dati di terzi pubblicati non si ritirano più.
 monica/
 vdirsyncer/status/
-agentmemory/state_store.db/
-agentmemory/stream_store/
-agentmemory-data/
 codegraph-data/
 backup-*.json
 

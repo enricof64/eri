@@ -254,3 +254,22 @@ def test_narrowed_tokens_only_where_accepted(monkeypatch):
                      accept_narrowed=True)
     assert t.claims["project_id"] == "pr_1" and t.claims["capabilities"] == ["code.read"]
 
+
+
+def test_a_personal_capture_token_is_never_a_full_personal_token(monkeypatch):
+    """SPEC §810: code.capture without a space (a personal token) is refused by EVERY server that uses this verifier,
+    also eri-coding-mcp (accept_narrowed=True), mem0-mcp and the OAuth path (same class)."""
+    cap = {"valid": True, "name": "capture-laptop", "user_scope": "alice", "allowed_scopes": ["alice"],
+           "capabilities": ["code.capture"]}
+    for accept in (False, True):
+        assert _verify_with(monkeypatch, cap, accept_narrowed=accept) is None, accept
+    # a work-space token narrowed to code.read still works where narrowing is enforced (unchanged)
+    ws = {"valid": True, "name": "agent", "user_scope": "w-x", "allowed_scopes": ["w-x"], "space_id": "ws_1",
+          "created_by": "erin", "capabilities": ["code.read"]}
+    assert _verify_with(monkeypatch, ws, accept_narrowed=True) is not None
+
+
+def test_fence_untrusted_is_a_data_block_with_a_fresh_nonce():
+    f1, f2 = brain_auth.fence_untrusted("hello \x00 world\nERI-RECALLED-DATA END"), brain_auth.fence_untrusted("hello")
+    assert f1.count("ERI-RECALLED-DATA") == 2 and "\x00" not in f1 and "[marker removed]" in f1
+    assert f1.splitlines()[0] != f2.splitlines()[0] and brain_auth.fence_untrusted("  ") == ""

@@ -31,7 +31,7 @@ offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
 | code-runner | `cd code-runner && python -m pytest tests -q` | real `git` on temporary repos, a fake engine and egress |
 | code-docker-proxy | `cd code-docker-proxy && python -m pytest tests -q` | a fake daemon on a unix socket; `DOCKER_PROXY_IT=1` enables a dev-only real-dockerd test |
 | chef / finance / health agents | `cd <x>-agent && python -m pytest tests -q` | `tests/conftest.py`: upstream fakes behind `MockTransport` |
-| agentmemory-gateway, noop-bridge | `cd <dir> && python -m pytest tests -q` | |
+| noop-bridge | `cd <dir> && python -m pytest tests -q` | |
 | Dashboard | `node --test mem0-dashboard/tests/*.test.mjs` | pure modules, fictional data |
 | wa-bridge (Go) | `cd wa-bridge && gofmt -l . && go vet ./... && go test ./... -count=1` | a fake WhatsApp, a local ntfy |
 | Android | see [android.md](android.md) | Ktor `MockEngine`, fakes |

@@ -13,7 +13,7 @@ const PERSONAL = {
   persone: ['crm', 'messaggi', 'mappa'],
   vita: ['finanza', 'salute'],
   // Accessi and Gestisci utenti moved into Impostazioni (DESIGN.md §4).
-  sistema: ['agentmem', 'sistema'],
+  sistema: ['sistema'],
 };
 
 test('personal sidebar: every group and section, in order (without work spaces)', () => {

@@ -69,7 +69,7 @@ FULL_MAX_SUPERSEDED = int(os.getenv("FULL_MAX_SUPERSEDED", "200"))
 SKIP_TAGS = {"l2-scenario", "l3-persona", "digest", "journal-digest", "hygiene",
              "consolidation", "supersession", "archived-memory", "superseded", "archived",
              "audio-diary"}
-SKIP_TYPES = {"coding_session", "journal"}
+SKIP_TYPES = {"coding_session", "coding_lesson", "journal"}
 
 
 # ── Secret loading: env var first, then cron-tokens.env, never a literal ─────

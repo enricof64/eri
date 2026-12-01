@@ -202,6 +202,14 @@ def _verify_mcp(token: str) -> Optional[dict]:
                        "allowed_scopes": list(active.readable),
                        "writable_scopes": [w for w in active.writable if w in active.readable],
                        "primary": registry().get("primary") or ""}
+    elif row and scope and "code.capture" in (list(row[5]) if len(row) > 5 and row[5] is not None else []):
+        # SPEC §810: a personal capture token is its own person and nothing else (same verdict as mem0-api's verify);
+        # the capabilities travel with it so every consumer of this verdict can confine it
+        one = [x.strip() for x in scope.split("+") if x.strip()][:1]
+        if one and scope != "all":
+            verdict = {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
+                       "writable_scopes": one, "primary": registry().get("primary") or "",
+                       "capabilities": sorted(row[5])}
     elif row and scope:
         allowed: List[str] = ["all"] if scope == "all" else []
         writable: List[str] = []
@@ -218,6 +226,8 @@ def _verify_mcp(token: str) -> Optional[dict]:
                    "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
         if scope != "all":
             verdict["writable_scopes"] = [w for w in writable if w in allowed]
+        if len(row) > 5 and row[5] is not None:
+            verdict["capabilities"] = sorted(row[5])        # defence in depth: the verdict never hides a narrowing
     if len(_MCP_VERDICTS) > 1000:
         _MCP_VERDICTS.clear()
     _MCP_VERDICTS[h] = (now + 60, verdict)

@@ -21,7 +21,7 @@ describe("module registry (SPEC §791)", () => {
 });
 
 describe("module registry: the session phase", () => {
-  it("lists the session modules in order (advisor hints, web, .claude files, security review, scheduler, project rules)", () => {
-    assert.deepEqual(modulesOf("session").map((m) => m.name), ["advisor-hints", "web", "claude-compat", "security-review", "scheduler", "project-rules"]);
+  it("lists the session modules in order (advisor hints, web, .claude files, docs, security review, scheduler, project rules)", () => {
+    assert.deepEqual(modulesOf("session").map((m) => m.name), ["advisor-hints", "web", "claude-compat", "docs", "security-review", "scheduler", "project-rules"]);
   });
 });

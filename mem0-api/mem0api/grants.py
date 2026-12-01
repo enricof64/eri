@@ -138,6 +138,9 @@ def whoami(act = Depends(any_actor)):
     """Identity of the current user — the dashboard builds self-service
     on it: whoever is not an administrator sees and edits only their own
     links."""
+    if getattr(act, "capabilities", None):
+        # a token narrowed to some capabilities (code.capture): identity only, no registry, memberships or spaces
+        return {"user_id": act.user_id, "via": act.via, "capabilities": sorted(act.capabilities)}
     from .mounts import _spaces_router  # lazy: mounts is loaded after this module
     d = registry()["users"].get(act.user_id, {})
     memberships = _memberships(act.user_id)

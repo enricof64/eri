@@ -144,6 +144,11 @@ async def _collect_mem0(query: str, layers: Dict[str, List[Dict]], uid: str) -> 
             "meta": {k: meta.get(k) for k in
                      ("tags", "category", "project", "title", "source", "doc_id") if meta.get(k)},
         }
+        if meta.get("trust") == "untrusted" or meta.get("type") == "coding_lesson":
+            # SPEC §810: written by a summariser reading a transcript: shown as fenced DATA, never as a statement of fact
+            from .capture import fence as _fence
+            item["text"] = _fence(item["text"])
+            item["meta"]["trust"] = "untrusted"
         if layer == "memory":
             # SPEC §166: where the fact comes from, for the client's label
             item["provenance"] = _prov.of(m)

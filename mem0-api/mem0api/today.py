@@ -142,9 +142,11 @@ async def timeline_overview(user_id: str = "",
             if not day or day < start_s or day > end_s:
                 continue
             meta = s.get("metadata") or {}
+            from .capture import fence as _fence
+            raw_text = (s.get("memory") or "")[:600]
             items.append({"type": "coding_session", "id": s.get("id"), "date": day,
                           "title": meta.get("project"),
-                          "text": (s.get("memory") or "")[:600],
+                          "text": _fence(raw_text) if meta.get("trust") == "untrusted" else raw_text,
                           "meta": {"project": meta.get("project"),
                                    "session_id": meta.get("session_id")}})
         return items

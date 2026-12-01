@@ -132,7 +132,9 @@ def _rate(p: Principal) -> None:
 
 
 def _clip(v: Any, n: int = MAX_TEXT) -> str:
-    s = " ".join(str(v or "").split())
+    # the server's capture fence (SPEC §810) is peeled FIRST: a cap must never cut a marker in half; the one data block
+    # the model reads is `wrap_untrusted`, built from already-clipped text
+    s = " ".join(untrusted.unfence_recalled(v).split())
     return s if len(s) <= n else s[:n].rstrip() + " […]"
 
 

@@ -9,7 +9,7 @@ from typing import Optional
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
-from brain_auth import DEFAULT_USER, effective_user, token_scopes
+from brain_auth import DEFAULT_USER, effective_user, fence_untrusted, token_scopes
 from brain_oauth import build_auth, register_oauth_routes
 
 # architecture.py sta accanto a questo file (nel container: /app); i test
@@ -533,7 +533,7 @@ async def recall_coding_sessions(project: str = "", user_id: str = DEFAULT_USER,
             meta = s.get("metadata") or {}
             lines.append(
                 f"--- {meta.get('project','?')} | {s.get('created_at','')[:16]} ---\n"
-                f"{s.get('memory','')}"
+                f"{fence_untrusted(s.get('memory','')) if meta.get('trust') == 'untrusted' else s.get('memory','')}"
             )
         return "\n\n".join(lines)
 
@@ -566,7 +566,8 @@ async def search_coding_sessions(query: str, project: str = "",
         if not results:
             return "No matching coding sessions."
         return "\n\n".join(
-            f"[{m.get('id','?')[:8]}] (score: {m.get('score',0):.2f})\n{m.get('memory','')}"
+            f"[{m.get('id','?')[:8]}] (score: {m.get('score',0):.2f})\n"
+            f"{m.get('memory','')}"                 # /v1/memories/search/ already fences capture rows (SPEC §810)
             for m in results)
 
 

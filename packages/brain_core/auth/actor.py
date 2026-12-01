@@ -609,7 +609,9 @@ class ActorResolver:
         # SPEC §65: a space token may be narrowed to one project and to some
         # capabilities (absent = as before)
         project = str(data.get("project_id") or "").strip() if bound else ""
-        caps = data.get("capabilities") if bound else None
+        # (SPEC §810: an unbound token may carry `code.capture` only; the
+        # minting route refuses anything else, and capabilities only narrow)
+        caps = data.get("capabilities")
         caps = frozenset(str(c).strip().lower() for c in caps if str(c).strip()) \
             if isinstance(caps, (list, tuple)) else None
         return Actor(user_id=user_id, is_admin=False, via=VIA_MCP_TOKEN,

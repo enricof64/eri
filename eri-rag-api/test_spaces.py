@@ -269,3 +269,15 @@ def test_documents_query_work_scope_unreachable_outside_its_space(client):
     assert r.status_code == 200 and SC in repr(ti.CONN.executed)
     r = client.post("/v1/documents/query", json={"user_id": "bob"}, headers=h)
     assert r.status_code == 403
+
+
+def test_a_capture_token_is_one_person_and_keeps_its_capabilities_here(monkeypatch):
+    """SPEC §810 defence in depth: the verdict never expands a capture token and never drops its narrowing."""
+    srv._MCP_VERDICTS.clear()
+    monkeypatch.setattr(srv, "registry", lambda force=False: REG)
+    monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("capture-x", "bob+family", "", "bob", "", ["code.capture"])))
+    v = ti.REAL_VERIFY("sbmcp_cap1")
+    assert v["allowed_scopes"] == ["bob"] and v["writable_scopes"] == ["bob"] and v["capabilities"] == ["code.capture"]
+    srv._MCP_VERDICTS.clear()
+    monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("plain", "bob", "", "bob", "", ["memory.read"])))
+    assert ti.REAL_VERIFY("sbmcp_cap2")["capabilities"] == ["memory.read"]

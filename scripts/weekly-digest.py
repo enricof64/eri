@@ -51,7 +51,8 @@ def main():
     today = date.today()
     mems = api(f"/v1/memories/?user_id={USER}").get("results", [])
     mem_lines = "\n".join(f"- {m.get('memory','')}" for m in mems
-                          if (m.get("metadata") or {}).get("type") not in ("coding_session",))[:12000]
+                          if (m.get("metadata") or {}).get("type") not in ("coding_session", "coding_lesson")
+                          and (m.get("metadata") or {}).get("trust") != "untrusted")[:12000]
     week_ago = (today - timedelta(days=14)).isoformat()
     journal = api(f"/v1/journal/?user_id={USER}&date_from={week_ago}&limit=30").get("results", [])
     jr_lines = "\n".join(f"- {e.get('memory','')}" for e in journal

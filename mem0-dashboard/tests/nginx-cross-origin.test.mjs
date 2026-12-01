@@ -24,13 +24,13 @@ const injects = b => /proxy_set_header\s+X-Admin-Token\s+\$brain_admin_token/.te
 
 test('every proxy location that injects a token has the cross-origin refusal', () => {
   const inj = locations().filter(l => injects(l.body) && !/^\s*internal;/m.test(l.body));
-  assert.ok(inj.length >= 4, 'expected /api/, /rag/, ask/answer and agentmemory, got ' + inj.map(l => l.head));
+  assert.ok(inj.length >= 3, 'expected /api/, /rag/ and ask/answer, got ' + inj.map(l => l.head));
   for (const l of inj) assert.match(l.body, /if \(\$assist_cross_origin\) \{ return 403; \}/, l.head);
 });
 
 test('the named locations are among them (a regex change cannot silently empty the check)', () => {
   const heads = locations().filter(l => injects(l.body)).map(l => l.head);
-  for (const h of ['/api/', '/api/v1/ask/answer', '/rag/', '/api/agentmemory/']) assert.ok(heads.includes(h), h);
+  for (const h of ['/api/', '/api/v1/ask/answer', '/rag/']) assert.ok(heads.includes(h), h);
 });
 
 test('the map: no Origin or Origin == Host passes, anything else is refused', () => {

@@ -95,7 +95,8 @@ def llm(prompt, max_tokens=12000):
 def review(user):
     with urllib.request.urlopen(f"{MEM0_API}/v1/memories/?user_id={user}", timeout=30) as r:
         mems = json.load(r).get("results", [])
-    mems = [m for m in mems if (m.get("metadata") or {}).get("type") not in ("coding_session", "journal")
+    mems = [m for m in mems if (m.get("metadata") or {}).get("type") not in ("coding_session", "coding_lesson", "journal")
+            and (m.get("metadata") or {}).get("trust") != "untrusted"
             # synthesized layers (hierarchy.py) intentionally overlap the atoms they summarize
             and not ({"l2-scenario", "l3-persona"} & set((m.get("metadata") or {}).get("tags") or []))]
     if len(mems) < 5:
@@ -184,7 +185,7 @@ def archive_pass(user):
     cands = {}
     for m in mems:
         meta = m.get("metadata") or {}
-        if meta.get("type") in ("coding_session", "journal"):
+        if meta.get("type") in ("coding_session", "coding_lesson", "journal") or meta.get("trust") == "untrusted":
             continue
         tags = set(meta.get("tags") or [])
         if (KEEP_TAGS | _RETIRED) & tags:

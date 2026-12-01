@@ -3,6 +3,7 @@
 import hashlib
 import memory_access
 import os
+import rest_auth
 import re
 import secrets
 import spaces as _spaces_api
@@ -101,8 +102,24 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
                             headers={"X-Error-Code": "token.bound_cannot_mint"})
     project_id = (req.project_id or "").strip()
     caps = None
+    capture_only = False
     if project_id or req.capabilities is not None:
-        if not space_id:
+        from brain_core.auth import capabilities as _caps0
+        try:
+            cleaned = _caps0.clean(req.capabilities) if req.capabilities is not None else None
+        except ValueError:
+            cleaned = None
+        has_capture = bool(cleaned) and "code.capture" in cleaned
+        wants_capture = has_capture and cleaned == _caps0.UNBOUND_OK
+        if has_capture and (space_id or project_id or cleaned != _caps0.UNBOUND_OK):
+            raise HTTPException(422, "code.capture stands alone: a capture token is personal (no work space, no project) "
+                                     "and carries no other capability (clear the X-Brain-Space header and space_id)",
+                                headers={"X-Error-Code": "token.capture_personal"})
+        if wants_capture and getattr(rest_auth, "MODE", "") != "enforce":
+            raise HTTPException(409, "capture tokens need REST_AUTH_MODE=enforce on this server",
+                                headers={"X-Error-Code": "token.capture_needs_enforce"})
+        capture_only = wants_capture and not space_id and not project_id
+        if not space_id and not capture_only:
             raise HTTPException(422, "project_id and capabilities need a space token (space_id)",
                                 headers={"X-Error-Code": "token.binding_needs_space"})
         from brain_core.auth import capabilities as _caps
@@ -110,7 +127,19 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             caps = _caps.clean(req.capabilities)
         except ValueError as e:
             raise HTTPException(422, str(e), headers={"X-Error-Code": "token.bad_capabilities"})
-    if space_id:
+    if capture_only:
+        # SPEC §810: a capture token belongs to ONE person (the issuer), never
+        # to their groups or to 'all', and is not an agent token.
+        if req.agent or req.agent_scope or (req.user_scope or "@me").strip().lower() not in ("@me", "", act.user_id):
+            raise HTTPException(422, "a capture token takes no user_scope or agent",
+                                headers={"X-Error-Code": "token.capture_exclusive"})
+        scope = act.user_id
+        if req.expires_days is None or req.expires_days <= 0:
+            req.expires_days = 90
+        if req.expires_days > 365:
+            raise HTTPException(422, "a capture token lasts at most 365 days",
+                                headers={"X-Error-Code": "token.capture_expiry"})
+    elif space_id:
         scope = _space_token_scope(act, space_id, req, project_id)
     elif req.agent or req.agent_scope:
         # An agent's token: a single agent scope of the owner, never 'all'.
@@ -148,7 +177,11 @@ def create_mcp_token(req: TokenCreateRequest, act = Depends(any_actor)):
             cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (name,))
             if cur.fetchone():
                 raise HTTPException(409, f"a token named '{name}' already exists — revoke it first")
-            if space_id and (project_id or caps is not None):
+            if capture_only:
+                days = str(req.expires_days)       # validated above: 1..365, default 90, never forever
+                cur.execute(_spaces_api.TOKEN_INSERT_CAPS_SQL,
+                            (name, token_hash, prefix, scope, issuer, days, days, sorted(caps)))
+            elif space_id and (project_id or caps is not None):
                 # SPEC §65: the 0009 columns, only for a narrowed space token
                 days = str(req.expires_days) if req.expires_days and req.expires_days > 0 else None
                 cur.execute(_spaces_api.TOKEN_INSERT_BOUND_SQL,
@@ -356,6 +389,16 @@ def verify_mcp_token(req: TokenVerifyRequest):
                 "allowed_scopes": list(active.readable),
                 "writable_scopes": [w for w in active.writable if w in active.readable],
                 "primary": default_user()}
+    # SPEC §810: an unbound token may carry `code.capture`; it is returned so the
+    # actor resolver and the REST middleware can confine it.
+    ub_caps = ({"capabilities": sorted(row[5])} if len(row) > 5 and row[5] is not None else {})
+    if "code.capture" in (ub_caps.get("capabilities") or []):
+        # a capture token is its own person and nothing else: no group, no agent scope, no reader grant
+        one = [p.strip().lower() for p in scope.split("+") if p.strip()][:1]
+        if scope == "all" or not one or one[0] not in known_users():      # an unknown or deactivated person: no token
+            return {"valid": False, "name": None, "user_scope": None}
+        return {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
+                "writable_scopes": one, "primary": default_user(), **ub_caps}
     if scope == "all":
         allowed = ["all"]
     else:
@@ -374,7 +417,7 @@ def verify_mcp_token(req: TokenVerifyRequest):
                "allowed_scopes": allowed, "primary": default_user(),
                # Where the token can WRITE ('reader' grants stay
                # out of it). brain_core.auth uses it for Actor.write_scopes.
-               "writable_scopes": [w for w in writable if w in allowed]}
+               "writable_scopes": [w for w in writable if w in allowed], **ub_caps}
         return out
     return {"valid": True, "name": row[0], "user_scope": scope,
-            "allowed_scopes": allowed, "primary": default_user()}
+            "allowed_scopes": allowed, "primary": default_user(), **ub_caps}

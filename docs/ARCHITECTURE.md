@@ -141,7 +141,7 @@ Discussions are off at the start.
 | `browser-agent/` | ERI's headless browser (Playwright) and its egress proxy | ADR 0009 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** | |
 | `matrix-login-proxy/`, `docker-compose.matrix.yml` | Matrix (ERI Message) support overlay | |
-| `agentmemory/`, `agentmemory-gateway/`, `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars and third-party add-ons | `docs/agentmemory.md` |
+| `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars and third-party add-ons | `docs/agentmemory.md` |
 | `integrations/` | Code that runs on *other* hosts: an optional Hermes memory plugin, a minimal broker-verifying tool server | |
 
 ### Clients
@@ -227,7 +227,7 @@ the phone's offline mode.
 
 How that shows up in the code (check each before relying on it):
 
-- **Compose profiles** gate optional services: `auth`, `agentmemory`,
+- **Compose profiles** gate optional services: `auth`,
   `browser`, `calendar`, `chef`, `code`, `convert`, `finance`, `health`,
   `rerank`, `search`, `whatsapp` (the `profiles:` lines of `docker-compose.yml`).
   ERI Code is a separate overlay file, and `code-hostd` a further profile.

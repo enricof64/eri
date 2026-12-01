@@ -67,8 +67,7 @@
 #                                   code-host, privilegiato)
 #      docker-compose.contacts.yml  Monica CRM + vdirsyncer (contatti
 #                                   Nextcloud ⇄ Monica)
-#  `agentmemory` resta fuori (immagine non pubblicata, licenza di iii): overlay
-#  in docs/agentmemory.md. `litellm`, `siyuan`, `paperless`… sono servizi TUOI:
+#  `litellm`, `siyuan`, `paperless`… sono servizi TUOI:
 #  li punti con le variabili del `.env`, non li avvia questo stack.
 #
 #  ── Profili opzionali ───────────────────────────────────────────────────────
@@ -77,7 +76,7 @@
 #      docker compose --profile code up -d    # codegraph, per il mondo codice
 #      docker compose --profile rerank up -d  # reranker (cross-encoder, ~5 GB)
 #      docker compose --profile whatsapp up -d  # wa-bridge, canale WhatsApp
-#      (anche: chef, finance, health, convert, browser, agentmemory — vedi
+#      (anche: chef, finance, health, convert, browser — vedi
 #      i blocchi dei servizi)
 #
 #  Installazione guidata del profilo minimo, su una macchina pulita:
@@ -247,7 +246,6 @@ services:
       MONICA_URL: ${MONICA_URL:-}
       SIYUAN_URL: ${SIYUAN_URL:-}
       WEALTHFOLIO_URL: ${WEALTHFOLIO_URL:-}
-      AGENTMEMORY_URL: ${AGENTMEMORY_URL:-}
       # Task di ciascuno (SPEC §36.11): /v1/ask, /v1/today, /v1/stats, /v1/tasks/*
       # leggono l'archivio di CHI chiede tramite brain-assist. Il token è lo
       # stesso INTERNAL_TOKEN di brain-assist; vuoto = task «non contabili»
@@ -721,10 +719,6 @@ services:
       # Voce e modello TTS della chat vocale del browser (/voice/). Vuoti = alloy / tts-1.
       VOICE_CHAT_VOICE: ${VOICE_CHAT_VOICE:-}
       VOICE_CHAT_MODEL: ${VOICE_CHAT_MODEL:-}
-      # /api/agentmemory/ → agentmemory-gateway. Deve coincidere con
-      # GATEWAY_TRUST_SECRET del gateway: è ciò che gli fa credere l'identità
-      # passata da nginx. Vuoto = la scheda AgentMem risponde 403 (fail-closed).
-      AGENTMEMORY_GATEWAY_SECRET: ${AGENTMEMORY_GATEWAY_SECRET:-}
       # Host names the admin port 8769 answers besides IP literals, localhost
       # and private LAN names (regex, e.g. `brain\.example\.com`). Others: 421,
       # the DNS rebinding guard of nginx.conf (#380).
@@ -759,7 +753,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 15s
-    # Nota sulle rotte /api/agentmemory/ e /api/codegraph/ di nginx: puntano a
+    # Nota sulla rotta /api/codegraph/ di nginx: punta a un
     # container che questo compose non avvia (vedi in fondo). Non impediscono
     # l'avvio — l'upstream è in una variabile, quindi nginx lo risolve solo
     # quando qualcuno chiama quella rotta, e chi non usa quelle schede non se ne
@@ -1180,9 +1174,6 @@ services:
     # healthcheck: nel Dockerfile (GET /health).
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  agentmemory-gateway — auth per persona davanti ad agentmemory (audit #10)
-  # ───────────────────────────────────────────────────────────────────────────
-  # ───────────────────────────────────────────────────────────────────────────
   #  gotenberg — file conversion for ERI's `convert_file` (SPEC §81), optional
   # ───────────────────────────────────────────────────────────────────────────
   # HTML/Markdown/text/images (Chromium) and office documents (LibreOffice) →
@@ -1400,40 +1391,6 @@ services:
       retries: 3
     networks: [browser, default]
 
-  # Gli agenti (Claude Code, Pi, Hermes, client agentmemory) NON parlano più con
-  # agentmemory:3111 ma con questo gateway, con un token «Collega un agente»
-  # (Accessi alle memorie). Ognuno scrive e legge solo la propria scope agente;
-  # l'amministratore vede tutto. Vedi docs/identity/agent-memory.md.
-  #
-  #   docker compose --profile agentmemory up -d agentmemory-gateway
-  #
-  # agentmemory stesso (non in questo file, vedi in fondo) va tenuto SENZA
-  # porte pubblicate — niente `3111:3111`, che lo apre a tutta la LAN — e con
-  # AGENTMEMORY_SECRET impostato uguale a quello qui sotto: così l'unica via
-  # per arrivarci è il gateway.
-  agentmemory-gateway:
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/agentmemory-gateway:${SB_TAG:-latest}
-    pull_policy: missing
-    build:
-      context: .
-      dockerfile: agentmemory-gateway/Dockerfile
-    profiles: ["agentmemory"]
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    environment:
-      AGENTMEMORY_UPSTREAM: ${AGENTMEMORY_UPSTREAM:-http://agentmemory:3111}
-      AGENTMEMORY_SECRET: ${AGENTMEMORY_SECRET:-}
-      BRAIN_API_URL: http://mem0-api:8050
-      GATEWAY_TRUST_SECRET: ${AGENTMEMORY_GATEWAY_SECRET:-}
-    ports:
-      # Gli agenti girano su altre macchine: la porta serve. Default loopback;
-      # per i portatili mettila sull'IP Tailscale/LAN (SB_AGENTMEM_BIND), mai
-      # su 0.0.0.0 con port-forward. Senza token il gateway risponde 401.
-      - "${SB_AGENTMEM_BIND:-127.0.0.1}:${SB_AGENTMEM_PORT:-3110}:3110"
-
   # ───────────────────────────────────────────────────────────────────────────
   #  wa-bridge — canale WhatsApp di ERI (SPEC §8.3), facoltativo
   # ───────────────────────────────────────────────────────────────────────────
@@ -1476,15 +1433,8 @@ services:
 #  (`vdirsyncer`, che stava qui, è in docker-compose.contacts.yml insieme a
 #  Monica: il suo config.tmpl punta a `http://monica:80`, e lì Monica c'è.)
 #
-#  `agentmemory` — dipendenza laterale (memoria dei coding agent), immagine non
-#  pubblicata per la licenza Elastic-2.0 di iii: si costruisce da
-#  agentmemory/ (versioni fissate, engine + worker avviati dalla CLI upstream,
-#  stato in /data) con l'overlay di docs/agentmemory.md (mem_limit 2g,
-#  stop_grace_period 30s, VIEWER_ALLOWED_ORIGINS).
-#  Nell'overlay: NESSUNA voce `ports:` (la 3111 pubblicata
-#  è il finding #10 dell'audit multi-utente: chiunque in LAN leggeva le memorie
-#  dei coding agent), AGENTMEMORY_SECRET impostato, stessa rete del gateway.
-#  Gli agenti passano da `agentmemory-gateway` (sopra, profilo agentmemory).
+#  (agentmemory, la vecchia memoria dei coding agent, è stata ritirata: la cattura
+#  delle sessioni è nativa, SPEC §810; nota storica in docs/agentmemory.md.)
 #
 #  Non è una dimenticanza: è la riga di confine fra "il compose dell'autore" e
 #  "un compose che funziona per chi clona".

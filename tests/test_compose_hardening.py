@@ -16,7 +16,7 @@ COMPOSE_FILES = [COMPOSE, ROOT / "docker-compose.dev.yml"]
 
 # Services whose image runs as a non-root USER and listens on a port >= 1024:
 # they need no capability at all, so they drop every one.
-CAP_DROP_SERVICES = {"chef-agent", "finance-agent", "health-agent", "agentmemory-gateway"}
+CAP_DROP_SERVICES = {"chef-agent", "finance-agent", "health-agent"}
 
 # Services allowed to run privileged, add capabilities or mount the Docker
 # socket, each with the reason. Empty on purpose: the services that do need

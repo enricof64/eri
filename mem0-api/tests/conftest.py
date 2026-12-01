@@ -134,6 +134,7 @@ class FakeDB:
     def __init__(self):
         self.handler = None
         self.executed: list = []
+        self.rowcount = None        # a handler may set it: the cursor's rowcount after the statement
 
     def rows(self, sql, params):
         self.executed.append((sql, params))
@@ -168,7 +169,9 @@ class FakeCursor:
         self.rowcount = 1
 
     def execute(self, sql, params=None):
+        FAKE_DB.rowcount = None
         self._rows = list(FAKE_DB.rows(sql, params))
+        self.rowcount = 1 if FAKE_DB.rowcount is None else FAKE_DB.rowcount
 
     def executemany(self, sql, seq):
         for p in seq:
@@ -251,6 +254,7 @@ class FakeMemory:
         self.calls.append(("add", user_id))
         mid = f"m{len(self.store) + 1}"
         self.seed(mid, user_id, messages[0]["content"])
+        self.store[mid]["metadata"] = dict(metadata or {})
         return {"results": [{"id": mid, "memory": messages[0]["content"], "event": "ADD"}]}
 
     def search(self, query, filters=None, limit=10):
