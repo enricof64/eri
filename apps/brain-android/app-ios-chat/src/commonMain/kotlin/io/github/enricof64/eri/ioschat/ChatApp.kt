@@ -194,6 +194,8 @@ fun ChatApp(env: ChatAppEnv) {
         LaunchedEffect(controller, launchRequest) {
             if (launchRequest == null) return@LaunchedEffect
             val r = io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.take() ?: return@LaunchedEffect
+            val projectId = r.projectId
+            if (projectId != null) { controller.requestProject(projectId); return@LaunchedEffect }
             controller.newChat()
             if (r.voice) controller.voice?.start(null)
             if (r.text.isNotBlank()) controller.send(r.text)

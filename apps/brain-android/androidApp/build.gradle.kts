@@ -144,6 +144,7 @@ dependencies {
     implementation(project(":core:brainshell"))
     implementation(project(":core:today"))
     implementation(project(":core:tasks"))
+    implementation(project(":core:wiki"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)

@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
         // Back from «Accedi con <provider>»: the onboarding finishes it (SPEC §94.6).
         if (io.github.enricof64.eri.ui.oidc.OidcRedirects.offer(intent?.dataString)) return
         if (intent == null) return
+        // SPEC §809.5: `brain://wiki/<page id>` opens the Wiki section on that page (ids only; the server checks access)
+        io.github.enricof64.eri.notes.ui.wikiPageIdOfLink(intent.dataString.orEmpty())?.let {
+            io.github.enricof64.eri.notes.ui.NotesWikiLink.pageId = it
+            return
+        }
         // SPEC §185: the home widget («+», a row) and a notification's tap
         val request = when {
             intent.action == ACTION_NEW_NOTE -> NoteRequest.New

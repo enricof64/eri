@@ -214,6 +214,16 @@ class ChatHost(
     val panelRequest: StateFlow<String?> = _panelRequest.asStateFlow()
     fun consumePanelRequest() { _panelRequest.value = null }
 
+    /** SPEC §809.5: a link `eri-chat://project/<pr_id>` asks the panel to open that project's page; the Projects area reads it and calls [consumePanelRequest]. */
+    fun requestProject(brainProjectId: String) {
+        if (PROJECT_ID.matches(brainProjectId)) _panelRequest.value = PANEL_PROJECT + brainProjectId
+    }
+
+    /** SPEC §809.3: the «Brain» row of a project page hands `brain://project/<id>` to the system (ERI Brain takes it; only an id travels). */
+    fun openBrainProject(brainProjectId: String) {
+        if (PROJECT_ID.matches(brainProjectId)) _webRequest.value = "brain://project/$brainProjectId?section=brain"
+    }
+
     /** The unlock in front of an «Approve», for the pages that approve outside the chat (the proposals inbox); null = no gate on this host. */
     val deviceGate: io.github.enricof64.eri.chatui.code.ApprovalGate? get() = approvalGate
 
@@ -1360,6 +1370,9 @@ class ChatHost(
         const val CHAT_CLIENT = "chat"
         /** [panelRequest]: open the agents page on the proposals inbox. */
         const val PANEL_PROPOSALS = "agents/proposals"
+        /** [panelRequest]: `project:<pr_id>` opens the Projects area on that project (SPEC §809.5). */
+        const val PANEL_PROJECT = "project:"
+        private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
     }
 }
 

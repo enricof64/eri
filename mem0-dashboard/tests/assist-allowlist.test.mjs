@@ -136,6 +136,7 @@ function expand(lit) {
 // in another. Key: file → [literal prefix, side]. A new indirect literal must
 // be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
 const INDIRECT = {
+  'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
   'js/chat/artifacts.js': [['/v1/artifacts/', 'assist']],
   'js/chat/automation.js': [['/v1/schedules', 'skip']],

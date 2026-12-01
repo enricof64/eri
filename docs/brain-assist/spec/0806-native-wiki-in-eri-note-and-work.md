@@ -299,3 +299,24 @@ everything else is a client of its contract.
 Verified by reading: §784, §246, the dashboard wiki code and tree route, `graph.py`. **Not verified:** no code was written; Obsidian's search
 operator names and the JSON Canvas format are from the vendor's public documentation and common knowledge and are **to be re-checked
 in W2/W11** before being written as fact in user-facing text.
+
+### 806.13 Implementation notes and contract (2026-12-01, PR #953)
+
+Implemented behind `WIKI_ENABLED` (default off; migration `0025_wiki`, new tables only, rollback in `db/rollback`). Code: `mem0-api/wikilib/`
+(`fm` front matter and Markdown facts, `vault` safe files, `index` memory and Postgres stores, `access`, `service`, `routes`, `transfer`),
+`brain-assist/assist/wiki.py` (the proxy the apps and the web use) and `brain-assist/assist/tools/wiki.py` (the assistant tools, `wiki` pack).
+
+- **REST** (`/v1/wiki/*`, public via brain-assist `/assist/v1/wiki/*`; the same handlers under `/v1/internal/wiki/*` with `as_user`): `status`, `wikis`
+  (+ `/{space}/{slug}`, `tree`, `templates`, `daily`, `trash`, `scan`, `views`, `export`, `import`, `import-pdf`, `import-siyuan`, `assets/{path}`),
+  `pages?space&wiki&project`, `page/{id}` (GET with `ETag`; PUT needs `If-Match: "<rev>"`: 428 without, 412 with the current page in `page`, 409
+  `wiki.conflict` when the file changed on disk), `page/{id}/edit|move|restore|purge|versions|diff|backlinks|outgoing|mentions|link-mention|render|daily`,
+  `search`, `query`, `projects/{pr_id}/summary` (the count of «Wiki · N», only what the caller may read).
+- **Spaces**: `personal:<user>`, `shared:<scope>`, `ws_<ULID>`; a miss is always a plain 404; a read-only role gets 403 on write.
+- **Addresses**: native pages are `#wp/<id>` (`#wiki/<id>` stays the SiYuan tab's); `/wiki` and `/wiki?project=pr_...` serve the standalone page.
+- **Graph hook** (§808): every page answers `graph_eligible` and `graph_attrs` (the attribute form `graph_exclusions.decide` reads, produced through
+  `attrs_from_front_matter` when that module exists); `kind: reference` wikis and PDF imports carry `graph: false`.
+- **Assistant tools** (`wiki_search`, `wiki_read`, `wiki_list`, `wiki_link_suggest`, `wiki_create`, `wiki_update`): reads free; creating in the own wiki
+  direct; every edit and every write to a shared or work wiki is a draft with `confirm_id` after a later yes; appending to the own daily page is the one
+  direct edit; there is no delete tool; each assistant write is a new version (`source=assistant`).
+- **Not done in this PR**: W11 (canvas, local graph; conditional in the spec), the nightly folder mirror of the vault, the semantic layer of unlinked
+  mentions, the `wiki` RAG source in mem0-ingest, `daily_blocks` wiring (Journal, tasks, calendar blocks are a hook that returns nothing yet).

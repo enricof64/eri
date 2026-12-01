@@ -17,6 +17,9 @@
     <string name="project_page_memory_empty">Ancora nulla in memoria per questo progetto.</string>
     <string name="project_page_memory_delete">Dimenticare questa memoria?</string>
     <string name="project_page_artifacts">Artefatti</string>
+    <string name="project_page_chat_count">Chat · %1$d</string>
+    <string name="project_page_brain">Brain</string>
+    <string name="project_page_wiki_count">Wiki · %1$d</string>
     <string name="project_page_artifacts_count">Artefatti · %1$d</string>
     <string name="project_page_artifacts_empty">Ancora nessun artefatto nelle chat di questo progetto.</string>
     <string name="projects_search">Cerca progetti</string>

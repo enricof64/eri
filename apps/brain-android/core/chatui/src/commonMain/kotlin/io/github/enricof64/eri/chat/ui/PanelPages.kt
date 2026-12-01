@@ -70,6 +70,8 @@ import io.github.enricof64.eri.chatui.resources.*
 
 class ProjectsPageActions(
     val onClose: () -> Unit,
+    /** The «Wiki · N» row of a project page (SPEC §809.3); null = not offered. */
+    val hub: ProjectHubSource? = null,
     /** null = back to the list. */
     val onSelect: (String?) -> Unit,
     val onNewChat: (HistoryProject) -> Unit,
@@ -261,6 +263,8 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
         onPickAgent = if (p.system) null else actions.onPickAgent?.let { f -> { id: String? -> f(p, id) } },
         onLinkFolder = fa?.let { f -> { f.onLink(p) } },
         memory = actions.memory,
+        hub = actions.hub,
+        chatCount = rows.size,
         artifacts = actions.libraryArtifacts?.let { projectArtifacts(it, chatIds) },
         onOpenArtifact = actions.onOpenArtifact,
         menuExtras = actions.menuExtras,

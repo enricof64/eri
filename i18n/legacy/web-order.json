@@ -21,7 +21,8 @@
     "agentboard",
     "webpush",
     "voice",
-    "kanban"
+    "kanban",
+    "nwiki"
   ],
   "it": [
     "chatpage",
@@ -45,6 +46,7 @@
     "agentboard",
     "webpush",
     "voice",
-    "kanban"
+    "kanban",
+    "nwiki"
   ]
 }

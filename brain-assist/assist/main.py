@@ -56,6 +56,8 @@ from .maptiles import router as maptiles_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
+from .wiki import router as wiki_router
+from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
 from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
@@ -316,6 +318,8 @@ app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider i
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
+app.include_router(wiki_router)           # the native wiki, proxied to mem0-api (SPEC §806)
+app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
 app.include_router(webpush_router)         # SPEC §434: Web Push for the web chat
 app.include_router(apns_router)            # SPEC §460: APNs for the iOS apps
 app.include_router(notes_push.router)     # ERI Note reminders (SPEC §188.2)

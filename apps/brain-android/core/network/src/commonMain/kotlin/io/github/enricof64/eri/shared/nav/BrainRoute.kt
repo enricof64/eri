@@ -49,6 +49,13 @@ sealed interface BrainRoute {
      * `brain://work/projects/<id>?space=<space>`; opened by the Lavoro shell.
      */
     data class WorkProject(val spaceId: String?, val projectId: String) : BrainRoute
+    /**
+     * A project by its one id (SPEC §809.5): `brain://project/<pr_id>[?section=chats|wiki|brain]`. Only ids travel; the
+     * receiving app re-checks access, and an app that does not own the section falls back to the project page.
+     */
+    data class Project(val projectId: String, val section: String? = null, val spaceId: String? = null) : BrainRoute
+    /** A native wiki page (`brain://wiki/<page id>`, SPEC §806): opened by ERI Note's Wiki section. */
+    data class Wiki(val pageId: String) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
     data class Unknown(val raw: String) : BrainRoute
 
@@ -58,6 +65,8 @@ sealed interface BrainRoute {
         private val TICKET_ID = Regex("^tk_[0-9A-HJKMNP-TV-Z]{26}$")
         private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
         private val WORK_ID = Regex("^ws_[0-9A-HJKMNP-TV-Z]{26}$")
+        private val WIKI_PAGE_ID = Regex("^[0-9A-HJKMNP-TV-Z]{26}$")
+        private val SECTIONS = setOf("chats", "wiki", "brain")
 
         private fun workTicket(seg: List<String>, spaceQ: String?): WorkTicket? {
             val s = seg.filter { it.isNotBlank() }
@@ -103,6 +112,10 @@ sealed interface BrainRoute {
                         ?.takeIf(ChatLink::isValidId),
                 )
                 "work", "lavoro" -> workTicket(u.pathSegments, u.query["space"]) ?: workProject(u.pathSegments, u.query["space"]) ?: Unknown(raw)
+                "project", "progetto" -> u.pathSegments.firstOrNull()?.takeIf(PROJECT_ID::matches)?.let {
+                    Project(it, u.query["section"]?.takeIf { sec -> sec in SECTIONS }, u.query["space"]?.takeIf(WORK_ID::matches))
+                } ?: Unknown(raw)
+                "wiki" -> u.pathSegments.firstOrNull()?.takeIf(WIKI_PAGE_ID::matches)?.let { Wiki(it) } ?: Unknown(raw)
                 "add-profile" -> AddProfile(ProfileInvites.parse(raw))
                 else -> Unknown(raw)
             }

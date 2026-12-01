@@ -577,6 +577,13 @@ private fun ChatApp(
         studio = studio,
         projectFolders = projectFolders,
         projectMemory = remember(app) { io.github.enricof64.eri.chat.ui.SectionsProjectMemory { app.repository.sections() } },
+        projectHub = androidx.compose.ui.platform.LocalContext.current.let { hostCtx ->
+            remember(app) {
+                io.github.enricof64.eri.chat.ui.WikiProjectHub(openBrain = { id ->
+                    runCatching { hostCtx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("brain://project/$id?section=brain")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }) { app.repository.let { r -> r.clientFor(r.profiles.state.value.active?.id.orEmpty(), { u, t, h -> io.github.enricof64.eri.wiki.WikiApi(u, t, h) }) } }
+            }
+        },
         projectSharing = androidx.compose.runtime.rememberCoroutineScope().let { sc ->
             remember(app, sc) { io.github.enricof64.eri.chat.ui.ProjectSharing(sc, { app.repository.sharedFolders() }, { app.repository.history().info().sharedFolders }) }
         },

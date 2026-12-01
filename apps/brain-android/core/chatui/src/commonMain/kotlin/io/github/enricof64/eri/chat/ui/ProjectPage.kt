@@ -81,6 +81,22 @@ const val PROJECT_INSTRUCTIONS_MAX = 8000
  */
 class ProjectMenuEntry(val label: String, val icon: ImageVector? = null, val onClick: () -> Unit)
 
+/**
+ * The rows of a project page that live in other parts of ERI (SPEC §809.3): «Wiki · N». [wikiPages] counts the pages of the
+ * project the caller may read (the server counts as the caller); null = the wiki is off or unreachable, and the row is not shown.
+ */
+interface ProjectHubSource {
+    suspend fun wikiPages(brainProjectId: String): Int?
+    /** Opens the project in ERI Brain (the «Brain» row); null = this platform cannot, and the row is not shown. */
+    val openBrain: ((String) -> Unit)? get() = null
+}
+
+/** [ProjectHubSource] over `:core:wiki`'s API, built per call for the active profile. */
+class WikiProjectHub(override val openBrain: ((String) -> Unit)? = null, private val api: suspend () -> io.github.enricof64.eri.wiki.WikiApi) : ProjectHubSource {
+    override suspend fun wikiPages(brainProjectId: String): Int? =
+        try { api().pages(project = brainProjectId).size } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+}
+
 /** What a project's memory needs from a server (read, correct, forget); null where a platform has no such port. */
 interface ProjectMemorySource {
     suspend fun list(p: HistoryProject): List<MemoryItem>
@@ -128,6 +144,10 @@ class ProjectPageActions(
     /** «Link folder»: shown in the Context card. */
     val onLinkFolder: (() -> Unit)? = null,
     val memory: ProjectMemorySource? = null,
+    /** The «Wiki · N» row (SPEC §809.3); null = not offered. */
+    val hub: ProjectHubSource? = null,
+    /** How many chats the project has (the «Chat · N» row, SPEC §809.3); null = not known, no row. */
+    val chatCount: Int? = null,
     /** The artifacts of the project's chats; null = not offered. */
     val artifacts: List<ArtifactSummary>? = null,
     val onOpenArtifact: (ArtifactSummary) -> Unit = {},
@@ -183,9 +203,12 @@ fun ProjectPageLayout(
         listOf(ProjectMenuEntry(shareLabel) { shareSheet = true })
     } else emptyList()
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(bottom = 96.dp),
         ) {
             item("top") { ProjectTopBar(p, actions, shareEntries) }
@@ -224,6 +247,24 @@ fun ProjectPageLayout(
             }
             if (actions.memory != null && p.spaceId == null) item("memory") {
                 MemoryRow(memory, Modifier.padding(horizontal = Space.gutter)) { sheet = ProjectSheet.MEMORY }
+            }
+            val hub = actions.hub
+            val brainId = p.brainProjectId
+            if (brainId != null && actions.chatCount != null) item("chat-row") {
+                ProjectRow(stringResource(Res.string.project_page_chat_count, actions.chatCount), null, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)) {
+                    scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                }
+            }
+            if (hub != null && brainId != null && hub.openBrain != null) item("brain-row") {
+                ProjectRow(stringResource(Res.string.project_page_brain), null, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)) { hub.openBrain?.invoke(brainId) }
+            }
+            if (hub != null && brainId != null) item("hub") {
+                val pages by androidx.compose.runtime.produceState<Int?>(null, p.id, brainId) {
+                    value = hub.wikiPages(brainId)
+                }
+                pages?.let { n ->
+                    ProjectRow(stringResource(Res.string.project_page_wiki_count, n), null, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)) { }
+                }
             }
             actions.artifacts?.let { list ->
                 item("artifacts") {

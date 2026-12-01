@@ -591,4 +591,14 @@ class WorkTest {
         val json = BrainJson.encodeToString(TicketDraftSnapshot.serializer(), d)
         assertEquals(d, BrainJson.decodeFromString(TicketDraftSnapshot.serializer(), json))
     }
+
+    @Test
+    fun projectAndWikiLinksCarryOnlyIds() {
+        val pr = "pr_01J0000000000000000000000Z"
+        assertEquals(BrainRoute.Project(pr, "wiki"), BrainRoute.parse("brain://project/$pr?section=wiki"))
+        assertEquals(BrainRoute.Project(pr, null), BrainRoute.parse("brain://project/$pr?section=evil"))
+        assertTrue(BrainRoute.parse("brain://project/../x") is BrainRoute.Unknown)
+        assertEquals(BrainRoute.Wiki("01J0000000000000000000000Z"), BrainRoute.parse("brain://wiki/01J0000000000000000000000Z"))
+        assertTrue(BrainRoute.parse("brain://wiki/not-an-id") is BrainRoute.Unknown)
+    }
 }

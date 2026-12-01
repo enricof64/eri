@@ -32,7 +32,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +77,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.shared.profile.KeyValueStorage
+import io.github.enricof64.eri.wiki.AndroidWikiStorage
+import io.github.enricof64.eri.wiki.MinimalWikiHost
+import io.github.enricof64.eri.wiki.WikiApi
+import io.github.enricof64.eri.wiki.WikiHost
+import io.github.enricof64.eri.wiki.WikiIdentity
+import io.github.enricof64.eri.wiki.WikiStorage
+import io.github.enricof64.eri.wiki.ui.WikiSection
+import io.github.enricof64.eri.wiki.wikiEnabled
+import io.github.enricof64.eri.wiki.wikiEnabledCached
+import io.github.enricof64.eri.wiki.wikiFor
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -151,6 +164,26 @@ class AndroidWorkHost(private val ctx: Context, private val app: BrainServices) 
      * «Mappe» of a work project in ERI Brain (SPEC §188.5): the pane shared with ERI Chat (state, Genera/Aggiorna, «solo locale»), the map
      * full screen in the locked WebView of the architecture tab (data/blob only, no network, no storage).
      */
+    /**
+     * «Wiki» of a work project (SPEC §806 W10, §809): the native wiki narrowed to this project, as a tab of the project page. The
+     * tab shows only while the server has the wiki on ([wikiAvailable]); pages read offline once opened.
+     */
+    override val wiki: (@Composable (spaceId: String, projectId: String) -> Unit) = { _, pid ->
+        val profile = app.profiles.state.collectAsState().value.active?.id
+        if (profile != null) {
+            val host = remember(profile, pid) { projectWikiHost(ctx, app, profile, pid) }
+            WikiSection(host, embedded = true)
+        }
+    }
+
+    @Composable
+    override fun wikiAvailable(): Boolean {
+        val profile = app.profiles.state.collectAsState().value.active?.id ?: return false
+        val host = remember(profile) { projectWikiHost(ctx, app, profile, null) }
+        val on by produceState(initialValue = host.wikiEnabledCached(), host) { value = runCatching { host.wikiEnabled() }.getOrDefault(value) }
+        return on
+    }
+
     override val maps: (@Composable (spaceId: String, projectId: String) -> Unit) = { spaceId, pid ->
         CodeMapsPane(app.profiles, app.http, spaceId, pid) { page, title, close ->
             Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -166,6 +199,17 @@ class AndroidWorkHost(private val ctx: Context, private val app: BrainServices) 
         }
     }
 }
+
+/** The wiki host of one project of ERI Work (or, with a null [project], only the flag check): no assistant, back is the tab's. */
+private fun projectWikiHost(ctx: Context, app: BrainServices, pid: String, project: String?): WikiHost = MinimalWikiHost(
+    identity = object : WikiIdentity {
+        override val profileId: String = pid
+        override val projectId: String? = project
+        override suspend fun api(): WikiApi = app.repository.wikiFor(pid)
+    },
+    storage = object : WikiStorage { override val cache: KeyValueStorage = AndroidWikiStorage(ctx) },
+    onClose = {},
+)
 
 // ── picking files on the phone ───────────────────────────────────────────────
 

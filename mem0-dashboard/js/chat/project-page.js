@@ -64,6 +64,7 @@ export function bodyHtml(p, { agentHtml, memory, visibilityLabel, visibilityHtml
     ${memory ? `<button type="button" class="pp-row" data-pp-memory><span><strong data-pp-mem-title>${escHtml(t('tab.chat.project.page_memory'))}</strong>
         <small class="chat-muted" data-pp-mem-line>…</small></span><span aria-hidden="true">›</span></button>` : ''}
     <button type="button" class="pp-row" data-pp-artifacts><span><strong data-pp-art-title>${escHtml(t('tab.chat.project.page_artifacts'))}</strong></span><span aria-hidden="true">›</span></button>
+    <div data-pp-hub></div>
     <h3 class="pp-section">${escHtml(t('tab.chat.project.page_chats'))}</h3>`;
 }
 
@@ -89,6 +90,9 @@ export function mount(el, p, h) {
     h.onSaved(saved);
     return saved;
   };
+  // SPEC §809.3: «Wiki · N» / «Brain» rows of the same project (counted as the caller); only a project that already has its
+  // first-class id shows them — a plain chat folder gets one only when the person links something to it.
+  if (p.brain_project_id) import('../wiki/hub-rows.js').then(m => m.mountRows(q('[data-pp-hub]'), p.brain_project_id)).catch(() => {});
   const fail = e => toast(h.errorText ? h.errorText(e) : t('tab.chat.project.page_failed'));
 
   // ⋮ menu

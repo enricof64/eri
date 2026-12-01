@@ -44,6 +44,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- SPEC §809.5: a wiki page by its id (brain://wiki/<id>). ERI Brain also takes brain://; Android may ask which. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="wiki" />
+            </intent-filter>
             <!-- «Accedi con <provider>» (SPEC §94.6): the identity provider sends the browser back
                  here; one path per app, so two ERI apps never take each other's sign-in. -->
             <intent-filter>

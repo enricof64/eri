@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.enricof64.eri.ui.components.EriOrb
@@ -42,6 +43,9 @@ import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.data.NoteQuery
 import io.github.enricof64.eri.notes.data.NoteStore
 import io.github.enricof64.eri.notes.resources.Res
+import io.github.enricof64.eri.wiki.ui.WikiSection
+import io.github.enricof64.eri.wiki.wikiEnabled
+import io.github.enricof64.eri.wiki.wikiEnabledCached
 import io.github.enricof64.eri.notes.resources.*
 import io.github.enricof64.eri.notes.sync.NotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
@@ -106,6 +110,8 @@ class NotesEnv(
     val host: NotesHost? = null,
     /** Runs after every local edit instead of the plain «sync soon» (Android also schedules the background sync). */
     val afterLocalChange: (() -> Unit)? = null,
+    /** The native wiki (SPEC §806, W10): a «Wiki» row in the menu while the server has it on. Null = no such section. */
+    val wiki: NotesWiki? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -146,6 +152,7 @@ fun NotesApp(env: NotesEnv) {
     // SPEC §470: what the share extension left in the App Group; looked at on opening and every time the app comes back to the front
     suspend fun takeShares() { env.shareDrain?.invoke()?.forEach { openId = newNote(env, it, onChange); screen = null } }
     LaunchedEffect(env) { takeShares() }
+    LaunchedEffect(NotesWikiLink.pageId) { if (NotesWikiLink.pageId != null && env.wiki != null) { openId = null; screen = "wiki" } }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { env.scope.launch { takeShares() } }
     // the host keeps the person's text size in its own place: without settings of ours the scale it provided stays
     CompositionLocalProvider(LocalNoteScale provides (env.settings?.textSize?.scale ?: LocalNoteScale.current)) {
@@ -176,6 +183,7 @@ fun NotesApp(env: NotesEnv) {
                 val vm = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class)
                 TrashScreen(vm, env.clock(), onBack = { screen = null })
             }
+            screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, null) { screen = null }
             else -> NotesListScreen(env, onOpen = { openId = it }, onChange = onChange, onScreen = { screen = it })
         }
         notice?.let { ConflictNoticeBar(it, Modifier.align(Alignment.BottomCenter)) { notice = null } }
@@ -213,6 +221,8 @@ private fun PanesHome(
     val hasSettings = hostSettings != null || env.settings != null
     host.BackHandler(enabled = screen == "settings") { setScreen(null) }
     host.BackHandler(enabled = screen == "trash") { setScreen(null) }
+    host.BackHandler(enabled = screen == "wiki") { setScreen(null) }
+    val wikiOn = rememberWikiOn(env.wiki)
     host.BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     fun newNote(category: String? = null) = scope.launch { setOpen(vm.newNote(category = category)); setScreen(null) }
     ModalNavigationDrawer(
@@ -228,13 +238,14 @@ private fun PanesHome(
                         is DrawerChoice.Folder -> vm.showFolder(pick.path)
                         DrawerChoice.Trash -> Unit
                         DrawerChoice.Settings -> Unit
+                        DrawerChoice.Wiki -> Unit
                     }
-                    setScreen(when (pick) { DrawerChoice.Trash -> "trash"; DrawerChoice.Settings -> "settings"; else -> null })
+                    setScreen(when (pick) { DrawerChoice.Trash -> "trash"; DrawerChoice.Settings -> "settings"; DrawerChoice.Wiki -> "wiki"; else -> null })
                     search = ""
                     scope.launch { drawer.close() }
                 },
                 onNewFolder = { newFolder = true; scope.launch { drawer.close() } },
-                trash = env.remote != null, settings = hasSettings,
+                trash = env.remote != null, settings = hasSettings, wiki = wikiOn,
                 online = online ?: true, title = host.drawerTitle, orb = host.drawerOrb,
             )
         },
@@ -248,6 +259,7 @@ private fun PanesHome(
                         val trash = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class, host, "trash")
                         TrashScreen(trash, env.clock(), onBack = { setScreen(null) })
                     }
+                    screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, host) { setScreen(null) }
                     else -> panes.Layout(
                         openId = openId,
                         list = { m, selected ->
@@ -275,6 +287,22 @@ private fun PanesHome(
         // a folder on Nextcloud Notes is a note's category: the new folder starts with a note in it
         NewFolderDialog(onDismiss = { newFolder = false }) { path -> vm.showFolder(path); newNote(category = path) }
     }
+}
+
+/** True while the server has the wiki on for this person (last known answer first, so the row does not flicker or vanish offline). */
+@Composable
+private fun rememberWikiOn(wiki: NotesWiki?): Boolean {
+    if (wiki == null) return false
+    val host = remember(wiki) { wiki.asHost(null) {} }
+    val on by produceState(initialValue = host.wikiEnabledCached(), wiki) { value = runCatching { host.wikiEnabled() }.getOrDefault(value) }
+    return on
+}
+
+/** The wiki section inside ERI Note: «close» (and back) return to the notes. */
+@Composable
+private fun NotesWikiScreen(wiki: NotesWiki, host: NotesHost?, onClose: () -> Unit) {
+    val wikiHost = remember(wiki, host) { wiki.asHost(host) { NotesWikiLink.pageId = null; onClose() } }
+    WikiSection(wikiHost, startPageId = NotesWikiLink.pageId)
 }
 
 /** The editor's place while no note is open (wide screens). */
@@ -354,12 +382,14 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
     var newFolder by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(if (env.devDrawer) DrawerValue.Open else DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val wikiOn = rememberWikiOn(env.wiki)
     ModalNavigationDrawer(
         drawerState = drawer,
         scrimColor = Color.Black.copy(alpha = 0.45f),
         drawerContent = {
             NotesDrawerContent(st, sync, onPick = { pick ->
                 when (pick) {
+                    DrawerChoice.Wiki -> onScreen("wiki")
                     DrawerChoice.All -> vm.showFolder(null)
                     DrawerChoice.Favorites -> vm.showFavorites()
                     is DrawerChoice.Folder -> vm.showFolder(pick.path)
@@ -368,7 +398,7 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
                 }
                 search = ""
                 scope.launch { drawer.close() }
-            }, onNewFolder = { newFolder = true; scope.launch { drawer.close() } }, trash = env.remote != null, settings = env.settings != null)
+            }, onNewFolder = { newFolder = true; scope.launch { drawer.close() } }, trash = env.remote != null, settings = env.settings != null, wiki = wikiOn)
         },
     ) {
         NotesListContent(

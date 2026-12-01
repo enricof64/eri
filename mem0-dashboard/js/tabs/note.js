@@ -127,7 +127,41 @@ function shortcutFor(e) {
 const byId = id => notes.find(n => String(n.id) === String(id));
 const sel = () => byId(selId);
 
+/**
+ * The tab: ERI's notes, and (SPEC §806.7) beside them the Wiki section when `WIKI_ENABLED` is on.
+ * The switch is a two-button strip above the same two panes; nothing of the notes changed, they are
+ * mounted in their own box exactly as before. The Wiki is the shared module js/wiki/view.js.
+ */
+let wikiView = null;
 export async function init(el) {
+  el.innerHTML = `<div class="nw-switch" id="nt-switch" role="group" aria-label="${escHtml(t('nwiki.section'))}" hidden>
+      <button type="button" class="btn" data-mode="notes" aria-pressed="true">${escHtml(t('nwiki.switch_notes'))}</button>
+      <button type="button" class="btn" data-mode="wiki" aria-pressed="false">${escHtml(t('nwiki.switch_wiki'))}</button></div>
+    <div id="nt-box"></div><div id="nt-wiki" hidden></div>`;
+  const box = el.querySelector('#nt-box');
+  const wbox = el.querySelector('#nt-wiki');
+  const bar = el.querySelector('#nt-switch');
+  const show = async (which) => {
+    box.hidden = which !== 'notes'; wbox.hidden = which !== 'wiki';
+    bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === which)));
+    if (which === 'wiki' && !wikiView) {
+      const m = await import('../wiki/view.js');
+      wikiView = m.mountWiki(wbox, {});
+    }
+  };
+  bar.onclick = (e) => { const b = e.target.closest('button[data-mode]'); if (b) show(b.dataset.mode); };
+  const notesReady = initNotes(box);
+  try {
+    const { api } = await import('../wiki/host.js');
+    await api.status();                       // 404 `wiki.disabled` = the section stays hidden
+    bar.hidden = false;
+    const { isWikiPageHash } = await import('../wiki/model.js');
+    if (isWikiPageHash(location.hash)) await show('wiki');
+  } catch { /* wiki off or unreachable: only the notes, as before */ }
+  return notesReady;
+}
+
+async function initNotes(el) {
   root = el;
   stopKeyboard();
   notes = []; status = null; selId = null; mode = 'view'; query = ''; busy = false;

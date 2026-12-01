@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -76,6 +78,7 @@ import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.wiki.ui.wikiSectionTitle
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -85,6 +88,7 @@ sealed interface DrawerChoice {
     data class Folder(val path: String) : DrawerChoice
     data object Trash : DrawerChoice
     data object Settings : DrawerChoice
+    data object Wiki : DrawerChoice
 }
 
 /** Drawer (296 dp): app name, all / favorites, FOLDERS, «New folder». Android and iOS draw this one (SPEC §504). */
@@ -96,6 +100,8 @@ fun NotesDrawerContent(
     onNewFolder: () -> Unit,
     trash: Boolean,
     settings: Boolean,
+    /** Show the «Wiki» row (the server has the native wiki on, SPEC §806). */
+    wiki: Boolean = false,
     /** The family's reachability rule (Android); false also paints the sync dot as offline. */
     online: Boolean = true,
     /** The name above the list; null = «ERI Note». */
@@ -135,6 +141,9 @@ fun NotesDrawerContent(
                     val depth = f.path.count { it == '/' }
                     DrawerRow(f.path.substringAfterLast('/'), Icons.Outlined.Folder, Icons.Rounded.Folder, f.count,
                         active = q.folder == f.path, indent = (depth * 16).dp) { onPick(DrawerChoice.Folder(f.path)) }
+                }
+                if (wiki) item {
+                    DrawerRow(wikiSectionTitle(), Icons.AutoMirrored.Outlined.MenuBook, Icons.AutoMirrored.Rounded.MenuBook, null, active = false) { onPick(DrawerChoice.Wiki) }
                 }
                 if (trash) item {
                     DrawerRow(stringResource(Res.string.trash_title), Icons.Outlined.Delete, Icons.Rounded.Delete, null, active = false) { onPick(DrawerChoice.Trash) }

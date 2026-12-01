@@ -112,6 +112,10 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          "mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts",
          rules=("mail",),
          words=_rx(r"whatsapp", r"fidat", r"\bpec\b", r"messaggi non lett", r"mailbox", r"unread\b")),
+    # SPEC §806.10: the native wiki's tools; reads are free, edits ask (tools/wiki.py)
+    Pack("wiki", ("wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "wiki_create", "wiki_update"),
+         "wiki — the person's own wiki pages (runbooks, manuals, home and project docs): search, read, create, edit",
+         words=_rx(r"\bwiki\b", r"runbook", r"my (?:wiki|runbook)", r"in the wiki")),
     Pack("server", ("stato_server", "azione_server"),
          "server — server status and approved actions",
          # a subset of the router's `ops` rule: «log», «check», «compose», «ram»,

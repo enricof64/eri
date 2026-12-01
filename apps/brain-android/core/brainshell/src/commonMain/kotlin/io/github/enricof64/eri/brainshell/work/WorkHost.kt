@@ -50,6 +50,13 @@ interface WorkHost {
     /** The locked web view that draws the architecture diagram (data/blob only); null = no Architettura tab. */
     val architecture: (@Composable (html: String, key: Any, modifier: Modifier) -> Unit)? get() = null
 
+    /** The «Wiki» tab of a project (the native wiki, SPEC §806 W10): the section of [projectId]'s wiki; null = no tab (the platform does not host it). */
+    val wiki: (@Composable (spaceId: String, projectId: String) -> Unit)? get() = null
+
+    /** True while the platform hosts the wiki AND the server has it on (the flag is read once, the last answer is kept offline): only then the tab shows. */
+    @Composable
+    fun wikiAvailable(): Boolean = false
+
     /** The «Mappe» tab of a project (the pane of ERI Chat, its map in the locked web view); null = no tab. */
     val maps: (@Composable (spaceId: String, projectId: String) -> Unit)? get() = null
 }

@@ -18,6 +18,8 @@ KEY = {
     "calendar_add": "writes a calendar event (draft + confirm_id; the confirm call is single-use)",
     "task_add": "creates a task in the task service",
     "remember": "writes a memory",
+    "wiki_create": "creates a wiki page (own wiki at once; shared/work wiki: draft + confirm_id)",
+    "wiki_update": "edits a wiki page (draft + confirm_id; appending to own daily page is direct)",
     "journal_note": "writes a journal entry",
     "paperless_upload": "uploads a document to Paperless",
     "nextcloud_upload": "uploads a file to Nextcloud",
@@ -47,7 +49,7 @@ NATURAL = {
     "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts",
     "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places", "percorso",
     "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
-    "stato_server", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
+    "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
     "ticket_update", "weather", "web_search", "whatsapp_trust",
 }
 # "none": deliberately not guarded here, another mechanism owns it.

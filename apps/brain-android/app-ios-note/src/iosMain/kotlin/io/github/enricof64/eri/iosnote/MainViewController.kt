@@ -135,6 +135,8 @@ private suspend fun unsyncedOnDisk(profileId: String): Int {
 @OptIn(ExperimentalForeignApi::class)
 private suspend fun deleteNotesFiles(profileId: String) {
     notesFiles(profileId).forEach { NSFileManager.defaultManager.removeItemAtPath(it, null) }
+    // the pages of the native wiki cached for this profile (SPEC §806) leave with its notes
+    NSFileManager.defaultManager.removeItemAtPath(wikiDirectory(notesDirectory(), profileId), null)
 }
 
 /** The notes of [profileId]: their SQLite file (one per profile) and their sync. */
@@ -171,6 +173,8 @@ private fun openSession(
             // SPEC §470: notes shared from other apps (the share extension's inbox in the App Group; empty without one)
             shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.drainTexts(io.github.enricof64.eri.shared.share.ShareInbox.APP_NOTE, io.github.enricof64.eri.shared.share.ShareInbox::noteText) },
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
+            // SPEC §806 (W10): the native wiki, only against a real server (a fixture run has none)
+            wiki = if (fixture) null else iosNotesWiki(repository, profileId, dir),
         ),
         close = { sync.stop(); scope.cancel(); store.close() },
     )
@@ -181,6 +185,8 @@ private val noteLinks = Channel<String>(Channel.BUFFERED)
 
 /** True = the link was for ERI Note. */
 fun handleNoteLink(url: String): Boolean {
+    // SPEC §809.5: `eri-note://wiki/<page id>` (or brain://wiki/<id>) opens the Wiki section on that page; only an id travels
+    io.github.enricof64.eri.notes.ui.wikiPageIdOfLink(url)?.let { io.github.enricof64.eri.notes.ui.NotesWikiLink.pageId = it; return true }
     val t = io.github.enricof64.eri.shared.widgets.WidgetSnapshots.linkTarget(url, "eri-note") ?: return false
     val key = when {
         t == "new" -> "new"

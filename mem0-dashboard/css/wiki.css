@@ -1,0 +1,48 @@
+/* The native wiki (SPEC §806): tree on the left, page in the middle, backlinks at the side.
+   Tokens only (light and dark come from tokens.css); no colours of its own. */
+.nw { display: grid; grid-template-columns: 280px minmax(0, 1fr) 260px; gap: 16px; width: 100%; max-width: 1360px; margin: 0 auto; align-items: start; }
+.nw-side, .nw-aside { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow: auto; }
+.nw-search { display: flex; gap: 6px; margin-bottom: 8px; }
+.nw-search input { flex: 1; min-width: 0; }
+.nw-group-title { font-size: var(--f-xs); text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin: 12px 4px 4px; }
+.nw-wiki { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 6px 8px; border-radius: var(--r-btn); background: none; border: 0; color: var(--text); cursor: pointer; }
+.nw-wiki[aria-current="true"] { background: var(--surface-2); font-weight: 600; }
+.nw-tree { list-style: none; margin: 0; padding: 0; }
+.nw-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: var(--r-btn); cursor: pointer; color: var(--text); }
+.nw-row:hover, .nw-row:focus-visible { background: var(--surface-2); outline: none; }
+.nw-row[aria-selected="true"] { background: var(--surface-2); font-weight: 600; }
+.nw-toggle { width: 18px; text-align: center; color: var(--text-muted); flex: none; }
+.nw-main { min-width: 0; }
+.nw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.nw-crumbs { font-size: var(--f-s); color: var(--text-muted); }
+.nw-crumbs a { color: inherit; }
+.nw-title { font-size: var(--f-xl); margin: 4px 0 8px; }
+.nw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.nw-chip { font-size: var(--f-xs); padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); }
+.nw-body a[href^="#wp-new/"] { color: var(--red); text-decoration: underline dotted; }
+.nw-editor { display: grid; gap: 8px; }
+.nw-editor textarea { width: 100%; min-height: 55vh; font-family: var(--font-mono); font-size: var(--f-m); resize: vertical; }
+.nw-bar { display: flex; flex-wrap: wrap; gap: 4px; }
+.nw-suggest { list-style: none; margin: 0; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow); }
+.nw-suggest button { display: block; width: 100%; text-align: left; padding: 4px 8px; background: none; border: 0; color: var(--text); cursor: pointer; border-radius: var(--r-btn); }
+.nw-suggest button:hover, .nw-suggest button:focus-visible { background: var(--surface-2); }
+.nw-card { border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px 12px; margin-bottom: 10px; background: var(--surface); }
+.nw-card h3 { font-size: var(--f-s); margin: 0 0 6px; color: var(--text-2); }
+.nw-card ul { margin: 0; padding: 0; list-style: none; }
+.nw-card li { margin: 2px 0; }
+.nw-banner { padding: 8px 12px; border-radius: var(--r-card); background: var(--surface-2); border: 1px solid var(--amber); margin-bottom: 10px; }
+.nw-diff { font-family: var(--font-mono); font-size: var(--f-s); white-space: pre-wrap; background: var(--surface-2); padding: 8px; border-radius: var(--r-card); overflow: auto; }
+.nw-diff .add { color: var(--green); }
+.nw-diff .del { color: var(--red); }
+.nw-empty { color: var(--text-muted); padding: 24px 8px; text-align: center; }
+.nw-switch { display: inline-flex; gap: 4px; margin-bottom: 8px; }
+@media (max-width: 1099px) { .nw { grid-template-columns: 240px minmax(0, 1fr); } .nw-aside { grid-column: 2; position: static; max-height: none; } }
+@media (max-width: 760px) {
+  .nw { grid-template-columns: 1fr; }
+  .nw-side { position: static; max-height: none; }
+  .nw.nw-reading .nw-side { display: none; }      /* phone: the page is the main screen, the tree a sheet */
+  .nw-aside { grid-column: 1; }
+}
+.nw-rows { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.nw-row-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--text); text-decoration: none; font-size: var(--f-s); }
+.nw-row-link:hover, .nw-row-link:focus-visible { outline: 1px solid var(--border); }

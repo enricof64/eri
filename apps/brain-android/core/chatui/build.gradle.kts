@@ -19,6 +19,8 @@ kotlin {
             implementation(project(":core:today"))
             // the session board (SPEC §779) is drawn by the shared board component (§778.2)
             implementation(project(":core:kanban"))
+            // the «Wiki · N» row of a project page counts the project's wiki pages (SPEC §809.3)
+            api(project(":core:wiki"))
             // the voice-chat bridge (VoiceChatBridge) reads :core:assist's voice state; the iOS phone tools implement its device-tool contracts
             implementation(project(":core:assist"))
             implementation(libs.kotlinx.coroutines.core)

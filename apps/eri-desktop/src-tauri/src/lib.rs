@@ -102,6 +102,8 @@ enum Kind {
     Chat,
     Dashboard,
     Quick,
+    /// SPEC §806.7: the wiki's own window, the server's `wiki.html` (the same module as the Wiki section of Note).
+    Wiki,
 }
 
 impl Kind {
@@ -110,6 +112,7 @@ impl Kind {
             Kind::Chat => "chat",
             Kind::Dashboard => "dashboard",
             Kind::Quick => "quick",
+            Kind::Wiki => "wiki",
         }
     }
     fn page(self) -> &'static str {
@@ -117,6 +120,7 @@ impl Kind {
             Kind::Dashboard => "/",
             Kind::Chat => "/chat.html",
             Kind::Quick => "/chat.html?quick=1",
+            Kind::Wiki => "/wiki.html",
         }
     }
 }
@@ -257,7 +261,7 @@ async fn save_config(
         }
     }
     // The server may have changed: windows built for the old one are closed.
-    for k in [Kind::Chat, Kind::Dashboard, Kind::Quick] {
+    for k in [Kind::Chat, Kind::Dashboard, Kind::Quick, Kind::Wiki] {
         if let Some(w) = app.get_webview_window(k.label()) {
             let _ = w.destroy();
         }
@@ -369,6 +373,7 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
         .title(match kind {
             Kind::Chat | Kind::Dashboard => product(app).name,
             Kind::Quick => "ERI",
+            Kind::Wiki => "ERI Wiki",
         })
         .inner_size(
             if bar { pill::BAR_W } else if quick { 440.0 } else { 1100.0 },
@@ -795,6 +800,7 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "chat" => show(&h, Kind::Chat),
         "quick" => toggle_quick(&h),
         "dashboard" => show(&h, Kind::Dashboard),
+        "wiki" => show(&h, Kind::Wiki),
         "setup" => show_setup(&h),
         "computer_stop" => computer_ui::stop_now(&h),
         "signin" => auth::sign_in(&h),
@@ -876,9 +882,18 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
             app,
             "Go",
             true,
-            &[&item("chat", "Chat", Some("CmdOrCtrl+1"))?, &item("quick", "Quick chat", Some("CmdOrCtrl+3"))?],
+            &[
+                &item("chat", "Chat", Some("CmdOrCtrl+1"))?,
+                &item("quick", "Quick chat", Some("CmdOrCtrl+3"))?,
+                &item("wiki", "Wiki window", Some("CmdOrCtrl+4"))?,
+            ],
         )?,
-        Main::Dashboard => Submenu::with_items(app, "Go", true, &[&item("dashboard", "Dashboard", Some("CmdOrCtrl+2"))?])?,
+        Main::Dashboard => Submenu::with_items(
+            app,
+            "Go",
+            true,
+            &[&item("dashboard", "Dashboard", Some("CmdOrCtrl+2"))?, &item("wiki", "Wiki window", Some("CmdOrCtrl+4"))?],
+        )?,
     };
     // SPEC §208: sign in through the system browser (passkeys do not work in this web view)
     let account = Submenu::with_items(

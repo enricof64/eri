@@ -38,6 +38,11 @@ import { mountCodeFiles } from '../chat/code-files-ui.js';
 const KEY = 'sb-work-project';
 const TABS = ['panoramica', 'ticket', 'codice', 'mappe', 'file', 'architettura', 'note', 'documenti', 'chat', 'membri'];
 
+// SPEC §806.4a: the project's Wiki tab, only where WIKI_ENABLED is on (probed once in init()).
+let WIKI_ON = false;
+const tabKeys = () => (WIKI_ON ? [...TABS, 'wiki'] : TABS);
+let wikiView = null;
+
 let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
   hub: null, ticketView: (typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches) ? 'board' : 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
@@ -74,6 +79,8 @@ export async function init(el) {
   const sid = knownSpace(saved.sid) ? saved.sid : '';
   S = { ...S, sid, pid: sid ? saved.pid || '' : '',
     tab: TABS.includes(saved.tab) ? saved.tab : 'panoramica' };
+  try { await (await import('../wiki/host.js')).api.status(); WIKI_ON = true; } catch { WIKI_ON = false; }
+  if (WIKI_ON && saved.tab === 'wiki' && S.sid) S.tab = 'wiki';
   await refresh();
 }
 
@@ -182,9 +189,11 @@ async function renderProject() {
       ${colorHtml}
       ${p.status !== 'active' ? badge(t(`tab.progetti.pstatus.${p.status}`), 'amber') : ''}
     </header>
-    ${tabs('ptab', TABS.map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
+    <div data-hub-rows></div>
+    ${tabs('ptab', tabKeys().map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
     <div class="wk-tabpanel" role="tabpanel" aria-labelledby="wk-ptab-${escHtml(S.tab)}" data-panel>${loading()}</div>
   </div>`;
+  import('../wiki/hub-rows.js').then(m => m.mountRows(root && root.querySelector('[data-hub-rows]'), S.pid)).catch(() => {});
   S.hub = null;
   S.archTrail = [];
   S.archSel = null;
@@ -219,7 +228,7 @@ async function renderTab() {
   try {
     contentHtml = await ({
       panoramica: tabOverview, ticket: tabTickets, codice: tabCode, mappe: tabMaps, file: tabFiles, architettura: tabArchitecture, note: tabNotes,
-      documenti: tabDocs, chat: tabChats, membri: tabMembers,
+      documenti: tabDocs, chat: tabChats, membri: tabMembers, wiki: async () => '<div data-wiki-host></div>',
     }[tab])();
   } catch (e) { contentHtml = failed(e, t(`tab.progetti.tab.${tab}`)); }
   if (S.tab === tab && S.pid === pid) {
@@ -233,6 +242,12 @@ async function renderTab() {
         const [d, wf] = await Promise.all([W.tickets(S.sid, { project: pid, limit: 200 }), W.workflow(S.sid, pid).catch(() => null)]);
         host.innerHTML = M.board(d.tickets || [], wf, { withClosed: false }).length ? boardHtml(M.board(d.tickets || [], wf, { withClosed: false }), wf) : empty(t('tab.progetti.tickets_none'));
       }
+    }
+    if (tab === 'wiki') {
+      const host = root.querySelector('[data-wiki-host]');
+      if (wikiView) wikiView.destroy();
+      const { mountWiki } = await import('../wiki/view.js');
+      if (host) wikiView = mountWiki(host, { project: pid, space: M.isPersonalSid(S.sid) ? '' : S.sid });
     }
     if (tab === 'file') {
       const p = project();

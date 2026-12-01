@@ -112,6 +112,8 @@ fun ChatHome(
     projectFolders: ProjectFoldersViewModel? = null,
     /** The memories of a project, read and edited from its page; null = the Memory row is not offered. */
     projectMemory: ProjectMemorySource? = null,
+    /** The «Wiki · N» row of a project page (SPEC §809.3); null = not offered. */
+    projectHub: ProjectHubSource? = null,
     /** Shared chat folders (SPEC §805): the host of the share sheet, the chip and the invitations; null = not offered. */
     projectSharing: ProjectSharing? = null,
     library: ArtifactLibraryViewModel? = null,
@@ -975,6 +977,7 @@ fun ChatHome(
                     onSaveInstructions = { p, text -> history.setProjectInstructions(p, text) },
                     onPickAgent = { p, id -> history.setProjectDefaultAgent(p, id) },
                     memory = projectMemory,
+                    hub = projectHub,
                     libraryArtifacts = libItems,
                     onOpenArtifact = { a ->
                         val ref = ArtifactLibraryViewModel.refOf(a)

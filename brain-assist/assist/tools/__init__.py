@@ -7,6 +7,8 @@ is prefill paid at the next step.
 """
 from __future__ import annotations
 
+import os
+
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -375,6 +377,8 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.weather_enabled)
             elif feature == "kiwix":
                 checks[feature] = bool(s.kiwix_url)
+            elif feature == "wiki":
+                checks[feature] = str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
             elif feature == "valhalla":
                 checks[feature] = bool(s.valhalla_url)
             elif feature == "python":
@@ -436,6 +440,7 @@ from . import python_tool  # noqa: E402,F401  (python, SPEC §158)
 from . import ephemeral_confirm  # noqa: E402,F401  (confirm_action, temporary chat, SPEC §713.7)
 from . import image_gen  # noqa: E402,F401  (generate_image, SPEC §711)
 from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
+from . import wiki as _wiki_tools  # noqa: E402,F401  (the native wiki, SPEC §806; the `wiki` pack, outside CANONICAL)
 from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py

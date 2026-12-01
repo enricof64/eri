@@ -1,0 +1,73 @@
+{
+  "name": "wiki",
+  "client": "app",
+  "_doc": "SPEC §806.10 eval set for the `wiki` tool pack: synthetic prompts only (no wiki content). Reads need no confirmation; create/update are drafts the person confirms, so the case checks the tool is chosen, not that it ran.",
+  "cases": [
+    {
+      "id": "wiki_search",
+      "category": "wiki",
+      "question": "Search my wiki for the disk replacement runbook.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_search"
+        ]
+      }
+    },
+    {
+      "id": "wiki_read",
+      "category": "wiki",
+      "question": "Open my wiki page called Disk replacement and read it to me.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_read"
+        ]
+      }
+    },
+    {
+      "id": "wiki_list",
+      "category": "wiki",
+      "question": "Which wikis do I have, and how many pages are in each?",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_list"
+        ]
+      }
+    },
+    {
+      "id": "wiki_create",
+      "category": "wiki",
+      "question": "Create a wiki page titled Router setup with a short checklist for replacing the cable.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_create"
+        ]
+      }
+    },
+    {
+      "id": "wiki_update",
+      "category": "wiki",
+      "question": "Append a line to my wiki page Router setup: the cable was replaced today.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_update"
+        ]
+      }
+    },
+    {
+      "id": "wiki_link_suggest",
+      "category": "wiki",
+      "question": "Which wiki pages mention Router setup without linking to it?",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "wiki_link_suggest"
+        ]
+      }
+    }
+  ]
+}

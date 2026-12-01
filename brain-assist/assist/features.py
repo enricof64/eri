@@ -187,6 +187,7 @@ async def gather(p: Principal) -> Facts:
         log.warning("features: notes backend not readable")
     flags = {
         "notes_internal": notes_internal,
+        "wiki": str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on"),
         "document_sources": sources,
         "weather": bool(s.weather_enabled),
         "searxng": bool(s.searxng_url),

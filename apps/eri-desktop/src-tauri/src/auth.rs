@@ -416,6 +416,7 @@ fn page_for(app: &AppHandle, label: &str) -> Option<&'static str> {
     match label {
         "chat" => Some("/chat.html"),
         "dashboard" => Some("/"),
+        "wiki" => Some("/wiki.html"),
         "quick" => Some(crate::quick_page(app)), // the bar or the classic window, as set (SPEC §560)
         _ => None,
     }

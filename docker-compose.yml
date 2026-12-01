@@ -272,11 +272,18 @@ services:
       CALDAV_FAMILY_CALENDARS: ${CALDAV_FAMILY_CALENDARS:-}
       # Taccuini SiYuan non mappati: dell'utente primario (come in mem0-ingest).
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      # Native wiki (SPEC §806): off by default; the same value as brain-assist.
+      WIKI_ENABLED: ${WIKI_ENABLED:-0}
+      WIKI_ROOT: /data/wiki
     volumes:
       # Grafo Kuzu: l'UNICO mount scrivibile di mem0-api. Si rigenera, ma il
       # rebuild è costoso; perderlo non dà nessun errore, il servizio riparte
       # sano su un grafo vuoto.
       - kuzu:/data/kuzu
+      # The wiki vault (SPEC §806): Markdown files, one folder per wiki. NOT rebuildable
+      # (the files are the truth; the Postgres tables are only their index), so it is in the
+      # backup set. Unused while WIKI_ENABLED=0.
+      - wiki:/data/wiki
       # Sistema → Aggiornamenti (facoltativo): lo snapshot che
       # scripts/container_updates.py scrive SULL'HOST, che ha Docker. Qui solo
       # lettura: mem0-api non tocca mai il socket Docker. Senza questo mount la
@@ -527,6 +534,9 @@ services:
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
       # dashboard while the chat silently stayed in the personal space.
       SPACES_ENABLED: ${SPACES_ENABLED:-0}
+      # Native wiki (SPEC §806): the same switch as mem0-api (brain-assist only proxies it and
+      # tells the apps whether to show the Wiki section).
+      WIKI_ENABLED: ${WIKI_ENABLED:-0}
       # SPEC §788: the same switch as mem0-api/eri-rag-api (off unless ERI_API_DOCS=1 in .env), and the
       # publish spec of port 8790 so brain-assist can warn at start-up when it is open beyond loopback
       # (a process in a container cannot see the host's bind address). Informational: not used for access.
@@ -1520,6 +1530,7 @@ volumes:
   # (kuzu, markdown) non è coperto da nessun dump e va archiviato a parte, a
   # container fermi. Vedi docs/deploy/backup-restore.md.
   postgres-data:   # il database: memorie, chunk, registro utenti, token
+  wiki:            # the wiki vault: Markdown files (NOT rebuildable; the Postgres index is)
   kuzu:            # grafo semantico di mem0-api (rigenerabile, ma non gratis)
   markdown:        # specchio Markdown dei documenti (NON rigenerabile per intero)
   hf-cache:        # pesi del cross-encoder, ~2 GB scaricati una volta

@@ -51,6 +51,9 @@ import io.github.enricof64.eri.chat.ui.ProjectPageActions
 import io.github.enricof64.eri.chat.ui.ProjectSharing
 import io.github.enricof64.eri.chat.ui.ProjectPageLayout
 import io.github.enricof64.eri.chat.ui.SectionsProjectMemory
+import io.github.enricof64.eri.wiki.WikiApi
+import androidx.compose.runtime.collectAsState
+import io.github.enricof64.eri.chatui.ChatHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -76,6 +79,14 @@ class ProjectsArea : PanelArea {
 
     @Composable
     override fun Page(ctx: PanelContext) {
+        // SPEC §809.5: `eri-chat://project/<id>` → this project's page (the list is read once to find the folder of that project)
+        val request = ctx.controller.panelRequest.collectAsState().value
+        androidx.compose.runtime.LaunchedEffect(request) {
+            val id = request?.takeIf { it.startsWith(ChatHost.PANEL_PROJECT) }?.removePrefix(ChatHost.PANEL_PROJECT) ?: return@LaunchedEffect
+            val p = try { ctx.backend.projects().firstOrNull { it.brainProjectId == id } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            ctx.controller.consumePanelRequest()
+            if (p != null) selected = p
+        }
         val open = selected
         if (open == null) ProjectList(ctx, onSelect = { selected = it }) else ProjectDetail(ctx, open, onBack = { selected = null }, onChanged = { selected = it })
     }
@@ -166,6 +177,8 @@ private fun ProjectDetail(ctx: PanelContext, p: HistoryProject, onBack: () -> Un
         onSaveInstructions = if (editable) { text -> patch(ProjectPatch(instructions = text)) } else null,
         onPickAgent = if (editable) { id -> patch(ProjectPatch(defaultAgentId = id.orEmpty())) } else null,
         memory = repo?.let { r -> SectionsProjectMemory { r.sections() } },
+        hub = repo?.let { r -> io.github.enricof64.eri.chat.ui.WikiProjectHub(openBrain = ctx.controller::openBrainProject) { r.clientFor(r.profiles.state.value.active?.id.orEmpty(), ::WikiApi) } },
+        chatCount = (chats.state as? PanelLoad.Ok)?.value?.size,
         onPin = if (repo != null && !p.system) { on -> patch(ProjectPatch(pinned = on)) } else null,
         sharing = sharing,
     )

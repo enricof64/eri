@@ -121,6 +121,8 @@ REVERSIBILITY: Dict[str, Rev] = {
     "task_update": Rev(COMPENSABLE, "task_update", ids=(("id", TASK_REF),)),
     "calendar_move": Rev(COMPENSABLE, "calendar_update"),
     "remember": Rev(COMPENSABLE, "memory_delete"),
+    "wiki_create": Rev(REVERSIBLE, "wiki_trash"),             # SPEC §806.10: pages go to the wiki trash, 30 days
+    "wiki_update": Rev(COMPENSABLE, "wiki_restore_version"),   # every edit is a new version: one click restores
     "journal_note": Rev(COMPENSABLE, "journal_delete"),
     "home_control": Rev(COMPENSABLE, "home_control", ids=(("entity_id", ENTITY_ID),), flip=_flip("action", _ON_OFF)),
     "camera_privacy": Rev(COMPENSABLE, "camera_privacy", flip=_flip("state", {"on": "off", "off": "on"})),
@@ -155,7 +157,7 @@ NO_EFFECT = (
     "code_architecture", "consult_agent", "conta_documenti", "contact_info", "convert_file", "create_office_file",
     "elenca_documenti", "estrai_da_documenti", "github_issue", "github_issues", "github_repo",
     "github_repos", "home_state", "isocrona", "leggi_documento", "leggi_wiki", "load_skill", "load_tools",
-    "agent_notes_rewrite", "location", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
+    "agent_notes_rewrite", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
     "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "python", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search",

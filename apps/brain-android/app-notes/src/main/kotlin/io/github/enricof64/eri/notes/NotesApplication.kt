@@ -127,6 +127,7 @@ class NotesContainer(private val context: Context) {
         override suspend fun cleanup(profile: Profile, keepLocal: Boolean) {
             // ERI Note's push registration of this profile (server + distributor)
             runCatching { io.github.enricof64.eri.notes.push.NotesPushManager.forgetProfile(context, profile) }
+            io.github.enricof64.eri.notes.wiki.clearAndroidWikiCache(context, profile.id)
             val notes = synchronized(perProfile) { perProfile.remove(profile.id) }
             notes?.sync?.stop()
             notes?.store?.close()

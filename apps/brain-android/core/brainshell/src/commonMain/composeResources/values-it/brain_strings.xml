@@ -321,6 +321,7 @@
     </plurals>
     <string name="work_ptab_architecture">Architettura</string>
     <string name="work_ptab_chat">Chat</string>
+    <string name="work_ptab_wiki">Wiki</string>
     <string name="work_ptab_code">Codice</string>
     <string name="work_ptab_docs">Documenti</string>
     <string name="work_ptab_files">File</string>

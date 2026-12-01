@@ -74,7 +74,7 @@ class WorkShellTest {
 
     @Test fun projectPageHasEveryDashboardSection() {
         assertEquals(
-            listOf(ProjectTab.PANORAMICA, ProjectTab.TICKET, ProjectTab.CODICE, ProjectTab.FILE, ProjectTab.ARCHITETTURA, ProjectTab.MAPPE, ProjectTab.NOTE, ProjectTab.DOCUMENTI, ProjectTab.CHAT, ProjectTab.MEMBRI),
+            listOf(ProjectTab.PANORAMICA, ProjectTab.TICKET, ProjectTab.CODICE, ProjectTab.FILE, ProjectTab.ARCHITETTURA, ProjectTab.MAPPE, ProjectTab.NOTE, ProjectTab.DOCUMENTI, ProjectTab.CHAT, ProjectTab.MEMBRI, ProjectTab.WIKI),
             ProjectTab.entries
         )
     }

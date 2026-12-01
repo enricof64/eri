@@ -15,5 +15,20 @@ fun startNewEriChat() = ChatLaunchInbox.post(LaunchRequest(""))
 fun handleChatLink(url: String): Boolean = when (io.github.enricof64.eri.shared.widgets.WidgetSnapshots.linkTarget(url, "eri-chat")) {
     "new" -> { ChatLaunchInbox.post(LaunchRequest("")); true }
     "voice" -> { ChatLaunchInbox.post(LaunchRequest("", voice = true)); true }
-    else -> false
+    else -> openProject(url) || openWiki(url)
+}
+
+/** SPEC §809.5: `eri-chat://project/<pr_id>[?section=…]` opens the project's page in ERI Chat. */
+private fun openProject(url: String): Boolean {
+    val id = Regex("^eri-chat://project/(pr_[0-9A-HJKMNP-TV-Z]{26})(?:[/?].*)?$").matchEntire(url.trim())?.groupValues?.get(1) ?: return false
+    ChatLaunchInbox.post(LaunchRequest("", projectId = id))
+    return true
+}
+
+/** SPEC §809.5: `eri-chat://wiki/<page id>` belongs to ERI Note's Wiki section: hand the id over to that app (ids only). True = it was one. */
+private fun openWiki(url: String): Boolean {
+    val id = Regex("^eri-chat://wiki/([0-9A-HJKMNP-TV-Z]{26})/?$").matchEntire(url.trim())?.groupValues?.get(1) ?: return false
+    val target = platform.Foundation.NSURL.URLWithString("eri-note://wiki/$id") ?: return false
+    platform.UIKit.UIApplication.sharedApplication.openURL(target, emptyMap<Any?, Any?>(), null)
+    return true
 }

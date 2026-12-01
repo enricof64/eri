@@ -1,6 +1,7 @@
 """Mounting of the routers that live in their own top-level modules (memory access, app pairing and login, updates, instance settings, welcome, spaces, projects, tickets, docs, sync, move) and their schema setup."""
 
 from brain_core.auth.deps import require_actor as any_actor, require_admin as admin_only
+import os
 from typing import Any, Dict, List
 from fastapi import APIRouter
 from .store import get_pg_conn, memory
@@ -159,6 +160,150 @@ def _is_personal(user_id: str) -> bool:
 
 router.include_router(_notes_api.make_router(
     get_service=lambda: _note_service, require_service=require_service, is_personal=_is_personal))
+
+# The native wiki (SPEC §806): a vault of Markdown files under WIKI_ROOT plus a rebuildable index.
+# Off unless WIKI_ENABLED=1 (routes answer 404 `wiki.disabled`). Built lazily: a server that never
+# turns it on never touches the vault folder. Rules and routes live in wikilib/.
+import wikilib as _wiki_pkg  # noqa: E402
+from wikilib import routes as _wiki_routes  # noqa: E402
+_WIKI = {}
+
+
+def _wiki_service():
+    if "svc" not in _WIKI:
+        from wikilib.access import WikiAccess
+        from wikilib.index import PgWikiIndex
+        from wikilib.service import WikiService
+        from wikilib.vault import FsVault
+        from .identity import _scope_resolver
+        from brain_core.scopes import spaces as _sp
+
+        def member_of(space_id, act):
+            try:
+                _s, ms = _spaces_router.load_space(space_id, act)
+                return ms
+            except Exception:                                   # noqa: BLE001 — a refusal is «no»
+                return None
+
+        def project_exists(space_id, project_id):
+            try:
+                return _space_store.get_project(space_id, project_id) is not None
+            except Exception:                                   # noqa: BLE001
+                return False
+
+        access = WikiAccess(
+            memberships=lambda uid: _space_store.memberships_of(uid),
+            member_of=member_of,
+            shared_scopes=lambda act: [s for s in _scope_resolver.memberships(getattr(act, "user_id", ""))
+                                       if (registry().get("users", {}).get(s) or {}).get("kind") == "shared"],
+            project_exists=project_exists,
+            project_ids=lambda sid: _space_store.project_ids(sid),
+            enabled=lambda: _sp.spaces_enabled())
+        from wikilib.transfer import http_ocr
+        from .config import SIYUAN_URL, _siyuan_headers
+        ocr_url = os.getenv("OCR_PROXY_URL", "").strip()
+
+        def siyuan_fetch(box):
+            # read-only: SQL lists the notebook's documents, exportMdContent gives each one's Markdown
+            import httpx
+            h, base = _siyuan_headers(), SIYUAN_URL
+            rows = httpx.post(f"{base}/api/query/sql", headers=h, timeout=30,
+                              json={"stmt": f"SELECT id, hpath FROM blocks WHERE type='d' AND box='{box}' LIMIT 2000"}
+                              ).json().get("data") or []
+            out = []
+            for r in rows:
+                d = httpx.post(f"{base}/api/export/exportMdContent", headers=h, json={"id": r["id"]}, timeout=30).json()
+                out.append((r.get("hpath") or "/untitled", ((d.get("data") or {}).get("content")) or ""))
+            return out
+
+        def siyuan_allowed(act):                       # the SiYuan tab is owner-only (SPEC §237)
+            return bool(getattr(act, "is_admin", False)) or getattr(act, "user_id", "") == registry().get("primary")
+
+        from wikilib.rag import RagSync
+        from .config import RAG_API, _REST_H
+
+        def rag_request(method, path, json=None, params=None):
+            import httpx
+            r = httpx.request(method, f"{RAG_API}{path}", json=json, params=params, headers=_REST_H, timeout=60)
+            if r.status_code >= 400:
+                raise RuntimeError(f"rag {r.status_code}")
+            return r.json() if r.content else None
+
+        def daily_blocks(act, date):
+            """Read-only blocks of the person's own day: diary, open tasks due that day, calendar events."""
+            import asyncio
+            from datetime import date as _d, timedelta
+            from . import calendar as _cal, journal as _jr, tasks as _tk
+            uid, blocks = act.user_id, []
+            try:
+                j = _jr.list_journal(user_id=uid, date_from=date, date_to=date, limit=20).get("results") or []
+                blocks.append({"kind": "journal", "lines": [(m.get("memory") or "")[:300] for m in j]})
+            except Exception:                                   # noqa: BLE001 — a source that fails is just absent
+                pass
+            try:
+                t = asyncio.run(_tk.tasks_list(user_id=uid, done="false")).get("tasks") or []
+                blocks.append({"kind": "tasks", "lines": [str(x.get("title") or x.get("summary") or "")[:200] for x in t
+                                                          if str(x.get("due") or "")[:10] == date]})
+            except Exception:                                   # noqa: BLE001
+                pass
+            try:
+                end = (_d.fromisoformat(date) + timedelta(days=1)).isoformat()
+                ev = _cal.calendar_list_events(start=date, end=end, user_id=uid)
+                ev = ev.get("events", ev) if isinstance(ev, dict) else ev
+                blocks.append({"kind": "calendar", "lines": [f"{str(e.get('start') or '')[11:16]} {e.get('summary') or ''}".strip()
+                                                             for e in (ev or [])][:30]})
+            except Exception:                                   # noqa: BLE001
+                pass
+            return [b for b in blocks if b["lines"]]
+
+        _WIKI["svc"] = WikiService(FsVault(os.getenv("WIKI_ROOT", "/data/wiki")), PgWikiIndex(get_pg_conn), access,
+                                   rag=RagSync(rag_request) if os.getenv("WIKI_RAG", "1") != "0" else None,
+                                   daily_blocks=daily_blocks,
+                                   ocr=http_ocr(ocr_url) if ocr_url else None,
+                                   siyuan=siyuan_fetch if SIYUAN_URL else None, siyuan_allowed=siyuan_allowed)
+    return _WIKI["svc"]
+
+
+router.include_router(_wiki_routes.make_router(get_service=_wiki_service, any_actor=any_actor))
+router.include_router(_wiki_routes.make_router(
+    get_service=_wiki_service, internal=True,
+    any_actor=_tickets_api.internal_actor(require_service, lambda: registry())))
+
+def _wiki_scan_loop():
+    """Every WIKI_SCAN_S seconds (default 300): pick up files edited outside ERI (an Obsidian user, a git pull)."""
+    import threading
+    import time as _t
+
+    def run():
+        every = max(60, int(os.getenv("WIKI_SCAN_S", "300") or 300))
+        while True:
+            _t.sleep(every)
+            try:
+                svc = _wiki_service()
+                nightly = _t.strftime("%H") == os.getenv("WIKI_NIGHT_HOUR", "03") and _t.strftime("%j") != _WIKI.get("night")
+                svc.scan_all(resync=nightly)
+                if nightly:
+                    _WIKI["night"] = _t.strftime("%j")
+                    mdir = os.getenv("WIKI_MIRROR_DIR", "")
+                    if mdir and os.getenv("WIKI_MIRROR_APPLY", "0") == "1":      # opt-in; otherwise the dry run is on demand
+                        from wikilib import mirror as _mir
+                        for w in svc.index.list_wikis():
+                            try:
+                                _mir.mirror(svc.vault, w["space"], w["slug"], mdir, dry_run=False)
+                            except Exception as e:                          # noqa: BLE001
+                                print(f"wiki mirror {w['slug']}: {type(e).__name__}")
+            except Exception as e:                                  # noqa: BLE001
+                print(f"wiki scan failed: {type(e).__name__}")
+    threading.Thread(target=run, name="wiki-scan", daemon=True).start()
+
+
+try:
+    if _wiki_routes.wiki_enabled():
+        _wiki_pkg.ensure_wiki_tables(get_pg_conn)
+        if os.getenv("PYTEST_CURRENT_TEST") is None:
+            _wiki_scan_loop()
+except Exception as _e:
+    print(f"wiki schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
     _notes_api.ensure_notes_tables(get_pg_conn)

@@ -25,12 +25,14 @@
       ":core:push:testDebugUnitTest",
       ":core:kanban:testDebugUnitTest",
       ":core:today:testDebugUnitTest",
+      ":core:wiki:testDebugUnitTest",
       ":core:brainshell:testDebugUnitTest",
       ":androidApp:testDebugUnitTest"
     ],
     "lint": [
       ":androidApp:lintDebug",
       ":core:today:lintDebug",
+      ":core:wiki:lintDebug",
       ":core:brainshell:lintDebug",
       ":core:onboarding:lintDebug",
       ":core:push:lintDebug",
@@ -104,10 +106,12 @@
       ":core:sync:testDebugUnitTest",
       ":core:store:testDebugUnitTest",
       ":core:notes:testDebugUnitTest",
+      ":core:wiki:testDebugUnitTest",
       ":app-notes:testDebugUnitTest"
     ],
     "lint": [
       ":app-notes:lintDebug",
+      ":core:wiki:lintDebug",
       ":core:onboarding:lintDebug",
       ":core:sync:lintDebug",
       ":core:push:lintDebug",

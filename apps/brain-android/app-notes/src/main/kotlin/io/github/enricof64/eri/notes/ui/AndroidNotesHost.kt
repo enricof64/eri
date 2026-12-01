@@ -56,6 +56,7 @@ import io.github.enricof64.eri.notes.ink.InkFiles
 import io.github.enricof64.eri.notes.ink.InkDoc
 import io.github.enricof64.eri.notes.ink.InkRender
 import io.github.enricof64.eri.notes.sync.ApiNotesRemote
+import io.github.enricof64.eri.notes.wiki.androidNotesWiki
 import io.github.enricof64.eri.shared.assist.voice.DictationError
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationState
@@ -117,6 +118,7 @@ fun AndroidNotes(
             shareDrain = { shareRequests.value?.let { text -> onHandled(); listOf(text) } ?: emptyList() },
             host = host,
             afterLocalChange = { app.afterLocalChange(pid) },
+            wiki = androidNotesWiki(context.applicationContext, app, pid),
         )
     }
     NotesApp(env)

@@ -19,6 +19,8 @@
 
     <string name="ask_header">Riguardo alla mia nota «%1$s»:</string>
     <string name="ask_truncated">[… nota accorciata]</string>
+    <string name="ask_wiki_header">Riguardo alla mia pagina wiki «%1$s»:</string>
+    <string name="ask_wiki_truncated">[… pagina accorciata]</string>
     <string name="chat_missing_title">%1$s non è installata</string>
     <string name="chat_missing_text">Installala da %1$s, poi riprova.</string>
     <string name="chat_missing_text_no_server">Installala dalla pagina di download del tuo server, poi riprova.</string>

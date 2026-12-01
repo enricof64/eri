@@ -141,6 +141,18 @@ class BrainRepository(
         return NotesApi(p.serverUrl, token, http, notesPushDevice)
     }
 
+    /**
+     * Builds a client of a module that lives outside `:core:network` (e.g. the wiki's) for EXACTLY [profileId]: its server,
+     * its CURRENT token and the shared HTTP client, never the active profile's. `no_profile` / `no_token` like [notesFor].
+     */
+    suspend fun <T> clientFor(profileId: String, build: (serverUrl: String, token: String, http: HttpClient) -> T): T {
+        val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
+            ?: throw BrainApiException(0, "no_profile", "The profile is gone")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return build(p.serverUrl, token, http)
+    }
+
     /** The person's server settings (SPEC §188) of EXACTLY [profileId]: ERI Note's reminders, like [notesFor], never the active profile's. */
     suspend fun personPrefsFor(profileId: String): PersonPrefsApi {
         val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }

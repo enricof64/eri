@@ -168,7 +168,8 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Architettura and Mappe need the platform's locked web view: a platform without one does not offer them
-            ProjectTab.entries.filter { (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) }.forEach { t ->
+            val wikiOn = host.wiki != null && host.wikiAvailable()
+            ProjectTab.entries.filter { (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) && (it != ProjectTab.WIKI || wikiOn) }.forEach { t ->
                 BrainChip(projectTabLabel(t), selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
             }
         }
@@ -184,6 +185,7 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
                 ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
                 ProjectTab.CHAT -> ProjectChats(ui, space, pid)
                 ProjectTab.MEMBRI -> ProjectMembers(ui, pid)
+                ProjectTab.WIKI -> host.wiki?.invoke(space.id, pid)
             }
         }
     }
@@ -201,4 +203,5 @@ private fun projectTabLabel(t: ProjectTab): String = when (t) {
     ProjectTab.DOCUMENTI -> stringResource(Res.string.work_ptab_docs)
     ProjectTab.CHAT -> stringResource(Res.string.work_ptab_chat)
     ProjectTab.MEMBRI -> stringResource(Res.string.work_ptab_members)
+    ProjectTab.WIKI -> stringResource(Res.string.work_ptab_wiki)
 }

@@ -114,7 +114,7 @@ fun NoteApp(env: NoteAppEnv) {
                 devOpen = env.devOpen, devSearch = env.devSearch, devNewText = env.devNewText, dates = env.dates,
                 devDrawer = env.devDrawer, share = env.share, devPreview = env.devPreview, remote = s.env.remote,
                 settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri, tools = s.env.tools, reachability = s.env.reachability,
-                reminders = s.env.reminders, openRequests = s.env.openRequests, devRemind = env.devRemind,
+                reminders = s.env.reminders, openRequests = s.env.openRequests, devRemind = env.devRemind, wiki = s.env.wiki,
                 accountCard = account?.let { vm ->
                     {
                         val online = (s.env.reachability?.onlineFlow ?: remember { MutableStateFlow(true) }).collectAsState().value

@@ -132,7 +132,10 @@ class ChatPanel(
     override fun Tiles() {
         // another part of the app asked for a page (the «Needs you» card → the proposals): open the agents area, which reads the request
         val request = controller.panelRequest.collectAsState().value
-        LaunchedEffect(request) { if (request == ChatHost.PANEL_PROPOSALS) open(PanelRegistry.AGENTS) }
+        LaunchedEffect(request) {
+            if (request == ChatHost.PANEL_PROPOSALS) open(PanelRegistry.AGENTS)
+            else if (request != null && request.startsWith(ChatHost.PANEL_PROJECT)) open(PanelRegistry.PROJECTS)
+        }
         PanelTiles(registry.areas, onOpen = { openId = it.id })
     }
 

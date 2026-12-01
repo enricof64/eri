@@ -15,6 +15,8 @@ class LaunchRequest(
     val text: String,
     /** SPEC §471: the widget's microphone: a new chat that goes straight into the voice conversation. */
     val voice: Boolean = false,
+    /** SPEC §809.5: `eri-chat://project/<pr_id>`: open that project's page instead of a new chat (ids only). */
+    val projectId: String? = null,
 )
 
 object ChatLaunchInbox {

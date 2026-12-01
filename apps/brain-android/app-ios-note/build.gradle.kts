@@ -25,6 +25,7 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:store"))
             implementation(project(":core:sync"))
+            implementation(project(":core:wiki"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(compose.runtime)
             implementation(compose.foundation)

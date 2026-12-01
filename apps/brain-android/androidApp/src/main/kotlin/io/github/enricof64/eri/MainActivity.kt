@@ -226,6 +226,17 @@ class MainActivity : ComponentActivity() {
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
                                 if (openInLens(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target)
                             }
+                            // SPEC §809.5: a project by its one id; the wiki/chat section opens the matching tab of the project page
+                            is BrainRoute.Project -> {
+                                sheet = false
+                                val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
+                                val tab = when (r.section) {
+                                    "wiki" -> io.github.enricof64.eri.brainshell.work.ProjectTab.WIKI
+                                    "chats" -> io.github.enricof64.eri.brainshell.work.ProjectTab.CHAT
+                                    else -> io.github.enricof64.eri.brainshell.work.ProjectTab.PANORAMICA
+                                }
+                                if (openInLens(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target, tab = tab)
+                            }
                             // ERI Code lives in the chat app («Code»): the end-of-run notification lands there
                             is BrainRoute.Code -> if (!io.github.enricof64.eri.chat.ChatHandoff.openCode(this@MainActivity, r.sessionId, n.space)) {
                                 sheet = false

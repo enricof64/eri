@@ -130,7 +130,8 @@ jobs:
           ./gradlew --no-daemon --continue \
             :core:chatui:iosSimulatorArm64Test :core:tasks:iosSimulatorArm64Test \
             :core:notes:iosSimulatorArm64Test :core:brainshell:iosSimulatorArm64Test \
-            :core:today:iosSimulatorArm64Test :core:sync:iosSimulatorArm64Test --stacktrace
+            :core:today:iosSimulatorArm64Test :core:sync:iosSimulatorArm64Test \
+            :core:wiki:iosSimulatorArm64Test --stacktrace
 
       - name: Generate the Xcode project
         run: |
