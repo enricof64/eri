@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared HTTP client.
 
 A single AsyncClient per process (connection pool reused: at these

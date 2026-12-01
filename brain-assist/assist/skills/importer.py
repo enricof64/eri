@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Import a skill from the internet (SPEC §42.7): a GitHub repository or
 folder, or a raw `SKILL.md`.
 

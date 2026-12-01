@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9: job lanciati dal cron dell'host (compleanni, briefing)."""
 import json
 from datetime import datetime

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Live Brain View — the pure client model (SPEC §221).
  *

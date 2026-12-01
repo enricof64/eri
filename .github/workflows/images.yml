@@ -1,34 +1,35 @@
-# Costruzione, smoke test e pubblicazione delle immagini su GHCR.
+# Build, smoke test and publication of the images on GHCR.
 #
-# Workflow riutilizzabile (`workflow_call`): lo chiamano pr.yml (sulle PR) e
-# publish.yml (push su main, tag v*, workflow_dispatch). Il comportamento
-# dipende dall'evento del chiamante, non da un input.
+# Reusable workflow (`workflow_call`): called by pr.yml (on PRs) and
+# publish.yml (push to main, v* tags, workflow_dispatch). The behaviour
+# depends on the caller's event, not on an input.
 #
-# ── «SI COSTRUISCE UNA VOLTA SOLA, SULLA PR; AL MERGE SI PROMUOVE» ──────────
-# (dal 2026-10-06; logica condivisa in .github/scripts/build-una-volta.sh,
-# copiata da acme-care)
+# -- "BUILD ONCE, ON THE PR; AT MERGE, PROMOTE" ------------------------------
+# (since 2026-10-06; shared logic in .github/scripts/build-una-volta.sh,
+# copied from acme-care)
 #
-# Prima: ogni PR costruiva tutte e dieci le immagini e le buttava (push:
-# false), e il merge le ricostruiva tutte da capo per pubblicarle. Ora:
+# Before: every PR built all ten images and threw them away (push:
+# false), and the merge rebuilt them all from scratch to publish them. Now:
 #
-#   1. Il job `piano` legge il CATALOGO qui sotto (servizio → percorsi che il
-#      suo Dockerfile COPIA davvero) e tiene solo i servizi toccati. Un cambio
-#      solo in docs/ o nei .md non costruisce niente.
-#   2. PR da un ramo di QUESTO repo: costruisce solo quei servizi dalla TESTA
-#      della PR, li avvia (image-smoke.sh) e solo se partono li PUBBLICA con i tag `pr-<numero>` e `sha-<testa breve>`.
-#      PR da un fork: li costruisce senza pubblicare (il token non può).
-#   3. Push su main (= il merge): per ogni servizio toccato cerca la PR
-#      mergiata; se i percorsi del servizio sono IDENTICI fra la sua testa e
-#      main ed esiste `sha-<testa breve>`, RITAGGA senza costruire
-#      (`docker buildx imagetools create`: secondi, non minuti) con
-#      `sha-<main breve>` e `latest`. Altrimenti — PR non aggiornata con
-#      main, push diretto, immagine assente, qualunque errore — costruisce.
-#   4. Tag v* e workflow_dispatch: costruiscono TUTTO.
+#   1. The `piano` job reads the CATALOGUE below (service -> paths its
+#      Dockerfile really COPIES) and keeps only the touched services. A change
+#      only in docs/ or in the .md files builds nothing.
+#   2. PR from a branch of THIS repo: builds only those services from the HEAD
+#      of the PR, starts them (image-smoke.sh) and only if they start
+#      PUBLISHES them with the tags `pr-<number>` and `sha-<short head>`.
+#      PR from a fork: builds them without publishing (the token cannot).
+#   3. Push to main (= the merge): for each touched service it looks for the
+#      merged PR; if the service's paths are IDENTICAL between its head and
+#      main and `sha-<short head>` exists, it RETAGS without building
+#      (`docker buildx imagetools create`: seconds, not minutes) with
+#      `sha-<short main>` and `latest`. Otherwise (PR not up to date with
+#      main, direct push, missing image, any error) it builds.
+#   4. v* tags and workflow_dispatch: build EVERYTHING.
 #
-# ⚠️ Conseguenza da sapere sul server: dopo un merge solo i servizi TOCCATI
-# ricevono `sha-<main breve>`. Gli altri restano al loro ultimo `sha-`, e
-# `latest` di ciascuno punta comunque all'ultima versione di quel servizio.
-# Il riepilogo di publish.yml elenca quali servizi hanno il tag nuovo.
+# WARNING, a consequence to know on the server: after a merge only the TOUCHED
+# services receive `sha-<short main>`. The others stay at their last `sha-`, and
+# each one's `latest` still points to that service's latest version.
+# The summary of publish.yml lists which services got the new tag.
 
 name: images
 
@@ -36,13 +37,13 @@ on:
   workflow_call:
     outputs:
       toccati:
-        description: "Servizi costruiti o promossi in questa run, separati da spazi."
+        description: "Services built or promoted in this run, separated by spaces."
         value: ${{ jobs.piano.outputs.toccati }}
 
-# Nessun blocco `permissions` qui: un workflow riutilizzabile eredita quelli del
-# job chiamante e non può chiederne di più. Servono `contents: read`,
-# `pull-requests: read` (trovare la PR mergiata) e `packages: write`
-# (pubblicare sulla PR, ritaggare su main).
+# No `permissions` block here: a reusable workflow inherits those of the
+# calling job and cannot ask for more. It needs `contents: read`,
+# `pull-requests: read` (to find the merged PR) and `packages: write`
+# (publish on the PR, retag on main).
 
 jobs:
   piano:
@@ -56,9 +57,9 @@ jobs:
       pubblica: ${{ steps.piano.outputs.pubblica }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Solo dove si può ritaggare (push/tag/dispatch). Sulle PR il piano non
-      # scrive nulla: lo fa il job `build`.
-      - name: Login su GHCR
+      # Only where retagging is possible (push/tag/dispatch). On PRs the plan
+      # writes nothing: the `build` job does.
+      - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -66,14 +67,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # CATALOGO DEI SERVIZI — l'unica fonte: .github/images.json, verificato
-      # da tests/test_image_catalog.py (ogni COPY di ogni Dockerfile deve
-      # essere coperto dai `percorsi` del suo servizio, e ogni servizio deve
-      # avere uno smoke test). `percorsi` sono pathspec di git
-      # ricavati dalle righe COPY di ciascun Dockerfile (contesto = radice del
-      # repository). Se un Dockerfile inizia a copiare altro, va aggiunto QUI,
-      # o una modifica a quel file non ricostruirà l'immagine.
-      # Verificato il 2026-10-06 riga per riga contro i COPY:
+      # SERVICE CATALOGUE: the only source: .github/images.json, verified
+      # by tests/test_image_catalog.py (every COPY of every Dockerfile must
+      # be covered by the `percorsi` of its service, and every service must
+      # have a smoke test). `percorsi` are git pathspecs
+      # derived from the COPY lines of each Dockerfile (context = repository
+      # root). If a Dockerfile starts copying something else, it must be added HERE,
+      # or a change to that file will not rebuild the image.
+      # Verified on 2026-10-06 line by line against the COPYs:
       #   mem0-api       → packages/, shared/rest_auth.py
       #   mem0-ingest    → packages/, scripts/, mem0-ingest/extractors/
       #   mem0-mcp, eri-coding-mcp → shared/brain_auth.py, shared/brain_oauth.py
@@ -83,27 +84,27 @@ jobs:
       #                    (brain-assist/, code-runner/ requirements.txt)
       #   code-docker-proxy → code-docker-proxy/docker_proxy (stdlib only)
       #   noop-bridge    → noop-bridge/noop_bridge (stdlib + tzdata)
-      # I test che vivono accanto al codice (mem0-ingest/test_*.py,
-      # brain-assist/tests/) NON entrano nell'immagine e non la ricostruiscono.
-      - name: Decidi cosa costruire e cosa promuovere
+      # Tests that live next to the code (mem0-ingest/test_*.py,
+      # brain-assist/tests/) do NOT enter the image and do not rebuild it.
+      - name: Decide what to build and what to promote
         id: piano
         env:
           GH_TOKEN: ${{ github.token }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          # Immagini `"privata": true` nel catalogo: si costruiscono SOLO se il
-          # loro nome è nella variabile di repository PRIVATE_IMAGES (separati
-          # da spazi) e mai da un fork. Oggi nessuna (agentmemory, l'unica, è stata
-          # ritirata: SPEC §810); il meccanismo resta per un'immagine con una
-          # licenza che non permette di ridistribuirla. Variabile vuota = nessuna.
+          # Images with `"privata": true` in the catalogue: built ONLY if their
+          # name is in the repository variable PRIVATE_IMAGES (space-separated)
+          # and never from a fork. Today there is none (agentmemory, the only one,
+          # was retired: SPEC §810); the mechanism stays for an image whose
+          # licence does not allow redistribution. Empty variable = none.
           PRIVATE_IMAGES: ${{ vars.PRIVATE_IMAGES || '' }}
           # The catalog itself lives in .github/images.json (tests read it too).
         run: |
           set -uo pipefail
           SCRIPT=.github/scripts/build-una-volta.sh
           CATALOGO=$(cat .github/images.json)
-          # Percorsi che valgono per TUTTE le immagini. I .md non entrano in
-          # nessun comportamento: un README in packages/ finisce nel layer ma
-          # non giustifica una ricostruzione.
+          # Paths that apply to ALL the images. The .md files do not enter any
+          # behaviour: a README in packages/ ends up in the layer but does
+          # not justify a rebuild.
           COMUNI=(.dockerignore .github/images.json .github/workflows/images.yml .github/actions/build-una-volta .github/scripts/build-una-volta.sh
                   .github/scripts/images-build.sh .github/scripts/image-smoke.sh .github/scripts/image-imports.py ':(exclude,glob)**/*.md')
           # The smoke scripts are in COMUNI on purpose: a PR image built before
@@ -120,21 +121,21 @@ jobs:
             # (main looks for the PR head's tag), so pushing it would only leave
             # orphans in the registry.
             pubblica=false
-            echo "Treno di merge: si costruisce e si prova senza pubblicare." >> "$GITHUB_STEP_SUMMARY"
+            echo "Merge train: building and smoke-testing without publishing." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$FORK" = "true" ]; then
             pubblica=false
-            echo "PR da un fork: si costruisce senza pubblicare (il token è di sola lettura)." >> "$GITHUB_STEP_SUMMARY"
+            echo "PR from a fork: building without publishing (the token is read-only)." >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "pubblica=$pubblica" >> "$GITHUB_OUTPUT"
 
-          echo "### Piano immagini" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Image plan" >> "$GITHUB_STEP_SUMMARY"
           n=$(jq length <<<"$CATALOGO")
           for ((i = 0; i < n; i++)); do
             nome=$(jq -r ".[$i].name" <<<"$CATALOGO")
             if [ "$(jq -r ".[$i].privata // false" <<<"$CATALOGO")" = true ]; then
               if [ "$FORK" = true ] || [[ " $PRIVATE_IMAGES " != *" $nome "* ]]; then
-                echo "- **$nome**: 🔒 immagine privata, non in PRIVATE_IMAGES → saltata" >> "$GITHUB_STEP_SUMMARY"
+                echo "- **$nome**: 🔒 private image, not in PRIVATE_IMAGES → skipped" >> "$GITHUB_STEP_SUMMARY"
                 continue
               fi
             fi
@@ -143,12 +144,12 @@ jobs:
 
             cambiato=$("$SCRIPT" cambiato "${P[@]}") || cambiato=true
             if [ "$cambiato" = false ]; then
-              echo "- **$nome**: invariato, niente da fare" >> "$GITHUB_STEP_SUMMARY"
+              echo "- **$nome**: unchanged, nothing to do" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
             toccati+=("$nome")
 
-            # Solo su push a main può dire `promuovibile=true`.
+            # Only on push to main can it say `promuovibile=true`.
             out=$("$SCRIPT" promozione - - "${P[@]}") || out=""
             if grep -qx 'promuovibile=true' <<<"$out"; then
               testa=$(sed -n 's/^pr_head_sha=//p' <<<"$out")
@@ -156,12 +157,12 @@ jobs:
               sorgente="${img}:sha-${testa:0:7}"
               if docker buildx imagetools inspect "$sorgente" >/dev/null 2>&1 &&
                  docker buildx imagetools create -t "${img}:sha-${MAIN_BREVE}" -t "${img}:latest" "$sorgente"; then
-                echo "- **$nome**: ♻️ promossa \`sha-${testa:0:7}\` → \`sha-${MAIN_BREVE}\`, \`latest\` (nessun build)" >> "$GITHUB_STEP_SUMMARY"
+                echo "- **$nome**: ♻️ promoted \`sha-${testa:0:7}\` → \`sha-${MAIN_BREVE}\`, \`latest\` (no build)" >> "$GITHUB_STEP_SUMMARY"
                 continue
               fi
-              echo "- **$nome**: \`$sorgente\` assente o ritag fallito → si costruisce" >> "$GITHUB_STEP_SUMMARY"
+              echo "- **$nome**: \`$sorgente\` missing or retag failed → building" >> "$GITHUB_STEP_SUMMARY"
             fi
-            echo "- **$nome**: 🔨 da costruire" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **$nome**: 🔨 to build" >> "$GITHUB_STEP_SUMMARY"
             da_costruire+=("$i")
           done
 
@@ -187,11 +188,11 @@ jobs:
     timeout-minutes: 40
 
     env:
-      # Sulle PR si costruisce la TESTA del ramo (non il merge di prova): è
-      # quell'albero che al merge si confronta con main per decidere se
-      # l'immagine si può promuovere così com'è. Fuori dalle PR è github.sha.
+      # On PRs the branch HEAD is built (not the trial merge): that tree is
+      # what, at merge, is compared with main to decide whether the image
+      # can be promoted as is. Outside PRs it is github.sha.
       SHA_SORGENTE: ${{ github.event.pull_request.head.sha || github.sha }}
-      # metadata-action: sulle PR usa la testa (non il merge) per `sha-`.
+      # metadata-action: on PRs it uses the head (not the merge) for `sha-`.
       DOCKER_METADATA_PR_HEAD_SHA: 'true'
       PUBBLICA: ${{ needs.piano.outputs.pubblica }}
       SERVIZI: ${{ needs.piano.outputs.servizi }}
@@ -211,8 +212,8 @@ jobs:
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
           driver: ${{ runner.environment == 'self-hosted' && 'docker' || 'docker-container' }}
-      # Anche sulle PR (non da fork): è l'immagine che il merge promuoverà.
-      - name: Login su GHCR
+      # Also on PRs (not from forks): it is the image the merge will promote.
+      - name: Log in to GHCR
         if: env.PUBBLICA == 'true'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
@@ -222,9 +223,9 @@ jobs:
 
       # Tags for a placeholder image `@@img@@` (lowercase: metadata-action
       # lowercases image names); images-build.sh puts each
-      # service's name in its place. GHCR rifiuta i nomi con maiuscole: il
-      # prefisso si ricava dal repository e si abbassa.
-      - name: Tag ed etichette
+      # service's name in its place. GHCR rejects names with capital letters: the
+      # prefix is derived from the repository and lowercased.
+      - name: Tags and labels
         id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
@@ -236,19 +237,19 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
             type=ref,event=pr
-        # Cosa produce, in concreto:
-        #   push su main   -> latest, sha-a1b2c3d
-        #   tag v1.4.2     -> 1.4.2, 1.4, 1, sha-a1b2c3d   (niente latest:
-        #                     is_default_branch è falso sui tag, quindi un tag
-        #                     vecchio ripubblicato non sposta latest all'indietro)
-        #   pull request   -> pr-42, sha-<testa della PR>  (pubblicati: il
-        #                     merge li ritagga invece di ricostruire)
-        # sha-<short> c'è sempre ed è l'unico tag immutabile: è quello da usare
-        # nel docker-compose del server se si vuole sapere davvero cosa gira.
+        # What it produces, concretely:
+        #   push to main   -> latest, sha-a1b2c3d
+        #   tag v1.4.2     -> 1.4.2, 1.4, 1, sha-a1b2c3d   (no latest:
+        #                     is_default_branch is false on tags, so a republished
+        #                     old tag does not move latest backwards)
+        #   pull request   -> pr-42, sha-<PR head>  (published: the
+        #                     merge retags them instead of rebuilding)
+        # sha-<short> is always there and is the only immutable tag: it is the one to use
+        # in the server's docker-compose if you want to know what is really running.
 
-      # Il contesto è la RADICE, non la directory del servizio: i servizi
-      # importano moduli che stanno in shared/ e packages/, e `COPY ../shared`
-      # è vietato da Docker. Da qui il .dockerignore alla radice.
+      # The context is the ROOT, not the service directory: the services
+      # import modules that live in shared/ and packages/, and `COPY ../shared`
+      # is forbidden by Docker. Hence the .dockerignore at the root.
       # (No provenance attestation: it makes the GHCR package page unreadable
       # for nothing in a home deployment.)
       - name: Build → smoke test → push
@@ -258,7 +259,7 @@ jobs:
           LABELS: ${{ steps.meta.outputs.labels }}
           CACHE: ${{ runner.environment != 'self-hosted' && 'gha' || '' }}
         run: |
-          # Keep a copy of the output: «Fail-fast» scans it for infrastructure signatures.
+          # Keep a copy of the output: "Fail-fast" scans it for infrastructure signatures.
           exec > >(tee -a "$RUNNER_TEMP/images-step.log") 2>&1
           PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}" .github/scripts/images-build.sh $SERVIZI
 
@@ -266,7 +267,7 @@ jobs:
       # (pr-N, sha-…, latest): they are on GHCR already (or were refused), so
       # drop the tags here or the CI dind would keep one copy per PR forever.
       # Only the tags this job created; the build cache stays, bounded below.
-      - name: Pulizia del dind (self-hosted)
+      - name: Clean up the dind (self-hosted)
         if: always() && runner.environment == 'self-hosted'
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
@@ -277,40 +278,40 @@ jobs:
           # Keep the CI dind's build cache under 25 GB (oldest records first).
           docker builder prune --force --keep-storage 25GB > /dev/null 2>&1 || true
 
-      - name: Spiega il fallimento
+      - name: Explain the failure
         if: failure()
         run: |
           {
-            echo "## Immagini: qualcosa non è passato"
+            echo "## Images: something did not pass"
             echo
-            echo "La tabella qui sopra dice quale servizio e in quale fase."
-            echo "Le immagini con ❌ NON sono state pubblicate."
+            echo "The table above says which service and in which phase."
+            echo "Images marked ❌ were NOT published."
             echo
-            echo "Riproduci in locale, identico a quello che ha fatto la CI"
-            echo "(dalla radice, non dalla directory del servizio):"
+            echo "Reproduce locally, identical to what CI did"
+            echo "(from the root, not from the service directory):"
             echo
             echo '```'
-            echo "docker build -f <servizio>/Dockerfile -t prova ."
-            echo ".github/scripts/image-smoke.sh <servizio> prova"
+            echo "docker build -f <service Dockerfile> -t test ."  # `dockerfile` in images.json if it is not <service>/Dockerfile
+            echo ".github/scripts/image-smoke.sh <service> test"
             echo '```'
             echo
-            echo "Cause tipiche, in ordine di frequenza:"
+            echo "Typical causes, in order of frequency:"
             echo
             echo "1. **Smoke: \`MISSING from the image\` / \`ModuleNotFoundError\`.**"
-            echo "   Il codice importa un file che il Dockerfile non copia (il"
-            echo "   2026-10-20 mem0-api/app_login.py). I test girano sui sorgenti"
-            echo "   e non se ne accorgono: va aggiunto al COPY."
-            echo "2. **Un COPY punta a un file che non è nel repository.** In"
-            echo "   locale la build passa perché il file c'è sul disco; la CI"
-            echo "   parte da un clone pulito e ha solo i file versionati."
-            echo "3. **Un lock non torna.** Le immagini installano solo"
-            echo "   \`<servizio>/requirements.lock\` con \`--require-hashes\`:"
-            echo "   il lock va rigenerato con \`scripts/lock-requirements.sh <servizio>\`"
+            echo "   The code imports a file the Dockerfile does not copy (on"
+            echo "   2026-10-20 mem0-api/app_login.py). The tests run on the sources"
+            echo "   and do not notice: add it to the COPY."
+            echo "2. **A COPY points to a file that is not in the repository.** Locally"
+            echo "   the build passes because the file is on disk; CI"
+            echo "   starts from a clean clone and has only the versioned files."
+            echo "3. **A lock does not match.** The images install only"
+            echo "   \`<service>/requirements.lock\` with \`--require-hashes\`:"
+            echo "   regenerate the lock with \`scripts/lock-requirements.sh <service>\`"
             echo "   (docs/dev/pinning.md)."
-            echo "4. **Il registro esterno non risponde** (PyPI, npm, Docker Hub,"
-            echo "   GHCR al push). In questo caso basta rilanciare il job."
-            echo "5. **denied: permission_denied sul push** (solo PR): il"
-            echo "   chiamante non concede \`packages: write\`, vedi pr.yml."
+            echo "4. **The external registry does not answer** (PyPI, npm, Docker Hub,"
+            echo "   GHCR on push). In this case just rerun the job."
+            echo "5. **denied: permission_denied on push** (PRs only): the"
+            echo "   caller does not grant \`packages: write\`, see pr.yml."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Image build/smoke failed (not a network blip, see the action): stop the rest of the PR run.

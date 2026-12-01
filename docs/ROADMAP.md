@@ -25,7 +25,7 @@
 - **Kanban**: the project board on work tickets in ERI Work and ERI Task (SPEC 778).
 
 **Project**
-- CI: light checks on every push, one full CI for a batch through the merge train (SPEC 774), `scripts/precheck.sh`, fail-fast.
+- CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
 - English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341).
 - A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is still **private**.
 
@@ -54,7 +54,7 @@
 - **A first real baseline of the model eval** on the model that serves the install, and again before any model or prompt change (`docs/dev/eval-ab.md`). It needs the GPU free, so it is a scheduled night, not a CI job.
 - **iOS**: a TestFlight round on real devices, then the store; Live Activity and controls are not done (widgets and App Shortcuts are).
 - **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
-- **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): a source-offer link for the AGPL network clause, an SPDX/REUSE header sweep, the Gradle licence report before the first store release.
+- **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): the web UI footer link for the AGPL source offer (the API and CLI offer is done), REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
 
 ## Decided
 
@@ -62,4 +62,4 @@
 - **Going public**: with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
 - **No DAG planner v1**, and the lazy-escalation nudge stays off, on the evidence of the benchmark (`docs/design/2026-11-15-local-dag-planning.md`, §7.2).
 - **Remote control of QuERI** trusts the VPN and the owner's own devices only; approvals stay, according to the permission mode the owner chose (SPEC 771).
-- **Merging**: the merge train is the standard path (`docs/dev/ci-policy.md`).
+- **Merging**: one feature, one pull request, merged one at a time with the classic CI (`docs/dev/ci-policy.md`).

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Mealie — recipes, meal plan and shopping list (one account per person).
 
 Not a document source: nothing is ingested. The connector only holds each

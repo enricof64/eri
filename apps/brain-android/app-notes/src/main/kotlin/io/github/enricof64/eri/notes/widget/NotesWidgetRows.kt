@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.notes.widget
 
 import io.github.enricof64.eri.notes.data.LocalNote

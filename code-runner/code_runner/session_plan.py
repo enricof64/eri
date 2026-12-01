@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Plan/task phases of a run: OpenSpec planning, tasks, checkpoints, verification."""
 
 from __future__ import annotations

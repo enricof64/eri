@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Folders linked to ONE conversation (SPEC §21.11).
 
 Same validation, permissions and limits as a project's folders; in a turn the

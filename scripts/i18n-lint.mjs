@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * i18n-lint — keeps the locale catalogs and the code from drifting apart.
  *

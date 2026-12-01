@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Housekeeping: orphans, stale sessions, garbage collection, fork cleanup, the maintenance loop."""
 
 from __future__ import annotations

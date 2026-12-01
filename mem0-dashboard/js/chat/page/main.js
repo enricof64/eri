@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Main area of the Chat page: ERI Code in this view (SPEC §91), the conversation pane, the composer, the context ring (SPEC §34), dictation and attachments.
  */

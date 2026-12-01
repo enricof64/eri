@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tool-call robustness (harness review 2026-10-13, B1): unusable arguments
 are answered with an error, never run with `{}`; a step cut by max_tokens
 gets more room on the next one. Fictional data only."""

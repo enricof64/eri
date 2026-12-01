@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Page notes and the answer-first research report (SPEC §76, v2 2026-10-25)."""
 from __future__ import annotations
 

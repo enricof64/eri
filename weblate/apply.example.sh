@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # EXAMPLE, not run by CI and not executable on purpose. Creates the Weblate
 # components of weblate/components.example.json through the REST API.
 #

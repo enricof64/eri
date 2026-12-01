@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """estrai_da_documenti (SPEC §120): pull the same fields out of many Brain
 documents at once. Filters select the documents exactly like `elenca_documenti`
 (no semantic search); the actual reading and extraction happens in a

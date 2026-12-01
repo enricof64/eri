@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The apps' door to the spaces API of mem0-api (SPEC §56.4, /v1/app/spaces*).
 
 The Android apps speak only to brain-assist. Spaces, members, projects and the

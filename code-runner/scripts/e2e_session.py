@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Manual integration test of ERI Code: one REAL session through brain-assist.
 
 NOT part of CI (it needs a running brain-assist + code-runner + egress proxy +

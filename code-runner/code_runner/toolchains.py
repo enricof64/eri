@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared read-only toolchain cache for the sandboxes (SPEC §135).
 
 The operator fills a host directory (CODE_TOOLCHAINS_DIR) with

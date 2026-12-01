@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Confronta configurazioni STT su speaches (:8885). Uso: evalstt.py <cfg,...> [url]"""
 import json, os, re, sys, time, unicodedata
 import httpx

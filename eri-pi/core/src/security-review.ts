@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `/security-review` (SPEC §798): a read-only security pass over the current changes, like Claude Code's. It sends the person's
  * own request to the session (nothing runs by itself): the model gathers the diff with read-only commands and, when the `task`

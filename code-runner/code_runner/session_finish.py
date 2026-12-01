@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Direct exec, checks, forge access and finishing/deleting a session."""
 
 from __future__ import annotations

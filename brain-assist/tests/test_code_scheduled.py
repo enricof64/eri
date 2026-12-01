@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Scheduled ERI Code sessions (SPEC §803): fake clock, fake session hooks, no runner, no model.
 Fictional people: erin (owner) and cleo."""
 import asyncio

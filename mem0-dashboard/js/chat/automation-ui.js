@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Chat tab — the automation panels, as dialogs over the chat (the MCP / OpenAPI
  * tool servers moved to the Agent Studio's «Tool sources», js/chat/studio-ui.js):

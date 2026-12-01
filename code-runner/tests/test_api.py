@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Control API (auth, errors, listing) and the egress proxy."""
 import asyncio
 import json

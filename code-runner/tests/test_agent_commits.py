@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The agent writes its own commits and PRs (SPEC §83.3, §97.6).
 
 In a worktree session the sandbox cannot commit (the worktree's git dir lives

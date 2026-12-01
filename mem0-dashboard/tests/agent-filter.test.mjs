@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §438: the «Agents» category of the chat list (js/chat/agent-filter.js). Fictional data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';

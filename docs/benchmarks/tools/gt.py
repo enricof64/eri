@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Score extractor outputs against fixture ground truth. Usage: gt.py outdir fixturesdir libs"""
 import sys, json, re, unicodedata, collections, statistics
 from rapidfuzz import fuzz

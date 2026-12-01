@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agents store (SPEC §17): SQLite, its own file and its own migration list.
 
 A separate database file (`AGENTS_STORE`, default `/data/agents.sqlite`) keeps
@@ -64,7 +65,7 @@ CREATE INDEX ix_agent_prefs_agent ON agent_prefs(agent_id);
     # Agent Studio (SPEC §17.7): every saved change keeps the previous state,
     # so an edit can be undone («Versioni»). A snapshot is the agent's
     # portable preset (the same keys as the packaged presets, e.g.
-    # chef-agent/agent/eri-chef.json), never its owner or id.
+    # integrations/mealie/agent/eri-chef.json), never its owner or id.
     (3, "agent_versions", """
 CREATE TABLE agent_versions (
   agent_id TEXT NOT NULL,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The tool-call policy of ERI Code, in TypeScript: allow, ask or deny
  * (plan §4 «Policy e approvazioni»; ADR 0005: capability, not autonomy).

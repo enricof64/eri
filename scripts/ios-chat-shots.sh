@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ON the Mac: screenshots of the states of ERI Chat for iOS on the simulator (fixture, no server), the ones SPEC 679 / 700 / 710
 # name as verified. Usage:  scripts/ios-chat-shots.sh <udid> <out-dir> [app-path]
 # <udid>: a booted iPhone simulator (`xcrun simctl list devices`); <app-path>: the built "ERI Chat.app" (default: the one

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Windows, from Linux CI (SPEC §672): the spawn plans, the path comparisons and the browser command are pure functions
  * with an injected platform; the permission layer is driven with Windows-looking paths. NOT run on a real Windows machine.

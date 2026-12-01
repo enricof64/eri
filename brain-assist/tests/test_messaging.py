@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Messaggi roadmap items 5+7: on-demand transcribe/summarize of a bubble
 the app already has, and the proactive pending-replies signal. Fictional
 contacts/numbers only (`# privacy-guard: allow (invented)`, same convention

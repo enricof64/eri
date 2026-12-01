@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 @file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 
 package io.github.enricof64.eri.shared

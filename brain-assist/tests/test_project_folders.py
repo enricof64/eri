@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project folders (SPEC §21): projects linked to Nextcloud folders.
 
 Fictional users only: `alice` (person), `bob` (person), `team` (shared account

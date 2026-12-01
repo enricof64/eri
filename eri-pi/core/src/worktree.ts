@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * A git worktree for one sub-agent (`task {worktree: true}`): the child works on its own checkout of HEAD on its
  * own branch, so several children can edit the same repository in parallel without stepping on each other (or on

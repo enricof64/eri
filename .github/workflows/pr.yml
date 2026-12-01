@@ -1,56 +1,57 @@
-# Il cancello prima del merge su main.
+# The gate before the merge into main.
 #
-# Gira su ogni pull request verso main. Verifica, e dal 2026-10-06 pubblica
-# anche le immagini dei servizi TOCCATI con i tag `pr-<N>` e `sha-<testa>`:
-# sono quelle che il merge promuoverà su main senza ricostruirle (vedi
-# images.yml). Lint e test girano solo se la PR tocca ciò che leggono (vedi
-# checks.yml), le app Android solo se la PR tocca quell'app o il core (vedi
-# _android-app.yml). Una PR di sola documentazione costa due minuti, non trenta.
-# FAIL-FAST: i cancelli rapidi (checks.yml) girano per primi e test, APK e
-# immagini li aspettano con `needs:`; un nuovo push annulla il giro precedente.
-# L'unico controllo da rendere obbligatorio nella protezione del ramo è
-# "Checks result" in fondo a questo file — riassume tutti gli altri, così
-# la regola di protezione non va aggiornata ogni volta che si aggiunge un job.
+# Runs on every pull request to main. It verifies and, since 2026-10-06, also
+# publishes the images of the TOUCHED services with the `pr-<N>` and
+# `sha-<head>` tags: those are what the merge will promote to main without
+# rebuilding them (see images.yml). Lint and tests run only if the PR touches
+# what they read (see checks.yml), the Android apps only if the PR touches that
+# app or the core (see _android-app.yml). A documentation-only PR costs two
+# minutes, not thirty.
+# FAIL-FAST: the fast gates (checks.yml) run first and tests, APKs and images
+# wait for them with `needs:`; a new push cancels the previous run.
+# The only check to make required in branch protection is
+# "Checks result" at the bottom of this file: it summarises all the others, so
+# the protection rule does not need updating every time a job is added.
 # Runner: every job reads `runs-on` from the repository variable CI_RUNNER
 # (a JSON label list, e.g. ["self-hosted","mylabel"]); unset → ubuntu-latest.
 # Pull requests from forks always fall back to ubuntu-24.04 (guard inside each
 # `runs-on`, checked by .github/scripts/runner-guard-check.py); on a PUBLIC
 # repository still prefer GitHub-hosted runners.
 #
-# ── POLITICA (dal 2026-11-28): «leggero a ogni push, pesante UNA volta» ─────
-# Ogni push gira SOLO i controlli leggeri: `checks` (segreti, licenze, pin,
-# lint, piano) più i workflow brevi su percorsi propri (privacy, iOS compile,
-# migrations). I controlli PESANTI — Tests (suite Python/Go/eri-pi), Build
-# images, Android (test + APK) — girano solo se la PR ha l'etichetta `ci:full`
-# (evento `labeled`, e ogni push SUCCESSIVO finché l'etichetta c'è) oppure alla
-# transizione draft → `ready_for_review`. Lo stato «Full CI» (commit status,
-# non check: resta PENDING senza mandare mail) dice se il pesante è verde sulla
-# testa della PR; un merge è lecito solo con «Full CI» = success (vedi
-# docs/dev/ci-policy.md). Le promozioni su main (tests/immagini/APK) si fidano
-# solo di una testa con «Full CI» completo, non di un giro leggero.
+# -- POLICY (since 2026-11-28): "light on every push, heavy ONCE" -------------
+# Every push runs ONLY the light checks: `checks` (secrets, licences, pins,
+# lint, plan) plus the short workflows on their own paths (privacy, iOS compile,
+# migrations). The HEAVY checks (Tests: Python/Go/eri-pi suites, Build
+# images, Android: tests + APK) run only if the PR has the `ci:full` label
+# (`labeled` event, and every SUBSEQUENT push while the label is there) or at
+# the draft -> `ready_for_review` transition. The "Full CI" status (a commit
+# status, not a check: it stays PENDING without sending emails) says whether the
+# heavy part is green on the PR head; a merge is allowed only with "Full CI" =
+# success (see docs/dev/ci-policy.md). Promotions to main (tests/images/APK)
+# trust only a head with a complete "Full CI", not a light run.
 name: PR
 
 on:
   pull_request:
     branches: [main]
-    # `labeled`/`unlabeled`/`ready_for_review` sono ciò che fa partire il giro
-    # PESANTE (vedi «Politica» sotto): senza di loro l'etichetta `ci:full`
-    # non farebbe nulla finché non arriva un nuovo push.
+    # `labeled`/`unlabeled`/`ready_for_review` are what starts the HEAVY run
+    # (see "Policy" above): without them the `ci:full` label
+    # would do nothing until a new push arrives.
     types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
 
-# Minimo indispensabile a livello di workflow: leggere il codice. L'unico
-# permesso di scrittura è `packages: write` sul job `images`, sotto.
+# The bare minimum at workflow level: read the code. The only write
+# permission is `packages: write` on the `images` job, below.
 permissions:
   contents: read
 
 concurrency:
-  # Una PR alla volta. Chi committa tre volte di fila in due minuti annulla da
-  # solo i giri precedenti invece di accodare tre build di nove immagini.
+  # One PR at a time. Whoever commits three times in a row within two minutes
+  # cancels the previous runs by themselves instead of queueing three builds of nine images.
   group: pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  # ── Che giro è? ──────────────────────────────────────────────────────────
+  # -- Which kind of run is it? ----------------------------------------------
   modo:
     name: Mode
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
@@ -75,8 +76,8 @@ jobs:
           completo=false
           [ "$ETICHETTA" = true ] && completo=true
           [ "$AZIONE" = ready_for_review ] && completo=true
-          # `rilevante`: il pesante serve? No se la PR tocca solo documentazione
-          # (.md, docs/, LICENSE, template GitHub). API in errore → serve.
+          # `rilevante`: is the heavy part needed? No if the PR touches only documentation
+          # (.md, docs/, LICENSE, GitHub templates). API error -> needed.
           rilevante=true
           android=true
           if files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${NUMERO}/files" --jq '.[] | .filename, (.previous_filename // empty)' 2>/dev/null) && [ -n "$files" ]; then
@@ -84,7 +85,7 @@ jobs:
               rilevante=false
             fi
             # `android`: can the Android job have anything to build? A SUPERSET of
-            # what _android-app.yml's «Quali app» step selects (every app path lives
+            # what _android-app.yml's "Quali app" step selects (every app path lives
             # under apps/brain-android, the shared bits are the files below), so
             # `false` is only said when that step would pick no app. Saves a runner
             # slot (and its queue wait) for a job that used to end in ~10 s.
@@ -95,27 +96,27 @@ jobs:
           echo "completo=$completo" >> "$GITHUB_OUTPUT"
           echo "rilevante=$rilevante" >> "$GITHUB_OUTPUT"
           echo "android=$android" >> "$GITHUB_OUTPUT"
-          echo "Run: completo=$completo (etichetta ci:full=$ETICHETTA, azione=$AZIONE), pesante necessario=$rilevante" >> "$GITHUB_STEP_SUMMARY"
+          echo "Run: full=$completo (label ci:full=$ETICHETTA, action=$AZIONE), heavy checks needed=$rilevante" >> "$GITHUB_STEP_SUMMARY"
 
-  # ── I cancelli: secondi, al massimo un minuto ────────────────────────────
-  # Segreti, licenze, versioni fissate, lint e il piano «What to check».
-  # Tutto ciò che costa (test, APK, immagini) ha `needs: checks`: se un
-  # cancello è rosso, il resto viene SALTATO invece di occupare i runner per
-  # tre quarti d'ora (PR #348: «Segreti» rosso in 10 s, quattro APK avanti
-  # per 45 minuti).
+  # -- The gates: seconds, a minute at most -------------------------------------
+  # Secrets, licences, pinned versions, lint and the "What to check" plan.
+  # Everything that costs (tests, APKs, images) has `needs: checks`: if a
+  # gate is red, the rest is SKIPPED instead of occupying the runners for
+  # three quarters of an hour (PR #348: "Secrets" red in 10 s, four APKs ahead
+  # for 45 minutes).
   checks:
     name: Code
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
-      # In LETTURA, e serve davvero: su un evento `pull_request` gitleaks-action
-      # chiede a `GET /pulls/{n}/commits` quali commit deve scandire, invece di
-      # rifare tutta la storia. Senza questo permesso quella chiamata torna 403,
-      # l'azione muore prima di scandire alcunché, e il job diventa rosso senza
-      # che esista un segreto — che è il modo peggiore di fallire per un
-      # controllo di sicurezza: la volta dopo lo si guarda meno.
-      # Resta fuori `pull-requests: write`, e resta fuori di proposito: vedi il
-      # commento su GITLEAKS_ENABLE_COMMENTS in checks.yml.
+      # READ, and it is really needed: on a `pull_request` event gitleaks-action
+      # asks `GET /pulls/{n}/commits` which commits it must scan, instead of
+      # redoing the whole history. Without this permission that call returns 403,
+      # the action dies before scanning anything, and the job turns red without
+      # a secret existing: the worst way for a security check to fail, because
+      # next time it gets looked at less.
+      # `pull-requests: write` stays out, and stays out on purpose: see the
+      # comment on GITLEAKS_ENABLE_COMMENTS in checks.yml.
       pull-requests: read
       actions: read
 
@@ -126,7 +127,7 @@ jobs:
     uses: ./.github/workflows/tests.yml
     permissions:
       contents: read
-      # fail-fast (.github/actions/fail-fast): write «Full CI» + cancel THIS run
+      # fail-fast (.github/actions/fail-fast): write "Full CI" + cancel THIS run
       actions: write
       statuses: write
     with:
@@ -141,24 +142,24 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # Scrittura su GHCR, ma solo con tag `pr-<N>`/`sha-<testa>`: `latest`
-      # lo sposta solo main. Il rischio accettato: chi ha accesso in scrittura
-      # al repo (cioè solo il proprietario) può pubblicare un'immagine da un
-      # ramo non revisionato. Da un fork il token resta di sola lettura e
-      # images.yml costruisce senza pubblicare.
+      # Write to GHCR, but only with `pr-<N>`/`sha-<head>` tags: `latest`
+      # is moved only by main. The accepted risk: whoever has write access
+      # to the repo (i.e. only the owner) can publish an image from an
+      # unreviewed branch. From a fork the token stays read-only and
+      # images.yml builds without publishing.
       packages: write
       actions: write
       statuses: write
 
-  # Le app Android TOCCATE dalla PR, tutte in UN job e in UNA invocazione di
-  # Gradle (dal 2026-10-20; prima: quattro workflow, quattro job, il core
-  # ricompilato quattro volte e messo in coda dietro lo stesso lock). Il
-  # filtro per app sta in .github/android-apps.json; i workflow
-  # android-*.yml restano per main (pubblicazione e promozione).
+  # The Android apps TOUCHED by the PR, all in ONE job and ONE Gradle
+  # invocation (since 2026-10-20; before: four workflows, four jobs, the core
+  # recompiled four times and queued behind the same lock). The per-app
+  # filter lives in .github/android-apps.json; the android-*.yml workflows
+  # stay for main (publishing and promotion).
   android:
     name: Android
     needs: [checks, modo]
-    # Skipped (= ok for «Checks result») when the PR touches nothing Android: see `modo`.
+    # Skipped (= ok for "Checks result") when the PR touches nothing Android: see `modo`.
     if: needs.modo.outputs.completo == 'true' && needs.modo.outputs.android == 'true'
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
@@ -173,24 +174,26 @@ jobs:
   gate:
     name: Checks result
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    # `always()` è necessario: senza, questo job verrebbe saltato quando un
-    # dipendente fallisce, e un controllo "skipped" non segnala rosso.
+    # `always()` is necessary: without it this job would be skipped when a
+    # dependency fails, and a "skipped" check does not signal red.
     if: always()
     needs: [modo, checks, tests, images, android]
     timeout-minutes: 5
     permissions:
       contents: read
-      # Serve per il commit status «Full CI» (pending/success/failure): non è
-      # un check, quindi non manda mail e resta pending finché il pesante non
-      # è stato chiesto e finito.
+      # Needed for the "Full CI" commit status (pending/success/failure): it is not
+      # a check, so it sends no emails and stays pending until the heavy part
+      # has been requested and finished.
       statuses: write
+      # Read the jobs and logs of THIS run to name the first real failure.
+      actions: read
     steps:
-      # Giro LEGGERO (niente ci:full): «Checks result» dice se i cancelli
-      # leggeri sono verdi; «Full CI» resta PENDING («full CI not requested
-      # (label ci:full)») se la PR tocca altro che documentazione.
-      # Giro COMPLETO: ognuno dei quattro deve essere `success` (o `skipped`
-      # = niente da fare); «Full CI» diventa success/failure di conseguenza.
-      - name: Riepiloga
+      # LIGHT run (no ci:full): "Checks result" says whether the light gates
+      # are green; "Full CI" stays PENDING ("full CI not requested
+      # (label ci:full)") if the PR touches more than documentation.
+      # FULL run: each of the four must be `success` (or `skipped`
+      # = nothing to do); "Full CI" becomes success/failure accordingly.
+      - name: Summarise
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,34 +211,86 @@ jobs:
             echo
             echo "Mode: **$([ "$COMPLETO" = true ] && echo full || echo light)**"
             echo
-            echo "| Controllo | Esito |"
+            echo "| Check | Result |"
             echo "| --- | --- |"
-            echo "| Cancelli: segreti, licenze, versioni, lint | \`$CODICE\` |"
-            echo "| Test | \`$TEST\` |"
-            echo "| Build delle immagini toccate | \`$IMMAGINI\` |"
-            echo "| App Android toccate | \`$ANDROID\` |"
+            echo "| Gates: secrets, licences, versions, lint | \`$CODICE\` |"
+            echo "| Tests | \`$TEST\` |"
+            echo "| Build of the touched images | \`$IMMAGINI\` |"
+            echo "| Touched Android apps | \`$ANDROID\` |"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
-          stato() {  # stato <state> <descrizione>: commit status «Full CI»
+          stato() {  # stato <state> <description>: commit status "Full CI"
             [ -n "${SHA_TESTA:-}" ] || return 0
             gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA_TESTA}" \
               -f state="$1" -f context="Full CI" -f description="$2" \
               -f target_url="$URL_RUN" >/dev/null ||
-              echo "::warning::Impossibile scrivere lo stato «Full CI»"
+              echo "::warning::Could not write the \"Full CI\" status"
           }
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
 
+          # first_failure: write at the TOP of the summary the first REAL failure of
+          # this run (earliest failed job; jobs cancelled by fail-fast are listed
+          # apart and are not broken), a one-line classification and the re-run
+          # command. Best effort: any API error just leaves the generic text.
+          # The INFRA regex is the one of .github/actions/fail-fast (a test checks
+          # they stay identical).
+          first_failure() {
+            local INFRA='Gradle build daemon disappeared|DirectoryNotEmptyException|Could not (resolve|GET|HEAD)|UnknownHostException|Temporary failure in name resolution|Connection (reset|refused|timed out)|Read timed out|TLS handshake timeout|i/o timeout|received a shutdown signal|lost communication|No space left on device|toomanyrequests|503 Service Unavailable|502 Bad Gateway'
+            local api="repos/${GITHUB_REPOSITORY}/actions" tmp row jid jname jstep log err kind cancelled
+            tmp=$(mktemp -d)
+            gh api "$api/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --paginate --jq '.jobs[]' > "$tmp/jobs.json" 2>/dev/null || true
+            row=$(jq -r 'select(.conclusion=="failure") | [.completed_at, (.id|tostring), .name, ([.steps[]? | select(.conclusion=="failure") | .name][0] // "?")] | @tsv' "$tmp/jobs.json" 2>/dev/null | sort | head -1)
+            cancelled=$(jq -r 'select(.conclusion=="cancelled") | .name' "$tmp/jobs.json" 2>/dev/null | sort | paste -sd, - | sed 's/,/, /g')
+            {
+              echo "## First real failure"
+              echo
+              if [ -z "$row" ]; then
+                echo "No failed job found through the API (a gate job or an early step failed)."
+                echo "Open the red job on the left."
+              else
+                IFS=$'\t' read -r _ jid jname jstep <<< "$row"
+                log="$tmp/job.log"
+                gh api "$api/jobs/$jid/logs" > "$log" 2>/dev/null || : > "$log"
+                err=$(sed -E 's/^[0-9T:.Z-]+ //' "$log" | grep -m1 -E '^(FAILED|ERROR) [^ ]+::' || true)
+                [ -n "$err" ] || err=$(sed -E 's/^[0-9T:.Z-]+ //' "$log" | grep -v 'Process completed with exit code' | grep -m1 -E '##\[error\]|[Ee]rror:|FAILURE:|AssertionError|FAILED|Exception' || true)
+                [ -n "$err" ] || err="(no error line found in the log: open the job)"
+                if [ -s "$log" ] && grep -qE "$INFRA" "$log"; then
+                  kind="infrastructure (network/registry/runner): re-running usually fixes it"
+                else
+                  kind="test failure: fix the code, a re-run will not help"
+                  [ -s "$log" ] || kind="unclassified (log not readable): treat as a test failure and open the job"
+                fi
+                echo "- **Job:** \`$jname\` (step: \`$jstep\`)"
+                echo "- **Error:** \`$(printf '%s' "$err" | cut -c1-300)\`"
+                echo "- **Class:** $kind"
+                echo "- **Re-run only the failed jobs** (after this run has finished): \`gh run rerun ${GITHUB_RUN_ID} --failed\`"
+              fi
+              if [ -n "$cancelled" ]; then
+                echo
+                echo "Cancelled by fail-fast, **not broken** (they stopped on purpose): $cancelled"
+              fi
+              echo
+            } > "$tmp/head.md"
+            if [ -s "$GITHUB_STEP_SUMMARY" ]; then
+              cat "$tmp/head.md" "$GITHUB_STEP_SUMMARY" > "$tmp/all.md" && cp "$tmp/all.md" "$GITHUB_STEP_SUMMARY"
+            else
+              cp "$tmp/head.md" "$GITHUB_STEP_SUMMARY"
+            fi
+            rm -rf "$tmp"
+          }
+
           if [ "$CODICE" != success ]; then
-            [ "$COMPLETO" = true ] && stato failure "completo: un cancello rapido è rosso" \
+            [ "$COMPLETO" = true ] && stato failure "full: tests=$TEST images=$IMMAGINI android=$ANDROID" \
                                    || stato pending "light gates red; then add label ci:full"
             {
-              echo "**La PR non è pronta per il merge.**"
+              echo "**The PR is not ready to merge.**"
               echo
-              echo "Un cancello rapido è rosso: gli altri controlli sono stati"
-              echo "saltati apposta. Sistema quello e rilancia."
+              echo "A fast gate is red: the other checks were skipped on"
+              echo "purpose. Fix that one and rerun."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Cancelli rapidi rossi — cancelli: $CODICE"
+            first_failure || true
+            echo "::error::Fast gates red - gates: $CODICE"
             exit 1
           fi
 
@@ -249,23 +304,24 @@ jobs:
                 echo "**Light checks green. Full CI not requested (label ci:full).**"
                 echo
                 echo "Add the label (\`gh pr edit <N> --add-label ci:full\`) to run"
-                echo "tests, images and Android once; «Full CI» stays PENDING until then."
+                echo "tests, images and Android once; \"Full CI\" stays PENDING until then."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 0
           fi
 
           if ok "$TEST" && ok "$IMMAGINI" && ok "$ANDROID"; then
-            stato success "completo: tests, images, android green"
-            echo "Tutto verde: la PR si può unire." >> "$GITHUB_STEP_SUMMARY"
+            stato success "full: tests=$TEST images=$IMMAGINI android=$ANDROID"
+            echo "All green: the PR can be merged." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          stato failure "completo: tests=$TEST images=$IMMAGINI android=$ANDROID"
+          stato failure "full: tests=$TEST images=$IMMAGINI android=$ANDROID"
           {
-            echo "**La PR non è pronta per il merge.**"
+            echo "**The PR is not ready to merge.**"
             echo
-            echo "Apri il job rosso qui a sinistra: ognuno scrive in questo"
-            echo "riepilogo che cosa si è rotto e come riprodurlo in locale."
+            echo "Open the red job on the left: each one writes in this"
+            echo "summary what broke and how to reproduce it locally."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::Controlli falliti — test: $TEST, immagini: $IMMAGINI, android: $ANDROID"
+          first_failure || true
+          echo "::error::Checks failed - tests: $TEST, images: $IMMAGINI, android: $ANDROID"
           exit 1

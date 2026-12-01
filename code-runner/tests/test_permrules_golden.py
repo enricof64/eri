@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The rule matcher of ERI Code and the CLI's answer the same scenarios (SPEC §804).
 
 `eri-pi/core/policy/permission_rules_golden.jsonl` is produced from `eri-pi/core/src/permissions.ts`; `code_runner/permrules.py` must

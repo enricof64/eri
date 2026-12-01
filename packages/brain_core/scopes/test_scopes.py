@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for brain_core.scopes — no network, no database, no containers.
 
     python3 -m pytest packages/brain_core/scopes/test_scopes.py -q

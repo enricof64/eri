@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-person settings of proactive ERI (SPEC §164.5), block `proactive` of
 the notification preferences file (`notify.user_section`, same lock and
 atomic write as ERI Agenda's and ERI News').

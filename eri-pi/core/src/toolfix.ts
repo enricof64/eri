@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tool calls the model wrote as TEXT (port of brain-assist/assist/toolcall_text.py).
  *

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One capability set, a per-mode «ask list» (SPEC §25.22, ticket #42).
 
 Classic, Semi-auto and Full-auto give the session the SAME capabilities

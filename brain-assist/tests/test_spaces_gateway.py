@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The apps' spaces routes (SPEC §56.4): forwarded to mem0-api AS the person.
 
 Fictional people: erin and cleo (conftest's registry). The fake mem0-api

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The seam between the remote channel (SPEC §771, `remote/remote.ts`) and the session board: `installBoard` fills `apply`,
  * the remote channel calls it for a `board` message. Kept apart so the remote files only gain one dispatch line.

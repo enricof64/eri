@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §810: the eri CLI (QuERI) reports its sessions to the capture store, through a narrow window.
 
 The CLI holds a device token, not a capture token, and never talks to mem0-api: this window checks the token's

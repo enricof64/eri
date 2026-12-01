@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Request bodies, cursors and router constants of the ticket API."""
 from __future__ import annotations
 

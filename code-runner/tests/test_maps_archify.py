@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Archify diagrams on demand (SPEC §181.17, P4): an `archify` job of the
 maps queue.
 

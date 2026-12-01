@@ -252,7 +252,7 @@ go in the issue or the pull request.
 > - `docs/dev/README.md` (add a row)
 > - `AGENTS.md and docs/ARCHITECTURE.md` (read-only sources)
 >
-> **Done when:** A glossary of the terms a newcomer meets and cannot guess: SPEC and `§N`, ADR, brain-assist, ERI Code, QuERI, Principal, Actor, scope, broker and `X-Brain-Identity`, `sbmcp_` token, tool server, connector, `confirm_id`, approval, train (merge train), ratchet, privacy-guard, hot path words from the code (`CANONICAL`). Each entry is two sentences and one file reference, verified in the code.
+> **Done when:** A glossary of the terms a newcomer meets and cannot guess: SPEC and `§N`, ADR, brain-assist, ERI Code, QuERI, Principal, Actor, scope, broker and `X-Brain-Identity`, `sbmcp_` token, tool server, connector, `confirm_id`, approval, ratchet, privacy-guard, hot path words from the code (`CANONICAL`). Each entry is two sentences and one file reference, verified in the code.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ground-truth fixtures drawn directly with reportlab: forms, slide-like labels,
 an OCR'd scan (image + invisible text layer), rotated text, hyphenation."""
 import json, sys, io

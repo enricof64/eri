@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §189.30: the dialer's pill profile (`context.profile = "phone"`)."""
 import asyncio
 

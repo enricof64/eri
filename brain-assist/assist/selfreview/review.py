@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The weekly review: evidence → recurring problems → proposals → one digest (SPEC §168).
 
 Once a week (the person's day and time, default the server's), quietly:

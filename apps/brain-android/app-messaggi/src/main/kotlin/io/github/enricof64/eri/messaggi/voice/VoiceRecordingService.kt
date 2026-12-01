@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.voice
 
 import android.app.Notification

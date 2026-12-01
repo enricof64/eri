@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A tiny OpenAPI tool server for the tests (FastAPI, uvicorn on 127.0.0.1).
 
 A fictional pantry: `GET /items` (query), `GET /items/{item_id}`,

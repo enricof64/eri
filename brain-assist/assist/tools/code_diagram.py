@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """project_diagram / project_diagrams: Archify diagrams of a work project
 (SPEC §181.17, P4).
 

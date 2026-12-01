@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """brain_core.broker.verify: what a tool server accepts from the broker."""
 
 import base64

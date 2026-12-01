@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §425: per-agent caps with `stops: unattended`. A person's message always runs, a turn is never cut mid-way,
 the warning at 80 % and the stop at 100 % are told once per period, a manual «Run now» is never blocked, caps count

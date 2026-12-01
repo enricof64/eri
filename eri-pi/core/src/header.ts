@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The splash header of an interactive session (plan §7.1): QuERI on the left,
  * the session facts on the right, the same facts as the web banner

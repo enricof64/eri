@@ -1,44 +1,44 @@
-# Test riutilizzabili: Python, eri-pi, Go (wa-bridge).
+# Reusable tests: Python, eri-pi, Go (wa-bridge).
 #
-# Separati da checks.yml il 2026-10-20 perché sono i job LENTI (la suite
-# Python sta sui sette-otto minuti) e i cancelli rapidi di checks.yml (segreti,
-# licenze, versioni fissate, lint, «What to check») devono poter fermare
-# tutto il resto senza aspettarli. Lo chiamano pr.yml e publish.yml, sempre
-# DOPO checks.yml (`needs: checks`): se un cancello è rosso, qui non parte
-# niente. Il piano lo fa checks.yml (job `piano`) e arriva come input.
+# Split from checks.yml on 2026-10-20 because they are the SLOW jobs (the
+# Python suite takes seven-eight minutes) and the fast gates of checks.yml (secrets,
+# licences, pinned versions, lint, "What to check") must be able to stop
+# everything else without waiting for them. Called by pr.yml and publish.yml, always
+# AFTER checks.yml (`needs: checks`): if a gate is red, nothing starts here.
+# The plan is made by checks.yml (job `piano`) and arrives as an input.
 name: tests
 
 on:
   workflow_call:
     inputs:
       esegui:
-        description: "Lint/test servono (output `esegui` di checks.yml)."
+        description: "Lint/tests are needed (output `esegui` of checks.yml)."
         required: true
         type: boolean
       eri_pi:
-        description: "eri-pi va verificato (output `eri_pi` di checks.yml)."
+        description: "eri-pi must be verified (output `eri_pi` of checks.yml)."
         required: true
         type: boolean
 
-# Permessi: quelli del job chiamante (`contents: read` basta).
+# Permissions: those of the calling job (`contents: read` is enough).
 
 jobs:
   test:
     name: Tests (Python ${{ matrix.python }})
     if: inputs.esegui
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    # 2026-11-16: da 20 a 45. La suite (brain-assist ~5.700 test + gli altri pacchetti, in sequenza) su runner affollati
-    # supera i 20 minuti e il job veniva ANNULLATO per timeout (non per test rossi): decine di rilanci a vuoto.
+    # 2026-11-16: from 20 to 45. The suite (brain-assist ~5,700 tests + the other packages, in sequence) on crowded runners
+    # exceeds 20 minutes and the job was CANCELLED by timeout (not for red tests): dozens of pointless reruns.
     timeout-minutes: 45
     strategy:
-      # Senza fail-fast, se la matrice torna ad avere due versioni, un errore
-      # sull'una non nasconde quello sull'altra.
+      # Without fail-fast, if the matrix gets two versions again, an error
+      # on one does not hide the one on the other.
       fail-fast: false
       matrix:
-        # 3.14 è il runtime di produzione: tutti i Dockerfile Python partono da
-        # python:3.14.x (slim o alpine). Niente canarino 3.15 per ora: kuzu
-        # (mem0-api) e pyyaml non pubblicano ruote cp315 e le immagini slim non
-        # hanno un compilatore (renovate.json tiene ferma la serie 3.14).
+        # 3.14 is the production runtime: all the Python Dockerfiles start from
+        # python:3.14.x (slim or alpine). No 3.15 canary for now: kuzu
+        # (mem0-api) and pyyaml do not publish cp315 wheels and the slim images
+        # have no compiler (renovate.json keeps the 3.14 series pinned).
         python: ["3.14"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -49,104 +49,104 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.lock
 
-      - name: Installa le dipendenze di test
+      - name: Install the test dependencies
         id: deps
         run: pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
       # Cleanup of the 2026-11-18 incident: an earlier settings-smoke run installed Playwright into this runner's
       # persistent site-packages. Remove once no runner has it any more (harmless when absent).
-      - name: Togli Playwright rimasto sul runner
+      - name: Remove Playwright left on the runner
         run: pip uninstall -y playwright || true
 
-      # Due suite separate perché hanno due radici diverse e vanno lanciate da
-      # due directory diverse. Passi distinti anche per questo: se si rompe, il
-      # nome dello step dice già quale delle due.
-      - name: Test di packages/brain_core
+      # Two separate suites because they have two different roots and must be launched from
+      # two different directories. Separate steps for this too: if one breaks, the
+      # step name already says which of the two.
+      - name: Test packages/brain_core
         working-directory: packages
         run: python -m pytest brain_core -q -ra --tb=short
 
-      # PYTHONPATH è indispensabile e il motivo non è ovvio.
-      # tests/test_brain_auth.py comincia con:
-      #     sys.path.insert(0, "<cartella di installazione sul server>/shared")
-      # cioè il percorso assoluto del server di produzione. Sul server quella
-      # riga funziona; su un runner GitHub la directory non esiste, l'insert è
-      # innocuo ma inutile, e `import brain_auth` fallirebbe. Indicando qui
-      # shared/ del repository l'import si risolve sul sorgente versionato,
-      # senza toccare il file di test.
+      # PYTHONPATH is indispensable and the reason is not obvious.
+      # tests/test_brain_auth.py starts with:
+      #     sys.path.insert(0, "<install directory on the server>/shared")
+      # i.e. the absolute path of the production server. On the server that
+      # line works; on a GitHub runner the directory does not exist, the insert is
+      # harmless but useless, and `import brain_auth` would fail. By pointing here to the
+      # repository's shared/ the import resolves to the versioned source,
+      # without touching the test file.
       #
-      # La correzione pulita sarebbe un tests/conftest.py che calcola il
-      # percorso in modo relativo, ma sta nel codice dell'applicazione e non
-      # nel perimetro di questa CI.
-      - name: Test di tests/ (shared/)
+      # The clean fix would be a tests/conftest.py that computes the
+      # path relatively, but it lives in the application code and not
+      # in the perimeter of this CI.
+      - name: Test tests/ (shared/)
         working-directory: tests
         env:
           PYTHONPATH: ${{ github.workspace }}/shared
         run: python -m pytest . -q -ra --tb=short
 
-      # Il plugin Hermes (add-on facoltativo, integrations/hermes): gira dentro
-      # Hermes, non qui, ma il suo codice e' versionato e quindi lo sono anche i
-      # test. Solo libreria standard + pytest (client HTTP e LLM sono doppi):
-      # meno di un secondo. Se un giorno la directory sparisse, lo step si salta
-      # invece di fallire.
-      - name: Test del plugin Hermes (integrations/hermes, facoltativo)
+      # The Hermes plugin (optional add-on, integrations/hermes): it runs inside
+      # Hermes, not here, but its code is versioned and so are its
+      # tests. Standard library + pytest only (HTTP and LLM clients are doubles):
+      # under a second. If the directory ever disappeared, the step is skipped
+      # instead of failing.
+      - name: Test the Hermes plugin (integrations/hermes, optional)
         run: |
           if [ ! -d integrations/hermes/tests ]; then
-            echo "integrations/hermes assente: salto"; exit 0
+            echo "integrations/hermes absent: skipping"; exit 0
           fi
           cd integrations/hermes && python -m pytest tests -q -ra --tb=short
 
-      # eri-capture (SPEC §810): il client di cattura delle sessioni di codice. Solo
-      # libreria standard + pytest; il server e' un finto su loopback.
-      - name: Test di eri-capture (integrations/eri-capture)
+      # eri-capture (SPEC §810): the client that records coding sessions. Standard
+      # library + pytest only; the server is a fake on loopback.
+      - name: Test eri-capture (integrations/eri-capture)
         run: cd integrations/eri-capture && python -m pytest tests -q -ra --tb=short
 
-      # Le due suite dei servizi. Stanno accanto al codice che provano, come
-      # quelle di packages/, e si caricano il modulo per percorso: nessun
-      # PYTHONPATH da impostare qui, perché ciascuna aggiunge da sé la radice
-      # che le serve (packages/ per l'ingest, shared/ per il RAG).
+      # The two service suites. They sit next to the code they test, like
+      # those of packages/, and load the module by path: no
+      # PYTHONPATH to set here, because each one adds the root it needs
+      # by itself (packages/ for the ingest, shared/ for the RAG).
       #
-      # ingest.py ha bisogno di httpx, che c'è già, e server.py di
-      # fastapi/pydantic, che ci sono già. Tutto il resto — apscheduler,
-      # psycopg2, pgvector, requests — è sostituito da doppi dentro i file di
-      # test, quindi qui non si installa e in esecuzione non si può uscire in
-      # rete nemmeno per sbaglio. Le sole eccezioni sono le librerie degli
-      # estrattori (pypdfium2, pdfminer.six, olefile…) in requirements-ci.txt:
-      # test_extractors.py misura il testo vero che producono sui fixture.
-      - name: Test della pipeline di ingest (mem0-ingest/)
+      # ingest.py needs httpx, which is already there, and server.py needs
+      # fastapi/pydantic, which are already there. Everything else (apscheduler,
+      # psycopg2, pgvector, requests) is replaced by doubles inside the test
+      # files, so it is not installed here and at run time there is no way to reach out to the
+      # network even by mistake. The only exceptions are the extractor
+      # libraries (pypdfium2, pdfminer.six, olefile...) in requirements-ci.txt:
+      # test_extractors.py measures the real text they produce on the fixtures.
+      - name: Test the ingest pipeline (mem0-ingest/)
         working-directory: mem0-ingest
         run: python -m pytest . -q -ra --tb=short
 
-      - name: Test del percorso di ricerca RAG (eri-rag-api/)
+      - name: Test the RAG search path (eri-rag-api/)
         working-directory: eri-rag-api
         run: python -m pytest . -q -ra --tb=short
 
       # docs-index (SPEC 781): local docs search. Synthetic data only (a 200-page ZIM written on the fly when
       # libzim is installed, else that file is skipped), a deterministic fake embedder, no network, no model.
-      - name: Test di docs-index
+      - name: Test docs-index
         working-directory: docs-index
         run: python -m pytest tests -q -ra --tb=short
 
-      # Le tre suite grosse girano con `-n 3` (pytest-xdist; SPEC §703): numero FISSO e piccolo apposta, non `-n auto`,
-      # perche' i runner sono sei container sullo stesso server e ogni worker pesa ~0,5 GB (brain-assist, misurato).
-      # I test sono indipendenti (provato a ordine casuale e senza rete); se un giorno uno non lo e',
-      # in locale `-p no:xdist` oppure togliere `-n 3` lo rende seriale.
+      # The three big suites run with `-n 3` (pytest-xdist; SPEC §703): a FIXED and deliberately small number, not `-n auto`,
+      # because the runners are six containers on the same server and each worker weighs ~0.5 GB (brain-assist, measured).
+      # The tests are independent (tried in random order and without network); if one day one is not,
+      # locally `-p no:xdist` or removing `-n 3` makes it serial.
       # mem0-api: the multi-user isolation matrix (who may read/write whose
       # data). server.py is imported for real; mem0, psycopg2 and the user
       # registry are doubles (tests/conftest.py), so no database and no LLM.
-      - name: Test di mem0-api (isolamento multi-utente)
+      - name: Test mem0-api (multi-user isolation)
         working-directory: mem0-api
         run: python -m pytest tests -q -ra --tb=short -n 3
 
-      # brain-assist: tutto l'HTTP verso mem0-api, LiteLLM, Home Assistant e
-      # SearXNG passa da un httpx.MockTransport (tests/conftest.py): niente
-      # rete. Dipendenze: fastapi + httpx, gia' sopra.
-      - name: Test di brain-assist
+      # brain-assist: all the HTTP towards mem0-api, LiteLLM, Home Assistant and
+      # SearXNG goes through an httpx.MockTransport (tests/conftest.py): no
+      # network. Dependencies: fastapi + httpx, already above.
+      - name: Test brain-assist
         working-directory: brain-assist
         run: python -m pytest tests -q -ra --tb=short -n 3
 
       # The suite above runs on the product default (English). The Italian path (Enrico and Chiara:
       # ASSIST_LANG=it) gets a small sanity file, run once with the whole process on `it` so that
       # import-time language reads are covered too: seconds, not a second suite.
-      - name: Test di brain-assist (percorso italiano, sanità)
+      - name: Test brain-assist (Italian path, sanity)
         working-directory: brain-assist
         env:
           ASSIST_TEST_LANG: it
@@ -155,7 +155,7 @@ jobs:
       # code-runner (ERI Code, SPEC §25): real `git` on temporary repos, no
       # Docker and no network (the engine pipe and the egress upstream are
       # fakes). Same dependencies as brain-assist (fastapi, httpx).
-      - name: Test di code-runner
+      - name: Test code-runner
         working-directory: code-runner
         run: python -m pytest tests -q -ra --tb=short -n 3
 
@@ -163,7 +163,7 @@ jobs:
       # host socket. Standard library only; the wire tests use a fake daemon on
       # a unix socket. tests/test_integration.py needs a real dockerd and is
       # skipped unless DOCKER_PROXY_IT=1 (dev only).
-      - name: Test di code-docker-proxy
+      - name: Test code-docker-proxy
         working-directory: code-docker-proxy
         run: python -m pytest tests -q -ra --tb=short
 
@@ -171,45 +171,45 @@ jobs:
       # local sockets, encrypted saved logins, download types, the API's auth.
       # No Chromium here (tests/test_e2e.py is skipped): the same end-to-end
       # scenario runs inside the built image (image-smoke.sh: selftest).
-      - name: Test di browser-agent
+      - name: Test browser-agent
         working-directory: browser-agent
         run: python -m pytest tests -q -ra --tb=short
 
-      # chef-agent (ERI Chef, SPEC §30): the OpenAPI tool server over Mealie.
+      # integrations/mealie (ERI Chef, SPEC §30): the OpenAPI tool server over Mealie.
       # Mealie is a fake behind httpx.MockTransport (tests/conftest.py): no
       # network. Dependencies: fastapi + httpx, already above.
-      - name: Test di chef-agent
-        working-directory: chef-agent
+      - name: Test chef-agent
+        working-directory: integrations/mealie/server
         run: python -m pytest tests -q -ra --tb=short
 
-      # finance-agent (ERI Finance): Wealthfolio + bank feed + scenarios.
+      # integrations/wealthfolio (ERI Finance): Wealthfolio + bank feed + scenarios.
       # Wealthfolio is a fake behind httpx.MockTransport, the bank feed an
       # in-memory source, psycopg a fake module: no network, no database.
-      - name: Test di finance-agent
-        working-directory: finance-agent
+      - name: Test finance-agent
+        working-directory: integrations/wealthfolio/server
         run: python -m pytest tests -q -ra --tb=short
 
       # matrix-login-proxy: read-only preferred-login lookup over mautrix-
-      # whatsapp's own Postgres (#268 follow-up). Same shape as finance-agent
+      # whatsapp's own Postgres (#268 follow-up). Same shape as integrations/wealthfolio
       # above: psycopg a fake module, no network, no database — the real
       # readonly-role.sql was verified once by hand against a throwaway
       # Postgres loaded with the bridge's schema (sql/readonly-role.sql's own
       # header), not re-run here.
-      - name: Test di matrix-login-proxy
+      - name: Test matrix-login-proxy
         working-directory: matrix-login-proxy
         run: python -m pytest tests -q -ra --tb=short
 
-      # health-agent (ERI Health): wearables, labs, medicines, knowledge, triage.
+      # integrations/open-wearables (ERI Health): wearables, labs, medicines, knowledge, triage.
       # Open Wearables and openFDA are fakes behind httpx.MockTransport, NOOP a
       # temporary SQLite, the master key a temporary file: no network, no real data.
-      - name: Test di health-agent
-        working-directory: health-agent
+      - name: Test health-agent
+        working-directory: integrations/open-wearables/server
         run: python -m pytest tests -q -ra --tb=short
 
       # noop-bridge: NOOP (via noop_sync) → Open Wearables. noop_sync is a
       # SQLite file built in the test with its real schema; Open Wearables is a
       # fake. Standard library only: no extra dependencies.
-      - name: Test di noop-bridge
+      - name: Test noop-bridge
         working-directory: noop-bridge
         run: python -m pytest tests -q -ra --tb=short
 
@@ -218,46 +218,46 @@ jobs:
       # tool list is served, one read-only tool answers from a mocked
       # mem0-api. Token verification and every backend call go through
       # httpx.MockTransport: no network. Dependencies: fastmcp, already above.
-      - name: Test di mem0-mcp
+      - name: Test mem0-mcp
         working-directory: mem0-mcp
         run: python -m pytest tests -q -ra --tb=short
 
-      - name: Test di eri-coding-mcp
+      - name: Test eri-coding-mcp
         working-directory: eri-coding-mcp
         run: python -m pytest tests -q -ra --tb=short
 
-      - name: Spiega il fallimento
+      - name: Explain the failure
         if: failure()
         run: |
           {
-            echo "## Test falliti su Python ${{ matrix.python }}"
+            echo "## Tests failed on Python ${{ matrix.python }}"
             echo
-            echo "Il nome dello step rosso dice quale suite:"
+            echo "The name of the red step says which suite:"
             echo
-            echo "| Step | Comando equivalente in locale |"
+            echo "| Step | Equivalent local command |"
             echo "| --- | --- |"
-            echo "| Test di packages/brain_core | \`cd packages && python -m pytest brain_core -q\` |"
-            echo "| Test di tests/ (shared/) | \`cd tests && PYTHONPATH=\$PWD/../shared python -m pytest . -q\` |"
-            echo "| Test del plugin Hermes | \`cd integrations/hermes && python -m pytest tests -q\` |"
-            echo "| Test della pipeline di ingest | \`cd mem0-ingest && python -m pytest . -q\` |"
-            echo "| Test del percorso di ricerca RAG | \`cd eri-rag-api && python -m pytest . -q\` |"
-            echo "| Test di mem0-api | \`cd mem0-api && python -m pytest tests -q\` |"
-            echo "| Test di brain-assist | \`cd brain-assist && python -m pytest tests -q\` |"
-            echo "| Test di code-runner | \`cd code-runner && python -m pytest tests -q\` |"
-            echo "| Test di code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
-            echo "| Test di browser-agent | \`cd browser-agent && python -m pytest tests -q\` |"
-            echo "| Test di chef-agent | \`cd chef-agent && python -m pytest tests -q\` |"
-            echo "| Test di finance-agent | \`cd finance-agent && python -m pytest tests -q\` |"
-            echo "| Test di matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
-            echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"
-            echo "| Test di noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
-            echo "| Test di mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
-            echo "| Test di eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
+            echo "| Test packages/brain_core | \`cd packages && python -m pytest brain_core -q\` |"
+            echo "| Test tests/ (shared/) | \`cd tests && PYTHONPATH=\$PWD/../shared python -m pytest . -q\` |"
+            echo "| Test the Hermes plugin | \`cd integrations/hermes && python -m pytest tests -q\` |"
+            echo "| Test the ingest pipeline | \`cd mem0-ingest && python -m pytest . -q\` |"
+            echo "| Test the RAG search path | \`cd eri-rag-api && python -m pytest . -q\` |"
+            echo "| Test mem0-api | \`cd mem0-api && python -m pytest tests -q\` |"
+            echo "| Test brain-assist | \`cd brain-assist && python -m pytest tests -q\` |"
+            echo "| Test code-runner | \`cd code-runner && python -m pytest tests -q\` |"
+            echo "| Test code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
+            echo "| Test browser-agent | \`cd browser-agent && python -m pytest tests -q\` |"
+            echo "| Test chef-agent | \`cd integrations/mealie/server && python -m pytest tests -q\` |"
+            echo "| Test finance-agent | \`cd integrations/wealthfolio/server && python -m pytest tests -q\` |"
+            echo "| Test matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
+            echo "| Test health-agent | \`cd integrations/open-wearables/server && python -m pytest tests -q\` |"
+            echo "| Test noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
+            echo "| Test mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
+            echo "| Test eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
             echo
-            echo "Nessuna delle suite usa la rete o il database: se passano"
-            echo "in locale e falliscono qui, sospetta una dipendenza non"
-            echo "dichiarata in \`.github/requirements-ci.txt\` oppure un percorso"
-            echo "assoluto che esiste solo sul server."
+            echo "None of the suites uses the network or the database: if they pass"
+            echo "locally and fail here, suspect a dependency not"
+            echo "declared in \`.github/requirements-ci.txt\` or an absolute"
+            echo "path that exists only on the server."
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -270,7 +270,7 @@ jobs:
 
   # Settings smoke (docs/design/2026-11-18-settings-information-architecture.md §7): opens every Settings
   # section and every deep link in headless Chromium over the dashboard folder, API answered from fixtures,
-  # as administrator and as member. Catches the next «renderX is not defined» before a person does.
+  # as administrator and as member. Catches the next "renderX is not defined" before a person does.
   # Post-deploy the same script runs in `--mode live` (docs/dev/settings-smoke.md).
   settings-smoke:
     name: Settings smoke (headless, fixtures)
@@ -284,15 +284,15 @@ jobs:
           python-version: "3.14"
       # In a venv: the runners keep their site-packages between jobs, and a Playwright installed there makes
       # browser-agent's tests (importorskip) run and fail for lack of Chromium (the 2026-11-18 incident).
-      - name: Installa Playwright (lock con hash, in un venv) e Chromium
+      - name: Install Playwright (hash lock, in a venv) and Chromium
         id: deps
         run: |
           python -m venv "$RUNNER_TEMP/smoke-venv"
           "$RUNNER_TEMP/smoke-venv/bin/pip" install --disable-pip-version-check --require-hashes -r .github/requirements-smoke.lock
           "$RUNNER_TEMP/smoke-venv/bin/python" -m playwright install --with-deps --only-shell chromium
-      - name: Smoke, amministratore
+      - name: Smoke, administrator
         run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin --v2'
-      - name: Smoke, membro
+      - name: Smoke, member
         run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member --v2'
       - name: Fail-fast
         if: failure() && steps.deps.outcome == 'success'
@@ -328,15 +328,15 @@ jobs:
         env:
           CI: "1"
         run: npm test
-      - name: Spiega il fallimento
+      - name: Explain the failure
         if: failure()
         run: |
           {
-            echo "## eri-pi rosso"
+            echo "## eri-pi red"
             echo
-            echo "In locale, da \`eri-pi/\`: \`npm ci && npm run lint && npm test\`."
-            echo "Uno snapshot cambiato di proposito: \`UPDATE_SNAPSHOTS=1 npm test\`"
-            echo "e committa \`*/test/__snapshots__\`."
+            echo "Locally, from \`eri-pi/\`: \`npm ci && npm run lint && npm test\`."
+            echo "A snapshot changed on purpose: \`UPDATE_SNAPSHOTS=1 npm test\`"
+            echo "and commit \`*/test/__snapshots__\`."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Fail-fast
         if: failure() && steps.deps.outcome == 'success'
@@ -344,9 +344,9 @@ jobs:
         with:
           job: eri-pi
 
-  # wa-bridge (P9): il sidecar WhatsApp è in Go (whatsmeow). Test senza rete:
-  # conversione degli eventi, coda a long-poll, API HTTP con un WhatsApp
-  # finto, allarme su ntfy verso un server di prova locale.
+  # wa-bridge (P9): the WhatsApp sidecar is in Go (whatsmeow). Tests without network:
+  # event conversion, long-poll queue, HTTP API with a fake WhatsApp,
+  # ntfy alarm towards a local test server.
   test-go:
     name: wa-bridge tests (Go)
     if: inputs.esegui
@@ -361,6 +361,6 @@ jobs:
       - name: go vet + go test
         working-directory: wa-bridge
         run: |
-          test -z "$(gofmt -l .)" || { echo "gofmt da applicare:"; gofmt -l .; exit 1; }
+          test -z "$(gofmt -l .)" || { echo "gofmt needs to be applied:"; gofmt -l .; exit 1; }
           go vet ./...
           go test ./... -count=1

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """I quattro casi che la regola deve distinguere.
 
 Il primo è il guasto che ha motivato la regola (qui con date inventate): una

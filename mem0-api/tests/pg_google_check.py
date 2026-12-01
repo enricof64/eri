@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Google accounts store (SPEC: Google calendar mirror) against REAL Postgres.
 
     DSN=postgresql://user:pw@host:port/rehearsal python mem0-api/tests/pg_google_check.py

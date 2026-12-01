@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // build-logic — convention plugins shared by every Android app in this build
 // (Second Brain, ERI Chat, Notes later).
 //

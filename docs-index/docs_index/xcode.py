@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Xcode documentation -> a LOCAL-ONLY shard (SPEC 781.6).
 
 Apple's SwiftUI / UIKit / AppKit reference is proprietary and not redistributable. It may be indexed only on the machine that

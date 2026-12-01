@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri budget [show] | set [--per-conversation N] [--per-month N] [--provider ID]` (SPEC §789.7): the spending caps for the person's own
  * API models, shared with the desktop apps through `eri-budget.json` (budget.ts). Dollars; 0 turns a cap off.

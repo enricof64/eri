@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Client LiteLLM (API OpenAI-compatibile): chat, chat in streaming, STT, TTS."""
 from __future__ import annotations
 

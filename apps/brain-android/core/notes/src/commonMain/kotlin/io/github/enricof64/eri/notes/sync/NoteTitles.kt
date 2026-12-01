@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.notes.sync
 
 /** Titles the way Nextcloud Notes makes them: the first line of the text, without Markdown marks. */

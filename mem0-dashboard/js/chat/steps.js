@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Step timeline of an answer (SPEC §23): pure helpers, no DOM — unit-tested in
  * node (mem0-dashboard/tests/steps.test.mjs).

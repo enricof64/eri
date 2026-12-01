@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """HTTP service: the only thing eri-coding-mcp (and later brain-assist) talks to. No internet access needed."""
 from __future__ import annotations
 

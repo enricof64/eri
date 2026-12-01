@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Non va» (SPEC §152): who sees the button, the request, the dialog's view, the settings menu.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

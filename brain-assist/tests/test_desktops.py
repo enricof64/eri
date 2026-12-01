@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The desktop as a device of its owner (`computer.*`, desktops.py): token, channel, gates, round trip. Fictional users only."""
 import json
 from types import SimpleNamespace

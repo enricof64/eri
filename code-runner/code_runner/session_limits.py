@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Advisor offer, graph tool, Auto caps, budget warnings, extensions and per-session approval rules."""
 
 from __future__ import annotations

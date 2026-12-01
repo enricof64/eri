@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Which app owns a notification (SPEC §769).
 
 One table, read top to bottom, replaces the old guess from the deep link

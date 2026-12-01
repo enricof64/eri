@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Quality loop wiring (SPEC §111): clarify rule, big-request hint, artifact review, long-job ledger."""
 import asyncio
 import json

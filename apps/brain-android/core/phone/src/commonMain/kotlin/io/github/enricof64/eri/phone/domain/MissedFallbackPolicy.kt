@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.phone.domain
 
 /** What the missed-call fallback (SPEC 716) posts, decided apart from Android so it is tested. */

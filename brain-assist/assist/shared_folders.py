@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared chat folders (SPEC §805): a chat folder shared with other users of
 the same server, by invitation, with a role per member.
 

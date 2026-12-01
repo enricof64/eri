@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Work projects and their ERI Chat folders, one to one (ticket #43, SPEC §98).
 
 A project of a work space (mem0-api `brain_projects`, SPEC §51) has exactly one

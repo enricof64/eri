@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The `ask_user` server tool: interactive question cards (SPEC §22).
 
 The model calls `ask_user(questions=[{title, question, options:[{label,

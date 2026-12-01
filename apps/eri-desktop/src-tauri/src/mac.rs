@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! macOS-only parts of the quick chat, SPEC §518. NOT run by the authors on a Mac before this change: every function here
 //! is type-checked (`cargo check --target aarch64-apple-darwin`) and listed in the SPEC's manual checklist.
 //!

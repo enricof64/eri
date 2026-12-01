@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Condividi con ERI» (Share with ERI) tools: `paperless_upload`, `nextcloud_upload`.
 
 They act on the files attached to the turn (or to the previous turn, for 10 minutes:

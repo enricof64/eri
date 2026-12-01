@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ingest suite: TestRunAllBookkeeping TestOraIngest TestRiallineaOrario TestLivenessERecupero"""
 from __future__ import annotations
 

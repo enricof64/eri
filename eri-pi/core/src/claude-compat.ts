@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Claude Code compatibility for a project (SPEC §791): its `.claude/skills/<name>/SKILL.md` become skills of the session
  * (same SKILL.md format), `.claude/commands/*.md` already become `/name` commands (index.ts) and `.claude/agents/*.md` become

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Memory CRUD and search (/v1/memories), with fact-key supersession."""
 
 import json

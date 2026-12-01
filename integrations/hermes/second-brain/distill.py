@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Estrazione dei fatti durevoli da una conversazione.
 
 Due trappole gestite qui:

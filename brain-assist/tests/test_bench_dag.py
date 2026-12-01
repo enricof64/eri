@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The DAG benchmark's tasks and oracles (docs/design/2026-11-15-local-dag-planning.md, section 4): each task has a
 scripted reference solution that its oracle accepts and a do-nothing/wrong run it rejects. No model, no network."""
 import json

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker providers: pure transport to an issue tracker (SPEC §68, design
 work-phase2 §7).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri docs sync [--pack lite|full] [--url URL] [--prune]` and `eri docs status` (SPEC 781.6): the offline docs pack on
  * this machine. The pack is a folder of shards (ERI_DOCS_DIR, default ~/.eri/docs); `docs_search` / `docs_open` work from it

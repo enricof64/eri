@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Home Assistant with the CALLER's own credentials (SPEC §31.3).
 
 Each person links their own Home Assistant (URL + long-lived token) in

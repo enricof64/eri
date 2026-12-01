@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One-shot migration Vikunja → CalDAV (SPEC §36.7, ADR 0001). Never deletes.
 
     docker exec -e VIKUNJA_TOKEN=… brain-assist python -m assist.tasks.migrate \

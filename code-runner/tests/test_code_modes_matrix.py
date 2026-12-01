@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The four modes of ERI Code (SPEC §25.22, ticket #42): one table of
 mode × rule → decision, Full-auto's few approvals on the server, no caps in
 Semi-auto / Full-auto, the pause after N failures, the migration of the old

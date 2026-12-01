@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Custom agents (SPEC §17): logic. Routes in `routes.py`, SQL in `store.py`.
 
 An agent is a named preset of ERI: instructions, a model, a tool allowlist,

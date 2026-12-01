@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The read-only agentic loop of unattended work: background tasks (P9 §4.8,
 `bgtasks`) and scheduled tasks (SPEC §20, `schedules/runner`).
 

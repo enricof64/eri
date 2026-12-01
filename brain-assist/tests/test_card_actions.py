@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Actions in OpenUI cards (#354): a tap NEVER executes; it becomes an
 approval request with the same checks as a model call. Most tests here are
 the rejection paths (malicious model output, tampered card, replay, another

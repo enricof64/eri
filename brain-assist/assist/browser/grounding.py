@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Asking a vision model WHERE a described target is on the screenshot (SPEC §223).
 
 Only the answer's two numbers leave this module: a point in the model's native

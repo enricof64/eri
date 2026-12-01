@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-kind handler registries (executors, deny/outcome/remember handlers), `cancel`, the card image
 store and the extras shown on a card."""
 from __future__ import annotations

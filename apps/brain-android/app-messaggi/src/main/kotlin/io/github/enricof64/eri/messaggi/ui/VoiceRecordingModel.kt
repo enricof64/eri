@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.ui
 
 /** Below this much recorded time, the trash button discards at once; from it on, the owner is asked

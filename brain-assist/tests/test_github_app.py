@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The install's GitHub App, opt-in scaffold (SPEC §72).
 
 * off by default (404); administrators only;

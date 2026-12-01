@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The interview (SPEC §233): the fixed bank, the stop rules, the closed schema, the read-back and the write.
 
 Everything here is invented: names, cities and facts are placeholders."""

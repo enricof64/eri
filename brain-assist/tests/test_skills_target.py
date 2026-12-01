@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Skills target (SPEC §42.11): a skill is for ERI's chat, for ERI Code or
 both; the chat only reads `chat`/`both`, a code session only gets
 `code`/`both`; the catalog lists installed skills plus the install's hub,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/internal/tasks/*` (SPEC §36.11): a person's OWN tasks for mem0-api,
 behind the internal service token. Fictional data."""
 import pytest

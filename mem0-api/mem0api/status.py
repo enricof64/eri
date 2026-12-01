@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Liveness and instance description (/health, /v1/about)."""
 
 from fastapi import APIRouter
 from brain_core.auth import actor as _actor
 from brain_core.auth.deps import current_actor
-from .config import BRAIN_DISPLAY_NAME
+from .config import BRAIN_DISPLAY_NAME, ERI_SOURCE_URL
 from .identity import known_users
 
 router = APIRouter()
@@ -26,6 +27,8 @@ def about():
     """Self-description so any AI model can learn how to use this brain."""
     return {
         "name": BRAIN_DISPLAY_NAME,
+        "license": "AGPL-3.0-only",
+        "source": ERI_SOURCE_URL,
         "owner_users": sorted(known_users()) if _caller_proved_identity() else [],
         "description": (
             "Personal long-term memory (mem0 + pgvector) and document RAG, "

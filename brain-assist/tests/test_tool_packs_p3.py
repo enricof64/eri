@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §180 P3: the pill's profile (client `assist`, and car mode) behind
 TOOL_PACKS + TOOL_PACKS_SURFACES — its own core (home, timers, the offline
 wiki, the phone's tools native), its own packs and Italian triggers, the

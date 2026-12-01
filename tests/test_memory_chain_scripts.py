@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """memory-chain-flatten.py and memory-supersession-report.py against a FAKE mem0 API (urlopen replaced: no network,
 no database). Fictional numbers only. Checks: dry-run by default and writes nothing; --apply is the only way to ask
 the server to write; the report exits 1 past the threshold and notifies, 0 otherwise, and never writes."""

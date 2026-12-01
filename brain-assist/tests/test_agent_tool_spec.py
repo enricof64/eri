@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Connector-level tool selection (SPEC §245): `tool_spec` is compiled into the
 flat `tools` allowlist and derived back; `tools` stays the single truth."""
 import pytest

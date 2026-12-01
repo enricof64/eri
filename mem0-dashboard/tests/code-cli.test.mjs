@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §253: the mirrored CLI sessions in the dashboard (js/chat/code-cli.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

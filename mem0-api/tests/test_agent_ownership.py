@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agent memories belong to the person who runs the agents.
 
 Registry used here (on top of conftest's): `alice-agents` and `helper` are

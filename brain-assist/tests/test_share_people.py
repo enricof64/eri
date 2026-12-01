@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §447: sharing an agent with chosen people, and the state of each tool server it uses."""
 import pytest
 

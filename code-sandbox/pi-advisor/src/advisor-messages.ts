@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { ExecutorSignals } from "./advisor-signals.ts";
 
 type MessageContent = string | Array<{ type?: string; text?: string; [key: string]: unknown }> | unknown;

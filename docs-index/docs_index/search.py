@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Hybrid search over the shards: FTS5 + dense, RRF, optional cross-encoder rerank, excerpt, attribution."""
 from __future__ import annotations
 

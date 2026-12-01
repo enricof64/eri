@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agent Studio (SPEC §17.7) and its «Tool sources» (SPEC §19.8): versions,
 export/import in the packaged-preset format, packaged presets, templates,
 the instructions helper, draft agents in the test chat, tool-server
@@ -27,9 +28,9 @@ PRESET_KEYS = ["name", "emoji", "color", "description", "visibility", "model", "
 PACKAGED_KEYS = PRESET_KEYS + ["lang", "i18n", "summary", "keywords"]
 PACKAGED = {"eri-agenda": REPO / "brain-assist" / "presets" / "eri-agenda.json",
             "eri-tarot": REPO / "brain-assist" / "presets" / "eri-tarot.json",
-            "eri-chef": REPO / "chef-agent" / "agent" / "eri-chef.json",
-            "eri-finance": REPO / "finance-agent" / "agent" / "eri-finance.json",
-            "eri-health": REPO / "health-agent" / "agent" / "eri-health.json"}
+            "eri-chef": REPO / "integrations" / "mealie" / "agent" / "eri-chef.json",
+            "eri-finance": REPO / "integrations" / "wealthfolio" / "agent" / "eri-finance.json",
+            "eri-health": REPO / "integrations" / "open-wearables" / "agent" / "eri-health.json"}
 
 
 @pytest.fixture
@@ -105,7 +106,7 @@ def test_export_has_exactly_the_packaged_preset_keys(client, fam):
     a = mk(client, emoji="🍳", color="#aa5500", tools=["web_search"], starters=["Hi"])
     exp = client.get(f"/v1/agents/{a['id']}/export", headers=A).json()
     assert list(exp) == PRESET_KEYS
-    chef = json.loads((REPO / "chef-agent" / "agent" / "eri-chef.json").read_text(encoding="utf-8"))
+    chef = json.loads((REPO / "integrations" / "mealie" / "agent" / "eri-chef.json").read_text(encoding="utf-8"))
     assert list(chef) == PACKAGED_KEYS
     with_docs = mk(client, name="Docs", knowledge=["/Manuals"])
     exp = client.get(f"/v1/agents/{with_docs['id']}/export", headers=A).json()

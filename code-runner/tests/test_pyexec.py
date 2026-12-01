@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat's `python` tool on the runner (SPEC §158): the sandbox policy of the
 argv, the offline package build, the worker itself (run locally as a
 subprocess: the same protocol the container speaks), limits, returned files,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Monica CRM proxy (/v1/crm)."""
 
 import asyncio

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI channels beyond the app (P9): WhatsApp and the identity/roles model.
 
 - `identity`: who writes -> role (owner, partner, couple_group, secretary),

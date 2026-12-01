@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Formattazione del contesto per il prompt, con tetti duri sui caratteri.
 
 Il budget non e' cosmetico: questo testo entra in OGNI turno, quindi ogni

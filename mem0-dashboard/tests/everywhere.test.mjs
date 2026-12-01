@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Recenti» lists every space together (SPEC §191.5): the path of the person's own view, never per space.
 import test from 'node:test';
 import assert from 'node:assert/strict';

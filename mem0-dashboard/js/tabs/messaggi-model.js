@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Pure helpers of the Messaggi reply box (SPEC 440). No DOM, no network. */
 
 /** Only a person's number can be answered: 9 digits. `s:` short codes and `a:` sender names cannot. */

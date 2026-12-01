@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §166: provenance labels in what the model reads, and the review routes of the app."""
 import json
 

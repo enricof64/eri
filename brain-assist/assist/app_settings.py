@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """App settings of a person, edited on the web and in the apps through one API (SPEC §182).
 
 Settings that used to live only in the phone's SharedPreferences although they are the

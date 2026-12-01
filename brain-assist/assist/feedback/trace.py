@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The trace of one ERI turn, for «Non va» (SPEC §152).
 
 Two halves:

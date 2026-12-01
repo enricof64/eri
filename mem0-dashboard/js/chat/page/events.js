@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Event binding of the Chat page: one delegated bind() for clicks, inputs, keys and drops on the page root.
  */

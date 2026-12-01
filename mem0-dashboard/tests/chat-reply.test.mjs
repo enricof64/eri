@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Quoted reply (SPEC §350): the pure model of js/chat/reply.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

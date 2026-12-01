@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Tab Note: the pure model (js/tabs/note-model.js) and its wiring (SPEC §214).
 import test from 'node:test';
 import assert from 'node:assert/strict';

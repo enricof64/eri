@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Il calendario di un utente non deve essere letto con le credenziali di un altro.
 
 Questo file controlla il codice di mem0-api (server.py e mem0api/) come TESTO, non

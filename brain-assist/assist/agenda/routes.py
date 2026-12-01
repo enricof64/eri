@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/agenda` (SPEC §35): brief preferences, the phone's calendar upload,
 a preview / «send now» of the brief. Always the CALLER's own data: there is
 no `user_id` parameter, and a service token (`all`) is refused — the brief

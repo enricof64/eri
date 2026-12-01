@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ──────────────────────────────────────────────────────────────────────────────
 # Runs ./gradlew for the Android CI (_android-app.yml) under the host build lock,
 # with ONE visible retry for a single, known infrastructure failure.
@@ -10,10 +11,10 @@
 #                    plus /apk-drop/build-slot-<n>.lock, i.e. up to N builds at
 #                    once (repository variable ANDROID_BUILD_SLOTS).
 #
-# RETRY: only when the build died with «Gradle build daemon disappeared
-# unexpectedly» (the JVM was killed from outside: host memory pressure, seen
+# RETRY: only when the build died with "Gradle build daemon disappeared
+# unexpectedly" (the JVM was killed from outside: host memory pressure, seen
 # 2026-11-30 twice in 6 red Android runs) AND the log shows no failed test
-# («Class > test FAILED») and no Kotlin compile error. It re-runs once, with
+# ("Class > test FAILED") and no Kotlin compile error. It re-runs once, with
 # --max-workers=2, inside the same lock (the build cache makes it cheap), and
 # says so in the job summary. A real test failure, a compile error or a second
 # daemon death fails the job as before: nothing else is retried.

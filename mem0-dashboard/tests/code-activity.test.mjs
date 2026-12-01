@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI Code live activity and the QuERI banner (SPEC §90). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The terminal face of a session: QuERI's header with its start-up sweep, the
  * mini-QuERI working indicator and the activity line (plan §7.1–7.3).

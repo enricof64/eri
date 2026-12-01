@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of ERI Chat's context ring and condensation divider (SPEC §34):
 // `node --test mem0-dashboard/tests/`. Fictional data only.
 import { test } from 'node:test';

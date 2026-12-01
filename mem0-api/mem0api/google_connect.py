@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Connect Google»: the person's own Google accounts, and which calendars to mirror.
 
 Routes (all `/v1/users/{user_id}/google...`, SELF ONLY, from the person's signed-in

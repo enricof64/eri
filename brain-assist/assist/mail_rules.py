@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Deterministic mail rules: cheap triage and locks.
 
 Everything here is code, not model: it decides BEFORE the LLM (triage) or INSTEAD

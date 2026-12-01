@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Proposals inbox — the «Proposals» tab of the Agent Studio (docs/brain-assist/SPEC.md §423): what unattended
  * agents wanted to do and a person has not decided yet, across all agents, grouped by agent. Approve / Reject

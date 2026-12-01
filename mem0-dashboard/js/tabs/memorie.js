@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Memories tab — layer 1 of the Second Brain: short facts about a person, plus the
  * two synthesized layers that sit on top of it.

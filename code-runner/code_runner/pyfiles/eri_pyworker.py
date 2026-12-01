@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One run of ERI Chat's `python` tool, inside a network-less sandbox (SPEC §158).
 
 Started by code-runner (`python3 -u -m eri_pyworker`, cwd /work on a tmpfs).

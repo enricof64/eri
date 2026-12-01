@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for brain_core.scopes.ownership and the write side of Actor."""
 import os
 import sys

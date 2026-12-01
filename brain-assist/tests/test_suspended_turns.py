@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §219: a chat turn suspended on a phone action survives a restart, behind
 ASSIST_SUSPENDED_TURNS=1. The restart is simulated by dropping the in-memory
 state (sessions, turn registry) while the store file stays; a kill -9 is the same

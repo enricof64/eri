@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Real-time voice helpers (SPEC §161): the pieces of the voice turn that
 decide WHEN things happen, kept pure so they are tested without audio.
 

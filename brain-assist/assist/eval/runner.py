@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Runs an eval set against the live ERI, read-only (SPEC §162.3).
 
 Each case is ONE real turn of plain ERI (`orchestrator.start_turn`) for the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared test setup for tests/ (shared/, mcp servers).
 
 The install owner has no hard-coded default any more (BRAIN_DEFAULT_USER,

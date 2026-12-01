@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Limiti dell'estrazione dai documenti (brain-assist SPEC §120):
 /v1/settings/extract (admin), /v1/internal/settings/extract (service token).
 Stored in brain_settings under key 'extract'; mirrors test_instance_settings.py."""

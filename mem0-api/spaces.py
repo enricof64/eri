@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Spaces, members and project membership — mem0-api (spaces design, Phase 1 PR 2).
 
 Design: ``docs/design/spaces-and-work.md`` §2.3 (tables), §3.1 (matrix), §3.3

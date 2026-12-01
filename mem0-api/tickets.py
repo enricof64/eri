@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Native tickets of work-space projects — mem0-api (Second Brain Work Phase 2 PR 1, SPEC §58).
 
 Design: ``docs/design/work-phase2.md`` §2–§5; decision record ADR 0003. The

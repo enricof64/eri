@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * API keys of the person's own providers, kept in the system's secret store (SPEC §777).
  *

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Secure defaults of the stack (SPEC §788): weak secrets refused by the installer, exposure
 check, docs off, security headers, compose wiring. In-process, no network, no Docker."""
 import importlib
@@ -186,3 +187,71 @@ def test_the_host_broker_and_the_docker_socket_are_opt_in():
     assert not any("docker.sock" in str(v.get("volumes", "")) for v in default.values())
     code = yaml.safe_load((ROOT / "docker-compose.code.yml").read_text())["services"]
     assert code["code-hostd"]["profiles"] == ["code-host"]
+
+
+# ── SPEC §788 ─────────────────────────────────────────────────────────────────
+def _mode(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("REST_AUTH_MODE", raising=False)
+    else:
+        monkeypatch.setenv("REST_AUTH_MODE", value)
+    import rest_auth
+    return importlib.reload(rest_auth).MODE
+
+
+def test_rest_auth_defaults_to_enforce_and_an_explicit_value_wins(monkeypatch):
+    assert _mode(monkeypatch, None) == "enforce"
+    assert _mode(monkeypatch, "") == "enforce"
+    assert _mode(monkeypatch, "log") == "log"
+    assert _mode(monkeypatch, "OFF") == "off"
+    assert _mode(monkeypatch, "enforce") == "enforce"
+
+
+def test_unset_mode_refuses_a_request_without_a_token(monkeypatch):
+    _mode(monkeypatch, None)
+    c = TestClient(_app(monkeypatch, mode=""))
+    assert c.get("/v1/x").status_code == 401
+
+
+def test_compose_defaults_of_the_second_phase():
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert text.count("REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}") == 2          # mem0-api, eri-rag-api
+    svc = yaml.safe_load(text)["services"]
+    for name, spec in (("brain-auth", "4180"), ("brain-mcp-oauth", "8777"), ("coding-mcp-oauth", "8778")):
+        ports = svc[name]["ports"]
+        assert len(ports) == 1 and ":-127.0.0.1:%s}" % spec in ports[0], (name, ports)
+    env = svc["brain-auth"]["environment"]
+    assert env["OAUTH2_PROXY_EMAIL_DOMAINS"] == "${OIDC_EMAIL_DOMAINS:-unset.invalid}"   # never `*` by default
+    for name in ("brain-mcp-oauth", "coding-mcp-oauth"):
+        assert svc[name]["environment"]["OIDC_REQUIRE_VERIFIED_EMAIL"] == "${OIDC_REQUIRE_VERIFIED_EMAIL:-1}"
+
+
+def test_the_whole_compose_still_parses_without_the_oidc_variables():
+    """No `${VAR:?}` for the auth profile: it would break every install that does not use it."""
+    assert "${OIDC_EMAIL_DOMAINS:?" not in (ROOT / "docker-compose.yml").read_text()
+
+
+def test_exposure_check_on_the_auth_profile(tmp_path):
+    import check_exposure as ce
+    f = _env(tmp_path, REST_AUTH_MODE="enforce", COMPOSE_PROFILES="auth", OIDC_EMAIL_DOMAINS="*",
+             OIDC_REQUIRE_VERIFIED_EMAIL="0", SB_AUTH_PORT="4180")
+    out = ce.check(ce.read_env(f))
+    text = "\n".join(m for _, m in out)
+    assert "OIDC_EMAIL_DOMAINS is `*`" in text and "OIDC_REQUIRE_VERIFIED_EMAIL=0" in text and "SB_AUTH_PORT=4180" in text
+    ok = _env(tmp_path, REST_AUTH_MODE="enforce", COMPOSE_PROFILES="auth", OIDC_EMAIL_DOMAINS="example.org")
+    assert ce.check(ce.read_env(ok)) == []
+
+
+def test_verified_email_is_required_by_default(monkeypatch):
+    import brain_auth
+    monkeypatch.setattr(brain_auth, "_email_scopes", lambda e: ["alice"])
+    monkeypatch.setattr(brain_auth, "_OIDC_DEFAULT_SCOPE", "")
+    claims = {"sub": "s1", "email": "alice@example.org", "email_verified": False}
+    monkeypatch.delenv("OIDC_REQUIRE_VERIFIED_EMAIL", raising=False)
+    assert brain_auth.claims_scopes(claims) == []                       # new default: refused
+    monkeypatch.setenv("OIDC_REQUIRE_VERIFIED_EMAIL", "0")
+    assert brain_auth.claims_scopes(claims) == ["alice"]                # old behaviour on request
+    monkeypatch.delenv("OIDC_REQUIRE_VERIFIED_EMAIL")
+    assert brain_auth.claims_scopes({**claims, "email_verified": True}) == ["alice"]
+    claims.pop("email_verified")                                        # a provider without the claim is unaffected
+    assert brain_auth.claims_scopes(claims) == ["alice"]

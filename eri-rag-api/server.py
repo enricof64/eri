@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 import os, sys, time, uuid, json, logging, traceback, hashlib, secrets
 from pathlib import Path
 from typing import Optional, List
@@ -702,6 +703,8 @@ def _distinct_sources():
 def about():
     return {
         "name": "ERI RAG API",
+        "license": "AGPL-3.0-only",
+        "source": (os.getenv("ERI_SOURCE_URL") or "https://github.com/enricof64/eri").strip(),
         "description": (
             "Document knowledge base for ERI. Documents from "
             "Paperless (scanned/archived docs), Nextcloud (personal files), AFFiNE "

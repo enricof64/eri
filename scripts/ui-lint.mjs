@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ui-lint — guards the dashboard's non-negotiable constraints with regexes.
  *

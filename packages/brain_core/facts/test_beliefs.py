@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Beliefs never become facts, never concern a third party and never outlive their evidence (SPEC 807 M4)."""
 import os
 import sys

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI Board — the web renderer (SPEC §778.2): columns side by side on a wide screen, one column at a time
 // on a phone, drag between and inside columns, and a menu equivalent for every gesture. The desktop apps
 // are this web client. Pure rules live in model.js; this file is DOM and network only.

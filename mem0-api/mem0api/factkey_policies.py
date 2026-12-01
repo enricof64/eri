@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fact classes in use and the explicit way to retire a fact (SPEC §287).
 
   GET  /v1/memories/fact-key-policies?user_id=      live rows per policy and class, and the keys the registry does not know

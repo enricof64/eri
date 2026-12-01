@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Configure as <person>» (SPEC 321): what the banner and the error handling
 // decide, with no DOM and no fetch so node tests pin them.
 

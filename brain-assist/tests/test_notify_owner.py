@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Who owns a notification, and the single exit (SPEC §769).
 
 - the owner comes from a table, not from the deep link: approvals are always ERI

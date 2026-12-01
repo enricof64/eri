@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
 # Run BEFORE git push: the CI checks your change can turn red, offline, in seconds.
 #   scripts/precheck.sh [--fast | --all] [--list] [--base REF] [--only a,b]
 # Details in scripts/precheck.py and docs/dev/ci-policy.md.

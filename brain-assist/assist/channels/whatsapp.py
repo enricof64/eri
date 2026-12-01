@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """WhatsApp adapter of brain-assist (P9, SPEC §8).
 
 The `wa-bridge` sidecar (Go, whatsmeow) is ERI's number's linked device;

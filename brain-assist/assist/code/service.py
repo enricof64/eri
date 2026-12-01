@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Code in brain-assist: the bridge to code-runner (SPEC §25).
 
 brain-assist never runs code and never holds Docker. It owns what it owns for

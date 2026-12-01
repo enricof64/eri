@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Chat header actions (js/chat/head-actions.js): one list feeds the icon row
 // and the «⋯» menu of narrow screens, so no action is lost on a phone.
 import test from 'node:test';

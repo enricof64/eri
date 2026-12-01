@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Notifications to a person: UnifiedPush and/or WhatsApp (P9, §4.4).
 
 A single exit point for everything the server sends on its own initiative

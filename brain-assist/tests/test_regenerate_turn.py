@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regenerate turn registration tests (SPEC §16.8)."""
 import pytest
 

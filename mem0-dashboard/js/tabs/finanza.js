@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Finance tab — net worth and accounts, read from Wealthfolio at the moment
  * the section is opened.

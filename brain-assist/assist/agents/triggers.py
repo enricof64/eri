@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Triggers P4: webhooks, events and mail that may wake ONE agent (SPEC §426, work package W6).
 
 The biggest new attack surface of the agents plan, so everything here is built to fail closed:

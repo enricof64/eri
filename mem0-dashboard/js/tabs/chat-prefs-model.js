@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Chat preferences model (no DOM, no imports of DOM modules) — SPEC §37.3.
  * The person's chat preferences shared with the Android app:

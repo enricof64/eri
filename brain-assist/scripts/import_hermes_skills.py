@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Seed ERI's procedural memory (SPEC §159) with the skills another agent
 wrote — Hermes' `skills/` folder, or any folder of `SKILL.md` files.
 

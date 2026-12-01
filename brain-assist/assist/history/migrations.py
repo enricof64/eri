@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Versioned migrations for the conversation history store.
 
 A minimal runner: a `schema_migrations(version, name, applied_at)` table and an

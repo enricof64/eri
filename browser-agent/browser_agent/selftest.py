@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """End-to-end self-test of the real browser (SPEC §157.9), no network.
 
     python -m browser_agent.selftest

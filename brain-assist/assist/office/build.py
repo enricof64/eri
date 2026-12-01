@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Pure builders of .docx / .xlsx / .pptx from a compact spec (SPEC §435).
 
 No I/O, no network: bytes in memory. The spec is DATA written by the model

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ingest suite: _FakeCalDAV TestCalendarioRicorrenze _CalDAVFarm TestCalendarioPerUtente CAL_ING CALU_ING"""
 from __future__ import annotations
 

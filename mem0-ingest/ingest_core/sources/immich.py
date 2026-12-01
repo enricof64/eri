@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Immich photo metadata source and the photo-to-Monica linking."""
 
 import logging

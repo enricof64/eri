@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chatui
 
 /** "5 min ago", "yesterday"… in the device language; null when the time is unknown. [epochSeconds] is the server's `updated_at`. */

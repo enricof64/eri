@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Plan mode with an approval: exit_plan shows the plan, the person's choice (never the model's) changes the mode. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

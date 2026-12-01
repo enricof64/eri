@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regression guard for full-content artifact updates (SPEC §113).
 
 A model revising a long document by rewriting it whole drops details nobody

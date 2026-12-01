@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import com.android.build.api.dsl.ApplicationExtension
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin

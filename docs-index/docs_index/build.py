@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shard builder: checkpointed, resumable, rate limited, incremental by unit hash.
 
     python -m docs_index.build --out DIR --zim-dir ZIMS --src-dir SOURCES --shards devdocs,so \

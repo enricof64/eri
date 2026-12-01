@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §180 P3: the pill's latency guard reads the per-step telemetry of
 the history read-only and splits it by surface, pack mode and before/after.
 Invented figures only."""

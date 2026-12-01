@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Linkding — bookmarks, with the tags and notes the user wrote on them."""
 
 import hashlib

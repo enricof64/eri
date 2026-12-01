@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tab Chat — the web version of the assistant's chat app (mirrors the Android
  * «app-chat»): conversation history on the left, a streamed conversation on

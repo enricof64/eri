@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! ERI desktop shell (SPEC §202, split into products by SPEC §289: `product.rs`).
 //!
 //! Four kinds of window, all built here (which of them an app uses depends on its product:

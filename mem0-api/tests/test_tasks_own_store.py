@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tasks in mem0-api come from each person's OWN store via brain-assist
 (SPEC §36.11): the wire to `/v1/internal/tasks`, error codes passed through,
 and the shapes `/v1/today` and `/v1/stats` keep. Fictional data."""

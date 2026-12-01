@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One artifact version per turn (SPEC §116).
 
 Fictional user only: `alice`; generic document content.

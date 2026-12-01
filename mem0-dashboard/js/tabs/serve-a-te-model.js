@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * «Serve a te» (SPEC §421) — pure functions for the section and the nav probe. No imports, no DOM. Tested in
  * tests/serve-a-te.test.mjs. The card is a VIEW of `GET /v1/app/needs-you` (the apps read the same JSON); nothing

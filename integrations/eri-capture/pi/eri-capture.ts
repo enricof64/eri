@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * eri-capture for Pi (earendil-works coding agent), SPEC §810.
  *

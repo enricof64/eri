@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §65: the capability a request needs, and bind_project."""
 import pytest
 

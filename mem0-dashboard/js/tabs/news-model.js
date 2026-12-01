@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * News — pure functions for story organization, preferences, and time formatting.
  * No imports, no DOM. Tested in tests/news.test.mjs.

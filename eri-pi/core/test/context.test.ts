@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Context fit (src/context.ts, SPEC §141): the window Pi believes, the
  * summary request that always fits, and no blind retry of a request the

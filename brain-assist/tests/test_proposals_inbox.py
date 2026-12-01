@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §423: the proposals inbox. The summary counts what waits for THIS person in THIS space; a non-owner and a
 weak token cannot decide; a decided proposal cannot be decided twice; one push per run; flags off = nothing new.

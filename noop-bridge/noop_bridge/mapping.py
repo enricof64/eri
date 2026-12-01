@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Traduzione NOOP PUSH_PROTOCOL 1.0 → payload «Mobile SDK» di Open Wearables.
 
 Funzioni pure, senza I/O: ricevono le righe così come noop_sync le conserva

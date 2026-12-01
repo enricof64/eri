@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Neutral tools in work spaces (SPEC §133, branch `feat/spaces-neutral-tools`).
 
 * the owner-approved neutral tools (offline wiki, weather, routing, nearby

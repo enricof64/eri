@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Sistema → Spazi (SPEC §56, design spaces-and-work §7.1, §3.1–§3.5).
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The `copy:` flag (SPEC 781.7), same rules as docs-index/docs_index/licence.py. Conservative: unknown means no. */
 
 export type CopyFlag = "ok" | "ask" | "no";

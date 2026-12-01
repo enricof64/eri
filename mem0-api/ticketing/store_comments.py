@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ticket store: comments, links, events and attachment metadata."""
 from __future__ import annotations
 

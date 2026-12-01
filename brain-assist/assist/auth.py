@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """App authentication: Second Brain `sbmcp_*` token (SPEC 1.1).
 
 The token is verified by sending mem0-api only its SHA-256

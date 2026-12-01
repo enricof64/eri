@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI's browser tools (SPEC §157.2): act on web sites, not only read them.
 
 Built-in tools OUTSIDE `CANONICAL`: they are offered only to an agent that

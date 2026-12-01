@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Suite offline di backfill_meta.py. Niente rete, niente database, niente
 container — stesso principio di test_ingest.py: `ingest` è un modulo caricato
 con un `httpx` sentinella, e `backfill_meta` viene caricato DOPO, con quel

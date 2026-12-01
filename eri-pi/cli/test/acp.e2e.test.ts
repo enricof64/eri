@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri acp` end to end: the built CLI as an agent, a fake model endpoint, an editor played by this test. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

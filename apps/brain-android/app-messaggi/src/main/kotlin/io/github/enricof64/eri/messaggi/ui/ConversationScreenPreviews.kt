@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.ui
 
 import androidx.compose.foundation.background
@@ -82,11 +83,11 @@ private fun previewMessage(
  * and that a sent `t1` bubble's text/time/file-size stay legible ([MessageBubble]'s `fg`). */
 private val previewOneOnOneMessages = listOf(
     previewMessage("\$1", "@alice:example.org", "Alice", "Ci vediamo stasera per cena?", mine = false, minutesAgo = 40),
-    previewMessage("\$2", "@enrico:example.org", "Enrico", "Sì, verso le 20!", mine = true, minutesAgo = 38),
-    previewMessage("\$3", "@enrico-ghost-1:example.org", "Enrico", "Porto anche il dolce", mine = true, minutesAgo = 37),
+    previewMessage("\$2", "@alex:example.org", "Alex", "Sì, verso le 20!", mine = true, minutesAgo = 38),
+    previewMessage("\$3", "@alex-ghost-1:example.org", "Alex", "Porto anche il dolce", mine = true, minutesAgo = 37),
     previewMessage("\$4", "@alice:example.org", "Alice", "Perfetto 🎉", mine = false, minutesAgo = 20, msgtype = "m.image"),
     previewMessage("\$4b", "@alice:example.org", "Alice", "Ordine confermato\nIl tuo ordine è stato registrato.", mine = false, minutesAgo = 18, msgtype = "m.image", caption = "Ordine confermato\nIl tuo ordine è stato registrato."),
-    previewMessage("\$5", "@enrico:example.org", "Enrico", "Voice message.ogg", mine = true, minutesAgo = 15, msgtype = "m.audio"),
+    previewMessage("\$5", "@alex:example.org", "Alex", "Voice message.ogg", mine = true, minutesAgo = 15, msgtype = "m.audio"),
     previewMessage("\$6", "@alice:example.org", "Alice", "contratto.pdf", mine = false, minutesAgo = 5, msgtype = "m.file", mediaSizeBytes = 204_800L, mediaMimeType = "application/pdf"),
 )
 
@@ -98,8 +99,8 @@ private val previewGroupMessages = listOf(
     previewMessage("\$g2", "@bob:example.org", "Bob", "Ci penso io!", mine = false, minutesAgo = 28),
     previewMessage("\$g2b", "@bob:example.org", "Bob", "Porto anche il ghiaccio", mine = false, minutesAgo = 27),
     previewMessage("\$g2c", "@bob:example.org", "Bob", "E i bicchieri", mine = false, minutesAgo = 26),
-    previewMessage("\$g3", "@enrico:example.org", "Enrico", "Grazie Bob 🙏", mine = true, minutesAgo = 22),
-    previewMessage("\$g4", "@enrico:example.org", "Enrico", "Alle 20 da me", mine = true, minutesAgo = 21),
+    previewMessage("\$g3", "@alex:example.org", "Alex", "Grazie Bob 🙏", mine = true, minutesAgo = 22),
+    previewMessage("\$g4", "@alex:example.org", "Alex", "Alle 20 da me", mine = true, minutesAgo = 21),
 )
 
 @Composable
@@ -122,7 +123,7 @@ private fun ConversationScreenPreviewContent(
         messages = messages,
         sending = false,
         error = null,
-        myUserId = "@enrico:example.org",
+        myUserId = "@alex:example.org",
         editable = true,
         locationSupported = true,
         fileSupported = true,
@@ -267,7 +268,7 @@ private fun FoldThreePaneContent() {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             ConversationScreen(
                 title = "Alice", messages = previewOneOnOneMessages, sending = false, error = null,
-                myUserId = "@enrico:example.org", editable = true, locationSupported = true, fileSupported = true,
+                myUserId = "@alex:example.org", editable = true, locationSupported = true, fileSupported = true,
                 uploadingMedia = false, onBack = {}, onSend = { _, _ -> }, onLoadOlder = {}, onEdit = { _, _ -> },
                 onSendLocation = { _, _ -> }, onSendFile = {},
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,

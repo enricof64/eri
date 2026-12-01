@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for graphify_guard.py (stdlib only: python3 -m unittest tests/test_graphify_guard.py)."""
 import importlib.util, json, os, tempfile, unittest
 from pathlib import Path

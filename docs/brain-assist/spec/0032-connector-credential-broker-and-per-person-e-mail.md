@@ -147,5 +147,5 @@ cooking manual, calculator, video reader). A tool declares it:
   what the operator granted. An invalid user id still fails before any call.
 - Tests: `brain-assist/tests/test_openapi_userconn.py` (`tips`/`calc` operations of the echo
   server), `brain-assist/tests/test_chef_agent.py` (chef's marked operations),
-  `chef-agent/tests/test_identity.py`.
+  `integrations/mealie/server/tests/test_identity.py`.
 

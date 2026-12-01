@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.voice
 
 /** What the big button at the end of the chat composer does now. */

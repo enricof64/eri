@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * GitHub's return to the dashboard after «Connetti GitHub» (SPEC §89).
  *

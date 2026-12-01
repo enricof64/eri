@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A compressing front (Apache mod_deflate) suffixes the ETag of a GET answer with `-gzip`; the bare value must come
 back, or the conditional PUT that follows a re-read answers 412 (SPEC §317, `dav.conflict` on every update)."""
 import pytest

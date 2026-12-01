@@ -181,9 +181,10 @@ that the check passed. It does not run Gradle or build images; CI does. Details:
    - Fork PRs run with a read-only token and on GitHub-hosted runners (a guard
      in every `runs-on` forces it; `pull_request_target` is forbidden). They cannot
      publish images or write commit statuses; some jobs only warn.
-   - The **merge train** (`scripts/merge-train.py`) batches ready PRs from the
-     main repository into one full CI on the merged tree and never takes forks.
-     A maintainer merges an accepted fork PR by hand once its full CI is green.
+   - One feature is one pull request, merged one at a time with the classic CI:
+     light checks on every push, `ci:full` added once. A fork PR never enters
+     automatically; a maintainer merges an accepted one by hand once its full CI
+     is green.
    - iOS, desktop and per-app Android workflows are manual (`workflow_dispatch`)
      because of runner cost.
    - A docs-only PR costs about two minutes of CI.

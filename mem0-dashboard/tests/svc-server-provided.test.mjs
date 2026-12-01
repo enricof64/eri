@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // A connector card that says «Fornito dal server» must not also say «Mancano: …» (js/tabs/sistema.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

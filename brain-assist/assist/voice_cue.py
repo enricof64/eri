@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The shorter «one moment» cue for turns known to be slow (SPEC §224).
 
 The cue itself is the phone's (§41, §161.4: the person's own earcon pack, played

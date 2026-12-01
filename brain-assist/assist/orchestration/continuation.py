@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Turn continuations and failure paths: resuming a turn suspended on device actions,
 the guarded runner and the interrupted/failed turn notes."""
 from __future__ import annotations

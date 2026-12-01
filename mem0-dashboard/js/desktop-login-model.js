@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Pure logic of desktop-login.html (SPEC §208): what the page accepts from its
  * address, what it asks the server, where it sends the browser afterwards.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The project hub and ticket attachments (Second Brain Work Phase 2 PR 3, SPEC §61).
 
 Design: ``docs/design/work-phase2.md`` §9. Work spaces only: the request must

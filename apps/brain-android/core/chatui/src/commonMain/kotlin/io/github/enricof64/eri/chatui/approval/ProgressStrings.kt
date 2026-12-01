@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chatui.approval
 
 /** The words of the progress list (SPEC §312.5b), en/it, mirroring the web's `tab.chat.progress.*`. */

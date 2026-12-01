@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.domain
 
 /** A locally-sent native SMS (Obj 2), shown as an overlay bubble before/instead of whatever the

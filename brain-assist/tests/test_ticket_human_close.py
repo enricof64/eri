@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §423: human-only completion. With AGENT_PROPOSED_DONE on, an agent token that asks for done/cancelled
 never closes anything (not with policy `allow`, not with `approve`): the ticket goes to review as «proposed done»,

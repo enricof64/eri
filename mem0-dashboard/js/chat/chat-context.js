@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI Chat context usage (SPEC §34): the server's `context` object
  * (`{used_tokens, window_tokens, percent, condense_at, condensed, auto,

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0019_ticket_assignments: additive only, idempotent, exact rollback, dry-run plan."""
 from __future__ import annotations
 

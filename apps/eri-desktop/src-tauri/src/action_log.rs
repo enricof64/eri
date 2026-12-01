@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Computer use, phase 3: the local, append-only log of what the app did (or refused) on the computer. METADATA ONLY, by construction:
 //! the entry type has no field that could hold file contents, typed text, clipboard, screenshots or command output (design 4.5).
 //! One JSON object per line in `actions.jsonl` next to `config.json` (0600 on Unix), 30 days, pruned on open. The design names a

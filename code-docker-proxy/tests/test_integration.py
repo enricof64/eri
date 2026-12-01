@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Against a REAL dockerd, through the real docker CLI (dev only, opt-in).
 
     DOCKER_PROXY_IT=1 [DOCKER_PROXY_IT_IMAGE=alpine:3.20] python -m pytest tests/test_integration.py

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Updating an agent installed from the hub or a packaged preset (SPEC §186.4).
 
 The installed agent is the person's LOCAL copy: they edit it freely. Its

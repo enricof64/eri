@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The project hub (SPEC §809): ONE identifier, no copies, and the rows «Chat · N» and «Wiki · N» of every project page.
 
 A project is the first-class `pr_<ulid>` of mem0-api. Chat keeps it as `projects.brain_project_id`, the wiki as

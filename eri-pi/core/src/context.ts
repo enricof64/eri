@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Context fit (SPEC §141): the ERI layer keeps every request Pi sends inside
  * the model's real context, in the eri CLI and in ERI Code alike (the runner

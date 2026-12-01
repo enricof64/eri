@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → I miei modelli: cloud models with the person's OWN API key
  * (P3 §5, SPEC §73) — Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → Importa da un altro assistente (SPEC §220).
  *

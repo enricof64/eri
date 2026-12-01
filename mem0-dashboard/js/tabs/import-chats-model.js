@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Import chat exports (SPEC §234): the pure part of the page. No DOM, no fetch:
  * tests/import-chats.test.mjs runs it.

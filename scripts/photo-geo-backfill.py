@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Photo Geo Backfill — geotag Immich assets from the Dawarich GPS timeline.
 
 For every Immich asset WITHOUT GPS, find the nearest Dawarich point within

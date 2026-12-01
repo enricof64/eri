@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Connetti GitHub» for every person of the install (SPEC §89,
 docs/design/github-app.md §7).
 

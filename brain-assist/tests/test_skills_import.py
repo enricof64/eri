@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Skills import from a URL (SPEC §42.7). No network: the HTTP fake and a
 stub resolver. Fictional people (alice = administrator, bob) and hosts."""
 import httpx

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Remote control, phase 2 (SPEC §677; design `docs/design/2026-11-25-eri-cli-remote-control.md` §2): a command in a
  * remote turn runs only after a SIGNED approval from the phone, never on the server's word.

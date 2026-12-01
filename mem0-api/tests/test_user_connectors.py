@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Multi-account connectors (e-mail): per-person instances, who may touch them,
 masking, the `default` exclusivity, the internal broker view, the test button.
 

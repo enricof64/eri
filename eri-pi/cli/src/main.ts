@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The `eri` executable. The environment is set up before Pi is imported
  * (env.ts), then run.ts takes over.

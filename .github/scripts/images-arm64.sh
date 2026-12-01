@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ──────────────────────────────────────────────────────────────────────────────
 # images-arm64.sh SERVICE... — linux/arm64 images (images-arm64.yml, #377).
 #
@@ -22,6 +23,9 @@ set -uo pipefail
 
 PREFIX="${PREFIX:?}"; CACHE="${CACHE:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Dockerfile of a catalog service: `dockerfile` in images.json, else <name>/Dockerfile.
+dockerfile_of() { jq -r --arg s "$1" '.[] | select(.name == $s) | .dockerfile // ($s + "/Dockerfile")' "$HERE/../images.json"; }
 SHORT="${GITHUB_SHA:?}"; SHORT="${SHORT:0:7}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 LOGS="$(mktemp -d)"
@@ -42,7 +46,7 @@ start_all=$SECONDS
 for s in "$@"; do
   img="$PREFIX/$s"
   tag="$img:arm64-sha-$SHORT"
-  args=(--platform linux/arm64 --load --provenance=false --progress=plain -f "$s/Dockerfile" -t "$tag")
+  args=(--platform linux/arm64 --load --provenance=false --progress=plain -f "$(dockerfile_of "$s")" -t "$tag")
   if [ "$CACHE" = gha ]; then
     args+=(--cache-from "type=gha,scope=arm64-$s" --cache-to "type=gha,mode=max,scope=arm64-$s")
   fi
@@ -81,15 +85,15 @@ done
 fail=0
 for s in "$@"; do case "${ESITO[$s]}" in ✅*) ;; *) fail=1 ;; esac; done
 {
-  echo "### Immagini arm64 ($(( (SECONDS - start_all) / 60 )) min in tutto)"
+  echo "### arm64 images ($(( (SECONDS - start_all) / 60 )) min in total)"
   echo
-  echo "| Servizio | Esito | build | smoke | push+indice |"
+  echo "| Service | Result | build | smoke | push+index |"
   echo "| --- | --- | --- | --- | --- |"
   for s in "$@"; do
     echo "| $s | ${ESITO[$s]} | ${T_BUILD[$s]:-–} s | ${T_SMOKE[$s]:-–} s | ${T_PUSH[$s]:-–} s |"
   done
   echo
-  echo "Tag: \`multiarch\` e \`multiarch-sha-$SHORT\` (amd64 = digest di \`latest\`), \`arm64-sha-$SHORT\`."
-  echo "I tag \`latest\`/\`sha-*\` usati dai deploy non sono toccati."
+  echo "Tags: \`multiarch\` and \`multiarch-sha-$SHORT\` (amd64 = digest of \`latest\`), \`arm64-sha-$SHORT\`."
+  echo "The \`latest\`/\`sha-*\` tags used by deploys are untouched."
 } | tee -a "$SUMMARY"
 exit $fail

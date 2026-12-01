@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * First-run flow, full screen, skippable and resumable (design doc §9). Three steps:
  *   intro     «Conosciamoci»: the short interview (tabs/interview.js, SPEC §233)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Reading an untrusted export (SPEC §234): a ZIP or a JSON file from ChatGPT, Claude or Google Takeout.
 
 The file is hostile until proven otherwise. So:

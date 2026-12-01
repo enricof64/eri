@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline harness for mem0-api: no Postgres, no mem0, no LLM, no network.
 
 `server.py` is imported for real (all routes, the real rest_auth middleware
@@ -375,6 +376,7 @@ def _world(monkeypatch, tmp_path):
 def client():
     from fastapi.testclient import TestClient
     with TestClient(srv.app, raise_server_exceptions=False) as c:
+        FAKE_DB.executed.clear()     # the start-up hook registers the service token (SPEC §788): not a test's statements
         yield c
 
 

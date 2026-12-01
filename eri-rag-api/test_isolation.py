@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Multi-user isolation of eri-rag-api (audit 2026-10-11, findings 2 and 16).
 
 The dashboard proxies /rag/ with the SERVICE token for every signed-in person

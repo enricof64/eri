@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Finestra di contesto della chat (brain-assist SPEC §34):
 /v1/settings/context (admin), /v1/internal/settings/context (service token).
 Stored in brain_settings under key 'context'; mirrors test_instance_settings.py."""

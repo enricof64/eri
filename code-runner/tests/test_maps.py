@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Code maps (SPEC §181 P1): the `maps` job of the runner.
 
 The sandbox argv (default regime in every install: internal network, LLM

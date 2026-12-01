@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tool policy, loop guard and session tokens."""
 import json
 import time

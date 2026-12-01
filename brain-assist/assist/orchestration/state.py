@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Session state and turn bookkeeping: `TurnState`, `Session`, `TurnResult`, the in-memory
 session table and the small helpers that act on it."""
 from __future__ import annotations

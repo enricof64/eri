@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ============================================================================
 #  verify.sh — stato della catena di identità del Second Brain
 #

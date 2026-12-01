@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §123: the web chat's one reasoning selector (js/chat/reasoning.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

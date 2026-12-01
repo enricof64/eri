@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 import json
 from second_brain.distill import Fact, extract_facts, pick_content
 

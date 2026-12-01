@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Approvals that cannot reach the person, and the retries after them (SPEC §171).
 
 Three guards around `SessionManager._ask_owner`, all per session:

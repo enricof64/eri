@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Configuration from environment variables (read once at startup).
 
 Nothing about a particular host is baked in: images, networks, bind roots and

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """A fake ERI server + fake local llama.cpp for test-eri-text.sh. Records requests in a JSON-lines file."""
 import json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer

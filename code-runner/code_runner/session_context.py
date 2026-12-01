@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Context window accounting and compaction."""
 
 from __future__ import annotations

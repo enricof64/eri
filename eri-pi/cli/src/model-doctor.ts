@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri model doctor` (SPEC §780): is the local model fit to run an agent? Reachable, how much context it really has
  * here, and whether it makes a tool call. Each failure says what to change on the server side, in that engine's words.

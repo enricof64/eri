@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker sync, inbound (SPEC §68, design work-phase2 §6).
 
 brain-assist holds the forge credentials (§54.7), mem0-api the data. For each

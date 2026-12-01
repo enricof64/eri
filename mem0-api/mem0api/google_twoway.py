@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Two-way sync of ONE pair: a Google calendar <-> the Nextcloud calendar the mirror created
 (SPEC §310, second version).
 

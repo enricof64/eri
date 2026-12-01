@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Owner routing and the per-user connection registry.
 
 Which user a document belongs to, and where each connector's credentials come from.

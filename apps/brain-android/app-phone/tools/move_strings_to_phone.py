@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Move ERI Telefono's Android strings into the shared Compose resources of :core:phone (SPEC 540).
 
     python3 app-phone/tools/move_strings_to_phone.py            # apply

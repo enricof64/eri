@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Pre-answer verification of numbers and quotes (SPEC §162.4).
 
 Only for a typed answer that states numbers, amounts, dates or quotes AND was

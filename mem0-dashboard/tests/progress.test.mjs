@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of the progress-list model (SPEC §312.5b): `node --test mem0-dashboard/tests/progress.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Admin "manage this user": an administrator may open and change another
 person's configuration; every such read/change is recorded, the person sees
 it, nobody else does, and no value (let alone a secret) is ever stored."""

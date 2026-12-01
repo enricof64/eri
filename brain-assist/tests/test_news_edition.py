@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI News edition: selection, clustering, fallback, and the LLM prompt.
 
 Pure tests of the editorial pipeline (cluster, select, facts, messages)

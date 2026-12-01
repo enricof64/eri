@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.domain
 
 /** A bridge notice is not a message anybody wrote: it cannot be selected. */

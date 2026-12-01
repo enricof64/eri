@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.parity
 
 import androidx.compose.ui.test.junit4.ComposeContentTestRule

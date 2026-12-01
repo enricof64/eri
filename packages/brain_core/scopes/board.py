@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Board contract, pure part (SPEC §778.2): rank between neighbours,
 planning a move, card display order, the delta reducer.
 

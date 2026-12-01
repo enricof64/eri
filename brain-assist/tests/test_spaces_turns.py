@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work spaces in a turn (SPEC §53, design spaces-and-work §3.5–§3.6, Phase 1 PR 6).
 
 * golden: the PERSONAL prompts and tool blocks are byte-identical to main's

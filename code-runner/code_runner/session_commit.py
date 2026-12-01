@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Runner-side commit and push (author resolution, WIP notes)."""
 
 from __future__ import annotations

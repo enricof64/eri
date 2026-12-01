@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The status segment with the connection and the server's spend (SPEC §480). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

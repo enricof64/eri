@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Dawarich — GPS location timeline, aggregated one document per day."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field

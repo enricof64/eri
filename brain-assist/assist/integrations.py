@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One status list for every integration of a person (SPEC §107).
 
 Before this, each screen derived «connected» from a different source (the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Stage 1 of the triage (SPEC §164.2): deterministic rules, no LLM.
 
 Every function here is pure: headers, prefs and a clock in, a decision out.

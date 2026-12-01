@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI Chat: one place that turns a failure into a sentence the person can act on.
 //
 // Every message says WHAT failed (the action and its target), the most likely

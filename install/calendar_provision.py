@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Calendar profile: link each person to the bundled CalDAV server.
 
 Run INSIDE mem0-api by install.sh (the script is passed with -c, so stdin stays

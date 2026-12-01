@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The task model every adapter speaks, and its JSON form (SPEC §36.2).
 
 Dates travel as strings so that "all day" and "at a time" never get mixed up:

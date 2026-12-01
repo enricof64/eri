@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Temporary chat: a turn that leaves nothing behind (SPEC §713).
 
 A client opens a connection with `hello.ephemeral = true` (or sends `ephemeral: true` to `POST /v1/assist`).

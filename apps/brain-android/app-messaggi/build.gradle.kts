@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :app-messaggi — "ERI Message": a unified chat list and conversation over the
 // personal Matrix homeserver, bridging the owner's two personal
 // WhatsApp accounts and his two SMS/RCS numbers (mautrix-whatsapp +

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Spending caps for the person's own API models (SPEC §789.7), shared with the ERI desktop apps.
  *

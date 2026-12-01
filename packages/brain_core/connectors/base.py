@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Base class and data types every connector is built on.
 
 A connector is one external service the Second Brain can read from. Everything

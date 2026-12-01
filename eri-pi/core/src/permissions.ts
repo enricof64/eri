@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Permissions that outlive the session: «always allow `npm test` in this
  * project», «never touch `.env`». The shared policy (policy.ts) decides

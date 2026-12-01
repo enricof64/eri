@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Lavoro's calls, in one place (SPEC §49–§71).
  *

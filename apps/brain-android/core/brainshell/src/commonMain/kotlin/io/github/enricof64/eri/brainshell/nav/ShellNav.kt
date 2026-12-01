@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.brainshell.nav
 
 /** The five slots of the nav bar (redesign v1): Oggi · Agenda · [ERI orb] · Memorie · Altro. */

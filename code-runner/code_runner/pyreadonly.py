@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Safe python»: is this snippet a read-only query on a SQLite file? (SPEC §744)
 
 Used by the host read-only classifier (`readonly.classify(host=True)`) for

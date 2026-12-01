@@ -121,8 +121,8 @@ and the media stack, [Pocket ID](https://github.com/pocket-id/pocket-id),
 ## Knowledge
 
 ERI Chef and ERI Health stand on public knowledge, carefully attributed in
-[`chef-agent/docs/SOURCES.md`](chef-agent/docs/SOURCES.md) and
-[`health-agent/docs/SOURCES.md`](health-agent/docs/SOURCES.md): USDA FSIS and
+[`integrations/mealie/server/docs/SOURCES.md`](integrations/mealie/server/docs/SOURCES.md) and
+[`integrations/open-wearables/server/docs/SOURCES.md`](integrations/open-wearables/server/docs/SOURCES.md): USDA FSIS and
 FoodData Central, the FDA, EFSA, MedlinePlus and the NLM, the NIH Office of
 Dietary Supplements and NCCIH, the NHS, openFDA, Open Food Facts contributors,
 Wikipedia and Wikibooks authors, and **[FlavorGraph](https://github.com/lamypark/FlavorGraph)**

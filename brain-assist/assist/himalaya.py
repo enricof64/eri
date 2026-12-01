@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Mail via the `himalaya` CLI (P9 «posta», owner's decision of 06/10).
 
 Why himalaya and not hand-rolled IMAP: it is what Hermes used, the config is

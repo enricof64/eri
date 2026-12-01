@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:sync — what ERI Note and ERI Task's sync share. `SyncLoop` (debounce, reachability, status) is
 // common code (Android + iOS, SPEC §228); the WorkManager part (sync with the app closed) is Android only.
 plugins {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """REFERENCE client of the credential hand-off: plays the person's phone (SPEC §232).
 
 Not a product client. It exists so the whole chain runs in CI and so the real clients

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SiYuan knowledge base proxy (/v1/knowledge)."""
 
 import httpx

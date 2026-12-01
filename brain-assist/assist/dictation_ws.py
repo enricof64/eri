@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """WebSocket /v1/app/transcribe/ws — live dictation (SPEC §91).
 
 The streaming twin of `POST /v1/app/transcribe`: the phone sends the PCM

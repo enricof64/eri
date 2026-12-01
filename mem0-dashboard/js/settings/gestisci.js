@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Gestisci utente: an administrator configures somebody's modules «as her» (recorded session). */
 import { api } from '../api.js';
 import { escHtml, toast } from '../ui.js';

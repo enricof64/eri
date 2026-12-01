@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline knowledge from local kiwix-serve 3.x: Wikipedia, Stack Exchange,
 DevDocs, Arch Wiki, iFixit, medical docs, travel guides, dictionaries."""
 from __future__ import annotations

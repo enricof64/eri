@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The assistant's task tools on the TaskBackend (SPEC §36.6).
 
 `task_list`, `task_add`, `task_update` keep their names and registration

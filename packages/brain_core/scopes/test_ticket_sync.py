@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Pure rules of tracker sync (SPEC §68): state mapping, three-way merge,
 labels as sets, repo identity, the mirror rule."""
 from __future__ import annotations

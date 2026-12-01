@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-person connector configuration and instances (/v1/users/{user_id}/services)."""
 
 import asyncio

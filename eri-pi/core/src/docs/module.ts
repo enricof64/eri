@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `docs_search` / `docs_open` over the local docs pack (SPEC 781.6), registered as a module only when a pack folder exists
  * (ERI_DOCS_DIR, else `~/.eri/docs`). Same tool names, parameters, budget and result text as the server's tools. The

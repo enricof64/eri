@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Calendar card for ERI Messaggi (SPEC §364): gate, extractor (fake model), dates by code,
 free/busy, dedupe/upgrade, accept/undo, privacy. No network."""
 import asyncio

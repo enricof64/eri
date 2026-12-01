@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri remote …` (SPEC §580): off by default, typed confirmation, refused without a terminal or with ERI_TOKEN. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, statSync } from "node:fs";

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Audit trail of administrative actions (brain_admin_audit)."""
 
 import json

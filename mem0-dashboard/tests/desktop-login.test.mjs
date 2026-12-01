@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §208: the system browser's half of «Sign in» in ERI Desktop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

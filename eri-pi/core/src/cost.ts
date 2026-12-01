@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * What the current model costs, in the status line (SPEC §776): QuERI also runs on a local model or on the
  * person's own API key, with no ERI server whose ledger could say it (budget.ts covers that case).

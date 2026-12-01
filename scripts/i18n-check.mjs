@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Validate i18n/src: ICU syntax, placeholders consistent with `en`, plural
  * categories complete, missing / extra keys, key order.

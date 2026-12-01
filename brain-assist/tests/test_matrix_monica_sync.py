@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Matrix -> Monica facts (SPEC §190): the rules ported from the one-shot
 `wa-analisi` pipeline (contact matched by phone, high-confidence facts
 written straight to Monica, everything else queued, nothing before a room's

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """An in-process fake OAuth-protected MCP server and its authorization server
 (SPEC §247 tests). Served through an `httpx.MockTransport`: no socket, no real
 vendor. Host names are fictional (`*.example.test`); the tests map them to a

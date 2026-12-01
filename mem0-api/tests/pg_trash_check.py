@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """The 30-day trash of tickets and comments (SPEC §74) against REAL Postgres,
 through PgTicketStore and PgSyncStore. Run by the migration rehearsal on a
 throwaway copy of the production schema with 0011 applied:

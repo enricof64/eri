@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Text helpers: date normalisation, sanitising text for Postgres `jsonb`, hashing."""
 
 import hashlib

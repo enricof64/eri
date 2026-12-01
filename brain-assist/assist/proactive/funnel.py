@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The event funnel's classification layer (SPEC §226): pure functions, no I/O,
 no model, no clock. Stage 0 stays in `rules.py` (header evidence, owner lists);
 this module adds on top of it the SENDER CLASS (a coarse label, never the

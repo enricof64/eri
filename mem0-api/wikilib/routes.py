@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """REST routes of the wiki: `/v1/wiki/*` for people and `/v1/internal/wiki/*` for brain-assist (SPEC §806).
 
 One handler set, two mounts (the `project_docs.make_router(internal=…)` pattern): the public

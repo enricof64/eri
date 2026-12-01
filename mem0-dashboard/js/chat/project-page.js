@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The page of a project / chat folder in the web chat, built as the Android and iOS one (ERI Chat, shared
  * Compose code): large title with a ⋮ menu, the default-agent chip, the Context and Custom-instructions cards

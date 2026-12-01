@@ -1,8 +1,8 @@
 # Adding an agent tool server
 
 A **tool server** is a small HTTP service that gives a specialised agent its
-abilities. ERI Chef (`chef-agent/`), ERI Finance (`finance-agent/`) and ERI
-Health (`health-agent/`) are tool servers. brain-assist reads the server's
+abilities. ERI Chef (`integrations/mealie/`), ERI Finance (`integrations/wealthfolio/`) and ERI
+Health (`integrations/open-wearables/`) are tool servers. brain-assist reads the server's
 OpenAPI document, turns each operation into a tool named
 `oapi__<slug>__<operation_id>`, and calls it **on behalf of the person who is
 chatting**. A signed identity comes with every call, plus that person's own
@@ -22,22 +22,28 @@ first one).
 ## Layout
 
 ```
-pantry-agent/
-├── Dockerfile                  # build context = repo root
-├── requirements.txt            # fastapi, uvicorn[standard], httpx, cryptography
-├── requirements.lock           # generated: scripts/lock-requirements.sh pantry-agent
+integrations/pantry/            # one directory per EXTERNAL SERVICE the agent wraps
+├── server/                     # the tool server: code, image, tests
+│   ├── Dockerfile              # build context = repo root
+│   ├── requirements.txt        # fastapi, uvicorn[standard], httpx, cryptography
+│   ├── requirements.lock       # generated: scripts/lock-requirements.sh integrations/pantry/server
+│   ├── pantry_agent/
+│   │   ├── __init__.py
+│   │   ├── app.py              # FastAPI app, routes, lean OpenAPI
+│   │   ├── identity.py         # service key + broker verification -> Caller
+│   │   └── upstream.py         # client for the service you wrap (takes a transport for tests)
+│   └── tests/
+│       ├── conftest.py         # fakes behind httpx.MockTransport, header helpers
+│       ├── test_app.py
+│       └── test_identity.py
 ├── agent/eri-pantry.json       # the agent preset (name, instructions, tools…)
-├── pantry_agent/
-│   ├── __init__.py
-│   ├── app.py                  # FastAPI app, routes, lean OpenAPI
-│   ├── identity.py             # service key + broker verification -> Caller
-│   └── upstream.py             # client for the service you wrap (takes a transport for tests)
 ├── scripts/register.py         # registers the server + agent in brain-assist (stdlib only)
-└── tests/
-    ├── conftest.py             # fakes behind httpx.MockTransport, header helpers
-    ├── test_app.py
-    └── test_identity.py
+└── sql/                        # only if the server needs database objects (e.g. a read-only role)
 ```
+
+The image keeps the name of the service (`pantry-agent`), not of the directory:
+the catalog entry in `.github/images.json` points at the Dockerfile with
+`"dockerfile": "integrations/pantry/server/Dockerfile"`.
 
 ## 1. Identity: who is calling
 
@@ -50,7 +56,7 @@ There are two layers, and both live in `identity.py`:
    it lives about 2 minutes. `verify()` also checks that `X-Brain-User` and
    `X-Brain-Connectors` match the signed claims.
 
-Adapted from `finance-agent/finance_agent/identity.py`:
+Adapted from `integrations/wealthfolio/server/finance_agent/identity.py`:
 
 ```python
 import hmac, json, os
@@ -131,7 +137,7 @@ Some operations work **without** the connector, such as knowledge lookups or
 arithmetic. Mark each of these `{"x-second-brain": {"connector": "optional"}}`
 so brain-assist still offers them to people who have not linked the service
 (§32.7). Derive the marker from the dependency tree, and never list the
-operations by hand (`finance-agent/finance_agent/app.py`, `lean_openapi`):
+operations by hand (`integrations/wealthfolio/server/finance_agent/app.py`, `lean_openapi`):
 
 ```python
 from fastapi.openapi.utils import get_openapi
@@ -161,13 +167,13 @@ app.openapi = lean_openapi
 ```
 
 If routes are mounted with `include_router`, walk those as well; see
-`health-agent/health_agent/app.py`.
+`integrations/open-wearables/server/health_agent/app.py`.
 
 **SSRF.** A connector config carries a URL that the *person* typed. Accept it
 only when it matches the configured base URL or `PANTRY_ALLOWED_URLS`
 (`allowed_wf()` in finance, `allowed_wearables()` in health); otherwise return
 400. A server that fetches arbitrary web URLs must resolve them and require
-public addresses (`chef-agent/chef_agent/video.py`, `check_url`). See
+public addresses (`integrations/mealie/server/chef_agent/video.py`, `check_url`). See
 [security.md](security.md#4-ssrf).
 
 ## 3. Routes: what the model sees
@@ -243,7 +249,7 @@ So:
 
 `scripts/register.py` uses only the standard library. It is a dry run unless
 you pass `--commit`, and it is idempotent: it matches by slug and by agent
-name. Copy `finance-agent/scripts/register.py`. It talks to brain-assist's own
+name. Copy `integrations/wealthfolio/scripts/register.py`. It talks to brain-assist's own
 API with the `sbmcp_` token of an owner listed in `MCP_OWNERS`:
 
 - `GET /v1/mcp/servers`, then either `PATCH /v1/mcp/servers/{id}` or
@@ -266,8 +272,8 @@ if key:
 
 ```bash
 ERI_URL=https://assist.example.org ERI_TOKEN_FILE=~/.eri-token PANTRY_URL=http://pantry-agent:8000 \
-  python3 pantry-agent/scripts/register.py            # dry run
-  python3 pantry-agent/scripts/register.py --commit
+  python3 integrations/pantry/scripts/register.py            # dry run
+  python3 integrations/pantry/scripts/register.py --commit
 ```
 
 The **preset** (`agent/eri-pantry.json`) uses the fields described in
@@ -290,7 +296,7 @@ tool servers run on the internal Docker network.
 
 ## 6. Docker, Compose, CI
 
-- **Dockerfile** (copy `finance-agent/Dockerfile`):
+- **Dockerfile** (copy `integrations/wealthfolio/server/Dockerfile`):
   - start `FROM` the same pinned base as finance-agent
     (`python:3.14.8-slim-bookworm@sha256:…`), and install
     `requirements.lock` with `pip install --require-hashes -r` (add the
@@ -316,11 +322,12 @@ tool servers run on the internal Docker network.
   every path the Dockerfile copies, including the `brain_core` files:
 
   ```json
-  {"name": "pantry-agent", "percorsi": ["pantry-agent/Dockerfile", "pantry-agent/requirements.lock",
-   "pantry-agent/pantry_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]}
+  {"name": "pantry-agent", "dockerfile": "integrations/pantry/server/Dockerfile",
+   "percorsi": ["integrations/pantry/server/Dockerfile", "integrations/pantry/server/requirements.lock",
+   "integrations/pantry/server/pantry_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]}
   ```
 - **`.github/workflows/checks.yml`**: add a step
-  `working-directory: pantry-agent`, `run: python -m pytest tests -q -ra --tb=short`
+  `working-directory: integrations/pantry/server`, `run: python -m pytest tests -q -ra --tb=short`
   next to the other agents. If you need a test dependency that is not in
   `.github/requirements-ci.txt`, add it there and regenerate its lock.
 
@@ -334,7 +341,7 @@ tool servers run on the internal Docker network.
 3. Injects the fake through `app.state.client_factory`.
 4. Builds headers for **fictional** people.
 
-From `finance-agent/tests/conftest.py`, adapted:
+From `integrations/wealthfolio/server/tests/conftest.py`, adapted:
 
 ```python
 def bundle(d):
@@ -358,8 +365,8 @@ Tests every tool server should have:
 - `/health` and `/openapi.json` work without identity.
 - **Every** operation in `/openapi.json` refuses a request with no identity,
   and the upstream is never reached. Walk the document; see
-  `chef-agent/tests/test_identity.py`.
-- Signed identity, from `health-agent/tests/test_identity.py`:
+  `integrations/mealie/server/tests/test_identity.py`.
+- Signed identity, from `integrations/open-wearables/server/tests/test_identity.py`:
   1. Generate an Ed25519 key in the test.
   2. Set `PANTRY_BROKER_JWKS` to the inline JWKS.
   3. Mint a token.
@@ -370,7 +377,7 @@ Tests every tool server should have:
   exactly the operations that do not need the connector.
 - Writes: the preview/confirm gate.
 
-Run the tests: `cd pantry-agent && python -m pytest tests -q`.
+Run the tests: `cd integrations/pantry/server && python -m pytest tests -q`.
 
 ## Checklist
 

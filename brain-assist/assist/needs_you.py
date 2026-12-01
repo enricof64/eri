@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Needs you» («Serve a te», SPEC §421): ONE card per person with what is waiting for
 that person, computed on every read from signals that already exist.
 

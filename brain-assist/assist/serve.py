@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Launcher: `python -m assist.serve` (the image's CMD; SPEC §217).
 
 Same server as `uvicorn assist.main:app --workers 1 --proxy-headers`, with two

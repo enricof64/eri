@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Live phone location, here(), weather/location on it, nearby_places (SPEC §40).
 
 No network: Open-Meteo, Nominatim, Overpass, OSRM, Dawarich and the registry

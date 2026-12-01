@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Render the pages that trigger the OCR fallback with pymupdf (current) and
 PDFium (proposed), send both to ocr-proxy, compare OCR text."""
 import os as _os, sys as _sys

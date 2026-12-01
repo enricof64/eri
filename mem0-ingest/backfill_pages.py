@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Backfill `page_start`/`page_end` on PDF chunks already indexed (SPEC §156).
 
 WHY. New and changed PDFs get their pages at ingestion. The documents indexed

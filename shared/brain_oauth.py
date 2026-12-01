@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared AUTH_MODE selection + OAuth passthrough routes for the Second Brain
 MCP servers (mem0-mcp, eri-coding-mcp).
 

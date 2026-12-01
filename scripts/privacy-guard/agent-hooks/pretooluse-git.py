@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """privacy-guard PreToolUse hook for Claude Code, Codex CLI (same JSON protocol)
 and Pi (through pi-privacy-guard.ts, which feeds it the same JSON).
 

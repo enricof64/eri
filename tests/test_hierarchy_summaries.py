@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/hierarchy.py (B4): what a summary says it was built from, replace-not-copy, the counts-only plan. Fictional data only."""
 from __future__ import annotations
 

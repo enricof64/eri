@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Automatic updates (SPEC §762) with `tauri-plugin-updater`.
 //!
 //! The feed is the project's GitHub Releases: the release workflow publishes, per product and platform, a tiny manifest

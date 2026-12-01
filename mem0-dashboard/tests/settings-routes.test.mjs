@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The redirect map of the settings deep links (design doc §4-§5): coverage, emitter scan, resolver, JSON parity.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

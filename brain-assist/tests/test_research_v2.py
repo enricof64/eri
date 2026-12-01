@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Research v2 (SPEC §76.6): layered plan, rounds, authority, reader chain, notes,
 answer-first report. Network is mocked (conftest `fake`)."""
 import asyncio

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Eval cases from real failures (SPEC §168.5).
 
 When the person marked an answer «Non va» and the chat then shows the right

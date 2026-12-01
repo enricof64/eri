@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §16.8: a cancelled pill turn still records its request — the user
 message plus a short assistant note — so the next turn knows it was never
 executed. Fictional users only."""

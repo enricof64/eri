@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Client for an OpenAI-compatible embeddings endpoint (LiteLLM `eri-embed` -> llama-swap bge-m3)."""
 from __future__ import annotations
 

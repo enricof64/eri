@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Hub permissions (SPEC §42.12): items never grant anything; permissions are
 recomputed from the item's own files (tools list) and the caller's catalogue,
 never trusted from the index. Fail-closed: unknown built-in or a server not

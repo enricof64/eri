@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker sync OUTBOUND (SPEC §69) against REAL Postgres: the outbox rows a
 local change writes in its own transaction (coalesced), agents' comments held
 until a person publishes them, export of new tickets by the tracker setting,

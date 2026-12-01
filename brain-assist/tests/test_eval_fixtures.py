@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §735: fixtures of an eval case (server tool results, prefetch memories)
 and the recorded, assertable write attempts. Every text here is invented."""
 import asyncio

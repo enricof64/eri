@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Event funnel (SPEC §226): phase 0 (today's behaviour pinned on the design's
 golden set, schema migration, news gate, «day N» for a standing failure).
 Fake LLM, fake notifications, no network."""

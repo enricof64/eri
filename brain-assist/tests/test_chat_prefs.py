@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Chat preferences (SPEC §37.3): the three defaults for new chats next to show_thinking / ironic_tone."""
 import pytest
 

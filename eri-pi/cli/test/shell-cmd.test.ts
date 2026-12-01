@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri ask|task|note|agenda` (SPEC §483): same routes as the apps, work space by default, plain output, exit codes. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

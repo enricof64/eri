@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §78.4: a chat with a spoken turn keeps its voice marker, and «Voce»
 lists it with the assistant's quick requests, whatever channel it started on
 (the assistant pill continues the ERI tab's `app` conversation). Fictional

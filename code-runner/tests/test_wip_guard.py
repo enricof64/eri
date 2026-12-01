@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §136: the runner's automatic commits never sweep junk in, and the
 agent can drop broken local commits itself.
 

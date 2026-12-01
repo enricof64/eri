@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The mirror engine against a FAKE Google (events API with sync tokens, pagination, 410,
 429/403 rate limits) and a FAKE Nextcloud (CalDAV that normalises what it stores)."""
 import asyncio

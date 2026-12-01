@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * News model — pure functions for story grouping, preferences, and time.
  */

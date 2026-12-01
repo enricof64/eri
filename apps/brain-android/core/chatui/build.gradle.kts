@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:chatui — the ERI Chat conversation experience shared by Android and iOS (SPEC §212):
 // the chat list, the conversation with streamed Markdown answers, the composer, the orb in the header,
 // error and offline states. Compose Multiplatform; the conversation logic (ConversationReducer, UiMessage,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * A fake OpenAI-compatible endpoint on 127.0.0.1, the shape code-egress
  * exposes: `GET /v1/models` lists the token's models, `POST

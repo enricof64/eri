@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`code_task`: ERI Chat starts an ERI Code session on one of the person's
 projects and gets the result back in the same chat (SPEC §144).
 

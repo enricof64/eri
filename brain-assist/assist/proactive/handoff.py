@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Resume in chat» for an infra alert (SPEC §705).
 
 Proactive ERI answers an alert with ONE notification: what happened, the probable cause, the

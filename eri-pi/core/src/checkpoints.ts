@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `/checkpoints` and `/undo`: before every user turn in a git repository the
  * working tree is snapshotted, so a turn that went wrong can be taken back.

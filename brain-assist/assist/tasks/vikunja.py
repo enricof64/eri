@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Vikunja adapter: an optional task store per person (ADR 0001).
 
 `DirectVikunja(url, token)`: the person's own API token (connector `tasks`,

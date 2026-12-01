@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """PNG frames -> looping, palette-optimised GIF (Pillow). Usage: assemble.py FRAMES_DIR OUT.gif [FPS] [WIDTH] [COLORS]"""
 import sys
 from pathlib import Path

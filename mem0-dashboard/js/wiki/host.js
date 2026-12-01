@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The wiki's transport (SPEC §806.2 `WikiHost`): REST on `/assist/v1/wiki/…` (brain-assist proxies to
  * mem0-api, same cookie as the chat), with the ETag/If-Match contract of §806.6.

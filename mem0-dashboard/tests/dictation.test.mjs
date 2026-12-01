@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Chat composer dictation (js/chat/dictation.js). Same mic-permission trap as
 // voice-chat.test.mjs: stopping while getUserMedia is still pending must not
 // leave the microphone open.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri -p "prompt"` with an open pipe that never sends anything (a CI step, a
  * parent that keeps the pipe open): Pi reads a piped stdin to its end, so the run

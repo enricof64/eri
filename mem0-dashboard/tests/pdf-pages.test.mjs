@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §156: citations open the PDF at its page. `node --test mem0-dashboard/tests/`
 import test from 'node:test';
 import assert from 'node:assert/strict';

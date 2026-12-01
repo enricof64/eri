@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI's browser in the web chat (SPEC §157.6): the chip under the
  * conversation (a live thumbnail of the page ERI is working on) and the live

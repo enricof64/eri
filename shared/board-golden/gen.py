@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regenerates board.jsonl from packages/brain_core/scopes/board.py (SPEC §778.2).
 
     python3 shared/board-golden/gen.py          # rewrite

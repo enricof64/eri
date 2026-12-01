@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """LLM auto-tagging of documents (category and tags)."""
 
 import json

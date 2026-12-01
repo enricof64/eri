@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Configure as <person>»: the administrator's session on somebody else's profile.
 
 Pure policy, no I/O. The session itself (table, tokens, audit) lives in

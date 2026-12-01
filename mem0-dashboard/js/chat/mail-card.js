@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The email composer card of the web chat (SPEC §263) — the pure part, covered by
  * tests/mail-card.test.mjs. No DOM here.

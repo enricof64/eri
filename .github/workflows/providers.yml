@@ -7,8 +7,7 @@
 #
 # Own workflow on purpose (not a job of install-smoke.yml): it stays out of the files the
 # CI-reduction branches touch, and it is cheap enough to run on every PR on its paths.
-# Not in the «Checks result» gate of pr.yml, like install-smoke and migrations; the merge
-# train runs it on the merged tree when the batch touches these paths.
+# Not in the "Checks result" gate of pr.yml, like install-smoke and migrations.
 name: Providers
 
 on:
@@ -27,7 +26,7 @@ on:
       - .github/requirements-providers.*
       - .github/workflows/providers.yml
   workflow_dispatch:
-  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  # Callable from another workflow.
   workflow_call:
 
 permissions:

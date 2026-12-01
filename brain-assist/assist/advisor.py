@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A second opinion inside an ERI Chat conversation (SPEC §193.2).
 
 While chatting, the person asks ANOTHER model — an API model of theirs — for an independent opinion on the

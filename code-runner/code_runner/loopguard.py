@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Loop guard for Code sessions.
 
 In chat (SPEC §23.2) three identical tool calls are a loop. In code that rule

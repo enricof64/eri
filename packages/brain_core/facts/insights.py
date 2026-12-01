@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Identità e deduplica degli insight: la chiave stabile derivata dal contenuto.
 
 Vive qui, accanto a `supersede.py`, per la stessa ragione di quello: dentro

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Generates the test set: Italian sentences (Kokoro) + noise at various SNRs, 16 kHz mono."""
 import io, json, os, wave
 import numpy as np, httpx

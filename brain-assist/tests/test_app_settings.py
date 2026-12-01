@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """App settings (SPEC §182): web-first, the apps in parity through the same API."""
 import pytest
 

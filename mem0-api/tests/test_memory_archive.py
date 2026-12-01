@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Soft archive of memories (monthly hygiene decay pass): hidden like a
 superseded memory, never deleted, recoverable. Fictional data only."""
 from __future__ import annotations

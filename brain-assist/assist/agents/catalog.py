@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Published agents and the per-person catalogue (SPEC §444).
 
 The administrator PUBLISHES an agent (`visibility: everyone`, default `private`); every other person finds it in

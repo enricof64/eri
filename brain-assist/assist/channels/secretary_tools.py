@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Secretary role tools (P9).
 
 Registered in REGISTRY but OUTSIDE CANONICAL: the app's router never offers them;

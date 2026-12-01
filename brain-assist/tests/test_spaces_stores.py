@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work spaces in the brain-assist stores (SPEC §54, design spaces-and-work §2.5,
 §3.1, §7.3, Phase 1 PR 7).
 

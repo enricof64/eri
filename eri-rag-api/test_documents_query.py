@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """POST /v1/documents/query: list and count DOCUMENTS, not chunks.
 
 Two layers:

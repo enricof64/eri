@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unified actor resolution for every Second Brain service.
 
 One resolver replaces the four authentication paths that grew separately:

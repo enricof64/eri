@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Remote control of this terminal session, phase 1 (SPEC §580; design `_plans/cli-remote-control-20261126.md`).
  *

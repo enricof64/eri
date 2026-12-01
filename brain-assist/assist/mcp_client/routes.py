@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/mcp` — connected MCP servers (SPEC §19).
 
 Everyone sees the servers of their own account and of the shared accounts

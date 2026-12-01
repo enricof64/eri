@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """OpenAI-compatible channel (P9 §4.1): `POST /v1/chat/completions`, `GET /v1/models`.
 
 For LiteLLM (alias `eri`), Open WebUI and the :8769 dashboard. Behind it is

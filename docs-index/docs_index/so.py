@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Stack Overflow / Stack Exchange pages from a Kiwix (sotoki) ZIM -> index units."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Connect Google»: OAuth web flow against a FAKE Google (httpx MockTransport), token
 sealing, per-person isolation, scope downgrade, replay, no secret in logs.
 

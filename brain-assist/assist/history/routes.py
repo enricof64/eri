@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Conversation history API, v1 (`/v1/history/*`). Contract: SPEC §16.
 
 Every route works on the token's primary user (`Principal.user_id`) plus the

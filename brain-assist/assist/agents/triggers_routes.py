@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Trigger routes (SPEC §426).
 
 * `/v1/agents/{id}/hooks...`: a PERSON manages the triggers of an agent they own (a service token is refused;

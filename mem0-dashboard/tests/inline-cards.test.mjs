@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // OpenUI cards inside the chat messages (#354): `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

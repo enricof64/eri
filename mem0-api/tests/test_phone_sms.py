@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Server copy of the phone SMS (SPEC §360.7): isolation between people, idempotence, search, erasure,
 no text in logs. SQL runs on SQLite through a thin placeholder adapter; the fixtures are synthetic."""
 from __future__ import annotations

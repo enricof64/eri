@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """One platform's updater manifest for `tauri-plugin-updater` (SPEC §762).
 
     latest_json.py --version 0.3.0 --platform darwin-aarch64 --url <asset url> --sig-file <x.sig> --out latest-chat-darwin-aarch64.json

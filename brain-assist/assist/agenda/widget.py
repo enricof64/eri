@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The «Briefing» chip of the phone's «ERI Brain» widget (SPEC §177).
 
 `GET /v1/agenda/widget` gives the person's day in one small, deterministic

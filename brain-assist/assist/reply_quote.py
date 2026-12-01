@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Quoted reply (SPEC §350): the user answers a specific earlier message.
 
 The request carries `reply_to: <message id>`. The id is resolved HERE, against

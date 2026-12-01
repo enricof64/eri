@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Nightly (or one-off) build of the docs index (SPEC 781). NOT installed by anything: copy it where your cron
 # or scheduler can run it, after reading the notes below.
 #

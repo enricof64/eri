@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The viewer document of an artifact (SPEC §18.3): one self-contained HTML
 page per (artifact, version), served by `GET /v1/artifacts/{id}/render` and
 shown by the clients in a SANDBOXED frame (web: `<iframe sandbox="allow-scripts">`

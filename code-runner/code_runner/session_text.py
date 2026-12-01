@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Plain-text renderings of session state (PR text, host grants, artifacts)."""
 
 from __future__ import annotations

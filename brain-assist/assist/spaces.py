@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work spaces in brain-assist: the principal a turn runs with (spaces design
 §2.7, §3.5–§3.6, Phase 1 PR 6, SPEC §53).
 

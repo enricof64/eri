@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Path confinement, slugs and the project picker.
 
 Every path a client names is RELATIVE to the configured root and is resolved

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regenerate `board_golden.jsonl`: the session board's rules (SPEC §779.3), replayed by Python
 (`code-runner/tests/test_board.py`) and by TypeScript (`eri-pi/core/test/board.test.ts`).
 

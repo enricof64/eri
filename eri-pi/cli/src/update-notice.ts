@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The «a newer eri exists» line at the start of a terminal session. Reads the
  * same `latest.json` as `eri update` (ERI_UPDATE_URL, else `{server}/app/eri/latest.json`),

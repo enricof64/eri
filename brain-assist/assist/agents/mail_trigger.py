@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """E-mail to an agent's OWN address as a trigger (SPEC §426): sender verification. Pure functions plus one entry.
 
 A mail may wake an agent only when ALL of these hold; the first failure refuses it and says which, as a code

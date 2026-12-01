@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §691: Word/Excel/PowerPoint/OpenDocument/RTF/e-mail text and OCR of scans.
 
 Every file is built in memory with `zipfile`: no real document, no personal data.

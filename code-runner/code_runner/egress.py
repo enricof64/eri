@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """LLM egress proxy: the ONLY peer a sandbox can reach.
 
 Runs as its own container (same image, `python -m code_runner.egress`),

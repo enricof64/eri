@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """vdirsyncer runner: one CardDAV address book per person ⇄ that person's Monica.
 
 Replaces the old `entrypoint.sh` + `config.tmpl` (one global pair, Nextcloud URL fixed,

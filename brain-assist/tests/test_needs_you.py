@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §421: «Needs you» («Serve a te»), the one card per person computed on read from existing signals.
 
 Fictional people: erin (owner of the install, see conftest) and cleo (a second member, no admin rights). The

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """weather: forecasts from Open-Meteo (free, no key).
 
 It is not in the SPEC's P0 list but it answers in ~0.3 s a very

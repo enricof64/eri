@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §161: real-time voice — first piece to the TTS early, the transcript
 taken at the user's pause (and the end-of-utterance hint), and the answer
 the user talked over marked as interrupted."""

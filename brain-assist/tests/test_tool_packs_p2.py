@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §180 P2: every pack of §180.4 (agenda, documents, home, mail, server,
 research, code, filing) and one pack per MCP/OpenAPI server, behind
 TOOL_PACKS — the core of §180.4, router preloads (with negatives), prefetch

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // A `render…` function used in a tab file must be imported or defined there: a missing import only fails at run
 // time, in the browser, on the page that uses it («renderMailConnect is not defined» broke «I miei collegamenti»).
 import { test } from 'node:test';

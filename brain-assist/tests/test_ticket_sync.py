@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker sync, inbound (SPEC §68, design work-phase2 §6–§7).
 
 * the GitHub provider: pagination, PRs skipped, ETag 304, errors as codes

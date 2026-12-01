@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """End-of-conversation memory (P9 §4.6, the door to Hermes' distillation).
 
 When a conversation ends, ERI writes to the Second Brain:

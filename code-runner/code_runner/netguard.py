@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Internet after a private read, without blinding the agent (SPEC §138).
 
 The exfiltration guard (SPEC §83.2, `policy.Policy._exfil_guard`) makes every

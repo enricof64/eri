@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Follow-ups (SPEC §48): «monitora e dimmi tra 5 minuti».
 
 An agent schedules a check; later the server runs the SAME agent in the SAME

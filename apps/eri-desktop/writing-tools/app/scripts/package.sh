@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Build, sign and (optionally) notarize "ERI Writing Tools.app". Runs on a Mac; takes ~/eri-dev/.heavy.lock like the
 # other heavy Mac jobs. Same secrets, same flow as .github/workflows/desktop-release.yml (Developer ID + notarytool).
 #   apps/eri-desktop/writing-tools/app/scripts/package.sh [build|sign|notarize|all]      (default: build)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Harness review #3 and #5 (SPEC §39): external content is data, one central
 cap on tool results, and one authority for roles. Fictional users only."""
 import asyncio

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Names that belong to the install, not to the code (#378): the defaults are
 the project's, an older install keeps its own through the environment."""
 from assist import approvals, config

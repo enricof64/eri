@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Assist test bench: the P0 acceptance questions, in sequence.
 
     python3 bench.py [--url http://127.0.0.1:8790] [--token-file F] [--rounds 3]

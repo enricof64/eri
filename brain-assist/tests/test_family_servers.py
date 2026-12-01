@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §446: shared tool servers reach the members of a group; per-person servers are shared on publishing."""
 import pytest
 

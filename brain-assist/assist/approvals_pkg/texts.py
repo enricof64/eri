@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Human texts of an approval: the outcome summary, request origin, secret-key redaction and the
 fingerprint used for duplicate checks."""
 from __future__ import annotations

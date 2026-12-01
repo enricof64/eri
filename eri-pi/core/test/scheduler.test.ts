@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEFAULT_MAX_RUNS, MAX_ACTIVE, Scheduler, installScheduler, msUntilDaily, parseInterval, parseLoop, parseSchedule, type FireCtx, type Timers } from "../src/scheduler.ts";

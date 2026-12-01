@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Archive, check, validate (and, only on an explicit go, upload) an ERI iOS app for TestFlight. Runs on the Mac over SSH, no GUI.
 #   apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>
 # Details, prerequisites and the manual steps in the Apple portal: docs/dev/testflight.md.
@@ -266,7 +267,7 @@ do_validate() {
   mkdir -p "$HOME/.private_keys"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"
   [ -e "$ASC_P8_TMP" ] && ASC_P8_TMP="" || { cp "$ERI_ASC_KEY_FILE" "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; chmod 600 "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; }
   if [ "$ACTION" = upload ]; then
-    [ "${ERI_UPLOAD_OK:-}" = 1 ] || { echo "upload refused: set ERI_UPLOAD_OK=1 only after Enrico's explicit go for this upload" >&2; exit 1; }
+    [ "${ERI_UPLOAD_OK:-}" = 1 ] || { echo "upload refused: set ERI_UPLOAD_OK=1 only after the owner's explicit go for this upload" >&2; exit 1; }
     xcrun altool --upload-app -f "$ipa" -t ios --apiKey "$ERI_ASC_KEY_ID" --apiIssuer "$ERI_ASC_ISSUER" 2>&1 | tee "$WORK/upload.log"
   else
     xcrun altool --validate-app -f "$ipa" -t ios --apiKey "$ERI_ASC_KEY_ID" --apiIssuer "$ERI_ASC_ISSUER" 2>&1 | tee "$WORK/validate.log"

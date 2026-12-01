@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9 ops — `stato_server` in sola lettura via il broker hermes-ops.
 
 Nessun SSH vero: `ops.RUNNER` e' sostituito da un finto che registra l'argv e

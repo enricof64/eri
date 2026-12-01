@@ -151,6 +151,13 @@ risks) is in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
 Running a modified ERI for others over a network has its own duty under the
 AGPL: see the same note.
 
+### SPDX header on new source files
+
+Every first-party source file starts with `SPDX-License-Identifier: AGPL-3.0-only`
+(in the file's comment syntax, after any shebang). A new file that lacks it fails
+CI; `python3 scripts/spdx-headers.py --fix` adds it. Files under another licence
+keep their own notice and are left alone.
+
 ### Commit and pull-request hygiene (checked by CI)
 
 The repository is public, so commit messages and the PR title/body stay public
@@ -214,9 +221,10 @@ run when the PR has the label `ci:full` (add it with
 `gh pr edit <N> --add-label ci:full` when the branch is ready; it then reruns on
 each later push) or at `ready_for_review`. The commit status `Full CI` stays
 pending ("full CI not requested") until then; merge only when it is green.
-Maintainers normally do not add the label: ready PRs from this repository are
-merged in batches by a merge train (one full CI on the merged tree of the batch,
-`scripts/merge-train.py`), and the label is the manual way for one urgent PR.
+One feature is one pull request (many commits are fine), merged one at a time:
+the label is added once, when the branch is ready, and the merge waits for a
+green `Full CI`. A pull request from a fork never enters automatically: a
+maintainer adds `ci:full` after a quick review.
 Details: [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
 
 ## Pull requests

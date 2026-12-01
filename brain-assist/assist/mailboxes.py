@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Whose mailboxes a mail tool may touch (SPEC §32.4).
 
 Every person links their own mailboxes in Settings → Connected modules →

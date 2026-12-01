@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Configure as <person>» banner and session helpers (SPEC 321).
 // The truth is on the server (GET /v1/impersonation/status); nothing here is a
 // client-side flag. The banner is a labelled landmark with a real button, so it

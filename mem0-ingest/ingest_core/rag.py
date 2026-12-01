@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Client of the RAG API: splitting, the ingest queue and its worker, known-document lookups and deletions."""
 
 import asyncio

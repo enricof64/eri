@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Registry tests. No network, no database, no service imports.
 
     python3 packages/brain_core/connectors/test_registry.py

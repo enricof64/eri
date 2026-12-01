@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * QuERI session capture (SPEC §810), against a fake server and a fake Pi API. Secrets are built at run time.
  */

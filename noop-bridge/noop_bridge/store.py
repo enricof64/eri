@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Lettura del database di noop_sync e stato locale del ponte.
 
 noop_sync (https://github.com/bhelm/noop_sync) conserva ogni riga ricevuta in

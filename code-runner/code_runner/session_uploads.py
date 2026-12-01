@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """File uploads and attachments of a session."""
 
 from __future__ import annotations

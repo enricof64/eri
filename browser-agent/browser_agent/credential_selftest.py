@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The credential hand-off end to end, in the real browser, with a CANARY (SPEC §232).
 
     python -m browser_agent.credential_selftest [--mutation-control]

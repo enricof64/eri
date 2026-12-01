@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """privacy-guard before every push of a Code session (docs/dev/privacy-guard.md).
 
 The git hooks of the host do not run here: the runner calls git with

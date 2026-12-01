@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! The plain chat with a model of this computer or the person's own API account (SPEC §789.4, §789.7).
 //!
 //! OpenAI-compatible `POST {base}/chat/completions` with `stream: true`. The text goes to exactly the chosen URL, over the address's own

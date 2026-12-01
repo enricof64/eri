@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ──────────────────────────────────────────────────────────────────────────────
 # images-build.sh SERVICE... — build, smoke-test, THEN push (images.yml `build`).
 #
@@ -30,6 +31,9 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 mapfile -t TAG_T < <(grep -v '^\s*$' <<< "${TAGS:?}")
 mapfile -t LABEL_L < <(grep -v '^\s*$' <<< "${LABELS:-}")
 
+# Dockerfile of a catalog service: `dockerfile` in images.json, else <name>/Dockerfile.
+dockerfile_of() { jq -r --arg s "$1" '.[] | select(.name == $s) | .dockerfile // ($s + "/Dockerfile")' "$HERE/../images.json"; }
+
 tags_of() { local t; for t in "${TAG_T[@]}"; do echo "${t//@@img@@/$PREFIX/$1}"; done; }
 
 build() {
@@ -40,7 +44,7 @@ build() {
     args+=(--cache-from "type=gha,scope=$s" --cache-to "type=gha,mode=max,scope=$s")
   fi
   docker buildx build --load --provenance=false --progress=plain \
-    -f "$s/Dockerfile" "${args[@]}" . > "$LOGS/$s.build" 2>&1
+    -f "$(dockerfile_of "$s")" "${args[@]}" . > "$LOGS/$s.build" 2>&1
   echo $? > "$LOGS/$s.rc"
   echo $((SECONDS - start)) > "$LOGS/$s.build_s"
 }
@@ -97,16 +101,16 @@ fi
 fail=0
 for s in "$@"; do [ "${RC[$s]}" = ok ] || fail=1; done
 {
-  echo "### Immagini: build → smoke → push"
+  echo "### Images: build → smoke → push"
   echo
-  echo "| Servizio | Esito | build | smoke | push |"
+  echo "| Service | Result | build | smoke | push |"
   echo "| --- | --- | --- | --- | --- |"
   for s in "$@"; do
     case "${RC[$s]}" in
-      ok) e="✅ $([ "$PUBBLICA" = true ] && echo pubblicata || echo 'costruita (non pubblicata)')" ;;
-      build) e="❌ build fallita" ;;
-      smoke) e="❌ **non parte** (smoke test): non pubblicata" ;;
-      push) e="❌ push fallito" ;;
+      ok) e="✅ $([ "$PUBBLICA" = true ] && echo published || echo 'built (not published)')" ;;
+      build) e="❌ build failed" ;;
+      smoke) e="❌ **does not start** (smoke test): not published" ;;
+      push) e="❌ push failed" ;;
     esac
     r() { if [ -f "$LOGS/$s.$1" ]; then echo "$(cat "$LOGS/$s.$1") s"; else echo –; fi; }
     echo "| $s | $e | $(r build_s) | $(r smoke_s) | $(r push_s) |"

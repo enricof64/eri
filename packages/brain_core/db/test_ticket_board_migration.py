@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0022_ticket_board (SPEC §778.3): two nullable columns, idempotent, exact rollback."""
 from __future__ import annotations
 

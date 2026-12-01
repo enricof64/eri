@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Earcon packs (SPEC §41): who sees them, the per-person flag, safe file serving."""
 import json
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The image pipeline's static guarantees, checked without docker.
 
 2026-10-20: PR #346 added mem0-api/app_login.py and imported it from
@@ -121,6 +122,10 @@ def copy_sources(dockerfile: Path) -> list[str]:
     return out
 
 
+def dockerfile_of(entry: dict) -> str:
+    return entry.get("dockerfile", f'{entry["name"]}/Dockerfile')
+
+
 def covered(src: str, percorsi: list[str]) -> bool:
     src = src.rstrip("/")
     for p in percorsi:
@@ -133,11 +138,11 @@ def covered(src: str, percorsi: list[str]) -> bool:
 @pytest.mark.parametrize("svc", [s["name"] for s in CATALOG])
 def test_every_copy_is_in_the_catalog(svc):
     entry = next(s for s in CATALOG if s["name"] == svc)
-    df = ROOT / svc / "Dockerfile"
-    assert df.is_file(), f"{svc}: no {svc}/Dockerfile"
+    df = ROOT / dockerfile_of(entry)
+    assert df.is_file(), f"{svc}: no {df.relative_to(ROOT)}"
     missing = [src for src in copy_sources(df) if not covered(src, entry["percorsi"])]
     assert not missing, (
-        f"{svc}/Dockerfile copies {missing}, which are not in its `percorsi` in "
+        f"{df.relative_to(ROOT)} copies {missing}, which are not in its `percorsi` in "
         ".github/images.json: a change there would NOT rebuild the image")
 
 
@@ -145,6 +150,10 @@ def test_every_dockerfile_is_in_the_catalog():
     names = {s["name"] for s in CATALOG}
     dirs = {p.parent.name for p in ROOT.glob("*/Dockerfile")}
     assert dirs <= names, f"Dockerfiles with no catalog entry (never built): {sorted(dirs - names)}"
+    # Dockerfiles that live deeper (integrations/<service>/server/) must be named by `dockerfile`.
+    declared = {s["dockerfile"] for s in CATALOG if "dockerfile" in s}
+    deep = {p.relative_to(ROOT).as_posix() for p in ROOT.glob("integrations/*/server/Dockerfile")}
+    assert deep <= declared, f"Dockerfiles with no catalog entry (never built): {sorted(deep - declared)}"
 
 
 # ── 3. every image has a smoke test ──────────────────────────────────────────

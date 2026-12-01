@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """AFFiNE source (through its MCP endpoint)."""
 
 import json

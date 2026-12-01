@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 import hashlib
 import os
 import time
@@ -172,8 +173,10 @@ def claims_scopes(claims: dict) -> list[str]:
         return _scope_set(_OIDC_SUB_MAP[sub])
     if _OIDC_REQUIRE_SUB:
         return _scope_set(_OIDC_DEFAULT_SCOPE)
+    # SPEC §788: on by default; OIDC_REQUIRE_VERIFIED_EMAIL=0 restores the old behaviour. Only an explicit
+    # `email_verified: false` is refused: a provider that never sends the claim is not affected.
     if claims.get("email_verified") is False and (
-            os.getenv("OIDC_REQUIRE_VERIFIED_EMAIL") or "").strip().lower() in _TRUTHY:
+            os.getenv("OIDC_REQUIRE_VERIFIED_EMAIL") or "1").strip().lower() in _TRUTHY:
         return _scope_set(_OIDC_DEFAULT_SCOPE)
     email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
     return _email_scopes(email) if email else _scope_set(_OIDC_DEFAULT_SCOPE)

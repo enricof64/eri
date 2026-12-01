@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Configuration from environment variables (read once; tests call `reset()`).
 
 Every deployment detail (paths, uid/gid, images, networks, URLs, secrets) is

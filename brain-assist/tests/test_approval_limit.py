@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §171: the approval rate limit is never silent.
 
 ERI Code asks the phone for each tool approval (`approval_pending`); when the

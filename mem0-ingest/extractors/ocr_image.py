@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shrink an image before it is sent to OCR.
 
 paddle-ocr (PP-OCRv6 on OpenVINO, CPU) keeps buffers sized for the LARGEST

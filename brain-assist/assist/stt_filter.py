@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Cleaning of Whisper's transcript for short voice turns.
 
 Whisper is also trained on subtitles: on a piece of pure noise (the phone's VAD

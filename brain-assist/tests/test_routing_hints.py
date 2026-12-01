@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Routing notes (plan 2026-10-29, PR 1): search finds, it does not count.
 
 Each note lives on its tool (`ServerTool.hint`) and reaches «Tool notes» only

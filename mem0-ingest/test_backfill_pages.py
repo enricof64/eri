@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §156: backfill_pages.py — chunks of an indexed PDF get their pages
 from their text alone, written through PATCH /v1/documents/pages only (never
 /v1/ingest). Offline: eri-rag-api and the PDF store are doubles."""

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A mem0-api's `/v1/internal/notes/*` for brain-assist's tests: the REAL router
 and service of `mem0-api/notes_store.py` over `MemoryNoteStore`, behind a
 service-credential check, reached through the test transport. Not a second

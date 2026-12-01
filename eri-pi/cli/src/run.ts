@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri`: Pi's own `main()` with the ERI layer loaded in-process (plan §1,
  * option b). eri handles only --version, login/logout and the choice of the

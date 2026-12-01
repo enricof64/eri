@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §199: sampling profiles of the local model."""
 from assist import llm, sampling
 

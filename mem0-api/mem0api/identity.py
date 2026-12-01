@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """People and identity: user registry, connector secrets at rest, actor resolution and the access guards every route uses."""
 
 import hashlib

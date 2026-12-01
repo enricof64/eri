@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Every module of the extension, imported for its side effect (each calls `registerModule`, registry.ts, SPEC §791).
  * A new module = a new file + one line here; the order of the lines does not matter (`order` in the registration does).

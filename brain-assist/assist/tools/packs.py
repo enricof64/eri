@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Lazy-loaded tool packs (SPEC §180: P1 the pilot pack `places`, P2 all the
 packs, P3 the pill's profile).
 

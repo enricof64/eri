@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The phases of /v1/ask are plain functions: the pure ones are testable without HTTP."""
 from __future__ import annotations
 

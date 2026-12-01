@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC 807 M6 / H2: a small synthetic LongMemEval-style set, offline (no server, no LLM, no GPU).
 
 Question kinds: temporal («what was true at day X»), knowledge update (a fact that changed), abstention (nothing was

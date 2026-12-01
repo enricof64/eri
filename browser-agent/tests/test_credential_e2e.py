@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The credential hand-off in the real browser with the canary (SPEC §232).
 
 Skipped when Chromium is not installed here; CI runs the same program inside the built image

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI Hub — the pure part of the Studio's «Hub» tab: filtering items, permission
  * groups, install state logic, and the body to POST to /v1/hub/install. No DOM here,

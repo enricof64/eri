@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The converter behind `convert_file` (SPEC §81): a Gotenberg service.
 
 Gotenberg is an optional compose service (`--profile convert`, pinned image,

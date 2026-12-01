@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Saved logins (SPEC §157.3): a site's cookies per owner, encrypted at rest.
 
 ERI never sees a password. To log in to a site the person opens the live

@@ -2,7 +2,7 @@
 # App Android "ERI Note" (apps/brain-android/app-notes) on MAIN → test, lint, APK.
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
-# there for versioning, signing and «build once, reuse on merge».
+# there for versioning, signing and "build once, reuse on merge".
 #
 # Artifact `eri-note-debug` with the file `eri-note-<ver>-debug.apk`. Published by
 # the server under `<server>/app/eri-note/` (Obtainium regex `eri-note-([0-9.]+)`).

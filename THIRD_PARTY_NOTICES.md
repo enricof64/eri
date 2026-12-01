@@ -403,8 +403,8 @@ licences bind whoever deploys them; read them before you do.
   The ZIM archives come from [Kiwix](https://www.kiwix.org/) (GPL-3.0 tools; content under the licences above).
 - **Weather**: [Open-Meteo](https://open-meteo.com/) (CC-BY-4.0 data).
 - **ERI Chef and ERI Health knowledge**: every source, its licence and how it
-  is used are listed in [`chef-agent/docs/SOURCES.md`](chef-agent/docs/SOURCES.md)
-  and [`health-agent/docs/SOURCES.md`](health-agent/docs/SOURCES.md) (USDA,
+  is used are listed in [`integrations/mealie/server/docs/SOURCES.md`](integrations/mealie/server/docs/SOURCES.md)
+  and [`integrations/open-wearables/server/docs/SOURCES.md`](integrations/open-wearables/server/docs/SOURCES.md) (USDA,
   MedlinePlus and openFDA public domain; Open Food Facts ODbL with
   attribution; Wikipedia/Wikibooks CC BY-SA 4.0 with per-page attribution;
   NHS OGL v3.0; FlavorGraph Apache-2.0). Non-reusable sources are linked,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Case sets and deterministic scoring of the eval (SPEC §162.2).
 
 A set (JSON or YAML)::

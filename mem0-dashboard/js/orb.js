@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Vendored from the owner's design handoff «Second Brain Web» (2026-10-15), orb.js,
 // unchanged below this header except for one guard in resize() (2026-11-11,
 // marked below): js/chat/inline-cards.js now keeps a message's own <eri-orb>

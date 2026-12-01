@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Generic bridge provisioning proxy (SPEC §719). The bridge is a fake (`fake.routes`);
 every id, handle and credential below is invented. Credentials are sentinels: they must reach
 the bridge once and appear nowhere else."""

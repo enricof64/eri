@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §135: the shared read-only toolchain cache in the sandboxes (runner side)."""
 import json
 import os

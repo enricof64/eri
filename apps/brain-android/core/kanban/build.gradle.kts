@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:kanban — ERI Board (SPEC §778.2): the shared KANBAN component. One contract (JSON shapes + pure functions:
 // rank, move planning, delta reducer, display order) read by Python, JS and Kotlin through
 // shared/board-golden/board.jsonl, and the Compose Multiplatform renderer (Android + iOS) used by Work (:core:brainshell)

@@ -1,22 +1,22 @@
-# Prova dell'installer (#377): ./install.sh da zero, come su una macchina pulita.
+# Installer test (#377): ./install.sh from scratch, as on a clean machine.
 #
-# Gira sui runner della CI (CI_RUNNER), dentro il loro Docker (il dind dei
-# runner, non il Docker dell'host): progetto compose con un nome unico per
-# run, prefisso d'immagine solo locale (`eri-ci-local`, mai pushato), e
-# pulizia completa a fine job anche se fallisce o viene annullato.
-# Non va lanciato su un Docker condiviso con servizi veri: avvia uno stack
-# intero e il monitoraggio dei container lo vedrebbe.
+# Runs on the CI runners (CI_RUNNER), inside their Docker (the runners'
+# dind, not the host's Docker): compose project with a unique name per
+# run, local-only image prefix (`eri-ci-local`, never pushed), and
+# full cleanup at the end of the job even if it fails or is cancelled.
+# Do not run it on a Docker shared with real services: it starts a whole
+# stack and the container monitoring would see it.
 #
-# Cosa prova:
-#   1. install.sh e i suoi helper sotto bash 3.2 (il /bin/bash di macOS);
-#   2. ./install.sh -y --build con un endpoint OpenAI-compatibile FINTO
-#      (.github/install-smoke/fake_llm.py, con chiave): build delle immagini
-#      dalla testa della PR, avvio, health check e prove finali (modello,
-#      embedding a 1024, memoria scritta, trovata e cancellata);
-#   3. una seconda esecuzione (idempotenza: stessi segreti generati).
+# What it tests:
+#   1. install.sh and its helpers under bash 3.2 (macOS's /bin/bash);
+#   2. ./install.sh -y --build with a FAKE OpenAI-compatible endpoint
+#      (.github/install-smoke/fake_llm.py, with a key): image build
+#      from the PR head, start, health check and final tests (model,
+#      1024-dim embedding, memory written, found and deleted);
+#   3. a second run (idempotency: same generated secrets).
 #
-# Quando: PR che toccano l'installer o il compose, e a mano. Non è nel
-# cancello «Checks result» di pr.yml: le altre PR non lo aspettano.
+# When: PRs that touch the installer or the compose file, and by hand. It is not in the
+# "Checks result" gate of pr.yml: other PRs do not wait for it.
 name: Install smoke
 
 on:
@@ -34,7 +34,7 @@ on:
       - .github/install-smoke/**
       - .github/workflows/install-smoke.yml
   workflow_dispatch:
-  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  # Callable from another workflow.
   workflow_call:
 
 permissions:
@@ -63,24 +63,24 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      # I job di questo repo possono girare insieme sullo stesso daemon Docker (dind dei runner): la porta
-      # 127.0.0.1:8050 dell'API pubblicata dal compose è unica per daemon, e il secondo job fallisce con
-      # «Bind for 127.0.0.1:8050 failed: port is already allocated» prima ancora del nostro codice.
-      # Ogni esecuzione usa una porta derivata dal suo run id (le chiamate interne restano sulla rete compose).
-      - name: Porta dell'API propria di questa esecuzione
+      # This repo's jobs can run together on the same Docker daemon (the runners' dind): the
+      # 127.0.0.1:8050 port of the API published by the compose file is unique per daemon, and the second job fails with
+      # "Bind for 127.0.0.1:8050 failed: port is already allocated" before even reaching our code.
+      # Each run uses a port derived from its run id (internal calls stay on the compose network).
+      - name: This run's own API port
         run: echo "SB_API_PORT=$((20000 + (GITHUB_RUN_ID % 20000)))" >> "$GITHUB_ENV"
 
-      # Il Docker dei runner può essere remoto (dind): niente bind mount del
-      # checkout, i file entrano nel container via stdin.
+      # The runners' Docker can be remote (dind): no bind mount of the
+      # checkout, the files enter the container via stdin.
       - name: bash 3.2 (macOS)
         run: |
           tar cf - install.sh install .github/install-smoke |
             docker run -i --rm "$BASH32" sh -c \
               'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash -n /w/install/lib.sh && bash -n /w/install/harden.sh && bash -n /w/install/upgrade.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
 
-      # La rete del progetto si crea qui con le etichette di compose, così il
-      # finto endpoint ci sta dentro con il nome `fake-llm` e compose la riusa.
-      - name: Endpoint LLM finto
+      # The project network is created here with compose's labels, so that the
+      # fake endpoint sits inside it with the name `fake-llm` and compose reuses it.
+      - name: Fake LLM endpoint
         run: |
           docker network create \
             --label com.docker.compose.project="$COMPOSE_PROJECT_NAME" \
@@ -90,22 +90,22 @@ jobs:
             --network "${COMPOSE_PROJECT_NAME}_default" --network-alias fake-llm \
             "$PY" python -c "$(cat .github/install-smoke/fake_llm.py)"
 
-      # Il Docker dei runner e' remoto (dind): un bind mount di secrets/connectors
-      # arriverebbe VUOTO in mem0-api (provato: il file scritto accanto al checkout
-      # non c'e'). Con CONNECTOR_ENCRYPTION=required mem0-api non partirebbe.
-      # Quindi: si prova a voce alta che il bind mount non funziona qui, si genera
-      # la chiave con lo stesso formato dell'installer (che la trova e non la
-      # rigenera mai) e la si copia in un volume con nome, montato da
-      # compose.keys.yml allo stesso percorso, sola lettura. Il bind mount reale
-      # (Docker locale) non e' coperto da questo job.
-      - name: Chiave dei connettori nel volume (daemon remoto)
+      # The runners' Docker is remote (dind): a bind mount of secrets/connectors
+      # would arrive EMPTY in mem0-api (tested: the file written next to the checkout
+      # is not there). With CONNECTOR_ENCRYPTION=required mem0-api would not start.
+      # So: we prove out loud that the bind mount does not work here, we generate
+      # the key with the same format as the installer (which finds it and never
+      # regenerates it) and copy it into a named volume, mounted by
+      # compose.keys.yml at the same path, read-only. The real bind mount
+      # (local Docker) is not covered by this job.
+      - name: Connector key in the volume (remote daemon)
         run: |
           mkdir -p secrets/connectors && chmod 700 secrets/connectors
           echo probe > secrets/connectors/probe.txt
           if docker run --rm -v "$PWD/secrets/connectors:/k:ro" "$PY" cat /k/probe.txt 2>/dev/null | grep -qx probe; then
-            echo "il daemon vede il checkout"
+            echo "the daemon sees the checkout"
           else
-            echo "::notice::il daemon dei runner non vede il checkout (dind): la chiave passa da un volume con nome"
+            echo "::notice::the runners' daemon does not see the checkout (dind): the key goes through a named volume"
           fi
           rm -f secrets/connectors/probe.txt
           umask 077
@@ -114,10 +114,10 @@ jobs:
           tar cf - -C secrets/connectors connector.key |
             docker run -i --rm -v "${COMPOSE_PROJECT_NAME}-keys:/k" "$PY" sh -c 'tar xf - -C /k && chmod 600 /k/connector.key && ls -l /k'
 
-      # 1a. Installazione NUOVA con un guasto iniettato nelle prove dell'indurimento:
-      # deve uscire con errore, lasciare REST_AUTH_MODE=log (.env e processo) e lo
-      # stack sano e funzionante (rollback automatico).
-      - name: ./install.sh -y --build (indurimento che FALLISCE di proposito)
+      # 1a. FRESH installation with a fault injected into the hardening tests:
+      # it must exit with an error, leave REST_AUTH_MODE=log (.env and process) and the
+      # stack healthy and working (automatic rollback).
+      - name: ./install.sh -y --build (hardening that FAILS on purpose)
         env:
           LLM_BASE_URL: http://fake-llm:8000/v1
           LLM_API_KEY: test-key-123
@@ -131,9 +131,9 @@ jobs:
           set -o pipefail
           start=$(date +%s)
           if ./install.sh -y --build 2>&1 | tee /tmp/install-1.log; then
-            echo "::error::install.sh doveva fallire (indurimento con guasto iniettato)"; exit 1
+            echo "::error::install.sh should have failed (hardening with an injected fault)"; exit 1
           fi
-          echo "Prima installazione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "First installation: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
           grep -q 'back to REST_AUTH_MODE=log' /tmp/install-1.log
           grep -q 'REST auth is in LOG mode' /tmp/install-1.log
           docker compose ps --services --status running | sort > /tmp/running-before.txt
@@ -144,12 +144,12 @@ jobs:
             [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = log ] || { echo "::error::$s is not in log after the rollback"; exit 1; }
           done
           docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
-          # il token di servizio resta registrato (vale in entrambe le modalita')
+          # the service token stays registered (valid in both modes)
           docker compose exec -T mem0-api python - verify < install/harden_token.py | grep -qx valid
-          # nessun token nei log dell'installazione
+          # no token in the installation logs
           if grep -q 'sbmcp_' /tmp/install-1.log; then echo "::error::a token was printed"; exit 1; fi
 
-      # 1b. L'indurimento vero, come lo fa chi adotta su un'installazione esistente.
+      # 1b. The real hardening, as done by whoever adopts it on an existing installation.
       - name: ./install.sh --harden (enforce)
         run: |
           set -o pipefail
@@ -160,11 +160,11 @@ jobs:
           docker compose ps --services --status running | sort > /tmp/running-after.txt
           diff /tmp/running-before.txt /tmp/running-after.txt
 
-      - name: Chiave dei connettori, modalita' REST, tag immagini
+      - name: Connector key, REST mode, image tags
         run: |
           set -eo pipefail
           set -x
-          # chiave: file 600, cartella 700, montata sola lettura in mem0-api, usata (required)
+          # key: file 600, folder 700, mounted read-only in mem0-api, used (required)
           [ "$(stat -c %a secrets/connectors/connector.key)" = 600 ] || { echo "::error::key mode"; exit 1; }
           [ "$(stat -c %a secrets/connectors)" = 700 ] || { echo "::error::key dir mode"; exit 1; }
           [ "$(grep -E '^CONNECTOR_KEY_FILE=' .env | cut -d= -f2)" = /run/secrets/connectors/connector.key ]
@@ -176,15 +176,15 @@ jobs:
           # (seen 2026-11-28, run 46174133832: the line was in the log).
           logs="$(docker compose logs mem0-api 2>&1)"
           grep -q 'connector-crypto: ok' <<<"$logs"
-          # il segreto vero e proprio non e' mai finito in un log
+          # the actual secret never ended up in a log
           key="$(cut -d: -f2 secrets/connectors/connector.key)"
           alllogs="$(docker compose logs --no-color 2>&1)"
           if grep -qF "$key" <<<"$alllogs"; then echo "::error::the key is in a log"; exit 1; fi
-          # REST auth: enforce dentro i processi
+          # REST auth: enforce inside the processes
           for s in mem0-api eri-rag-api; do
             [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = enforce ] || { echo "::error::$s not enforcing"; exit 1; }
           done
-          # una richiesta senza token a una rotta sensibile: 401 (da un altro container)
+          # a request without a token to a sensitive route: 401 (from another container)
           docker compose exec -T brain-assist python - <<'PY'
           import urllib.request, urllib.error
           def code(u):
@@ -195,29 +195,29 @@ jobs:
           assert code("http://mem0-api:8050/health") == 200
           print("unauthenticated -> 401, /health -> 200")
           PY
-          # il traffico interno passa: proxy della dashboard e prove dei servizi
+          # internal traffic goes through: dashboard proxy and service probes
           docker compose exec -T mem0-dashboard wget -q -O /dev/null 'http://127.0.0.1:8769/api/v1/stats?user_id=alice'
           for pair in mem0-api:probe-mem0 mem0-api:probe-rag brain-assist:probe-peer; do
             docker compose exec -T "${pair%%:*}" python - "${pair#*:}" < install/harden_token.py
           done
           docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
-          # tag delle immagini: mai `latest`
+          # image tags: never `latest`
           tag="$(grep -E '^SB_TAG=' .env | cut -d= -f2)"
           echo "SB_TAG=$tag"
           case "$tag" in ""|latest) echo "::error::SB_TAG is not pinned"; exit 1 ;; esac
 
-      - name: Seconda esecuzione (idempotenza)
+      - name: Second run (idempotency)
         run: |
           before=$(grep -E '^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN)=' .env | sha256sum)
           start=$(date +%s)
           ./install.sh -y --build
           after=$(grep -E '^(POSTGRES_PASSWORD|BRAIN_ADMIN_TOKEN)=' .env | sha256sum)
           [ "$before" = "$after" ] || { echo "::error::the second run changed the generated secrets"; exit 1; }
-          echo "Seconda esecuzione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          echo "Second run: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
 
-      # Il core resta minimo: l'elenco dei servizi avviati e' esattamente questo,
-      # nessun profilo opzionale si accende da solo, ERI non offre strumenti web.
-      - name: Il core resta minimo
+      # The core stays minimal: the list of started services is exactly this,
+      # no optional profile switches itself on, ERI offers no web tools.
+      - name: The core stays minimal
         run: |
           set -eo pipefail
           expected="brain-assist eri-rag-api mem0-api mem0-dashboard mem0-ingest mem0-mcp postgres"
@@ -235,16 +235,16 @@ jobs:
           assert rows["chat"] == "ready" and rows["memories"] == "ready", rows
           for k in ("web_search", "tasks", "convert"):
               assert rows[k] == "missing", (k, rows[k])
-          # «unknown» is allowed here: after a first ingest cycle mem0-ingest holds a status row
-          # for every source, which is no proof of a calendar; «ready» would be a lie.
+          # "unknown" is allowed here: after a first ingest cycle mem0-ingest holds a status row
+          # for every source, which is no proof of a calendar; "ready" would be a lie.
           assert rows["calendar"] != "ready", rows["calendar"]
           print("core: the features list says what is missing")
           PY
 
-      # Profilo `search` (SearXNG): parte, dice JSON, e brain-assist lo trova.
-      # I motori pubblici possono non rispondere dal runner: si prova il
-      # formato della risposta, non i risultati.
-      - name: Profilo search (SearXNG)
+      # `search` profile (SearXNG): it starts, speaks JSON, and brain-assist finds it.
+      # The public engines may not answer from the runner: the format of the
+      # response is tested, not the results.
+      - name: search profile (SearXNG)
         run: |
           ./install.sh -y --build --with-search --skip-smoke
           docker compose ps --services --status running | grep -qx searxng
@@ -263,10 +263,10 @@ jobs:
           print("web_search wired through ERI")
           PY
 
-      # Profilo `calendar` (Radicale + prefisso /dav/): gli account, un evento
-      # creato e riletto da /v1/calendar e dalla vista «Oggi», un'attivita' dal
-      # backend CalDAV dell'app. Il codice di ERI e' quello di sempre, non toccato.
-      - name: Profilo calendar (CalDAV)
+      # `calendar` profile (Radicale + /dav/ prefix): the accounts, an event
+      # created and read back from /v1/calendar and from the "Today" view, a task from the
+      # app's CalDAV backend. ERI's code is the usual one, untouched.
+      - name: calendar profile (CalDAV)
         run: |
           set -eo pipefail
           # ./install.sh exits non-zero when a check fails; the log is read back
@@ -297,9 +297,9 @@ jobs:
           ./install.sh -y --build --with-calendar --skip-smoke > /tmp/install-calendar2.log 2>&1 || { cat /tmp/install-calendar2.log; exit 1; }
           grep -q "every person already has a calendar" /tmp/install-calendar2.log
 
-      # `--profile full`: il preset sceglie i profili; tutto parte e la lista
-      # delle funzioni lo vede.
-      - name: Profilo full
+      # `--profile full`: the preset chooses the profiles; everything starts and the
+      # feature list sees it.
+      - name: full profile
         run: |
           set -eo pipefail
           ./install.sh -y --build --profile full --skip-smoke > /tmp/install-full.log 2>&1 || { cat /tmp/install-full.log; exit 1; }
@@ -318,14 +318,14 @@ jobs:
           print("full: search, calendar, tasks and conversion are ready")
           PY
 
-      - name: Stato e log (se qualcosa non va)
+      - name: State and logs (if something goes wrong)
         if: failure()
         run: |
           docker compose ps -a || true
           docker compose logs --no-color --tail 60 || true
           docker logs --tail 30 "${COMPOSE_PROJECT_NAME}-fake-llm" || true
 
-      - name: Pulizia (sempre)
+      - name: Cleanup (always)
         if: always()
         run: |
           docker compose down -v --remove-orphans > /dev/null 2>&1 || true

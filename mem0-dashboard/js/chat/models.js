@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Model choice in the web chat (SPEC §25.4, P3 §6) — the pure part: registry
  * rows → menu options, paid confirmation once per conversation, the cost of

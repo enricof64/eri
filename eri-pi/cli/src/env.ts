@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The process environment Pi starts with when it runs as `eri`. Applied
  * before Pi is imported (main.ts), so nothing in Pi reads the old values.

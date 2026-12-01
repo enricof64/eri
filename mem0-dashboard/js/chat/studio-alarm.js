@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Home, alarm clock and limits — a section INSIDE an agent's edit screen (docs/brain-assist/SPEC.md §425):
  *

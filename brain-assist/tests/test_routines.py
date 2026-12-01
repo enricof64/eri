@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project routines (SPEC §106.2): recurring work on the existing scheduler.
 
 * CRUD from the project page, permissions (owner, a member without ticket edit);

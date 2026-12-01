@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """An in-memory CalDAV server that answers like Nextcloud (sabre/dav) does.
 
 Same prefixes and shapes as a real Nextcloud 34 multistatus (`d:`, `cal:`,

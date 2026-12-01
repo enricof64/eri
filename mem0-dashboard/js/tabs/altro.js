@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Altro — Lavoro's administration and settings (approved Lavoro shell):
  *

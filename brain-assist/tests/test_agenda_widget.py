@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §177: the «Briefing» chip of the «ERI Brain» widget — the day's
 assembly, the agenda fingerprint and the data-only «today changed» push."""
 import asyncio

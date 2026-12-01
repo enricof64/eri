@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The session board in the terminal (SPEC §779): driver, restore, `todo` alias; a stub agent, no model. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

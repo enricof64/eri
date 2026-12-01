@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §166: provenance per memory, number conflicts with documents, review actions."""
 from __future__ import annotations
 

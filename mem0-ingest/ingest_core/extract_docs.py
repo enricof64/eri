@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Text extraction from document formats (PDF, Office, HTML, e-mail, ebooks, images through OCR)."""
 
 import asyncio

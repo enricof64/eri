@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for research limits: presets, env overrides, clamping, and model selection."""
 import pytest
 

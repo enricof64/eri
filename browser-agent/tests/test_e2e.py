@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The real headless browser against the local fixture site (SPEC §157.9).
 
 Skipped when Playwright or its Chromium is not installed here; CI runs the

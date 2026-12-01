@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Chi possiede cosa: le correzioni di etichettatura dell'audit multi-utente
 del 2026-10-11 (finding 9, 13, 15, 26), guidate da capo a fondo sui
 connettori veri con server finti — nessuna rete, nessun database.

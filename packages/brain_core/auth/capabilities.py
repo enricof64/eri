@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """What a narrowed MCP token may call (SPEC §65).
 
 A token bound to a work space (and optionally one project) may also carry

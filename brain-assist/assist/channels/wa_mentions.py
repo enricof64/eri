@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Resolution of @Name mentions in WhatsApp group messages."""
 from __future__ import annotations
 

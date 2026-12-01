@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Live Brain View bus (SPEC §221): drop-oldest, never blocking, zero cost when
 nobody watches, owner-only, and nothing but ids and short labels in the stream."""
 import asyncio

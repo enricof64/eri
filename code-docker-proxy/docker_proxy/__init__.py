@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code-docker-proxy: a restrictive Docker Engine API proxy for code-runner.
 
 It is the only holder of the host Docker socket. code-runner talks to it

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Transport of the chat: REST on `/assist/v1/…` and one WebSocket on
  * `/assist/v1/assist/ws`, both same-origin through the dashboard's nginx.

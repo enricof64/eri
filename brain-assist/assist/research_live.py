@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Deep Research shown live in its conversation (SPEC §76.5).
 
 The research still runs as a persistent background task (`bgtasks`, one at a

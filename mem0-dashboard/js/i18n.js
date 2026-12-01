@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Interface localisation. No dependencies, no build step, no framework.
  *

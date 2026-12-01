@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for migration 0003_scope_grants. No live database required.
 
 The migration is plain SQL, and the part that matters is not the DDL but the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri docs`: status without a pack, the missing server, usage; the pack is read with no server (SPEC 781.6). */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

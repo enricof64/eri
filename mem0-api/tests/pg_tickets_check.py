@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """The ticket scenarios against REAL Postgres, through PgTicketStore and
 PgSpaceStore (SPEC §58).
 

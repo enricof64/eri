@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The agents' door to work tickets, with a per-space policy and approvals
 (Second Brain Work Phase 2 PR 7, SPEC §66; design work-phase2 §8.2–§8.3).
 

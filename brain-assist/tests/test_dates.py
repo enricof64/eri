@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Date per il modello: il giorno della settimana lo scrive il codice, in ogni
 strumento che passa una data al modello (calendario, posizione, posta)."""
 from datetime import datetime

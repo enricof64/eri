@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Process and path helpers that differ on Windows, as pure functions with an injectable platform so that Linux CI
  * runs them (nobody has run eri on a real Windows machine yet; SPEC §672).

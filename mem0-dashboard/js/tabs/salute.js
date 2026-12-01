@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Salute tab — recovery, sleep and strain scores read from Open-Wearables
  * (fed by Whoop) at the moment the section is opened.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-user connector credentials for OpenAPI tool servers (SPEC §30.6).
 
 A tool server listed by the operator in MCP_USER_CONNECTORS receives, on every

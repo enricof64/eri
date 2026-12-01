@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /* Bootstrap of the LOOK: theme, accent, density, typography. It must run BEFORE
  * the browser paints, otherwise a dark flash is seen on opening in the light theme
  * (or vice versa): the default CSS is the dark theme, and the correction

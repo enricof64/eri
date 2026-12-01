@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """check_exposure.py — what does THIS .env publish beyond the machine? (SPEC §788)
 
     python3 install/check_exposure.py [--env .env] [--strict]
@@ -31,9 +32,11 @@ PORTS: Dict[str, Tuple[str, str, str]] = {
     "SB_CODING_MCP_PORT": ("127.0.0.1:8768", "coding MCP server (bearer token)", "warning"),
     "SB_CALENDAR_PORT": ("127.0.0.1:5233", "CalDAV (basic auth)", "warning"),
     "SB_MONICA_PORT": ("127.0.0.1:8092", "Monica CRM (its own login)", "warning"),
+    # profile `auth`: meant to sit behind your TLS proxy; open to the network only on purpose
+    "SB_AUTH_PORT": ("127.0.0.1:4180", "OIDC login proxy (plain HTTP: needs TLS in front)", "warning"),
+    "SB_MEM0_MCP_OAUTH_PORT": ("127.0.0.1:8777", "memory MCP OAuth front (plain HTTP)", "warning"),
+    "SB_CODING_MCP_OAUTH_PORT": ("127.0.0.1:8778", "coding MCP OAuth front (plain HTTP)", "warning"),
 }
-# Not listed on purpose: SB_AUTH_PORT / SB_MEM0_MCP_OAUTH_PORT / SB_CODING_MCP_OAUTH_PORT (profile `auth`)
-# are meant to be public and sit behind an OIDC login; docs/operate/hardening.md says to put TLS in front.
 
 
 def read_env(path: Path) -> Dict[str, str]:
@@ -71,9 +74,9 @@ def check(env: Dict[str, str]) -> List[Tuple[str, str]]:
             found.append((sev, f"{var}={spec}: {what} is reachable from the network. "
                                "Put TLS and authentication in front of it, or set it back to "
                                f"{default} (docs/operate/hardening.md)."))
-    mode = get("REST_AUTH_MODE", "log").lower()
+    mode = (get("REST_AUTH_MODE", "enforce") or "enforce").lower()
     if mode != "enforce":
-        found.append(("warning", f"REST_AUTH_MODE={mode or 'log'}: requests without a token are not refused. "
+        found.append(("warning", f"REST_AUTH_MODE={mode}: requests without a token are not refused. "
                                  "Run ./install.sh --harden before exposing anything."))
     dash_open = not is_loopback_publish(get("SB_DASHBOARD_PORT", PORTS["SB_DASHBOARD_PORT"][0]))
     if dash_open and get("ASSIST_LAN_IDENTITY", "0").lower() in ("1", "true", "yes", "on"):
@@ -85,6 +88,14 @@ def check(env: Dict[str, str]) -> List[Tuple[str, str]]:
     if "code-host" in [p.strip() for p in get("COMPOSE_PROFILES", "").split(",")]:
         found.append(("warning", "profile `code-host` is enabled: code-hostd is a PRIVILEGED root broker "
                                  "for the host (docs/operate/hardening.md, never expose ERI Code)."))
+    if "auth" in [p.strip() for p in get("COMPOSE_PROFILES", "").split(",")]:
+        dom = get("OIDC_EMAIL_DOMAINS", "")
+        if dom.strip() in ("", "*"):
+            found.append(("critical" if dom.strip() == "*" else "warning",
+                          "profile `auth`: OIDC_EMAIL_DOMAINS is " + ("`*` (any address the provider vouches for)"
+                          if dom.strip() == "*" else "unset, so nobody can sign in") + ". Set it to your domain."))
+        if get("OIDC_REQUIRE_VERIFIED_EMAIL", "1").lower() in ("0", "false", "no", "off"):
+            found.append(("warning", "OIDC_REQUIRE_VERIFIED_EMAIL=0: a token with an unverified e-mail is accepted by the MCP fronts."))
     if get("ERI_API_DOCS", "0").lower() in ("1", "true", "yes", "on"):
         found.append(("warning", "ERI_API_DOCS=1: /docs and /openapi.json are served without a login."))
     order = {"critical": 0, "warning": 1}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The `artifact` server tool (SPEC §18).
 
 The model calls `artifact(action, id?, type, title, content, ...)`; the content

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """OAuth for remote MCP servers (SPEC §247).
 
 The MCP authorization flow (specification 2026-07-28, read together with

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Voice turn instrumentation (SPEC §224): numbers only.
 
 Three things, all additive and best effort (a failure here never touches a turn):

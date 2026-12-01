@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker webhooks, optional (SPEC §70, design work-phase2 §6.3).
 
 * off unless the install turns them on with an https base URL: the public

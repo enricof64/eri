@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.brainshell.work
 
 import io.github.enricof64.eri.shared.spaces.Space

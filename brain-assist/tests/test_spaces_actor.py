@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The actor field in work-space code sessions (SPEC §55, S2 implementation).
 
 Tests that:

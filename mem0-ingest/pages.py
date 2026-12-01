@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Page provenance of a PDF's text (SPEC §156).
 
 Two jobs, one matcher:

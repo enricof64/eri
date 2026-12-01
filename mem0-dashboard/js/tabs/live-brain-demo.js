@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Live Brain View — the demo (SPEC §221): a SYNTHETIC graph and a hand-authored,
  * deterministic event script in the server's schema v1.

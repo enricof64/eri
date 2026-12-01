@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Generic Matrix-bridge provisioning proxy (mautrix bridgev2): status, in-app login, logout.
 
 `gmessages_bridge.py` was written for one bridge (Google Messages). The Instagram bridge

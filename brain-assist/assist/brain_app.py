@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Client towards mem0-api / eri-rag-api / Immich for the app's sections
 (Memories, Diary, Documents, Tasks, Contacts, Map+Photos, Graph, System).
 

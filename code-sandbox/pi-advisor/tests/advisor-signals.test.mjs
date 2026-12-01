@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // node --test code-sandbox/pi-advisor/tests/*.test.mjs  (Node >= 22.18 strips types)
 import test from "node:test";
 import assert from "node:assert/strict";

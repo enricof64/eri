@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §156: a cited Brain source opens the original PDF at its page."""
 import httpx
 

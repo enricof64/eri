@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §156: page provenance of PDF chunks. Offline: small PDFs generated
 here (Helvetica text, no fonts embedded), no network, no database.
 

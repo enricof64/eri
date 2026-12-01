@@ -1,55 +1,54 @@
 # ──────────────────────────────────────────────────────────────────────────────
-# Azione composita: «questo evento tocca questi percorsi?» e «al merge, si può
-# PROMUOVERE quello che la PR ha già costruito/verificato invece di rifarlo?».
+# Composite action: "does this event touch these paths?" and "at merge, can we
+# PROMOTE what the PR already built/verified instead of redoing it?".
 #
-# È un involucro sottile attorno a .github/scripts/build-una-volta.sh, dove
-# vive tutta la logica (e la sua spiegazione). Richiede un checkout del repo
-# prima di essere chiamata, e i permessi `contents: read`,
-# `pull-requests: read` e — se si passa `workflow` — `actions: read`.
+# It is a thin wrapper around .github/scripts/build-una-volta.sh, where all
+# the logic (and its explanation) lives. It requires a checkout of the repo
+# before being called, and the permissions `contents: read`,
+# `pull-requests: read` and, if `workflow` is passed, `actions: read`.
 #
-# Fail-safe: nel dubbio `cambiato=true` e `promuovibile=false`.
-# ──────────────────────────────────────────────────────────────────────────────
-name: Build una volta — rileva e promuovi
-description: Rileva i percorsi cambiati e decide se il merge su main può riusare il lavoro della PR.
+# Fail-safe: when in doubt `cambiato=true` and `promuovibile=false`.
+name: Build once - detect and promote
+description: Detects the changed paths and decides whether the merge into main can reuse the PR's work.
 
 inputs:
   percorsi:
-    description: Pathspec di git, uno per riga (es. `brain-assist`, `:(exclude)docs`).
+    description: Git pathspecs, one per line (e.g. `brain-assist`, `:(exclude)docs`).
     required: true
   workflow:
-    description: File del workflow la cui run di PR deve essere riuscita sulla testa della PR (es. `pr.yml`). Vuoto = nessuna verifica.
+    description: Workflow file whose PR run must have succeeded on the PR head (e.g. `pr.yml`). Empty = no check.
     required: false
     default: ''
   artefatto:
-    description: Nome dell'artefatto che quella run deve avere ancora disponibile (`{pr}` = numero della PR). Vuoto = nessuna verifica.
+    description: Name of the artifact that run must still have available (`{pr}` = PR number). Empty = no check.
     required: false
     default: ''
   token:
-    description: Token per le API di GitHub.
+    description: Token for the GitHub APIs.
     required: false
     default: ${{ github.token }}
 
 outputs:
   cambiato:
-    description: "`true` se l'evento tocca almeno uno dei percorsi."
+    description: "`true` if the event touches at least one of the paths."
     value: ${{ steps.rileva.outputs.cambiato }}
   promuovibile:
-    description: "`true` se su main si può riusare il risultato della PR."
+    description: "`true` if on main the PR's result can be reused."
     value: ${{ steps.promuovi.outputs.promuovibile }}
   pr_numero:
-    description: Numero della PR mergiata (se trovata).
+    description: Number of the merged PR (if found).
     value: ${{ steps.promuovi.outputs.pr_numero }}
   pr_head_sha:
-    description: Sha della testa della PR mergiata (se trovata).
+    description: Sha of the merged PR's head (if found).
     value: ${{ steps.promuovi.outputs.pr_head_sha }}
   run_id:
-    description: Id della run riuscita di `workflow` sulla testa della PR (se cercata e trovata).
+    description: Id of the successful run of `workflow` on the PR head (if searched for and found).
     value: ${{ steps.promuovi.outputs.run_id }}
 
 runs:
   using: composite
   steps:
-    - name: Rileva i percorsi cambiati
+    - name: Detect the changed paths
       id: rileva
       shell: bash
       env:
@@ -61,7 +60,7 @@ runs:
         [ "$r" = false ] || r=true
         echo "cambiato=$r" >> "$GITHUB_OUTPUT"
 
-    - name: Decidi se promuovere
+    - name: Decide whether to promote
       id: promuovi
       shell: bash
       env:
@@ -72,7 +71,7 @@ runs:
       run: |
         mapfile -t P < <(printf '%s\n' "$PERCORSI" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d')
         out=$("$GITHUB_WORKSPACE/.github/scripts/build-una-volta.sh" promozione "${WORKFLOW:--}" "${ARTEFATTO:--}" "${P[@]}") || out="promuovibile=false"
-        # Fail-safe: senza un `promuovibile=true` esplicito si costruisce.
+        # Fail-safe: without an explicit `promuovibile=true` we build.
         printf '%s\n' "$out" | grep -E '^(pr_numero|pr_head_sha|run_id)=' >> "$GITHUB_OUTPUT" || true
         if printf '%s\n' "$out" | grep -qx 'promuovibile=true'; then
           echo "promuovibile=true" >> "$GITHUB_OUTPUT"

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Active space in mem0-api (SPEC §50, design spaces-and-work §2.7, PR 3).
 
 Canary leak tests in both directions: a fact in a person's Personal space

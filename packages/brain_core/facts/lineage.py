@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Supersession mode and small helpers shared by the write path, the sweep and the restore (SPEC §280, §287).
 
 `FACT_KEY_SUPERSEDE_MODE`:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * What Pi calls itself, made ours without a fork (SPEC §481).
  *

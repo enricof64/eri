@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Open an attachment of a chat message (SPEC attachment viewer).
 
     GET  /v1/history/attachments/{id}[?variant=thumb][&disposition=inline|attachment]

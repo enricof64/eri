@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Long jobs (SPEC §109): plan, subtasks as chat turns, synthesis (fake LLM)."""
 import asyncio
 

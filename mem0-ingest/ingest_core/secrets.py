@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Secret detection for text that must never become a memory (SPEC: memories from documents).
 
 Used on a whole document (the classifier flags a credentials document) and, in the extraction gate, on each fact

@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # FAIL-FAST for the heavy jobs of a pull-request run (pr.yml): when one of them
-# fails for a reason that is NOT infrastructure, mark «Full CI» as failure and
+# fails for a reason that is NOT infrastructure, mark "Full CI" as failure and
 # cancel the REST OF THIS RUN (only `github.run_id`: never another PR's run), so
 # the other heavy jobs stop burning runner minutes on a PR that cannot merge.
 #
@@ -12,10 +12,10 @@
 # DirectoryNotEmptyException, name resolution / connection errors, lost runner,
 # full disk) is reported in the summary and the run is NOT cancelled.
 #
-# Order matters: the «Full CI» status is written BEFORE the cancel, because the
+# Order matters: the "Full CI" status is written BEFORE the cancel, because the
 # `gate` job of pr.yml (the one that normally writes it) is itself cancelled and
 # would leave the status PENDING. The cancelled jobs show up as CANCELLED in the
-# checks, which merge3.sh and merge-train.py count as FAILED (never as success).
+# checks, which merge3.sh counts as FAILED (never as success).
 #
 # Needs `statuses: write` and `actions: write` in the calling job. Without them
 # (fork PRs get a read-only token) it only prints a warning. Does nothing outside
@@ -56,19 +56,21 @@ runs:
           {
             echo "### Fail-fast: NOT cancelling"
             echo "The failure of **$JOB** looks like infrastructure (matched: \`$(grep -oE "$INFRA" "$LOG" | head -1)\`). The rest of the run goes on; re-run the failed job."
+            echo "Class: infrastructure (network/registry/runner). Re-run: \`gh run rerun ${GITHUB_RUN_ID} --failed\`"
           } >> "$GITHUB_STEP_SUMMARY"
           exit 0
         fi
         {
           echo "### Fail-fast: run cancelled after the failure of **$JOB**"
-          echo "Read the log of **$JOB**. The other heavy jobs of this run were cancelled on purpose (they would only burn runner minutes); «Full CI» is **failure**. A cancelled job is not a pass."
+          echo "Read the log of **$JOB**. The other heavy jobs of this run were cancelled on purpose (they would only burn runner minutes); \"Full CI\" is **failure**. A cancelled job is not a pass."
+          echo "Class: test failure (not infrastructure). Re-run only the failed jobs once the run has ended: \`gh run rerun ${GITHUB_RUN_ID} --failed\`"
         } >> "$GITHUB_STEP_SUMMARY"
         if [ -n "${SHA_TESTA:-}" ]; then
           gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA_TESTA}" \
             -f state=failure -f context="Full CI" \
             -f description="fail-fast: ${JOB} failed, rest of the run cancelled" \
             -f target_url="$URL_RUN" > /dev/null ||
-            echo "::warning::Could not write the «Full CI» status (read-only token?)"
+            echo "::warning::Could not write the \"Full CI\" status (read-only token?)"
         fi
         gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" ||
           echo "::warning::Could not cancel the run (read-only token?)"

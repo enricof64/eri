@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §124: the session publishes through the runner's tools.
 
 The 2026-10-29 incident («remove my screenshots from GitHub»): the runner's

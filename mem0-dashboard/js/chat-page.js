@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Entry of the standalone chat page (chat.html, SPEC §202).
  *

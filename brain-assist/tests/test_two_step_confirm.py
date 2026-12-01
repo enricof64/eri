@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Two-step tools: the approval IS the confirmation (SPEC §47, 2026-10-14).
 
 An agent with a propose/confirm pair asked «dimmi sì» in chat after the

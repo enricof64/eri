@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Agent Studio panel registry (docs/brain-assist/SPEC.md §423). A panel is an extra tab of the Studio that lives
  * in its own module: studio-ui.js keeps ONE place that asks this registry for tabs, bodies and clicks, so a new

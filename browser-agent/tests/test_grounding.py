@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The coordinate arithmetic of the visual fallback (SPEC §223): pure, no browser."""
 import pytest
 

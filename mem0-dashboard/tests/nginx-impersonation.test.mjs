@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // nginx (SPEC 321): the session cookie and the LAN marker reach mem0-api and the
 // RAG only through nginx's own variables (client values are overwritten), and
 // the proxies that ignore the session are closed while it is active.

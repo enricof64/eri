@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Da chi arrivano le credenziali del calendario di un utente.
 
 Questa funzione non solleva mai niente: qualunque cosa restituisca, il chiamante

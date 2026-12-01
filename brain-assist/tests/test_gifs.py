@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """GIF proxy for ERI Messaggi: off without config, never exposes a provider URL, media only from allowed hosts."""
 import httpx
 import pytest

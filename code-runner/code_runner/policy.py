@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tool-call policy: allow, ask (phone approval) or deny.
 
 The engine's hook (Pi `tool_call`, see eri-pi/core/src/runner/gate.ts) asks the runner

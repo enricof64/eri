@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The PERSONAL prompts and tool blocks of a fixed world, for the golden test of
 SPEC §53 («a person with only Personal sees no difference», design §9.1 PR 6).
 

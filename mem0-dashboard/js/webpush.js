@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Web notifications on this device (SPEC §434): service worker + Push API.
  *

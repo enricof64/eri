@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«From core to full» (SPEC §245): what this installation can do right now.
 
 One read-only list, one row per line of the README «What you get» table: is the

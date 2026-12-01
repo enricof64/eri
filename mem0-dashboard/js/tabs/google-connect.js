@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → I miei collegamenti → «Google» (SPEC §310). For every person, about THEIR OWN accounts.
  *

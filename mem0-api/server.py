@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-api: the FastAPI app, its middleware and its routers.
 
 The code lives in the `mem0api` package, one module per area (memories,
@@ -61,6 +62,12 @@ async def _warm_home_caches():
     if os.getenv("BRAIN_WARMUP", "1") != "0":
         from mem0api import warm
         warm.start()
+
+@app.on_event("startup")
+async def _register_service_token():
+    # SPEC §788: enforce is the default, so the stack's own bearer must be a registered token.
+    import asyncio
+    await asyncio.to_thread(tokens.register_service_token)
 
 @app.on_event("startup")
 async def _google_mirror_worker():

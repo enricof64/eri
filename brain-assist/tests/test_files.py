@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Condividi con ERI: file allegati al turno (REST multipart `file`, WS
 `file`/`file_start`/`file_chunk`/`file_end`), tetti, riconoscimento del tipo,
 estrazione del testo, strumenti `paperless_upload`/`nextcloud_upload` con le

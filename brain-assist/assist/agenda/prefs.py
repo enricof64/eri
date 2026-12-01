@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-user preferences of the morning brief.
 
 `enabled` and `time` ARE the existing `briefing_enabled` / `briefing_time`

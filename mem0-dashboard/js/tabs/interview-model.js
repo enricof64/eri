@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The interview «Conosciamoci» (SPEC §233): the pure part of the page. No DOM, no fetch:
  * tests/interview.test.mjs runs it.

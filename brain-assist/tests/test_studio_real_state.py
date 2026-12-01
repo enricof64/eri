@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The Studio shows the real state (B1, B2, B7): agents made by hand before
 the Studio are linked to their packaged preset (never duplicated by
 «Install»), tool servers added before the `template` column count as added,

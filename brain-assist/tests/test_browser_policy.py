@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The browser approval classifier (SPEC §157.3): what asks the phone and
 what does not. The owner's rule: not an approval for everything — only
 payments, deletions, sends that commit, legal terms, account settings,

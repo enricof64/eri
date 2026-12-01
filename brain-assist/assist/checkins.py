@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Check-ins: a scheduled question to ONE person, re-asked until answered.
 
 Generic primitive (first user: ERI Health's therapy reminders, «Hai preso

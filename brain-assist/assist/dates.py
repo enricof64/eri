@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Dates in Italian for the model, with the day of the week COMPUTED.
 
 Why it exists: the tools gave «04/10 17:59» and the model put

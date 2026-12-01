@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """User registry administration (/v1/users) and the audit views."""
 
 import re

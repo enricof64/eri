@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Reasoning as request parameters (SPEC §37.3.2): params form, API fields, outgoing kwargs."""
 import json
 import pytest

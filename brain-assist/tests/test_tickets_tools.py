@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI's ticket tools and the ticket notifications (SPEC §59, design work-phase2 §8.1).
 
 * offered in a work space only, appended after the role's block; in the

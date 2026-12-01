@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Calendar profile smoke: an event and a task round-trip through ERI's own code.
 
     docker compose exec -T mem0-api     python - events USER < install/calendar_check.py

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * signin.ts against a fake identity provider and a fake ERI server on
  * loopback (real `fetch`, real HTTP): providers, discovery, the device grant

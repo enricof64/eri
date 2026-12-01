@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Pure helpers of the chat: streaming turn state, file → WebSocket messages,
  * conversation grouping, search snippets. No DOM, no fetch, no imports: they

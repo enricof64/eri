@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The egress proxy over real local sockets (no network)."""
 import asyncio
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A narrow window on the Second Brain for the `eri` CLI (SPEC §482, from the first cut of 2026-11-16).
 
     GET  /v1/code/cli/brain                    what this surface offers (the allowlist, as data)

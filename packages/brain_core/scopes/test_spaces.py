@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for brain_core.scopes.spaces and the «work is never merged» rule.
 
     cd packages && python -m pytest brain_core/scopes/test_spaces.py -q

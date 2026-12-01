@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Regenerate the Python lock files (<service>/requirements.lock) from the
 # human-edited requirements.txt, with exact versions and sha256 hashes.
 #
 #   ./scripts/lock-requirements.sh                  # every lock, keep current pins
-#   ./scripts/lock-requirements.sh mem0-api         # one lock
+#   ./scripts/lock-requirements.sh mem0-api         # one lock (the lock's directory)
+#   ./scripts/lock-requirements.sh integrations/mealie/server
 #   UPGRADE=fastapi ./scripts/lock-requirements.sh  # bump one package everywhere
 #   UPGRADE=all ./scripts/lock-requirements.sh      # re-resolve to the newest allowed
 #   UV_NATIVE=1 ./scripts/lock-requirements.sh      # uv from PATH instead of Docker (CI)
@@ -34,9 +36,9 @@ TARGETS=(
   "eri-coding-mcp/requirements.lock   3.14.8  gnu  eri-coding-mcp/requirements.txt"
   "docs-index/requirements.lock       3.14.8  gnu  docs-index/requirements.txt"
   "noop-bridge/requirements.lock         3.14.8  gnu  noop-bridge/requirements.txt"
-  "chef-agent/requirements.lock          3.14.8  gnu  chef-agent/requirements.txt"
-  "finance-agent/requirements.lock       3.14.8  gnu  finance-agent/requirements.txt"
-  "health-agent/requirements.lock        3.14.8  gnu  health-agent/requirements.txt"
+  "integrations/mealie/server/requirements.lock          3.14.8  gnu  integrations/mealie/server/requirements.txt"
+  "integrations/wealthfolio/server/requirements.lock       3.14.8  gnu  integrations/wealthfolio/server/requirements.txt"
+  "integrations/open-wearables/server/requirements.lock        3.14.8  gnu  integrations/open-wearables/server/requirements.txt"
   "matrix-login-proxy/requirements.lock  3.14.8  gnu  matrix-login-proxy/requirements.txt"
   "code-runner/requirements.lock         3.14.8  gnu  code-runner/requirements.txt"
   "brain-assist/requirements.lock        3.14.8  gnu  brain-assist/requirements.txt"
@@ -52,7 +54,7 @@ TARGETS=(
 want=("$@")
 for t in "${TARGETS[@]}"; do
   read -r lock py libc inputs <<<"$t"
-  name="${lock%%/*}"
+  name="${lock%/*}"
   if [ ${#want[@]} -gt 0 ] && [[ " ${want[*]} " != *" $name "* ]]; then continue; fi
   args=(pip compile --quiet --generate-hashes --python-version "$py"
         --custom-compile-command "scripts/lock-requirements.sh $name" -o "$lock")

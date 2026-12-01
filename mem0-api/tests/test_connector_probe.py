@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Prova» of a connected module (SPEC §31.3): POST /v1/users/<u>/services/<s>/test.
 
 One authenticated request declared by the connector (`probe`, brain_core) with

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Voice → Journal — the recorder card at the top of Journal (redesign 2026-10,
  * DESIGN.md §4: «Merges Voce → Journal»). Record or upload an audio; the brain

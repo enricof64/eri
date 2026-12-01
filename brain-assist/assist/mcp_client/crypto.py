@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Encryption at rest of MCP auth secrets.
 
 The auth header value of an MCP server (a bearer token, an API key) is stored

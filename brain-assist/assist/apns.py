@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Apple Push Notification service (APNs) for the iOS apps (SPEC §460).
 
 UnifiedPush (`push.py`) reaches the Android apps and Web Push (`webpush.py`) the

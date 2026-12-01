@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Connectable MCP servers (SPEC §19): their tools become orchestrator tools
 named `mcp__<server>__<tool>` for ERI and for the agents that allow them.
 

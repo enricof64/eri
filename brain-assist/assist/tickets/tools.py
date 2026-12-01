@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI's ticket tools (SPEC §59, design work-phase2 §8.1).
 
 Offered only in a WORK space (never in the personal tool block: the personal

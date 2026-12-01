@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri completion` (SPEC §485): the scripts, and a table that cannot drift from the argument parser. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

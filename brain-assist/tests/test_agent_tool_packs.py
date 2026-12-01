@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §745: `AGENT_TOOL_PACKS=on` — the big connectors of a SCOPED agent (§692) become tool packs (§180), so an
 agent such as «media» (`oapi__media__*`, a hundred tools) declares a small fixed block and loads the connector on
 demand. Measures the declared block before/after on synthetic prompts, checks the declared bytes do not move

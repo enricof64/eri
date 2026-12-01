@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of js/chat/project-folders.js (SPEC §21) — node --test, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

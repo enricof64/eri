@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The person's own Nextcloud, over CalDAV, for the Google mirror.
 
 Only what the mirror needs: create ITS calendar, put/delete event resources inside it,

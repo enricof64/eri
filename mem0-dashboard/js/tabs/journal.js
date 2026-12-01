@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Journal tab — dated diary: hand-written entries, automatic nightly digests,
  * summaries of conversations with agents and the voice diary.

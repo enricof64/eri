@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`nearby_places`: «una farmacia aperta qui vicino», «pizzerie vicino a me»
 (SPEC §40.3).
 

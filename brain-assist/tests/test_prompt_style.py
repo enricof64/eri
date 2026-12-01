@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §114: the system prompt follows the client and the configuration.
 
 * the reply style is a constant per client kind (voice by default, Markdown

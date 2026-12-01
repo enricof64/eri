@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Hand-off records on tickets (SPEC §427): the pure model.
 
 One *assignment* is one hand-off of a piece of ticket work: who asked

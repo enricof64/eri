@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.shared.nav
 
 import io.github.enricof64.eri.shared.profile.InviteParse

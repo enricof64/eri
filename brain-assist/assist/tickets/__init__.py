@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work tickets in brain-assist (Second Brain Work Phase 2 PR 2, SPEC §59).
 
 The tickets live in mem0-api (SPEC §58); here:

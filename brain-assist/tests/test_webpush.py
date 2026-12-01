@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Web Push for the web chat (assist/webpush.py, SPEC §434): subscriptions,
 per-person isolation, fan-out from notify(), VAPID, cleanup of dead endpoints,
 all against a fake push service that decrypts what it receives."""

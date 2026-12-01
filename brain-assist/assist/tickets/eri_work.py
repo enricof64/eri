@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Fai lavorare ERI»: ERI Code works on a ticket (SPEC §85).
 
 Two ways to start (the owner's choice, both on the same session):

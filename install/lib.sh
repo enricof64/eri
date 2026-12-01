@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # install/lib.sh — .env helpers shared by install.sh and install/harden.sh.
 # Sourced, never executed. The caller defines die() and warn().
 # Portable on purpose: macOS bash 3.2 and BSD tools (no `sed -i`, no GNU-only flags).

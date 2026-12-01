@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regole sui fatti a valore singolo.
 
     from brain_core.facts import vincitore, e_datato_dal_fatto

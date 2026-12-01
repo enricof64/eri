@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/precheck.py: picks the right checks for the touched files and says red when a check is red.
 
 Everything runs in a throw-away git repository (a fake `origin/main`, fake check

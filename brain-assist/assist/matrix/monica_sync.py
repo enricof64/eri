@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Job `matrix-monica`: durable facts from Matrix-bridged 1:1 chats into
 Monica, extending the SAME rules the private `wa-analisi` pipeline used once
 (2026-09/10, over a static WhatsApp backup) — not a second pipeline. That

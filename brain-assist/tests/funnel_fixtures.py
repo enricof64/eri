@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The event-funnel golden set (docs/design/2026-11-15-event-funnel-triage.md).
 
 The dataset is the design document's synthetic one (invented senders on

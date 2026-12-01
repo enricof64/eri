@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """E-mail — one person, any number of mailboxes (IMAP + SMTP).
 
 Not a document source: nothing is ingested. Each person links their own

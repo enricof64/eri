@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Strumento `location` e consenso alla condivisione della posizione.
 
 Dawarich (host `daw`), Photon (host `photon`) e il registro dei connettori di

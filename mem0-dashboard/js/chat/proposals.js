@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Proposals inbox (docs/brain-assist/SPEC.md §264, §423) — the pure part: grouping across agents, the frozen
  * call as readable text, ages, which errors get a friendly message. No DOM, so `node --test` covers it

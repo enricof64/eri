@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:notes — the notes engine of ERI Note, shared by Android and iOS (SPEC §228): the store contract and
 // its SQLite implementation (on :core:store), the sync engine against the server's notes API, the formatting
 // model (NoteDoc, Checklists) and the block editor. The Android app (:app-notes) and the iOS app

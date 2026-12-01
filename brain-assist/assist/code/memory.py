@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Code memory (SPEC §25.14): project context before a session, a summary after.
 
 Before: brain-assist (never the sandbox: no new egress, no credentials in it)

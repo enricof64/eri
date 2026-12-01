@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared task lists for a household (SPEC §36.9).
 
 A shared list is a Nextcloud calendar shared with other people of the same

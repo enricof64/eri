@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Check-ins (generic) and the ERI Health therapy tools built on them.
 
 The hard rule under test: a check-in goes ONLY to its owner, on the owner's

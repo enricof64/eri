@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Moving a person's notes between stores (SPEC §243): no loss, idempotent, resumable, dry run first.
 Fictional users and content only."""
 from __future__ import annotations

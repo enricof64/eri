@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The «Agents» category of the chat list (SPEC §438, replaces the multi-select of §432): a fifth tab next to
  * All / Chat / Voice / Code that lists only the chats held with an agent (any agent). While it is the active

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """STT dei turni a voce: allucinazioni di Whisper sul rumore, prompt, STT diretto."""
 import asyncio
 

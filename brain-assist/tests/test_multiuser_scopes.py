@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Multi-user isolation in brain-assist (audit 2026-10-11, PR 7).
 
 Findings 11 (readable vs writable scopes), 12 (location routes), 14 (shared

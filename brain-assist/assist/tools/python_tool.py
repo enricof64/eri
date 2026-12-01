@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`python`: ERI computes instead of guessing (SPEC §158).
 
 A local model is bad at mental arithmetic and at cross-checking a table: a

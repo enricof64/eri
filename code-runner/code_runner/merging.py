@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """After a merge: bring the local folder up to date, never forcing (SPEC §97.4).
 
 The local folder is the checkout the session's worktree branched from

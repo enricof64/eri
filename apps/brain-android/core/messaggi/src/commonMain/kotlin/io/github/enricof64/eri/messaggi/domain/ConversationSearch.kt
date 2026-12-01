@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.domain
 
 /** Search in a conversation never pages back further than this many loaded messages. */

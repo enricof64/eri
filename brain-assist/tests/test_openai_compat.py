@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9 §4.1 — endpoint OpenAI-compatibile: /v1/models, /v1/chat/completions
 (normale e in streaming), auth, istruzioni del client fuori dal sistema."""
 import json

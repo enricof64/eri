@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Stage 2, actions, digest and the tick of proactive ERI (SPEC §164.2-§164.4).
 
 The cost model, in order of what runs:

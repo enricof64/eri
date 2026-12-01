@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Read-only file browser of a project's local folder and of an ERI Code
 session's workspace (SPEC §147).
 

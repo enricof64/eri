@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0016_google_sync_state: only idempotent ADD COLUMN, exact rollback."""
 from __future__ import annotations
 

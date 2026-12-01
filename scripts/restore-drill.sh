@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Monthly restore drill: prove the nightly pg_dump is actually restorable.
 # A backup you never restore is a hope, not a backup. This restores the latest
 # dump into a throwaway database, checks the key tables have plausible row

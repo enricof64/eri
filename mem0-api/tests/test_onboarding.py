@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §220: /v1/me/onboarding (state + first-run detection), and the review
 rules for a fact imported from another assistant's pasted export."""
 import json

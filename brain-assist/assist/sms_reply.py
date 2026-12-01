@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Reply to an SMS/RCS from the web dashboard (SPEC 440).
 
 The conversation list of the dashboard is the server copy of the phone's SMS (`brain_phone_sms`,

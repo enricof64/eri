@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The Second Brain inside the terminal (SPEC §482): read tools and ONE explicit write over the server's narrow window
  * `/v1/code/cli/brain/*`, registered as ordinary Pi extension tools (no MCP config, no fork).

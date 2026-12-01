@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Which store a person's notes are in (SPEC §243): Nextcloud Notes or ERI's own.
 
 A person who links a Nextcloud connector keeps using it, unchanged (`notes.py`).

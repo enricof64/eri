@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:onboarding — adding a profile (server + token, typed or from a QR), readable error
 // messages, OIDC sign-in and the account screens, shared by every app.
 // Compose Multiplatform (SPEC §209): screens, view models and logic are in commonMain and run on

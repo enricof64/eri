@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The command registry (SPEC §791): every `eri` sub-command is ONE module that registers itself here with its name,
  * description, sub-commands and flags (for `eri completion`), its usage text (for `eri COMMAND --help`) and, if it takes

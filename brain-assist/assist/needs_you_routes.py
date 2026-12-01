@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`GET /v1/app/needs-you` (SPEC §421): the caller's «Serve a te» card, same auth as `/v1/app/approvals`.
 Off unless `NEEDS_YOU_ENABLED=1` (404 `needs_you.disabled`, so an old or switched-off server is told apart from an
 empty card). Always the CALLER's own data (no `user_id` parameter); a service token is refused."""

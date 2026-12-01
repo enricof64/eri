@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Context budget and conversation condensation (SPEC §34).
 
 Fictional users only (`alice`, `bob`, `carol`, shared account `family`).

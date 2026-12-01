@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The composer's idle orb opens the voice chat; a microphone failure gets a clear message.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Pull requests, merge, forge tool calls, git publish/reset, artifacts and shared files."""
 
 from __future__ import annotations

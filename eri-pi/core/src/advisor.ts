@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The advisor in the terminal (SPEC §193, §480): the same vendored `pi-advisor`
  * ERI Code loads in its sandbox, so the executor can ask a stronger API model

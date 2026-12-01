@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI News article images (SPEC §100): extraction, fetching, caching, proxy.
 
 Images are extracted from article pages, fetched through netguard, cached

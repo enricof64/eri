@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The event pump: consumes the engine's events of one prompt."""
 
 from __future__ import annotations

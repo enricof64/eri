@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Universal search ⌘K — modal overlay callable from any tab.
  * Queries POST /v1/ask (unified retrieval: memories, journal, coding

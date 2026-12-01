@@ -2,7 +2,7 @@
 # App Android "ERI Telefono" (apps/brain-android/app-phone) on MAIN → test, lint, APK.
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
-# there for versioning, signing and «build once, reuse on merge».
+# there for versioning, signing and "build once, reuse on merge".
 #
 # Artifact `eri-phone-debug` with the file `eri-phone-<ver>-debug.apk` (SPEC brain-assist §189).
 # Not published nor released yet (`"release": false` in android-apps.json) until approved.

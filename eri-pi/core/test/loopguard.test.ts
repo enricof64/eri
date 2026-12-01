@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Loop guard: the vectors of code-runner's test_loop_guard_counts_only_unchanged_tree, and the extension. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

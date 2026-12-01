@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri brain personal on|off|status [--yes]` (SPEC §482): the switch for personal data in the terminal. Off by default.
  * The terminal is for work: the Brain gives it the project's earlier sessions and nothing of the person's health, money,

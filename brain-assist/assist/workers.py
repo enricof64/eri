@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Background workers: supervision and heartbeats (harness review 2026-10-13, #2).
 
 Every long-running loop of brain-assist (scheduler, timers, approvals,

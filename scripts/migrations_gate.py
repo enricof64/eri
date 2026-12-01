@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Gate: every migration is reversible or says it is not.
 
 Convention (packages/brain_core/db/README.md, docs/operate/upgrade.md §5):

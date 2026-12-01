@@ -63,19 +63,32 @@ profile and `ERI_API_DOCS=1`. `install.sh` prints it at the end (informational);
 
 ### 788.2 Decided NOT to change (and why)
 
-- The default of `REST_AUTH_MODE` stays `log` in the compose file and the code:
-  a stack without the registered `internal-services` token would block its own
-  traffic under `enforce`. `./install.sh` reaches `enforce` for new installs.
 - The dashboard port 8769 stays a no-login admin door on loopback by design
   (emergency access when OIDC is down); no login was added to it.
-- The `auth` profile ports (4180, 8777, 8778) stay published on all interfaces:
-  a proxy on another host reaches them. The guide says how to bind them.
-- `OIDC_REQUIRE_VERIFIED_EMAIL` stays off, `OIDC_EMAIL_DOMAINS` stays `*`.
 - `code-hostd` is already opt-in (overlay file + profile `code-host`); no extra
   acknowledgement variable was added, because a service that refuses to start
   would break installations that run it today.
 
-### 788.3 Tests and what is verified
+### 788.3 Second phase
+
+The three decisions left open above, taken on 2026-12-01:
+
+- **`REST_AUTH_MODE` defaults to `enforce`** in `shared/rest_auth.py` and in the compose
+  file (unset or empty = `enforce`; an explicit value, `log` included, wins and is never
+  rewritten). Because `enforce` needs the stack's own bearer to be a registered token,
+  mem0-api registers `BRAIN_REST_TOKEN` at start-up (`tokens.register_service_token`): only when
+  the mode is `enforce`; row `internal-services`, scope `all`, no expiry, only the SHA-256; a
+  row with the same hash or the same name is left alone (the latter is reported); a database
+  error never stops the API. It logs a WARNING saying the default changed.
+- **Profile `auth`:** `OIDC_EMAIL_DOMAINS` has no `*` default (unset = `unset.invalid`: nobody
+  signs in; `${VAR:?}` is not used because compose evaluates it for every profile);
+  `OIDC_REQUIRE_VERIFIED_EMAIL` defaults to `1` in the code and in the compose file
+  (only an explicit `email_verified: false` is refused).
+- **Ports 4180, 8777, 8778** bind `127.0.0.1` in the repo's compose file
+  (`SB_AUTH_PORT` & co. now hold `ip:port`). A deployment with its own compose file is untouched.
+  `install/check_exposure.py` knows them and the `auth` profile values.
+
+### 788.4 Tests and what is verified
 
 `tests/test_secure_defaults.py` (weak secrets through `bash -c` on `install/lib.sh`,
 `--lan --no-harden`, exposure check, docs off and headers on a real `rest_auth`

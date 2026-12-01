@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Admission gate suite: TestEvidence TestNumbers TestGate (no network, no model; fictional text)"""
 from __future__ import annotations
 

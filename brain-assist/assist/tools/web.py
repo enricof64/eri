@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """web_search (SearXNG) e read_url (fetch + estrazione testo, protetto da SSRF)."""
 from __future__ import annotations
 

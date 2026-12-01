@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Completa con ERI» for the calendar card (SPEC §362.6): from a place NAME in the confirmation, a postal address and the
 public contact details OpenStreetMap has for it, ready to be edited before the person taps «Aggiungi».
 

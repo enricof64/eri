@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One project list, everywhere; projects from a repo; local folders linked to a
 project (SPEC §95, ticket #30).
 

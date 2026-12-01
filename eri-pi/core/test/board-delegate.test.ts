@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Delegation from the terminal (SPEC §779.6): preview first, the card runs on its model for its turn, then back. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

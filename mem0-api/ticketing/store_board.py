@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ticket store: what the project board needs beyond the ticket rows (SPEC §778)."""
 from __future__ import annotations
 

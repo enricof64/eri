@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI's browser in the chat (SPEC §157.6): pure helpers, no DOM.
  * Tested in node (mem0-dashboard/tests/browser.test.mjs).

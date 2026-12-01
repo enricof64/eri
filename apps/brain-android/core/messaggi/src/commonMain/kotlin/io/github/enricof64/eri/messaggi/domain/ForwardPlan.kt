@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.domain
 
 /** A photo, video, voice note, audio, file or location that can be sent again as it is: it still has the

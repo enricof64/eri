@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.profile.AccountManager
@@ -146,18 +147,18 @@ class SharedLoginTest {
     @Test fun anAppThatLogsInLeavesAnOfferTheOthersCanTake() = runTest {
         val shared = InMemorySecretStorage()
         val brain = PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage())
-        brain.save(Profile("p1", "Enrico", serverUrl = "https://assist.example.org", displayName = "Enrico F."), "sbmcp_x")
+        brain.save(Profile("p1", "Alex", serverUrl = "https://assist.example.org", displayName = "Alex R."), "sbmcp_x")
         SharedLoginPublisher(brain, SharedLoginOffers(shared), "brain").sync()
 
         val offer = SharedLoginOffers(shared).read()!!
-        assertEquals(SharedLoginOffer("Enrico F.", "https://assist.example.org", "sbmcp_x", "brain"), offer)
+        assertEquals(SharedLoginOffer("Alex R.", "https://assist.example.org", "sbmcp_x", "brain"), offer)
         assertEquals("ERI Brain", offer.fromLabel)
     }
 
     @Test fun logoutClearsOnlyTheOwnOffer() = runTest {
         val shared = InMemorySecretStorage(); val offers = SharedLoginOffers(shared)
         val chat = PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage())
-        chat.save(Profile("c1", "Enrico", serverUrl = "https://assist.example.org"), "sbmcp_x")
+        chat.save(Profile("c1", "Alex", serverUrl = "https://assist.example.org"), "sbmcp_x")
         val pub = SharedLoginPublisher(chat, offers, "chat"); pub.sync()
         // another app has no profile: it must not wipe the chat's offer
         SharedLoginPublisher(PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage()), offers, "notes").sync()

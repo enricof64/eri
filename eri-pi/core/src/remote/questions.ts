@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Approval questions relayed to the phone (SPEC §771 phase 1). When the terminal would ask «may I run this?», the same
  * question is posted to the person's own server; the person may answer from ERI Chat/the web, or at the terminal, and the

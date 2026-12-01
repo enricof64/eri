@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared API keys (SPEC §200): an administrator shares a Personal key with everybody or with chosen
 people, with a monthly budget per person.
 

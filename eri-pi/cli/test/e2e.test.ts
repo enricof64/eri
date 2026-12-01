@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The built `eri` (cli/dist/main.js) end to end, against a fake
  * OpenAI-compatible endpoint on loopback: version, login, a print-mode turn

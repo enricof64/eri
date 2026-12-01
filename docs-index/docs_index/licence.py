@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Licence normalisation and the `copy:` flag (SPEC 781.7). Mechanical, conservative."""
 from __future__ import annotations
 

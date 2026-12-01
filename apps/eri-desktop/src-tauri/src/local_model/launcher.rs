@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Starting and stopping the person's own `llama-server` on request (SPEC §789.13).
 //!
 //! Nothing is downloaded and nothing starts by itself: the person points the app at a `llama-server` they installed and a `.gguf` file they

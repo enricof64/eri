@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """File conversion (SPEC §81): `convert_file` turns an attached file or an
 artifact into a PDF the person downloads from the chat.
 

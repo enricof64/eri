@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """I due punti in cui un errore sugli insight si vede solo dopo settimane.
 
 Non sono ipotesi: sono i due modi in cui questa funzione si guasta in silenzio.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → Chat: «Revisione settimanale di ERI» (SPEC §168). Mode,
  * day and time, the latest review, «Prova adesso» (a dry run) and the eval

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §202: the standalone chat page (chat.html) must stay a page of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

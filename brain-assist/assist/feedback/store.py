@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Non va» reports: one SQLite file (`CHAT_FEEDBACK_STORE`, default
 /data/chat_feedback.sqlite), SPEC §152.
 

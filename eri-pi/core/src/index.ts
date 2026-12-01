@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * eri-pi core: the ERI layer on top of Pi, the one implementation that the
  * `eri` CLI loads in-process and that the ERI Code runner will load with

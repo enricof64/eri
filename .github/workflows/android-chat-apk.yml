@@ -2,7 +2,7 @@
 # App Android "ERI Chat" (apps/brain-android/app-chat) on MAIN → test, lint, APK.
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
-# there for versioning, signing and «build once, reuse on merge».
+# there for versioning, signing and "build once, reuse on merge".
 #
 # Artifact `eri-chat-debug` with the file `eri-chat-<ver>-debug.apk`.
 #

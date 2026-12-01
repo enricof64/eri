@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fusione di liste di risultati che vengono da ricerche diverse."""
 import re
 from typing import Dict, List

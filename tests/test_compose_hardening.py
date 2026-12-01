@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Container hardening guards for the compose files (#380).
 
 Every service built by this project must carry no-new-privileges, the

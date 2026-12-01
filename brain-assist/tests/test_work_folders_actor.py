@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work-space project folders (SPEC §S3): in a work space the folder sources
 are the PERSON's (the speaker), not the work scope. Unit tests focus on the
 source_owner logic; integration tests verify it works in the API."""

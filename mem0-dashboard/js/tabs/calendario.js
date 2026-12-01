@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Calendario tab — Nextcloud CalDAV agenda with full CRUD.
  * Endpoints: GET /v1/calendar/calendars, GET/POST /v1/calendar/events,

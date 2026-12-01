@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Persisted change-detection state, heartbeat file and the rolling sync window."""
 
 import json

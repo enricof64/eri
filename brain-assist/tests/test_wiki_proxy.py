@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/wiki/*` of brain-assist (SPEC §806): a proxy that acts AS the caller. The caller's name never comes from the
 client, the flag answers 404 `wiki.disabled`, the ETag and the 412 body pass through, and a person cannot name another."""
 import json

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project status written by ERI and activity timeline (SPEC §105).
 
 Two endpoints:

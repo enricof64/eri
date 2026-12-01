@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * «Sposta in…» dialog (SPEC §57), shared by Sistema → Spazi and the chat's
  * project page: pick the target space, see the dry run (what moves, what

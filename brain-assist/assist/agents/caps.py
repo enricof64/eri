@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-agent caps with `stops: unattended` semantics (SPEC §425, work package W5).
 
 Caps only ever stop UNATTENDED work (a schedule's tick, later a trigger or a hand-off) BEFORE it starts:

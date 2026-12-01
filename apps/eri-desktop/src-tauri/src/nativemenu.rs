@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Parts of the native look that are not window building (SPEC §763): page zoom from the View menu and the Help menu's links.
 
 use tauri::{AppHandle, Manager};

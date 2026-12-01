@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Custom agents (SPEC §17): CRUD and scoping, allowlist enforcement, turn
 assembly (prefix cache), knowledge.
 

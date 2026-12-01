@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Suggestions from the owner's feedback (SPEC §226.13). Nothing here changes a
 setting by itself: `compute` only READS the feedback the owner gave on the log
 page and proposes; `apply` runs only from the owner's explicit accept.

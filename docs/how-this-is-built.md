@@ -59,7 +59,6 @@ through, among others:
 | **Runner guard** | Workflows cannot run untrusted code on the project's own machines |
 | **SPEC and migration gates** | The contract is updated; database migrations apply and roll back cleanly on a throw-away database |
 | **Install smoke** | `./install.sh` works from scratch on a clean Docker, against a fake model endpoint |
-| **Full CI on the merged tree** | A "merge train" builds and tests the combination of pull requests that are about to land, not each in isolation, and merges only when that is green |
 
 The details are in [`docs/dev/ci-policy.md`](dev/ci-policy.md) and
 [`docs/dev/testing-and-ci.md`](dev/testing-and-ci.md). Answer quality of the

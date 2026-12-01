@@ -504,7 +504,7 @@ an agent is still a preset (instructions and an allowlist), a skill is still tex
   is not one of the configured hubs, unless the caller is an administrator. The skills
   collection import (§42.8) stays open to everyone: it is text only and reviewed skill by skill.
 - **The hub's name.** The official hub is `enricof64/eri-hub`. Its index still declares its
-  former name (`repo: EnricoFerrero64/second-brain-hub`, which GitHub redirects): ERI reads that
+  former name (`repo: <former-owner>/second-brain-hub`, which GitHub redirects): ERI reads that
   name as the official hub (`hub.catalog.canonical_repo`) for the name, the homepage and the
   source key of installed agents (`hub:enricof64/eri-hub/<id>`; an agent installed under the
   former key still counts as installed).

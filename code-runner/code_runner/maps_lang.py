@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The language of a code map (SPEC §181 decision 9): check, and fix with the local model.
 
 A map's text (file and route descriptions, node summaries, flows, the tour)

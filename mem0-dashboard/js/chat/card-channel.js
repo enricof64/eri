@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The channel OUT of an OpenUI card (#354): the ONLY messages the dashboard
  * accepts from an artifact frame. Pure helpers (unit-tested in node) plus

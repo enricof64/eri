@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Counts of the undo log (SPEC §235), owner only. A person's own counts: `undo_log.stats(person)`."""
 from fastapi import APIRouter, Depends
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Mappe» on the project page (SPEC §181 P1): the pure rules of the tab in
 // js/work/model.js, the tab's wiring in progetti.js, and the strings in both
 // languages. No DOM, no network.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Agent Studio (docs/brain-assist/SPEC.md §17.7, §19.8) — the pure part: the
  * Studio's lists, the tool picker grouped by source, the portable preset
@@ -6,7 +7,7 @@
  * the page is js/chat/studio-ui.js.
  *
  * ONE PRESET FORMAT: the keys of the packaged agents' JSON
- * (chef-agent/agent/eri-chef.json): name, emoji, color, description,
+ * (integrations/mealie/agent/eri-chef.json): name, emoji, color, description,
  * visibility, model, tools, starters, instructions (+ knowledge when set).
  */
 

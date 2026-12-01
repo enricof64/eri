@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // First-run page. The only local page with IPC (two commands: get_config,
 // save_config). No framework, no build step.
 const TEXT = {

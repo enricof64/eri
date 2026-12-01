@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Condensation off the first-token path (harness review 2026-10-13, #7).
 
 Background scheduling after a turn, single-flight per conversation, failure

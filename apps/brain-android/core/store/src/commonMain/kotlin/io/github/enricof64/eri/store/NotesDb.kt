@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.store
 
 /** A row of the `notes` table, field for field (the app's `LocalNote` maps to and from it). */

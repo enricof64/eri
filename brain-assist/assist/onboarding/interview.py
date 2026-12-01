@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The interview «Conosciamoci» (SPEC §233): a state machine over a FIXED question bank.
 
 The model does ONE thing: it reads one answer and proposes candidate facts in a closed schema.

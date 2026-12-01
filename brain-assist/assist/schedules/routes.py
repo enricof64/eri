@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/schedules` — scheduled tasks of the token's user (SPEC §20).
 
 Owner-scoped: every person sees and edits only their own schedules (a shared

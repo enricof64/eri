@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Servizi: connector catalog, server add-ons and the ingest sources (Sorgenti). */
 import { api } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';

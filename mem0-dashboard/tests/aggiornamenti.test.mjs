@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of Sistema → Aggiornamenti helpers (js/tabs/aggiornamenti-model.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The real per-room digest behind roadmap item 7's "pending replies" card
 (`messaging.pending_replies`). Replaces the old fixed msgtype label
 (`messaging._NONTEXT_GLOSS`, e.g. a repeated bare "Foto") with a SHORT,

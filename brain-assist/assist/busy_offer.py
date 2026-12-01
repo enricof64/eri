@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Busy offer: the local model's lane is full, offer the person an API model.
 
 When both local slots (`LLM_MAX_CONCURRENT`) are taken and a person's chat call

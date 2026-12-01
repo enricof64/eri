@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Jellyfin — films and series, with each person's own Jellyfin user.
 
 Not a document source: nothing is ingested. The connector holds each person's

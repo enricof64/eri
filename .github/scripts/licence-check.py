@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Licence check for the dependencies this repository declares.
 
 Two rules, both cheap:
@@ -149,7 +150,7 @@ def main() -> int:
                 unreachable += 1
                 continue
             if BAD.search(lic) and not LESSER.search(lic) and n not in ACCEPTED:
-                errors.append(f"Python dependency `{n}` has licence «{lic}»: copyleft/non-commercial, "
+                errors.append(f"Python dependency `{n}` has licence '{lic}': copyleft/non-commercial, "
                               "not accepted (see ACCEPTED in .github/scripts/licence-check.py)")
         if unreachable:
             print(f"warning: PyPI unreachable for {unreachable} package(s); licence lookup skipped for them")

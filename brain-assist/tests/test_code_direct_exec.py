@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`!<command>` owner-direct exec for ERI Code (SPEC §27.10): the owner's own
 freshly-typed `!` skips host_exec's phone-approval wait, nothing else. This
 is a security boundary (an approval bypass, even a narrowly scoped one), so

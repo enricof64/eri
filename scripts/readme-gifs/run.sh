@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Regenerates docs/assets/live-brain.gif and docs/assets/vision-action.gif. Needs docker, a browser-agent image and
 # python3 with Pillow on the host. Usage: scripts/readme-gifs/run.sh [IMAGE]
 set -euo pipefail

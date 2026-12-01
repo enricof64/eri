@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Who owns an ingested item: the labelling rules shared by mem0-ingest and mem0-api.
 
 Every function here answers one question, "which brain user does this belong

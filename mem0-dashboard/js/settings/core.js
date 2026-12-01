@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni — state and helpers shared by every settings section.
  *

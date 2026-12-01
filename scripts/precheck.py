@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Run, before `git push`, the CI checks that your change can turn red.
 
     scripts/precheck.sh            # relevant checks for the files this branch touches
@@ -180,6 +181,11 @@ def c_runner_guard(ctx: Ctx) -> Result:
 
 def c_licence(ctx: Ctx) -> Result:
     return py_script(ctx, ".github/scripts/licence-check.py", "--offline")
+
+
+def c_spdx(ctx: Ctx) -> Result:
+    files = ctx.live()
+    return py_script(ctx, "scripts/spdx-headers.py", "--check", *files) if files else Result("ok")
 
 
 def c_prompt_lang(ctx: Ctx) -> Result:
@@ -438,6 +444,7 @@ CHECKS: list[Check] = [
     Check("runner-guard", 0.5, True, lambda c: _any(c, ".github/workflows", ".github/scripts/runner-guard"), c_runner_guard, "runs-on rules in workflows"),
     Check("pin-check", 0.5, True, lambda c: _deps_touched(c) or _any(c, "docker-compose", suffix=".yml"), c_pin, "floating versions"),
     Check("licence-check", 1, True, lambda c: _deps_touched(c) or _any(c, "apps/brain-android", suffix=(".toml", ".kts")), c_licence, "dependencies listed in THIRD_PARTY_NOTICES"),
+    Check("spdx-headers", 0.5, True, lambda c: bool(c.live()), c_spdx, "SPDX-License-Identifier in new source files"),
     Check("migrations-gate", 0.5, True, lambda c: _any(c, "packages/brain_core/db", "scripts/migrations"), c_migrations, "reversible migrations"),
     Check("i18n-lint", 1, True, lambda c: _any(c, "mem0-dashboard", "scripts/i18n"), c_i18n_lint, "dashboard keys, dynamic keys"),
     Check("i18n-central", 1, True, lambda c: _any(c, "mem0-dashboard/locales", "i18n", "scripts/i18n"), c_i18n_central, "roundtrip + i18n-check + its tests"),

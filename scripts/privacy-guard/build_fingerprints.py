@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Build the personal blocklist of privacy-guard (docs/dev/privacy-guard.md).
 
 Reads personal values from local sources and writes ONLY their salted

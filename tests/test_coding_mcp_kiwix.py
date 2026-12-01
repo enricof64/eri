@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for Kiwix offline docs (search_offline_docs, read_offline_doc MCP tools)."""
 import asyncio
 import importlib.util

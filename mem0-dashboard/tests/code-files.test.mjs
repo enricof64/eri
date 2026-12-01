@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The read-only file browser (SPEC §147): URLs, breadcrumb, entries, previews,
 // the UI wiring in Lavoro → progetto and in the ERI Code session, nginx.
 // `node --test mem0-dashboard/tests/`

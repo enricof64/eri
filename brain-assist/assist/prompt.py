@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The system prompt (SPEC 1.4, §114): a STABLE prefix, close to 1,500 tokens.
 
 No date or time here: they go in the context block of the turn's user

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The brief of a Deep Research, resolved BEFORE anything is searched (SPEC §76.2).
 
 Field report 2026-10-15: «guarda un po' online che si dice», sent with the Deep

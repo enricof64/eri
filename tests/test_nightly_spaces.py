@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The nightly memory jobs and the work spaces (SPEC §60).
 
 Each job runs for real against a fake mem0-api over HTTP (and a fake LLM)

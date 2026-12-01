@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:store — the on-device SQLite of ERI Note, ERI Task and ERI Messaggi, shared by Android and iOS
 // (SPEC §210). A thin SQL layer (`SqlDb`) that keeps today's SQL strings, plus the databases'
 // common logic: schemas and migrations, queries, row mapping (`NotesDb`, `TasksDb`,

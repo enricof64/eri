@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """OpenStreetMap services for `nearby_places` (SPEC §40.3): Overpass for the
 places, Nominatim for addresses, OSRM (optional) for travel times.
 

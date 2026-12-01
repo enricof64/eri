@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Long jobs («lavoro lungo», SPEC §109): a big request done step by step, with quality review.
 
 One chat turn has a step budget and no task list, so «esamina tutto in

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """In-process fake IMAP + SMTP servers for tests (never imported by production).
 
 Only what the connection test needs: greeting, CAPABILITY, STARTTLS, LOGIN /

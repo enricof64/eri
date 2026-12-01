@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §217: a deploy that does not kill live work. `active_turns`/`draining`
 on /health, the restart counters, the note a chat turn cut by a restart leaves
 in the history, 1012 on the sockets, the idle-aware deploy script, and the real

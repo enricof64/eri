@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI lists only what is connected (#377): the tools offered and the abilities
 line follow the install's configuration and the person's own connectors, and
 stay the same for every turn of the same profile."""

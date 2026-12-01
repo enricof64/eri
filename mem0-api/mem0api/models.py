@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Request models shared by several routers, and small metadata helpers."""
 
 import os

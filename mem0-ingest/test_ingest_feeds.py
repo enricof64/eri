@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ingest suite: _dumps _FakeDawarichAPI TestDawarichDocDate _FakeImmichAPI TestImmichDocDate _FakeWearablesAPI TestWearablesDocDate"""
 from __future__ import annotations
 

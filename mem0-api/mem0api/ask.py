@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unified retrieval across every layer (/v1/ask) and the streamed answer (/v1/ask/answer)."""
 
 import asyncio

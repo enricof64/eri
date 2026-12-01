@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code_architecture: draw a project's architecture as a Mermaid diagram.
 
 Draw the architecture of a code project (a repo indexed in the code graph) as a

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:push — what every app's notifications share: the UnifiedPush
 // registration per profile (PushRegistrar/PushController), the receiver base
 // (AppPushService), channel/permission helpers and the «Nega» receiver base.

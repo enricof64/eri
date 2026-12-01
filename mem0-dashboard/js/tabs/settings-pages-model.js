@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Settings v2: 6 «Me» pages and 4 «Admin» pages made of condensed cards (design doc §3).
  * Pure, no DOM: tests/settings-pages.test.mjs pins it.

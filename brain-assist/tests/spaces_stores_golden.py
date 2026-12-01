@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """What a person with only the Personal space reads from every brain-assist
 store, for the golden test of SPEC §54 («existing rows all appear in
 Personal», design §9.1 PR 7; zero change with the flag off and on).

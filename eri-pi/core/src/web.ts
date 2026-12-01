@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Web access for the terminal agent (SPEC §791): `fetch_content` (a page as text) and `web_search`.
  *

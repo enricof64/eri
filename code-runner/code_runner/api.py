@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code-runner control API (internal: brain-assist only, bearer CODE_RUNNER_TOKEN).
 
     GET  /health                      liveness + config problems

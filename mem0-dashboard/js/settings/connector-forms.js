@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Connector forms drawn from the catalog (single and multi-account), their save/test/unlink actions and the «on behalf of» audit log. */
 import { api } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';

@@ -1,34 +1,39 @@
 # integrations/
 
-Code that ERI does **not run**: another program runs it.
-
-The top-level directories (`mem0-api/`, `mem0-mcp/`, `mem0-dashboard/`,
-`mem0-ingest/`, `eri-rag-api/`) are services of this project: they have a
-`Dockerfile`, an image, an entry in the compose file. What lives below does not: it is
-a graft into a third-party host, which dictates its lifecycle, its manifest format
-and how it is distributed.
-
-One level per host:
+Code that talks to a **service outside ERI**, organised by that service (not by
+the agent that uses it).
 
 ```
 integrations/
-├── hermes/            optional add-on: ERI as Hermes' memory
-│   ├── second-brain/  the plugin (exactly what gets installed into Hermes)
-│   ├── tests/
-│   ├── sync.sh        installs / checks drift of the installed copy
-│   └── README.md      what it does, installation, configuration, token
+├── mealie/            ERI Chef: Mealie recipes, meal plan, shopping list
+├── wealthfolio/       ERI Finance: Wealthfolio portfolio + the bank feed (n8n -> Postgres, read-only)
+├── open-wearables/    ERI Health: Open Wearables (and noop-bridge data), labs, medicines
+├── hermes/            optional add-on: ERI as the memory of Hermes Agent
 └── broker-example/    minimal tool server (broker contract, SPEC §32)
 ```
 
-All of them are **optional**: no ERI service depends on them and the
-compose file does not start them. [`hermes/`](hermes/README.md) is for people who use
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) and want it to read and
-write in their own ERI. It is not ERI's default assistant: that is
-brain-assist, which already provides end-of-conversation memory, notifications and channels
-(SPEC §14); Hermes remains an option for those who prefer it.
+## Tool-server integrations (`mealie/`, `wealthfolio/`, `open-wearables/`)
 
-The aim is that the next graft, for example an agent's plugin, comes in by adding one directory and nothing else,
-without reorganising the existing ones. Each host brings its own way of
-distributing (here a bind mount, elsewhere a package or a signed extension):
-the procedure lives in the host's README, not in a shared one that could not be
-true for all of them.
+These ARE run by ERI: each one is a compose service (own profile) built from
+`server/Dockerfile`. Layout of one:
+
+| Path | What |
+|------|------|
+| `server/` | the OpenAPI tool server: Python package, `Dockerfile`, `requirements.*`, `tests/`, `docs/` |
+| `agent/` | the agent preset JSON packaged into brain-assist (`/app/presets`) |
+| `scripts/` | register/build scripts run by the operator |
+| `sql/` | database objects the server needs (finance only) |
+
+Image names, compose service names, profiles and Python package names are
+unchanged by this layout (`ghcr.io/enricof64/eri/chef-agent`, `finance-agent`,
+`health-agent`; packages `chef_agent`, `finance_agent`, `health_agent`): only
+the build context moved. `.github/images.json` points at each Dockerfile with
+`dockerfile`. How to add one: [docs/dev/tool-servers.md](../docs/dev/tool-servers.md).
+
+## Host integrations (`hermes/`, `broker-example/`)
+
+Code ERI does **not** run: another program does. They are optional, no ERI
+service depends on them and the compose does not start them. Each host brings
+its own way of being distributed, so the procedure lives in the host's README
+([`hermes/`](hermes/README.md)). Hermes is not ERI's default assistant:
+brain-assist is.

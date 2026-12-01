@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The session board over the remote channel and the mirror (SPEC §779.4): closed ops, redaction, the bridge. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

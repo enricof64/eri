@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0014_notes (SPEC §243): new tables only, idempotent,
 rollback exact. Executed for real by mem0-api/tests/pg_notes_check.py
 (scripts/db-migration-rehearsal.sh)."""

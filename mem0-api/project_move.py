@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Moving a project to another space — the mem0-api half (Phase 1 PR 10, SPEC §57).
 
 Design: ``docs/design/spaces-and-work.md`` §2.8 M5, §3.5, §3.7, owner decision 11.

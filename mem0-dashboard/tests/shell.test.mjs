@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The shell of the redesign (js/shell-model.js): what the sidebar, the mobile
 // bar and the «Altro» sheet offer. The personal shell is pinned item by item:
 // a work-space change must never move it.

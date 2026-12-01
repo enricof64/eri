@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local settings: the server's address and the quick-chat shortcut.
 //!
 //! Nothing about an installation is written in the code: the address is typed

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §235: undo log, phase 0. Records, never undoes; counts only; never content.
 Fictional data only."""
 import asyncio

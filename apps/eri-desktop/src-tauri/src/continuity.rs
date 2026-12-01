@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Handoff and Spotlight (SPEC §766). Both are OFF by default (`"handoff"`, `"spotlight"` in `config.json`) and macOS-only.
 //!
 //!  - **Handoff**: the main window's page is advertised as a web activity (`NSUserActivity`, `webpageURL`); an iPhone or iPad signed in to the same iCloud

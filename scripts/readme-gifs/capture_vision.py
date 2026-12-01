@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Frames of the browser agent's visual fallback (SPEC section 223): look -> point -> resolve -> click.
 Runs INSIDE the browser-agent image, no network. REAL parts: the page (a synthetic hostile page of the design
 experiment, icon-only buttons), the DOM read (browser_agent.snapshot.SNAPSHOT_JS with find=), the point conversion

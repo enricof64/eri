@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Pure helpers of the chat's two automation panels — connected MCP servers
  * (SPEC §17) and scheduled tasks (SPEC §18). No DOM, no fetch: the panels

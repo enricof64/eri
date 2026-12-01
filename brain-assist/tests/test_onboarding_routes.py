@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Import from another assistant (SPEC §220): the routes, with a fake mem0-api."""
 import json
 

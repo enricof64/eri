@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Device tokens for a sign-in with an identity provider (SPEC §94.4, ADR 0007).
 
 brain-assist verifies the provider's id_token and maps it to ONE user; this

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Artifacts panel of the web chat (SPEC §18.4): cards in the messages, a
  * resizable panel on the right with one tab per artifact, version switcher,

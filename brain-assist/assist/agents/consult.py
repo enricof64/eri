@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Consulting a specialist agent from ERI's own turn (SPEC §117, §154).
 
 Main ERI does not carry every agent's tools. It knows which agents the person

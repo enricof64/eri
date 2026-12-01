@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 from second_brain.context import build_prompt_block, format_location, format_recall
 
 

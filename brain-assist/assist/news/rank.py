@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Duplicates, classification and ranking of ERI News.
 
 Duplicates: two items tell the same news when their canonical URLs match, or

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Computer use, phase 3: the policy that decides what the app may do on the person's computer. PURE: no window, no file, no clock of its
 //! own, so every rule here is covered by `cargo test` on any OS. The channel (`device_channel.rs`, PR "phase 2") and the tools (phase 4)
 //! call `decide` for every action; until they do, nothing here changes behaviour (hence `allow(dead_code)`).

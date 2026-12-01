@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri ask`, `eri task add|list|done`, `eri note add|search`, `eri agenda` (SPEC §483): the Brain from a shell, no TUI.
  *

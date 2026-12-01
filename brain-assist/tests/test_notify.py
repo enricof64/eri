@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9: notify() (UnifiedPush + WhatsApp, preferenze per categoria) e API delle preferenze."""
 import asyncio
 import json

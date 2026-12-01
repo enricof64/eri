@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """In-chat timers (SPEC §33): the `timer` server tool, its store, the REST API
 and the loop that ends them.
 

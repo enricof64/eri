@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
 Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, no —

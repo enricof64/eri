@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Versioned SQL migration runner for the Second Brain Postgres database.
 
 Design notes

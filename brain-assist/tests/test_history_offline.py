@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline turns synced from the phone (SPEC §16.9): appended as they are,
 flagged `offline`, idempotent, never re-run. Fictional users only."""
 import pytest

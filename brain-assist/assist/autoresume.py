@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Continue a chat once an approval made in it has a final outcome (§26.5),
 or once a background job a turn started there has finished (SPEC §151)."""
 from __future__ import annotations

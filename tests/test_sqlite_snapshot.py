@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/sqlite-snapshot.py: consistent SQLite copies before the file backup."""
 import importlib.util
 import os

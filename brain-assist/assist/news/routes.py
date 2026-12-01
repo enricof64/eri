@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/news` (SPEC §96): the caller's own ERI News. No `user_id` parameter,
 a service token (`all`) is refused, and in a work space it is still the
 PERSON's news (like ERI Agenda, SPEC §56)."""

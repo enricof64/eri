@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The project hub and ticket attachments (SPEC §61, design work-phase2 §9).
 
 * only inside the work space the URL names; an unknown project is 404;

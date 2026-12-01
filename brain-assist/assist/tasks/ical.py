@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A small iCalendar (RFC 5545) codec that keeps what it does not understand.
 
 Why not a library: brain-assist has none, and the job here is narrow — read a

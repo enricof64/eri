@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """hostops: the runner side of host_ls / host_read / host_write / host_exec.
 
 Everything runs against a fake server root in a tmp dir (HOST_ROOT is

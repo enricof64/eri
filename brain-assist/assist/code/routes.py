@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/code/*` — ERI Code sessions (SPEC §25). Owner only (CODE_OWNERS) in the
 personal space; in a work space by space role, on the projects' primary repos
 (SPEC §55, `work.py`).

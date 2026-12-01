@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Smoke test of the coding MCP server (eri-coding-mcp) over its real HTTP app.
 
 The server is built as in production (AUTH_MODE=bearer, BrainTokenVerifier)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Changing the model of a session between prompts, and the egress routes of a
 model + reasoning choice (SPEC §125)."""
 import asyncio

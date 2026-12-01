@@ -158,6 +158,8 @@ services:
       # vale più. Ciò che segue in `environment:` VINCE su questo blocco.
       - .env
     environment:
+      # Where the corresponding source is offered (AGPL-3.0 section 13); empty = upstream.
+      ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
       # ── Database ──────────────────────────────────────────────────────────
       # POSTGRES_HOST non ha default nel codice e non è nel .env.example: è il
       # compose a saperlo, perché è il compose che decide come si chiama il
@@ -204,7 +206,7 @@ services:
       # validi sono quelli della tabella mcp_tokens, creati dalla dashboard —
       # BRAIN_REST_TOKEN da solo NON è uno di quelli, quindi `enforce` prima di
       # aver creato i token blocca anche il traffico fra i container.
-      REST_AUTH_MODE: ${REST_AUTH_MODE:-log}
+      REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
       # Fidarsi di X-Forwarded-Email ha senso SOLO dietro un proxy che autentica
       # (profilo `auth` qui sotto). Su una rete aperta chiunque può scriverselo.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
@@ -305,7 +307,7 @@ services:
       # Legata a 127.0.0.1 di proposito: l'API non è pensata per stare sulla
       # LAN in chiaro. Serve ai client locali (per esempio l'hook che registra
       # le sessioni di sviluppo). Per esporla in rete, togli il prefisso —
-      # sapendo che REST_AUTH_MODE=log lascia passare tutto.
+      # sapendo che REST_AUTH_MODE=log lascia passare tutto (il default è enforce, SPEC §788).
       - "127.0.0.1:${SB_API_PORT:-8050}:8050"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8050/health || exit 1"]
@@ -337,6 +339,8 @@ services:
         # si regge metà della ricerca ibrida.
         condition: service_healthy
     environment:
+      # Where the corresponding source is offered (AGPL-3.0 section 13); empty = upstream.
+      ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
       # SPEC §788: /docs and /openapi.json are off unless ERI_API_DOCS=1 in .env.
       ERI_API_DOCS: ${ERI_API_DOCS:-}
       POSTGRES_HOST: postgres
@@ -356,7 +360,7 @@ services:
       # continua a funzionare (RRF fra vettori e full-text) ma l'ordine finale
       # è visibilmente peggiore. Vuoto nel .env = spento (profilo minimo).
       RERANK_URL: ${RERANK_URL-http://reranker:7997}
-      REST_AUTH_MODE: ${REST_AUTH_MODE:-log}
+      REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
       # Identità della dashboard (X-Forwarded-Email dalla porta interna 8770):
       # stesso valore di mem0-api. Con 0 e header presente, rag-api risponde
       # 403 invece di ripiegare sul token di servizio iniettato dal proxy.
@@ -446,6 +450,8 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
       # Owner-only tools (project registry, SiYuan): comma-separated
       # user ids, empty = BRAIN_DEFAULT_USER. Other users get a refusal.
       BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
@@ -644,6 +650,8 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
       # The whole coding server is owner-only: comma-separated user ids,
       # empty = BRAIN_DEFAULT_USER. A token with scope `all` always passes.
       CODING_OWNERS: ${CODING_OWNERS:-}
@@ -910,7 +918,9 @@ services:
       OAUTH2_PROXY_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
       # 8770, non 8769: è tutto lo schema di identità in una riga.
       OAUTH2_PROXY_UPSTREAMS: http://mem0-dashboard:8770
-      OAUTH2_PROXY_EMAIL_DOMAINS: ${OIDC_EMAIL_DOMAINS:-*}
+      # SPEC §788: no `*` default. Unset = a domain nobody has (nobody signs in, the logs say why);
+      # `*` must be written on purpose. docs/operate/hardening.md.
+      OAUTH2_PROXY_EMAIL_DOMAINS: ${OIDC_EMAIL_DOMAINS:-unset.invalid}
       # Espliciti invece che ereditati dai default: il contratto con nginx si
       # legge qui, non nella documentazione di oauth2-proxy.
       OAUTH2_PROXY_PASS_USER_HEADERS: "true"        # X-Forwarded-User/-Email/-Groups
@@ -927,7 +937,7 @@ services:
     ports:
       # Dietro il TUO reverse proxy pubblico (Caddy, Traefik, nginx…), che
       # termina il TLS e deve ripulire gli header X-Forwarded-* in ingresso.
-      - "${SB_AUTH_PORT:-4180}:4180"
+      - "${SB_AUTH_PORT:-127.0.0.1:4180}:4180"
 
   # ───────────────────────────────────────────────────────────────────────────
   #  PROFILO `auth` — i due server MCP esposti in OAuth
@@ -978,9 +988,11 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
       BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
     ports:
-      - "${SB_MEM0_MCP_OAUTH_PORT:-8777}:8766"
+      - "${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}:8766"
 
   coding-mcp-oauth:
     profiles: ["auth"]
@@ -1008,12 +1020,14 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
       CODING_OWNERS: ${CODING_OWNERS:-}
     volumes:
       - repos:/repos:ro
       - graphs:/graphs:ro
     ports:
-      - "${SB_CODING_MCP_OAUTH_PORT:-8778}:8766"
+      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8766"
 
   # ───────────────────────────────────────────────────────────────────────────
   #  PROFILO `code` — grafo del codice
@@ -1065,7 +1079,7 @@ services:
     pull_policy: missing
     build:
       context: .
-      dockerfile: chef-agent/Dockerfile
+      dockerfile: integrations/mealie/server/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -1091,14 +1105,14 @@ services:
   # ───────────────────────────────────────────────────────────────────────────
   #  finance-agent — ERI Finance: patrimonio (Wealthfolio), flussi di cassa, scenari
   # ───────────────────────────────────────────────────────────────────────────
-  # OpenAPI tool server dell'agente «ERI Finance» (finance-agent/scripts/register.py).
+  # OpenAPI tool server dell'agente «ERI Finance» (integrations/wealthfolio/scripts/register.py).
   # Nessuna porta pubblicata: brain-assist lo chiama per nome (http://finance-agent:8000).
   #  - Wealthfolio: per persona, dal connettore Wealthfolio di chi parla. brain-assist
   #    deve fidarsi del server: MCP_BROKER_TRUSTED=...,http://finance-agent:8000
   #    (NON MCP_USER_CONNECTORS: il connettore ha una password, non un token).
   #    WEALTHFOLIO_PASSWORD(_FILE) vale come ripiego SOLO per FINANCE_PRIMARY_USER.
   #  - Movimenti bancari: Postgres raw_transactions con un ruolo di SOLA LETTURA
-  #    (finance-agent/sql/readonly-role.sql); DSN in un file segreto.
+  #    (integrations/wealthfolio/sql/readonly-role.sql); DSN in un file segreto.
   #  - Chi vede quali conti: file degli ambiti (FINANCE_SCOPES_FILE), deciso
   #    dall'amministratore. Senza file nessuno vede movimenti.
   #    docker compose --profile finance up -d finance-agent
@@ -1108,7 +1122,7 @@ services:
     pull_policy: missing
     build:
       context: .
-      dockerfile: finance-agent/Dockerfile
+      dockerfile: integrations/wealthfolio/server/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -1136,7 +1150,7 @@ services:
   # ───────────────────────────────────────────────────────────────────────────
   #  health-agent — ERI Health: bracciale, esami, farmaci, manuale, triage
   # ───────────────────────────────────────────────────────────────────────────
-  # OpenAPI tool server dell'agente «ERI Health» (health-agent/scripts/register.py).
+  # OpenAPI tool server dell'agente «ERI Health» (integrations/open-wearables/scripts/register.py).
   # Nessuna porta pubblicata: brain-assist lo chiama per nome (http://health-agent:8000).
   #  - Open Wearables: per persona, dal connettore «wearables» di chi parla.
   #    brain-assist deve fidarsi del server: MCP_BROKER_TRUSTED=...,http://health-agent:8000
@@ -1154,7 +1168,7 @@ services:
     pull_policy: missing
     build:
       context: .
-      dockerfile: health-agent/Dockerfile
+      dockerfile: integrations/open-wearables/server/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

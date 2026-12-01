@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §218: the idempotency store. Fictional data only."""
 import sqlite3
 import threading

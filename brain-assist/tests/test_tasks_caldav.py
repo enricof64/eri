@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §36: `/v1/tasks/*` on the CalDAV adapter, against a fake Nextcloud.
 
 Fictional users: `owner` (the install's primary user, still on the legacy

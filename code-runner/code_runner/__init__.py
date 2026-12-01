@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code-runner: the only component of ERI «Code» that holds Docker access.
 
 It owns workspaces (git worktrees / new projects / direct folders under one

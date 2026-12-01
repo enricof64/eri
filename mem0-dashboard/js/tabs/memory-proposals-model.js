@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Memory proposals — the pure part of «Proposte da documenti» in the «Memorie» tab
  * (docs/design/2026-11-29-memories-from-documents.md, B3). No DOM, no fetch.

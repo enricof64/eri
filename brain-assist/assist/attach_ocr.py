@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """OCR of scanned PDFs and unviewable images attached to a turn (SPEC §691).
 
 The server's `ocr-proxy` (`OCR_PROXY_URL`, the same variable that feeds the «OCR

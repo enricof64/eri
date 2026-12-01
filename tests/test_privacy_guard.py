@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/privacy-guard: the engine that keeps personal data out of commits.
 
 Every value below is INVENTED. Some are shaped like real ones on purpose (the

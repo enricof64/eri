@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The sources of proactive ERI that are polled (SPEC §164.1). The infra
 alerts are pushed by the host (`internal.py`), the calendar is checked in
 `engine.check_calendar`.

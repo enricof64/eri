@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Classifier suite: TestSecrets TestHeuristics TestDecide TestClassifyDocument TestDistillWiring (no network, no model)"""
 from __future__ import annotations
 
@@ -169,11 +170,11 @@ class TestDistillWiring(unittest.TestCase):
         old = classify.classify_document
         classify.classify_document = fake
         try:
-            asyncio.run(distill.classify_candidate({"title": "t.md", "doc_id": "Enrico/Notes/a%20b.md", "source": "nextcloud",
+            asyncio.run(distill.classify_candidate({"title": "t.md", "doc_id": "Alex/Notes/a%20b.md", "source": "nextcloud",
                                                     "user_id": "enrico"}, "text"))
         finally:
             classify.classify_document = old
-        self.assertEqual(seen["path"], "Enrico/Notes/a b.md")
+        self.assertEqual(seen["path"], "Alex/Notes/a b.md")
         self.assertEqual(seen["owners"][0], "enrico")
 
     def test_paperless_has_no_path(self):

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Advisor SUGGESTIONS, never calls (SPEC §791). The paid advisor is off by default and only the person turns it on
  * (`/advisor on`, per session). This module watches for the moments where a second opinion is worth its price and says so,

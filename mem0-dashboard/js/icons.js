@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * A Material Symbols Rounded icon (the self-hosted subset, css/fonts.css).
  *

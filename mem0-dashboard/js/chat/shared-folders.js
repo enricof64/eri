@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Shared chat folders in the web chat and the desktop app (docs/brain-assist/SPEC.md §805) — the pure
  * part: roles, who may do what, the sentence for a server error, the author of a message. No DOM here,

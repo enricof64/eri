@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Agent Studio, «Notes» panel (SPEC §422): what an agent keeps between runs. The person sees the lines, the
  * gauge («N lines not loaded»), the change journal with Undo, edits the text, and switches the notes on or off

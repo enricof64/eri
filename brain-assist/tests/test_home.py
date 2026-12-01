@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """home_state in sola lettura: sensori Netatmo, rumore di sistema, stanze,
 entita' di sicurezza. Il perimetro di home_control resta quello di prima."""
 import asyncio

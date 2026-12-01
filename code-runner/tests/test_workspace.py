@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The three workspace modes, diffs, fingerprints, finish, ownership."""
 import os
 import subprocess

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The docs pack (SPEC 781.6): shards built by docs-index (Python) read by the TypeScript side, with no server. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

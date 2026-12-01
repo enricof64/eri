@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Paperless-ngx — scanned and archived documents, routed by tag (shared)."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_SHARED, field

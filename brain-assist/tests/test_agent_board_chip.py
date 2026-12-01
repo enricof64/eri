@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §434: the agent's board link and the hand-off chip on ERI Task's Work rows.
 

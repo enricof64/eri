@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«From core to full» (SPEC §245): the list of features and what each lacks."""
 import pytest
 

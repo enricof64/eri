@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of the chat composer's pure helpers (js/chat/composer.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

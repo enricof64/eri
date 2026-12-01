@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Conversation history (SPEC §16): store, channels, API v1, scope isolation.
 
 Fictional users only: `alice` and `bob` (two separate tokens, no shared scope).

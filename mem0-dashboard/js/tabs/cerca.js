@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Cerca section — README.md §"Cerca" + UI refactor plan §4.2, §8.4.
 //
 // Three localization rules, all visible below:

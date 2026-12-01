@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A person must never be learnt as a work scope (regression, 2026-11-14).
 
 `spaces.for_person(who, sid, ...)` (an approval's continuation) builds a Principal whose

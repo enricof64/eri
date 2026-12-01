@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → Importa le chat (SPEC §234): the data export of ChatGPT, Claude or Google (Gemini activity,
  * Calendar), or an .ics file.

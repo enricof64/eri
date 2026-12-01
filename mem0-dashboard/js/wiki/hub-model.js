@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Pure part of the project hub rows (SPEC §809): no DOM, no fetch. */
 
 export const PROJECT_ID_RE = /^pr_[0-9A-HJKMNP-TV-Z]{26}$/;

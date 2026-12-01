@@ -3,7 +3,7 @@
 # and ONE job for every app a merge touches (since 2026-11-15).
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
-# there for versioning, signing and «build once, reuse on merge».
+# there for versioning, signing and "build once, reuse on merge".
 #
 # This file keeps its name and the artifact `brain-android-debug` with the file
 # `second-brain-<ver>-debug.apk` (the server's APK publish script and Obtainium
@@ -46,7 +46,7 @@ permissions:
   contents: read
   pull-requests: read
   actions: read
-  statuses: read   # «Full CI» of the PR head (APK promotion)
+  statuses: read   # "Full CI" of the PR head (APK promotion)
 
 # On main a run is never cancelled: an interrupted merge run would leave main
 # without the APK of that merge. Runs of the same ref queue instead (GitHub

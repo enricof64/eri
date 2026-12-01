@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-project LLM budget tracking and enforcement (SPEC §106.3).
 
 Tracks token and cost usage per project from three sources:

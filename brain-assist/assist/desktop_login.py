@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Sign in ERI Desktop through the system browser (SPEC §208).
 
 The desktop app cannot do a passkey login inside its embedded web view, so the

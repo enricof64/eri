@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project goals (SPEC §106.1): CRUD, progress tracking, limits, ticket linking, and availability."""
 from __future__ import annotations
 

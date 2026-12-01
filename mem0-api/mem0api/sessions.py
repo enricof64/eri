@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Coding sessions journal (/v1/sessions)."""
 
 import hashlib

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0025_wiki (SPEC §806.3): new tables only, idempotent, exact rollback.
 The same SQL runs offline in mem0-api/tests/wiki_sqlite_pg.py."""
 from __future__ import annotations

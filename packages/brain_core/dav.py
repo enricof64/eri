@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """DAV service discovery (RFC 6764 + RFC 4791 / 6352), shared by CalDAV and CardDAV.
 
 A person pastes the address of a server (`https://dav.example`) or of a collection

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-mcp ask_brain shows /v1/ask's partial-result notice first (SPEC §121).
 
 Same harness as test_mcp_owner_gate.py: the server imported for real, a fake

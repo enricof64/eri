@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Settings v2 shell (design doc §3): a list of pages and, per page, condensed cards. One line each when collapsed
  * (title, short description, state); tapping a card expands it and runs the LEGACY renderer of tabs/sistema.js into

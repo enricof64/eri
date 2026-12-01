@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §146: `done.text` is the answer of THIS run. A run that produced no
 new assistant text (a failed compaction, a full context, an error) says what
 happened instead of replaying the previous run's answer."""

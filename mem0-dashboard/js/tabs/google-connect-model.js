@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Pure helpers for «Connect Google» (SPEC §310). No DOM: unit-tested under node.
  *
  * Server (mem0-api, the signed-in person's own session only):

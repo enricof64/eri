@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """brain_core.instance: env > saved > default, and an STT sentence built from
 the registry instead of names written in the source."""
 import pytest

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → Conosciamoci (SPEC §233): the short interview.
  *

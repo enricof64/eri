@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Nuovo progetto»: a real project in one go (SPEC §112).
 
     POST /v1/code/projects                {kind: scratch | fork | local, …}

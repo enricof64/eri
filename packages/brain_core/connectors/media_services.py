@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Download and media-management services used by ERI media (media-agent).
 
 Radarr, Sonarr, Prowlarr, SABnzbd, Deluge, Aurral, slskd, Jellyseerr and

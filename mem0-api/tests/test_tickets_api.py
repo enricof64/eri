@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Native tickets (SPEC §58, design work-phase2 §2–§5, Phase 2 PR 1).
 
 * the API scenarios on the in-memory stores (the same scenarios run on real

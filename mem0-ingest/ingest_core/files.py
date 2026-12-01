@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """File-type rules (supported extensions, size limits, exclusions) and the Markdown mirror of the corpus."""
 
 import glob

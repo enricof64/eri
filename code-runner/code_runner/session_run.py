@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Submitting prompts and the run driver (engine start, context prompt, the run loop)."""
 
 from __future__ import annotations

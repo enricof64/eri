@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Connector secrets at rest: seal/open, AAD binding, keyring, rotation,
 migration idempotency, startup modes. Offline: the database is a small double
 that understands the four statements the migration issues."""

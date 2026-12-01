@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Note's own store (SPEC §243): isolation, quota, sniffing, paths, migration marks.
 
 The routes of `notes_store.make_router` over `MemoryNoteStore` (the same

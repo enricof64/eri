@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`AGENT_TOOLS_MODE` (SPEC §692): `legacy` declares the role's whole block to an agent's turn (SPEC §17.3,
 byte for byte as before), `scoped` declares only the agent's list, ALWAYS and the general set; the allowlist is
 enforced at execution in both.

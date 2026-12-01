@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Open an attachment of a chat message (SPEC attachment viewer): authz isolation,
 sniffed type and allow-list, nosniff/disposition/CSP headers, Range, signed
 links, thumbnails, size caps, history fields. Fictional people and files only."""

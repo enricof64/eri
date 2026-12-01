@@ -1,7 +1,42 @@
-# Default reviewers. The last matching pattern wins.
-*                      @enricof64
-/.github/              @enricof64
-/docs/brain-assist/    @enricof64
-/SECURITY.md           @enricof64
-/LICENSE               @enricof64
-/NOTICE                @enricof64
+# Who reviews what. The last matching pattern wins.
+#
+# There is one maintainer today, so every area has the same owner; the areas
+# are listed anyway so that a second maintainer can take one over by editing a
+# single line. A pull request from a fork is reviewed by a maintainer before any
+# heavy CI runs on it (docs/dev/getting-started.md).
+
+# Everything, by default
+*                               @enricof64
+
+# Server
+/brain-assist/                  @enricof64
+/mem0-api/                      @enricof64
+/mem0-ingest/                   @enricof64
+/eri-rag-api/                   @enricof64
+/packages/                      @enricof64
+/shared/                        @enricof64
+
+# Clients
+/mem0-dashboard/                @enricof64
+/apps/                          @enricof64
+/eri-pi/                        @enricof64
+
+# ERI Code and anything that executes code or touches a host: security-sensitive
+/code-runner/                   @enricof64
+/code-sandbox/                  @enricof64
+/code-docker-proxy/             @enricof64
+/browser-agent/                 @enricof64
+
+# What verifies every other pull request: always reviewed by the owner
+/.github/                       @enricof64
+/scripts/privacy-guard/         @enricof64
+/.privacy-guard.json            @enricof64
+/scripts/precheck.py            @enricof64
+
+# Contracts, decisions and licence
+/docs/brain-assist/             @enricof64
+/docs/adr/                      @enricof64
+/LICENSE                        @enricof64
+/NOTICE                         @enricof64
+/DCO                            @enricof64
+/SECURITY.md                    @enricof64

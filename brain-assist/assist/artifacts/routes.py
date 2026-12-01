@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Artifacts REST API (SPEC §18.2). Bearer `sbmcp_*` or the dashboard's
 trusted-proxy identity, like the history API.
 

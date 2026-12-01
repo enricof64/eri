@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Conversation history store: interface + SQLite implementation.
 
 `HistoryStore` is the contract the rest of the code uses (service, routes,

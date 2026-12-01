@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Retroactively assign fact_key to already-stored distilled memories, then
 collapse each single-valued fact to exactly one live value.
 

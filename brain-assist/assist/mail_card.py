@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The email composer card (SPEC §263): ERI prepares, the person presses Send.
 
 For a mail FROM A PERSON'S OWN MAILBOX the model never sends. `mail_send` stores

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 from datetime import date
 
 from docs_index.licence import copy_flag, so_licence

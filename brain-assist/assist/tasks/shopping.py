@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/tasks/shopping/*` (SPEC §36.10): the Mealie shopping list in ERI Task.
 
 The household's shopping list lives in Mealie; ERI Chef (chef-agent) already

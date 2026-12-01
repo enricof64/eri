@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Approvals from the web chat (SPEC §26.3).
 
 The owner's web chat after a REAL login (trusted-proxy identity `web:<owner>`,

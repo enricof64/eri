@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The «Test connection» of a mailbox: IMAP login + SMTP login, then logout.
 
 What it does NOT do: select or list any folder, fetch any message, send any

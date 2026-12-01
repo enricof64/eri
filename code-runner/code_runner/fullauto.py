@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The risk categories of a server command (SPEC §25.22, ticket #42).
 
 `host_exec_class(cmd)` puts a `host_exec` that is not read-only in one of the

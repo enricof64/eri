@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Assist orchestrator (SPEC 1.4): sessions, router, agentic loop.
 
 One turn:

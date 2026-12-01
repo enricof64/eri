@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests for settings link parsing
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

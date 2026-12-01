@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Wiki tab — the pure part (docs/design/2026-11-16-wiki-navigation.md): the real
  * tree of a SiYuan wiki, the breadcrumb, the deep-link route and the rows the

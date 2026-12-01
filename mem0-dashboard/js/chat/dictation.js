@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Push-to-toggle dictation for the chat composer's mic button (parity with
  * the Android app's `DictationButton`/`rememberChatDictation` in `ui/Composer.kt`):

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §482: the CLI's narrow window on the Second Brain: read-only, bound to the token's person, bounded.
 
 mem0-api is an httpx MockTransport route that RECORDS who was asked about; fictional people (erin, bob)."""

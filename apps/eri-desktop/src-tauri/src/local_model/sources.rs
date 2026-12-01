@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! The person's list of model sources (SPEC §789.4): endpoints of this computer and API accounts, WITHOUT any key.
 //!
 //! One file, `local-models.json` next to `config.json`, 0600, written atomically. A key never gets here (`keys.rs`); the field names are the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The tracker sync loop (SPEC §68): one in-process task, a pass every
 ``TICKETS_SYNC_POLL_S`` seconds (default 120, at least 60), off unless
 ``TICKETS_SYNC_ENABLED=1``. An import asks for an early pass (:func:`kick`)."""

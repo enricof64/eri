@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Agent roster, alarm clock and limits (docs/brain-assist/SPEC.md §425) — the pure part: the state chip, sorting,
  * the usage meter, the alarm-clock presets in plain words and the body of the limits form. No DOM, no fetch, so

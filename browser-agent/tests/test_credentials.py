@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The agent's service (SPEC §232) against a FAKE page: every refusal, no browser."""
 import asyncio
 import json

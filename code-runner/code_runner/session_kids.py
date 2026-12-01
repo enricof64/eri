@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The board's children (SPEC §779, phase F3): headless sub-agents of a board card, behind `CODE_SUBAGENTS`.
 
 A child is a small, transient `Session` of its own (own id, own agent dir, own engine process, own context) that runs

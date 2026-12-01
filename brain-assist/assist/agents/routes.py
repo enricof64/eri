@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agents API, v1 (`/v1/agents`). Contract: SPEC §17.
 
 The caller sees its own agents, those of the shared accounts it belongs to

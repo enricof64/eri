@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Connector credential broker (SPEC §32), end to end.
 
 brain-assist signs the caller's identity and, for a server the operator

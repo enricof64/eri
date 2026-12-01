@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`location` tool: «dove sono?», «dov'e' Bob adesso?».
 
 The logic (consent, credentials, Dawarich, Photon) lives in `assist/location.py`;

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`github_repo`: read a whole repository without guessing paths (SPEC §110).
 
 One read-only tool for GitHub (and the Forgejo/Gitea hosts of a forge

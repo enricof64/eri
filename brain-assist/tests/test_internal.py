@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9: /v1/internal/push/{rotta} (compatibile coi webhook di Hermes) e auth interna."""
 import hashlib
 import hmac

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Offline, read-only copy (SPEC §765). The only things this page can do: read the stored copy and ask the app to try the server again.
 // Everything from the copy is put on the page with textContent: no markup of the server's data is ever interpreted.
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);

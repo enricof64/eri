@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The ERI orb in markup, and ERI's state on every «live» orb.
  *

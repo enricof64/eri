@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * «Non va» on an ERI answer (SPEC §152): no DOM, unit-tested in
  * tests/chat-feedback.test.mjs. The dialog is in feedback-ui.js.

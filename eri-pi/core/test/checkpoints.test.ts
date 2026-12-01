@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Checkpoints and /undo against a real temporary git repository. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri docs sync`: pulls a pack profile from the server's docs-index service into the pack folder (SPEC 781.6).
  * Resumable (HTTP Range into a `.part` file), verified (sha256 of every file against the listing), a no-op when the

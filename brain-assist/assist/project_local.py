@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Server folders for chat projects (SPEC §21.10): the `local` provider.
 
 Read-only directories of the server mounted into the container (typically a

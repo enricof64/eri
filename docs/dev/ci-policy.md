@@ -1,10 +1,28 @@
 # CI policy: light on every push, heavy once
 
-Decision (2026-11-28): the self-hosted runners (eri-1..3 since 2026-11-30, one 28-thread
-machine) and the host lock for Android builds (`flock /apk-drop/emulator.lock`)
-turn every extra heavy run into queue time. So a push to a pull request runs
-only the **light** checks; the **heavy** ones run **once**, on the branch that
-is about to be merged.
+## Current policy (2026-12-01): one feature, one pull request, one at a time
+
+- **One feature = one pull request**, even with many commits. Pull requests are
+  merged **one at a time**; no batching.
+- **Classic CI.** Every push runs only the light checks (gates, lint, privacy,
+  path-scoped extras). When the branch is ready, `ci:full` is added **once**
+  (or the draft is marked ready); the heavy set (tests, images, Android) then
+  runs. Merge only when `Full CI` is green.
+- **One runner.** The heavy jobs queue on a single machine, which is why a push
+  must not trigger them and why nobody adds the label twice.
+- **Pull requests from forks never enter anything automatically.** They run the
+  light checks on GitHub-hosted runners with a read-only token. A maintainer
+  reviews the diff quickly, adds `ci:full`, and merges by hand once `Full CI` is
+  green.
+- Before every push: `scripts/precheck.sh` (next section).
+
+**History: the merge train.** On 2026-11-30 a "merge train" was tried (a script
+that squashed 1..N ready PRs into a temporary branch, ran one full CI on the
+merged tree, then merged them). It was removed on 2026-12-01: with a single
+runner and a fragile host, a red batch cost a bisect of extra heavy runs, the
+batching hid which PR broke what, and "one feature, one PR" is simpler to
+review and to revert. The scripts and workflow are gone; SPEC §774 keeps the
+design as history.
 
 ## Before you push: `scripts/precheck.sh`
 
@@ -26,7 +44,7 @@ model, prints one line per check and at most a dozen lines of any failure, and e
 0 (push), 1 (a check failed) or 2 (cannot run). A `skip` means the tool or script was
 missing, never a pass. Covered: conflict with `origin/main` (`git merge-tree`, names
 the files), commit hygiene (session link, `Co-Authored-By`, personal e-mail),
-SPEC sections, prompt-language, runner-guard, pin-check, licence-check, migrations
+SPEC sections, prompt-language, runner-guard, pin-check, licence-check, spdx-headers, migrations
 gate, i18n-lint / roundtrip / check, ui-lint, ruff, a port of the Android
 `NoHardCodedStringsTest` ratchet (no Gradle needed), privacy-guard (the engine and
 config as on the base, like CI; without gitleaks the secrets scan is left to CI),
@@ -35,76 +53,6 @@ the `test_<module>.py` of touched sources, `eri-pi` tsc when `node_modules` exis
 Not covered: Gradle tests, images, whole suites (use `--all`), gitleaks without the
 binary. It does not replace CI and changes no workflow. Tests: `tests/test_precheck.py`.
 
-## The merge train: the heavy set once for a batch (since 2026-11-30)
-
-`ci:full` on every PR still means one heavy run per PR. The normal way to merge
-is now a **merge train** (SPEC §774): when 1..N PRs (default 6) are ready, one
-script merges them into a temporary branch `train/<id>` made from `origin/main`
-(one squash commit per PR, in order), runs **one** full CI on that merged tree
-(`merge-train.yml`) and, if it is green, squash-merges every PR in the same
-order. Nothing reaches `main` without a green full CI on the tree that becomes
-`main` (the script checks that `main` did not move and that each merge produced
-exactly the tested tree). Every PR only runs the light checks, as before.
-
-```
-scripts/merge-train.py plan            # what is ready, why the others are not, the proposed batch (changes nothing)
-scripts/merge-train.py run [PR...]     # build the train, wait for ONE full CI, merge or bisect
-scripts/merge-train.py status          # lock + train branches and their runs
-```
-
-Rules the script applies (no flags needed):
-
-- A PR joins only if it is open, not draft, from this repository (**never a
-  fork**), without the label `ci:full` or `no-train`, and its light checks are
-  finished and green. `--exclude 12,13` leaves PRs out, `run 12 13` limits the
-  train to those.
-- A PR that touches `.github/workflows`, `.github/actions` or `.github/scripts`
-  travels alone (it changes what verifies the others).
-- A PR that conflicts leaves the train with a comment that names with whom
-  (`main`, or an earlier PR of the train and the files). The branch is never
-  updated for you: no `update-branch`, no label changes.
-- Red train: the run is not repeated. The chain is bisected on prefixes (main +
-  PR 1..k, one CI at a time); the first red prefix names the guilty PR, which
-  gets `Full CI` = failure and a comment with the failed job and the run URL;
-  the green PRs before it are merged (that prefix was tested), the rest goes in
-  a new train. A cancelled, timed-out or never-started run is infrastructure:
-  exit 2, nothing blamed, nothing merged.
-- `main` moved (someone merged by hand) or a PR got a new push during the CI:
-  nothing is merged, the train is rebuilt (twice at most). **Do not merge by
-  hand while a train runs** (`status` shows it): the lock is only a convention
-  for people.
-- `Full CI` of each PR is written by the script right before it merges that PR:
-  `completo: treno <id> ...` when no later PR of the train touches the same
-  files, `treno: ...` otherwise (so the main-side shortcuts below only trust
-  heads that were tested file-for-file). The old merge script, which reads
-  `Full CI` = success on the head, keeps working; but it **adds the label
-  `ci:full`** to every non-docs PR, which defeats the train: use `merge-train.py`
-  instead, or remove that step.
-- Exit codes: 0 done (also when a PR was dropped), 1 refused/usage, 2 CI
-  infrastructure, 3 `main` changed while merging (the message lists what is
-  merged and what is not; look at `main`'s own CI).
-
-What the train runs: the gates and lint, `Tests`, `Build images` (build and
-smoke test, **not pushed**), `Android` (apps touched by the whole batch) and,
-on their paths, iOS compile, install smoke and migrations: the full set, once.
-A batch of documentation only costs the gates (~2 minutes); a batch of scripts
-only runs lint and tests, because images and Android have their path filters.
-
-**When to still use the label `ci:full`:** one urgent PR that must not wait for
-the others, or a fork PR you reviewed (the train never takes forks). It runs
-`pr.yml`'s heavy set as described below, and you merge that PR by hand once
-`Full CI` is `success`; no train is needed. Everything else: no label, let it
-ride the next train.
-
-Savings (estimate, to re-measure from `gh run list` after a week): a green train
-of N PRs costs one heavy run instead of N; with 3 PRs per train that is about a
-third of the heavy runner time, with 6 about a sixth. A red train costs
-1 + ceil(log2 N) runs. Main still re-runs its own push workflows once per merged
-PR (the images are rebuilt there: the train does not publish `sha-<head>` tags),
-so the saving is on the PR side only.
-
-First use: `merge-train.yml` exists on `main` only after the PR that adds it is
-merged, so the first train starts with one small PR to see the real run.
 
 ## What runs when (pull requests to `main`, `pr.yml`)
 
@@ -126,7 +74,7 @@ merged, so the first train starts with one small PR to see the real run.
     touches more than documentation;
   - `success` "not needed (documentation only)" - only `*.md`, `docs/`,
     `LICENSE`, GitHub templates changed;
-  - `success` "completo: ..." / `failure` - result of a full run.
+  - `success` "full: ..." / `failure` - result of a full run.
 - A commit status (not a failing check) is used on purpose: it stays
   `pending` without turning the run red, so no failure e-mail per push.
 - **The repository is private on the free plan: branch protection is not
@@ -144,7 +92,7 @@ merged, so the first train starts with one small PR to see the real run.
 `checks.yml` and the Android promotion skip tests/builds on main when the PR
 head already passed `pr.yml` on the same tree. A light run is green too, so the
 promotion (`.github/scripts/build-una-volta.sh promozione`) now also requires
-the head's `Full CI` status to be `success` and to start with `completo`.
+the head's `Full CI` status to be `success` and to start with `full` (the legacy `completo` prefix is still accepted).
 Callers therefore need `statuses: read` (set in `publish.yml`, `android-apk.yml`).
 Push to `main` keeps its path filters; images are promoted only when the PR
 published them (full run), otherwise rebuilt.
@@ -182,7 +130,7 @@ exists for a single-app merge and never applied in the sample (a core change
 touches all apps).
 
 - **Main, Android: "already verified on the PR".** On push to `main`, if the
-  merged PR head has `Full CI` = `completo`, a successful `pr.yml` run and
+  merged PR head has `Full CI` = `full`, a successful `pr.yml` run and
   every path under `apps/brain-android` (plus the shared CI files) is
   **identical** between head and main, the Gradle step builds only
   `assembleDebug` of the touched apps (the versionCode differs, so the APK must
@@ -206,18 +154,6 @@ touches all apps).
   `/apk-drop/build-slot-1.lock`); each extra slot is one more Gradle JVM in RAM,
   so check `free -g` on the host before raising it.
 
-## Standard way to merge: the train (2026-11-30)
-
-`scripts/merge-train.py run` (no arguments) is the normal path: it takes every
-ready PR (oldest first, up to 6), builds ONE merged tree, runs ONE full CI on it
-and merges the PRs only if that is green (SPEC 774). Nothing reaches main
-without a green full CI on the tree that becomes main, so normal PRs must NOT
-get the `ci:full` label: with it each PR pays its own 20-30 min full run on top.
-`ci:full` is for a single urgent PR merged by hand, or a fork PR after review.
-Since this change a PR that already has `ci:full` is no longer excluded from the
-train (it joins once its checks are finished and not red); `no-train` still
-opts a PR out. `merge3.sh`/agents should stop adding the label and call
-`merge-train.py run` instead.
 
 ## Fail-fast (2026-11-30)
 
@@ -225,8 +161,8 @@ When a heavy job of a PR run (Tests, Settings smoke, eri-pi, Build images,
 Android Gradle step) fails for a real reason, `.github/actions/fail-fast` writes
 `Full CI` = **failure** ("fail-fast: <job> failed, rest of the run cancelled"),
 adds a line to the job summary, and cancels **this run only** (`github.run_id`,
-never another PR's). The cancelled jobs show as CANCELLED, which `merge3.sh` and
-`merge-train.py` already count as failed (they read the LAST run of each check
+never another PR's). The cancelled jobs show as CANCELLED, which `merge3.sh`
+already counts as failed (they read the LAST run of each check
 and treat CANCELLED like FAILURE), and `Full CI` is explicit, not pending.
 
 Not cancelled, so still retryable: a failed checkout / dependency install (the
@@ -234,7 +170,7 @@ step is gated on the setup step having succeeded), and any failure whose log
 matches an infrastructure signature (Gradle daemon killed, Robolectric
 `DirectoryNotEmptyException`, name resolution, connection reset/timeout, 5xx,
 lost runner, full disk, registry rate limit). Only on `pull_request` events:
-main, tags and the merge train run to the end. The calling jobs of `pr.yml` got
+main and tags run to the end. The calling jobs of `pr.yml` got
 `actions: write` + `statuses: write` for this (fork PRs have a read-only token:
 the action then only warns).
 

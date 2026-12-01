@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The brain-assist image carries ONLY ``packages/brain_core/{instance,netguard,dav}.py``
 (Dockerfile: ``COPY packages/brain_core/instance.py /app/brain_core/instance.py``).
 The test environment puts the whole of ``packages/`` on the path, so an import

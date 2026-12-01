@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for Valhalla offline routing tools (percorso, isocrona)."""
 import asyncio
 import json

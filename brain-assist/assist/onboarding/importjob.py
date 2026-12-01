@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The import job (SPEC §234): units in, candidate facts out, resumable, capped and abortable.
 
 A job is created from an uploaded export (`import_routes.py`). Its WORK QUEUE is a minimised copy of

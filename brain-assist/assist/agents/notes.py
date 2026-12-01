@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-agent scratchpad notes (SPEC §422, docs/design/2026-11-19-agents-proactive-contracts.md §3).
 
 An agent keeps a few durable notes of its own (the numbers of its last report, an idea left open, what to check

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The last brain-assist warnings, in memory, for the «Non va» trace (SPEC §152).
 
 A logging handler keeps the last `RING` WARNING-or-worse records of the

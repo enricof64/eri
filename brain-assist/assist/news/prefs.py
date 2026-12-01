@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The person's ERI News settings, block `news` of the notification prefs file
 (`notify.user_section`, same lock and atomic write as ERI Agenda's).
 

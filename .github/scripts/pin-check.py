@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fail on versions that can float (docs/dev/pinning.md).
 
 A Dockerfile that installs an unpinned npm package breaks production the day a

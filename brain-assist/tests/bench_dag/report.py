@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Summarise a benchmark JSONL: `python -m bench_dag.report runs.jsonl` (from `brain-assist/tests`).
 
 Per arm: success with a Wilson 95% interval, per-check partial credit, steps, tokens, wall time, loop-guard

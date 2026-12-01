@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI delegates to the specialist agents (SPEC §154): routing (roster rule,
 keyword hint), the brief, relay (no rewrite by ERI), confirmation cards,
 background consults, keywords on the agents API, the offline routing eval.
@@ -323,8 +324,8 @@ def test_shipped_presets_carry_the_eval_rosters_summary_and_keywords():
     root = Path(__file__).resolve().parents[2]
     roster = {a["name"]: a["keywords"] for a in routing_eval.load()["agents"]}
     for f in ("brain-assist/presets/eri-agenda.json", "brain-assist/presets/eri-tarot.json",
-              "chef-agent/agent/eri-chef.json", "finance-agent/agent/eri-finance.json",
-              "health-agent/agent/eri-health.json"):
+              "integrations/mealie/agent/eri-chef.json", "integrations/wealthfolio/agent/eri-finance.json",
+              "integrations/open-wearables/agent/eri-health.json"):
         d = json.loads((root / f).read_text(encoding="utf-8"))
         assert d["keywords"] == roster[d["name"]], f
         assert 0 < len(d["summary"]) <= agents.SUMMARY_CHARS and "Not " in d["summary"], f

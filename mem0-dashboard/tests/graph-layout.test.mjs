@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Graph layout: forceParams, bounds, fitTransform, labelIds (js/tabs/graph-layout.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';

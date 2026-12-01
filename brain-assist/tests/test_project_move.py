@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Moving a project to another space — brain-assist (SPEC §57, design §3.7).
 
 mem0-api's half (permissions, memories, the move record) is tested in

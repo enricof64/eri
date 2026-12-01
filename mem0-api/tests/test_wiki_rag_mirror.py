@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The `wiki` RAG source, the semantic mentions, the daily blocks and the folder mirror (SPEC §806). Synthetic text only."""
 from __future__ import annotations
 

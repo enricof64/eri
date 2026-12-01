@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Archivio delle notifiche: notify() scrive sempre, l'app legge solo le proprie."""
 import asyncio
 import json

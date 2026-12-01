@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`code_task`: ERI Chat starts an ERI Code session on a project (SPEC §144).
 
 * the project is found by name/slug among the person's projects (one list);

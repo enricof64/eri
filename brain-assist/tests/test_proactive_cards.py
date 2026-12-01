@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """More suggestion cards for ERI Messaggi (SPEC §362.7): task and important date. No network, fake model."""
 import asyncio
 import json

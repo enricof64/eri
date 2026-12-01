@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Deterministic approval labels for two-step tools (2026-10-25).
 
 Three previews return tokens. Three confirms with those tokens show no token in

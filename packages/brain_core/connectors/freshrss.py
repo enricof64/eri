@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """FreshRSS — per-user RSS feed reader for ERI News.
 
 Not a document source: nothing is ingested into the RAG. brain-assist reads

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared flags, error helpers and goal validation for the ticket modules."""
 from __future__ import annotations
 

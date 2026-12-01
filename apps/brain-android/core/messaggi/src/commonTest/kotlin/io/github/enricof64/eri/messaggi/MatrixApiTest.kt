@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.data.MatrixApi
@@ -66,7 +67,7 @@ class MatrixApiTest {
     // pair, there is no spec DELETE for a plain account-data event: clearing it is ALSO a PUT,
     // just with `{"unread": false}` (see that function's own doc).
     @Test fun setMarkedUnreadPutsTheAccountDataEndpointWithTheUnreadFlagInTheBody() = runTest {
-        val userId = "@enrico:example.org"
+        val userId = "@alex:example.org"
         val roomId = "!test:example.org"
         api().setMarkedUnread("https://matrix.example", "sbmcp_t", userId, roomId, unread = true)
 
@@ -85,7 +86,7 @@ class MatrixApiTest {
     @Test fun setMarkedUnreadFalseIsAlsoAPutNeverADelete() = runTest {
         // The "clear" direction (feature request: opening a manually-marked-unread room auto-
         // clears it) — same HTTP verb, same endpoint, just a different JSON value, never DELETE.
-        api().setMarkedUnread("https://matrix.example", "sbmcp_t", "@enrico:example.org", "!test:example.org", unread = false)
+        api().setMarkedUnread("https://matrix.example", "sbmcp_t", "@alex:example.org", "!test:example.org", unread = false)
         val req = seen.single()
         assertEquals(HttpMethod.Put, req.method)
         assertEquals("{\"unread\":false}", req.body.toByteArray().decodeToString())

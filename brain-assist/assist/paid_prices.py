@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Live prices of the paid models (SPEC §373).
 
 The price a paid model is metered with (`paid_models.cost`) used to be typed once and never touched again: it

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The vault: Markdown files on disk, one folder per wiki (SPEC §806.3).
 
 `FsVault` is the real directory, `MemVault` the same contract in a dict (tests).

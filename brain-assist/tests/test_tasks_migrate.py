@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §36.7: Vikunja → CalDAV migration. Dry run writes nothing; apply copies
 labels, subtasks, repeat, done; a second run adds nothing; Vikunja untouched."""
 import asyncio

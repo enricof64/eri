@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-agent scratchpad notes: the storage primitive and the exclusion helpers (SPEC §422).
 
 A note is a row of the EXISTING memory table (`mem0_memories`), not a fifth layer: the same scope as the

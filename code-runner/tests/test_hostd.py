@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code-hostd (SPEC §27.7): the host broker, its wire protocol, the nsenter
 exec argv, the project gate and the runner's fail-closed wiring.
 

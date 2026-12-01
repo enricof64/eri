@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Second Brain — service worker KILL-SWITCH.
 //
 // This dashboard is online-only and gated behind oauth2-proxy (Pocket ID OIDC).

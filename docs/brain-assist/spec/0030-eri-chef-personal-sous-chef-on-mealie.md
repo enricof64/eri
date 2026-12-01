@@ -4,9 +4,9 @@ A custom agent (§17) whose tools come from an **agent-only OpenAPI tool server*
 the same shape as media-agent: the model decides what to do, a small service gives it short
 Italian verbs and does Mealie's plumbing (ids, households, units, scaling). No brain-assist
 code changes: the agent, the server registration and the approvals are existing features.
-Code: `chef-agent/` (`chef_agent/app.py`, `mealie.py`, `kitchen.py`), the preset
-`chef-agent/agent/eri-chef.json`, `chef-agent/scripts/register.py`; tests
-`chef-agent/tests/` (fake Mealie behind `httpx.MockTransport`) and
+Code: `integrations/mealie/server/` (`chef_agent/app.py`, `mealie.py`, `kitchen.py`), the preset
+`integrations/mealie/agent/eri-chef.json`, `integrations/mealie/scripts/register.py`; tests
+`integrations/mealie/server/tests/` (fake Mealie behind `httpx.MockTransport`) and
 `brain-assist/tests/test_chef_agent.py` (the preset through the agents API, the document
 through brain-assist's own OpenAPI discovery and schema sanitiser).
 
@@ -139,7 +139,7 @@ store it as the owner's connector (Moduli collegati → Mealie, or `PATCH
 /v1/users/<owner>/services/mealie {"config":{"token":…}}`); (2) brain-assist env
 `MCP_USER_CONNECTORS=mealie=<the chef server's URL as registered>`; (3) remove `MEALIE_TOKEN`
 from chef-agent's env file (ignored, it only logs a warning); (4) redeploy mem0-api (catalog),
-brain-assist, chef-agent. Tests: `chef-agent/tests/test_identity.py`,
+brain-assist, chef-agent. Tests: `integrations/mealie/server/tests/test_identity.py`,
 `brain-assist/tests/test_openapi_userconn.py`, `packages/brain_core/connectors/test_registry.py`.
 
 ### 30.7 Knowledge without Mealie, recipes from videos (2026-10-12, branch `feat/chef-video`)

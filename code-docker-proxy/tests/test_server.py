@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The wire: a fake Docker daemon on a unix socket behind the real proxy."""
 import asyncio
 import json

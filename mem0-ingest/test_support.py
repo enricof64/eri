@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Shared helpers for the ingest test suites: the loader that imports `ingest.py` offline, fake HTTP servers and base test case."""
 from __future__ import annotations
 

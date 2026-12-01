@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Diagrammi di architettura di un repository, senza LLM (issue #355).
 
 Due viste, entrambe in Mermaid (`flowchart LR`), deterministiche: stessi

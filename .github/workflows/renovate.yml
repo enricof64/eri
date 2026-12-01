@@ -1,13 +1,13 @@
 name: Renovate
 
 # Weekly dependency updates as normal PRs (never merged automatically).
-#   - job «renovate»: Renovate (self-hosted Renovate, in a container on the
+#   - job "renovate": Renovate (self-hosted Renovate, in a container on the
 #     runner's Docker) opens grouped PRs: base images, GitHub Actions,
 #     Android (Gradle), npm tools, wa-bridge (Go). Config: renovate.json. Majors wait for a tick
 #     in the Dependency Dashboard issue.
-#   - job «python-locks»: Renovate does not know scripts/lock-requirements.sh,
+#   - job "python-locks": Renovate does not know scripts/lock-requirements.sh,
 #     so this job runs it with UPGRADE=all and opens/updates one PR
-#     «chore(deps): refresh Python locks» when a lock changed.
+#     "chore(deps): refresh Python locks" when a lock changed.
 # Token: repo secret RENOVATE_TOKEN = fine-grained PAT limited to this repo
 # (Contents, Pull requests, Issues, Workflows: read/write). GITHUB_TOKEN would
 # work for opening PRs, but PRs it opens do not trigger CI. Setup and why:

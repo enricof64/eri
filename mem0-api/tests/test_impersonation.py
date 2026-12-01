@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Configura come»: the administrator's recorded session on a profile (SPEC 321).
 
 Authorisation matrix, forged/expired/replayed sessions, isolation while

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-api/app_pairing.py: the «Collega l'app» QR carries a one-time code,
 never the token (audit 2026-10-11, finding 21).
 

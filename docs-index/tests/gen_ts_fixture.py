@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Writes the small pack the TypeScript tests read (eri-pi/core/test/fixtures/docs-pack). Run by hand when the format changes:
 
     python tests/gen_ts_fixture.py ../eri-pi/core/test/fixtures/docs-pack

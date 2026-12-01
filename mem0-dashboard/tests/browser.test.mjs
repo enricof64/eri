@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI's browser in the web chat (SPEC §157.6): `node --test mem0-dashboard/tests/`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

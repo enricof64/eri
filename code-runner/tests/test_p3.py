@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P3 hardening: project context, budget display, error codes, queue
 fairness, restart reconciliation, stale-worktree cleanup, disk guard."""
 import asyncio

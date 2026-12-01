@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # ──────────────────────────────────────────────────────────────────────────────
 # image-smoke.sh SERVICE IMAGE — does the BUILT image actually start?
 #

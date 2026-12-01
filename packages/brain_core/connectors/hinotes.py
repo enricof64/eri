@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """HiNotes — recordings and transcripts from the HiDock voice recorder."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field

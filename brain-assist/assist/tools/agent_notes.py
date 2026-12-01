@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """agent_notes_rewrite (SPEC §422): an agent replaces its own scratchpad notes.
 
 Registered in REGISTRY but NEVER in CANONICAL and hidden from `visible()` (`allow` is False): it is not part of

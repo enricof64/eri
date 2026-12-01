@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → Funzioni («From core to full»): la parte pura
  * (testata in tests/features.test.mjs). I dati sono quelli di

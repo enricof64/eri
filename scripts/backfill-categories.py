@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """One-shot backfill: categorize the legacy uncategorized plain memories.
 
 ~294 memories ingested from Paperless in May 2026 (pre-RAG era) plus a handful

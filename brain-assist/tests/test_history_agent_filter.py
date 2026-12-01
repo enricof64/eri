@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §432: `agent` filter on the chat lists (`meta.agent_id`; `none`/`eri` = the assistant itself).
 Fictional users only."""
 import pytest

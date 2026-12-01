@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Pill tool profiles (SPEC §189.30): a closed, task-shaped tool set for a pill
 opened from a specific place.
 

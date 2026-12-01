@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The quick bar of the ERI Chat desktop app (SPEC §560), page side.
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :core:wiki — the native wiki of ERI (SPEC §806, W10), shared by Android and iOS: the model of the server's
 // `/v1/wiki/*` contract, `WikiApi` (the same host/token/error machinery as the other clients of :core:network),
 // the pure logic ported from the dashboard (tree, wikilinks, search chips, error mapping), a small offline cache

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-api's code as text: server.py plus the mem0api/ package.
 
 Some tests check mem0-api by reading its source (ast, regex, exec of single

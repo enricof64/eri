@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The assistant's name, as decided by the server (brain-assist /v1/me →
  * `assistant_name`: ASSISTANT_NAME or Sistema → Istanza). Never written in the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`save_skill` (SPEC §159): ERI saves, or improves, one of the person's
 procedures during a turn. The gate is `learn.save`.
 

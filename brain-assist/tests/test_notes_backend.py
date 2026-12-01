@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Which store a person's notes are in (SPEC §243): the selector never loses a person's notes.
 
 The contract says a note missing from the list was deleted, so a selector that

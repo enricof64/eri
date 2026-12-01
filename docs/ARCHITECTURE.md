@@ -136,7 +136,7 @@ Discussions are off at the start.
 | `mem0-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory, and for coding sessions + the code graph | |
 | `packages/brain_core/` | Shared library: `auth/`, `scopes/`, `connectors/` (one file per service, no registry to edit), `broker.py`, `connector_crypto.py`, `db/migrations/` (+ `rollback/`), `retrieval/`, `facts/`. **Libraries must not import services** | `packages/README.md`, `connectors/CONTRIBUTING.md` |
 | `shared/` | Modules copied into several images (`rest_auth.py`, `brain_auth.py`, `brain_oauth.py`) and `board-golden/` (a fixture read by Python, JS and Kotlin) | |
-| `chef-agent/`, `finance-agent/`, `health-agent/` | OpenAPI **tool servers** behind the specialised agents (experimental) | `docs/dev/tool-servers.md` |
+| `integrations/{mealie,wealthfolio,open-wearables}/` | OpenAPI **tool servers** (`server/`) behind the specialised agents (experimental) | `docs/dev/tool-servers.md` |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: session runner and policy, the per-prompt sandbox image (with `pi-advisor/`), the Docker API allowlist proxy | ADR 0004, 0005, SPEC §25, §27 |
 | `browser-agent/` | ERI's headless browser (Playwright) and its egress proxy | ADR 0009 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** | |
@@ -162,7 +162,7 @@ Discussions are off at the start.
 | `docs/adr/` | Architecture decision records (0001 to 0009 so far) |
 | `docs/design/` | Design notes written before big changes |
 | `.github/` | Workflows, `images.json` (service to Dockerfile inputs), `android-apps.json`, `scripts/` (gates), pins allowlist, PR template |
-| `scripts/` | `precheck.sh`, `merge-train.py`, spec tools (`spec-new.py` ...), i18n and UI linters, migration gate, backups and cron jobs, `privacy-guard/` |
+| `scripts/` | `precheck.sh`, spec tools (`spec-new.py` ...), i18n and UI linters, migration gate, backups and cron jobs, `privacy-guard/` |
 | `tests/` | Repo-level tests for `shared/`, scripts and cross-service rules (42 test files) |
 | `i18n/` | Central translation sources (`i18n/src/<lang>/<domain>.json`), config and baseline; Weblate setup in `weblate/` |
 | `install/`, `install.sh` | Install, upgrade and hardening scripts, post-install smoke checks |
@@ -251,7 +251,6 @@ How that shows up in the code (check each before relying on it):
 | privacy-guard | `scripts/privacy-guard/`, `.privacy-guard.json`, `.github/workflows/privacy.yml` | in `precheck.sh` |
 | i18n | `node scripts/i18n-lint.mjs`, `i18n-check.mjs`; guide `docs/i18n.md` | |
 | Runner guard | `.github/scripts/runner-guard-check.py`: every `runs-on` has the fork fallback, no `pull_request_target`, no literal `self-hosted` | in `precheck.sh` |
-| Merge train | `scripts/merge-train.py`, `.github/workflows/merge-train.yml`; maintainers only | `docs/dev/ci-policy.md` |
 | Image catalog | `.github/images.json` (a Dockerfile `COPY` missing here fails `tests/test_image_catalog.py`) | |
 
 ## 8. The ten "hot" files

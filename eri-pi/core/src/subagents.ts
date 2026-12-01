@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Sub-agents: the `task` tool hands a piece of work to a CHILD `eri` that runs
  * in its own process, its own context window and its own (unsaved) session,

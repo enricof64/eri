@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Backups of a person's OWN agents (SPEC §186): a versioned bundle file to
 export and import, and the automatic copy in the person's own Nextcloud.
 

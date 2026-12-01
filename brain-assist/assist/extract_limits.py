@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Limits of `estrai_da_documenti` (SPEC §120): web settings first, env as default.
 
 The owner edits them in the web settings (dashboard «Sistema», mem0-api

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Guard against published ports and secret defaults that reach the LAN (issue #380).
 
 When the manual path (cp .env.example .env) is used, the dashboard admin port
@@ -13,11 +14,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_BY_DESIGN = {
-    ("brain-auth", "4180"),
-    ("brain-mcp-oauth", "8766"),
-    ("coding-mcp-oauth", "8766"),
-}
+# Nothing is public by design any more (SPEC §788): the `auth` profile ports bind loopback too, and a
+# proxy on another host sets SB_AUTH_PORT & co. on purpose (docs/operate/hardening.md).
+PUBLIC_BY_DESIGN = set()
 VAR = re.compile(r"\$\{(\w+)(?::([-?])([^{}]*))?\}")
 
 

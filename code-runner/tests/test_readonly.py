@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """readonly.classify: which shell commands skip the approval (SPEC §27.8).
 
 Two tables per flavour: commands that MUST be auto-approved and commands that

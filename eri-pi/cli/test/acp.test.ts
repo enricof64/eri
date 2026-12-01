@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `eri acp`: the translation between the Agent Client Protocol and eri's RPC mode, with a stand-in child. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

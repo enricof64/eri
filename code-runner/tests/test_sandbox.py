@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The sandbox `docker run` argv: hardening, network, mounts."""
 from code_runner import config, sandbox
 from code_runner.engine import PiEngine

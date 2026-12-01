@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The weekly review: evidence → recurring problems → proposals → digest (SPEC §168).
 
 Fictional people only (alice, bob); the summary model is the fake LLM.

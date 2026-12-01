@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! The desktop products built from this one codebase (SPEC §289).
 //!
 //! ONE table, so a new app (ERI Note, ERI Task) is a new entry plus a

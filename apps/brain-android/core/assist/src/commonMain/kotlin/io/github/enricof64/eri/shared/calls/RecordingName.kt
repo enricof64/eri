@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.shared.calls
 
 /** Direzione della chiamata, come la scrive il registratore nel nome del file. */

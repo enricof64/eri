@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The mem0 client (with the extraction guards) and the Postgres connection."""
 
 import json

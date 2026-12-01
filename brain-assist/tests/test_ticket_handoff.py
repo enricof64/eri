@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §427: hand-off records on tickets, brain-assist's half. Flag AGENT_HANDOFF_RECORD off = every route 404 and
 the other ticket routes untouched. On: the target must be an agent the caller may consult; the assignee reports

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Agent triggers (SPEC §426/§428): the pure part of the Studio «Triggers» panel, no DOM and no i18n import,
 // so `node --test mem0-dashboard/tests/` can run it. Nothing here decides anything: the mode (shadow or on), the
 // limits and every refusal are the server's; this only shapes what it sent and what the person typed.

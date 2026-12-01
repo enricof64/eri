@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """privacy-guard runs in the runner before every push and every draft PR
 (docs/dev/privacy-guard.md): the host's git hooks never run here (#380).
 All values are invented."""

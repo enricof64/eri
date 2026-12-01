@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Client for the app's «services» sections (2026-10-07): Finance (Wealthfolio),
 Health (Open-Wearables), Wiki (SiYuan, read-only), Weather (Open-Meteo).
 

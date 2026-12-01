@@ -1,4 +1,4 @@
-module github.com/EnricoFerrero64/second-brain/wa-bridge
+module github.com/enricof64/eri/wa-bridge
 
 go 1.27.1
 

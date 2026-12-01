@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Live Brain View routes (SPEC §221): the SSE stream and the memory -> node resolver.
 
 Served and authorized by brain-assist exactly like the chat: the dashboard calls

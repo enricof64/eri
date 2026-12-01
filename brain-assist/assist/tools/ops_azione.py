@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """azione_server: WRITE actions on the host, only after the owner's
 approval on the phone (P9 ops, 2026-10-07). Logic and security in
 `assist/approvals.py`; here only the tool for the model.

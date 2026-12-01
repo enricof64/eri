@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Host platform profiles for the bind checks (eri-pi/core/policy/platforms.json).
 
 `unraid` must forbid EXACTLY the paths that were hard-coded before #378;

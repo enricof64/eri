@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Short-lived cache of the phone's calendar events (see the package doc).
 
 In memory only, one entry per user, replaced by every upload. Expired

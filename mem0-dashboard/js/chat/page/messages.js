@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Message rendering of the Chat page: bubbles, outcome chips, cost, reasoning and model pickers, step timeline (SPEC §23), sources and the streaming bubble.
  */

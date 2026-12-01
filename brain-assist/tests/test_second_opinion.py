@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A second opinion inside ERI Chat (SPEC §193.2): another model — an API model of the person's — gives an
 independent opinion on the conversation; the answer joins the chat labelled with the model's name, the
 conversation's own model is untouched, the cost is recorded, nothing happens until the person asks.

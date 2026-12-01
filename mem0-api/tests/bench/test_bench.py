@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Memory benchmark (SPEC §265). CI-light: HashEmbedder, synthetic corpus, the real routes, no network.
 
 Asserts only what must ALWAYS hold (isolation, supersession correctness, determinism, corpus shape): the quality

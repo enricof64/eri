@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """DCO check (CONTRIBUTING.md, file DCO): commits by anyone but the repository
 owner and bots must carry a `Signed-off-by:` line with the author's own e-mail.
 
@@ -62,7 +63,7 @@ def verdict(commits: list[dict], owner: str, owner_id: str) -> list[str]:
         signed = {m.group(2).lower() for m in SIGN.finditer(c["commit"]["message"])}
         if email not in signed:
             subject = c["commit"]["message"].splitlines()[0][:70]
-            problems.append(f"{sha} «{subject}» by <{email}> has no `Signed-off-by: Name <{email}>` line")
+            problems.append(f"{sha} '{subject}' by <{email}> has no `Signed-off-by: Name <{email}>` line")
     return problems
 
 SESSION_LINK = re.compile(r"(?i)claude\.ai/(?:code/session|chat/)|claude\.ai/\S*session_")
@@ -98,7 +99,7 @@ def hygiene(commits: list[dict], title: str, body: str, owner: str) -> tuple[lis
     """commits: {sha, author_email, committer_email, author_login (may be ''), message}."""
     errs, warns = [], []
     for c in commits:
-        w = f"{c['sha'][:7]} «{c['message'].splitlines()[0][:50] if c['message'] else ''}»"
+        w = f"{c['sha'][:7]} '{c['message'].splitlines()[0][:50] if c['message'] else ''}'"
         e, wn = text_problems(w, c["message"])
         errs += e
         warns += wn

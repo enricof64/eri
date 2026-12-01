@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The space of a request comes from the project it names (SPEC §128): a chat
 folder, a conversation, a Brain project, an ERI Code session on a project —
 no `X-Brain-Space` needed; a header naming another space is a 409.

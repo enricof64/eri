@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat reads GitHub for the person speaking (SPEC §89.6).
 
 Read only: repositories, issues and pull requests. In the personal space,

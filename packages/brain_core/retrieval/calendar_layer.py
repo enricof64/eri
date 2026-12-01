@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Dagli eventi CalDAV normalizzati ai risultati del layer `calendar` di /v1/ask.
 
 Sta qui, e non dentro `mem0-api/server.py`, per la stessa ragione della

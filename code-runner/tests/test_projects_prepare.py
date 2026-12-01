@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project preparation: `prepare_init` and `prepare_clone` for the Nuovo
 progetto flow (SPEC §112). Real git in a tmpdir, no network, fictional
 project «Acme»."""

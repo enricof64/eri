@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Prepara un piano» on a ticket: end-to-end story (SPEC §85, §95.1).
 
 The plan mode for «Fai lavorare ERI»: the session opens in read-only exploration,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for hub permissions (SPEC §42.12)."""
 import os
 import pytest

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline docs search and read (local kiwix-serve 3.x)."""
 from __future__ import annotations
 

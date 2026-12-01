@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Memory provenance and review (SPEC §166): js/tabs/memory-review-model.js
 import test from 'node:test';
 import assert from 'node:assert/strict';

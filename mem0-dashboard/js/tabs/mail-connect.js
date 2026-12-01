@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Settings → Connections → «Mail» (SPEC §311). Everybody's card, about THEIR OWN mailboxes.
  *

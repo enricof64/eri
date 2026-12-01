@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Thinking controls (SPEC §37.3.1): reasoning levels, per-model aliases, and ironic tone."""
 import asyncio
 import json

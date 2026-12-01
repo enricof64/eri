@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """project_diagram / project_diagrams (SPEC §181.17): Archify diagrams from
 the chat. Offered like code_architecture (a work space with ERI Code, no
 closed profile); drawing goes through `code_maps.draw` (the tab's own rules);

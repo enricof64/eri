@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.push
 
 import io.github.enricof64.eri.messaggi.R
@@ -170,13 +171,13 @@ class MessaggiNotifierTest {
     // scritto" — WhatsApp/Element show WHO sent a group message, this did not). Fictional
     // placeholder MXIDs/names only, same convention as this module's own Compose previews. ──────
 
-    private val self = "@enrico:matrix.example.org"
+    private val self = "@alex:matrix.example.org"
     private val edo = "@edo:matrix.example.org"
     private val fra = "@fra:matrix.example.org"
 
     @Test fun groupRoomResolvesTheActualSenderNameAndAvatarFromTheMemberList() {
         val members = mapOf(
-            self to JoinedMember(displayName = "Enrico"),
+            self to JoinedMember(displayName = "Alex"),
             edo to JoinedMember(displayName = "Edo", avatarUrl = "mxc://matrix.example.org/edoAvatar"),
             fra to JoinedMember(displayName = "Fra"),
         )
@@ -193,7 +194,7 @@ class MessaggiNotifierTest {
         // No `m.room.name` (this app's two bridges are not expected to set one for a 1:1 portal —
         // see the function's own doc): the sender IS the room's "other DM member" title, same string.
         val members = mapOf(
-            self to JoinedMember(displayName = "Enrico"),
+            self to JoinedMember(displayName = "Alex"),
             edo to JoinedMember(displayName = "Edo", avatarUrl = "mxc://matrix.example.org/edoAvatar"),
         )
         val identity = MessaggiNotifier.resolveNotificationIdentity(
@@ -210,7 +211,7 @@ class MessaggiNotifierTest {
         // mautrix's `private_chat_portal_meta`) — without this guard, a plain `roomName != null`
         // check would double-label a 1:1 as "Edo: Edo" instead of just "Edo".
         val members = mapOf(
-            self to JoinedMember(displayName = "Enrico"),
+            self to JoinedMember(displayName = "Alex"),
             edo to JoinedMember(displayName = "Edo (WA)", avatarUrl = "mxc://matrix.example.org/edoAvatar"),
         )
         val identity = MessaggiNotifier.resolveNotificationIdentity(
@@ -228,7 +229,7 @@ class MessaggiNotifierTest {
         // MXID, never by position in the map.
         val members = mapOf(
             "@whatsappbot:matrix.example.org" to JoinedMember(displayName = "WhatsApp bridge bot"),
-            self to JoinedMember(displayName = "Enrico"),
+            self to JoinedMember(displayName = "Alex"),
             edo to JoinedMember(displayName = "Edo", avatarUrl = "mxc://matrix.example.org/edoAvatar"),
         )
         val identity = MessaggiNotifier.resolveNotificationIdentity(
@@ -245,7 +246,7 @@ class MessaggiNotifierTest {
         // the title, there is no positive evidence of a second person to show separately — the
         // notification still reads fine (sender name == title), just without the
         // conversationTitle/sender-prefix group layout.
-        val members = mapOf(self to JoinedMember(displayName = "Enrico"), edo to JoinedMember(displayName = "Edo"))
+        val members = mapOf(self to JoinedMember(displayName = "Alex"), edo to JoinedMember(displayName = "Edo"))
         val identity = MessaggiNotifier.resolveNotificationIdentity(
             roomName = "Regali", members = members, selfUserId = self, senderMxid = "@ghost:matrix.example.org", resolveContact = { null },
         )

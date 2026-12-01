@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * What the shell shows: the sidebar groups, the mobile bottom bar and the
  * «Altro» sheet, for the active space. A pure module with no imports, so the

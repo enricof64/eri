@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Images of the turn (P3 "Eyes"): screenshot, camera, gallery.
 
 Rules:

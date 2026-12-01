@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Entry point of the ingest service (``python ingest.py``).
 
 The implementation lives in the ``ingest_core`` package, one module per

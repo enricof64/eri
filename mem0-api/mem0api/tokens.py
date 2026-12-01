@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """MCP bearer tokens: issue, list, revoke, verify (/v1/mcp-tokens)."""
 
 import hashlib
@@ -55,6 +56,55 @@ def _ensure_mcp_tokens_table():
         _mcp_tokens_ready = True
     finally:
         conn.close()
+
+SERVICE_TOKEN_NAME = "internal-services"
+
+
+def register_service_token(rest_token: str = None, mode: str = None) -> str:
+    """SPEC §788: with REST auth `enforce` the stack's own bearer (BRAIN_REST_TOKEN) must be a row of
+    mcp_tokens, or the containers lock each other out. Register it at start-up: name `internal-services`,
+    scope `all`, no expiry, only the SHA-256 stored.
+
+    Idempotent and never destructive: a row with the same hash or the same name is left alone (an
+    operator-minted `internal-services` token that differs from BRAIN_REST_TOKEN is reported, not replaced).
+    Only in `enforce` (log/off do not need it, so an explicit `log` install is not touched).
+    Returns: registered | present | name-taken | skipped | error."""
+    import logging
+    log = logging.getLogger("mem0-api.service-token")
+    if mode is None:
+        mode = os.getenv("REST_AUTH_MODE") or "enforce"
+    token = (os.getenv("BRAIN_REST_TOKEN") if rest_token is None else rest_token) or ""
+    if mode.strip().lower() != "enforce" or not token.strip():
+        return "skipped"
+    h = hashlib.sha256(token.strip().encode()).hexdigest()
+    try:
+        _ensure_mcp_tokens_table()
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE token_hash=%s", (h,))
+                if cur.fetchone():
+                    return "present"
+                cur.execute("SELECT 1 FROM mcp_tokens WHERE name=%s", (SERVICE_TOKEN_NAME,))
+                if cur.fetchone():
+                    log.warning("REST auth is enforced but the token named %s is not BRAIN_REST_TOKEN: left "
+                                "untouched. If the containers answer 401 to each other, rotate it "
+                                "(docs/operate/hardening.md).", SERVICE_TOKEN_NAME)
+                    return "name-taken"
+                cur.execute(
+                    "INSERT INTO mcp_tokens (name, token_hash, token_prefix, user_scope, expires_at, created_by) "
+                    "VALUES (%s,%s,%s,'all',NULL,'system') ON CONFLICT DO NOTHING",
+                    (SERVICE_TOKEN_NAME, h, token.strip()[:8]))
+            log.warning("REST_AUTH_MODE is enforce (the default since SPEC §788): registered BRAIN_REST_TOKEN as "
+                        "the token %s. Clients without a bearer token now get 401; an explicit "
+                        "REST_AUTH_MODE=log in .env keeps the old behaviour.", SERVICE_TOKEN_NAME)
+            return "registered"
+        finally:
+            conn.close()
+    except Exception as e:  # noqa: BLE001 - never stop the API from starting
+        log.warning("could not register the service token: %s", type(e).__name__)
+        return "error"
+
 
 class TokenCreateRequest(BaseModel):
     name: str

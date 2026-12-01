@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/github-hook-ranges.py: the public proxy's GitHub webhook ranges (SPEC §70)."""
 import importlib.util
 import json

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Il piano dello script di migrazione scripts/relabel-ownership.py.
 
 Solo le parti pure: chi va dove, quando si cancella invece di rietichettare,

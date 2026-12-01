@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Notes as Markdown: export, import and a one-way mirror (SPEC §784.2b).
 
 ERI keeps no live «Markdown folder» backend: the notes contract says a note missing from

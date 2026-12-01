@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §425: the roster with live status and the home channel. The state is derived from rows that exist (never
 written by a model), `GET /v1/agents/roster` is not shadowed by `/v1/agents/{id}`, a person sees only their own

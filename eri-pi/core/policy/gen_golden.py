@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regenerate golden.jsonl: the shared test vectors of the tool-call policy.
 
 Each line is one tool call and the decision of code-runner's `policy.py`

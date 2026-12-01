@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Document classifier: decides what the distiller may do with a document BEFORE any fact is extracted.
 
 Two stages. (1) `heuristics()`: free, deterministic signals (path, extension, source, structure, statistics) that settle

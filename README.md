@@ -426,9 +426,9 @@ change between releases.
 
 | Agent | Tool server | What it does |
 |---|---|---|
-| **Chef** *(experimental)* | [`chef-agent/`](chef-agent/) | A sous-chef on [Mealie](https://mealie.io/): recipes, meal plan, shopping list, scaling and cooking arithmetic, a cited cooking manual, recipes read from a video link (§30) |
-| **Finance** *(experimental)* | [`finance-agent/`](finance-agent/) | Portfolio from [Wealthfolio](https://wealthfolio.app/), cash flow from a bank-transactions table read through a `SELECT`-only role, what-if arithmetic; one write (record an activity), always confirmed |
-| **Health** *(experimental)* | [`health-agent/`](health-agent/) | Sleep, HRV, activity and trends from Open Wearables (optionally fed by `noop-bridge`), lab results, medications and supplements with interaction checks, a cited health manual, deterministic symptom triage. Per-person data encrypted at rest (AES-256-GCM, per-person derived keys) ([README](health-agent/README.md)) |
+| **Chef** *(experimental)* | [`integrations/mealie/`](integrations/mealie/) | A sous-chef on [Mealie](https://mealie.io/): recipes, meal plan, shopping list, scaling and cooking arithmetic, a cited cooking manual, recipes read from a video link (§30) |
+| **Finance** *(experimental)* | [`integrations/wealthfolio/`](integrations/wealthfolio/) | Portfolio from [Wealthfolio](https://wealthfolio.app/), cash flow from a bank-transactions table read through a `SELECT`-only role, what-if arithmetic; one write (record an activity), always confirmed |
+| **Health** *(experimental)* | [`integrations/open-wearables/`](integrations/open-wearables/) | Sleep, HRV, activity and trends from Open Wearables (optionally fed by `noop-bridge`), lab results, medications and supplements with interaction checks, a cited health manual, deterministic symptom triage. Per-person data encrypted at rest (AES-256-GCM, per-person derived keys) ([README](integrations/open-wearables/README.md)) |
 | **Agenda** | built into brain-assist | Morning brief, free slots, events and tasks, meeting prep (§35) |
 | **Media** | `media-agent` — separate project, not in this repository | Films, series, music and downloads across Jellyfin and the *arr stack; brain-assist already supports it as a broker client (§31.4) |
 
@@ -847,7 +847,7 @@ Concretely, in rough order of usefulness:
 3. **New agents.** A tool server that verifies the broker's signed identity and
    works with the caller's own credentials —
    [`integrations/broker-example/`](integrations/broker-example/) is the
-   smallest one, `chef-agent/` a complete one.
+   smallest one, `integrations/mealie/` a complete one.
 4. **A third language.** The dashboard is fully localised in English and
    Italian, with a linter in CI that fails on a missing key. Adding a language
    is a JSON file and an entry in the picker; [`docs/i18n.md`](docs/i18n.md) §4

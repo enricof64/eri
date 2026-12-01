@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §480: the `eri` CLI's advisor and its budget view, on the relay.
 

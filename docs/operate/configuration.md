@@ -41,7 +41,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on mem0-api /v1/internal/* besides BRAIN_REST_TOKEN |
-| `REST_AUTH_MODE` | no | `log` (compose); `./install.sh` sets `enforce` on a fresh install | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
+| `REST_AUTH_MODE` | no | `enforce` (SPEC §788; an explicit value wins; `./install.sh` starts in `log` and switches after probing) | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
 | `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on mem0-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
 | `ERI_ALLOW_WEAK_SECRETS` | no | (unset) | `1` lets `./install.sh` keep internal secrets that are examples or weak (shorter than 16 characters, `changeme`…) instead of refusing. Throw-away test stacks only |
 | `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Trust X-Forwarded-Email; keep 0 until an authenticating proxy is in front of the API |
@@ -210,6 +210,9 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `OIDC_SUB_MAP` | no | (empty) | Provider subject id to user; checked first |
 | `OIDC_SCOPE_MAP` | no | (empty) | E-mail to scope; checked after the registry |
 | `OIDC_REQUIRE_SUB` | no | `0` | 1 = only OIDC_SUB_MAP counts |
+| `OIDC_EMAIL_DOMAINS` | profile `auth` | (unset: nobody signs in) | E-mail domains oauth2-proxy accepts, comma separated; `*` = any address the provider vouches for, only on purpose |
+| `OIDC_REQUIRE_VERIFIED_EMAIL` | no | `1` | MCP OAuth fronts refuse a token with `email_verified: false`; `0` = old behaviour |
+| `SB_AUTH_PORT`, `SB_MEM0_MCP_OAUTH_PORT`, `SB_CODING_MCP_OAUTH_PORT` | no | `127.0.0.1:4180` / `127.0.0.1:8777` / `127.0.0.1:8778` | Publish spec of the `auth` profile ports; use `<host-ip>:<port>` for a proxy on another host ([hardening](hardening.md)) |
 | `OIDC_DEFAULT_SCOPE` | no | (empty) | Scope of unmapped identities; empty (recommended) = 401 |
 | `ASSIST_LAN_EMAIL` | no | (empty) | Registered e-mail that LAN visitors chat as (off by default) |
 | `ASSIST_LAN_IDENTITY` | no | `0` | brain-assist side of the LAN identity; both settings are needed |
@@ -596,6 +599,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Device-token database, delivery TTL, devices per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
+| `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (AGPL-3.0 section 13): `/v1/about` of mem0-api and the RAG API. Set it to your fork if you modify ERI |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
 | `CODING_DISPLAY_NAME` | no | `ERI Coding` | Name the coding MCP presents itself with (OAuth metadata) |
 | `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where mem0-api, mem0-mcp, mem0-ingest and brain-assist reach the RAG service |
@@ -618,7 +622,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 
 ## finance-agent: your own tax profile
 
-The packaged «ERI Finance» preset (`finance-agent/agent/eri-finance.json`) is
+The packaged «ERI Finance» preset (`integrations/wealthfolio/agent/eri-finance.json`) is
 generic: it asks for, or looks up, the user's country of tax residence and the
 wrappers they use, and never assumes one country's rules. To ship your own
 profile without putting it in the repository, keep a local copy of the preset
@@ -627,7 +631,7 @@ outside it and point the services at it:
 | Where | Variable | What it does |
 |---|---|---|
 | brain-assist | `AGENT_PRESETS_DIR` | `:`-separated preset folders, first match wins: e.g. `/app/presets-local:/app/presets`, with your `eri-finance.json` mounted read-only in `/app/presets-local` |
-| `finance-agent/scripts/register.py` | `FINANCE_AGENT_FILE` | Path of the preset the script registers (default: the generic one) |
+| `integrations/wealthfolio/scripts/register.py` | `FINANCE_AGENT_FILE` | Path of the preset the script registers (default: the generic one) |
 | finance-agent | `FINANCE_FIRE_NOTE` | Note appended to `simula_fire` (default: generic, about public pension and taxation where you live) |
 | finance-agent | `FINANCE_REBALANCE_NOTE` | Note appended to `simula_ribilanciamento` (default: generic, about taxes and wrappers) |
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ingest suite: TestOwnerRouting"""
 from __future__ import annotations
 

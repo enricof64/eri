@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Graph v2 (SPEC 808): the pure part of the 3D view. No DOM, no imports, no WebGL, so it runs under node.
  *

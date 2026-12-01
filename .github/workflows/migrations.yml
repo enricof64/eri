@@ -1,15 +1,15 @@
-# Migrazioni su un Postgres vero: tutte su (due volte, per l'idempotenza), poi
-# ogni rollback dal più recente, con lo schema confrontato a ogni passo, poi su
-# di nuovo. Il cancello veloce (ogni migrazione ha un down o dichiara perché
-# no) è nel job Gates di checks.yml; questo è il collaudo lento.
+# Migrations on a real Postgres: all up (twice, for idempotency), then
+# every rollback from the most recent, with the schema compared at each step, then up
+# again. The fast gate (every migration has a down or declares why
+# not) is in the Gates job of checks.yml; this is the slow test.
 #
-# Il Docker dei runner è remoto (dind): nessun bind mount, lo SQL entra con
-# `docker exec -i psql` da stdin. Il contenitore è usa e getta (memoria
-# limitata, nessuna porta, rimosso a fine prova); l'immagine è quella del
-# compose, con lo stesso digest. Non tocca nessun database vero.
+# The runners' Docker is remote (dind): no bind mounts, the SQL goes in with
+# `docker exec -i psql` from stdin. The container is disposable (limited
+# memory, no ports, removed at the end of the test); the image is the one in the
+# compose file, with the same digest. It touches no real database.
 #
-# Quando: PR che toccano le migrazioni o questo collaudo, e a mano. Non è nel
-# cancello «Checks result» di pr.yml (come install-smoke.yml).
+# When: PRs that touch the migrations or this test, and by hand. It is not in the
+# "Checks result" gate of pr.yml (like install-smoke.yml).
 name: Migrations roundtrip
 
 on:
@@ -23,7 +23,7 @@ on:
       - docker-compose.yml
       - .github/workflows/migrations.yml
   workflow_dispatch:
-  # Called by merge-train.yml on the merged tree (docs/dev/ci-policy.md).
+  # Callable from another workflow.
   workflow_call:
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
-      - name: Cancello
+      - name: Gate
         run: python3 scripts/migrations_gate.py
-      - name: Su, giù, su
+      - name: Up, down, up
         run: python3 scripts/migrations_roundtrip.py

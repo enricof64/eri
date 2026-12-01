@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Distillation of documents into long-term memories (weekly curator and per-document distillation)."""
 
 import json

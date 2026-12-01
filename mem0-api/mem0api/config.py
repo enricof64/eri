@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Environment configuration of mem0-api: service URLs, owners, connector catalog."""
 
 import os
@@ -108,3 +109,7 @@ _WF_PASSWORD_FILE = os.getenv("WEALTHFOLIO_PASSWORD_FILE", "/data/kuzu/.wealthfo
 # Name under which the installation presents itself (OpenAPI title, /v1/about, OAuth resource
 # of mem0-mcp). It used to be hard-wired to the author's server name.
 BRAIN_DISPLAY_NAME = (os.getenv("BRAIN_DISPLAY_NAME") or "ERI Brain").strip()
+
+# AGPL-3.0 section 13 source offer: where users of this network service can get the
+# corresponding source (a fork that modifies ERI points this at its own copy).
+ERI_SOURCE_URL = (os.getenv("ERI_SOURCE_URL") or "https://github.com/enricof64/eri").strip()

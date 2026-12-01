@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** The cost segment (SPEC §776): paid / local / unknown / server, never a made-up price. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

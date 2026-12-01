@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """MCP tools as orchestrator tools.
 
 Every enabled tool of a connected server becomes a `ServerTool` named

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Provider catalog validity + the auth strategy interface."""
 import json
 import sys

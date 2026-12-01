@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * «Sposta in…» — moving a project to another space (SPEC §57): pure logic,
  * no DOM, no fetch. The rules are the server's (an owner or admin of BOTH

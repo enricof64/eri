@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Impostazioni → I miei collegamenti → «ERI Code: GitHub e Forgejo».
  *

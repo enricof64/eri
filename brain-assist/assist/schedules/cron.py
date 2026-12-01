@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Five-field cron expressions and the presets of the UI, timezone-aware.
 
 `minute hour day-of-month month day-of-week`, with `*`, lists, ranges, steps

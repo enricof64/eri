@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tab Messaggi — the SMS an ERI Messaggi app copied from its own phone to the server (SPEC §360.7):
  * the conversations that exist on the phone, per signed-in person, next to the other chats.

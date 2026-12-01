@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tool execution: argument parsing, the guarded `_exec_tool` entry point, device-tool
 round trips, idempotency settlement and the per-turn tool visibility checks."""
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Chat turns outlive their WebSocket (SPEC §16.8): a disconnect does not
 cancel a `chat`/`api` turn, a reconnecting client re-attaches with `attach`,
 and a turn that ends with nobody attached is notified. The Assist keeps the

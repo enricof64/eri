@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Converting a personal folder to a work project — brain-assist (SPEC §98.4).
 
 Test the `POST /v1/history/projects/{pid}/convert` endpoint: a personal chat

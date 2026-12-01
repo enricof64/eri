@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §169: every brain-assist path the dashboard calls must pass nginx's
 // `/assist/v1/` allowlist — and must be a real brain-assist route.
 //

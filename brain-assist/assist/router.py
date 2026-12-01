@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fast turn router (SPEC 1.4): rules + keywords.
 
 The tools offered are ALWAYS all those of `CANONICAL` that are registered, plus

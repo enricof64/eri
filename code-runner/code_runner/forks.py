@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Local forks of a project: linked worktrees and clones of the same remote (SPEC §86).
 
 A "fork" is a working copy of a project that is not the project itself:

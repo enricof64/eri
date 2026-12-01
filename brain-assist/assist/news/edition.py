@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI News edition: what goes in the morning/evening newsletter, and how it is written.
 
 Selection is editorial, not a ranking cut: the same news told by several

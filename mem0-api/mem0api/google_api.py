@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Talking to Google: OAuth (web flow, PKCE), token refresh, revoke, calendar list.
 
 Rules this module keeps (SPEC: Google calendar mirror):

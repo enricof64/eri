@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Files a skill bundles (SPEC §184): fetched with a GitHub skill folder as
 text data, reviewed, stored, listed, read by ERI on request, sent to ERI Code.
 No network: the HTTP fake and a stub resolver. Fictional people (alice =

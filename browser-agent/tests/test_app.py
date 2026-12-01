@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The API's auth and owner isolation, with a fake manager (no Chromium)."""
 import pytest
 from fastapi.testclient import TestClient

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Instance settings as brain-assist sees them (SPEC: Sistema → Istanza).
 
 The values saved from the dashboard live in mem0-api

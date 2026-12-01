@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Assistant dock — text conversation in the third column, and on
  * mobile the «ERI» tab that takes its place (redesign 2026-10, step 4).

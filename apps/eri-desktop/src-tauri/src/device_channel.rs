@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! The native device channel (computer use, phase 2). OFF by default.
 //!
 //! The app opens its OWN WebSocket to the server (`/assist/v1/desktop/ws`), separate from every web page, and registers the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Credential hand-off: the cryptography and the origin rules (SPEC §232).
 
 Pure functions, no browser, no network: the protocol of

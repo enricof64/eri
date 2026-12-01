@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.shared.download
 
 // «Solo Wi-Fi» deciso sulla rete VERA, non su quella che Android dichiara attiva.

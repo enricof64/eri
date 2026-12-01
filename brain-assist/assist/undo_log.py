@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Undo log, PHASE 0: record and measure, never undo (SPEC §235, docs/design/2026-11-15-action-undo-log.md).
 
 For every effectful tool call that goes through the dispatcher (`orchestrator._exec_tool`) one

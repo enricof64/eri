@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Sources footer from the tool log (SPEC 781.7): deterministic, not written by the model."""
 import importlib.util
 import os

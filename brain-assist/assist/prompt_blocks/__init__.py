@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """On-demand prompt blocks (issue #354): instructions ERI reads only when it
 needs them, never in the base prompt.
 

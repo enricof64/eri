@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Weekly proactive digest: scans memories + recent journal for upcoming
 deadlines, payments and commitments, writes the digest as a journal entry
 (tagged 'digest') and pushes an Unraid notification."""

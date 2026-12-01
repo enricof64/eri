@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Chats of every space at once (SPEC §78): ERI Chat's unified «Recenti» and
 «Progetti». Each space is read with its own reach (`history.sees`): another
 member's private chat, a space the person is not in, and anything asked from

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI News storage: one SQLite file (`NEWS_STORE`, default /data/news.sqlite).
 
 - `items`    one row per FreshRSS item and person (the Fever id is per

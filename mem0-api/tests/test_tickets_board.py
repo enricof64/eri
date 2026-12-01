@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project board (SPEC §778): board shape, lazy rank, atomic move, rights, delta, isolation."""
 from __future__ import annotations
 

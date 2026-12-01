@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
@@ -99,7 +100,7 @@ class ChatModelsTest {
         assertEquals(listOf(5 until 10), ranges)
     }
 
-    @Test fun findsAnAtPrefixedNameAsEnricosOwnSentMentionWouldHaveIt() {
+    @Test fun findsAnAtPrefixedNameAsTheOwnersOwnSentMentionWouldHaveIt() {
         val ranges = mentionHighlightRanges("Ciao @Marco, ci vediamo dopo?", listOf(RoomMention("@marco:example.org", "@Marco")))
         assertEquals(listOf(5 until 11), ranges)
     }

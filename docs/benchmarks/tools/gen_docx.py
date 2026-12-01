@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ground-truth fixtures written as DOCX then converted to PDF by LibreOffice
 (the same way Word/LibreOffice PDFs in a real corpus are produced)."""
 import json, sys

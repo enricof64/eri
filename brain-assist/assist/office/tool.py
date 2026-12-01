@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The `create_office_file` server tool (SPEC §435).
 
 The model passes the CONTENT once, as a compact spec; the file is built here,

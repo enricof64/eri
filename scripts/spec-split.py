@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Convert the monolithic docs/brain-assist/SPEC.md into one file per section.
 
     python3 scripts/spec-split.py                  # SPEC.md in the working tree (the old monolith)

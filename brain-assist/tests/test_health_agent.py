@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Health: the preset agent and health-agent's OpenAPI document, checked
 with brain-assist's OWN code paths (agent validation, OpenAPI discovery,
 schema sanitiser, broker declaration), plus the end-of-conversation memory
@@ -17,7 +18,7 @@ from assist.history import service as history
 from assist.mcp_client import broker, openapi, registry
 from assist.tools import REGISTRY
 
-HEALTH = Path(__file__).resolve().parents[2] / "health-agent"
+HEALTH = Path(__file__).resolve().parents[2] / "integrations" / "open-wearables"
 PRESET = json.loads((HEALTH / "agent" / "eri-health.json").read_text(encoding="utf-8"))
 WRITES = {"registra_esami", "elimina_esami", "aggiorna_farmaci_e_integratori", "aggiorna_scheda_salute"}
 WEARABLES = {"stato_salute", "andamento", "allenamenti"}
@@ -53,7 +54,7 @@ def test_preset_is_a_valid_agent(client, fake):
 
 
 def test_health_openapi_document_is_read_by_eri():
-    sys.path.insert(0, str(HEALTH))
+    sys.path.insert(0, str(HEALTH / "server"))
     from health_agent.app import lean_openapi
     doc = lean_openapi()
     assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wearables"]}

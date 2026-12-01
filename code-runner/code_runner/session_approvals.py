@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Asking the owner: auto-approvals, the approval guard, refusals."""
 
 from __future__ import annotations

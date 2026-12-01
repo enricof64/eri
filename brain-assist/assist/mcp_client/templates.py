@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Templates of tool servers for the Agent Studio's «Tool sources» (SPEC §19.8).
 
 A template is a ready-made `POST /v1/mcp/servers` body with a few fields to
@@ -52,7 +53,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "fields": [_f("base", "url", BASE, "http://chef-agent:8000", default="http://chef-agent:8000"),
                 _f("token", "secret", API_KEY, "", required=False)],
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
-     "agent": {"preset": "eri-chef"}, "docs": "chef-agent/docs"},
+     "agent": {"preset": "eri-chef"}, "docs": "integrations/mealie/server/docs"},
     {"id": "eri-finance", "group": "eri", "per_person": True, "emoji": "📈", "name": "ERI Finance", "slug": "finance",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
      "description": {"it": "Patrimonio Wealthfolio e movimenti bancari (servizio finance-agent).",

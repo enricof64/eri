@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: F811
 """SPEC §426: triggers P4 (webhook and event half). Fictional people: alice (the owner), carol.
 

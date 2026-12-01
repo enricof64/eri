@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri remote enable|disable|status` (SPEC §580): the per-machine switch for remote control of this terminal's
  * sessions from the web. Off by default. `enable` is refused without a terminal and with `ERI_TOKEN` from the

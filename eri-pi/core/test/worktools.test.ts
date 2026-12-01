@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** `todo` and `ask_user_question`: state in the session, the question never blocks without a terminal. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

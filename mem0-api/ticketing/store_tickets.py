@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ticket store: ticket rows and the 30-day trash."""
 from __future__ import annotations
 

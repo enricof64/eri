@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The few arguments `eri` handles itself; everything else goes to Pi as is.
  *

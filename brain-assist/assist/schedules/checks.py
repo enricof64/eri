@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Checks before the model for unattended runs (SPEC §424, extends §164's two-stage triage to schedules).
 
 Plain code looks first (calendar of the next 36 h, mail since a cursor, failed jobs, the state of a project's

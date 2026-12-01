@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → I miei collegamenti: the person's own connections (self-service, visible to everyone). */
 import { escHtml, spinner } from '../ui.js';
 import { t } from '../i18n.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Every command (and global-flag) module, imported for its side effect: each one calls `registerCommand` / `registerGlobalFlag` (registry.ts, SPEC §791).
  * A new command = a new file + one line here; the order of the lines does not matter (`order` in the spec does).

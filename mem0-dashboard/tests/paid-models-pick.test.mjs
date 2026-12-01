@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The model picker of the «Modelli API» card (SPEC §194): grouping, filters, what «Salva» will do. Fictional data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';

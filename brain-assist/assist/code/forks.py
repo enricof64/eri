@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Local forks of a project (SPEC §86): worktrees and clones grouped under their
 main project, with their state and a safe cleanup.
 

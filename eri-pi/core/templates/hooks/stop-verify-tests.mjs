@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 // Stop hook: do not let the agent finish while the project's tests are red.
 //
 // In ~/.eri/agent/hooks.json (or, for a trusted folder, <repo>/.eri/hooks.json):

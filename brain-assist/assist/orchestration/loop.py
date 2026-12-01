@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The agentic loop: one LLM step, the `_run` driver (tool rounds, step limits, loop
 guards, verification, summaries) and end-of-turn bookkeeping."""
 from __future__ import annotations

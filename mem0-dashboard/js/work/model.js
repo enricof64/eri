@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Lavoro on the web — the pure rules (no DOM, no fetch, no imports), tested in
  * tests/work.test.mjs. The screens are js/tabs/{lavoro,progetti,ticket,altro}.js

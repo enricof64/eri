@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline routing from a local Valhalla server (route, optimized_route, isochrone,
 the travel-time matrix for `nearby_places`); optional add-on.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Internal server-to-server endpoints (P9 §4.4).
 
 - `POST /v1/internal/push/{route}` — **compatible with Hermes' webhooks**

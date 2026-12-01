@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The native wiki's tools (SPEC §806.10): wiki_search, wiki_read, wiki_list, wiki_link_suggest, wiki_create, wiki_update.
 
 They live in the `wiki` pack (SPEC §180), never in CANONICAL: plain chat pays nothing for them. All of them call

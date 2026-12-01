@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`generate_image`: ERI draws a picture on request (SPEC §711).
 
 Backend-independent on purpose. The tool calls the OpenAI-compatible Images

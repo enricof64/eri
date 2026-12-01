@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P7 «Chiamate»: caller card and recordings → Brain.
 
 Two pieces, decided on 2026-10-06 (requirements, guidelines §5.7):

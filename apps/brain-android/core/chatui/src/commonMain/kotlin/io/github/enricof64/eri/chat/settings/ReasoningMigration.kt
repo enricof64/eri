@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.settings
 
 /** The once-only push of a device's reasoning level to the server (pure; used by the conversation view model). */

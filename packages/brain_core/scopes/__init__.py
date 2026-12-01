@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Visibility resolution for the Second Brain.
 
     from brain_core.scopes import ScopeResolver, SELECT_GRANTS_SQL

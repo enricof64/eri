@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Pi session entries -> the mirror's events (design 2026-11-16 §3.2).
  *

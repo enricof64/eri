@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The ERI connection and the spend, in the terminal's status line (SPEC §480;
  * items 1 and 3 of the QuERI review):

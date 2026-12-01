@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fixes from the 2026-10-23 code review of the ingest (offline, no network).
 
     cd mem0-ingest && python -m pytest test_review_fixes.py -q

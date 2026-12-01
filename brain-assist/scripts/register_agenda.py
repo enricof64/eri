@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Create or update the «ERI Agenda» agent (SPEC §35) from its preset.
 
 Standard library only. Dry run by default: it prints what it would do.
@@ -12,7 +13,7 @@ Standard library only. Dry run by default: it prints what it would do.
   agent, and it always works on THEIR calendar, tasks, mail and Mealie (the
   tools act as the caller). Its tools are built into brain-assist (no tool
   server to register); the ERI Chef operations it reads (menu, shopping list)
-  come from the `chef` server registered by chef-agent/scripts/register.py.
+  come from the `chef` server registered by integrations/mealie/scripts/register.py.
 - Idempotent: an existing agent named «ERI Agenda» of the token's owner is
   updated, not duplicated.
 """

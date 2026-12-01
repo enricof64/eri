@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Live progress list (SPEC §312.5b): the generic «a list with the status of each item» card
  * a tool declares with `display: {type: "progress_list", title, items: [{id, label, sublabel?,

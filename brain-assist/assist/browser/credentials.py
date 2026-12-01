@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Credential hand-off, brain-assist's half: a BLIND relay (SPEC §232).
 
 What this module is, and is not:

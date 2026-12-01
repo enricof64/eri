@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §434: web notifications — the state the person sees, the payload link,
 // the service worker's guarantees. Fictional data only.
 import { test } from 'node:test';

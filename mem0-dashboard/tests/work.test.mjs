@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Lavoro on the web: the shell of a work space and the pure rules of
 // js/work/model.js (SPEC §58–§71). No DOM, no network.
 import test from 'node:test';

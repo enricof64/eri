@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The agent gallery of the web chat (docs/brain-assist/SPEC.md §17.6) — the
  * pure part: search, the «Recenti» / «Tutti» / «Nascosti» sections, the

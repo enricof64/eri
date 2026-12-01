@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Nightly insights (/v1/insights)."""
 
 import os

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Remote control, phase 1 (SPEC §580), against a fake Pi and a fake server: a message from the web starts ONE read-only
  * turn; the terminal's mode and a remembered «yes» never widen it; it is CLI-only and off by default.

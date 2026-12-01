@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Text of an Outlook ``.msg`` file, read with ``olefile`` (BSD-2-Clause).
 
 A ``.msg`` is an OLE compound file; every MAPI property of the message is a

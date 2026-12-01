@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // The session's PR in ERI Code (SPEC §97): chip, «Mergia», «+1 h», limit warnings. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/app/*` tasks of the old app and the share sheet: served from the
 caller's own task store (SPEC §36) in the pre-§36 shape. Fictional data."""
 from conftest import bearer

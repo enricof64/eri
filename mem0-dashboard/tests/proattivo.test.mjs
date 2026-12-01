@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI proattivo (SPEC §164): the settings form round trip and the log grouping.
 import test from 'node:test';
 import assert from 'node:assert/strict';

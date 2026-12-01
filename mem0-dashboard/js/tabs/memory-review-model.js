@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Memory provenance and review — the pure part of the «Memorie» tab
  * (docs/brain-assist/SPEC.md §166). No DOM, no fetch: what a fact's source

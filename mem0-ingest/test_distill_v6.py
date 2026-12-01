@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Distill v6 wiring suite: TestRunWeeklyDistillV6 (fake HTTP, fake model: classifier verdict -> extraction -> gate -> proposals/memories)."""
 from __future__ import annotations
 

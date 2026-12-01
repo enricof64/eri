@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Project registry (/v1/projects): the historical `projects` table, written alongside first-class projects."""
 
 import projects as _projects_api

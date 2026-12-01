@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §263: the composer card's model — fields, chips, undo/redo, the state machine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

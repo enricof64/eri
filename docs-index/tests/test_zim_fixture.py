@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Filter + parse a real (tiny) ZIM written on the fly: 200 question pages, a few assets, redirects."""
 import pytest
 

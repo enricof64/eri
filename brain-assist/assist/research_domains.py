@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Web research domain classification and ranking.
 
 Provides authority-based ranking of URLs for source prioritization.

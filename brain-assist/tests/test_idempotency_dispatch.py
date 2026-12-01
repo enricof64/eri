@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §218: idempotency keys in the real dispatcher (`_exec_tool`), through a
 re-sent turn on the WebSocket and the REST turn, and for phone actions. The
 effectful tool is a fake with a side-effect counter. Fictional data only."""

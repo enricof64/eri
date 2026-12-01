@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The 30-day trash (SPEC §74): retention and the daily purge.
 
 Deleting a ticket, a ticket comment or a chat moves it to the trash; it is

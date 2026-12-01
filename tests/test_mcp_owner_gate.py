@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """MCP servers: owner-only tools and per-caller CRM identity.
 
 Multi-user audit 2026-10-11, findings 6 and 7:

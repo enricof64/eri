@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Project folders in the web chat (docs/brain-assist/SPEC.md §21.7) — the DOM
  * part: the «Cartella Nextcloud» field of the project dialog with its folder

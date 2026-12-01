@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """English-first guard for docs and user-facing catalogues (rule of 2026-11-30).
 
 Everything on GitHub is in English: no Italian twins (``*.it.md``) exist any more.
@@ -11,7 +12,7 @@ Three checks; the first two use a baseline that may only shrink (a ratchet):
 3. Any tracked ``*.it.md`` fails outright (not baselinable): translate or delete it.
 
 Allow-list (never flagged): the data manuals
-``chef-agent|health-agent/*/data/manuale`` (content for the assistant, kept in
+``integrations/*/server/*/data/manuale`` (content for the assistant, kept in
 Italian); the historical Italian SPEC sections 0000-0016 (they carry a banner);
 ``docs/store/`` (store listings are product localisations).
 Standard library only. ``--update`` rewrites the baseline (use it only to

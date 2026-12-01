@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §189.12: online lookup of unknown numbers for ERI Telefono (opt-in, contacts never searched)."""
 import os
 

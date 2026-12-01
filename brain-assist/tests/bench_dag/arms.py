@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The three arms of the benchmark, driving the real orchestrator against a model endpoint.
 
 A  the normal tool loop: ONE `orchestrator.start_turn`, step budget 60 (production value).

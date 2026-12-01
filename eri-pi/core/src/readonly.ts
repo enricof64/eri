@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Read-only shell commands: does this command only READ? (ADR 0004.)
  *

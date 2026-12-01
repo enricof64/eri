@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The composer's menus (SPEC §722): the «+» menu, the model picker with its «Effort» row, and the effort levels.
  * Pure markup builders (no DOM, no page state): the page passes what it knows and keeps the open/closed state;

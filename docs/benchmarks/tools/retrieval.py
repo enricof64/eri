@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Downstream metric: index each extractor's text in a scratch copy of the real
 eri-rag-api (same image, same chunker, same bge-m3 embeddings, same hybrid
 FTS+vector+rerank search) and check that realistic queries find the passage.

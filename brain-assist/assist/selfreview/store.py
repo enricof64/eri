@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The weekly review's state: one SQLite file (`SELF_REVIEW_STORE`, default
 /data/self_review.sqlite), SPEC §168.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Agent Studio — the «Studio» page of the web chat (docs/brain-assist/SPEC.md
  * §17.7, §19.8): the place where people build and manage their agents,

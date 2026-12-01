@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tab Note — the pure part (SPEC §214): grouping, filtering, the attachment
  * images and the conflict rule of the sync model (SPEC §24.3). No DOM, no

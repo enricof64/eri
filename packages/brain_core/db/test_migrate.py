@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unit tests for the migration runner. No live database required.
 
 Everything that touches Postgres goes through a small fake connection

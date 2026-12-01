@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Static checks of migration 0007_tickets and its rollback (SPEC §58).
 
 0007 uses Postgres-only features (a generated tsvector column, regex CHECKs,

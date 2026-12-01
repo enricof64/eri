@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §696: a thinking budget for the LOCAL model, sent as `thinking_budget_tokens` on a streamed step.
 Off by default (THINKING_BUDGET_TOKENS=0): the request is the one it always was."""
 import asyncio

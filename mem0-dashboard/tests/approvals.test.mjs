@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Unit tests of the in-chat approval cards (SPEC §26.3):
 // `node --test mem0-dashboard/tests/`. Fictional data only.
 import { test } from 'node:test';

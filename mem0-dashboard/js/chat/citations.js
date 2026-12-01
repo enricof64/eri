@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Citations of an answer (SPEC §37.1): pure helpers, no DOM, no imports —
  * unit-tested in node (mem0-dashboard/tests/citations.test.mjs).

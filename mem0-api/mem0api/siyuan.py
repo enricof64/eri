@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Owners of SiYuan notebooks (/v1/siyuan/notebooks)."""
 
 import httpx

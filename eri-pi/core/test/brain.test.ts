@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The Second Brain's tools in the terminal (SPEC §482), against a fake server and a fake Pi API.
  */

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tracker sync, OUTBOUND (SPEC §69, design work-phase2 §6.4–§6.8).
 
 * the vendored rules agree with brain_core's;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §153: results live in an open chat, visible progress, sources at the right spot.
 import test from 'node:test';
 import assert from 'node:assert/strict';

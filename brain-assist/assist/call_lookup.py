@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Who is this unknown number? An online spam lookup for ERI Telefono (SPEC §189.12).
 
 `GET /v1/app/caller/lookup?number=` (under the caller-card prefix: `/v1/calls/{cid}` would

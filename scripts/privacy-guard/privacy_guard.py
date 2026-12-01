@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """privacy-guard: keep real personal data out of commits (docs/dev/privacy-guard.md).
 
 One engine, reused by the git hooks, the coding-agent hooks (Claude Code,

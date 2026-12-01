@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §810.6: the agentmemory migration reads a synthetic export, read-only, dry run by default."""
 import importlib.util
 import json

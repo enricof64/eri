@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`POST /v1/text/transform`: «ERI Writing Tools» (SPEC §797), the server half.
 
 One selected piece of text in, the same text transformed out: fix, rewrite, change tone, shorten,

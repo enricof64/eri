@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """More suggestion cards for ERI Messaggi (SPEC §362.7): the calendar card's sibling for everything else a chat can
 ask of the person: a task («ricordami di…», «mi mandi X entro venerdì?»), an important date (a birthday, a deadline).
 Later kinds plug into the same registry (`KINDS`).

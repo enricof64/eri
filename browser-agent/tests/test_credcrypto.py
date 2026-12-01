@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Credential hand-off cryptography and origin rules (SPEC §232), no browser."""
 import json
 import os

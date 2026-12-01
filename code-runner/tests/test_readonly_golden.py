@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The read-only classifier shared with the `eri` CLI (ADR 0004, ADR 0006).
 
 `eri-pi/core/policy/readonly_golden.jsonl` holds the verdict of

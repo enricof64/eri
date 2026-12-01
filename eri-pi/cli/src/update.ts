@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri update [--check]`: the latest eri published by the person's ERI
  * server (plan §8, M1: npm-only). The server publishes `latest.json`

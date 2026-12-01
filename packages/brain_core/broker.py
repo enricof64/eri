@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Verify what Second Brain's broker sends to a tool server (SPEC §32).
 
 For tool servers built for Second Brain (OpenAPI or MCP). On every call

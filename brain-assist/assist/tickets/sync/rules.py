@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The outbound rules of tracker sync that brain-assist needs (SPEC §69).
 
 The same as ``packages/brain_core/scopes/ticket_sync.py`` (the brain-assist

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-api's side of the nightly jobs in work spaces (SPEC §60).
 
 * ``GET /v1/internal/space-scopes``: the active work spaces' scopes, service

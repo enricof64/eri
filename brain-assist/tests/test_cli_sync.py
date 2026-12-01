@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §253: the eri CLI's sessions mirrored read-only (assist/code/cli_sync.py)."""
 import pytest
 

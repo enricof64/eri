@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for research_read module: page reading chain (direct → firecrawl → reader)."""
 import asyncio
 import json

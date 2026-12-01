@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """What the fact_key POLICY rules would have left alive, and a soft way to put it back (SPEC §280, §287).
 
   POST /v1/memories/fact-key-restore?user_id=&dry_run=true   counts per bucket / class / day (never text)

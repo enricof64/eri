@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Stored copies of a chat's attachments, so the person can OPEN what they sent (SPEC attachment viewer).
 
 Until this module the bytes of an attachment lived only in memory for

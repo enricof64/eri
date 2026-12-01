@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat live (SPEC §153): results reach an open chat, a tool's progress on
 its step, sources that open at the passage the answer used. Fictional data."""
 import asyncio

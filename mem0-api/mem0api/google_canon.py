@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Canonical, SEMANTIC form of a calendar series (SPEC §310, two-way sync).
 
 Why this exists: Nextcloud re-serialises every ICS it stores (line folding, property order,

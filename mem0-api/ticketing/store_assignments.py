@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ticket store: hand-off records and event feeds."""
 from __future__ import annotations
 

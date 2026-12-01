@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri key set|rm|status` (SPEC §777): the person's own API keys in the system's secret store.
  *

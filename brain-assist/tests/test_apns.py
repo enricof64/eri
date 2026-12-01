@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """APNs for the iOS apps (assist/apns.py, SPEC §460): registration, per-person isolation,
 the provider token, the payload, the cleanup of dead tokens and the fan-out from
 notify(), all against a fake Apple that records what it receives."""

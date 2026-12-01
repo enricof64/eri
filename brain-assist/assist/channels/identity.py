@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Identity/roles model of the channels (P9, owner's decisions of 06/10).
 
 | Who writes                 | Role           | Brain scope          | Tools                              |

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Settings smoke test (CI job `settings-smoke`, post-deploy live mode): opens EVERY Settings section, EVERY deep link and the chat page
 in headless Chromium and fails on console errors, uncaught exceptions, a visible .settings-err box or the
 texts «Errore nel caricamento» / «is not defined».

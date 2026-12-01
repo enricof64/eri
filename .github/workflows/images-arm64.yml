@@ -1,40 +1,40 @@
-# Immagini linux/arm64 (Apple Silicon, Raspberry Pi, VPS ARM) — #377.
+# linux/arm64 images (Apple Silicon, Raspberry Pi, ARM VPS) — #377.
 #
-# Workflow SEPARATO di proposito. Le immagini amd64 (quelle della produzione)
-# le costruisce e pubblica images.yml, chiamato da pr.yml e publish.yml; questo
-# file non è chiamato da nessuno dei due e non tocca MAI i loro tag:
+# A SEPARATE workflow on purpose. The amd64 images (the production ones)
+# are built and published by images.yml, called by pr.yml and publish.yml; this
+# file is called by neither and NEVER touches their tags:
 #
-#   - non scrive `latest`, `sha-*`, `pr-*` né i tag semver;
-#   - un suo fallimento (QEMU lento, un pacchetto senza wheel arm64, minuti
-#     finiti) non blocca, non salta e non ritarda nessun Publish né deploy;
-#   - sulle PR non gira affatto: la CI delle PR resta com'era.
+#   - it does not write `latest`, `sha-*`, `pr-*` or the semver tags;
+#   - a failure of its own (slow QEMU, a package without an arm64 wheel, minutes
+#     used up) does not block, skip or delay any Publish or deploy;
+#   - on PRs it does not run at all: PR CI stays as it was.
 #
-# Cosa pubblica, per ogni servizio:
-#   <servizio>:arm64-sha-<main>   solo arm64, costruita da questo commit
-#   <servizio>:multiarch          indice amd64 + arm64: l'amd64 è il digest di
-#   <servizio>:multiarch-sha-<main>  `latest` letto all'inizio della run (lo
-#                                 stesso albero del servizio, vedi CATALOGO
-#                                 in images.yml), l'arm64 quello appena fatto
-# install.sh usa `multiarch` sulle macchine arm64 quando c'è, altrimenti
-# ripiega su `latest` emulata o sulla build locale.
+# What it publishes, for each service:
+#   <service>:arm64-sha-<main>   arm64 only, built from this commit
+#   <service>:multiarch          amd64 + arm64 index: the amd64 is the digest of
+#   <service>:multiarch-sha-<main>  `latest` read at the start of the run (the
+#                                 same service tree, see the CATALOGUE
+#                                 in images.yml), the arm64 the one just built
+# install.sh uses `multiarch` on arm64 machines when present, otherwise
+# it falls back to the emulated `latest` or to the local build.
 #
-# Quando gira: a mano (Actions → Images arm64 → Run workflow), il lunedì
-# notte e sui tag di versione. Non dopo ogni merge: con QEMU una run costa
-# decine di minuti di runner ospitato (tempi misurati nel riepilogo).
+# When it runs: by hand (Actions -> Images arm64 -> Run workflow), on Monday
+# night and on version tags. Not after every merge: with QEMU a run costs
+# tens of minutes of hosted runner (times measured in the summary).
 #
-# Runner: ARM64_RUNNER (variabile di repository, lista JSON di etichette).
-# Vuota = `ubuntu-24.04` di GitHub con QEMU. Con un runner arm64 nativo
-# (es. `["ubuntu-24.04-arm"]` quando il repository è pubblico) QEMU non serve
-# e il passo si salta da solo. NON puntarla ai runner self-hosted del server:
-# QEMU registra binfmt_misc nel kernel dell'host (container privilegiato), cioè
-# una modifica alla macchina di produzione.
+# Runner: ARM64_RUNNER (repository variable, JSON list of labels).
+# Empty = GitHub's `ubuntu-24.04` with QEMU. With a native arm64 runner
+# (e.g. `["ubuntu-24.04-arm"]` once the repository is public) QEMU is not needed
+# and the step skips itself. Do NOT point it at the server's self-hosted runners:
+# QEMU registers binfmt_misc in the host kernel (privileged container), i.e.
+# a change to the production machine.
 name: Images arm64
 
 on:
   workflow_dispatch:
     inputs:
       servizi:
-        description: "Servizi da costruire, separati da spazi (vuoto = profilo minimo)"
+        description: "Services to build, separated by spaces (empty = minimal profile)"
         required: false
         default: ""
   schedule:
@@ -46,8 +46,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Una run alla volta; una nuova annulla la vecchia (nessun tag di produzione
-  # in gioco, quindi annullare a metà lascia al massimo un `multiarch` vecchio).
+  # One run at a time; a new one cancels the old one (no production tag
+  # at stake, so cancelling halfway leaves at most a stale `multiarch`).
   group: images-arm64-${{ github.ref }}
   # Never cancel a run on a release tag.
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -55,10 +55,10 @@ concurrency:
 jobs:
   arm64:
     name: Build arm64, smoke test, push
-    # Lunedì e tag solo se c'è un runner arm64 dichiarato (variabile
-    # ARM64_RUNNER): senza, i runner ospitati di GitHub potrebbero non essere
-    # disponibili per il repository, e un job rosso ogni settimana non direbbe
-    # niente di nuovo. A mano parte sempre.
+    # Monday and tags only if an arm64 runner is declared (variable
+    # ARM64_RUNNER): without one, GitHub's hosted runners may not be
+    # available for the repository, and a job that is red every week would say
+    # nothing new. By hand it always starts.
     if: github.event_name == 'workflow_dispatch' || vars.ARM64_RUNNER != ''
     runs-on: ${{ fromJSON(vars.ARM64_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 150
@@ -66,15 +66,15 @@ jobs:
       contents: read
       packages: write
     env:
-      # Profilo minimo di install.sh (docs/install/quickstart.md). I servizi
-      # facoltativi si costruiscono a mano passando `servizi`.
+      # Minimal profile of install.sh (docs/install/quickstart.md). Optional
+      # services are built by hand by passing `servizi`.
       SERVIZI: >-
         ${{ inputs.servizi != '' && inputs.servizi ||
         'mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest eri-coding-mcp' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: QEMU (solo su runner non arm64)
+      - name: QEMU (only on non-arm64 runners)
         if: runner.arch != 'ARM64'
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
@@ -85,17 +85,17 @@ jobs:
         with:
           driver: docker-container
 
-      - name: Login su GHCR
+      - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build → smoke → push (arm64) e indice multiarch
+      - name: Build → smoke → push (arm64) and multiarch index
         env:
           CACHE: gha
-          # Sotto QEMU i servizi partono 5-10 volte più lenti.
+          # Under QEMU the services start 5-10 times slower.
           SMOKE_TIMEOUT: "300"
         run: |
           PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}" .github/scripts/images-arm64.sh $SERVIZI

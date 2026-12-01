@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Repository inventory: which repo of a project is the PRIMARY and which a MIRROR
 (spaces design §2.4, migration step M3b, Phase 1 PR 5, SPEC §52).
 

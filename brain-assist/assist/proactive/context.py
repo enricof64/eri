@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """«Luoghi e tempi» of proactive ERI (SPEC §176): ERI knows where you are
 going and what is next, without becoming server noise.
 

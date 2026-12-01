@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Monthly memory hygiene: LLM reviews all personal memories for duplicates,
 contradictions and stale facts. Writes a report as a journal entry (tagged
 'hygiene') and notifies via Unraid. The review never deletes anything by

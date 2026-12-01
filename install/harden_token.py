@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Helper of install/harden.sh, run INSIDE the containers (stdin, standard library only).
 
     docker compose exec -T mem0-api python - verify < install/harden_token.py

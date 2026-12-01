@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SQLite store of the connected MCP servers (`MCP_STORE`, default
 `/data/mcp.sqlite`). One row per server, with the last discovered tool list
 (already sanitised) so that tools are available right after a restart without

@@ -229,10 +229,14 @@ grant in `CONTRIBUTING.md`.
 
 ## 6. Follow-ups (out of scope of the switch)
 
-1. `/v1/source` endpoint or a footer link offering the source to network users
-   (the AGPL section 13 offer, for our own hosted instances).
-2. SPDX headers / REUSE in one separate sweep (not per-file now: it would
-   conflict with every open PR).
+1. ~~Source offer to network users~~ Done: `GET /v1/about` of mem0-api and of the
+   RAG API return `license` and `source` (`ERI_SOURCE_URL`, default the public
+   repository), and `eri about` prints the same link. Still open: a link in the
+   web UI footer (it touches the dashboard i18n and UI-lint baselines).
+2. ~~SPDX headers~~ Done for first-party source files (`scripts/spdx-headers.py`;
+   `--check` runs in `scripts/precheck.sh` and the `checks` workflow). A full REUSE
+   configuration (`REUSE.toml` for non-source files such as Markdown, JSON, XML
+   and images) is still open.
 3. CLA Assistant, ready to switch on.
 4. Gradle `releaseRuntimeClasspath` report and `COPYING.iOS`-style statement
    before the first iOS store release.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Settings → Features — «Dal core al completo» (SPEC §245).
  *

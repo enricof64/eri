@@ -17,7 +17,7 @@
 # (macOS ad-hoc signed, not notarized: first launch System Settings → Privacy & Security → Open Anyway; the .msi trips SmartScreen)
 # and says so with a warning, it does not fail:
 #   Apple (macOS legs):  APPLE_CERTIFICATE (Developer ID Application .p12, base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY
-#                        («Developer ID Application: Name (TEAMID)») = signed with the hardened runtime;
+#                        ("Developer ID Application: Name (TEAMID)") = signed with the hardened runtime;
 #                        + APPLE_API_ISSUER, APPLE_API_KEY (key id), APPLE_API_KEY_CONTENT (the .p8 text) = notarized and stapled.
 #                        The certificate lives in a throwaway keychain (random password made in the job) that is deleted at the end.
 #   Updater (all legs):  TAURI_SIGNING_PRIVATE_KEY (+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD): signs the update bundles and publishes the
@@ -51,7 +51,7 @@ concurrency:
   # The SAME key for the tag push (`github.ref_name` = the tag) and for a
   # dispatch with `tag` set: they used to differ (`refs/tags/x` vs `x`), so the
   # two paths ran side by side and built the same tag twice. Now the second one
-  # queues, and the «already on the Release» check below makes it a no-op.
+  # queues, and the "already on the Release" check below makes it a no-op.
   group: desktop-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
@@ -118,7 +118,7 @@ jobs:
           EXT: ${{ matrix.ext }}
         run: |
           skip=false
-          # GitHub turns the spaces of an asset name into dots: «ERI.Chat_0.2.0_aarch64.dmg»
+          # GitHub turns the spaces of an asset name into dots: "ERI.Chat_0.2.0_aarch64.dmg"
           prefix="${PNAME// /.}_"
           case "$TAG" in
             desktop-v*)
@@ -169,7 +169,7 @@ jobs:
           set -euo pipefail
           echo "signed=false" >> "$GITHUB_OUTPUT"; echo "notarized=false" >> "$GITHUB_OUTPUT"
           if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_CERTIFICATE_PASSWORD" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
-            echo "::warning title=macOS build NOT signed with a Developer ID::APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD or APPLE_SIGNING_IDENTITY is not set: building AD-HOC signed, not notarized (users need «Open Anyway»)."
+            echo "::warning title=macOS build NOT signed with a Developer ID::APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD or APPLE_SIGNING_IDENTITY is not set: building AD-HOC signed, not notarized (users need 'Open Anyway')."
             exit 0
           fi
           KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
@@ -228,7 +228,7 @@ jobs:
           args=(--config "tauri.${{ matrix.product }}.conf.json")
           [ -f tauri.ci-sign.conf.json ] && args+=(--config tauri.ci-sign.conf.json)
           [ -f tauri.ci-updater.conf.json ] && args+=(--config tauri.ci-updater.conf.json)
-          # an empty APPLE_API_* must not reach the bundler as «set but empty»
+          # an empty APPLE_API_* must not reach the bundler as "set but empty"
           [ -z "$APPLE_API_ISSUER" ] && unset APPLE_API_ISSUER APPLE_API_KEY || true
           tauri build "${args[@]}" --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
       - name: Verify the macOS signature
@@ -256,7 +256,7 @@ jobs:
           cd "apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
           # only THIS product's installer: the bundle directory also holds nothing of the other one, but be exact
           for f in */"${{ matrix.pname }}"_*"${{ matrix.ext }}"; do
-            # GitHub renames «ERI Chat_…» to «ERI.Chat_…»: upload that name and put exactly it in the .sha256,
+            # GitHub renames "ERI Chat_…" to "ERI.Chat_…": upload that name and put exactly it in the .sha256,
             # with no directory, so `shasum -a 256 -c ERI.Chat_….dmg.sha256` works next to the download
             dir=$(dirname "$f"); name=$(basename "$f"); dotted="${name// /.}"
             cp "$f" "$dir/$dotted"

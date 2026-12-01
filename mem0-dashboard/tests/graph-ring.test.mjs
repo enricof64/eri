@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Grafo: the ego ring's rules (js/tabs/graph-ring.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

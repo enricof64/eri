@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Note editor — the pure formatting transforms (SPEC §216). No DOM, no imports:
  * every function takes the text and the selection (`start`/`end` in UTF-16

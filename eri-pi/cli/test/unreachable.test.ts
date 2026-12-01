@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The server is behind a VPN: when it cannot be reached, `eri` says so
  * (VPN), and a run with nothing saved to fall back on stops there instead of

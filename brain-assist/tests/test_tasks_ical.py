@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §36: the iCalendar codec, Task <-> VTODO mapping and recurrence.
 
 Pure functions, no network. The two fixtures are how Apple Reminders and

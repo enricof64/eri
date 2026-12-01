@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Spaces API (SPEC §49, design spaces-and-work §9.1 PR 2), offline.
 
 Two layers:
@@ -369,7 +370,9 @@ GOLDEN_URLS = ("/v1/users/", "/v1/users/?active=true", "/v1/me", "/v1/memory-acc
                "/v1/memory-access/agent-namespaces", "/v1/about", "/v1/mcp-tokens/")
 GOLDEN_CALLERS = ("oidc-alice", "oidc-bob", "bob-token", "alice-token", "service-all",
                   "admin-token", "personal-all")
-ADDITIVE = {"/v1/me": {"spaces", "default_space"}, "/v1/memory-access": {"spaces"}}
+ADDITIVE = {"/v1/me": {"spaces", "default_space"}, "/v1/memory-access": {"spaces"},
+            # Public launch: /v1/about names the licence and the source (AGPL §13).
+            "/v1/about": {"license", "source"}}
 # Present only when work rows exist (SPEC §50): the gateway's list of
 # namespaces a caller may never touch.
 OPTIONAL = {"/v1/memory-access/agent-namespaces": {"blocked"}}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Article images for ERI News (SPEC §100).
 
 Many feeds carry no image. After classification `news-poll` looks at the

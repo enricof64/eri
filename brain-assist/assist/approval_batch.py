@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Batch approvals and the readable outcome (SPEC section «batch approvals»).
 
 Many pending approvals of the SAME conversation (or ERI Code session), the SAME

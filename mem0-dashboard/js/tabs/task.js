@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tab Task — the person's OWN task store (SPEC §36.11): CalDAV on their
  * Nextcloud by default, or their own Vikunja if they linked one (Profili →

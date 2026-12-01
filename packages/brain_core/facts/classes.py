@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The ONE registry of fact classes: what a `fact_key` means and when a new value may retire an old one.
 
 Every class has exactly one SUPERSESSION POLICY:

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Check the SPEC folder (docs/brain-assist/spec/) and generate its index.
 
     python3 scripts/spec-sections.py            # check (CI)

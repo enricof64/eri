@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Permission decisions for tool calls: policy, network access, categories and execution."""
 
 from __future__ import annotations

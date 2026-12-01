@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Regenerate the README diagrams (docs/img/*.mmd -> *-light.svg / *-dark.svg)
 # with mermaid-cli in Docker. Run from anywhere: ./scripts/render-diagrams.sh
 #

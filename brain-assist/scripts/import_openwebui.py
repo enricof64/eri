@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Import an Open WebUI user's custom models (as agents) and chats (as
 conversations) into brain-assist, through its public API (SPEC §17.5).
 

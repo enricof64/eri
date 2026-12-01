@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §97: fewer taps in Auto, longer limits with «+1 h», approvals for the
 session, and the session's PR (status, merge always on the phone, the local
 folder realigned without ever forcing)."""

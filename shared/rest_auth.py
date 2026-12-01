@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Bearer-token auth middleware for the Second Brain REST APIs.
 
 Reuses the mcp_tokens table (show-once sbmcp_* tokens managed from the
@@ -20,7 +21,9 @@ from typing import Callable, Iterable, Optional
 
 log = logging.getLogger("rest_auth")
 
-MODE = os.getenv("REST_AUTH_MODE", "log").strip().lower()
+# SPEC §788: `enforce` unless the operator says otherwise. An EXPLICIT value (`.env`, compose) always wins,
+# so an installation that wrote `log` or `enforce` itself keeps what it wrote. Unset or empty = enforce.
+MODE = (os.getenv("REST_AUTH_MODE") or "enforce").strip().lower()
 CACHE_TTL = 60
 _cache: dict[str, tuple[float, str | None]] = {}
 # Request-local scope, set only after a valid bearer token.

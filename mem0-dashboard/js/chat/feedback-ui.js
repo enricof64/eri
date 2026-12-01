@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * «Non va» dialog (SPEC §152): the optional note, then the automatic
  * diagnosis of that answer (polled while the dialog is open) and its ticket.

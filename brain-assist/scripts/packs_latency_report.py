@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Latency guard of the tool packs on the pill (SPEC §180, P3 rollout).
 
 Reads the per-step telemetry of recorded turns (`meta.trace` of the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """RFC 6764 discovery and the outbound guard modes. No network: servers are
 `httpx.MockTransport` fakes that mimic the layouts that matter."""
 import os

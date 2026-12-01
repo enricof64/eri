@@ -66,7 +66,7 @@ COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/br
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
 COPY brain-assist/presets /app/presets
-COPY chef-agent/agent/eri-chef.json finance-agent/agent/eri-finance.json health-agent/agent/eri-health.json /app/presets/
+COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

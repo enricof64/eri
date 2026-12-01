@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §372: ERI Code's window stays the provider's, but its automatic-compaction threshold is the
 chat's «Finestra di contesto» setting (default 80%), handed to the runner at every start, message
 and model change."""

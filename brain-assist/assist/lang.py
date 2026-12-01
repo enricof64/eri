@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The server's default language: one place, one variable (SPEC §421, i18n).
 
 `ASSIST_LANG` (it|en|fr) decides the language of everything the server says

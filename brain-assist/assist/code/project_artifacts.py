@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A project's artifacts for ERI Code (SPEC §145).
 
 ERI Chat designs (plans, specs as artifacts of a chat filed in a project), ERI

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Unified authorization for the Second Brain services.
 
     from brain_core.auth import Actor, deps

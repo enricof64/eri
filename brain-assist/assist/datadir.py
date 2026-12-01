@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Permissions of the data directory (`/data`, harness review 2026-10-13 §3).
 
 `/data` holds every store of brain-assist: chat history, mail state, MCP

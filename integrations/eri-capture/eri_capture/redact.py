@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Secret and personal-data redaction, applied BEFORE anything is spooled or sent (SPEC §810.4).
 
 The patterns mirror the repo's secret rules (gitleaks defaults) and the classes of the

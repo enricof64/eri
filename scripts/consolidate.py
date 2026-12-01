@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Nightly consolidation — the brain's 'sleep' phase.
 
 Reads yesterday's journal entries and coding sessions, asks the LLM to

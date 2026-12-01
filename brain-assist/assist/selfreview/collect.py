@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Evidence of the week and its deterministic grouping (SPEC §168.2).
 
 Three sources, all already on the server — no model call here:

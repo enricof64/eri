@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """mem0-mcp: count_documents and the filtered list_documents.
 
 Both go to eri-rag-api POST /v1/documents/query with the caller's own

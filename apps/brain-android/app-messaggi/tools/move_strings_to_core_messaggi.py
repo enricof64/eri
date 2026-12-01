@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Move ERI Messaggi's Android strings into the shared Compose resources (SPEC 530).
 
     python3 app-messaggi/tools/move_strings_to_core_messaggi.py            # apply

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Beliefs (SPEC 807 M4): list, confirm into a fact, reject with a tombstone. Off unless BRAIN_BELIEFS_ENABLED.
 
 A belief is a memory with `kind: belief` (see `brain_core.facts.beliefs`). It is written by the reflect step of the

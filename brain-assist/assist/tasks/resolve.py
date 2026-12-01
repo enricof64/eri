@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Which task store a person uses, from THEIR connectors (no names in code).
 
 Order (first match wins):

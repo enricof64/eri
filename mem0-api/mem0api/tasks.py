@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tasks proxy to each person's store through brain-assist (/v1/tasks)."""
 
 import httpx

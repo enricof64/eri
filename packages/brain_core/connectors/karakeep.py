@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Karakeep — bookmarks, text notes and highlights, one document each."""
 
 import hashlib

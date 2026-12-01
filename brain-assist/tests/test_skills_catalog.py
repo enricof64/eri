@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Skills «catalogo» (SPEC §42.8): installed but never listed in the prompt,
 found with `load_skill(query=…)` when the person asks, kept for the rest of the
 conversation; a whole GitHub repository imported as a catalog in one go; bulk

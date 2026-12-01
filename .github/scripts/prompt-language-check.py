@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Model-facing text is English (rule of 2026-10-29).
 
 Prompts, tool descriptions and agent instructions are written in English;
@@ -6,10 +7,10 @@ the model still replies in the user's language (Italian by default, see
 `LANGUAGE` in brain-assist/assist/prompt.py). This check fails on the
 openings that Italian system prompts had («Sei ERI…», «Sei un assistente…»,
 «Sei l'assistente…») in the Python and JSON sources of brain-assist and of
-the packaged agents (`*-agent/agent/*.json`), and in the dashboard's JS
+the packaged agents (`integrations/*/agent/*.json`), and in the dashboard's JS
 (`mem0-dashboard/js`: «Sei …», «Rispondi in italiano»). It also reads the
 descriptions the model sees as tool descriptions: the `summary=` and
-`description=` of the routes and fields of the domain agents (`*-agent/**/*.py`,
+`description=` of the routes and fields of the domain agents (`integrations/*/server/**/*.py`,
 FastAPI/OpenAPI) and the docstrings of their routes. Those must be English.
 Tests are not scanned: a test may quote an old prompt on purpose.
 
@@ -66,15 +67,17 @@ def agent_descriptions(path: Path):
 def files():
     yield from sorted((ROOT / "brain-assist" / "assist").rglob("*.py"))
     yield from sorted((ROOT / "brain-assist" / "presets").glob("*.json"))
-    for agent in sorted(ROOT.glob("*-agent")):
-        yield from sorted((agent / "agent").glob("*.json"))
-        yield from (p for p in sorted(agent.rglob("*.py")) if "tests" not in p.relative_to(agent).parts)
+    for agent in sorted(ROOT.glob("integrations/*/agent")):
+        svc = agent.parent
+        yield from sorted(agent.glob("*.json"))
+        yield from (p for p in sorted(svc.rglob("*.py")) if "tests" not in p.relative_to(svc).parts)
 
 
 def agent_files():
-    for agent in sorted(ROOT.glob("*-agent")):
-        for p in sorted(agent.rglob("*.py")):
-            rel = p.relative_to(agent).parts
+    for agent in sorted(ROOT.glob("integrations/*/agent")):
+        svc = agent.parent
+        for p in sorted((svc / "server").rglob("*.py")):
+            rel = p.relative_to(svc).parts
             if "tests" not in rel and "scripts" not in rel and "data" not in rel:
                 yield p
 

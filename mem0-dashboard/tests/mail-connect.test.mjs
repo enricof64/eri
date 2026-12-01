@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advancedPatch, providerFor, buildConfig, choosable, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify, statusOf, testOutcome }

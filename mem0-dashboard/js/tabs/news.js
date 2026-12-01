@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * News — ERI News (SPEC brain-assist §96): the person's FreshRSS stories,
  * grouped and ranked by brain-assist: a featured story, a compact list, section

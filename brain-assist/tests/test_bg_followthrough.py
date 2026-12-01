@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §151: ERI follows through on its background jobs.
 
 A. a finished job a turn started -> ONE continuation in its chat (not when a

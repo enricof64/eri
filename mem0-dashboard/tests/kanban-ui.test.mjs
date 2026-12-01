@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI Board web renderer (SPEC §778): the menu equivalent of a drag, optimistic move, delta polling and the
 // read-only board, with a fake host and a fake fetch (no browser). The pure rules are in kanban.test.mjs.
 import test from 'node:test';

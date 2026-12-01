@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The server's default language (rule of 2026-11-30): English, `ASSIST_LANG=it` keeps Italian."""
 import pytest
 

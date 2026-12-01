@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Hook adapters for CLIs that call a command with a JSON payload on stdin (SPEC §810.3).
 
 Claude Code and Codex CLI share the shape (`session_id`, `cwd`, `transcript_path`,

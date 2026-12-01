@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for research_report module."""
 import pytest
 from assist.research_report import (

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.data.JoinedRoom
@@ -961,7 +962,7 @@ class RoomAccumulatorTest {
 
     // ── [RoomAccumulator.membersFor] (the composer's "@" autocomplete candidates). ──
 
-    @Test fun membersForExcludesTheBridgeBotEnricoAndHisOwnGhostKeepingOnlyTheRealContact() {
+    @Test fun membersForExcludesTheBridgeBotTheOwnerAndTheirOwnGhostKeepingOnlyTheRealContact() {
         val acc = RoomAccumulator(me)
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_UNNAMED_DM_WITH_OWN_GHOST))
         val members = acc.membersFor("!ownghost-dm:example.org")

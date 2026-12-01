@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """READ-ONLY access to mautrix-whatsapp's own Postgres (`user_portal`,
 `portal`) — same defence-in-depth shape as finance-agent's `txsource.py`,
 because the risk is the same shape: this database is not ours, it belongs to

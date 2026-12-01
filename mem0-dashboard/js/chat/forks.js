@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Local forks of a project (SPEC §86): the model and the HTML shared by the
  * ERI Code picker (js/chat/code-ui.js) and the Lavoro project page

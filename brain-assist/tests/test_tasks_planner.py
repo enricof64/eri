@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §44: «Piano di oggi» (`POST /v1/tasks/plan`) and «Spezza in passi»
 (`POST /v1/tasks/breakdown`), on the fake Nextcloud of test_tasks_caldav.
 

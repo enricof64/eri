@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`load_skill` (SPEC §42, §42.8): ERI reads one of the person's skills.
 
 - `id` — a skill listed under «Skills on request» in the system prompt;

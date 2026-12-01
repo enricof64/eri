@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §180 P0: per-step telemetry, the tool-pack flag (no behaviour yet),
 argument checks, the eval's `use_tool` unwrap and the bundled pilot sets.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P9 — modello identita'/ruoli e canale WhatsApp con un bridge FINTO.
 
 Nessun WhatsApp vero: il sidecar e' simulato da rotte del Fake (host `wa`).

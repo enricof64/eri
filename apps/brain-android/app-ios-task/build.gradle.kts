@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // :app-ios-task — the iOS app of ERI Task as a Kotlin framework (SPEC §231). The engine and the screens are :core:tasks
 // (shared with Android); this module only wires them to the iOS platform (profile storage, Keychain, the SQLite file, the
 // debug launch seam) and exports the framework embedded by the Xcode project in apps/brain-ios. iOS targets only: on Linux

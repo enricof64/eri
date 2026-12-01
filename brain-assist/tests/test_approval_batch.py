@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Batch approvals (SPEC «batch approvals»): one card, one decision call, every item verified alone.
 
 Fictional people only: erin (owner), cleo (another person). The MCP executor and the phone are fakes."""

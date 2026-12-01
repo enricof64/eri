@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """code_architecture tool tests: draw project architecture as Mermaid.
 
 Tests the code_architecture tool with monkeypatched graph.call, work.projects

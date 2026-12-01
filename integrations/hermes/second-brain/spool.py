@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Coda su disco per le scritture che il brain ha rifiutato.
 
 Rigiocare e' idempotente perche' ogni fatto porta il suo fact_key: il brain

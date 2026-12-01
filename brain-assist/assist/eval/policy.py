@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Read-only policy of an eval turn (SPEC §162).
 
 An eval turn carries `channel["eval"] = True`. The orchestrator then records

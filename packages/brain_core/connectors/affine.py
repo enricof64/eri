@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """AFFiNE — notes and whiteboards, routed per workspace (shared instance)."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_SHARED, field

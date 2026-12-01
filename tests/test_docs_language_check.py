@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/docs-language-check.py: no Italian .md outside the allow-list, no .it.md twins; the baseline only shrinks."""
 import importlib.util
 import json
@@ -27,7 +28,7 @@ def test_code_blocks_and_links_do_not_count():
 def test_allowlist():
     assert not chk.md_allowed("docs/guide/using-eri.it.md")
     assert chk.md_allowed("docs/store/android-listing.md")
-    assert chk.md_allowed("chef-agent/chef_agent/data/manuale/uova.md")
+    assert chk.md_allowed("integrations/mealie/server/chef_agent/data/manuale/uova.md")
     assert chk.md_allowed("docs/brain-assist/spec/0003-fasi-e-criteri.md")
     assert chk.md_allowed("docs/brain-assist/spec/0010b-posizione.md")
     assert not chk.md_allowed("docs/brain-assist/spec/0017-custom-agents.md")

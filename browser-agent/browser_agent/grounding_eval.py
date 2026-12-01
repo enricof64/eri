@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The hostile-page regression suite of the visual fallback (SPEC §223).
 
     python -m browser_agent.grounding_eval            # all of it, offline

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/wiki/*` over the real router (SPEC §806): the flag, the write contract (ETag, If-Match, 412, 428),
 error shapes, the internal mount, and a second person who is refused. No network, fictional people."""
 from __future__ import annotations

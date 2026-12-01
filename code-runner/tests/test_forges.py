@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Push, pull requests and repo creation on GitHub / Forgejo (forges.py).
 
 No network: forge APIs are httpx MockTransports, pushes go to a local bare

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Limits of one web research (SPEC §29/§76, v2 2026-10-25): presets + env overrides."""
 from __future__ import annotations
 

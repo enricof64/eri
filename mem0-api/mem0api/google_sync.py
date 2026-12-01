@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The mirror engine: Google -> the person's own Nextcloud, one-way and read-only.
 
 One call = one calendar (`run_one`). Stateless between calls: everything it needs is in the

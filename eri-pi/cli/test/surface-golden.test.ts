@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Non-regression for the command registry (SPEC §791): the surface of the CLI (what the parser makes of an argv, the
  * help of every command, `eri --help`, the three completion scripts) must not change when commands move from the central

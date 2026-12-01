@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Sistema → Istanza: the install's own settings (brain_core/instance.py).
 
 Routes

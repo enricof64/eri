@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Agenda (SPEC §35): the preset agent, checked with brain-assist's own
 agent validation, and the tools its instructions send the model to."""
 import json

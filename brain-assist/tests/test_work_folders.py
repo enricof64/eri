@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Work projects and their ERI Chat folders (SPEC §98): one-to-one sync,
 read-only managed fields, reconciliation, and conversion routes.
 

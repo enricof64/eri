@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The advisor of ERI Code (SPEC §193), the brain-assist side: per session, on or off, with an API model the person
 picked; it takes effect from the next run (the runner loads Pi's advisor tool then), the session becomes a paid one
 and the consultation is the advisor model's usage (recorded with the session's cost). Fictional data only."""

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Text extractors for document formats that need more than a decode.
 
 All three run on permissively licensed libraries only, so the published

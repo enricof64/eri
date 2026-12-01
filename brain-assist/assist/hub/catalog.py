@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The hubs of the install and what installing from them records (SPEC §42.12).
 
 Hubs are configured by the operator only: `SKILLS_HUB_URL` (id `default`) and

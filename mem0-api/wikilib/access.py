@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Who may read or write a wiki (SPEC §806.4, §806.4c): the existing rules, no new permission system.
 
 A wiki's home is a **space**; permissions are inherited down (space → wiki → page) and

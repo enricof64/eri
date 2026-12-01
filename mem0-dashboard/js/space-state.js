@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The person's spaces and «Modalità Lavoro» (SPEC §56, §128, §131).
  *

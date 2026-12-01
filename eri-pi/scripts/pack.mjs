@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 // One installable tarball of the eri CLI with the eri-pi layer bundled inside
 // (it is not on a registry yet): `npm install -g ./enricof64-eri-X.tgz`.
 // Pi and its dependencies are ordinary dependencies, fetched from npm at

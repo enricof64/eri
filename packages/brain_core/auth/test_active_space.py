@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Active-space resolution (SPEC §50, design spaces-and-work §2.7, Phase 1 PR 3).
 
     cd packages && python -m pytest brain_core/auth/test_active_space.py -q

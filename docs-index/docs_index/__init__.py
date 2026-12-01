@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """docs-index: local, offline search over technical documentation (SPEC 781).
 
 Public corpora only. Nothing in this package opens a socket to the internet:

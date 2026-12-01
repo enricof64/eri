@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // SPEC §421: «Serve a te». The model (rows, badge, destinations, error classes), the shell entry that appears only
 // when the server has the card on, the nginx allowlist entry, and the strings.
 import test from 'node:test';

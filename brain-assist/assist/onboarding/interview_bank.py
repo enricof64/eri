@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The interview's questions, slots and stop rules (SPEC §233). PURE data and small functions.
 
 The questions are a FIXED bank (doc §3.2): the model never writes a question, so a hostile

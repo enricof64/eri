@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Moving a project between spaces — mem0-api half (SPEC §57, design §3.7).
 
 The scenarios live in ``move_harness.py``; here they run on the in-memory

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Modelli: model roles, chat context window and the two `ai` shared connectors. */
 import { api, errMessage } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The session mirror (SPEC §253) against a fake Pi and a fake server:
  * what is captured, that it is idempotent and resumable, the opt-outs, the

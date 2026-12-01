@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Free slots between busy intervals (pure functions, local time)."""
 from __future__ import annotations
 

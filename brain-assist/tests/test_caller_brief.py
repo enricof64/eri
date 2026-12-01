@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §189.32: the caller brief shown in ERI Telefono's call screen."""
 from datetime import date
 

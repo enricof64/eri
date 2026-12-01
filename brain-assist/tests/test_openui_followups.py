@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Follow-ups of OpenUI cards (#354): frozen at store time, the only thing a
 card can send back; numbered replies on WhatsApp.
 

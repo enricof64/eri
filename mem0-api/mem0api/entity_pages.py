@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Entity pages: the persisted form of «what I know about X» (SPEC 807 M3). A HOOK until the wiki feature exists.
 
 The pure part is here: which entities deserve a page, when a page must be regenerated (the hash of its evidence

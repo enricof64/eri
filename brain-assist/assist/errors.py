@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Errors in the contract format: {"error": {"code", "message"}}."""
 from __future__ import annotations
 

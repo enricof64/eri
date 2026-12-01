@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The HTTP/1.1 proxy: one request per client connection, policy from `rules`.
 
 Why a small proxy of our own and not tecnativa/docker-socket-proxy: that one

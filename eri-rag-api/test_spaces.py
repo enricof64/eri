@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Document search and the active space (SPEC §50, PR 3).
 
 Same harness as test_isolation.py (resolver and middlewares real, Postgres

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Sistema → Istanza: la parte pura (testata in tests/istanza.test.mjs).
  */

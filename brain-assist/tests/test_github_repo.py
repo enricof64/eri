@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Tests for github_repo tool (repository reading without guessing paths)."""
 import asyncio
 import json

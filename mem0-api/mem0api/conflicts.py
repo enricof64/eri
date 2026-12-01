@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Numbers in a memory that disagree with a document (SPEC §166.2).
 
 Cheap on purpose, and never a sweep: a check runs only when a memory and

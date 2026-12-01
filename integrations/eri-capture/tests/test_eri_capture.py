@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §810 client: redaction, opt-out, project slug, spool + flush with a fake server, adapters, installer.
 Synthetic data only; secrets are assembled at runtime so no literal secret sits in the repository."""
 import io

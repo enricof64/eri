@@ -102,12 +102,12 @@ databases and admin interfaces.
   - The `servers` field of a remote OpenAPI document is ignored.
 - **Tool server → its upstream**: accept a connector URL only if it equals the
   configured base URL or one of `*_ALLOWED_URLS` (`allowed_wf()` in
-  `finance-agent/finance_agent/identity.py`). Otherwise return 400. A
+  `integrations/wealthfolio/server/finance_agent/identity.py`). Otherwise return 400. A
   connector must not turn your server into a proxy.
 - **Fetching arbitrary web URLs**: resolve the host and require
   `is_global and not is_multicast` for every address, after unwrapping
   IPv4-mapped IPv6. Allow ports 80 and 443 only, require a dotted host, and do
-  not follow redirects blindly (`chef-agent/chef_agent/video.py`, `check_url`).
+  not follow redirects blindly (`integrations/mealie/server/chef_agent/video.py`, `check_url`).
 - **Connection tests** ("Test" buttons) must refuse loopback, link-local,
   unspecified and multicast targets (`packages/brain_core/connectors/email.py`,
   `_host_ok`).

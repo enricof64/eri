@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Data loading of the Chat page (prefs, models, counts, projects, agents, conversation list) and keeping an open chat live (SPEC §153.1).
  */

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """P7 Chiamate: numeri, nomi dei file, schema del riassunto, scheda del
 chiamante (scope compreso), importazione idempotente, elaborazione e annullamento."""
 import asyncio

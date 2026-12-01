@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Routing eval of `consult_agent` (SPEC §154.6).
 
 Fixtures: `routing_cases.json` (generic questions → the agent(s) expected by a

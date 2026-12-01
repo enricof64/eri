@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §94.4: device tokens for «Accedi con Pocket ID», minted for brain-assist
 only, with the rules of «Collega l'app», for registered active people only."""
 import json

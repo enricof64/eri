@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Offline tests of .github/scripts/server-texts-check.py (decrement-only ratchet)."""
 import importlib.util
 from pathlib import Path

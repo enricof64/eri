@@ -15,9 +15,9 @@
 #   SHA256SUMS
 #   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
 #
-# Version: the same rule as the debug builds (_android-app.yml, «Versione»):
+# Version: the same rule as the debug builds (_android-app.yml, "Version"):
 # versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD`,
-# versionName = the tag without «v» for a vX.Y.Z tag (Obtainium then sees «1.0.8 -> 1.0.9»),
+# versionName = the tag without "v" for a vX.Y.Z tag (Obtainium then sees "1.0.8 -> 1.0.9"),
 # else "1.0.<versionCode>". The TAG NAME never changes the versionCode:
 # `v1.0.0` on a fresh repository with BRAIN_VERSION_OFFSET=1000 gives 1.0.1001.
 # A code below FLOOR (above every APK published before the v1.0 reset) fails.
@@ -79,7 +79,7 @@ jobs:
       # on first launch (or scan the dashboard QR code).
     steps:
       # Fail before anything else: no secrets, no release.
-      - name: Chiave di release presente?
+      - name: Release key present?
         env:
           KS_B64: ${{ secrets.BRAIN_RELEASE_KEYSTORE_B64 }}
           KS_PASS: ${{ secrets.BRAIN_RELEASE_KEYSTORE_PASSWORD }}
@@ -91,7 +91,7 @@ jobs:
           [ -n "${KS_PASS:-}" ] || missing+=(BRAIN_RELEASE_KEYSTORE_PASSWORD)
           [ -n "${KS_ALIAS:-}" ] || missing+=(BRAIN_RELEASE_KEY_ALIAS)
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing release signing secret(s): ${missing[*]}. Refusing to build a release: it would be unsigned or debug-signed (docs/dev/android.md, «Release build (signed)»)."
+            echo "::error::Missing release signing secret(s): ${missing[*]}. Refusing to build a release: it would be unsigned or debug-signed (docs/dev/android.md, 'Release build (signed)')."
             exit 1
           fi
           case "$TAG" in v*) ;; *) echo "::error::Tag '$TAG' must start with v"; exit 1 ;; esac
@@ -102,7 +102,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Versione
+      - name: Version
         id: versione
         env:
           OFFSET: ${{ vars.BRAIN_VERSION_OFFSET || '0' }}
@@ -117,7 +117,7 @@ jobs:
             echo "::error::versionCode $codice is below $FLOOR: set the repository variable BRAIN_VERSION_OFFSET (docs/dev/android.md)."
             exit 1
           fi
-          # versionName = the release tag without its «v» (v1.0.8 -> 1.0.8), so Obtainium
+          # versionName = the release tag without its "v" (v1.0.8 -> 1.0.8), so Obtainium
           # compares the same string it shows for the release; any other ref keeps 1.0.<code>
           if [[ "${TAG:-}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then nome="${BASH_REMATCH[1]}"; else nome="1.0.$codice"; fi
           {
@@ -134,7 +134,7 @@ jobs:
 
       # Self-hosted runners may have the SDK read-only at /opt/android-sdk;
       # GitHub's runners have an SDK, platform 36 and build-tools are added.
-      - name: SDK Android
+      - name: Android SDK (host)
         run: |
           set -euo pipefail
           SDK=/opt/android-sdk
@@ -154,7 +154,7 @@ jobs:
           # A release is built from scratch: no cache written from a tag build.
           cache-read-only: true
 
-      - name: Chiave di release
+      - name: Release key
         env:
           KS_B64: ${{ secrets.BRAIN_RELEASE_KEYSTORE_B64 }}
         run: |
@@ -189,7 +189,7 @@ jobs:
             -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
 
       # Collect, rename and VERIFY every APK before anything is published.
-      - name: Verifica firma e versione
+      - name: Verify signature and version
         env:
           NOME: ${{ steps.versione.outputs.nome }}
           CODICE: ${{ steps.versione.outputs.codice }}
@@ -296,6 +296,6 @@ jobs:
           gh release create "$TAG" "${args[@]}" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT"/mapping-*.txt
           echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Rimuovi la chiave
+      - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.keystore"

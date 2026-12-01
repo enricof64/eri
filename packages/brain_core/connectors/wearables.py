@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Open Wearables — sleep, activity and vitals from wearable devices."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field

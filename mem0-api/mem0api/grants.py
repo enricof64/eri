@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Memory grants and the caller's identity (/v1/users/{user_id}/grants, /v1/me)."""
 
 import os

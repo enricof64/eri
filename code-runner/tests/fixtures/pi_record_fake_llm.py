@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Minimal OpenAI-compatible streaming server for recording Pi RPC fixtures."""
 import json
 import sys

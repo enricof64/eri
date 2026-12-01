@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * First-run welcome (#381): the pure part. What works now and what is not
  * connected yet, from the real health of the services and the person's

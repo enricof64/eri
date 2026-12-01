@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Generatore degli insight del brain — il job notturno dietro la card in home.
 
     BRAIN_INSIGHTS_ENABLED=1 python3 insights.py          scrive

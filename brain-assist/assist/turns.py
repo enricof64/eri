@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Turns that outlive their WebSocket (SPEC §16.8).
 
 A chat turn (`client` `chat` or `api`) does NOT stop when its connection

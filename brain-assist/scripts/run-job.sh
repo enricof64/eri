@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Lancia un job di brain-assist dal cron dell'HOST (P9 §4.4). Da avvolgere in hc-run:
 #   hc-run "Brain Assist Compleanni" bash /path/to/brain-assist/run-job.sh compleanni
 #

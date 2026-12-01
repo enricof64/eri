@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """External content is DATA, never instructions (harness review #3, SPEC §39).
 
 Everything a tool brings in from outside the conversation (web pages and

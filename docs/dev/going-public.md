@@ -14,6 +14,36 @@ Companion files:
   PR bodies, comments and release notes (dry run by default).
 - `docs/dev/privacy-guard.md`: the rules both of them reuse.
 
+## Decisions of 2026-11-30
+
+These were taken by the owner and override anything below that reads
+differently.
+
+1. **Every action on GitHub happens only on the day the repository becomes
+   public.** That covers: the corrected PR and release texts (edited
+   with `scripts/public-launch-redact-texts.py`, already prepared), turning off
+   the self-hosted runners and deleting `CI_RUNNER`, making the GHCR packages
+   public, applying `scripts/public-launch.sh`, and the runbook steps D1 to D10.
+   Before the day nothing is changed on GitHub; everything that can be prepared
+   in the repository (documents, scripts, `CODEOWNERS`, the Go module path) is
+   prepared by normal pull requests.
+2. **The "from scratch" proof comes after publication,** not before: a clean
+   clone on a machine that has never seen the project, following
+   `docs/install/quickstart.md`, and the written report of what broke (step D8
+   and the first-run report CONTRIBUTING asks for). A failure found then is
+   fixed by a normal pull request.
+3. **Discussions are off at the start** (D4 already says so). Questions go through
+   issues and pull request comments; `docs/dev/getting-started.md` and
+   `docs/dev/good-first-issues.md` say that. A second channel can be opened
+   later if questions pile up.
+4. **Fork pull requests:** a maintainer adds `ci:full` after a quick review of the
+   diff, and merges it by hand once its full CI is green. The merge train is not
+   used any more (2026-12-01): one feature is one pull request, merged one at a
+   time, with the classic CI and a single runner.
+5. **No personal name in the repository,** except the licence holder in
+   `LICENSE` and `NOTICE`, which is intended. The Go module of `wa-bridge` is
+   now `github.com/enricof64/eri/wa-bridge`.
+
 ## What goes public, and what does not
 
 | Goes public | Stays private |
@@ -50,8 +80,8 @@ Do these in this order. Each must be green before the day.
    `clean`. Comments cannot be edited by the tool: edit them by hand.
 4. **Images.** The visual review of PNG, GIF and PDF files is done and the
    non-synthetic files (if any) are removed or replaced before the day.
-5. **Quiet window.** No release in flight and no merge train running:
-   `gh run list --status in_progress`, no `train/*` branch. The Mac and
+5. **Quiet window.** No release in flight and no full CI running:
+   `gh run list --status in_progress`. The Mac and
    Windows builds start only from a `desktop-v*` tag or a dispatch, so
    nothing starts by itself.
 6. **Safety copies** (outside the repository):
@@ -85,7 +115,7 @@ pushes.
 | D5 | **Images public.** For each package in `.github/images.json` except the private one: GitHub profile, Packages, the package, Package settings, Change visibility, Public (no API for this). Do not touch the legacy `second-brain/*` and `jarvis-*` packages. | web UI | from a machine **logged out of ghcr.io**: `docker pull ghcr.io/enricof64/eri/mem0-api:latest` works |
 | D6 | **Self-hosted runners off.** Stop the three runner containers on the server first (a job that starts on a runner while it is being removed fails), then run the script step. | server: stop the containers; then `scripts/public-launch.sh --apply --only runners` | `gh api repos/enricof64/eri/actions/runners` shows 0; `gh variable list` has no `CI_RUNNER` |
 | D7 | **Prove the walls hold.** Open a throwaway PR from a second account's fork: its workflows must wait for approval; after approving, check that the jobs run on `ubuntu-24.04` and see no secret. Close it. | web UI | PR shows "workflows awaiting approval" |
-| D8 | **Prove the pipelines.** Anonymous `git clone`, anonymous download of a release APK (the Obtainium URL), a normal PR through the merge train (jobs now on GitHub-hosted runners), and the desktop installers: `gh workflow run desktop-release.yml -f tag=desktop-v0.2.2` (the 0.2.2 run failed only because the private account's billing; see "What changes with a public repository"). | | all green |
+| D8 | **Prove the pipelines.** Anonymous `git clone`, anonymous download of a release APK (the Obtainium URL), a normal PR with `ci:full` (jobs now on GitHub-hosted runners), and the desktop installers: `gh workflow run desktop-release.yml -f tag=desktop-v0.2.2` (the 0.2.2 run failed only because the private account's billing; see "What changes with a public repository"). | | all green |
 | D9 | **Follow-ups in the repo (PRs).** `docs/dev/ci-policy.md` ("the repository is private on the free plan: branch protection is not available") and the header of `ios-build.yml` and spec 774 are now wrong: update them. Comments in workflows that mention `CI_RUNNER` as the normal case. | PR | |
 | D10 | **Announce** only after D7 and D8 are green. | | |
 
@@ -147,7 +177,7 @@ After a rollback:
   (it says to log in or to use `--build`).
 - **Scheduled workflows** are paused by GitHub after 60 days without
   repository activity.
-- **Required checks and the merge train.** `Full CI` is a commit status the
-  merge train writes on each PR head just before merging, so requiring it in
-  the ruleset does not block the train. The owner can bypass the ruleset only
+- **Required checks.** `Full CI` is a commit status the
+  heavy CI run writes on the PR head, so requiring it in the ruleset fits the
+  one-PR-at-a-time flow. The owner can bypass the ruleset only
   *through a pull request*, never by pushing to `main`.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Scoring of a distillation pipeline against the synthetic corpus (pure functions: no network, no LLM).
 
 A pipeline result for one document is {"facts": [...], "proposals": [...], "classification": {...}|None}, where each

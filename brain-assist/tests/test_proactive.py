@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Proactive ERI (SPEC §164): event inbox, stage-1 rules, batched and
 budgeted stage 2, quiet hours, the GPU lane, actions, digest, API, and the
 noise of a simulated day. Fake LLM, fake notifications, no network."""

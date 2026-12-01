@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Quality loop for big deliverables (SPEC §111).
 
 Hint heuristic to suggest high-effort work, requirements ledger extracted from

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Aspetto: theme, accent, density, typography and language. */
 import { escHtml } from '../ui.js';
 import { mountLanguagePicker, t } from '../i18n.js';

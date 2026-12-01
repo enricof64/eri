@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/eval/run.py: the model-level A/B eval (docs/dev/eval-ab.md). No model, no network
 beyond a loopback stub: the fake modes and a tiny OpenAI-shaped server prove the harness."""
 import importlib.util

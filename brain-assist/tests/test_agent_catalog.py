@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §444: publishing by the administrator, the catalogue, add/remove, services needed per person.
 
 Fictional users: alice (admin), bob and carol (members); `family` is a shared group of alice and bob.

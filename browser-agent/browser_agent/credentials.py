@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Credential hand-off, the agent's half (SPEC §232; design 2026-11-16).
 
 `CredentialService` holds the per-request ephemeral HPKE keys (process memory

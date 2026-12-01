@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """scripts/spec-*.py on a SMALL SYNTHETIC monolith (never the real SPEC.md):
 split + round trip, the checker (duplicates, heading/file number, markers,
 links, old-monolith guard), new, renumber, rescue."""

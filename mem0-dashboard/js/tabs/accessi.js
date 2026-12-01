@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tab «Accessi alle memorie» — who may read whose memories.
  *

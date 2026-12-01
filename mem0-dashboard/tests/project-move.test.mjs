@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // «Sposta in…» (SPEC §57): who is offered the move, the request body, how the
 // dry run is read, the nginx route. Pure modules; no DOM.
 import test from 'node:test';

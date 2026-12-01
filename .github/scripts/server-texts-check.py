@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Decrement-only ratchets on the server's language (SPEC §421, i18n).
 
 1. Italian string literals in server modules (brain-assist/assist, mem0-api,

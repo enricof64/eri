@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Consistent snapshots of SQLite stores (and the small files next to them).
 
 File-level backups (restic, rsync, tar) of a LIVE SQLite database can capture

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Drive `pi --mode rpc` (code-sandbox image, Pi 0.85.1) against pi_record_pi_record_fake_llm.py and dump every
 stdout line: how pi_rpc_context.jsonl was recorded. Run inside the sandbox image, no network:
   docker run --rm --network none -v $PWD:/rec --entrypoint sh <code-sandbox image> -c \

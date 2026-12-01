@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Phones that may ask for / approve server actions, managed from the dashboard
 (assist/ops_devices.py). Fictional users only: alice (owner, admin of the
 registry), bob (another person), home (their shared group)."""

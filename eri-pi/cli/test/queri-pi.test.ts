@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** SPEC §481: what Pi's name looks like to a person using eri, and the credit that must stay. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -96,6 +97,7 @@ describe("the credit", () => {
       assert.match(t, /MIT/);
       assert.match(t, /Earendil Works/);
       assert.match(t, /Mario Zechner/);
+      assert.match(t, /github\.com\/enricof64\/eri/);
       assert.match(t, /github\.com\/earendil-works\/pi/);
       assert.match(t, /pi-advisor.*RimuruW/);
     }

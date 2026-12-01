@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The language check of a code map (SPEC §181 decision 9): the English
 detector, the translation batches (JSON in/out, ids kept, bad replies
 refused), and the fix of a map folder (graph.json, index.html, the

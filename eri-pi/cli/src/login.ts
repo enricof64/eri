@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * `eri login`: connect eri to an ERI server (SPEC §93.5).
  *

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Sign-in with the ERI server's identity provider (SPEC §94, ADR 0007), the
  * UI-free half: the CLI draws the prompts, ERI Code can reuse the rest.

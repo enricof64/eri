@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Citations and the reasoning block (SPEC §37). Fictional data only."""
 import asyncio
 import json

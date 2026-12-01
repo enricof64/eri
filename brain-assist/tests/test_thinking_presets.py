@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Comprehensive tests for thinking presets: reader, presets, system line, and HTTP registry."""
 import json
 import pytest

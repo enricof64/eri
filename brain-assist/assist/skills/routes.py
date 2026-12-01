@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`/v1/skills` (SPEC §42): each person's skills; administrators manage the
 install-wide ones and the built-ins' defaults. Always the caller's own view:
 nobody reads or changes another person's skills or choices."""

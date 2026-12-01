@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Files ERI Code's agent shares with share_file (SPEC §137): the «File condiviso»
 // card of the timeline and its download link. `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';

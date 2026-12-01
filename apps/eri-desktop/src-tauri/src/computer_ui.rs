@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Computer use, phase 3b: the native pieces around `computer.rs` that need a window system: the approval window, the indicator, the
 //! STOP tray item and shortcut, the lock/idle poller, and the commands of the settings page. Written and compiled, NOT run in a GUI
 //! session by the authors (the Mac was locked): see the SPEC's checklist.

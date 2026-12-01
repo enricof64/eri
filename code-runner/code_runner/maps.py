@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Code maps (SPEC §181, P1): Floorplan runs as a `maps` job of the sandbox.
 
 A job maps ONE project's primary repository at one commit and keeps the

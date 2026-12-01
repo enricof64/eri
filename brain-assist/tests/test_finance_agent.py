@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Finance: the preset agent and finance-agent's OpenAPI document, checked
 with brain-assist's OWN code paths (agent validation, OpenAPI discovery,
 schema sanitiser, broker declaration), so a change on either side that would
@@ -13,7 +14,7 @@ from conftest import bearer
 from assist.agents import service as agents
 from assist.mcp_client import broker, openapi, registry
 
-FIN = Path(__file__).resolve().parents[2] / "finance-agent"
+FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
 WRITES = {"registra_operazione"}
 WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
@@ -46,7 +47,7 @@ def test_preset_is_a_valid_agent(client, fake):
 
 
 def test_finance_openapi_document_is_read_by_eri():
-    sys.path.insert(0, str(FIN))
+    sys.path.insert(0, str(FIN / "server"))
     from finance_agent.app import lean_openapi
     doc = lean_openapi()
     assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wealthfolio"]}

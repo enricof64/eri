@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Step timeline and loop guard (SPEC §23). Fictional data only."""
 import json
 

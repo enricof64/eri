@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Git hosting (GitHub, Forgejo/Gitea): push, pull requests, repo creation.
 
 Runs in code-runner only, never in the sandbox, and only when brain-assist asks

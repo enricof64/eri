@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI Code (SPEC §25) in the web chat: pure helpers, no DOM — unit-tested in
  * node (mem0-dashboard/tests/code.test.mjs). Same semantics as the Android

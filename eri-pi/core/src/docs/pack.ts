@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * The docs pack (SPEC 781.6): the same shards the server builds (SQLite FTS5 + int8 vectors + manifest), searched on the
  * machine with no service. Hybrid search (FTS5 + brute-force dense + RRF) when a query embedder answers, keyword search

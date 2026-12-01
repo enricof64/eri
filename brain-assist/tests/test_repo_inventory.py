@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Repo inventory: primary / mirror proposals, confirmed row by row (SPEC §52).
 
 Fixtures modelled on the reference install's inventory (PR #226), with

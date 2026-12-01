@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """One shard = one SQLite file (units + FTS5) + a flat int8 vector file + a manifest."""
 from __future__ import annotations
 

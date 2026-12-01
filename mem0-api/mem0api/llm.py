@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """LLM endpoint configuration and JSON extraction from model output."""
 
 import json

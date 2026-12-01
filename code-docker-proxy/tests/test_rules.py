@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Every policy rule, positive and negative."""
 import json
 import os

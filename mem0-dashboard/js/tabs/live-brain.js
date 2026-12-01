@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Live Brain View — the layer over the Grafo tab (SPEC §221).
  *

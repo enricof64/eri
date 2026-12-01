@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`POST /v1/app/pair` (assist/pairing.py): a phone exchanges a one-time QR
 code for its token through brain-assist (audit 2026-10-11, finding 21)."""
 import json

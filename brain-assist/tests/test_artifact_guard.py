@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Regression guard on full-content artifact updates (SPEC §113).
 
 Fictional user only: `alice`; generic document content.

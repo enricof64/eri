@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI's weekly review (SPEC §168): the settings patch, the view, the nginx route.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Shared helpers for the central i18n tooling (see i18n/README.md).
  * No dependencies: Node's own fs/JSON/Intl only.

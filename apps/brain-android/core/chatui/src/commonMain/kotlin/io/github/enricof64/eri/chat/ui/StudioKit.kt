@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.ui
 
 // The small pieces of the agent screens (glyph, icon button, page bar, loading, colours), moved from :app-chat so the Agent

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Note's own store (SPEC §243): notes for a person who has no Nextcloud.
 
 `/v1/internal/notes/*`, service credential only, container to container. The

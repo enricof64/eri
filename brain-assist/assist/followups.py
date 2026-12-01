@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Follow-ups: «check again in 5 minutes and tell me» (SPEC §48).
 
 The model calls `follow_up(action="create", check="…", minutes=5)`. After the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Read-only enforcement + outcome logic for the preferred-login lookup (no
 database needed) — same fake-psycopg shape as finance-agent's test_txsource.py."""
 import asyncio

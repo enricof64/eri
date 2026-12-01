@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.temporary
 
 /** How long a lost connection (or the app in the background) may last before a temporary chat is over: the server's `EPHEMERAL_TTL_S` (SPEC §713.5). */

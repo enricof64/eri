@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI Code: the sessions of the `eri` CLI mirrored read-only (SPEC §253).
  * Pure helpers (rows and a transcript as HTML); the page is wired in code-ui.js.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """The TS port (eri-pi/core/src/toolfix.ts) and `assist.toolcall_text.extract` share the vectors in
 `eri-pi/core/policy/toolcall_golden.jsonl`: this test keeps the Python side on them."""
 import json

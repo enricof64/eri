@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Memory review (SPEC §166): «Da rivedere», «Cosa so di te su X», Conferma /
 «usa il documento», and the on-access conflict check /v1/ask calls.
 

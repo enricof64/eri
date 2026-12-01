@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # public-launch.sh - the GitHub settings to apply the moment the repository
 # becomes public. Runbook: docs/dev/going-public.md (read it first).
 #
@@ -27,7 +28,7 @@ DESCRIPTION="ERI - a self-hosted second brain and assistant: memories, documents
 TOPICS=(second-brain self-hosted ai-assistant rag mcp llm docker android kotlin-multiplatform homelab agpl)
 # Required status checks on main (the names the merge tooling and the CI write
 # on every PR head; see docs/dev/ci-policy.md). `Full CI` is a commit status
-# that the merge train writes right before it merges a PR.
+# that the PR workflow writes on the PR head.
 REQUIRED_CHECKS=("Checks result" "Privacy guard" "Full CI")
 # Third-party actions the workflows use (all pinned by commit SHA).
 ALLOWED_ACTIONS=("gradle/actions/*" "docker/*" "android-actions/setup-android@*" "renovatebot/github-action@*" "astral-sh/setup-uv@*")

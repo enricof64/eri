@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! A model of this computer or the person's own API account, with or without the ERI server (SPEC §789).
 //!
 //! The bundled page `ui/local.html` (window label `local`, the only one with these commands) talks to the pure modules above through the commands

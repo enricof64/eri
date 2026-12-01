@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §218: an approved card action runs through the SAME dispatcher as a model call
 (`orchestrator._exec_tool`), never `handler(...)` directly. Replays run once, the tool log
 line is written, and a structural guard fails if code calls a registered handler directly.

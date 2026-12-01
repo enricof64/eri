@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // ERI Chat — Web Push service worker (SPEC §434).
 //
 // Scope /chat.html only. It does three things and nothing else: show the

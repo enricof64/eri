@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """`mail-autoreply` job: automatic reply on ERI's mailbox (e.g. assistant@example.com).
 
 Launched by the host cron like the other jobs (`POST /v1/internal/jobs/mail-autoreply`;

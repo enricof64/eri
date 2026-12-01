@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """CalDAV calendar — past and future appointments. Source name: `calendar`."""
 
 import re

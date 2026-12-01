@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Impostazioni → Chat: the person's chat preferences (the same ones ERI Chat shows). */
 import { assist } from '../chat/client.js';
 import { api, errMessage } from '../api.js';

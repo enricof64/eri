@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Audio and video extraction: ffmpeg helpers, transcription and video frame description."""
 
 import asyncio

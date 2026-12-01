@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """OpenSpec in a Code session: the CLI operations the RUNNER performs and the
 plan documents it reads back (SPEC §25.16).
 

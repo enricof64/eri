@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ingest suite: _FakeMonica TestMonicaAttivita"""
 from __future__ import annotations
 

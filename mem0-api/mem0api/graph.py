@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Semantic knowledge graph: extraction cache, Kuzu, aliases, snapshot and queries (/v1/graph)."""
 
 import asyncio

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Costruisce graphify-graphs/index.json scandendo i grafi presenti.
 
 Prima l'elenco dei progetti era un dizionario scritto a mano qui dentro, con

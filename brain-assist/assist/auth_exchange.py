@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Sign in with an identity provider, from the apps and the CLI (SPEC §94).
 
   GET  /v1/auth/providers  which providers this server accepts (public)

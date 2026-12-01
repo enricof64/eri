@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
 # Install ERI Writing Tools level 1 on this Mac: eri-text + the Quick Actions (Services).
 #   ./install.sh [--shortcuts] [--no-token] | --uninstall
 # Nothing needs administrator rights; everything goes under your home folder.

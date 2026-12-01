@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Therapy plans from a prescription (ERI Health, 2026-10-13):
 `terapia_pianifica`, `aderenza_terapia`, `terapia_annulla`.
 

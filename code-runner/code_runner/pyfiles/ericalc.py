@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Small, exact helpers for money and dates, preinstalled in the `python` tool's
 sandbox (SPEC §158). Pure standard library; numpy-financial, when installed,
 offers the same formulas for arrays.

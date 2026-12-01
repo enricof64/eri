@@ -28,7 +28,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `mem0-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory and coding sessions |
 | `mem0-dashboard/` | Web UI: static ES modules served by nginx, **no build step**. It is also the reverse proxy (8769 LAN/admin, 8770 behind OIDC). |
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
-| `chef-agent/`, `finance-agent/`, `health-agent/` | OpenAPI **tool servers** that brain-assist calls for the specialised agents (ERI Chef, Finance, Health) |
+| `integrations/mealie/`, `integrations/wealthfolio/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
 | `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
 | `eri-pi/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
@@ -36,7 +36,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `integrations/eri-capture/` | Records coding sessions of any CLI into the Second Brain (SPEC §810) |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
 | `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, plus `core:*` libraries |
-| `integrations/` | Code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
+| `integrations/` | Per external service ERI Brain relies on (`mealie/`, `wealthfolio/`, `open-wearables/`: tool server + agent preset + scripts), plus code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |
 | `docs/` | `brain-assist/SPEC.md` (contract, numbered §), `adr/`, `design/` (design docs before big changes), `deploy/`, `identity/`, `i18n.md`, `dev/` (these guides) |
@@ -80,8 +80,9 @@ node --test mem0-dashboard/tests/*.test.mjs
 (cd integrations/hermes && python -m pytest tests -q)
 (cd mem0-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
-for d in mem0-api brain-assist code-runner code-docker-proxy chef-agent \
-         finance-agent health-agent noop-bridge browser-agent \
+for d in mem0-api brain-assist code-runner code-docker-proxy \
+         integrations/mealie/server integrations/wealthfolio/server \
+         integrations/open-wearables/server noop-bridge browser-agent \
          mem0-mcp eri-coding-mcp; do
   (cd $d && python -m pytest tests -q) || break
 done
@@ -152,7 +153,7 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
    - gitleaks runs on every PR. If you leak a secret, **rotate** it; deleting it is not enough.
 5. **SSRF.** A URL that comes from a user, a connector or a document is fetched only after validation.
    - brain-assist: `mcp_client/netguard.py`.
-   - Tool servers: an allowlist of configured base URLs (`*_ALLOWED_URLS`), or a public-IP check for arbitrary web URLs (see `chef-agent/chef_agent/video.py`).
+   - Tool servers: an allowlist of configured base URLs (`*_ALLOWED_URLS`), or a public-IP check for arbitrary web URLs (see `integrations/mealie/server/chef_agent/video.py`).
    - No redirects to private addresses, and no `servers` taken from a remote OpenAPI document.
 6. **Write tools need approval.**
    - Built-in writes use the two-step draft and `confirm_id` flow.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * ERI's slash commands (plan §7.4) next to Pi's own (`/model`, `/resume`,
  * `/tree`, `/compact`…): `/whoami` and `/doctor`. They talk only to the

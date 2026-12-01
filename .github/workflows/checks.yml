@@ -1,91 +1,91 @@
-# I CANCELLI rapidi, riutilizzabili: segreti, licenze, versioni fissate, lint,
-# e il piano («What to check»). Secondi o un minuto ciascuno.
+# The fast, reusable GATES: secrets, licences, pinned versions, lint, and the
+# plan ("What to check"). Seconds to a minute each.
 #
-# Dal 2026-10-20 i test stanno in tests.yml e tutto ciò che è caro (test,
-# APK Android, immagini Docker) dichiara `needs:` su questo workflow nel
-# chiamante: un segreto trovato in 10 secondi ferma subito anche i 45 minuti
-# di build, invece di lasciarli girare (PR #348). Gli output `esegui` ed
-# `eri_pi` del piano passano a tests.yml come input.
+# Since 2026-10-20 the tests live in tests.yml and everything expensive (tests,
+# Android APKs, Docker images) declares `needs:` on this workflow in the caller:
+# a secret found in 10 seconds stops the 45 minutes of builds immediately
+# instead of letting them run (PR #348). The plan's `esegui` and `eri_pi`
+# outputs are passed to tests.yml as inputs.
 #
-# Non parte da solo: è un `workflow_call`, lo invocano pr.yml (prima del merge)
-# e publish.yml (prima di pubblicare le immagini). Tenerlo in un file solo
-# significa che i controlli sulla PR e i controlli su main non possono
-# divergere — è successo abbastanza spesso in giro da meritare l'astrazione.
+# It does not start on its own: it is a `workflow_call`, invoked by pr.yml
+# (before the merge) and publish.yml (before publishing the images). Keeping it
+# in one file means the checks on the PR and the checks on main cannot
+# diverge: that happened often enough elsewhere to deserve the abstraction.
 #
-# ── «SI VERIFICA UNA VOLTA SOLA, SULLA PR» (dal 2026-10-06) ─────────────────
-# Il job `piano` decide se lint e test servono davvero
-# (.github/actions/build-una-volta, logica in .github/scripts/):
-#   - PR: girano solo se la PR tocca qualcosa che lint/test LEGGONO. Il filtro
-#     è «tutto il repo MENO ciò che è certamente inerte» (docs/, i .md,
-#     l'app Android, i Dockerfile, i compose, gli altri workflow): una
-#     cartella nuova fa partire i test, non li fa saltare.
-#   - push su main (= il merge): se la testa della PR mergiata ha GLI STESSI
-#     file di main in quei percorsi e la run di pr.yml su quella testa è
-#     verde, non si ripetono — hanno già girato sullo stesso albero.
-#   - push diretti su main, tag v*, workflow_dispatch: girano sempre.
-# I segreti (gitleaks) girano SEMPRE: costano poco e un push diretto può
-# portare un segreto anche in un file .md.
-# Nel dubbio (API in errore, PR non trovata) si esegue.
+# -- "VERIFY ONCE, ON THE PR" (since 2026-10-06) -----------------------------
+# The `piano` job decides whether lint and tests are really needed
+# (.github/actions/build-una-volta, logic in .github/scripts/):
+#   - PR: they run only if the PR touches something lint/tests READ. The filter
+#     is "the whole repo MINUS what is certainly inert" (docs/, the .md files,
+#     the Android app, the Dockerfiles, the compose files, the other
+#     workflows): a new folder makes the tests run, it does not skip them.
+#   - push to main (= the merge): if the merged PR's head has THE SAME files
+#     as main in those paths and the pr.yml run on that head is green, they are
+#     not repeated: they already ran on the same tree.
+#   - direct pushes to main, v* tags, workflow_dispatch: always run.
+# Secrets (gitleaks) ALWAYS run: they are cheap and a direct push can carry a
+# secret even in a .md file.
+# When in doubt (API error, PR not found) it runs.
 name: checks
 
 on:
   workflow_call:
     outputs:
       esegui:
-        description: "Lint/test servono (vedi il job `piano`)."
+        description: "Lint/tests are needed (see the `piano` job)."
         value: ${{ jobs.piano.outputs.esegui }}
       eri_pi:
-        description: "eri-pi va verificato (vedi il job `piano`)."
+        description: "eri-pi must be verified (see the `piano` job)."
         value: ${{ jobs.piano.outputs.eri_pi }}
 
-# I permessi effettivi sono quelli che il job chiamante concede. Qui non si
-# dichiara nulla: un workflow riutilizzabile non può chiedere più di quanto il
-# chiamante gli passa, e questi job non hanno bisogno di altro che leggere.
+# The effective permissions are those the calling job grants. Nothing is
+# declared here: a reusable workflow cannot ask for more than the caller gives
+# it, and these jobs need nothing beyond reading.
 #
-# Tre permessi, non uno: `contents: read` per il codice, `pull-requests: read`
-# per il job `secrets` (che su una PR chiede all'API l'elenco dei commit da
-# scandire) e per `piano` (che su main cerca la PR mergiata), `actions: read`
-# per `piano` (che su main cerca la run verde di pr.yml). Chi aggiunge un
-# chiamante nuovo li conceda tutti — con `pull-requests` mancante il job dei
-# segreti non dice «permesso mancante», dice «rosso», e sembra un segreto
-# trovato; con `actions` mancante `piano` non trova la run e si limita a
-# rieseguire tutto (fail-safe), cioè spreca minuti in silenzio.
+# Three permissions, not one: `contents: read` for the code, `pull-requests: read`
+# for the `secrets` job (which on a PR asks the API for the list of commits to
+# scan) and for `piano` (which on main looks up the merged PR), `actions: read`
+# for `piano` (which on main looks up the green pr.yml run). Whoever adds a new
+# caller must grant all of them: with `pull-requests` missing the secrets job
+# does not say "missing permission", it says "red", and looks like a secret
+# was found; with `actions` missing `piano` cannot find the run and simply
+# reruns everything (fail-safe), i.e. silently wastes minutes.
 
 jobs:
-  # ── UN solo job per tutti i cancelli rapidi (dal 2026-11-15) ──────────────
-  # Prima erano cinque job da ~10 s (Secrets, Licences, Pinned versions, SPEC
-  # section numbers, What to check), ognuno con la propria attesa di uno slot
-  # sul runner (mediana 35 s, p90 ~5 min) e il proprio checkout. Ora sono
-  # step di un job solo, con UN checkout. Ogni step ha `if: !cancelled()`: un
-  # cancello rosso non nasconde gli altri, e ognuno riporta ancora il suo
-  # esito sotto il suo nome. L'id `piano` resta (gli output del workflow sono
-  # invariati). Il contratto verso l'esterno è l'esito dell'intero workflow
-  # (`needs.checks.result` in pr.yml e publish.yml → «Checks result»): i nomi
-  # dei job interni non li legge nessuno.
+  # -- ONE job for all the fast gates (since 2026-11-15) ----------------------
+  # They used to be five ~10 s jobs (Secrets, Licences, Pinned versions, SPEC
+  # section numbers, What to check), each waiting for its own runner slot
+  # (median 35 s, p90 ~5 min) and doing its own checkout. Now they are steps
+  # of a single job, with ONE checkout. Every step has `if: !cancelled()`: a red
+  # gate does not hide the others, and each still reports its outcome under its
+  # own name. The `piano` id stays (the workflow outputs are unchanged). The
+  # contract with the outside world is the outcome of the whole workflow
+  # (`needs.checks.result` in pr.yml and publish.yml -> "Checks result"): nobody
+  # reads the internal job names.
   piano:
     name: Gates
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     outputs:
-      # `letti`: i pochi file dentro le cartelle escluse che un test o un linter legge davvero (vedi sotto).
+      # `letti`: the few files inside the excluded folders that a test or a linter really reads (see below).
       esegui: ${{ (steps.codice.outputs.cambiato == 'true' || steps.letti.outputs.cambiato == 'true') && !(steps.codice.outputs.promuovibile == 'true' && steps.letti.outputs.promuovibile == 'true') }}
       eri_pi: ${{ steps.eripi.outputs.cambiato == 'true' && steps.eripi.outputs.promuovibile != 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # fetch-depth: 0 non è opzionale per gitleaks. Con la profondità 1 di
-          # default vedrebbe solo lo stato finale dell'albero, e un segreto
-          # aggiunto in un commit e tolto in quello dopo — dentro la stessa PR —
-          # passerebbe. Su GitHub quel commit resta raggiungibile per sempre.
-          # Il piano (build-una-volta) funziona anche su un clone completo.
+          # fetch-depth: 0 is not optional for gitleaks. With the default depth of
+          # 1 it would only see the final state of the tree, and a secret added
+          # in one commit and removed in the next, inside the same PR, would
+          # pass. On GitHub that commit stays reachable forever.
+          # The plan (build-una-volta) also works on a full clone.
           fetch-depth: 0
 
-      # Pathspec di git (vedi lo script). Esclusione, non inclusione: ruff
-      # guarda tutti i .py del repo, i18n-lint/ui-lint la dashboard e scripts/,
-      # i test sei cartelle diverse — elencarle tutte sarebbe un elenco che
-      # invecchia. Nessun test legge un .md, un Dockerfile o un compose
-      # (verificato il 2026-10-06 con grep).
-      - name: Lint e test — cambiati? già verdi sulla PR?
+      # Git pathspec (see the script). Exclusion, not inclusion: ruff looks at
+      # every .py in the repo, i18n-lint/ui-lint at the dashboard and scripts/,
+      # the tests at six different folders: listing them all would be a list
+      # that goes stale. No test reads a .md, a Dockerfile or a compose file
+      # (verified on 2026-10-06 with grep).
+      - name: Lint and tests - changed? already green on the PR?
         id: codice
         uses: ./.github/actions/build-una-volta
         with:
@@ -115,12 +115,12 @@ jobs:
             :(exclude).github/android-apps.json
             :(exclude).github/gradle
 
-      # I file dentro apps/ (escluso sopra: Kotlin, Swift, Rust, che i test Python/JS non eseguono) che pero' un
-      # test LEGGE come testo. Se uno cambia, lint e test partono. Elenco da aggiornare se un test ne legge un altro:
-      #   - TierRouter.kt: brain-assist/tests/test_routing_help_sync.py (frasi «ragiona» uguali a router.py)
-      #   - NoteTitles.kt: mem0-dashboard/tests/note-format.test.mjs (derivazione del titolo)
+      # The files inside apps/ (excluded above: Kotlin, Swift, Rust, which the Python/JS tests do not run) that a
+      # test nevertheless READS as text. If one changes, lint and tests start. Update the list if a test reads another:
+      #   - TierRouter.kt: brain-assist/tests/test_routing_help_sync.py ("ragiona" phrases identical to router.py)
+      #   - NoteTitles.kt: mem0-dashboard/tests/note-format.test.mjs (title derivation)
       #   - pill.rs: mem0-dashboard/tests/chat-quick.test.mjs
-      - name: Lint e test — file di apps/ letti dai test, cambiati? già verdi sulla PR?
+      - name: Lint and tests - apps/ files read by tests, changed? already green on the PR?
         id: letti
         uses: ./.github/actions/build-una-volta
         with:
@@ -132,7 +132,7 @@ jobs:
 
       # eri-pi (the eri CLI and the layer shared with ERI Code, ADR 0006): its
       # own job, only when it or a file its tests read changes.
-      - name: eri-pi — cambiato? già verde sulla PR?
+      - name: eri-pi - changed? already green on the PR?
         id: eripi
         uses: ./.github/actions/build-una-volta
         with:
@@ -148,7 +148,7 @@ jobs:
             code-runner/code_runner/sandbox.py
             code-sandbox/pi-advisor
 
-      # ── Segreti ───────────────────────────────────────────────────────────
+      # -- Secrets ---------------------------------------------------------------
       - name: gitleaks
         id: gitleaks
         if: ${{ !cancelled() }}
@@ -184,40 +184,40 @@ jobs:
           echo "Scanning: \`$revs\`" >> "$GITHUB_STEP_SUMMARY"
           "$RUNNER_TEMP/gitleaks" git . --redact -v --exit-code 2 --no-banner --log-opts="--no-merges $revs"
 
-      - name: Spiega il fallimento
+      - name: Explain the failure
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'failure' }}
         run: |
           {
-            echo "## Il controllo dei segreti non è passato"
+            echo "## The secrets check did not pass"
             echo
-            echo "**Prima di tutto: leggi il log dello step \`gitleaks\`.** Ci sono"
-            echo "due esiti diversi sotto questo stesso rosso, e trattarli allo"
-            echo "stesso modo fa perdere tempo o, peggio, fa ignorare il primo:"
+            echo "**First of all: read the log of the \`gitleaks\` step.** There are"
+            echo "two different outcomes behind this same red, and treating them the"
+            echo "same way wastes time or, worse, makes you ignore the first one:"
             echo
-            echo "· **Segreto trovato** — il log elenca file, riga e regola."
-            echo "  Il blocco è voluto: la storia precedente di questo progetto"
-            echo "  conteneva una chiave API in chiaro in 13 file, ed è il motivo"
-            echo "  per cui il repository è stato ricostruito da zero."
-            echo "· **L'azione non è riuscita a girare** — nel log c'è una"
-            echo "  eccezione e nessun elenco di segreti. Il caso tipico è un"
-            echo "  \`403 Resource not accessible by integration\` su"
-            echo "  \`/pulls/{n}/commits\`: manca \`pull-requests: read\` al job"
-            echo "  chiamante (vedi \`pr.yml\`). Nessun segreto è stato trovato,"
-            echo "  e nessuno è stato cercato."
+            echo "- **Secret found**: the log lists file, line and rule."
+            echo "  The block is intentional: the previous history of this project"
+            echo "  contained a plaintext API key in 13 files, which is why the"
+            echo "  repository was rebuilt from scratch."
+            echo "- **The action failed to run**: the log has an exception and no"
+            echo "  list of secrets. The typical case is a"
+            echo "  \`403 Resource not accessible by integration\` on"
+            echo "  \`/pulls/{n}/commits\`: the calling job is missing"
+            echo "  \`pull-requests: read\` (see \`pr.yml\`). No secret was found,"
+            echo "  and none was searched for."
             echo
-            echo "Se è un segreto, nell'ordine:"
+            echo "If it is a secret, in order:"
             echo
-            echo "1. Guarda il log dello step gitleaks: indica file, riga e regola."
-            echo "2. Se è un segreto vero: **ruotalo subito**, non basta cancellarlo."
-            echo "   Il commit resta raggiungibile su GitHub anche dopo un force-push."
-            echo "3. Togli il valore dal codice e mettilo in una variabile"
-            echo "   d'ambiente, documentandola in \`.env.example\`."
-            echo "4. Se è un falso positivo (un placeholder, un esempio), aggiungi"
-            echo "   un commento \`gitleaks:allow\` sulla riga, oppure una voce"
-            echo "   (file E valore) nell'allowlist di \`.gitleaks.toml\`."
+            echo "1. Look at the gitleaks step log: it gives file, line and rule."
+            echo "2. If it is a real secret: **rotate it immediately**, deleting it is not enough."
+            echo "   The commit stays reachable on GitHub even after a force-push."
+            echo "3. Remove the value from the code and put it in an environment"
+            echo "   variable, documenting it in \`.env.example\`."
+            echo "4. If it is a false positive (a placeholder, an example), add a"
+            echo "   \`gitleaks:allow\` comment on the line, or an entry"
+            echo "   (file AND value) in the \`.gitleaks.toml\` allowlist."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # ── Licenze ───────────────────────────────────────────────────────────
+      # -- Licences -------------------------------------------------------------
       # Every declared dependency (requirements, go.mod, Gradle catalog, npm in
       # Dockerfiles) must be listed in THIRD_PARTY_NOTICES.md, and a new
       # copyleft / non-commercial Python licence fails until it is decided
@@ -225,6 +225,13 @@ jobs:
       - name: licence-check
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/licence-check.py
+
+      # ── SPDX ──────────────────────────────────────────────────────────────
+      # Every first-party source file carries `SPDX-License-Identifier:
+      # AGPL-3.0-only` (scripts/spdx-headers.py; `--fix` adds it).
+      - name: spdx-headers
+        if: ${{ !cancelled() }}
+        run: python3 scripts/spdx-headers.py --check
 
       # ── DCO ───────────────────────────────────────────────────────────────
       # Commits by anyone except the repository owner (and the agents that
@@ -243,7 +250,7 @@ jobs:
           python3 .github/scripts/dco-check.py --selftest
           python3 .github/scripts/dco-check.py
 
-      # ── Versioni fissate ──────────────────────────────────────────────────
+      # -- Pinned versions -------------------------------------------------------
       # Versions that can float (base images without digest, pip/npm installs
       # without an exact version, actions by tag, `:latest`…): the 2026-10-14
       # agentmemory outage was an unpinned `npm install -g` picked up by a
@@ -254,21 +261,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/pin-check.py --list
 
-      # ── Niente codice di fork su runner self-hosted ───────────────────────
-      # Ogni `runs-on` che legge una variabile deve avere la guardia fork
-      # (vedi docs/dev/testing-and-ci.md, «Runners»). Libreria standard, secondi.
+      # -- No fork code on self-hosted runners ----------------------------------
+      # Every `runs-on` that reads a variable must have the fork guard
+      # (see docs/dev/testing-and-ci.md, "Runners"). Standard library, seconds.
       - name: runner-guard-check
         if: ${{ !cancelled() }}
         run: |
           python3 .github/scripts/runner-guard-check.py --selftest
           python3 .github/scripts/runner-guard-check.py
 
-      # ── Migrazioni reversibili o dichiarate irreversibili ─────────────────
-      # Ogni migrazione di packages/brain_core/db ha il suo rollback/NNNN_*.sql
-      # (che cancella anche la propria riga di schema_migrations) oppure una
-      # riga `-- irreversible: <motivo>`. Una migrazione nuova senza nessuna
-      # delle due fa fallire il cancello. Libreria standard, secondi. La prova
-      # su un Postgres vero (su, giù, su) è migrations.yml.
+      # -- Migrations reversible or declared irreversible -------------------------
+      # Every migration in packages/brain_core/db has its own rollback/NNNN_*.sql
+      # (which also deletes its own schema_migrations row) or a
+      # `-- irreversible: <reason>` line. A new migration with neither makes the
+      # gate fail. Standard library, seconds. The test on a real Postgres (up,
+      # down, up) is migrations.yml.
       - name: migrations-gate
         if: ${{ !cancelled() }}
         env:
@@ -277,9 +284,9 @@ jobs:
           if [ -n "$BASE_REF" ]; then python3 scripts/migrations_gate.py --base "origin/$BASE_REF"
           else python3 scripts/migrations_gate.py; fi
 
-      # ── Numeri di sezione della SPEC ──────────────────────────────────────
+      # -- SPEC section numbers ----------------------------------------------------
       # The SPEC is one file per section in docs/brain-assist/spec/ and is
-      # referenced as «§NN» from code and docs: a number used twice makes those
+      # referenced as "§NN" from code and docs: a number used twice makes those
       # references ambiguous (DUPLICATE NUMBER; fix: scripts/spec-renumber.py).
       # Also: file name = heading number, one `## ` per file, no conflict
       # markers, valid relative links, SPEC.md stays a short entry point (an old
@@ -303,12 +310,12 @@ jobs:
         with:
           python-version: "3.15"
 
-      # Versione fissata: un ruff che si aggiorna da solo può tingere di rosso
-      # una PR che non ha toccato niente, semplicemente perché è uscita una
-      # regola nuova. L'aggiornamento deve essere una decisione, non un evento.
+      # Pinned version: a self-updating ruff can turn a PR that touched nothing
+      # red, simply because a new rule came out. Upgrading must be a decision,
+      # not an event.
       # Model-facing text is English (prompts, tool descriptions, agent
-      # instructions); replies and UI stay Italian. Fails on «Sei ERI…» /
-      # «Sei un assistente…» openings in brain-assist and the packaged agents, in the
+      # instructions); replies and UI stay Italian. Fails on "Sei ERI…" /
+      # "Sei un assistente…" openings in brain-assist and the packaged agents, in the
       # dashboard prompts and in the tool descriptions of the domain agents.
       - name: prompt-language-check
         run: python3 .github/scripts/prompt-language-check.py
@@ -325,7 +332,7 @@ jobs:
       - name: server-texts-check
         run: python3 .github/scripts/server-texts-check.py
 
-      - name: Installa ruff
+      - name: Install ruff
         run: pip install --disable-pip-version-check ruff==0.14.2
 
       - name: ruff check
@@ -334,14 +341,14 @@ jobs:
             --config .github/ruff.toml \
             --output-format=github \
             .
-        # --output-format=github fa comparire ogni violazione come annotazione
-        # sulla riga esatta nel diff della PR: si capisce cosa è rotto senza
-        # aprire i log.
+        # --output-format=github shows every violation as an annotation on the
+        # exact line in the PR diff: you see what is broken without opening
+        # the logs.
 
-      # Finché questo controllo non c'era, la CI non guardava una riga di
-      # JavaScript: una chiave usata in una tab e mai aggiunta a en.json passava
-      # il merge e si manifestava come chiave grezza a schermo, che è il modo in
-      # cui una traduzione sembra rotta anche quando è solo incompleta.
+      # Before this check existed, CI did not look at a single line of JavaScript:
+      # a key used in a tab and never added to en.json passed the merge and showed
+      # up as a raw key on screen, which is how a translation looks broken even
+      # when it is merely incomplete.
       # Node pinned: the dashboard tests import ES modules from .js files with
       # no package.json, which needs Node >= 22 module detection. GitHub's
       # runners ship it, a self-hosted one may have an older system node.
@@ -366,11 +373,11 @@ jobs:
         run: |
           node scripts/i18n-import.mjs --check || echo "::warning::i18n/src is stale: run node scripts/i18n-import.mjs and commit"
 
-      # Gli altri vincoli della dashboard, quelli che non riguardano le lingue:
-      # nessuna CDN, nessun colore cablato in più, nessuna interpolazione non
-      # escapata in più, e le due invarianti dell'import circolare. Tre delle
-      # cinque regole fallirebbero sul codice di oggi, quindi sono cricchetti su
-      # una baseline: passano finché il numero non SALE.
+      # The other dashboard constraints, those not about languages: no CDN, no
+      # extra hardcoded colour, no extra unescaped interpolation, and the two
+      # circular-import invariants. Three of the five rules would fail on
+      # today's code, so they are ratchets on a baseline: they pass as long as
+      # the number does not GO UP.
       - name: ui-lint
         run: node scripts/ui-lint.mjs
 
@@ -380,47 +387,47 @@ jobs:
       - name: dashboard JS tests
         run: node --test mem0-dashboard/tests/*.test.mjs
 
-      - name: Spiega il fallimento
+      - name: Explain the failure
         if: failure()
         run: |
           {
-            echo "## Lint fallito"
+            echo "## Lint failed"
             echo
-            echo "Le annotazioni qui sopra, nella scheda **Files changed**,"
-            echo "indicano file e riga."
+            echo "The annotations above, in the **Files changed** tab,"
+            echo "point to file and line."
             echo
-            echo "La configurazione è \`.github/ruff.toml\` e seleziona una"
-            echo "manciata di regole che segnalano bug veri (nomi non definiti,"
-            echo "confronti sbagliati, format string rotte), non questioni di"
-            echo "stile. Sul codice preesistente sono tutte verdi: se sono"
-            echo "diventate rosse, la causa è quasi certamente in questa PR."
+            echo "The configuration is \`.github/ruff.toml\` and it selects a"
+            echo "handful of rules that flag real bugs (undefined names,"
+            echo "wrong comparisons, broken format strings), not style"
+            echo "issues. On the pre-existing code they are all green: if they"
+            echo "turned red, the cause is almost certainly in this PR."
             echo
-            echo "In locale, stesso risultato con:"
+            echo "Locally, same result with:"
             echo
             echo '```'
             echo "pip install ruff==0.14.2"
             echo "ruff check --config .github/ruff.toml ."
             echo '```'
             echo
-            echo "Questo job esegue anche **i18n-lint**, che non produce"
-            echo "annotazioni ma stampa l'elenco nel log dello step. Fallisce"
-            echo "solo per errori veri: una chiave usata nel codice e assente da"
-            echo "\`en.json\` (l'inglese è la lingua base, non un'aggiunta"
-            echo "opzionale). Le chiavi mancanti nelle altre lingue sono avvisi"
-            echo "e non bloccano: una traduzione incompleta ripiega sull'inglese."
+            echo "This job also runs **i18n-lint**, which produces no"
+            echo "annotations but prints the list in the step log. It fails"
+            echo "only for real errors: a key used in the code and missing from"
+            echo "\`en.json\` (English is the base language, not an optional"
+            echo "extra). Keys missing from the other languages are warnings"
+            echo "and do not block: an incomplete translation falls back to English."
             echo
             echo '```'
             echo "node scripts/i18n-lint.mjs"
             echo "node scripts/ui-lint.mjs"
             echo '```'
             echo
-            echo "**ui-lint** ha due tipi di fallimento diversi. Le due"
-            echo "invarianti (nessun \`await\` di primo livello in \`app.js\`,"
-            echo "nessun \`import\` in \`i18n.js\`) non hanno tolleranza: sono"
-            echo "l'incidente della pagina bianca, che non dà errori in console."
-            echo "Le altre tre regole sono cricchetti su"
-            echo "\`scripts/ui-lint-baseline.json\` e falliscono solo se un"
-            echo "conteggio **sale**. Se è scesa perché hai ripulito, esegui"
-            echo "\`node scripts/ui-lint.mjs --update\` e committa la baseline"
-            echo "nuova: l'abbassamento è una decisione, non un effetto."
+            echo "**ui-lint** has two different kinds of failure. The two"
+            echo "invariants (no top-level \`await\` in \`app.js\`,"
+            echo "no \`import\` in \`i18n.js\`) have no tolerance: they are"
+            echo "the blank-page incident, which gives no console errors."
+            echo "The other three rules are ratchets on"
+            echo "\`scripts/ui-lint-baseline.json\` and fail only if a"
+            echo "count goes **up**. If it went down because you cleaned up, run"
+            echo "\`node scripts/ui-lint.mjs --update\` and commit the new"
+            echo "baseline: lowering it is a decision, not a side effect."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """A small MCP client: streamable HTTP, with the legacy HTTP+SSE transport as
 fallback. stdio is deliberately NOT supported: it would mean running
 arbitrary commands inside this container.

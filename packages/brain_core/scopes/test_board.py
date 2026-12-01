@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Board contract (SPEC §778.2): the Python side of the shared golden file."""
 import json
 from pathlib import Path

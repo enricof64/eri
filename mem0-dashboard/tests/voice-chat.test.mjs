@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // Voice chat: closing the overlay while the mic permission prompt is still
 // pending must not leave the microphone open (report-2 #8).
 import test from 'node:test';

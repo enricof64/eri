@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Per-user connector credentials for OpenAPI tool servers (SPEC §30.6).
 
 Some tool servers act on a per-person account: ERI Chef (chef-agent) works in

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Audit 2026-11-29 (S4): the assist WebSocket survives a malformed hello, caps open sockets per person and per address, and the
 server is started with a frame limit. Invented names only."""
 import json

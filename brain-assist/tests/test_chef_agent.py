@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chef (SPEC §30): the preset agent and chef-agent's OpenAPI document,
 checked with brain-assist's OWN code paths (agent validation, OpenAPI
 discovery, schema sanitiser), so a change on either side that would break the
@@ -12,13 +13,13 @@ from conftest import bearer
 from assist.agents import service as agents
 from assist.mcp_client import openapi, registry
 
-CHEF = Path(__file__).resolve().parents[2] / "chef-agent"
+CHEF = Path(__file__).resolve().parents[2] / "integrations" / "mealie"
 PRESET = json.loads((CHEF / "agent" / "eri-chef.json").read_text(encoding="utf-8"))
 WRITES = {"importa_ricetta_url", "crea_ricetta", "aggiorna_ricetta", "aggiungi_strumento",
           "rimuovi_strumento", "pianifica_pasto", "rimuovi_dal_menu", "aggiungi_alla_spesa",
           "aggiungi_ricetta_alla_spesa", "spunta_spesa", "svuota_spesa", "crea_variante"}
 # POST only for their structured body: they write nothing (trusted in
-# chef-agent/scripts/register.py), so ERI sees them as writes.
+# integrations/mealie/scripts/register.py), so ERI sees them as writes.
 CALC = {"calcola_cottura", "leggi_ricetta_video"}
 # Work without the caller's Mealie connector (SPEC §32.7): knowledge and arithmetic.
 NO_MEALIE = {"scala_porzioni", "converti_unita", "tabella_cotture", "converti_forno", "calcola_cottura",
@@ -50,7 +51,7 @@ def test_preset_is_a_valid_agent(client, fake):
 
 
 def test_chef_openapi_document_is_read_by_eri():
-    sys.path.insert(0, str(CHEF))
+    sys.path.insert(0, str(CHEF / "server"))
     from chef_agent.app import lean_openapi
     ops = openapi.operations(lean_openapi())
     assert len(ops) == 29   # + leggi_ricetta_video

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Windows paths for the permission layer (SPEC §638).
  *

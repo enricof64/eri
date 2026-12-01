@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Host platform profile (ERI_HOST_PLATFORM): the host-specific paths of the rules.
 
 The data lives in ONE file, `eri-pi/core/policy/platforms.json`, shared with

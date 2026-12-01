@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Sweep of ticket attachment files nobody references any more (SPEC §64).
 
 The bytes of an attachment live on brain-assist's disk (§61.2), its metadata

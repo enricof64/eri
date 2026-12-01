@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agent Studio (SPEC §17.7): portable presets, versions, templates, the
 «help me write it» instructions helper and draft agents for the test chat.
 
 ONE FORMAT. A preset is the JSON of the packaged agents
-(chef-agent/agent/eri-chef.json, finance-agent/…, brain-assist/presets/…):
+(integrations/mealie/agent/eri-chef.json, integrations/wealthfolio/…, brain-assist/presets/…):
 `name, emoji, color, description, visibility, model, tools, starters,
 instructions` (+ `knowledge` when the agent has reference documents). Export
 writes exactly that, import reads exactly that: a packaged agent and an agent
@@ -278,10 +279,10 @@ def _preset_dirs() -> List[Path]:
         return [Path(x) for x in raw.split(os.pathsep) if x.strip()]
     here = Path(__file__).resolve()
     # image: /app/presets (Dockerfile copies brain-assist/presets and the
-    # agents' presets there); repository: brain-assist/presets + */agent/
+    # agents' presets there); repository: brain-assist/presets + integrations/*/agent/
     dirs = [here.parents[2] / "presets"]
     root = here.parents[3]
-    dirs += sorted(root.glob("*-agent/agent"))
+    dirs += sorted(root.glob("integrations/*/agent"))
     return dirs
 
 

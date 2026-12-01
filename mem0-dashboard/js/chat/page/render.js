@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Rendering of the Chat page frame: skeleton, side column, conversation list, header, and the Projects / project / Artifacts / Code pages (SPEC §22).
  */

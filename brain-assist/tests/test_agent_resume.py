@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Agents and their tool servers across an approval (2026-10-14).
 
 A media agent on an OpenAPI tool server worked badly in one conversation:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Pure logic for turning tool results into advisor signals: per-run event
  * summaries, stage detection, and the nudge heuristic. Deliberately free of

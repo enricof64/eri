@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """SPEC §580 + §771 phase 1: remote control of the eri CLI (assist/code/cli_remote.py). Fictional people only."""
 import json
 import pathlib

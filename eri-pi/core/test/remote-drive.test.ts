@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Remote control driven from the phone/web (SPEC §771 phase 1): the session's permission mode applies, questions go to
  * the phone and the first answer wins, 45 s without one is a No, interrupt and mode work, every command is logged.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
 """Integration status list (SPEC §107): one unified list for every integration."""
 import json
 import os
