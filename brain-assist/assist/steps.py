@@ -32,7 +32,8 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
 
 A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
 agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
-`status`, `ms`, at most 12), shown collapsed under it.
+`status`, `ms`, at most 24), shown collapsed under it, plus `think` (the specialist's own
+reasoning text, ≤ 8000 characters) and `at` (when it started, epoch ms) for the consult card.
 
 Live, every step goes to the client as `{"type": "step", "turn_id", "step"}`;
 a step with an `id` already seen replaces it (a tool goes running → ok). The
@@ -476,7 +477,7 @@ class StepLog:
             st["error"] = _one_line(error, 120)
         # SPEC §117: a consult's agent and its nested calls stay on the step
         prev = next((x for x in self.steps if cid and x.get("id") == cid), None)
-        for k in ("agent", "sub"):
+        for k in ("agent", "sub", "think", "at"):
             if prev is not None and prev.get(k):
                 st[k] = prev[k]
         from . import approval_batch
@@ -560,6 +561,11 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
             sub = _sub(s.get("sub"))
             if sub:
                 d["sub"] = sub
+            # the specialist's reasoning and start time (consult card panel); text only, bounded
+            if isinstance(s.get("think"), str) and s["think"].strip():
+                d["think"] = s["think"][:REASONING_CHARS]
+            if isinstance(s.get("at"), int) and not isinstance(s.get("at"), bool) and s["at"] > 0:
+                d["at"] = s["at"]
         out.append(d)
     return out
 
@@ -610,7 +616,7 @@ def code_task_step(s: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return d
 
 
-SUB_MAX = 12
+SUB_MAX = 24
 
 
 def _sub(raw: Any) -> List[Dict[str, Any]]:

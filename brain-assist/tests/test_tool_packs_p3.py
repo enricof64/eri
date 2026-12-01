@@ -197,7 +197,7 @@ def test_pill_loads_a_pill_only_pack(people, client, monkeypatch):
 def test_pill_consult_hint_preloads_the_agents_pack(people, client, monkeypatch):
     _flag(monkeypatch)
     monkeypatch.setattr(consult_mod, "consultable", lambda p: [{"id": "chef", "name": "Chef"}])
-    monkeypatch.setattr(consult_mod, "hint_block", lambda p, text: "[Agents that may fit: Chef]")
+    monkeypatch.setattr(consult_mod, "hint_block", lambda p, text, **kw: "[Agents that may fit: Chef]")
     people.llm_reply("Chiedo allo chef.")
     res = _pill(client, "Che vino ci sta con il risotto ai funghi?")
     u = _user(people.llm_requests[-1])

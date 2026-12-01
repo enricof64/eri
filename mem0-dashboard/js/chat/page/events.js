@@ -2,6 +2,7 @@
 /**
  * Event binding of the Chat page: one delegated bind() for clicks, inputs, keys and drops on the page root.
  */
+import { openPanel as openConsultPanel } from '../consult-card.js';
 import { t } from '../../i18n.js';
 import { toast } from '../../ui.js';
 import * as SC from '../space-chat.js';
@@ -69,6 +70,8 @@ export function bind() {
     if (S.modelMenu && !x.closest('.chat-model-wrap')) { S.modelMenu = false; renderHead(); }
     if (S.ctxMenu && !x.closest('.chat-ctx-wrap')) { S.ctxMenu = false; renderComposer(); }
     if (S.footMenu && !x.closest('.chat-foot-me')) { S.footMenu = false; renderSideChrome(); }
+    const consultOpen = x.closest('[data-consult-open]');
+    if (consultOpen) { e.preventDefault(); openConsultPanel(consultOpen.dataset.consultOpen); return; }
     const agentPick = x.closest('[data-agent-pick]');
     if (agentPick) { setAgentFilter(AF.narrow(S.agentFilter, agentPick.dataset.agentPick)); return; }
     // the «⋯» menu closes on a click outside it, and after picking an item

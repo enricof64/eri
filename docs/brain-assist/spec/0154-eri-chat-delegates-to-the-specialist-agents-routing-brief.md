@@ -57,6 +57,7 @@ The agents' `summary` and `keywords` and two new agents (owner's, private) are d
 |---|---|---|
 | `CONSULT_HINT` | `1` | `0` = no per-turn routing hint |
 | `CONSULT_HINT_MAX` | `2` | agents named in one hint |
+| `CONSULT_NUDGE` | `nudge` | strong match: `nudge` = firm instruction, `ask` = ERI asks first with a question card (§22), `off` = soft hint only |
 | `CONSULT_RECENT_TURNS` | `3` | the person's recent messages in the brief |
 | `CONSULT_RELAY_CHARS` | `12000` | a relayed answer's length cap |
 | `CONSULT_BG_MAX_STEPS` | `12` | tool steps of a background consult |
@@ -64,3 +65,14 @@ The agents' `summary` and `keywords` and two new agents (owner's, private) are d
 
 **Tests.** `brain-assist/tests/test_consult_delegation.py` (keywords API and cleaning, matcher words/prefixes/ranking, hint in the user message with an identical system prompt and tool block, hint off and in agent chats, the brief and its bounds, the earlier messages reaching the agent, relay ending the turn with no ERI step, plain text for voice/WhatsApp, two agents relayed in order, a mixed step going on with «NOT shown», `relay=false`, failures never relayed, a loop-stopped agent never relayed, the confirmation card only when ERI can confirm, ERI's session id and attachments in the sub-turn, background job + report + no duplicate, WhatsApp never in background, the offline eval and its CLI, presets equal to the eval roster); `test_consult_agent.py` adapted (`relay: false` where ERI answers), `test_bg_followthrough.py` (`consult` follows through), `test_agent_studio.py` (the presets' keys); `mem0-dashboard/tests/agents.test.mjs` (keywords in the form round trip, `parseKeywords`).
 
+### 154.11 Strong-match nudge and the consult card (2026-12-01)
+
+**Why.** An owner's French micro-entreprise VAT question went to the web: ERI Fiscale's keywords were Italian («iva», «tasse», «tax»…) and its summary says «Italian tax law», so no hint was written at all and the local model used its own search; it consulted the agent only when reminded.
+
+- **Concepts.** `consult.CONCEPTS`: words that mean the same in it/en/fr (iva/vat/tva, tasse/tax/impôts, forfettario/micro-entreprise/urssaf, speso/spent/dépensé…). An agent whose keywords name one also answers to the others. Whole words only, as before.
+- **Strong match.** Two different keywords, or one keyword in a real question or request (`consult.is_request`: «?», or it opens with a question word or an asking verb, at least 4 words). «Ho pagato le tasse stamattina» stays a soft hint.
+- **Nudge** (default, `CONSULT_NUDGE=nudge`), in the user message like the hint (the system prompt stays constant): «your FIRST action must be consult_agent with that agent: no web_search, ask_brain or other tool first». `ask`: the line tells the model to put ONE question card «Do you want me to consult X?» (needs `ask_user`; otherwise the nudge). The model still makes the call: the server does not call the agent for it.
+- **Once per agent per conversation** (memory, keyed by conversation id, 6 h): after a nudge or a consult of that agent, later matches get the soft hint only. Not in an agent's own chat, not in Deep Search (as the hint).
+- **Consult step.** The `consult_agent` step also carries `think` (the specialist's own reasoning, ≤ 8000 characters, live as it streams and stored with the step) and `at` (start, epoch ms); `sub` keeps up to 24 calls. Stored with the assistant message only: nothing for a temporary chat (§713), which has no stored steps.
+- **Consult card** (Android, iOS, desktop: shared `chatui` `ConsultCard`; web: `js/chat/consult-card.js`). One card per consulted agent in the steps: avatar, «Asking X…» / «Asked X», a status line (the call it is on, then Done/Failed), elapsed time, collapsed to one line; opened, the last four calls with state and duration; **Open** shows a read-only panel (bottom sheet / side panel) with the specialist's reasoning and every call, also after it finished. Old servers (no `think`/`at`): the card shows the calls only.
+- **Tests.** `test_consult_delegation.py` (concepts, `is_request`, nudge once per conversation, modes), `test_consult_agent.py` (`think`/`at` on the step, live and stored), `ConsultCardModelTest.kt`, `mem0-dashboard/tests/chat-consult-card.test.mjs`.

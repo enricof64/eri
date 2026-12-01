@@ -724,6 +724,14 @@
     <string name="steps_collapse">Nascondi dettagli</string>
     <string name="steps_consulted">Ha chiesto a %1$s</string>
     <string name="steps_consulting">Chiedo a %1$s…</string>
+    <string name="consult_card_open">Apri</string>
+    <string name="consult_card_done">Fatto</string>
+    <string name="consult_card_failed">Non riuscito</string>
+    <string name="consult_card_working">Al lavoro…</string>
+    <string name="consult_panel_thinking">Ragionamento</string>
+    <string name="consult_panel_calls">Chiamate agli strumenti</string>
+    <string name="consult_panel_no_thought">Lo specialista non ha trasmesso il ragionamento.</string>
+    <string name="consult_panel_close">Chiudi</string>
     <string name="steps_expand">Mostra dettagli</string>
     <string name="steps_net_off">Internet revocato: le richieste tornano a chiedere</string>
     <string name="steps_net_on">Internet consentito per questa sessione</string>

@@ -529,6 +529,10 @@ data class ChatStep(
     val agent: String? = null,
     /** `consult_agent` tool step (SPEC §117): that agent's own tool calls. */
     val sub: List<ChatStep> = emptyList(),
+    /** `consult_agent` tool step: the specialist's own reasoning text (bounded, for the consult card's panel). */
+    val think: String? = null,
+    /** `consult_agent` tool step: when the specialist started (epoch ms), for the elapsed time while it runs. */
+    val at: Long? = null,
     /** `shared_file` (SPEC §137): the ERI Code session the file belongs to. */
     val session: String? = null,
     /** `shared_file` (SPEC §137): the shared file's id (12 hex chars). */

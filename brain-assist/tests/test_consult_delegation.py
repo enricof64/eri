@@ -87,7 +87,7 @@ def test_hint_goes_in_the_user_message_and_the_system_prompt_stays_constant(clie
     fam.llm_reply("a")
     turn(client, "quanto ho speso a ottobre?")
     hinted = fam.llm_requests[-1]
-    assert "Routing hint" in user_msg(hinted) and "Finance (matched: speso)" in user_msg(hinted)
+    assert "Routing (strong match" in user_msg(hinted) and "Finance (matched: speso)" in user_msg(hinted)
     fam.llm_reply("b")
     turn(client, "che tempo fa?")
     plain = fam.llm_requests[-1]
@@ -355,3 +355,59 @@ def test_two_fiscal_agents_are_told_apart_and_both_consultable_in_one_turn():
     assert who("Franchise en base de TVA per una micro-entreprise") == {"ERI Fiscale Francia"}
     assert who("Reddito da lavoro in Francia e in Italia: IVA e TVA come funzionano?") == {"ERI Fiscale Italia", "ERI Fiscale Francia"}
     assert consult.cfg()["per_turn"] >= 2
+
+# ── strong match → firm nudge, once per agent per conversation ──────────────
+
+def fisc(client, **kw):
+    return mk(client, name="Fiscale", description="Italian tax law.", keywords=["iva", "tasse", "forfettari*"], **kw)
+
+
+
+
+def test_concepts_bridge_languages_and_keep_whole_words():
+    rows = [{"name": "Finance", "meta": {"keywords": ["speso", "budget"]}}]
+    assert consult.matches(rows, "Combien j'ai dépensé en octobre ?") == [("Finance", ["dépensé"])]
+    assert consult.matches(rows, "How much I spent in total") == [("Finance", ["spent"])]
+    assert consult.matches(rows, "dispensa") == []                           # whole words only
+    assert consult.matches([{"name": "X", "meta": {"keywords": ["ricetta"]}}], "spent") == []
+    # tax words are not bridged: the Italian and the French fiscal agents keep their own words
+    assert consult.matches([{"name": "F", "meta": {"keywords": ["iva"]}}], "la TVA française") == []
+
+
+def test_is_request_tells_questions_from_passing_mentions():
+    assert consult.is_request("Dois-je facturer la TVA ?")
+    assert consult.is_request("Quanto devo pagare di IVA quest'anno")
+    assert consult.is_request("Calcola le tasse del 2026 per favore")
+    assert not consult.is_request("Ho pagato le tasse stamattina")
+    assert not consult.is_request("tasse?")                                  # too short to be a request
+
+
+def test_strong_match_gets_the_nudge_once_per_conversation(client, fam):
+    fisc(client)
+    fam.llm_reply("a")
+    r = turn(client, "Posso dedurre l'IVA del commercialista?")
+    um = user_msg(fam.llm_requests[-1])
+    assert "Routing (strong match" in um and "FIRST action must be consult_agent" in um
+    # second question on the topic: only the soft hint, no repeated nagging
+    fam.llm_reply("b")
+    turn(client, "E l'IVA sugli acquisti?", conversation_id=r["conversation_id"])
+    um2 = user_msg(fam.llm_requests[-1])
+    assert "Routing (strong match" not in um2 and "Routing hint" in um2
+    # a casual mention in another conversation: soft hint only
+    fam.llm_reply("c")
+    turn(client, "ho pagato le tasse stamattina")
+    um3 = user_msg(fam.llm_requests[-1])
+    assert "Routing (strong match" not in um3 and "Routing hint" in um3
+
+
+def test_nudge_modes_ask_and_off(client, fam, monkeypatch):
+    fisc(client)
+    monkeypatch.setenv("CONSULT_NUDGE", "ask")
+    fam.llm_reply("a")
+    turn(client, "Posso dedurre l'IVA del commercialista?", client="chat")
+    um = user_msg(fam.llm_requests[-1])
+    assert "Call ask_user once" in um or "FIRST action must be consult_agent" in um
+    monkeypatch.setenv("CONSULT_NUDGE", "off")
+    fam.llm_reply("b")
+    turn(client, "Posso dedurre l'IVA del commercialista?")
+    assert "Routing (strong match" not in user_msg(fam.llm_requests[-1])

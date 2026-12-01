@@ -267,6 +267,33 @@ button.chat-title:hover { color: var(--accent); }
 /* SPEC §117: the consulted agent's own calls, under its step */
 .chat-step-calls--sub { margin: 2px 0 0 12px; }
 .chat-step--running { font-style: italic; }
+
+/* SPEC §117: the consult card (collapsed to one line) and its read-only panel */
+.chat-consult { margin: 4px 0; border: 1px solid var(--border-2); border-radius: 10px; background: var(--bg-2, transparent); font-size: var(--f-s); }
+.chat-consult > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
+.chat-consult > summary::-webkit-details-marker { display: none; }
+.chat-consult > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.chat-consult[open] > summary .chat-step-chev { transform: rotate(90deg); }
+.chat-consult-av { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--border-2); color: var(--text); font-weight: 600; font-size: 12px; }
+.chat-consult-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chat-consult-title { font-weight: 500; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-consult-status { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-consult--running .chat-consult-status { font-style: italic; }
+.chat-consult--failed .chat-consult-title { color: var(--red); }
+.chat-consult-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-consult-open { border: 0; background: none; color: var(--text); font-weight: 500; cursor: pointer; padding: 3px 6px; border-radius: 6px; }
+.chat-consult-open:hover { background: var(--border-2); }
+.chat-consult .chat-step-calls { padding: 0 10px 8px 44px; }
+.chat-consult-panel { position: fixed; z-index: 60; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; padding: 14px 16px;
+  background: var(--bg); border-left: 1px solid var(--border-2); box-shadow: -8px 0 24px rgba(0,0,0,.2); transform: translateX(100%); transition: transform .18s; }
+.chat-consult-panel.open { transform: none; }
+.chat-consult-panel header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.chat-consult-panel header strong { flex: 1; }
+.chat-consult-panel h4 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-dim); }
+.chat-consult-close { border: 0; background: none; color: var(--text-dim); font-size: 22px; line-height: 1; cursor: pointer; }
+.chat-consult-think { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .chat-consult-panel { transition: none; } }
 .chat-step--loop { color: var(--amber); font-weight: 500; padding: 2px 0; }
 .chat-step-text { color: var(--text-2); font-size: var(--f-s); padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-status { font-family: var(--font-mono); font-size: var(--f-xs); color: var(--cyan); min-height: 1em; }

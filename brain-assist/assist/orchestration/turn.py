@@ -561,7 +561,8 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
             pk is not None and pk.pack_of(consult_mod.NAME) in pk.loaded)):
         # SPEC §154: the agents this request may belong to (their keywords),
         # in the user message: the system prompt stays constant
-        hb = consult_mod.hint_block(p, text)
+        hb = consult_mod.hint_block(p, text, session=sess, mark=True,
+                                    can_ask=ask_user.NAME in r.server_tools)
         if hb:
             blocks.append(hb)
             timings["consult_hint"] = True

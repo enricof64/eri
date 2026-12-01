@@ -22,6 +22,8 @@ import {
 } from '../steps.js';
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../citations.js';
 import { compactionLine } from '../context-ring.js';
+import { consultCardHtml, useTranslator } from '../consult-card.js';
+useTranslator(t);
 import { pickOption, paidCost, costPerMtok, fmtMoney } from '../models.js';
 import * as RP from '../reply.js';
 import { chatFolders } from './actions.js';
@@ -382,6 +384,10 @@ export function stepsHtml(steps, scope, { fold = false, totalMs = null, live = f
     const label = agentsAsked ? t(r.running ? 'tab.chat.steps.consulting' : 'tab.chat.steps.consulted', { agent: agentsAsked })
       : r.count > 1 ? t('tab.chat.steps.used_n', { tool: name, n: r.count })
         : t('tab.chat.steps.used', { tool: name });
+    // the consult card (SPEC §117): one per consulted agent, collapsed to one line, «Open» = the panel
+    if (agentsAsked) {
+      return r.calls.map((c, i) => { const k = `${scope}:${r.key}:${i}`; return consultCardHtml(c, k, { open: S.openSteps.has(k) }); }).join('');
+    }
     const cls = 'chat-step--tool' + (r.error ? ' chat-step--error' : '') + (r.running ? ' chat-step--running' : '');
     return row(r.key, cls, label, `<ul class="chat-step-calls">${r.calls.map(stepCallHtml).join('')}</ul>`);
   };

@@ -50,7 +50,9 @@ log = logging.getLogger("brain-assist.consult")
 NAME = "consult_agent"
 # Inside a consult's sub-turn (depth 1): a nested consult is refused.
 DEPTH: "ContextVar[int]" = ContextVar("consult_depth", default=0)
-SUB_STEPS = 12            # nested tool calls kept on the consult's step
+SUB_STEPS = 24            # nested tool calls kept on the consult's step (the panel lists them all)
+THINK_CHARS = 8000        # the specialist's reasoning kept on the consult's step (the side panel)
+THINK_EVERY_S = 0.5       # a reasoning delta re-sends the consult's step at most this often
 # Tools a consulted agent may not use: they talk to the person (cards, panel,
 # timers, a later check) or start long work, and the person is not in this
 # sub-turn: ERI is. Refused at execution, the tool block stays the role's.
@@ -81,6 +83,9 @@ def cfg() -> Dict[str, Any]:
         "recent_turns": max(0, int(_num("CONSULT_RECENT_TURNS", 3))),
         "hint": os.environ.get("CONSULT_HINT", "1").strip().lower() not in ("0", "false", "off", "no"),
         "hint_max": max(1, int(_num("CONSULT_HINT_MAX", 2))),
+        # strong match → `nudge` (firm instruction, default), `ask` (a question card) or `off` (hint only)
+        "nudge": (os.environ.get("CONSULT_NUDGE", "nudge").strip().lower()
+                  if os.environ.get("CONSULT_NUDGE", "nudge").strip().lower() in ("nudge", "ask", "off") else "nudge"),
         "bg_max_steps": max(1, int(_num("CONSULT_BG_MAX_STEPS", 12))),
         "bg_timeout_s": max(30.0, _num("CONSULT_BG_TIMEOUT_S", 540)),
     }
@@ -195,11 +200,35 @@ def keywords_of(a: Dict[str, Any]) -> List[str]:
     return [str(k) for k in kw if str(k).strip()] if isinstance(kw, list) else []
 
 
+# Words that mean the same in the languages the person writes in (it/en/fr): an agent whose
+# keywords name one of them also answers to the others («iva» → VAT, TVA). Without it the Italian
+# list never matched a French message. (Tax terms are NOT bridged: ERI Fiscale Italia and Francia are
+# separate agents with their own words, see §154.)
+CONCEPTS: Tuple[Tuple[str, ...], ...] = (
+    ("speso", "spese", "spendo", "spent", "spending", "dépensé", "dépenses", "depenses"),
+    ("sonno", "dormito", "sleep", "sommeil"),
+    ("ricett*", "recipe*", "recette*"),
+    ("farmaco", "farmaci", "medication*", "médicament*", "medicament*"),
+    ("film", "movie*", "séries", "serie tv", "tv show*"),
+)
+_STEMS = [{w[:-1] if w.endswith("*") else w for w in g} for g in CONCEPTS]
+
+
+def _expand(words: Sequence[str]) -> List[str]:
+    out = [str(w).strip().lower() for w in words if str(w).strip()]
+    stems = {w[:-1].strip() if w.endswith("*") else w for w in out}
+    for g, st in zip(CONCEPTS, _STEMS):
+        if stems & st:
+            out.extend(g)
+    return out
+
+
 def _kw_rx(words: Sequence[str]) -> Optional["re.Pattern[str]"]:
     """Whole words or phrases; a trailing `*` makes a prefix («spes*» matches
-    «spese»). Case and accents as written."""
+    «spese»). Case and accents as written. Words of the same concept in
+    another language are added (`CONCEPTS`)."""
     alts = []
-    for w in sorted({str(w).strip().lower() for w in words if str(w).strip()}, key=len, reverse=True):
+    for w in sorted({w for w in _expand(words)}, key=len, reverse=True):
         stem = w[:-1].strip() if w.endswith("*") else w
         if len(stem) < 2:
             continue
@@ -231,14 +260,89 @@ HINT = ("[Routing hint (from the agents' keywords, may be wrong): this request m
         "if it is not, or your own tools fully cover it, answer yourself.]")
 
 
-def hint_block(p: Any, text: str) -> str:
-    """The hint line for THIS turn's user message, or ''."""
+NUDGE = ("[Routing (strong match from the agents' keywords): this question belongs to the specialist agent "
+         "{who}. Your FIRST action must be consult_agent with that agent: do not use web_search, ask_brain or "
+         "any other tool first and do not answer from general knowledge. Pass the question in the user's "
+         "language, with the facts they gave in `context`.]")
+NUDGE_ASK = ("[Routing (strong match from the agents' keywords): this question belongs to the specialist agent "
+             "{who}. Do not search or answer yourself. Call ask_user once with ONE question «Do you want me to "
+             "consult {first}?» and the options «Yes, consult it» / «No, answer yourself», and end your turn. "
+             "If the user then says yes, call consult_agent with their earlier question.]")
+
+_ASKERS = re.compile(
+    r"^(?:come|quando|quanto|quanti|quale|quali|posso|devo|dobbiamo|possiamo|cosa|che|perch[eé]|dove|chi|"  # i18n:allow matching the person's words, never shown
+    r"c'è|ci sono|è|sono|si può|conviene|how|what|when|which|can|could|do|does|did|should|is|are|where|why|"
+    r"who|will|would|comment|quand|combien|quel|quelle|quels|puis-je|peux-je|dois-je|est-ce|pourquoi|où|"
+    r"calcola|dimmi|spiegami|spiega|aiutami|verifica|controlla|tell|explain|calculate|help|check|"
+    r"dis-moi|explique|aide-moi|calcule|vérifie)\b", re.I)
+
+
+def is_request(text: str) -> bool:
+    """A question or a request (not a passing mention): a question mark, or it opens with a
+    question word or a verb that asks, and it has some substance (4 words)."""
+    t = " ".join(str(text or "").split())
+    if len(t.split()) < 4:
+        return False
+    if "?" in t:
+        return True
+    return bool(_ASKERS.match(t))
+
+
+def strong(hits: Sequence[Tuple[str, List[str]]], text: str) -> List[Tuple[str, List[str]]]:
+    """The matched agents that deserve a firm nudge: two different keywords, or one keyword in a
+    real question/request. A casual mention («ho pagato le tasse ieri») stays a plain hint."""
+    return [(n, h) for n, h in hits if len(h) >= 2 or is_request(text)]
+
+
+# Agents already nudged or consulted, per conversation (memory only, a restart nags once more:
+# harmless). A REST client builds a fresh session each turn, so the state is keyed by the
+# conversation id (the session id without one), not kept on the session.
+_SEEN: Dict[str, Tuple[float, Dict[str, str]]] = {}
+SEEN_TTL_S = 6 * 3600.0
+SEEN_MAX = 500
+
+
+def _conv_state(session: Any) -> Dict[str, str]:
+    key = str(getattr(session, "conversation_id", None) or getattr(session, "id", "") or "")
+    now = time.time()
+    if len(_SEEN) > SEEN_MAX:
+        for k in [k for k, (t, _d) in _SEEN.items() if now - t > SEEN_TTL_S] or list(_SEEN)[:SEEN_MAX // 5]:
+            _SEEN.pop(k, None)
+    t, d = _SEEN.get(key, (now, {}))
+    if now - t > SEEN_TTL_S:
+        d = {}
+    _SEEN[key] = (now, d)
+    return d
+
+
+def mark_consulted(session: Any, name: str) -> None:
+    if session is not None:
+        _conv_state(session)[" ".join(str(name).split()).casefold()] = "consulted"
+
+
+def hint_block(p: Any, text: str, session: Any = None, mark: bool = False, can_ask: bool = False) -> str:
+    """The routing line for THIS turn's user message, or ''. A strong match not yet nudged (or
+    consulted) in this conversation gets the firm NUDGE (or the question-card variant with
+    `CONSULT_NUDGE=ask` when the client can draw cards); the rest the soft hint. `mark` records
+    the nudge (once per agent per conversation)."""
     c = cfg()
     if not c["hint"]:
         return ""
     hits = matches(consultable(p), text, c["hint_max"])
     if not hits:
         return ""
+    if c["nudge"] != "off" and session is not None:
+        seen = _conv_state(session)
+        firm = [(n, h) for n, h in strong(hits, text) if " ".join(n.split()).casefold() not in seen]
+        if firm:
+            if mark:
+                for n, _h in firm:
+                    seen[" ".join(n.split()).casefold()] = "nudged"
+            who = " and ".join(f"{name} (matched: {', '.join(h[:3])})" for name, h in firm)
+            if c["nudge"] == "ask" and can_ask:
+                return NUDGE_ASK.format(who=who, first=firm[0][0])
+            return NUDGE.format(who=who)
+    # a consulted/nudged agent already in this conversation: a plain hint is enough
     who = " and ".join(f"{name} (matched: {', '.join(h[:3])})" for name, h in hits)
     return HINT.format(who=who)
 
@@ -325,13 +429,24 @@ def _parent(ctx: ToolContext, call_id: str) -> Optional[Dict[str, Any]]:
                  and s.get("name") == NAME and str(s.get("id") or "").endswith("-" + call_id)), None)
 
 
+def think_text(parts: Dict[str, str]) -> str:
+    """The specialist's reasoning segments (one per model step), in order, bounded."""
+    out = "\n\n".join(t.strip() for t in parts.values() if t.strip())
+    return out if len(out) <= THINK_CHARS else out[:THINK_CHARS - 1].rstrip() + "…"
+
+
 async def _update_parent(ctx: ToolContext, call_id: str, agent: str,
-                         sub: List[Dict[str, Any]]) -> None:
+                         sub: List[Dict[str, Any]], think: str = "", at: float = 0.0) -> None:
     cur = _parent(ctx, call_id)
     if cur is None or cur.get("status") != "running":
         return
+    extra: Dict[str, Any] = {}
+    if think:
+        extra["think"] = think
+    if at:
+        extra["at"] = int(at * 1000)            # when the specialist started (epoch ms), for the elapsed time
     try:
-        await ctx.steps.put({**cur, "agent": agent, "sub": [dict(x) for x in sub[-SUB_STEPS:]]})
+        await ctx.steps.put({**cur, **extra, "agent": agent, "sub": [dict(x) for x in sub[-SUB_STEPS:]]})
     except Exception:  # noqa: BLE001 - the timeline never fails a turn
         pass
 
@@ -528,6 +643,7 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
                     f"{names}.", "consult.unknown_agent")
     name = str(a.get("name") or "")
     main = ctx.session
+    mark_consulted(main, name)
     client = getattr(main, "client", "") or ""
     text = brief(question, str(args.get("context") or ""),
                  _recent(main, c["recent_turns"]), c["context_chars"])
@@ -547,11 +663,27 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     report(source=f"agent:{a['id'][:8]}")
     await _status(ctx, f"Chiedo a {name}…")
     nested: List[Dict[str, Any]] = []
+    thoughts: Dict[str, str] = {}          # the sub-turn's reasoning, per model step (SPEC §117 consult card)
+    started = time.time()
+    last_push = [0.0]
 
     async def on_event(ev: Dict[str, Any]) -> None:
-        if ev.get("type") != "step":
+        kind = ev.get("type")
+        if kind == "reasoning_delta":
+            sid = str(ev.get("id") or "r")
+            thoughts[sid] = (thoughts.get(sid, "") + str(ev.get("delta") or ""))[:THINK_CHARS]
+            if time.monotonic() - last_push[0] >= THINK_EVERY_S:
+                last_push[0] = time.monotonic()
+                await _update_parent(ctx, call_id, name, nested, think_text(thoughts), started)
+            return
+        if kind != "step":
             return
         s = ev.get("step") or {}
+        if s.get("kind") == "reasoning":
+            if s.get("text"):
+                thoughts[str(s.get("id") or "r")] = str(s["text"])[:THINK_CHARS]
+                await _update_parent(ctx, call_id, name, nested, think_text(thoughts), started)
+            return
         if s.get("kind") != "tool":
             return
         row = {k: s[k] for k in ("id", "name", "args", "status", "ms", "results", "error")
@@ -561,9 +693,9 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
             nested[i] = row
         else:
             nested.append(row)
-        await _update_parent(ctx, call_id, name, nested)
+        await _update_parent(ctx, call_id, name, nested, think_text(thoughts), started)
 
-    await _update_parent(ctx, call_id, name, nested)
+    await _update_parent(ctx, call_id, name, nested, "", started)
     try:
         res = await _sub_turn(p, a, text, main=main, channel=channel,
                               turn_id=f"{ctx.turn_id}-c{used + 1}", on_event=on_event,

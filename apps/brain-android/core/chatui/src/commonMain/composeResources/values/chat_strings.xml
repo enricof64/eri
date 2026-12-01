@@ -724,6 +724,14 @@
     <string name="steps_collapse">Hide details</string>
     <string name="steps_consulted">Asked %1$s</string>
     <string name="steps_consulting">Asking %1$s…</string>
+    <string name="consult_card_open">Open</string>
+    <string name="consult_card_done">Done</string>
+    <string name="consult_card_failed">Failed</string>
+    <string name="consult_card_working">Working…</string>
+    <string name="consult_panel_thinking">Reasoning</string>
+    <string name="consult_panel_calls">Tool calls</string>
+    <string name="consult_panel_no_thought">The specialist streamed no reasoning.</string>
+    <string name="consult_panel_close">Close</string>
     <string name="steps_expand">Show details</string>
     <string name="steps_net_off">Internet revoked: requests ask again</string>
     <string name="steps_net_on">Internet allowed for this session</string>

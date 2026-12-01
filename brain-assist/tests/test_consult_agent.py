@@ -367,3 +367,18 @@ def test_consult_agent_is_not_selectable_for_an_agent(client, fam):
     assert consult.NAME not in names
     r = client.post("/v1/agents", json={"name": "x", "tools": ["consult_agent"]}, headers=A)
     assert r.status_code == 422
+
+
+def test_consult_step_carries_the_specialists_reasoning_and_start_time(client, fam):
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "Balance?", "relay": False})])
+    fam.llm_reply("The balance is 1234 EUR.")
+    fam.llm_queue[-1]["choices"][0]["message"]["reasoning_content"] = "I check the main account first."
+    fam.llm_reply("Done.")
+    r = turn(client, fam, "quanto ho sul conto?")
+    step = next(s for s in r["steps"] if s.get("name") == consult.NAME)
+    assert step["status"] == "ok" and step["agent"] == "Finance"
+    assert "main account" in step.get("think", "") and step["at"] > 1_700_000_000_000
+    msgs = client.get(f"/v1/history/conversations/{r['conversation_id']}/messages", headers=A).json()["messages"]
+    stored = next(s for s in msgs[1]["steps"] if s.get("name") == consult.NAME)
+    assert "main account" in stored["think"] and stored["at"] == step["at"]

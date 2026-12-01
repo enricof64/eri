@@ -212,6 +212,11 @@ private fun StepRow(r: TimelineRow) {
             }
             val ms = r.calls.sumOf { it.ms ?: 0.0 }
             val tint = when { r.error -> c.rose; asks -> c.amber; else -> c.t2 }
+            if (asked.isNotEmpty()) {
+                // the consult card: one per consulted agent, collapsed to one line (panel behind «Open»)
+                r.calls.forEachIndexed { i, call -> ConsultCard(call, "${r.key}-$i") }
+                return
+            }
             Expandable(r.key, title, tint, icon = if (asks) Icons.AutoMirrored.Rounded.HelpOutline else Icons.Rounded.Build,
                 duration = StepTimeline.duration(ms), expandable = !asks, italic = r.running) {
                 r.calls.forEach { call -> CallLine(call) }
