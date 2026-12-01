@@ -140,3 +140,45 @@ def test_http_endpoint_wire(tmp_path, monkeypatch):
 def test_unreachable_endpoint_is_a_failed_run_not_a_crash(tmp_path):
     code, r = _run(tmp_path, "--base-url", "http://127.0.0.1:9/v1", "--model", "x", "--case", "tools-weather", "--repeat", "1", "--timeout", "2")
     assert code == 0 and r["summary"]["overall"] == 0.0
+
+
+# ---- the eval measures the production tools, and ends a loop like production does (2026-12-01)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _server_doc_and_consts():
+    import ast
+    tree = ast.parse((ROOT / "mem0-mcp" / "server.py").read_text())
+    docs = {n.name: ast.get_docstring(n) for n in tree.body if isinstance(n, ast.AsyncFunctionDef)}
+    consts = {t.id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+              for t in n.targets if isinstance(t, ast.Name) and t.id in ("NO_MEMORIES", "NO_DOCUMENTS")}
+    return docs, consts
+
+
+def test_eval_search_tools_match_production_descriptions_and_empty_results():
+    docs, consts = _server_doc_and_consts()
+    tools = E.load_tools()
+    for name in ("search_memories", "search_documents"):
+        prod = " ".join(docs[name].split("\n\n")[0].split())
+        assert tools[name]["function"]["description"] == prod, f"{name}: eval description drifted from mem0-mcp"
+    assert E.EMPTY_SEARCH["search_memories"] == consts["NO_MEMORIES"]
+    assert E.EMPTY_SEARCH["search_documents"] == consts["NO_DOCUMENTS"]
+
+
+class _Looper:
+    """A model that searches the wrong tool forever, then answers once it has no tools."""
+    def chat(self, messages, tools, seed):
+        if not tools:
+            return {"role": "assistant", "content": "I found nothing."}, {}
+        i = sum(1 for m in messages if m["role"] == "assistant")
+        return {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
+            "name": "search_documents", "arguments": json.dumps({"query": "Alice pizzeria"})}}]}, {}
+
+
+def test_loop_guard_stops_a_repeated_search_before_the_step_limit():
+    assert E.prod_steps is not None
+    case = next(c for c in E.load_cases(["memory"]) if c["id"] == "mem-recall")
+    run = E.run_once(case, E.load_tools(), "sys", _Looper(), False, None, 12, E.Budget(None, None, None, 0, 0))
+    assert run["loop_stopped"] == "search_documents" and not run.get("error")
+    assert len(run["calls"]) == 3 and run["text"] == "I found nothing."

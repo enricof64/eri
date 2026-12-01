@@ -482,7 +482,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     n = st.guard.observe(name, args_of.get(cid), out,
                                          failed=not ok or bool(entry.get("err")))
                     if n:
-                        out = f"{out}\n\n" + steps.LOOP_NOTE.format(tool=name)
+                        out = f"{out}\n\n" + steps.loop_note(name)
                         st.timings.setdefault("loops", []).append({"tool": name, "count": n})
                         await st.steps.loop(name, n)
                     elif (nudge := st.guard.take_nudge()):

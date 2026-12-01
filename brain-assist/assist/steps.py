@@ -101,6 +101,17 @@ WAIT_TOOLS = {"background_task_status": 10}
 RESULT_KEYED = ("read", "list", "get", "update")
 REASON_CHARS = 240
 
+# The Brain's search tools (short names). A model that picked the wrong one tends to
+# repeat it (search_documents x21 in the 2026-12-01 eval) instead of using the other:
+# the guard judges them together (a cap on the whole family per turn) and judges a
+# repeat by the QUERY'S WORDS, not by the exact string ("Alice pizzeria" = "pizzeria alice").
+SEARCH_TOOLS = ("search_memories", "search_documents", "ask_brain", "search_knowledge")
+SEARCH_OTHER = {"search_memories": "search_documents", "search_documents": "search_memories"}
+SEARCH_TURN_CAP = 8
+SEARCH_NOTE = ("[System note: you already ran this search ({tool}) in this turn. Use the results above and "
+               "answer{other}. If they do not contain the answer, say so plainly. Do not search again.]")
+_WORDS = re.compile(r"\w+", re.U)
+
 LOOP_NOTE = ("[System note: you are repeating {tool} without getting anything new. "
              "Stop: answer with what you already have, or ask the user.]")
 # read_url is judged apart from the other tools (2026-12-01): reading MANY DIFFERENT
@@ -232,6 +243,25 @@ def args_key(args: Optional[Dict[str, Any]]) -> str:
     return json.dumps(_norm(args or {}), sort_keys=True, ensure_ascii=False)
 
 
+def search_key(args: Optional[Dict[str, Any]]) -> str:
+    """A search call's identity: the SET of words of its query (order, case, punctuation
+    and `limit` do not count), plus its other filters (source, user...)."""
+    a = dict(args or {})
+    words = sorted(set(_WORDS.findall(str(a.pop("query", "") or "").lower())))
+    a.pop("limit", None)
+    return json.dumps({"q": words, "rest": _norm(a)}, sort_keys=True, ensure_ascii=False)
+
+
+def loop_note(tool: str) -> str:
+    """The note appended to the result of a call the guard flagged."""
+    short = tool.rsplit("__", 1)[-1]
+    if short in SEARCH_TOOLS:
+        other = SEARCH_OTHER.get(short)
+        return SEARCH_NOTE.format(tool=short, other=f" (or try {other} ONCE if the question is about the "
+                                  f"other kind of data)" if other else "")
+    return LOOP_NOTE.format(tool=tool)
+
+
 def _digest(s: str) -> str:
     return hashlib.sha1(" ".join(str(s).split()).encode()).hexdigest()[:12]
 
@@ -255,6 +285,8 @@ class LoopGuard:
     page_reads: Dict[str, int] = field(default_factory=dict)
     failed_reads: int = 0
     warned: set = field(default_factory=set)
+    searches: int = 0           # calls of the Brain's search tools in this turn, all of them
+    search_cap: int = field(default_factory=lambda: _env_int("SEARCH_TURN_CAP", SEARCH_TURN_CAP))
     nudge: str = ""             # a message for the model, set by observe, taken by take_nudge
 
     def refuse(self, name: str, args: Optional[Dict[str, Any]]):
@@ -282,7 +314,10 @@ class LoopGuard:
         return n
 
     def blocked(self, name: str) -> bool:
-        """The tool was flagged as looping in this turn: do not run it again."""
+        """The tool was flagged as looping in this turn: do not run it again. Once the search
+        family is over its cap, none of its tools runs again."""
+        if name.rsplit("__", 1)[-1] in SEARCH_TOOLS and self.searches >= self.search_cap:
+            return True
         return name in self.flagged
 
     def end_text(self, name: str) -> str:
@@ -311,7 +346,10 @@ class LoopGuard:
             else:
                 self.not_found = 0
         action = str((args or {}).get("action") or "").lower()
-        k = name + "\x00" + args_key(args)
+        is_search = short_name in SEARCH_TOOLS
+        k = name + "\x00" + (search_key(args) if is_search else args_key(args))
+        if is_search:
+            self.searches += 1
         if action in RESULT_KEYED:
             # SPEC §113: a re-read whose RESULT differs (the content changed in
             # between) or an edit that made a new version is progress: only the
@@ -351,6 +389,9 @@ class LoopGuard:
         if same >= limit:
             self.flagged[name] = same
             return same
+        if is_search and self.searches >= self.search_cap:
+            self.flagged[name] = n
+            return n
         if n >= same_tool and self.streak[name] >= min(STALE_STREAK, same_tool):
             self.flagged[name] = n
             return n

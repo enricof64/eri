@@ -229,6 +229,15 @@ async def how_this_brain_works() -> str:
 
 # ── Unified retrieval ──────────────────────────────────────────────────────
 
+# What an empty search says. Part of the tool contract: the eval (scripts/eval) answers
+# its canned empty searches with these same strings (tests/test_eval_ab.py pins it).
+# Each one points at the OTHER layer: a small model that searched the wrong one reads
+# the way out in the result instead of repeating the same search.
+NO_MEMORIES = ("No relevant memories found. If the user asked about a file, invoice, "
+               "letter or manual (not a fact about their life), try search_documents.")
+NO_DOCUMENTS = ("No relevant documents found. If the user asked about their own life "
+                "(preferences, people, plans, health), try search_memories.")
+
 @mcp.tool()
 async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) -> str:
     """One-shot search across ALL layers of the brain at once: memories,
@@ -372,7 +381,9 @@ async def search_memories(query: str, user_id: str = DEFAULT_USER, limit: int = 
                           category: str = "", project: str = "",
                           tags: Optional[list] = None,
                           include_shared: bool = True) -> str:
-    """Search personal memories by semantic similarity. Call at conversation start.
+    """Search the short personal facts the user told ERI or ERI learned: preferences, people, plans, health, habits, home. Use it FIRST for any question about the user's own life ("what does Anna order?", "when is Bob's birthday?"). Not for files: invoices, letters and manuals are in search_documents.
+
+    Call at conversation start. One search per question: if it finds nothing, say so.
     Also searches the shared-scope memories unless include_shared=False.
     Optional filters: category, project, tags (any-match). Each hit shows its
     date — prefer recent facts when two memories conflict."""
@@ -398,7 +409,7 @@ async def search_memories(query: str, user_id: str = DEFAULT_USER, limit: int = 
                     f"[{m.get('id','?')}]{cat}{shared}{when} {m.get('memory', str(m))} "
                     f"(score: {m.get('score',0):.2f}) {badges}".rstrip()))
     if not lines:
-        return "No relevant memories found."
+        return NO_MEMORIES
     lines.sort(key=lambda x: x[0], reverse=True)
     return "\n".join(l for _, l in lines[:limit])
 
@@ -595,9 +606,9 @@ async def where_was_i(start: str = "", end: str = "", user_id: str = DEFAULT_USE
 
 @mcp.tool()
 async def search_documents(query: str, source: str = "", user_id: str = DEFAULT_USER, limit: int = 8) -> str:
-    """
-    Search all ingested documents (Paperless, Nextcloud, AFFiNE) by semantic similarity.
-    Use for questions about contracts, invoices, notes, any document content.
+    """Search the files ingested from Paperless, Nextcloud and AFFiNE: invoices, contracts, letters, mails, manuals, notes. Use it ONLY when the user asks about a document or file. Not for facts about the user's life: those are in search_memories, search it first.
+
+    Do not repeat the same search: if it finds nothing, say so or try search_memories.
     source: optional filter — 'paperless', 'nextcloud', 'affine' (leave empty for all).
     Each hit shows its doc_id: pass it to get_document to read the full text.
     """
@@ -608,7 +619,7 @@ async def search_documents(query: str, source: str = "", user_id: str = DEFAULT_
         r.raise_for_status()
         results = r.json().get("results", [])
         if not results:
-            return "No relevant documents found."
+            return NO_DOCUMENTS
         lines = []
         for hit in results:
             src   = hit.get("source","?")

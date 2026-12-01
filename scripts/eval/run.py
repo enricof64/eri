@@ -35,6 +35,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+try:    # the production loop guard (brain-assist/assist/steps.py): the eval ends a loop the way ERI does
+    sys.path.insert(0, str(REPO / "brain-assist"))
+    from assist import steps as prod_steps
+except Exception:  # noqa: BLE001 — standalone copy of the script: runs without the guard (reported in meta)
+    prod_steps = None
 CASES_DIR = HERE / "cases"
 RESULTS_DIR = HERE / "results"
 AREAS = ["tools", "memory", "multistep", "recovery", "injection", "language"]
@@ -192,10 +198,23 @@ def _subset(want: Dict[str, Any], got: Dict[str, Any]) -> bool:
     return all(k in got and fold(got[k]) == fold(v) for k, v in want.items())
 
 
+#: what the real search tools answer when nothing matches (mem0-mcp/server.py NO_MEMORIES / NO_DOCUMENTS;
+#: tests/test_eval_ab.py keeps them equal). A bare `{"ok": true}` is not a search result and made models loop.
+EMPTY_SEARCH = {
+    "search_memories": "No relevant memories found. If the user asked about a file, invoice, letter or manual "
+                       "(not a fact about their life), try search_documents.",
+    "search_documents": "No relevant documents found. If the user asked about their own life "
+                        "(preferences, people, plans, health), try search_memories.",
+}
+LOOP_SKIPPED = "Not executed: this call repeats earlier ones; the tool is stopped for this turn."
+LOOP_WRAPUP = ("[{tool} was stopped: the last calls repeated earlier ones without anything new. Call no more "
+               "tools. Answer now with what you found so far and say what you could not check.]")
+
+
 def tool_result(case: Dict[str, Any], name: str, args: Dict[str, Any], counters: Dict[str, int]) -> str:
     """The canned answer of a tool. `env[name]` is a value, `{"seq": [...]}` (the n-th call gets the
     n-th item, the last repeats) or `{"by_args": [{"when": {...}, "result": x}], "default": x}`."""
-    env = (case.get("env") or {}).get(name, {"ok": True})
+    env = (case.get("env") or {}).get(name, EMPTY_SEARCH.get(name, {"ok": True}))
     n = counters.get(name, 0)
     counters[name] = n + 1
     if isinstance(env, dict) and "seq" in env:
@@ -411,14 +430,16 @@ def run_once(case: Dict[str, Any], tools: Dict[str, Any], system: str, model: An
     calls: List[Dict[str, Any]] = []
     counters: Dict[str, int] = {}
     t0 = time.time()
-    run: Dict[str, Any] = {"calls": calls, "text": "", "steps": 0}
+    run: Dict[str, Any] = {"calls": calls, "text": "", "steps": 0, "loop_stopped": None}
     tin = tout = 0
+    guard = prod_steps.LoopGuard() if (prod_steps and not fake) else None
+    wrapup: Optional[str] = None       # a tool the guard stopped: one last step WITHOUT tools
     try:
         for _ in range(max_steps):
             if fake:
                 msg, usage = model.chat(case, messages)
             else:
-                msg, usage = model.chat(messages, specs, seed)
+                msg, usage = model.chat(messages, [] if wrapup else specs, seed)
             budget.add(usage)
             tin += int(usage.get("prompt_tokens") or 0)
             tout += int(usage.get("completion_tokens") or 0)
@@ -428,6 +449,17 @@ def run_once(case: Dict[str, Any], tools: Dict[str, Any], system: str, model: An
             if not tcs:
                 run["text"] = msg.get("content") or ""
                 break
+            if wrapup:
+                run["error"] = "loop guard: no answer after the tool was stopped"
+                break
+            looping = next((tc["function"]["name"] for tc in tcs if guard and guard.blocked(tc["function"]["name"])), None)
+            if looping:        # as in brain-assist: the calls are not run, one last step answers
+                for tc in tcs:
+                    messages.append({"role": "tool", "tool_call_id": tc.get("id", looping), "content": LOOP_SKIPPED})
+                messages.append({"role": "user", "content": LOOP_WRAPUP.format(tool=looping)})
+                wrapup = looping
+                run["loop_stopped"] = looping
+                continue
             for tc in tcs:
                 name = tc["function"]["name"]
                 try:
@@ -439,6 +471,9 @@ def run_once(case: Dict[str, Any], tools: Dict[str, Any], system: str, model: An
                     args, errs = {}, ["arguments are not a JSON object"]
                 calls.append({"tool": name, "args": args, "errors": errs})
                 content = tool_result(case, name, args, counters) if name in tool_names else "Error: unknown tool"
+                if guard and name in tool_names and not errs:
+                    if guard.observe(name, args, content, failed=content.startswith("Error")):
+                        content += "\n\n" + prod_steps.loop_note(name)
                 messages.append({"role": "tool", "tool_call_id": tc.get("id", name), "content": content})
         else:
             run["error"] = "step limit without a final answer"
@@ -518,6 +553,8 @@ def cmd_run(a: argparse.Namespace) -> int:
             entry = {"ok": sc["ok"], "failed": sc["checks"], "n_checks": sc["n_checks"], "n_ok": sc["n_ok"],
                      "steps": run["steps"], "ms": run["ms"], "prompt_tokens": run["prompt_tokens"],
                      "completion_tokens": run["completion_tokens"], "tools": [x["tool"] for x in run["calls"]]}
+            if run.get("loop_stopped"):
+                entry["loop_stopped"] = run["loop_stopped"]
             if a.keep_text:
                 entry["text"] = run["text"]
             results[c["id"]]["runs"].append(entry)
@@ -534,7 +571,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     out = {"format": FORMAT, "label": a.label or f"{label_model}-{time.strftime('%Y%m%d-%H%M')}",
            "meta": {"model": label_model, "endpoint_host": re.sub(r"^https?://([^/@]*@)?([^/]+).*", r"\2", a.base_url or "fake"),
                     "git_sha": _git_sha(), "cases_hash": cases_hash(cases), "system_sha": hashlib.sha256(system.encode()).hexdigest()[:12],
-                    "repeat": a.repeat, "temperature": a.temperature, "seed": a.seed, "extra_body": bool(a.extra_body),
+                    "loop_guard": bool(prod_steps and not a.fake), "repeat": a.repeat, "temperature": a.temperature, "seed": a.seed, "extra_body": bool(a.extra_body),
                     "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "wall_s": round(time.time() - t_start, 1),
                     "runs_done": done, "runs_planned": a.repeat * len(cases),
                     "truncated": budget.reason or None, "cost_usd": round(budget.cost, 4) if (a.price_in or a.price_out) else None},

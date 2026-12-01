@@ -3,7 +3,7 @@
   "type": "function",
   "function": {
    "name": "search_memories",
-   "description": "Search the personal memory (short facts about the family). Read only.",
+   "description": "Search the short personal facts the user told ERI or ERI learned: preferences, people, plans, health, habits, home. Use it FIRST for any question about the user's own life (\"what does Anna order?\", \"when is Bob's birthday?\"). Not for files: invoices, letters and manuals are in search_documents.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -35,7 +35,7 @@
   "type": "function",
   "function": {
    "name": "search_documents",
-   "description": "Search the document archive (invoices, letters, notes, wiki). Read only.",
+   "description": "Search the files ingested from Paperless, Nextcloud and AFFiNE: invoices, contracts, letters, mails, manuals, notes. Use it ONLY when the user asks about a document or file. Not for facts about the user's life: those are in search_memories, search it first.",
    "parameters": {
     "type": "object",
     "properties": {
