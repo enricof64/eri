@@ -70,6 +70,8 @@ class ChatSpaces(
     /** A draft for the composer of a chat just started from another app (conversation id → text). */
     val pendingDraft: Pair<String, String>? = null,
     val onPendingDraftHandled: () -> Unit = {},
+    /** Whether a work space has members other than the person (null = unknown): decides if a move into it is confirmed. */
+    val otherMembers: suspend (spaceId: String) -> Boolean? = { null },
 ) {
     enum class NewChatRoute { HERE, WORK_PROJECT, PERSONAL }
 

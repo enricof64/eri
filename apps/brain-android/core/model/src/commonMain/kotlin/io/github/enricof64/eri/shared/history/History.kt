@@ -95,6 +95,13 @@ data class HistoryProject(
     val pinned: Boolean = false,
 )
 
+/** The space (null = Personal) and project a moved chat came from. */
+@Serializable
+data class ConversationOrigin(
+    @SerialName("space_id") val spaceId: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
+)
+
 /** A work space as the cross-space lists name it (SPEC §78). */
 @Serializable
 data class SpaceRef(val id: String, val name: String = "")
@@ -190,6 +197,8 @@ data class HistoryConversation(
     val project: ConversationProjectLabel? = null,
     /** Lists of every space (SPEC §78): the chat's work space, for its chip; absent on personal rows. */
     val space: SpaceRef? = null,
+    /** Where the chat lived before it was moved to another space (the way back: «No project» returns it there); absent otherwise. */
+    val origin: ConversationOrigin? = null,
     /** SPEC §78.4: at least one spoken turn (the pill, the voice chat), whatever channel it started on. */
     val voice: Boolean = false,
 ) {

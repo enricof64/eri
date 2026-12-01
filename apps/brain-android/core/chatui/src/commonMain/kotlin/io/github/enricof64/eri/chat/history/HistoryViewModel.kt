@@ -291,6 +291,19 @@ class HistoryViewModel(
     fun moveToProject(c: HistoryConversation, projectId: String?) =
         patch(c, ConversationPatch(project = projectId?.let { ProjectTarget.Into(it) } ?: ProjectTarget.None))
 
+    /** A failure of an action started outside this view model (a move), said like any other. */
+    fun reportError(e: Throwable) { _notices.tryEmit(describe(e)) }
+
+    /** Moves [c] and answers with the chat as the server has it (its space may have changed). Throws on failure. */
+    suspend fun moveNow(c: HistoryConversation, projectId: String?): HistoryConversation {
+        val updated = source.patchConversation(c.id, ConversationPatch(project = projectId?.let { ProjectTarget.Into(it) } ?: ProjectTarget.None))
+        bus.updated(updated)
+        return updated
+    }
+
+    /** The projects of every space the person belongs to: the destinations of a move. */
+    suspend fun everyProjects(): List<io.github.enricof64.eri.shared.history.HistoryProject> = source.projectsEverywhere()
+
     private fun patch(c: HistoryConversation, p: ConversationPatch) {
         viewModelScope.launch {
             try {

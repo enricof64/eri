@@ -25,8 +25,14 @@ enum class ChatErrorKind {
     MODEL_UNAVAILABLE,
     NOT_FOUND,
     CONFLICT,
-    /** A chat cannot be filed in that project: another space's, or gone (not the generic «not found»). */
+    /** A chat cannot be filed in that project: it was deleted, or it is not one the person can reach (not the generic «not found»). */
     PROJECT_UNAVAILABLE,
+    /** The person is not a member of the space whose project the chat was moved to. */
+    MOVE_SPACE_FORBIDDEN,
+    /** ERI is still answering in the chat: moving it would split the answer between two spaces. */
+    MOVE_TURN_RUNNING,
+    /** This chat cannot be moved now or at all (work still tied to its space, a shared account's chat, a Code session). */
+    MOVE_BLOCKED,
     READ_ONLY,
     TOO_LARGE,
     TOO_MANY_FILES,
@@ -88,7 +94,11 @@ object ChatErrorKinds {
         "history.forbidden" to ChatErrorKind.FORBIDDEN,
         "history.cannot_regenerate" to ChatErrorKind.CONFLICT,
         "history.project_not_found" to ChatErrorKind.PROJECT_UNAVAILABLE,
-        "history.project_other_space" to ChatErrorKind.PROJECT_UNAVAILABLE,
+        "history.project_other_space" to ChatErrorKind.PROJECT_UNAVAILABLE,       // servers before the cross-space move
+        "history.space_forbidden" to ChatErrorKind.MOVE_SPACE_FORBIDDEN,
+        "history.turn_running" to ChatErrorKind.MOVE_TURN_RUNNING,
+        "history.move_blocked" to ChatErrorKind.MOVE_BLOCKED,
+        "history.move_unsupported" to ChatErrorKind.MOVE_BLOCKED,
         "file.too_large" to ChatErrorKind.TOO_LARGE,
         "image.too_large" to ChatErrorKind.TOO_LARGE,
         "file.too_many" to ChatErrorKind.TOO_MANY_FILES,

@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..project_folders import check_providers, normalize_folders
+from . import move as chat_move
 from . import service as svc
 from .. import shared_folders, spaces, trash, work_folders
 
@@ -385,18 +386,6 @@ def _project_agent(project_id: str, acc: svc.Access) -> Optional[str]:
         return None
 
 
-def _check_same_space(project_id: Optional[str], conv: Dict[str, Any], acc: svc.Access) -> None:
-    """A chat never changes space by being filed: a folder of another space is
-    refused with its own code, not the «project not found» of a folder the
-    reach cannot see (that read as «deleted» to the person)."""
-    if not project_id or project_id in acc.shared_folders:
-        return
-    pr = svc.store().get_project(project_id)
-    if pr is not None and (pr.get("space_id") or None) != (conv.get("space_id") or None):
-        raise ApiError(409, "history.project_other_space",
-                       "a chat stays in its own space: this folder belongs to another space")
-
-
 def _check_project_target(project_id: Optional[str], owner: str, acc: svc.Access) -> None:
     """A conversation can only be filed in a project of its own owner."""
     if project_id:
@@ -613,12 +602,16 @@ async def patch_conversation(cid: str, req: ConversationPatch,
         raise ApiError(403, "space.project_required", "your chats stay inside your projects")
     if "title" in fields and fields["title"]:
         upd.update(title=fields["title"].strip(), title_source="user")
+    dest = None
     if "project_id" in fields:
         if conv["read_only"]:
             raise ApiError(409, "history.read_only", "read-only conversations stay in their project")
-        _check_same_space(fields["project_id"], conv, acc)
-        _check_project_target(fields["project_id"], conv["owner"], acc)
-        upd["project_id"] = fields["project_id"] or None
+        # a project of ANOTHER space moves the chat there (and «No project» takes a moved chat back
+        # to where it came from); anything else is an ordinary refile inside the chat's own space
+        dest = await chat_move.resolve(conv, acc, fields["project_id"])
+        if dest is None:
+            _check_project_target(fields["project_id"], conv["owner"], acc)
+            upd["project_id"] = fields["project_id"] or None
     if "knowledge_folders" in fields:
         # SPEC §21.11: same rules as a project's folders, in the conversation owner's account
         if conv["read_only"]:
@@ -643,7 +636,12 @@ async def patch_conversation(cid: str, req: ConversationPatch,
     svc.store().update_conversation(cid, upd)
     if mine:
         svc.store().set_user_state(cid, acc.viewer, mine)
+    if dest is not None:
+        conv, _ = await svc.readable(cid, p)
+        return await chat_move.move(conv, acc, dest)
     conv, acc = await svc.readable(cid, p)
+    if chat_move.origin_of(conv) is not None:      # a moved chat: heal a move that stopped half way
+        chat_move.sync_satellites(cid, conv["owner"], conv.get("space_id") or None)
     return svc.public_conversation(conv, acc)
 
 

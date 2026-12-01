@@ -1412,6 +1412,15 @@ class ConversationViewModel(
 
     fun setArchived(archived: Boolean) { patch(ConversationPatch(archived = archived)) }
 
+    /** Moves the open chat and answers with it as the server has it (its space may have changed). Throws on failure. */
+    suspend fun moveToProjectNow(projectId: String?): io.github.enricof64.eri.shared.history.HistoryConversation {
+        val cid = _state.value.conversation?.id ?: error("no conversation")
+        val updated = source.patchConversation(cid, ConversationPatch(project = projectId?.let { ProjectTarget.Into(it) } ?: ProjectTarget.None))
+        _state.update { it.copy(conversation = updated) }
+        bus.updated(updated)
+        return updated
+    }
+
     fun moveToProject(projectId: String?) {
         patch(ConversationPatch(project = projectId?.let { ProjectTarget.Into(it) } ?: ProjectTarget.None))
     }

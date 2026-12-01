@@ -3,9 +3,9 @@
  * Conversation actions (rename, move, delete, export), project forms and folders, and the docked column / drawer.
  */
 import { t } from '../../i18n.js';
-import { escHtml, toast, modal, icon } from '../../ui.js';
+import { escHtml, toast, toastAction, modal, icon } from '../../ui.js';
 import { api } from '../../api.js';
-import { personalSpace, spacesEnabled } from '../../space-state.js';
+import { personalSpace, spacesEnabled, spaces as allSpaces, spaceById } from '../../space-state.js';
 import * as SC from '../space-chat.js';
 import * as PP from '../project-picker-model.js';
 import { exportName } from '../stream.js';
@@ -17,7 +17,7 @@ import {
   dockWide, dockValue, menuExpanded, dockShortcutLabel, isDockShortcut, DOCK_KEY, DOCK_MIN_PX,
 } from '../layout.js';
 import { refreshLists } from './boot.js';
-import { alive, assist, assistantName, errorText, projectById, root, S, viewSpace } from './core.js';
+import { alive, assist, assistantName, errorText, projectById, root, S, setChatSpace, viewSpace } from './core.js';
 import { loadConversations, loadCounts, loadProjects, newChat } from './data.js';
 import { codeView } from './main.js';
 import { openProject, renderHead, showView } from './render.js';
@@ -28,10 +28,13 @@ export async function patchConversation(fields) {
   if (!c) return;
   try {
     const conv = await assist(`/v1/history/conversations/${encodeURIComponent(c.id)}`,
-                              { method: 'PATCH', body: fields });
+                              { method: 'PATCH', body: fields, spaceId: PP.projectSpace(c) });
     S.current.conv = conv;
+    // the chat now lives in another space: later calls name that one
+    if (PP.projectSpace(conv) !== PP.projectSpace(c)) setChatSpace(spaceById(PP.projectSpace(conv)));
     renderHead();
     loadConversations(); loadCounts(); loadProjects();
+    return conv;
   } catch (e) { toast(errorText(e)); }
 }
 
@@ -59,10 +62,39 @@ export function renameConversation() {
   };
 }
 
+// What the chat had before the last move, for «Undo» (page session only; the next move replaces it).
+let lastMove = null;
+
+/** Moves the open chat to `pid` (null = no project), then offers «Undo». */
+async function moveTo(pid, name) {
+  const before = S.current?.conv;
+  if (!before) return;
+  const rec = PP.undoRecord(before, before);
+  const conv = await patchConversation({ project_id: pid });
+  if (!conv) return;
+  lastMove = { ...rec, spaceId: PP.projectSpace(conv) };
+  const mv = PP.movedToast(pid, name);
+  toastAction(t(mv.key, mv.vars), t('tab.chat.move_picker.undo'), undoMove);
+}
+
+async function undoMove() {
+  const m = lastMove;
+  const c = S.current?.conv;
+  if (!m || !c || c.id !== m.convId) return;
+  lastMove = null;
+  await patchConversation({ project_id: m.projectId });
+}
+
+const spaceTitle = id => {
+  const s = id ? spaceById(id) : personalSpace();
+  return (s && s.name) || '';
+};
+
 export function moveConversation() {
   const c = S.current?.conv;
   if (!c) return;
-  const targets = PP.movableProjects(S.projects, c);
+  const me = S.me?.user_id;
+  const groups = PP.groupProjects(PP.movableProjects(S.projects, c, me), allSpaces());
   const bk = modal(`
     <div class="chat-picker-head">
       <button type="button" class="btn btn--ghost" data-close aria-label="${escHtml(t('common.close'))}">×</button>
@@ -73,30 +105,63 @@ export function moveConversation() {
     <div class="chat-picker-list" data-picker-list role="listbox" aria-labelledby="chat-move-h"></div>`);
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-move-h');
   const list = bk.querySelector('[data-picker-list]');
-  const row = (id, icon, name, date) => {
+  const row = (id, icon, name, date, sid) => {
     const cur = !!id && id === c.project_id;
-    return `<button type="button" class="chat-picker-row" role="option" aria-selected="${escHtml(String(cur))}" data-pid="${escHtml(id || '')}">
+    return `<button type="button" class="chat-picker-row" role="option" aria-selected="${escHtml(String(cur))}" data-pid="${escHtml(id || '')}" data-sid="${escHtml(sid || '')}" data-name="${escHtml(name)}">
       <span class="chat-picker-ico">${escHtml(icon)}</span>
       <span class="chat-picker-txt"><span>${escHtml(name)}</span>${date ? `<small>${escHtml(date)}</small>` : ''}</span>
       ${cur ? '<span class="chat-picker-check" aria-hidden="true">✓</span>' : ''}</button>`;
   };
+  const head = g => `<div class="chat-picker-group" role="presentation">${escHtml(g.kind === 'personal'
+    ? t('tab.chat.move_picker.group_personal')
+    : t('tab.chat.move_picker.group_work', { space: g.name || t('app.space.work') }))}</div>`;
   const paint = () => {
     const q = bk.querySelector('[data-picker-q]').value;
-    const rows = PP.filterProjects(targets, q);
-    list.innerHTML = (PP.showNone(c, q) ? row('', '📂', t('tab.chat.project.none'), '') : '')
-      + rows.map(p => row(p.id, p.icon || '📁', p.name || '',
-        PP.dateLabel(p.updated_at, document.documentElement.lang))).join('')
-      + (rows.length ? '' : `<p class="chat-muted">${escHtml(t('tab.chat.move_picker.empty'))}</p>`);
+    const gs = PP.filterGroups(groups, q);
+    list.innerHTML = (PP.showNone(c, q) ? row('', '📂', t('tab.chat.project.none'), '', '') : '')
+      + gs.map(g => head(g) + g.projects.map(p => row(p.id, p.icon || '📁', p.name || '',
+        PP.dateLabel(p.updated_at, document.documentElement.lang), g.id)).join('')).join('')
+      + (gs.length ? '' : `<p class="chat-muted">${escHtml(t('tab.chat.move_picker.empty'))}</p>`);
   };
   paint();
   bk.querySelector('[data-picker-q]').oninput = paint;
   bk.querySelector('[data-close]').onclick = () => bk.remove();
-  list.onclick = e => {
+  const fromSid = PP.projectSpace(c);
+  const shared = PP.isSourceShared(c);
+  // the destination's other members: unknown (null) when the list cannot be read, which asks for the confirmation
+  const othersOf = async sid => {
+    if (!sid) return 0;
+    try {
+      const d = await api(`/v1/spaces/${encodeURIComponent(sid)}/members`, { space: false });
+      return PP.otherMembers(d && d.members, me);
+    } catch { return null; }
+  };
+  const confirmBox = (kind, space, go) => {
+    list.innerHTML = `<div class="chat-picker-confirm"><p>${escHtml(t(kind === 'leave'
+      ? 'tab.chat.move_picker.confirm_leave' : 'tab.chat.move_picker.confirm_enter', { space }))}</p>
+      <div class="chat-form-actions"><button type="button" class="btn" data-no>${escHtml(t('common.cancel'))}</button>
+      <button type="button" class="btn btn--primary" data-yes>${escHtml(t('tab.chat.move_picker.confirm_yes'))}</button></div></div>`;
+    list.querySelector('[data-no]').onclick = paint;
+    list.querySelector('[data-yes]').onclick = () => { bk.remove(); go(); };
+  };
+  list.onclick = async e => {
     const b = e.target.closest('[data-pid]');
     if (!b) return;
     const pid = b.dataset.pid || null;
-    bk.remove();
-    if (pid !== (c.project_id || null)) patchConversation({ project_id: pid });   // a tap moves at once: no OK button
+    const name = b.dataset.name || '';
+    if (pid === (c.project_id || null)) { bk.remove(); return; }
+    // «No project» of a chat moved across spaces goes back to its origin space: that is the destination
+    const toSid = pid ? (b.dataset.sid || '') : (c.origin ? String(c.origin.space_id || '') : fromSid);
+    const args = { fromSpaceId: fromSid, toSpaceId: toSid, sourceShared: shared,
+      destOtherMembers: toSid === fromSid || !toSid ? 0 : undefined };
+    if (args.destOtherMembers === undefined && !(shared && fromSid)) {
+      b.disabled = true;
+      args.destOtherMembers = await othersOf(toSid);
+      b.disabled = false;
+    }
+    const kind = PP.confirmationKind(args);
+    if (!kind) { bk.remove(); moveTo(pid, name); return; }
+    confirmBox(kind, spaceTitle(kind === 'leave' ? fromSid : toSid), () => moveTo(pid, name));
   };
   bk.querySelector('[data-picker-q]').focus();
 }

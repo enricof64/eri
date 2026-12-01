@@ -155,6 +155,31 @@ fun ChatHome(
     val host = currentCodeHost()
     val showToast = rememberToast()
     val hs by history.state.collectLifecycle()
+    val moveScope = rememberCoroutineScope()
+    val currentConversation by rememberUpdatedState(conversation)
+    val currentSpaces by rememberUpdatedState(spaces)
+    val moveFlow = remember(history) {
+        io.github.enricof64.eri.chat.history.ProjectMoveFlow(
+            moveScope,
+            audience = { sid -> currentSpaces?.otherMembers?.invoke(sid) },
+            perform = { cv, pid ->
+                val sp = currentSpaces
+                val own = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv)
+                if (sp != null && sp.differs(own)) sp.onSelect(own)     // the request acts in the chat's space
+                if (currentConversation.state.value.conversation?.id == cv.id) currentConversation.moveToProjectNow(pid)
+                else history.moveNow(cv, pid)
+            },
+            projectName = { it?.name },
+            onError = { history.reportError(it) },
+            onMoved = { before, after ->
+                val to = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(after)
+                if (to != io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(before) &&
+                    currentConversation.state.value.conversation?.id == after.id) currentSpaces?.openIn?.invoke(to, after.id)
+            },
+        )
+    }
+    MoveConfirmDialog(moveFlow) { sid -> currentSpaces?.nameOf(sid) ?: "" }
+    MovedSnackbar(moveFlow)
     // SPEC §713 (plan B3): a temporary chat is a view model of its own, shown by this same screen. `normal` is the person's chat
     // (the drawer and everything that opens, creates or switches chats act on it); `conversation` is what the pane shows.
     val normal = conversation
@@ -1221,8 +1246,16 @@ fun ChatHome(
         is Dialog.Rename -> RenameDialog(d.conversation.title, onDismiss = { dialog = null }) { t ->
             if (d.fromPane) conversation.rename(t) else history.rename(d.conversation, t)
         }
-        is Dialog.Move -> MoveDialog(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.movableFor(hs.projects.filter { !it.archived }, io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(d.conversation)), d.conversation.projectId, onDismiss = { dialog = null }) { pid ->
-            if (d.fromPane) conversation.moveToProject(pid) else history.moveToProject(d.conversation, pid)
+        is Dialog.Move -> {
+            var all by remember(d) { mutableStateOf<List<HistoryProject>?>(null) }
+            LaunchedEffect(d) { all = runCatching { history.everyProjects() }.getOrElse { hs.projects } }
+            val loading = stringResource(Res.string.settings_loading)
+            MoveDialog(
+                all.orEmpty().filter { !it.archived }, d.conversation.projectId, onDismiss = { dialog = null },
+                status = if (all == null) loading else null,
+                canTakeOut = d.conversation.projectId != null || d.conversation.origin != null,
+                spaceName = { sid -> spaces?.nameOf(sid) },
+            ) { pid -> moveFlow.request(d.conversation, all.orEmpty().firstOrNull { it.id == pid }) }
         }
         is Dialog.Delete -> ConfirmDialog(
             title = stringResource(Res.string.delete_conversation_title),

@@ -134,12 +134,13 @@ fun ChatListScreen(
         }) else null,
         // SPEC §312.6: only where the list has the library; not for a Code session; a work chat does not change space (SPEC §404.2)
         canMove = { cv ->
-            controller.more != null && !cv.readOnly && cv.effectiveCategory != ChatCategory.CODE &&
-                io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv) == null
+            controller.more != null && !cv.readOnly && cv.effectiveCategory != ChatCategory.CODE
         },
         anonymousAvatar = true,
     )
     moving?.let { cv -> io.github.enricof64.eri.chatui.more.MoveToProjectDialog(controller, cv, onDismiss = { moving = null }) }
+    io.github.enricof64.eri.chat.ui.MoveConfirmDialog(controller.moveFlow) { sid -> controller.spaces?.workSpaces?.value?.firstOrNull { it.id == sid }?.name ?: "" }
+    io.github.enricof64.eri.chat.ui.MovedSnackbar(controller.moveFlow)
     renaming?.let { cv -> io.github.enricof64.eri.chat.ui.RenameDialog(cv.title, onDismiss = { renaming = null }, onSave = { controller.rename(cv, it) }) }
     deleting?.let { cv ->
         io.github.enricof64.eri.chat.ui.ConfirmDialog(stringResource(Res.string.chat_delete_title), stringResource(Res.string.chat_delete_body),

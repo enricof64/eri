@@ -22,7 +22,10 @@
     <string name="chat_err_c_budget">The monthly budget for paid models is used up (the key's or your own quota). Pick another model or ask the administrator.</string>
     <string name="chat_err_c_model_unavailable">This model is not available right now. Pick another one in the model selector.</string>
     <string name="chat_err_c_not_found">Not found on the server (deleted, or the server is not updated yet).</string>
-    <string name="chat_err_c_project_unavailable">That project is not available for this chat: it belongs to another space, or it was deleted. A chat stays in its own space.</string>
+    <string name="chat_err_c_project_unavailable">That project is not available: it was deleted, or you cannot reach it.</string>
+    <string name="chat_err_c_move_space_forbidden">You are not a member of the space that project belongs to.</string>
+    <string name="chat_err_c_move_turn_running">ERI is still answering in this chat. Wait for the answer, then move it.</string>
+    <string name="chat_err_c_move_blocked">This chat cannot be moved right now: it still has work tied to its space (a schedule, a follow-up, a background job or an approval), or it is a shared, Code or read-only chat.</string>
     <string name="chat_err_c_conflict">The state changed in the meantime (for example a reply is already running). Reopen the conversation and try again.</string>
     <string name="chat_err_c_read_only">This conversation is read only.</string>
     <string name="chat_err_c_too_large">The file is too large for the server. Shrink it or pick a smaller one.</string>

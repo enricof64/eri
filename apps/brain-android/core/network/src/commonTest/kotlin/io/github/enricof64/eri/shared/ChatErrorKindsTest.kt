@@ -25,6 +25,10 @@ class ChatErrorKindsTest {
         fun k(status: Int, code: String) = ChatErrorKinds.of(BrainApiException(status, code, "x")).kind
         assertEquals(ChatErrorKind.PROJECT_UNAVAILABLE, k(404, "history.project_not_found"))
         assertEquals(ChatErrorKind.PROJECT_UNAVAILABLE, k(409, "history.project_other_space"))
+        assertEquals(ChatErrorKind.MOVE_SPACE_FORBIDDEN, k(403, "history.space_forbidden"))
+        assertEquals(ChatErrorKind.MOVE_TURN_RUNNING, k(409, "history.turn_running"))
+        assertEquals(ChatErrorKind.MOVE_BLOCKED, k(409, "history.move_blocked"))
+        assertEquals(ChatErrorKind.MOVE_BLOCKED, k(409, "history.move_unsupported"))
         assertEquals(ChatErrorKind.NOT_FOUND, k(404, "http_404"))
         assertEquals(ChatErrorKind.BUDGET, k(402, "models.budget_exceeded"))
         assertEquals(ChatErrorKind.BUDGET, k(402, "http_402"))

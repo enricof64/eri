@@ -1384,6 +1384,10 @@ def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict
     if meta.get("secretary"):
         out["contact"] = {"name": meta.get("push_name") or "", "id": meta.get("sender") or "",
                           "chat": meta.get("chat") or ""}
+    if isinstance(meta.get("origin"), dict) and "space_id" in meta["origin"]:
+        # moved to another space (history/move.py): where «No project» takes it back (absent otherwise)
+        out["origin"] = {"space_id": meta["origin"].get("space_id") or None,
+                         "project_id": meta["origin"].get("project_id") or None}
     if r.get("space_id"):
         _work_fields(out, r, acc)
     elif r.get("visibility") == shared_folders.FOLDER:

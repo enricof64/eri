@@ -1654,3 +1654,8 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-picker-txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .chat-picker-txt small { color: var(--text-muted); }
 .chat-picker-check { color: var(--accent, currentColor); }
+.chat-picker-group { margin: var(--s-3) 6px 2px; font-size: var(--f-s, 12px); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.chat-picker-group:first-child { margin-top: var(--s-1, 4px); }
+.chat-picker-confirm { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }
+.toast.toast--action { pointer-events: auto; display: flex; align-items: center; gap: var(--s-3, 12px); }
+.toast-action { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 0 4px; }

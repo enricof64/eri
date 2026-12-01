@@ -8,7 +8,7 @@ import kotlinx.datetime.toLocalDateTime
 
 /**
  * What the «Add to project» sheet shows (pure, no UI): the rows a search leaves and the date under each name.
- * Which projects a chat MAY be moved to is not decided here: see `ChatSpaceRules.movableFor`.
+ * Every project of every space the person belongs to is a destination: see `ChatSpaceRules.groups`.
  */
 object ProjectPickerRules {
     /** Projects whose name, or description, contains [query] (case-insensitive); a blank query keeps all. Order kept. */

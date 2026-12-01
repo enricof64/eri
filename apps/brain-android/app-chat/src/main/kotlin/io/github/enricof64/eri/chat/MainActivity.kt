@@ -636,6 +636,7 @@ private fun ChatApp(
             onPendingFolderHandled = { pendingFolder = null },
             pendingDraft = pendingDraft,
             onPendingDraftHandled = { pendingDraft = null },
+            otherMembers = { sid -> runCatching { app.repository.spacesApi().members(sid).members.size > 1 }.getOrNull() },
         ),
         settingsPage = { onClose, modifier ->
             io.github.enricof64.eri.chat.ui.ChatSettingsPage(

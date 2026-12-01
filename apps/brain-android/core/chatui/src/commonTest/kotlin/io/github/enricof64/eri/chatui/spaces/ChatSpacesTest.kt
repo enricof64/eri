@@ -99,15 +99,16 @@ class ChatSpacesTest {
         assertEquals("private", ChatSpaceRules.create("f1", null, private = true).visibility)
     }
 
-    @Test fun aChatIsNeverMovedIntoAWorkProject() {
-        val projects = listOf(HistoryProject(id = "a"), HistoryProject(id = "b", spaceId = ws))
-        assertEquals(listOf("a"), ChatSpaceRules.movable(projects).map { it.id })
-    }
-
-    @Test fun aChatIsFiledOnlyInTheFoldersOfItsOwnSpace() {
-        val projects = listOf(HistoryProject(id = "a"), HistoryProject(id = "b", spaceId = ws), HistoryProject(id = "c", space = SpaceRef(ws, "Lavoro")))
-        assertEquals(listOf("a"), ChatSpaceRules.movableFor(projects, null).map { it.id })
-        assertEquals(listOf("b", "c"), ChatSpaceRules.movableFor(projects, ws).map { it.id })
+    @Test fun theMovePickerGroupsEverySpaceUnderItsHeader() {
+        val projects = listOf(HistoryProject(id = "a", name = "Casa"), HistoryProject(id = "b", spaceId = ws, name = "Acme"), HistoryProject(id = "c", space = SpaceRef(ws, "Lavoro"), name = "Beta"))
+        val g = ChatSpaceRules.groups(projects, "Personal", { "Work: $it" }) { if (it == ws) "Lavoro" else null }
+        assertEquals(listOf("Personal", "Work: Lavoro"), g.map { it.title })
+        assertEquals(listOf(listOf("a"), listOf("b", "c")), g.map { grp -> grp.projects.map { it.id } })
+        assertTrue(ChatSpaceRules.headersShown(g))
+        // only Personal: no headers, as before; a search that empties a space drops its group
+        assertFalse(ChatSpaceRules.headersShown(ChatSpaceRules.groups(projects.take(1), "Personal", { it })))
+        val found = io.github.enricof64.eri.chat.history.ProjectPickerRules.filter(projects, "beta")
+        assertEquals(listOf("Work: Lavoro"), ChatSpaceRules.groups(found, "Personal", { "Work: $it" }) { "Lavoro" }.map { it.title })
     }
 
     // ── opening and starting chats ──

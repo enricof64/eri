@@ -32,6 +32,9 @@ interface ChatSpacesBackend {
     /** A new project of a work space (`POST /v1/app/spaces/{id}/projects`, a name only). */
     suspend fun createProject(spaceId: String, name: String): SpaceProject
 
+    /** Whether work space [spaceId] has members other than the person (null = could not be known): decides if a move into it is confirmed. */
+    suspend fun otherMembers(spaceId: String): Boolean? = null
+
     /** The chat folder of [project] in [spaceId], created on first use (every work chat lives in a project, SPEC §54.2). */
     suspend fun folderFor(spaceId: String, project: SpaceProject): HistoryProject
 }
@@ -57,6 +60,9 @@ class RepositorySpacesBackend(private val repository: BrainRepository) : ChatSpa
     override suspend fun projects(spaceId: String): List<SpaceProject> = repository.spacesApi().projects(spaceId)
 
     override suspend fun createProject(spaceId: String, name: String): SpaceProject = repository.spacesApi().createProject(spaceId, name)
+
+    override suspend fun otherMembers(spaceId: String): Boolean? =
+        runCatching { repository.spacesApi().members(spaceId).members.size > 1 }.getOrNull()
 
     override suspend fun folderFor(spaceId: String, project: SpaceProject): HistoryProject {
         enter(spaceId)

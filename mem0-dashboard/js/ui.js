@@ -14,6 +14,18 @@ export function toast(msg) {
   clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3000);
 }
 
+/** A toast with one action (e.g. «Undo»): stays a little longer, and the button is clickable. */
+export function toastAction(msg, label, onClick, ms = 8000) {
+  const el = document.getElementById('toast');
+  el.textContent = '';
+  const span = document.createElement('span'); span.textContent = msg;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-action'; b.textContent = label;
+  b.onclick = () => { el.classList.remove('show', 'toast--action'); clearTimeout(el._t); onClick(); };
+  el.append(span, b);
+  el.classList.add('show', 'toast--action');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show', 'toast--action'), ms);
+}
+
 export function modal(html) {
   const bk = document.createElement('div');
   bk.className = 'modal-backdrop';

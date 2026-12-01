@@ -265,6 +265,8 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         onDismiss = { confirmEnd = false }, onConfirm = { host.closeTemporaryChat() })
     if (renaming) cs.conversation?.let { c -> io.github.enricof64.eri.chat.ui.RenameDialog(c.title, onDismiss = { renaming = false }, onSave = { conv.rename(it) }) }
     if (moving) cs.conversation?.let { c -> io.github.enricof64.eri.chatui.more.MoveToProjectDialog(host, c, onDismiss = { moving = false }) }
+    io.github.enricof64.eri.chat.ui.MoveConfirmDialog(host.moveFlow) { sid -> host.spaces?.workSpaces?.value?.firstOrNull { it.id == sid }?.name ?: "" }
+    io.github.enricof64.eri.chat.ui.MovedSnackbar(host.moveFlow)
     if (deleting) io.github.enricof64.eri.chat.ui.ConfirmDialog(
         stringResource(Res.string.chat_delete_title), stringResource(Res.string.chat_delete_body), stringResource(Res.string.chat_delete),
         onDismiss = { deleting = false }, onConfirm = { deleting = false; conv.delete() })

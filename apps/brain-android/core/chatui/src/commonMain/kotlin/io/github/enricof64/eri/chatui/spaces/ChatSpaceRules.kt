@@ -55,15 +55,28 @@ object ChatSpaceRules {
     const val VISIBILITY_PRIVATE = "private"
     const val VISIBILITY_PROJECT = "project"
 
-    /** Chat folders a personal chat can be moved to: never a work project's (a chat does not change space). */
-    fun movable(projects: List<HistoryProject>): List<HistoryProject> = projects.filter { spaceOf(it) == null }
+    /** One block of the project picker: the projects of one space under that space's name. */
+    data class ProjectGroup(val spaceId: String?, val title: String, val projects: List<HistoryProject>)
 
     /**
-     * Folders a chat of [chatSpaceId] (null = personal) can be filed in: its own space's, never another's — the server
-     * refuses those (`history.project_other_space`), and the full list of every space holds them all.
+     * The picker's projects, grouped by space: Personal first, then each work space by name. Every project of every space the
+     * person belongs to is a destination (a chat can be moved into any of them); system and archived ones are left out by the
+     * caller. [personalTitle] / [workTitle] are the header texts ('Personal', 'Work: <name>'); [nameOf] knows the work spaces
+     * the device has stored, a project's own `space.name` is the fallback. Empty groups are not returned.
      */
-    fun movableFor(projects: List<HistoryProject>, chatSpaceId: String?): List<HistoryProject> {
-        val here = chatSpaceId?.takeIf(SpaceRules::isWorkId)
-        return projects.filter { spaceOf(it) == here }
+    fun groups(
+        projects: List<HistoryProject>, personalTitle: String, workTitle: (name: String) -> String,
+        nameOf: (spaceId: String) -> String? = { null },
+    ): List<ProjectGroup> {
+        val bySpace = projects.groupBy { spaceOf(it) }
+        val personal = bySpace[null].orEmpty()
+        val work = bySpace.filterKeys { it != null }.map { (sid, ps) ->
+            val name = nameOf(sid!!)?.takeIf { it.isNotBlank() } ?: ps.firstNotNullOfOrNull { it.space?.name?.takeIf { n -> n.isNotBlank() } } ?: sid
+            ProjectGroup(sid, workTitle(name), ps)
+        }.sortedBy { it.title.lowercase() }
+        return (if (personal.isEmpty()) emptyList() else listOf(ProjectGroup(null, personalTitle, personal))) + work
     }
+
+    /** Headers are drawn only when there is more than one space to tell apart. */
+    fun headersShown(groups: List<ProjectGroup>): Boolean = groups.size > 1
 }

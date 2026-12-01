@@ -40,6 +40,14 @@
 
     <string name="project_picker_title">Aggiungi al progetto</string>
     <string name="project_picker_search">Cerca progetti</string>
+    <string name="project_picker_personal">Personale</string>
+    <string name="project_picker_work_space">Lavoro: %1$s</string>
+    <string name="move_confirm_widen">Questa chat diventerà visibile ai membri di %1$s. Spostarla?</string>
+    <string name="move_confirm_narrow">Questa chat non sarà più visibile ai membri di %1$s. Spostarla?</string>
+    <string name="move_confirm_title">Sposta in un altro spazio</string>
+    <string name="moved_to">Spostata in %1$s</string>
+    <string name="moved_out">Tolta dal progetto</string>
+    <string name="moved_undo">Annulla</string>
     <string name="project_picker_empty">Nessun progetto corrisponde.</string>
     <string-array name="project_picker_months">
         <item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item>

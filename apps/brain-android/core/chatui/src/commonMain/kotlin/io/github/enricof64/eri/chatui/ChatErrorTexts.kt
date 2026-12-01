@@ -72,6 +72,9 @@ private fun causeRes(k: ChatErrorKind): StringResource = when (k) {
     ChatErrorKind.NOT_FOUND -> Res.string.chat_err_c_not_found
     ChatErrorKind.CONFLICT -> Res.string.chat_err_c_conflict
     ChatErrorKind.PROJECT_UNAVAILABLE -> Res.string.chat_err_c_project_unavailable
+    ChatErrorKind.MOVE_SPACE_FORBIDDEN -> Res.string.chat_err_c_move_space_forbidden
+    ChatErrorKind.MOVE_TURN_RUNNING -> Res.string.chat_err_c_move_turn_running
+    ChatErrorKind.MOVE_BLOCKED -> Res.string.chat_err_c_move_blocked
     ChatErrorKind.READ_ONLY -> Res.string.chat_err_c_read_only
     ChatErrorKind.TOO_LARGE -> Res.string.chat_err_c_too_large
     ChatErrorKind.TOO_MANY_FILES -> Res.string.chat_err_c_too_many_files

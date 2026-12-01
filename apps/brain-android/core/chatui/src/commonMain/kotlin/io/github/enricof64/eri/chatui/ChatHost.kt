@@ -470,6 +470,10 @@ class ChatHost(
             throw e
         }
 
+        /** A move may change the chat's space: the next call on it acts in the new one. */
+        override suspend fun patchConversation(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch) =
+            super.patchConversation(id, patch).also { spaceOfRow[id] = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(it) }
+
         override suspend fun <T> acting(id: String, block: suspend () -> T): T = actingInSpace(id, block)
     }
 
@@ -759,7 +763,8 @@ class ChatHost(
 
     /** The projects a chat can be moved to, or why they could not be read (SPEC §312.6). */
     suspend fun projectChoices(): io.github.enricof64.eri.chatui.more.ProjectChoices = try {
-        io.github.enricof64.eri.chatui.more.ProjectChoices(backend.projects())
+        // every space the person belongs to: a chat can be moved into any project of any of them
+        io.github.enricof64.eri.chatui.more.ProjectChoices(runCatching { history.everyProjects() }.getOrDefault(emptyList()).ifEmpty { backend.projects() })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -770,6 +775,22 @@ class ChatHost(
     fun moveToProject(cv: HistoryConversation, projectId: String?) {
         if (projectId == cv.projectId) return
         edit(cv) { bus.updated(cv.copy(projectId = projectId)); history.moveToProject(cv, projectId) }
+    }
+
+    /** «Add to project» across spaces: asks first when it changes who can read the chat, then «Moved to … · Undo». */
+    val moveFlow: io.github.enricof64.eri.chat.history.ProjectMoveFlow by lazy {
+        io.github.enricof64.eri.chat.history.ProjectMoveFlow(
+            scope,
+            audience = { sid -> backend.spaces?.otherMembers(sid) },
+            perform = { cv, pid -> history.moveNow(cv, pid) },
+            projectName = { it?.name },
+            onError = { history.reportError(it) },
+            onMoved = { before, after ->
+                val rules = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules
+                if (rules.spaceOf(before) != rules.spaceOf(after) && conv.state.value.conversation?.id == after.id)
+                    scope.launch { runCatching { backend.spaces?.enter(rules.spaceOf(after)) } }
+            },
+        )
     }
 
     /** The list is the offline copy: a change needs the server, so it is refused with the same precise sentence a failed call gives (no row moves, nothing is sent). */

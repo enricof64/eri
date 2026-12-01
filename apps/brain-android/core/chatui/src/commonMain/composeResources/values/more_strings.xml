@@ -40,6 +40,14 @@
 
     <string name="project_picker_title">Add to project</string>
     <string name="project_picker_search">Search projects</string>
+    <string name="project_picker_personal">Personal</string>
+    <string name="project_picker_work_space">Work: %1$s</string>
+    <string name="move_confirm_widen">This chat will become visible to members of %1$s. Move?</string>
+    <string name="move_confirm_narrow">This chat will no longer be visible to members of %1$s. Move?</string>
+    <string name="move_confirm_title">Move to another space</string>
+    <string name="moved_to">Moved to %1$s</string>
+    <string name="moved_out">Taken out of the project</string>
+    <string name="moved_undo">Undo</string>
     <string name="project_picker_empty">No project matches.</string>
     <string-array name="project_picker_months">
         <item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item>

@@ -91,20 +91,17 @@ def test_space_listing_unreachable_falls_back_to_personal(client, fake):
     assert [r["id"] for r in _everywhere(client, "alice")["results"]] == [personal]
 
 
-def test_a_chat_is_not_filed_in_a_folder_of_another_space(client, fake):
-    """Moving a personal chat into a work folder (the picker used to list it) answered «project not found»,
-    read as «deleted»; it is now its own 409, in both directions, and the chat stays where it was."""
+def test_a_chat_can_be_filed_in_a_folder_of_another_space(client, fake):
+    """Any chat can be moved into any project the person reaches (history/move.py; tests/test_history_move.py):
+    the old 409 `history.project_other_space` is gone, in both directions."""
     _scopes(fake)
     personal = _ok(_turn(client, fake, H("alice", False), "domanda personale"))["conversation_id"]
     folder = _folder(client)
     work = _project_chat(client, folder)
     url = "/v1/history/conversations/"
     r = client.patch(url + personal, headers=H("alice", False), json={"project_id": folder["id"]})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "history.project_other_space"
+    assert _ok(r)["project_id"] == folder["id"] and _ok(client.get(url + personal, headers=H("alice")))["conversation"]["project_id"] == folder["id"]
     mine = _ok(client.post("/v1/history/projects", headers=H("alice", False), json={"name": "Casa"}))
     r = client.patch(url + work["id"], headers=H("alice"), json={"project_id": mine["id"]})
-    assert r.status_code in (404, 409)
-    assert r.status_code == 409 or r.json()["error"]["code"] == "history.project_not_found"
-    assert _ok(client.get(url + personal, headers=H("alice", False))).get("project_id") is None
-    ok = client.patch(url + personal, headers=H("alice", False), json={"project_id": mine["id"]})
-    assert _ok(ok)["project_id"] == mine["id"]
+    assert _ok(r)["project_id"] == mine["id"]
+    assert _ok(client.get(url + work["id"], headers=H("alice", False)))["conversation"]["project_id"] == mine["id"]

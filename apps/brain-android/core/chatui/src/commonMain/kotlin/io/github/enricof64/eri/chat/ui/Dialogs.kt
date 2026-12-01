@@ -102,10 +102,20 @@ fun MoveDialog(
     status: String? = null,
     statusIsError: Boolean = false,
     requireChange: Boolean = false,
+    /** Show «No project» (the chat is in a project, or was moved here from another space and can go back). */
+    canTakeOut: Boolean = currentProjectId != null,
+    /** The names of the work spaces the device knows (a project's own `space.name` is the fallback). */
+    spaceName: (String) -> String? = { null },
     onMove: (String?) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val targets = remember(projects, query) { ProjectPickerRules.filter(projects.filter { !it.system }, query) }
+    val personalTitle = stringResource(Res.string.project_picker_personal)
+    val workTemplate = stringResource(Res.string.project_picker_work_space, "\u0000")
+    val groups = remember(targets, personalTitle, workTemplate) {
+        io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.groups(targets, personalTitle, { workTemplate.replace("\u0000", it) }, spaceName)
+    }
+    val headers = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.headersShown(groups)
     val months = org.jetbrains.compose.resources.stringArrayResource(Res.array.project_picker_months)
     val sharedTag = stringResource(Res.string.shared)
     fun pick(id: String?) {
@@ -132,14 +142,20 @@ fun MoveDialog(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 )
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(top = 8.dp)) {
-                    if (currentProjectId != null && query.isBlank()) item("none") {
+                    if (canTakeOut && query.isBlank()) item("none") {
                         ProjectPickerRow(null, stringResource(Res.string.no_project), null, false) { pick(null) }
                     }
-                    items(targets, key = { it.id }) { p ->
-                        ProjectPickerRow(
-                            p, p.name + if (p.shared) " · $sharedTag" else "",
-                            ProjectPickerRules.dateLabel(p.updatedAt, months), p.id == currentProjectId,
-                        ) { pick(p.id) }
+                    groups.forEach { g ->
+                        if (headers) item("h:" + (g.spaceId ?: "personal")) {
+                            Text(g.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
+                        }
+                        items(g.projects, key = { it.id }) { p ->
+                            ProjectPickerRow(
+                                p, p.name + if (p.shared) " · $sharedTag" else "",
+                                ProjectPickerRules.dateLabel(p.updatedAt, months), p.id == currentProjectId,
+                            ) { pick(p.id) }
+                        }
                     }
                     if (targets.isEmpty()) item("empty") {
                         Text(stringResource(Res.string.project_picker_empty), style = MaterialTheme.typography.bodySmall,
