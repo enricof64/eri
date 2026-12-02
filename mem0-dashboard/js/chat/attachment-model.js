@@ -66,6 +66,17 @@ export function previewText(text, total, cap = TEXT_PREVIEW_BYTES) {
   return { text: truncated ? s.slice(0, cap) : s, truncated };
 }
 
+/** A real PDF starts with `%PDF-` within its first 1024 bytes (ISO 32000). A local file the person picked is shown
+ * through a `blob:` iframe that shares this page's origin, so the label the OS gave it is not enough. */
+export function looksLikePdf(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const n = Math.min(b.length, 1024) - 4;
+  for (let i = 0; i < n; i++) {
+    if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46 && b[i + 4] === 0x2d) return true;
+  }
+  return false;
+}
+
 /** A pending (not yet sent) File as an attachment-like object. */
 export function localAtt(file, kind) {
   const mime = file.type || '';

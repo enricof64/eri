@@ -19,6 +19,12 @@ function chatLink(u) {
   } catch { return '/chat.html'; }
 }
 
+// The tag only groups notifications: a short word, never the payload's free text.
+function pushTag(d) {
+  const w = String((d && (d.n || d.k)) || 'generic').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  return `eri-${w || 'generic'}`;
+}
+
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
@@ -29,7 +35,7 @@ self.addEventListener('push', event => {
     body: String(d.b || FALLBACK.b).slice(0, 200),
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    tag: d.n ? `eri-${d.n}` : `eri-${d.k || 'generic'}`,
+    tag: pushTag(d),
     data: { u: chatLink(d.u) },
   }));
 });

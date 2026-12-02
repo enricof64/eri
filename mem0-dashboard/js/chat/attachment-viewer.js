@@ -246,12 +246,22 @@ function imageStage(st, stage, a) {
   stage.addEventListener('pointercancel', ev => { ptrs.delete(ev.pointerId); drag = null; pinch0 = 0; }, { signal: st.abort.signal });
 }
 
-function pdfStage(st, stage, a) {
+async function pdfStage(st, stage, a) {
   const f = document.createElement('iframe');
   f.className = 'att-frame';
   f.title = a.name || 'PDF';
-  // the browser's own viewer: a PDF is not HTML, nothing of ours runs in it
-  f.src = srcOf(st, a, {});
+  // the browser's own viewer: a PDF is not HTML, nothing of ours runs in it. A server copy comes with
+  // `Content-Type: application/pdf` (sniffed from the bytes), nosniff and a CSP of its own. A LOCAL file is
+  // a `blob:` frame in OUR origin: it is shown only if its bytes start like a PDF, and re-typed as one, so
+  // a file labelled application/pdf that is really HTML is never navigated to.
+  if (a.local) {
+    let ok = false;
+    try { ok = M.looksLikePdf(new Uint8Array(await a.file.slice(0, 1024).arrayBuffer())); } catch { ok = false; }
+    if (!ok) { cardStage(stage, a, null, t('tab.chat.att.failed')); return; }
+    const u = URL.createObjectURL(new Blob([a.file], { type: 'application/pdf' }));
+    st.urls.push(u);
+    f.src = u;
+  } else f.src = srcOf(st, a, {});
   stage.append(f);
 }
 
