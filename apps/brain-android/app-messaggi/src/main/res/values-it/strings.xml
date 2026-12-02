@@ -66,4 +66,9 @@
     <string name="media_send_failed">Invio non riuscito. Riprova.</string>
     <string name="send_failed">Messaggio non inviato. Il testo è tornato nel campo: tocca Invia per riprovare.</string>
     <string name="call_no_dialer">Nessuna app telefono trovata per chiamare.</string>
+    <string name="voice_play_channel_name">Riproduzione messaggi vocali</string>
+    <string name="voice_play_notif_title">Messaggio vocale</string>
+    <string name="voice_play_notif_pause">Pausa</string>
+    <string name="voice_play_notif_play">Riproduci</string>
+    <string name="voice_play_notif_close">Chiudi</string>
 </resources>

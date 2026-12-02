@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -246,7 +248,12 @@ fun AudioBubble(
     var file by remember(mxcUrl) { mutableStateOf<File?>(null) }
     var failed by remember(mxcUrl) { mutableStateOf(false) }
     LaunchedEffect(mxcUrl) {
+        // Fetched as soon as the bubble composes (= visible in the list), so by the time of the tap the
+        // file is normally a cache hit. The cost is logged to tell a hit from a download (tag VoiceLatency).
+        val hit = mediaFiles.cachedFileFor(mxcUrl) != null
+        val t0 = SystemClock.elapsedRealtime()
         file = mediaFiles.fileFor(mxcUrl)
+        Log.i("VoiceLatency", "file ${if (hit) "cache hit" else "download"} in ${SystemClock.elapsedRealtime() - t0}ms (${msg.mediaSizeBytes ?: -1} bytes)")
         if (file == null) failed = true
     }
     // `null` while decoding, OR on a file WaveformExtractor genuinely could not decode — the
@@ -276,7 +283,7 @@ fun AudioBubble(
             // content, which drew the disc ~5dp above its layout box so it ran into the time label below.
             Box(
                 modifier = Modifier.size(VOICE_PLAY_BUTTON_SIZE).clip(CircleShape).background(fg)
-                    .clickable(enabled = file != null, role = Role.Button) { file?.let { controller.toggle(msg.eventId, it) } },
+                    .clickable(enabled = file != null, role = Role.Button) { file?.let { controller.toggle(msg.eventId, it, msg.senderName.takeIf { n -> n.isNotBlank() }) } },
                 contentAlignment = Alignment.Center,
             ) {
                 when {
@@ -835,12 +842,12 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
     var pdfStatus by remember(mxcUrl) { mutableStateOf<PdfPreviewStatus>(PdfPreviewStatus.Unavailable) }
     if (isPdf) {
         LaunchedEffect(mxcUrl) {
-            if (mediaFiles.cachedFileFor(mxcUrl, msg.mediaSizeBytes) != null) previewRequested = true
+            if (mediaFiles.cachedFileFor(mxcUrl) != null) previewRequested = true
         }
         LaunchedEffect(previewRequested) {
             if (!previewRequested) return@LaunchedEffect
             pdfStatus = PdfPreviewStatus.Loading
-            val file = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes)
+            val file = mediaFiles.fileFor(mxcUrl)
             pdfStatus = file?.let { f ->
                 pdfThumbnails.load(mxcUrl, f)?.let { PdfPreviewStatus.Ready(it.asImageBitmap()) } ?: PdfPreviewStatus.Failed
             } ?: PdfPreviewStatus.Failed
@@ -855,7 +862,7 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
     }
     LaunchedEffect(downloading) {
         if (!downloading) return@LaunchedEffect
-        val file = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes)
+        val file = mediaFiles.fileFor(mxcUrl)
         downloading = false
         if (file != null) onOpen(file, filename, msg.mediaMimeType) else onFailed()
     }
@@ -990,7 +997,7 @@ internal fun GifVideoBubble(msg: ChatMessage, mediaFiles: MediaFileCache, reduce
     var firstFrame by remember(mxcUrl) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(mxcUrl, still) {
         if (tooBig) return@LaunchedEffect
-        val f = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes) ?: return@LaunchedEffect
+        val f = mediaFiles.fileFor(mxcUrl) ?: return@LaunchedEffect
         if (still) {
             firstFrame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {

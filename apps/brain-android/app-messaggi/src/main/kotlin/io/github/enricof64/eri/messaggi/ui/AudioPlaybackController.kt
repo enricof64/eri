@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.messaggi.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.enricof64.eri.messaggi.data.FocusAction
+import io.github.enricof64.eri.messaggi.data.PlaybackTimeline
+import io.github.enricof64.eri.messaggi.data.remainingStartDelay
 import io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter
+import io.github.enricof64.eri.messaggi.data.focusAction
 import io.github.enricof64.eri.messaggi.data.playbackUsage
+import io.github.enricof64.eri.messaggi.voice.VoicePlaybackBridge
+import io.github.enricof64.eri.messaggi.voice.VoicePlaybackService
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,6 +46,14 @@ import kotlinx.coroutines.launch
  * `applicationContext` — no Activity lifecycle is needed for either.
  */
 class AudioPlaybackController(private val scope: CoroutineScope, context: Context) {
+    private val appContext: Context = context.applicationContext ?: context
+    private val audioManager: AudioManager? = appContext.getSystemService(AudioManager::class.java)
+    private var focusRequest: AudioFocusRequest? = null
+    /** Paused by an audio-focus loss (not by the person): resumes when focus comes back. */
+    private var pausedByFocus = false
+    private var noisyReceiver: BroadcastReceiver? = null
+    private var currentTitle: String? = null
+
     var playingEventId by mutableStateOf<String?>(null)
         private set
     var isPlaying by mutableStateOf(false)
@@ -60,6 +83,9 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     /** The player is really playing (not just waiting out the start delay): `setPlaybackParams` on a
      * prepared player acts as `start()`, so the speed must never be applied before this is true. */
     private var started = false
+    /** `onPrepared` has run for the current player (seek/position/start are only legal after it). */
+    private var prepared = false
+    private var timeline = PlaybackTimeline(0L)
     private val proximityRouter = ProximityEarpieceRouter(context, onFarAfterNear = ::pauseFromProximity)
 
     /** WhatsApp: ear → away pauses the note (router already armed only after a real NEAR). */
@@ -67,26 +93,31 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
         if (isPlaying) pauseCurrent()
     }
 
-    /** The screen left the foreground (`ON_STOP`): pause, unless the audio is on the earpiece — then the
-     * proximity lock merely turned the display off and the ear is still on the phone. */
-    fun onHostStopped() {
-        if (isPlaying && !proximityRouter.onEarpiece()) pauseCurrent()
-    }
+    /** The conversation left the foreground (`ON_STOP`: screen off, home, another app): playback CONTINUES —
+     * the foreground [VoicePlaybackService] keeps the process alive and the `MediaPlayer` holds a partial
+     * wake lock. It used to pause here, which is exactly why a note stopped when the screen timed out or the
+     * power button was pressed (SPEC 817). Kept as a named no-op so the lifecycle hook stays explicit. */
+    fun onHostStopped() = Unit
 
     /** Play/pause for [eventId]'s bubble. Switching to a different message's bubble while one is
      * already playing stops that one first. */
-    fun toggle(eventId: String, file: File) {
+    fun toggle(eventId: String, file: File, title: String? = null) {
         if (playingEventId == eventId && player != null) {
             if (isPlaying) pauseCurrent() else resumeCurrent()
         } else {
-            startNew(eventId, file)
+            startNew(eventId, file, title)
         }
     }
 
-    private fun startNew(eventId: String, file: File) {
+    private fun startNew(eventId: String, file: File, title: String?) {
         reset()
+        currentTitle = title
+        timeline = PlaybackTimeline(SystemClock.elapsedRealtime())
         val mp = MediaPlayer()
         try {
+            // Partial wake lock held by the MediaPlayer itself ONLY while it is playing: the CPU keeps
+            // decoding with the screen off. Needs WAKE_LOCK (already declared); must precede prepare().
+            mp.setWakeMode(appContext, PowerManager.PARTIAL_WAKE_LOCK)
             // VOICE_COMMUNICATION/SPEECH, not the default MUSIC/media attributes: this is what
             // makes the earpiece route sound right (correct gain staging for an in-call-style
             // output) instead of just quieter media audio — and it must be set before prepare(),
@@ -102,62 +133,92 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
             )
             mp.setDataSource(file.absolutePath)
             mp.setOnCompletionListener { reset() }
-            mp.prepare()
-            proximityRouter.start(mp)
-            // AFTER proximityRouter.start(mp), not right after prepare(): MediaPlayer's own docs
-            // say that on a prepared player, setPlaybackParams with a non-zero speed (ANY
-            // non-zero speed, including 1.0) is equivalent to calling start() — so applying it
-            // any earlier would start audio before the router has forced
-            // MODE_IN_COMMUNICATION/the speaker route, sending the first instant of every note to
-            // the earpiece. The mp.start() right after this is then a harmless no-op on an
-            // already-started player. applySpeed swallows any OEM rejection on its own (see its
-            // doc), so a new note always starts at whatever playbackSpeed was last selected,
-            // silently falling back to 1x if that's refused.
-            // The sound starts after PLAY_START_DELAY_MS (not with headphones: nothing to bring to the ear),
-            // so the phone can be raised before the first word; the bubble shows «playing» at once.
-            val delayMs = if (external) 0L else PLAY_START_DELAY_MS
-            player = mp          // before the job: with no delay it runs at once and checks `player === mp`
-            startJob = scope.launch {
-                if (delayMs > 0) delay(delayMs)
-                if (player === mp) {
-                    applySpeed(mp, playbackSpeed)
-                    runCatching { mp.start() }
-                    started = true
-                }
-            }
+            mp.setOnErrorListener { _, _, _ -> if (player === mp) reset(); true }
+            // prepareAsync, not prepare(): the container parse + decoder setup used to block the main
+            // thread between the tap and the first frame. The result arrives on the main looper.
+            mp.setOnPreparedListener { onPrepared(mp, external) }
+            player = mp
+            prepared = false
+            playingEventId = eventId
+            isPlaying = true          // the bubble shows «playing» at once, like before
+            positionMillis = 0
+            publish(playing = true, position = 0, duration = durationMillis)
+            startService()
+            mp.prepareAsync()
         } catch (e: Exception) {
-            startJob?.cancel()
-            startJob = null
-            player = null
-            proximityRouter.stop()
-            runCatching { mp.release() }
+            reset()
             return
         }
-        player = mp
-        playingEventId = eventId
-        isPlaying = true
-        durationMillis = mp.duration
-        positionMillis = 0
         tickerJob = scope.launch {
             while (true) {
                 delay(200)
                 val current = player ?: break
-                positionMillis = runCatching { current.currentPosition }.getOrDefault(positionMillis)
+                if (prepared) positionMillis = runCatching { current.currentPosition }.getOrDefault(positionMillis)
             }
         }
     }
 
-    private fun pauseCurrent() {
+    private fun onPrepared(mp: MediaPlayer, external: Boolean) {
+        if (player !== mp) return
+        prepared = true
+        durationMillis = runCatching { mp.duration }.getOrDefault(0)
+        timeline.mark(PlaybackTimeline.Stage.PREPARED, SystemClock.elapsedRealtime())
+        requestFocus(external)
+        registerNoisy()
+        publish(playing = isPlaying)
+        // Paused (or closed) while it was still preparing: stay ready, the next resume starts it.
+        if (!isPlaying) return
+        proximityRouter.start(mp)
+        // AFTER proximityRouter.start(mp), not right after prepare: MediaPlayer's own docs say that on a
+        // prepared player, setPlaybackParams with a non-zero speed (ANY non-zero speed, including 1.0) is
+        // equivalent to calling start() — so applying it any earlier would start audio before the router has
+        // forced MODE_IN_COMMUNICATION/the speaker route, sending the first instant of every note to the
+        // earpiece. applySpeed swallows any OEM rejection on its own, so a new note always starts at whatever
+        // playbackSpeed was last selected, silently falling back to 1x if that's refused.
+        // The sound starts PLAY_START_DELAY_MS after the TAP (not after the preparation, as before): the
+        // preparation and the route set-up now overlap that wait instead of adding to it. Not with
+        // headphones: nothing to bring to the ear.
+        val remaining = remainingStartDelay(if (external) 0L else PLAY_START_DELAY_MS, SystemClock.elapsedRealtime() - timeline.tapAt)
+        startJob?.cancel()
+        startJob = scope.launch {
+            if (remaining > 0) delay(remaining)
+            if (player === mp) {
+                applySpeed(mp, playbackSpeed)
+                runCatching { mp.start() }
+                started = true
+                timeline.mark(PlaybackTimeline.Stage.STARTED, SystemClock.elapsedRealtime())
+                Log.i("VoiceLatency", timeline.summary(PLAY_START_DELAY_MS))
+            }
+        }
+    }
+
+    private fun pauseCurrent(byFocus: Boolean = false) {
         startJob?.cancel()
         startJob = null
         started = false
         proximityRouter.stop()
         player?.let { runCatching { it.pause() } }
         isPlaying = false
+        pausedByFocus = byFocus
+        if (!byFocus) abandonFocus()
+        unregisterNoisy()
+        publish(playing = false)
     }
 
     private fun resumeCurrent() {
         player?.let {
+            pausedByFocus = false
+            if (!prepared) {
+                // Still preparing (paused during the first moments): onPrepared starts it.
+                isPlaying = true
+                publish(playing = true)
+                startService()
+                return
+            }
+            requestFocus(proximityRouter.externalRouteActive())
+            registerNoisy()
+            publish(playing = true)
+            startService()
             proximityRouter.start(it)
             // Same half-second as a new note: the phone may have been put down while paused.
             val delayMs = if (proximityRouter.externalRouteActive()) 0L else PLAY_START_DELAY_MS
@@ -178,9 +239,12 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
         isPlaying = true
     }
 
-    fun seekTo(positionMs: Int) {
+    fun seekTo(positionMs: Int) = seekToPosition(positionMs)
+
+    private fun seekToPosition(positionMs: Int) {
         player?.let { runCatching { it.seekTo(positionMs) } }
         positionMillis = positionMs
+        publish(playing = isPlaying, position = positionMs)
     }
 
     /** Tap target on the currently-loaded bubble (see [AudioBubble]'s speed label) — advances
@@ -214,6 +278,8 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     }
 
     private fun reset() {
+        prepared = false
+        teardownSession()
         startJob?.cancel()
         startJob = null
         started = false
@@ -232,6 +298,84 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
      * — never leaves a [MediaPlayer] (and the microphone/audio-focus state it can hold) alive
      * past the screen that created it. */
     fun release() = reset()
+
+    // --- foreground service, MediaSession bridge, audio focus, becoming-noisy (SPEC 817) ---
+
+    private val commands = object : VoicePlaybackBridge.Commands {
+        // Called from the MediaSession/notification on the main thread.
+        override fun play() { if (player != null && !isPlaying) resumeCurrent() }
+        override fun pause() { if (isPlaying) pauseCurrent() }
+        override fun seekTo(positionMs: Int) = seekToPosition(positionMs)
+        override fun stop() = reset()
+    }
+
+    private fun publish(playing: Boolean, position: Int = positionMillis, duration: Int = durationMillis) {
+        VoicePlaybackBridge.commands = commands
+        VoicePlaybackBridge.publish(VoicePlaybackBridge.Snapshot(currentTitle, playing, position, duration, playbackSpeed))
+    }
+
+    private fun startService() {
+        runCatching { ContextCompat.startForegroundService(appContext, Intent(appContext, VoicePlaybackService::class.java)) }
+    }
+
+    private fun teardownSession() {
+        abandonFocus()
+        unregisterNoisy()
+        pausedByFocus = false
+        if (VoicePlaybackBridge.commands === commands) {
+            VoicePlaybackBridge.commands = null
+            VoicePlaybackBridge.publish(null)
+        }
+    }
+
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (focusAction(change, isPlaying, pausedByFocus)) {
+            FocusAction.PAUSE_FOR_GOOD -> if (isPlaying) pauseCurrent(byFocus = false) else { pausedByFocus = false; abandonFocus() }
+            FocusAction.PAUSE_TRANSIENT -> pauseCurrent(byFocus = true)
+            FocusAction.RESUME -> resumeCurrent()
+            FocusAction.NONE -> Unit
+        }
+    }
+
+    private fun requestFocus(external: Boolean) {
+        val am = audioManager ?: return
+        abandonFocus()
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(playbackUsage(external))
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener(focusListener)
+            .build()
+        // Played even when not granted (e.g. during a call): a voice note the person explicitly tapped is
+        // never refused, focus only decides who gets paused later.
+        runCatching { am.requestAudioFocus(req) }
+        focusRequest = req
+    }
+
+    private fun abandonFocus() {
+        focusRequest?.let { r -> runCatching { audioManager?.abandonAudioFocusRequest(r) } }
+        focusRequest = null
+    }
+
+    /** Headphones unplugged / Bluetooth dropped: pause instead of blasting the note out of the speaker. */
+    private fun registerNoisy() {
+        if (noisyReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (isPlaying) pauseCurrent()
+            }
+        }
+        ContextCompat.registerReceiver(appContext, r, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
+        noisyReceiver = r
+    }
+
+    private fun unregisterNoisy() {
+        noisyReceiver?.let { runCatching { appContext.unregisterReceiver(it) } }
+        noisyReceiver = null
+    }
 }
 
 /** Half a second between the tap on «play» and the first sound (feature request: time to bring the

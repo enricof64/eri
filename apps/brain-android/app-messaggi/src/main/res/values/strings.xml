@@ -73,4 +73,9 @@
     <string name="media_send_failed">Could not send. Try again.</string>
     <string name="send_failed">Message not sent. Your text is back in the box: tap Send to try again.</string>
     <string name="call_no_dialer">No phone app found to place the call.</string>
+    <string name="voice_play_channel_name">Voice message playback</string>
+    <string name="voice_play_notif_title">Voice message</string>
+    <string name="voice_play_notif_pause">Pause</string>
+    <string name="voice_play_notif_play">Play</string>
+    <string name="voice_play_notif_close">Close</string>
 </resources>

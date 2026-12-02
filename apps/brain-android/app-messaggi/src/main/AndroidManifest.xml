@@ -28,6 +28,8 @@
          exists only while recording. Both are normal, install-time permissions; no prompt. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Voice-message playback keeps going with the screen off (VoicePlaybackService, SPEC 817). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Bug fix (real-device report, Samsung Fold: proximity-to-ear earpiece routing never took
          effect): ProximityEarpieceRouter.start() sets `audioManager.mode =
          AudioManager.MODE_IN_COMMUNICATION` so setCommunicationDevice() has an actual
@@ -114,6 +116,13 @@
             android:name=".voice.VoiceRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Keeps a voice-message playback alive with the screen off / app in background (SPEC 817):
+             MediaSession + media notification. Owns no player; driven through VoicePlaybackBridge. -->
+        <service
+            android:name=".voice.VoicePlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- UnifiedPush: endpoints and messages for the one Matrix session this app can be
              signed into (see push/MessaggiPushManager.kt). -->

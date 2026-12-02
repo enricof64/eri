@@ -11,8 +11,8 @@ ERI Messaggi (Android) plays voice notes with the WhatsApp proximity behaviour.
   FAR after registration, or a flapping sensor, never pauses. Pure rule: `ProximityGate`.
 - With headset, Bluetooth, wired or hearing-aid output the sensor is ignored (no route change, no
   pause, screen stays on). With no sensor nothing happens.
-- `ON_STOP` of the conversation (app to background) pauses the note, except while on the earpiece
-  (the proximity lock only darkens the display).
+- ~~`ON_STOP` of the conversation pauses the note~~ — superseded by §817: playback continues with the screen off
+  or the app in the background (foreground `mediaPlayback` service).
 - Sensor, wake lock and forced communication device are released on pause, stop, completion and
   when the controller is released.
 - Not done on purpose: no change to the `MediaPlayer` stack (`setCommunicationDevice` + `USAGE_VOICE_COMMUNICATION`, API 31+).

@@ -310,8 +310,10 @@ class ProximityEarpieceRouter(context: Context, private val onFarAfterNear: () -
      * releases the wake lock) — touching the route here as well would leave a forced device behind
      * with nothing playing. */
     private fun onDebouncedProximity(near: Boolean) {
-        val manager = audioManager ?: return
-        val external = hasExternalAudioRoute(manager.availableCommunicationDevices.map { it.type })
+        if (audioManager == null) return
+        // ALL output devices, not just the communication ones: A2DP/BLE earbuds connected while the note is
+        // already playing never appear in availableCommunicationDevices.
+        val external = externalRouteActive()
         when (val action = gate.onDebouncedProximity(near, external)) {
             ProximityAction.PauseAndRelease -> onFarAfterNear()
             is ProximityAction.Apply -> applyRoute(action.route, smooth = true)
@@ -355,7 +357,7 @@ class ProximityEarpieceRouter(context: Context, private val onFarAfterNear: () -
     private fun applyScreenOff(route: EarpieceRoute) {
         val pm = powerManager ?: return
         val supported = pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)
-        if (shouldHoldScreenOffLock(route, supported)) {
+        if (mayHoldProximityScreenOff(route, supported, externalRouteActive())) {
             if (screenOff == null) {
                 runCatching {
                     pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "eri:voicenote").also {
