@@ -234,6 +234,7 @@ def test_expired_or_revoked_capture_token_is_refused(client, cap_token):
     """Revocation deletes the row, expiry hides it: the lookup returns nothing and the 60 s cache has run out."""
     h = hashlib.sha256(T_CAP.encode()).hexdigest()
     rest_auth._cache.pop(h, None)
+    rest_auth._neg_cache.pop(h, None)
     rest_auth._caps.pop(h, None)
     FAKE_DB.handler = lambda sql, params: [] if "UPDATE mcp_tokens SET last_used_at" in " ".join(sql.split()) else None
     r = client.get("/v1/capture/status", headers={"Authorization": f"Bearer {T_CAP}"})
@@ -244,6 +245,7 @@ def test_the_middleware_learns_capture_only_from_the_database(client, cap_token)
     """No cache entry: the lookup returns scope + capabilities and the front door confines the token on its own."""
     h = hashlib.sha256(T_CAP.encode()).hexdigest()
     rest_auth._cache.pop(h, None)
+    rest_auth._neg_cache.pop(h, None)
     rest_auth._caps.pop(h, None)
     FAKE_DB.handler = lambda sql, params: ([("alice", ["code.capture"])] if "RETURNING user_scope, capabilities" in " ".join(sql.split())
                                            else None)
@@ -324,6 +326,7 @@ def test_verify_hash_fails_closed_and_remembers_nothing(client):
     # through the middleware: a database error is a 401 and is NOT cached
     h = hashlib.sha256(T_CAP.encode()).hexdigest()
     rest_auth._cache.pop(h, None)
+    rest_auth._neg_cache.pop(h, None)
     FAKE_DB.handler = lambda sql, params: (_ for _ in ()).throw(Boom("down")) if "UPDATE mcp_tokens" in sql else None
     r = client.get("/v1/capture/status", headers={"Authorization": f"Bearer {T_CAP}"})
     assert r.status_code == 401 and h not in rest_auth._cache
@@ -611,6 +614,7 @@ def test_log_mode_does_not_free_a_known_capture_token_whose_lookup_failed(client
     monkeypatch.setattr(rest_auth, "MODE", "log")
     h = hashlib.sha256(b"sbmcp_unknown_failing").hexdigest()
     rest_auth._cache.pop(h, None)
+    rest_auth._neg_cache.pop(h, None)
     monkeypatch.setattr(rest_auth, "_verify_hash", lambda *a: (_ for _ in ()).throw(RuntimeError("db down")))
     hd = {"Authorization": "Bearer sbmcp_unknown_failing"}
     # first start (tables not created yet) or a database blip: an UNKNOWN token is not refused in log mode, as before

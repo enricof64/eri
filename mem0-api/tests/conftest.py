@@ -353,6 +353,8 @@ def _world(monkeypatch, tmp_path):
                            for k, v in REGISTRY.items()})
     srv._scope_resolver.invalidate() if hasattr(srv._scope_resolver, "invalidate") else None
     rest_auth._cache.clear()
+    rest_auth._neg_cache.clear()
+    rest_auth._fail_window._d.clear()
     now = time.time()
     for h, (_name, scope) in HASHES.items():
         rest_auth._cache[h] = (now + 3600, scope or None)

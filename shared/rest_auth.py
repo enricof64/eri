@@ -12,10 +12,13 @@ Modes via REST_AUTH_MODE env:
 Verdicts are cached 60s per token hash so request bursts don't hammer
 Postgres; a revoked token keeps working for at most 60s.
 """
+import asyncio
 import hashlib
 import logging
 import os
+import threading
 import time
+from collections import OrderedDict
 from contextvars import ContextVar
 from typing import Callable, Iterable, Optional
 
@@ -25,7 +28,15 @@ log = logging.getLogger("rest_auth")
 # so an installation that wrote `log` or `enforce` itself keeps what it wrote. Unset or empty = enforce.
 MODE = (os.getenv("REST_AUTH_MODE") or "enforce").strip().lower()
 CACHE_TTL = 60
-_cache: dict[str, tuple[float, str | None]] = {}
+# Verdicts per token hash. Bounded and LRU: a flood of random tokens (each one a unique hash) must neither
+# grow memory without limit nor push the legitimate entries out, so DENIALS live in their own, smaller,
+# short-lived table and the grants are never evicted by them.
+_cache: "OrderedDict[str, tuple[float, str | None]]" = OrderedDict()   # grants (scope is not None)
+_neg_cache: "OrderedDict[str, float]" = OrderedDict()                   # denials: hash -> expiry
+CACHE_MAX = 1000
+NEG_CACHE_MAX = 4096
+NEG_TTL = 15            # a denial is remembered shortly: a token minted a moment later must not wait a minute
+MAX_TOKEN_LEN = 512     # a real token is ~54 chars; anything longer is refused before hashing or any lookup
 # Request-local scope, set only after a valid bearer token.
 #
 # Default VUOTO, cioè nessun permesso (fail-closed). Fino al 2026-10-11 il
@@ -53,7 +64,70 @@ def current_scope() -> str:
 CAPTURE_ONLY_PREFIXES = ("/v1/capture/",)          # prefixes, ending in "/"
 CAPTURE_ONLY_EXACT = ("/v1/me", "/v1/me/", "/health", "/health/")
 _CAPTURE_CAP = "code.capture"
-_caps: dict[str, bool] = {}     # token hash -> "capture-only"; filled by _verify_hash
+_caps: "OrderedDict[str, bool]" = OrderedDict()   # token hash -> "capture-only"; filled by _verify_hash
+CAPS_MAX = 4096
+
+
+def _bounded_put(table: "OrderedDict", key, value, limit: int) -> None:
+    """Insert/refresh `key` as most recent and drop the oldest entries beyond `limit` (LRU)."""
+    table[key] = value
+    table.move_to_end(key)
+    while len(table) > limit:
+        table.popitem(last=False)
+
+
+class FailureWindow:
+    """Per-key failure counter over a fixed window, bounded in size. Thread safe.
+
+    `tripped(key)` is True once `limit` failures were recorded in the current window."""
+
+    def __init__(self, limit: int, window: float = 60.0, max_keys: int = 4096):
+        self.limit, self.window, self.max_keys = limit, window, max_keys
+        self._d: "OrderedDict[str, list]" = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _cur(self, key: str, now: float):
+        e = self._d.get(key)
+        if e is None or e[0] <= now:
+            e = [now + self.window, 0]
+            self._d[key] = e
+        self._d.move_to_end(key)
+        while len(self._d) > self.max_keys:
+            self._d.popitem(last=False)
+        return e
+
+    def tripped(self, key: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self._lock:
+            e = self._d.get(key)
+            return bool(e and e[0] > now and e[1] >= self.limit)
+
+    def note(self, key: str, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        with self._lock:
+            self._cur(key, now)[1] += 1
+
+
+# Cache misses that end in a denial, per peer address: past the limit, unknown tokens from that peer are
+# answered 429 WITHOUT touching the database. Grants already cached keep working.
+FAIL_LIMIT = int(os.getenv("REST_AUTH_FAIL_LIMIT", "60") or 60)        # per minute per peer
+MAX_DB_VERIFY = int(os.getenv("REST_AUTH_MAX_DB_VERIFY", "6") or 6)     # simultaneous token lookups
+_db_gate = threading.BoundedSemaphore(MAX_DB_VERIFY)
+_fail_window = FailureWindow(FAIL_LIMIT)
+
+
+class Busy(Exception):
+    """All lookup slots are taken: refuse the request (503), never queue unboundedly, never open more connections."""
+
+
+def verify_bounded(conn_factory: Callable, token_hash: str, wait: float = 2.0) -> Optional[str]:
+    """`_verify_hash` under a hard cap on concurrent database connections (blocking: run it in a thread)."""
+    if not _db_gate.acquire(timeout=wait):
+        raise Busy()
+    try:
+        return _verify_hash(conn_factory, token_hash)
+    finally:
+        _db_gate.release()
 
 
 def capture_only_allows(path: str) -> bool:
@@ -91,7 +165,7 @@ def _verify_hash(conn_factory: Callable, token_hash: str) -> Optional[str]:
             # Any capability set that includes capture is capture-ONLY here: the
             # minting route never mixes it with another one.
             if isinstance(caps, (list, tuple)) and _CAPTURE_CAP in caps:
-                _caps[token_hash] = True
+                _bounded_put(_caps, token_hash, True, CAPS_MAX)
             else:
                 _caps.pop(token_hash, None)
             # Uno scope NULL/vuoto non è una concessione ma un dato malformato:
@@ -175,22 +249,44 @@ def install(app, conn_factory: Callable, public_paths: Iterable[str] = ()):
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         scope = None
         failed = False
+        h = ""
+        if token and len(token) > MAX_TOKEN_LEN:
+            token = ""                                # absurd size: same answer as no token, no hashing, no lookup
         if token:
             h = hashlib.sha256(token.encode()).hexdigest()
             now = time.time()
             cached = _cache.get(h)
+            neg = _neg_cache.get(h)
+            peer = request.client.host if request.client else "?"
             if cached and cached[0] > now:
                 scope = cached[1]
+                _cache.move_to_end(h)
+            elif neg and neg > now:
+                scope = None
+            elif _fail_window.tripped(peer, now):
+                from fastapi.responses import JSONResponse
+                log.warning(f"REST auth: too many invalid tokens from {peer}, {request.url.path} refused")
+                return JSONResponse({"detail": "too many invalid tokens"}, status_code=429,
+                                    headers={"Retry-After": "30"})
             else:
                 try:
-                    scope = _verify_hash(conn_factory, h)
+                    # off the event loop, and through the bounded gate (no unbounded connections)
+                    scope = await asyncio.to_thread(verify_bounded, conn_factory, h)
+                except Busy:
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse({"detail": "token verification busy"}, status_code=503,
+                                        headers={"Retry-After": "1"})
                 except Exception as e:
                     log.warning(f"token verify error: {e}")
                     scope, failed = None, True      # fail closed in enforce, noisy in log mode
                 if not failed:                       # a failure is never remembered, as a grant or as a denial
-                    if len(_cache) > 1000:
-                        _cache.clear()
-                    _cache[h] = (now + CACHE_TTL, scope)
+                    if scope:
+                        _neg_cache.pop(h, None)
+                        _bounded_put(_cache, h, (now + CACHE_TTL, scope), CACHE_MAX)
+                    else:
+                        _cache.pop(h, None)
+                        _bounded_put(_neg_cache, h, now + NEG_TTL, NEG_CACHE_MAX)
+                        _fail_window.note(peer, now)
 
         if scope and token and _caps.get(h) and not capture_only_allows(request.url.path):
             from fastapi.responses import JSONResponse

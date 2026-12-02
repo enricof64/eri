@@ -7,10 +7,11 @@ import os
 import rest_auth
 import re
 import secrets
+import time
 import spaces as _spaces_api
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.scopes import ownership as _own
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from typing import List, Optional
 from .store import get_pg_conn
@@ -394,8 +395,46 @@ def revoke_mcp_token(token_id: int, act = Depends(any_actor)):
         raise HTTPException(404, "token not found")
     return {"revoked": row[0]}
 
+_HASH_RE = re.compile(r"[0-9a-f]{64}")
+_verify_fail = rest_auth.FailureWindow(int(os.getenv("VERIFY_FAIL_LIMIT", "120") or 120))
+_verify_neg: "dict" = rest_auth.OrderedDict()      # hash -> expiry of a recent denial (bounded, short)
+_verify_gate = rest_auth.threading.BoundedSemaphore(rest_auth.MAX_DB_VERIFY)
+_INVALID = {"valid": False, "name": None, "user_scope": None}
+
+
 @router.post("/v1/mcp-tokens/verify")
+def verify_mcp_token_http(req: TokenVerifyRequest, request: Request):
+    """Public (the MCP verifiers call it before any auth exists), so it is hardened against floods:
+    a malformed hash never reaches the database, a recent denial is answered from memory, concurrent
+    lookups are capped, and a peer that keeps submitting unknown hashes gets 429."""
+    h = (req.token_hash or "").strip().lower()
+    if not _HASH_RE.fullmatch(h):
+        return dict(_INVALID)
+    now = time.time()
+    exp = _verify_neg.get(h)
+    if exp and exp > now:
+        return dict(_INVALID)
+    peer = request.client.host if request.client else "?"
+    if _verify_fail.tripped(peer, now):
+        raise HTTPException(429, "too many invalid tokens", headers={"Retry-After": "30"})
+    out = verify_mcp_token(TokenVerifyRequest(token_hash=h))
+    if not out.get("valid"):
+        rest_auth._bounded_put(_verify_neg, h, now + rest_auth.NEG_TTL, rest_auth.NEG_CACHE_MAX)
+        _verify_fail.note(peer, now)
+    return out
+
+
 def verify_mcp_token(req: TokenVerifyRequest):
+    """In-process verdict for a hash (also used by the actor resolver); at most MAX_DB_VERIFY lookups at once."""
+    if not _verify_gate.acquire(timeout=2.0):
+        raise HTTPException(503, "token verification busy", headers={"Retry-After": "1"})
+    try:
+        return _verify_query(req)
+    finally:
+        _verify_gate.release()
+
+
+def _verify_query(req: TokenVerifyRequest):
     _ensure_mcp_tokens_table()
     conn = get_pg_conn()
     try:
