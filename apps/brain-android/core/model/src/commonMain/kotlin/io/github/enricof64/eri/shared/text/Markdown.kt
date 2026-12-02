@@ -25,7 +25,38 @@ sealed interface MdBlock {
  * Markdown of a wiki page or a note: [parseChatMarkdown] with the page's own conventions, a newline that stays a newline (the
  * owner types lines, not paragraphs) and the YAML front matter hidden.
  */
-fun parseWikiMarkdown(md: String): List<MdBlock> = parseMarkdown(md, tables = true, keepLineBreaks = true)
+fun parseWikiMarkdown(md: String): List<MdBlock> = liftImages(parseMarkdown(md, tables = true, keepLineBreaks = true))
+
+private val INLINE_IMAGE = Regex("""!\[([^\]]*)]\(([^)\n]+)\)""")
+
+/**
+ * A picture written inside a sentence or a list item (`Step 1 ![](assets/a.png) then...`, or an image line glued to its caption)
+ * is lifted out into an image block of its own: the reader draws pictures as blocks, and an inline image would show only its alt text.
+ * The text around it keeps its place (a list item keeps its marker and the words before the picture).
+ */
+internal fun liftImages(blocks: List<MdBlock>): List<MdBlock> {
+    val out = ArrayList<MdBlock>(blocks.size)
+    for (b in blocks) {
+        val text = when (b) { is MdBlock.Para -> b.text; is MdBlock.Bullet -> b.text; else -> null }
+        val found = text?.let { INLINE_IMAGE.findAll(it).toList() }.orEmpty()
+        if (text == null || found.isEmpty()) { out += b; continue }
+        val images = found.map { MdBlock.Image(it.groupValues[1], it.groupValues[2].trim()) }
+        val rest = INLINE_IMAGE.replace(text, "").lines().joinToString("\n") { it.trim() }.trim()
+        when (b) {
+            is MdBlock.Para -> {
+                var at = 0
+                for ((k, m) in found.withIndex()) {
+                    text.substring(at, m.range.first).trim().takeIf { it.isNotEmpty() }?.let { out += MdBlock.Para(it) }
+                    out += images[k]; at = m.range.last + 1
+                }
+                text.substring(at).trim().takeIf { it.isNotEmpty() }?.let { out += MdBlock.Para(it) }
+            }
+            is MdBlock.Bullet -> { out += b.copy(text = rest.ifEmpty { images.first().alt.ifBlank { " " } }); out += images }
+            else -> out += b
+        }
+    }
+    return out
+}
 
 private val FRONT_KEY = Regex("""^[\w.-]+\s*:.*|^\s+-\s.*|^\s+\S.*|^-\s.*""")
 

@@ -29,10 +29,11 @@ export function projectFromSearch(search) {
 /** Sidebar groups: Server, Home, then one group per work project, then the rest. */
 export function groupWikis(wikis, projectNames = {}) {
   const groups = [];
+  const isRef = w => w.kind === 'reference';
   const by = (kind) => wikis.filter(w => w.kind === kind);
   if (by('server').length) groups.push({ id: 'server', wikis: by('server') });
   if (by('home').length) groups.push({ id: 'home', wikis: by('home') });
-  const work = wikis.filter(w => w.kind === 'work-project' || (w.space || '').startsWith('ws_'));
+  const work = wikis.filter(w => !isRef(w) && (w.kind === 'work-project' || (w.space || '').startsWith('ws_')));
   const seen = new Set();
   for (const w of work) {
     const key = w.project_id || w.space;
@@ -41,8 +42,11 @@ export function groupWikis(wikis, projectNames = {}) {
     groups.push({ id: `project:${key}`, title: projectNames[w.project_id] || w.title,
       project_id: w.project_id || '', wikis: work.filter(x => (x.project_id || x.space) === key) });
   }
-  const rest = wikis.filter(w => !['server', 'home', 'work-project'].includes(w.kind) && !(w.space || '').startsWith('ws_'));
+  const rest = wikis.filter(w => !['server', 'home', 'work-project'].includes(w.kind) && !isRef(w) && !(w.space || '').startsWith('ws_'));
   if (rest.length) groups.push({ id: 'other', wikis: rest });
+  // reference wikis (a vehicle manual, an imported handbook) come last and are muted: read, rarely written
+  const refs = wikis.filter(isRef);
+  if (refs.length) groups.push({ id: 'reference', wikis: refs, muted: true });
   return groups;
 }
 
@@ -246,19 +250,32 @@ export function pushRecent(list, item, max = 8) {
 }
 
 /**
+ * The path inside the wiki's `_assets/` folder that a page-relative image address points at, decoded
+ * (`../../_assets/siyuan/a%201.jpeg` from `chap/sec/_index.md` is `siyuan/a 1.jpeg`), or '' when the address is
+ * absolute, a URL, climbs out of the wiki, or lands anywhere but `_assets/`. Kotlin `WikiLogic.assetPath` is the same
+ * function; both are driven by the same case table (`wiki-asset-url.test.mjs`, `WikiLogicTest`).
+ */
+export function assetPath(pagePath, url) {
+  const u = String(url || '');
+  if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(u)) return '';
+  const parts = String(pagePath || '').split('/').slice(0, -1);
+  for (const seg of u.split('?')[0].split('#')[0].split('/')) {
+    if (seg === '..') { if (!parts.length) return ''; parts.pop(); } else if (seg && seg !== '.') { let d = seg; try { d = decodeURIComponent(seg); } catch { /* keep as written */ } parts.push(d); }
+  }
+  return parts[0] === '_assets' && parts.length >= 2 ? parts.slice(1).join('/') : '';
+}
+
+/**
  * Image resolver for renderMarkdown: a page-relative path that lands in the wiki's `_assets/` folder (the importers write
  * `../_assets/siyuan/x.jpeg`) becomes the authenticated asset route; anything else is returned as it is.
  * `base` is the public prefix of the assistant API (same cookie as the page calls).
  */
 export function assetUrl(page, url, base) {
   const u = String(url || '');
-  if (!page || /^([a-z][a-z0-9+.-]*:|\/)/i.test(u)) return u;
-  const parts = String(page.path || '').split('/').slice(0, -1);
-  for (const seg of u.split('?')[0].split('#')[0].split('/')) {
-    if (seg === '..') { if (!parts.length) return u; parts.pop(); } else if (seg && seg !== '.') { let d = seg; try { d = decodeURIComponent(seg); } catch { /* keep as written */ } parts.push(d); }
-  }
-  if (parts[0] !== '_assets' || parts.length < 2) return u;
-  return `${base}/v1/wiki/wikis/${encodeURIComponent(page.space)}/${encodeURIComponent(page.wiki)}/assets/${parts.slice(1).map(encodeURIComponent).join('/')}`;
+  if (!page) return u;
+  const rest = assetPath(page.path, u);
+  if (!rest) return u;
+  return `${base}/v1/wiki/wikis/${encodeURIComponent(page.space)}/${encodeURIComponent(page.wiki)}/assets/${rest.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /** Wikilink resolver for renderMarkdown: target text → `#wp/<id>` or null. Outgoing links first, then titles and aliases. */
@@ -285,3 +302,67 @@ export function readOnlyReason(page, wiki) {
   if (wiki && wiki.writable === false) return 'wiki';
   return '';
 }
+
+/** The words of a search box that should be marked in a snippet: operators (`tag:x`) and `-excluded` words are not. */
+export function searchTerms(q) {
+  const out = [];
+  for (const raw of String(q || '').match(/"[^"]*"|\S+/g) || []) {
+    if (/^-/.test(raw) || /^(tag|path|file|type|status|prop):/i.test(raw)) continue;
+    const w = raw.replace(/^"|"$/g, '').trim().toLowerCase();
+    if (w && !out.includes(w)) out.push(w);
+  }
+  return out.sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Split TEXT into `[{t, hit}]` around the terms, case-insensitive. The caller escapes each piece on its own, so a mark is never
+ * inserted into already-escaped HTML and a snippet that contains `<script>` stays text.
+ */
+export function splitHits(text, terms) {
+  const src = String(text || '');
+  const ts = (terms || []).filter(Boolean);
+  if (!src || !ts.length) return src ? [{ t: src, hit: false }] : [];
+  const low = src.toLowerCase();
+  const spans = [];
+  for (const t of ts) {
+    for (let i = low.indexOf(t); i >= 0; i = low.indexOf(t, i + t.length)) spans.push([i, i + t.length]);
+  }
+  spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out = [];
+  let at = 0;
+  for (const [a, b] of spans) {
+    if (b <= at) continue;
+    const from = Math.max(a, at);
+    if (from > at) out.push({ t: src.slice(at, from), hit: false });
+    out.push({ t: src.slice(from, b), hit: true });
+    at = b;
+  }
+  if (at < src.length) out.push({ t: src.slice(at), hit: false });
+  return out;
+}
+
+/** The "pinned pages" list: toggles an entry in; newest pin first; capped. */
+export function togglePin(list, item, max = 20) {
+  if (!item || !item.id) return (list || []).slice(0, max);
+  const has = (list || []).some(x => x && x.id === item.id);
+  if (has) return list.filter(x => x && x.id !== item.id);
+  return [{ id: item.id, title: item.title || '' }, ...(list || [])].slice(0, max);
+}
+export const isPinned = (list, id) => (list || []).some(x => x && x.id === id);
+/** Keep the stored title of a pinned or recent entry in step with the page (a rename). */
+export function retitle(list, id, title) {
+  return (list || []).map(x => (x && x.id === id ? { ...x, title } : x));
+}
+
+/** A search hit with its place: «Wiki / Parent / …» from the hit's path, for the result row. */
+export function hitPlace(hit, wikis) {
+  const w = (wikis || []).find(x => x.space === hit.space && x.slug === hit.wiki);
+  const dirs = String(hit.path || '').split('/').slice(0, -1).filter(d => d !== '_index.md');
+  return [w ? w.title : hit.wiki, ...dirs].filter(Boolean).join(' / ');
+}
+
+/** Duplicate keeps the original's name visible: «<title> (copy)» in the person's language comes from i18n, this only trims. */
+export const duplicateTitle = (title, suffix) => `${String(title || '').trim()} ${suffix}`.trim().slice(0, 200);
+
+/** Is this wiki a reference one (muted, read-only by nature)? */
+export const isReference = w => !!w && w.kind === 'reference';

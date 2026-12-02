@@ -59,6 +59,7 @@ export const api = {
   createPage: (b) => wassist('/v1/wiki/pages', { body: b }).then(r => r.data),
   savePage: (id, rev, b) => wassist(`/v1/wiki/page/${id}`, { method: 'PUT', body: b, ifMatch: rev }).then(r => r.data),
   movePage: (id, b) => wassist(`/v1/wiki/page/${id}/move`, { body: b }).then(r => r.data),
+  duplicatePage: (id, b) => wassist(`/v1/wiki/page/${id}/duplicate`, { body: b || {} }).then(r => r.data),
   deletePage: (id) => wassist(`/v1/wiki/page/${id}`, { method: 'DELETE' }),
   render: (id) => wassist(`/v1/wiki/page/${id}/render`).then(r => r.data),
   backlinks: (id) => wassist(`/v1/wiki/page/${id}/backlinks`).then(r => r.data.backlinks),

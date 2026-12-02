@@ -164,4 +164,41 @@ class WikiLogicTest {
         assertTrue(WikiLogic.titleTaken(tree, "folder", "In Folder"))
         assertFalse(WikiLogic.titleTaken(tree, null, ""))
     }
+
+    @Test fun referenceWikisAreAMutedLastGroupEvenInAWorkSpace() {
+        val ws = listOf(
+            WikiInfo("personal:a", "k", title = "Kia", kind = "reference"), WikiInfo("personal:a", "s", kind = "server"),
+            WikiInfo("ws_X", "r", kind = "reference", projectId = pr), WikiInfo("personal:a", "c", kind = "custom"),
+        )
+        val g = WikiLogic.groupWikis(ws)
+        assertEquals(3, g.size)
+        assertTrue(g[0] is WikiLogic.Group.Server)
+        assertTrue(g[1] is WikiLogic.Group.Other)
+        val ref = g[2] as WikiLogic.Group.Reference
+        assertEquals(listOf("k", "r"), ref.wikis.map { it.slug })
+        assertTrue(WikiLogic.isReference(ws[0]))
+        assertFalse(WikiLogic.isReference(ws[1]))
+    }
+
+    /** THE case table shared with the web (`mem0-dashboard/tests/wiki-asset-url.test.mjs`, `ASSET_CASES`): change one, change the other. */
+    private val assetCases = listOf(
+        Triple("chap/sec/_index.md", "../../_assets/siyuan/a%201.jpeg", "siyuan/a 1.jpeg"),
+        Triple("page.md", "_assets/x.png", "x.png"),
+        Triple("guide/page.md", "../_assets/img/é%C3%A9.png", "img/éé.png"),
+        Triple("guide/page.md", "./../_assets/a.png?raw=1#top", "a.png"),
+        Triple("a/b/c.md", "../../_assets/p/q.png", "p/q.png"),
+        Triple("page.md", "https://x.invalid/a.png", ""),
+        Triple("page.md", "//x.invalid/a.png", ""),
+        Triple("page.md", "/img/a.png", ""),
+        Triple("page.md", "data:image/png;base64,AAAA", ""),
+        Triple("chap/sec/_index.md", "../../../../x.png", ""),
+        Triple("page.md", "pic.png", ""),
+        Triple("guide/page.md", "../elsewhere/a.png", ""),
+        Triple("page.md", "_assets/", ""),
+        Triple("page.md", "_assets", ""),
+    )
+
+    @Test fun assetPathCases() {
+        for ((path, url, want) in assetCases) assertEquals(want.ifEmpty { null }, WikiLogic.assetPath(path, url), "$path + $url")
+    }
 }

@@ -487,6 +487,15 @@ class WikiController(
         runCatching { repo.tree(w) }.getOrNull()?.let { t -> _state.update { it.copy(tree = t.value) } }
     }
 
+    /**
+     * The bytes of an image a page shows by its page-relative [url] (`../_assets/x.png`), or null when the address is not one of this
+     * wiki's assets or the file is not available. The path is resolved by [WikiLogic.assetPath], the same rule as the web reader.
+     */
+    suspend fun image(page: WikiPage, url: String): ByteArray? {
+        val rest = WikiLogic.assetPath(page.path, url) ?: return null
+        return repo.asset(page.space, page.wiki, rest)
+    }
+
     fun noticeShown() = _state.update { it.copy(savedNotice = false) }
     fun dismissError() = _state.update { it.copy(error = null) }
 }

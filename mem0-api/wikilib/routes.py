@@ -172,6 +172,11 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
         return page_resp(svc().move_page(act, pid, parent=d.get("parent") or None, wiki=d.get("wiki") or None,
                                          root=bool(d.get("root"))))
 
+    @router.post(B + "/page/{pid}/duplicate", status_code=201)
+    @guarded
+    def duplicate_page(pid: str, d: Dict[str, Any] = Body(default={}), act=Depends(any_actor)):
+        return page_resp(svc().duplicate_page(act, pid, str((d or {}).get("title") or "")), 201)
+
     @router.delete(B + "/page/{pid}", status_code=204)
     @guarded
     def delete_page(pid: str, act=Depends(any_actor)):

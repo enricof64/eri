@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.wiki
 
+import io.ktor.http.decodeURLPart
+
 /**
  * The pure part of the native wiki (SPEC §806), a port of `mem0-dashboard/js/wiki/model.js`: grouping of wikis, tree
  * flattening, wikilink resolution, link suggestions, search chips and error mapping. No UI, no network, no clock, so
@@ -24,6 +26,28 @@ object WikiLogic {
 
     private val LINK_RE = Regex("^brain://wiki/([^/?#]+)(?:[?#].*)?$", RegexOption.IGNORE_CASE)
 
+    // ── images ───────────────────────────────────────────────────────────────
+    /**
+     * The path inside the wiki's `_assets/` folder that a page-relative image address points at, decoded
+     * (`../../_assets/siyuan/a%201.jpeg` from `chap/sec/_index.md` is `siyuan/a 1.jpeg`), or null when the address is absolute, a URL,
+     * climbs out of the wiki, or lands anywhere but `_assets/`. Port of `assetPath` in `js/wiki/model.js`; both are driven by one case table.
+     */
+    fun assetPath(pagePath: String, url: String): String? {
+        val u = url.trim()
+        if (SCHEME_OR_ROOT.containsMatchIn(u)) return null
+        val parts = pagePath.split('/').dropLast(1).toMutableList()
+        for (seg in u.substringBefore('?').substringBefore('#').split('/')) {
+            when (seg) {
+                ".." -> { if (parts.isEmpty()) return null; parts.removeAt(parts.lastIndex) }
+                "", "." -> Unit
+                else -> parts.add(runCatching { seg.decodeURLPart() }.getOrDefault(seg))
+            }
+        }
+        return if (parts.size >= 2 && parts[0] == "_assets") parts.drop(1).joinToString("/") else null
+    }
+
+    private val SCHEME_OR_ROOT = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*:|/)")
+
     // ── wikis: sidebar groups ────────────────────────────────────────────────
     sealed interface Group {
         val wikis: List<WikiInfo>
@@ -32,9 +56,13 @@ object WikiLogic {
         /** One group per work project; [title] is the project's name when known, else the first wiki's title. */
         data class Project(val projectKey: String, val projectId: String?, val title: String, override val wikis: List<WikiInfo>) : Group
         data class Other(override val wikis: List<WikiInfo>) : Group
+        /** Reference wikis (a vehicle manual, an imported handbook): last, muted, read-only by nature. */
+        data class Reference(override val wikis: List<WikiInfo>) : Group
     }
 
-    private fun isWork(w: WikiInfo) = w.kind == "work-project" || w.space.startsWith("ws_")
+    fun isReference(w: WikiInfo?) = w != null && w.kind == "reference"
+
+    private fun isWork(w: WikiInfo) = !isReference(w) && (w.kind == "work-project" || w.space.startsWith("ws_"))
 
     /** Server, Home, then one group per work project, then the rest (same order as the web sidebar). */
     fun groupWikis(wikis: List<WikiInfo>, projectNames: Map<String, String> = emptyMap()): List<Group> {
@@ -49,8 +77,9 @@ object WikiLogic {
             out += Group.Project(key, w.projectId, projectNames[w.projectId] ?: w.title,
                 work.filter { (it.projectId ?: it.space) == key })
         }
-        wikis.filter { it.kind !in listOf("server", "home", "work-project") && !it.space.startsWith("ws_") }
+        wikis.filter { it.kind !in listOf("server", "home", "work-project", "reference") && !it.space.startsWith("ws_") }
             .takeIf { it.isNotEmpty() }?.let { out += Group.Other(it) }
+        wikis.filter(::isReference).takeIf { it.isNotEmpty() }?.let { out += Group.Reference(it) }
         return out
     }
 

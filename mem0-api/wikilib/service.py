@@ -741,6 +741,30 @@ class WikiService:
             self._relink(row["space"])
             return public(self.index.get_page(pid), dest)
 
+    def duplicate_page(self, act, pid: str, title: Optional[str] = None) -> Dict[str, Any]:
+        """A copy of one page (never of its children), next to the original: same folder, same text, tags, type, status
+        and plain properties; no aliases (they belong to the original's name) and a fresh id. Title defaults to «<title> (copy)»."""
+        with self.lock:
+            row, w = self._page(act, pid, write=True)
+            front, body = self._front_body(row)
+            t = re.sub(r"\s+", " ", str(title or "")).strip()[:200] or f"{row['title']} (copy)"[:200]
+            directory = row["path"].rsplit("/", 1)[0] if "/" in row["path"] else ""
+            if row["path"].endswith("/_index.md"):                   # a folder page lives one level up
+                directory = directory.rsplit("/", 1)[0] if "/" in directory else ""
+            parent = self.index.page_by_path(w["space"], w["slug"], f"{directory}/_index.md") if directory else None
+            payload: Dict[str, Any] = {"space": w["space"], "wiki": w["slug"], "title": t, "body": body, "tags": list(row["tags"])}
+            if parent and parent.get("deleted_at") is None:
+                payload["parent"] = parent["id"]
+            for k in ("type", "status"):
+                if row.get(k):
+                    payload[k] = row[k]
+            if row.get("project_id"):
+                payload["project_id"] = row["project_id"]
+            extra = {k: v for k, v in (row.get("props") or {}).items() if k not in fm.RESERVED}
+            if extra:
+                payload["props"] = extra
+            return self.create_page(act, payload)
+
     def _subtree(self, row: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not row["path"].endswith("/_index.md"):
             return [row]

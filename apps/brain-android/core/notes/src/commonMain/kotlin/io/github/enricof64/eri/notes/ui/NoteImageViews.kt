@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.notes.resources.Res
 import io.github.enricof64.eri.notes.resources.image
 import io.github.enricof64.eri.notes.resources.image_remove
+import io.github.enricof64.eri.ui.components.ImageBitmapCache
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.CancellationException
@@ -44,32 +45,11 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
-/** Images of the notes: decoded once per process (a small LRU), loaded from the server on demand. Android and iOS share it. */
+/** Images of the notes: decoded once per process (the shared LRU of :core:designsystem), loaded from the server on demand. */
 object NoteImagesCache {
-    private val cache = LinkedHashMap<String, ImageBitmap>()
-    private const val MAX = 24
-
-    fun cached(key: String): ImageBitmap? = cache.remove(key)?.also { cache[key] = it }
-
-    fun put(key: String, bmp: ImageBitmap) {
-        cache.remove(key)
-        cache[key] = bmp
-        while (cache.size > MAX) cache.remove(cache.keys.first())
-    }
-
-    /** `%20` and friends: a note's image path as the server wants it. */
-    fun decodePath(path: String): String {
-        if ('%' !in path) return path
-        val out = ArrayList<Byte>()
-        var i = 0
-        while (i < path.length) {
-            val ch = path[i]
-            val hex = if (ch == '%' && i + 3 <= path.length) path.substring(i + 1, i + 3).toIntOrNull(16) else null
-            if (hex != null) { out.add(hex.toByte()); i += 3 }
-            else { ch.toString().encodeToByteArray().forEach { out.add(it) }; i++ }
-        }
-        return out.toByteArray().decodeToString()
-    }
+    fun cached(key: String): ImageBitmap? = ImageBitmapCache.cached(key)
+    fun put(key: String, bmp: ImageBitmap) = ImageBitmapCache.put(key, bmp)
+    fun decodePath(path: String): String = ImageBitmapCache.decodePath(path)
 }
 
 /**

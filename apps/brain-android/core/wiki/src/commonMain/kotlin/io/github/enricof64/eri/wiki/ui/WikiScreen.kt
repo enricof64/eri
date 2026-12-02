@@ -36,7 +36,11 @@ import io.github.enricof64.eri.shared.text.EditHistory
 import io.github.enricof64.eri.shared.text.MdEdit
 import io.github.enricof64.eri.shared.text.MdEditResult
 import io.github.enricof64.eri.shared.text.collapseCrumbs
+import io.github.enricof64.eri.ui.components.BitmapImage
+import io.github.enricof64.eri.ui.components.BitmapImageLabels
+import io.github.enricof64.eri.ui.components.LocalMarkdownImage
 import io.github.enricof64.eri.ui.components.MarkdownPage
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import io.github.enricof64.eri.ui.theme.BrainPalette
 import io.github.enricof64.eri.ui.theme.Space
 import androidx.compose.foundation.layout.padding
@@ -372,6 +376,7 @@ private fun groupKey(g: WikiLogic.Group): String = when (g) {
     is WikiLogic.Group.Home -> "home"
     is WikiLogic.Group.Project -> "project:" + g.projectKey
     is WikiLogic.Group.Other -> "other"
+    is WikiLogic.Group.Reference -> "reference"
 }
 
 @Composable
@@ -380,6 +385,7 @@ internal fun groupTitle(g: WikiLogic.Group): String = when (g) {
     is WikiLogic.Group.Home -> stringResource(Res.string.wiki_group_home)
     is WikiLogic.Group.Project -> g.title
     is WikiLogic.Group.Other -> stringResource(Res.string.wiki_group_other)
+    is WikiLogic.Group.Reference -> stringResource(Res.string.wiki_group_reference)
 }
 
 // ── a wiki: its tree ─────────────────────────────────────────────────────────
@@ -487,6 +493,25 @@ private fun PageScreen(host: WikiHost, s: WikiState, controller: WikiController)
     val near = remember(s.tree, entry.page.id) { WikiLogic.siblingsOf(s.tree, entry.page.id) }
     Column(Modifier.fillMaxSize()) {
         PathBar(s, trail.ifEmpty { listOf(TreeNode(id = entry.page.id, title = entry.page.title)) }, controller)
+        val imageLabels = BitmapImageLabels(
+            zoom = stringResource(Res.string.wiki_image_zoom), close = stringResource(Res.string.wiki_image_close),
+            missing = stringResource(Res.string.wiki_image_missing), retry = stringResource(Res.string.wiki_image_retry),
+        )
+        val page = entry.page
+        // `../_assets/x.png` of this page: fetched through the API (bearer token), kept in a bounded cache, tap = zoom
+        val imageLoader: @Composable (String, String) -> Unit = { url, alt ->
+            val rest = remember(page.path, url) { WikiLogic.assetPath(page.path, url) }
+            if (rest == null) {
+                // an address that is not this wiki's asset (a stray relative path): a quiet row, nothing is fetched
+                Text(alt.ifBlank { url.substringAfterLast('/') }, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(vertical = 4.dp))
+            } else {
+                BitmapImage(
+                    cacheKey = "${page.space}|${page.wiki}|$rest", load = { controller.image(page, url) }, alt = alt, labels = imageLabels,
+                    decode = { it.decodeToImageBitmap() },
+                )
+            }
+        }
+        CompositionLocalProvider(LocalMarkdownImage provides imageLoader) {
         MarkdownPage(
             md = s.readable, labels = labels, outlineLabel = stringResource(Res.string.wiki_outline), modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -565,6 +590,7 @@ private fun PageScreen(host: WikiHost, s: WikiState, controller: WikiController)
                 Spacer(Modifier.height(24.dp))
             },
         )
+        }
     }
 }
 

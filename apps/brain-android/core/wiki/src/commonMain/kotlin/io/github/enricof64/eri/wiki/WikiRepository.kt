@@ -120,6 +120,15 @@ class WikiRepository(private val identity: WikiIdentity, val cache: WikiCache) {
         return CachedPage(saved).also { cache.putPage(it) }
     }
 
+    /**
+     * The bytes of one image of a wiki (`path` under its `_assets/`), or null when it is not available. Fetched through [WikiApi]
+     * (bearer token; the route is authenticated), at most [WikiAssets.PARALLEL] at a time and kept in a bounded in-memory cache,
+     * so a long page with many pictures neither floods the server nor refetches on every scroll. Not stored on disk: offline, a
+     * picture that was not seen this session shows its «not available» row.
+     */
+    suspend fun asset(space: String, slug: String, path: String): ByteArray? =
+        WikiAssets.fetch("${identity.profileId}|$space|$slug|$path") { runCatching { identity.api().asset(space, slug, path) }.getOrNull() }
+
     /** The spaces this person may name when creating a wiki (the server's own list). */
     suspend fun status(): WikiStatus = identity.api().status()
 

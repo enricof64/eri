@@ -145,4 +145,14 @@ class WikiMarkdownTest {
         assertNull(CodeHighlight.tokens("\"unterminated", "kotlin").firstOrNull { it.end > "\"unterminated".length })
         assertTrue(CodeHighlight.supports("TypeScript".lowercase()) && !CodeHighlight.supports("brainfuck"))
     }
+
+    @Test fun aPictureInsideASentenceOrAListItemBecomesABlockOfItsOwn() {
+        val b = io.github.enricof64.eri.shared.text.parseWikiMarkdown("Press the button ![](../_assets/a.png) then wait.\n\n- Step ![x](../_assets/b.png)\n\n![](../_assets/c.png)\nCaption under it")
+        val img = b.filterIsInstance<io.github.enricof64.eri.shared.text.MdBlock.Image>()
+        assertEquals(listOf("../_assets/a.png", "../_assets/b.png", "../_assets/c.png"), img.map { it.url })
+        assertEquals("Press the button", (b[0] as io.github.enricof64.eri.shared.text.MdBlock.Para).text)
+        assertEquals("then wait.", (b[2] as io.github.enricof64.eri.shared.text.MdBlock.Para).text)
+        assertEquals("Step", (b[3] as io.github.enricof64.eri.shared.text.MdBlock.Bullet).text)
+        assertEquals("Caption under it", (b.last() as io.github.enricof64.eri.shared.text.MdBlock.Para).text)
+    }
 }

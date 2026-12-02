@@ -320,3 +320,19 @@ Implemented behind `WIKI_ENABLED` (default off; migration `0025_wiki`, new table
   direct edit; there is no delete tool; each assistant write is a new version (`source=assistant`).
 - **Not done in this PR**: W11 (canvas, local graph; conditional in the spec), the nightly folder mirror of the vault, the semantic layer of unlinked
   mentions, the `wiki` RAG source in mem0-ingest, `daily_blocks` wiring (Journal, tasks, calendar blocks are a hook that returns nothing yet).
+
+### 806.14 Closing the wiki, part 1: navigation and reader (2026-12-02)
+
+First of three PRs that finish the wiki (reader and navigation, then editor and image upload, then code blocks, templates, quick switcher, trash).
+Decisions: the editing model stays Markdown (806.7); highlighting stays the in-house `highlight()` (web) and `highlightedCode` (Kotlin); the SiYuan tab stays.
+
+- **Server**: `POST /v1/wiki/page/{id}/duplicate` (`{title?}`, 201 + `ETag`): one page, never its children; same folder, text, tags, type, status and
+  plain properties; no aliases (they belong to the original's name), a fresh id, title «<title> (copy)» unless named. A rename already keeps the old
+  title as an alias (806.6), so `[[Old title]]` keeps resolving: no text is rewritten. A move is by id.
+- **Web reader**: pinned and recent pages, search that marks the terms (each piece escaped on its own) and can be scoped to one wiki or all, hit rows
+  show their place, reference wikis (`kind: reference`) muted and last, a «more» menu (history, rename, duplicate, move, delete) with real dialogs
+  instead of `window.prompt/confirm`, undo after delete, loading skeleton, retry on errors, zoomable images, a wrap toggle on code blocks.
+- **Phones**: a page's `../_assets/...` pictures are resolved with `WikiLogic.assetPath` (the same rule and the same case table as the web's
+  `assetPath`), fetched through `WikiApi.asset` with the bearer token (at most 3 at a time, a 24 MiB in-memory LRU), shown by the shared
+  `BitmapImage` of `:core:designsystem` (tap = zoom, retry when missing). `ChatMarkdown` never hands a web address to the host's image loader.
+- **Parity**: `WikiLogic.groupWikis` gains the `Reference` group like the web; `assetPath` is driven by one table in `wiki-asset-url.test.mjs` and `WikiLogicTest`.

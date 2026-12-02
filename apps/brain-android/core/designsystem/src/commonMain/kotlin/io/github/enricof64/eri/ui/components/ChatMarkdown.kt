@@ -124,7 +124,8 @@ fun inlineCodeBackground(): Color = BrainTheme.colors.t1.copy(alpha = if (BrainT
 
 /**
  * How a Markdown image is drawn: the host (an app that can fetch the page's assets) provides it; without one an image is a
- * quiet row with its description, tappable when its address is a web link.
+ * quiet row with its description, tappable when its address is a web link. A web link (http/https) never goes to the host:
+ * it keeps the quiet row, so a page cannot make the app fetch an arbitrary address with the host's credentials.
  */
 val LocalMarkdownImage = compositionLocalOf<(@Composable (url: String, alt: String) -> Unit)?> { null }
 
@@ -265,7 +266,7 @@ private fun CalloutBox(b: MdBlock.Callout, labels: ChatMarkdownLabels, codeBg: C
 @Composable
 private fun MarkdownImage(url: String, alt: String) {
     val loader = LocalMarkdownImage.current
-    if (loader != null) { loader(url, alt); return }
+    if (loader != null && !isSafeLink(url)) { loader(url, alt); return }
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
     val tappable = isSafeLink(url)

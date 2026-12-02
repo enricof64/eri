@@ -118,3 +118,32 @@ def test_validation_errors_are_json_with_codes(env):
     assert r.status_code == 422 and r.json()["error"]["code"] == "wiki.bad_slug"
     r = env.post("/v1/wiki/pages", json={"space": PERSONAL, "wiki": "notes", "title": ""})
     assert r.status_code == 422 and r.json()["error"]["code"] == "wiki.bad_title"
+
+
+def test_duplicate_page_copies_text_and_place_not_children_or_aliases(env):
+    c = env
+    c.post("/v1/wiki/wikis", json={"space": PERSONAL, "slug": "notes", "title": "Notes"})
+    parent = c.post("/v1/wiki/pages", json={"space": PERSONAL, "wiki": "notes", "title": "Guide", "body": "top"}).json()
+    kid = c.post("/v1/wiki/pages", json={"space": PERSONAL, "wiki": "notes", "title": "Setup", "body": "step 1\n\n![x](../_assets/a.png)",
+                                          "parent": parent["id"], "tags": ["howto"], "type": "runbook"}).json()
+    c.post(f"/v1/wiki/page/{kid['id']}/move", json={"parent": parent["id"]})
+    r = c.post(f"/v1/wiki/page/{kid['id']}/duplicate", json={})
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["id"] != kid["id"] and d["title"] == "Setup (copy)" and d["body"].startswith("step 1")
+    assert d["tags"] == ["howto"] and d["type"] == "runbook" and d["aliases"] == []
+    assert "/" in kid["path"] and d["path"].rsplit("/", 1)[0] == kid["path"].rsplit("/", 1)[0]   # same folder as the original
+    assert r.headers["ETag"] == d["etag"]
+    # the original is untouched, a named copy is allowed, a second copy gets its own path
+    assert c.get(f"/v1/wiki/page/{kid['id']}").json()["title"] == "Setup"
+    r2 = c.post(f"/v1/wiki/page/{kid['id']}/duplicate", json={"title": "Setup v2"})
+    assert r2.status_code == 201 and r2.json()["title"] == "Setup v2" and r2.json()["path"] != d["path"]
+    tree = c.get("/v1/wiki/wikis/" + PERSONAL + "/notes/tree").json()["tree"]
+    assert "Setup (copy)" in str(tree) and "Setup v2" in str(tree)
+
+
+def test_duplicate_page_refuses_a_stranger_and_a_missing_page(env):
+    c = env
+    page = setup(c)
+    assert c.post(f"/v1/wiki/page/{page['id']}/duplicate", json={}, headers=H("bob")).status_code == 404
+    assert c.post("/v1/wiki/page/01ARZ3NDEKTSV4RRFFQ69G5FAV/duplicate", json={}).status_code == 404

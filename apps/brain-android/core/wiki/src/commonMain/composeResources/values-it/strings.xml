@@ -105,4 +105,9 @@
     <string name="wiki_kind_server">Server</string>
     <string name="wiki_create_wiki_button">Crea wiki</string>
     <string name="wiki_create_page_button">Crea pagina</string>
+    <string name="wiki_group_reference">Riferimento</string>
+    <string name="wiki_image_zoom">Ingrandisci l'immagine</string>
+    <string name="wiki_image_close">Chiudi l'immagine</string>
+    <string name="wiki_image_missing">Immagine non disponibile</string>
+    <string name="wiki_image_retry">Riprova</string>
 </resources>

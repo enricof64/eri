@@ -82,3 +82,51 @@ test('canCreateIn: writable wikis only, never a reference or SiYuan one', async 
   assert.equal(canCreateIn({ writable: true, kind: 'siyuan' }), false);
   assert.equal(canCreateIn(null), false);
 });
+
+test('reference wikis are a muted last group, even inside a work space', () => {
+  const ws = [
+    { slug: 'k', kind: 'reference', space: 'personal:a', title: 'Kia' },
+    { slug: 's', kind: 'server', space: 'personal:a' },
+    { slug: 'r', kind: 'reference', space: 'ws_X', project_id: PR },
+    { slug: 'c', kind: 'custom', space: 'personal:a' },
+  ];
+  const g = M.groupWikis(ws);
+  assert.deepEqual(g.map(x => x.id), ['server', 'other', 'reference']);
+  assert.equal(g[2].muted, true);
+  assert.deepEqual(g[2].wikis.map(w => w.slug), ['k', 'r']);
+  assert.equal(M.isReference(ws[0]), true);
+  assert.equal(M.isReference(ws[1]), false);
+});
+
+test('search terms skip operators and exclusions; splitHits never merges markup with text', () => {
+  assert.deepEqual(M.searchTerms('tag:ops -old "disk swap" Raid'), ['disk swap', 'raid']);
+  assert.deepEqual(M.searchTerms(''), []);
+  const parts = M.splitHits('Replace the Disk, then the disk tray <script>x</script>', ['disk']);
+  assert.deepEqual(parts.filter(p => p.hit).map(p => p.t), ['Disk', 'disk']);
+  assert.equal(parts.map(p => p.t).join(''), 'Replace the Disk, then the disk tray <script>x</script>');
+  // overlapping terms: the longer one wins, no text is lost or doubled
+  const o = M.splitHits('disk swap', ['disk swap', 'disk']);
+  assert.deepEqual(o, [{ t: 'disk swap', hit: true }]);
+  assert.deepEqual(M.splitHits('abc', []), [{ t: 'abc', hit: false }]);
+  assert.deepEqual(M.splitHits('', ['a']), []);
+});
+
+test('pins toggle, cap, and follow a rename', () => {
+  let l = M.togglePin([], { id: 'A', title: 'a' });
+  l = M.togglePin(l, { id: 'B', title: 'b' });
+  assert.deepEqual(l.map(x => x.id), ['B', 'A']);
+  assert.equal(M.isPinned(l, 'A'), true);
+  l = M.togglePin(l, { id: 'A' });
+  assert.deepEqual(l.map(x => x.id), ['B']);
+  assert.deepEqual(M.retitle(l, 'B', 'new')[0].title, 'new');
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: 'P' + i }));
+  assert.equal(M.togglePin(many, { id: 'X' }, 20).length, 20);
+  assert.deepEqual(M.togglePin(l, null), l);
+});
+
+test('a hit shows where it lives, folder pages without their file name', () => {
+  const wikis = [{ space: 'personal:a', slug: 'notes', title: 'Notes' }];
+  assert.equal(M.hitPlace({ space: 'personal:a', wiki: 'notes', path: 'guide/setup/_index.md' }, wikis), 'Notes / guide / setup');
+  assert.equal(M.hitPlace({ space: 'personal:a', wiki: 'other', path: 'x.md' }, wikis), 'other');
+  assert.equal(M.duplicateTitle('Setup ', '(copy)'), 'Setup (copy)');
+});

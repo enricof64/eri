@@ -18,6 +18,7 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -121,6 +122,15 @@ class WikiApi(
             project?.let { parameter("project", it) }
             parameter("limit", limit)
         }.hits
+
+    /**
+     * One file of a wiki's `_assets/` folder (`GET /wikis/{space}/{slug}/assets/{path}`; the page's `../_assets/x.png` is path `x.png`).
+     * Returns the bytes; a missing or forbidden file is a [BrainApiException] (404 for both, by design).
+     */
+    suspend fun asset(space: String, slug: String, path: String): ByteArray {
+        val resp = call { http.get("$baseUrl$BASE/wikis/${seg(space)}/${seg(slug)}/assets/${path.split('/').joinToString("/") { seg(it) }}") { auth() } }
+        return resp.readRawBytes()
+    }
 
     /** The «Wiki · N» of a project page: counts only what the caller may read. */
     suspend fun projectSummary(projectId: String): ProjectWikiSummary =
