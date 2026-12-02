@@ -9,7 +9,7 @@
  * `configure(deps)` once from the chat page: {assist, t, escHtml, toast, modal, errorText, me}.
  */
 import {
-  ROLES, canShare, chipNames, hasRoom, errorKey, sharesUrl, answerUrl,
+  ROLES, canShare, chipNames, hasRoom, errorKey, sharesUrl, answerUrl, candidatesUrl, matchPeople,
 } from './shared-folders.js';
 
 let D = null;
@@ -53,19 +53,46 @@ function memberRow(m, owner) {
     + '<span class="shared-meta">' + escHtml(state) + '</span>' + memberButtons(m, owner) + '</li>';
 }
 
-function inviteForm() {
-  const hint = escHtml(t('tab.chat.shared.invite_hint'));
-  const opts = ROLES.map(r => '<option value="' + r + '">' + escHtml(roleLabel(r)) + '</option>').join('');
-  return '<form class="shared-invite" autocomplete="off">'
-    + '<input type="text" name="who" required aria-label="' + hint + '" placeholder="' + hint + '">'
-    + '<select name="role">' + opts + '</select>'
-    + '<button type="submit" class="btn btn--primary">' + escHtml(t('tab.chat.shared.invite')) + '</button></form>';
+function roleSelect() {
+  return '<select name="role">' + ROLES.map(r => '<option value="' + r + '">' + escHtml(roleLabel(r)) + '</option>').join('') + '</select>';
 }
 
-function sheetHtml(sh, err) {
+function inviteButton(disabled) {
+  return '<button type="submit" class="btn btn--primary"' + (disabled ? ' disabled' : '') + '>' + escHtml(t('tab.chat.shared.invite')) + '</button>';
+}
+
+/** Free text: only when the list of people could not be read (an older server, a network error). */
+function inviteForm() {
+  const hint = escHtml(t('tab.chat.shared.invite_hint'));
+  return '<form class="shared-invite" autocomplete="off">'
+    + '<input type="text" name="who" required aria-label="' + hint + '" placeholder="' + hint + '">'
+    + roleSelect() + inviteButton(false) + '</form>';
+}
+
+/** The rows of the picker: display name + user name; the chosen one is marked. */
+function peopleRows(people, query, chosen) {
+  const list = matchPeople(people, query);
+  if (!list.length) return '<li class="shared-meta">' + escHtml(t('tab.chat.shared.people_no_match')) + '</li>';
+  return list.map(x => '<li><button type="button" class="shared-person" role="option" data-person="' + escHtml(x.user_id)
+    + '" aria-selected="' + (x.user_id === chosen ? 'true' : 'false') + '">'
+    + '<span class="shared-name">' + escHtml(x.name || x.user_id) + '</span>'
+    + '<span class="shared-meta">' + escHtml(x.user_id) + '</span></button></li>').join('');
+}
+
+/** The picker: a search field filtering as you type, the list of people to tap, the role and the Invite button. */
+function invitePicker(people) {
+  if (!people.length) return '<p class="shared-meta">' + escHtml(t('tab.chat.shared.people_none')) + '</p>';
+  const hint = escHtml(t('tab.chat.shared.people_search'));
+  return '<form class="shared-invite shared-picker" autocomplete="off">'
+    + '<input type="search" name="q" aria-label="' + hint + '" placeholder="' + hint + '">'
+    + '<ul class="shared-people" role="listbox">' + peopleRows(people, '', '') + '</ul>'
+    + roleSelect() + inviteButton(true) + '</form>';
+}
+
+function sheetHtml(sh, err, people) {
   const owner = sh.role === 'owner';
   let invite = '';
-  if (owner) invite = hasRoom(sh) ? inviteForm() : '<p class="shared-meta">' + escHtml(t('tab.chat.shared.err.full')) + '</p>';
+  if (owner) invite = hasRoom(sh) ? (people ? invitePicker(people) : inviteForm()) : '<p class="shared-meta">' + escHtml(t('tab.chat.shared.err.full')) + '</p>';
   return '<h2 id="shared-h">' + escHtml(t('tab.chat.shared.title')) + '</h2>'
     + '<p class="shared-meta">' + escHtml(t('tab.chat.shared.intro')) + '</p>'
     + '<p class="shared-owner">' + escHtml(t('tab.chat.shared.owner', { name: sh.owner.name || sh.owner.user_id })) + '</p>'
@@ -78,18 +105,42 @@ function sheetHtml(sh, err) {
 export async function openShareDialog(project, onChange = () => {}) {
   let sh;
   try { sh = await D.assist(sharesUrl(project.id)); } catch (e) { D.toast(failText(e)); return; }
+  // the people the owner can invite: a failure (old server, network) leaves the typed-name field instead
+  let people = null;
+  if (sh.role === 'owner') {
+    try { people = (await D.assist(candidatesUrl(project.id))).people || null; } catch { people = null; }
+  }
   const bk = D.modal('');
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'shared-h');
   const draw = err => {
-    bk.querySelector('.modal').innerHTML = sheetHtml(sh, err);
+    bk.querySelector('.modal').innerHTML = sheetHtml(sh, err, people);
     bk.querySelector('[data-close]').onclick = () => bk.remove();
     const run = async (fn) => {
-      try { await fn(); sh = await D.assist(sharesUrl(project.id)); onChange(sh); draw(''); } catch (e) { draw(failText(e)); }
+      try {
+        await fn(); sh = await D.assist(sharesUrl(project.id)); onChange(sh);
+        if (people) { try { people = (await D.assist(candidatesUrl(project.id))).people || null; } catch { /* keep the list */ } }
+        draw('');
+      } catch (e) { draw(failText(e)); }
     };
-    bk.querySelector('.shared-invite')?.addEventListener('submit', ev => {
+    const form = bk.querySelector('.shared-invite');
+    let chosen = '';
+    if (form && people) {
+      const ul = form.querySelector('.shared-people');
+      const go = form.querySelector('button[type=submit]');
+      const paint = () => { ul.innerHTML = peopleRows(people, form.q.value, chosen); go.disabled = !chosen; };
+      form.q.addEventListener('input', paint);
+      ul.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-person]');
+        if (!b) return;
+        chosen = chosen === b.dataset.person ? '' : b.dataset.person;
+        paint();
+      });
+    }
+    form?.addEventListener('submit', ev => {
       ev.preventDefault();
-      const f = ev.target;
-      run(() => D.assist(sharesUrl(project.id), { body: { user_id: f.who.value.trim().toLowerCase(), role: f.role.value } }));
+      const who = people ? chosen : form.who.value.trim().toLowerCase();
+      if (!who) return;
+      run(() => D.assist(sharesUrl(project.id), { body: { user_id: who, role: form.role.value } }));
     });
     bk.querySelectorAll('[data-shared-role]').forEach(b => b.onclick = () => {
       const m = sh.members.find(x => x.user_id === b.dataset.sharedRole);

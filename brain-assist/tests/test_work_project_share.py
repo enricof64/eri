@@ -127,3 +127,23 @@ def test_share_routes_accept_the_brain_project_id(client, fake, world, mem):
     assert client.get(f"/v1/history/projects/{P1}/shares", headers=personal("dave")).status_code == 404
     assert client.get("/v1/history/projects/pr_01JZZZZZZZZZZZZZZZZZZZZZZZ/shares",
                       headers=personal("alice")).status_code == 404
+
+
+def test_candidates_of_a_work_project_exclude_owner_and_members(client, fake, world, mem):
+    """The invitee picker: registered humans only, no owner, no whole-space member, no one already shared in;
+    just `user_id` + `name` per person; only a manager may ask."""
+    f1 = _folder(client)
+    url = f"/v1/history/projects/{f1['id']}/share-candidates"
+    d = _ok(client.get(url, headers=personal("alice")))
+    ids = [p["user_id"] for p in d["people"]]
+    assert "alice" not in ids and "bob" not in ids and "dave" in ids
+    assert all(set(p) == {"user_id", "name"} for p in d["people"])
+    assert client.post(f"/v1/history/projects/{f1['id']}/shares", headers=personal("alice"),
+                       json={"user_id": "dave", "role": "viewer"}).status_code == 201
+    assert "dave" not in [p["user_id"] for p in _ok(client.get(url, headers=personal("alice")))["people"]]
+    assert client.get(url, headers=personal("carol")).status_code == 403   # a member cannot invite
+    assert client.get(url, headers=personal("dave")).status_code == 403    # shared in as a viewer: still no inviting
+    assert client.delete(f"/v1/history/projects/{f1['id']}/shares/dave", headers=personal("alice")).status_code == 200
+    assert client.get(url, headers=personal("dave")).status_code == 404    # a stranger sees nothing
+    assert "dave" in [p["user_id"] for p in _ok(client.get(f"/v1/history/projects/{P1}/share-candidates",
+                                                           headers=personal("alice")))["people"]]  # by pr_ id too

@@ -6145,6 +6145,9 @@
           "viewer": "Può solo leggere"
         },
         "invite_hint": "Nome utente",
+        "people_search": "Cerca una persona",
+        "people_none": "Non c'è nessun altro da invitare.",
+        "people_no_match": "Nessun risultato.",
         "invite": "Invita",
         "remove": "Rimuovi",
         "leave": "Esci dalla cartella",

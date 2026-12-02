@@ -178,7 +178,8 @@ const SAMPLES = {
   'js/chat/project-folders.js': ['/v1/history/folders/0123456789abcdef', '/v1/history/projects/0123456789abcdef'],
   // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
   'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
-    '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/shared-invitations/0123456789abcdef/accept',
+    '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/projects/0123456789abcdef/share-candidates',
+    '/v1/history/shared-invitations/0123456789abcdef/accept',
     '/v1/history/shared-invitations/0123456789abcdef/decline'],
   // work/api.js app(sid, path): brain-assist's /v1/app/spaces/<sid><path>.
   'js/work/api.js#app': ['hub', 'code', 'architecture', 'forks', 'forks/cleanup', 'forks/graph', 'forks/commit',

@@ -71,3 +71,12 @@ const enc = encodeURIComponent;
 export const sharesUrl = (folderId, userId) =>
   `/v1/history/projects/${enc(folderId)}/shares${userId ? '/' + enc(userId) : ''}`;
 export const answerUrl = (folderId, verb) => `/v1/history/shared-invitations/${enc(folderId)}/${verb}`;
+export const candidatesUrl = folderId => `/v1/history/projects/${enc(folderId)}/share-candidates`;
+
+/** The invitee picker's search: the query matches the display name or the user name, any case, anywhere in them. */
+export function matchPeople(people, query) {
+  const q = String(query || '').trim().toLowerCase();
+  const list = Array.isArray(people) ? people : [];
+  if (!q) return list;
+  return list.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.user_id || '').toLowerCase().includes(q));
+}

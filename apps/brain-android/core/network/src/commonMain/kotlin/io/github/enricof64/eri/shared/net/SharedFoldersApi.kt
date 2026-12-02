@@ -4,6 +4,8 @@ package io.github.enricof64.eri.shared.net
 import io.github.enricof64.eri.shared.history.FolderShares
 import io.github.enricof64.eri.shared.history.InviteRequest
 import io.github.enricof64.eri.shared.history.RoleRequest
+import io.github.enricof64.eri.shared.history.InvitablePeople
+import io.github.enricof64.eri.shared.history.InvitablePerson
 import io.github.enricof64.eri.shared.history.SharedInvitations
 import io.github.enricof64.eri.shared.history.SharedMember
 import io.github.enricof64.eri.shared.model.ApiErrorBody
@@ -39,6 +41,14 @@ class SharedFoldersApi(
 
     suspend fun shares(folderId: String): FolderShares =
         decode(call { http.get("$baseUrl${shares(folderId, null)}") { bearerAuth(token) } }, FolderShares.serializer())
+
+    /**
+     * The people the owner can invite to this folder (registered users, minus the owner and whoever is already
+     * in): the picker of the share sheet. Owner only; an older server answers 404 and the client types a name.
+     */
+    suspend fun candidates(folderId: String): List<InvitablePerson> =
+        decode(call { http.get("$baseUrl/v1/history/projects/${seg(folderId)}/share-candidates") { bearerAuth(token) } },
+            InvitablePeople.serializer()).people
 
     /** Owner only. 422 `shared.no_common_scope` when the two people share no group. */
     suspend fun invite(folderId: String, userId: String, role: String): SharedMember =

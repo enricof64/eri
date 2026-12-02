@@ -388,3 +388,28 @@ def test_public_shapes_tell_clients_about_sharing(client, world):
     cid = chat(client, pid)
     c = client.get(f"/v1/history/conversations/{cid}", headers=B).json()["conversation"]
     assert c["shared_folder"] is True and c["author"] == "alice"
+
+
+# ── the invitee picker (GET .../share-candidates) ───────────────────────────
+
+def test_candidates_list_only_invitable_people(client, world):
+    pid = folder(client)
+    r = client.get(f"/v1/history/projects/{pid}/share-candidates", headers=A)
+    assert r.status_code == 200, r.text
+    people = r.json()["people"]
+    # dave has no shared group (the invite would be 422); the group account is not a person; alice is the owner
+    assert [p["user_id"] for p in people] == ["bob", "carol"]
+    assert people[0] == {"user_id": "bob", "name": "Bob"}
+    share(client, pid, "bob", accept=False)                       # invited people drop out too
+    people = client.get(f"/v1/history/projects/{pid}/share-candidates", headers=A).json()["people"]
+    assert [p["user_id"] for p in people] == ["carol"]
+
+
+def test_candidates_are_owner_only_and_flag_gated(client, world, monkeypatch):
+    pid = folder(client)
+    share(client, pid, "bob")
+    assert client.get(f"/v1/history/projects/{pid}/share-candidates", headers=B).status_code == 403
+    assert client.get(f"/v1/history/projects/{pid}/share-candidates", headers=C).status_code == 404
+    assert client.get(f"/v1/history/projects/{pid}/share-candidates").status_code in (401, 403)
+    monkeypatch.setenv("SHARED_FOLDERS", "0")
+    assert client.get(f"/v1/history/projects/{pid}/share-candidates", headers=A).status_code == 404

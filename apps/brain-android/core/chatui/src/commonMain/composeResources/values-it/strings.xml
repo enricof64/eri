@@ -153,6 +153,9 @@ Collega un profilo per iniziare.</string>
     <string name="shared_role_writer">Può scrivere</string>
     <string name="shared_role_viewer">Può solo leggere</string>
     <string name="shared_invite_hint">Nome utente</string>
+    <string name="shared_people_search">Cerca una persona</string>
+    <string name="shared_people_none">Non c'è nessun altro da invitare.</string>
+    <string name="shared_people_no_match">Nessun risultato.</string>
     <string name="shared_invite_send">Invita</string>
     <string name="shared_remove">Rimuovi</string>
     <string name="shared_leave">Esci dalla cartella</string>

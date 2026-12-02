@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canShare, chipNames, senderName, canWrite, hasRoom, errorKey, sharesUrl, answerUrl, isSharedChat, isOwner,
+  canShare, chipNames, candidatesUrl, matchPeople, senderName, canWrite, hasRoom, errorKey, sharesUrl, answerUrl, isSharedChat, isOwner,
 } from '../js/chat/shared-folders.js';
 
 test('only the owner of a plain own folder can share it, and only with the flag', () => {
@@ -51,4 +51,14 @@ test('urls are encoded', () => {
   assert.equal(sharesUrl('a b'), '/v1/history/projects/a%20b/shares');
   assert.equal(sharesUrl('p', 'u/1'), '/v1/history/projects/p/shares/u%2F1');
   assert.equal(answerUrl('p', 'accept'), '/v1/history/shared-invitations/p/accept');
+});
+
+test('the invitee picker searches name and user name', () => {
+  assert.equal(candidatesUrl('a b'), '/v1/history/projects/a%20b/share-candidates');
+  const all = [{ user_id: 'bob', name: 'Roberto Bianchi' }, { user_id: 'carol', name: 'Carolina' }, { user_id: 'dave' }];
+  assert.deepEqual(matchPeople(all, '  '), all);
+  assert.deepEqual(matchPeople(all, 'BIANCHI').map(p => p.user_id), ['bob']);
+  assert.deepEqual(matchPeople(all, 'av').map(p => p.user_id), ['dave']);
+  assert.deepEqual(matchPeople(all, 'zzz'), []);
+  assert.deepEqual(matchPeople(null, 'x'), []);
 });

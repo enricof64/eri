@@ -44,3 +44,25 @@ the project's own instructions live in mem0); 3. knowledge folders of a managed 
 4. name/colour/archive of a managed folder (the project's). Follow-ups: A. iOS «Add member…» (no host sharing yet);
 B. project memory via the work scope; C. invitation/accept for work shares if wanted; D. ticket tab for a project that
 has tickets but no link; E. rename the «Work» toggle/«Lavoro» wording in the page to come from capabilities everywhere.
+
+### 812.4 Invitee picker (2026-12-02)
+
+The «Condividi cartella» dialog no longer asks for a typed «Nome utente» (typos): the owner picks the person from a
+searchable list. Same dialog for personal folders (§805) and work projects (this section), Android (`ShareFolderSheet`, used
+by the chat project page and ERI Work «Add member…») and the web (`shared-folders-ui.js`, chat + Work).
+
+* `GET /v1/history/projects/{id}/share-candidates` → `{people: [{user_id, name}]}`, sorted by name. `{id}` as for `…/shares`
+  (folder id or `pr_…`). Needs `SHARED_FOLDERS=1` (404 otherwise) and the folder's owner / a work-project manager (403
+  `shared.owner_only` for a member, 404 for a stranger). Only registered, active, **human** users of the install; minimal
+  fields: no mail, groups, tokens or roles.
+* Excluded: the caller, everyone already invited or a member (personal: `invited`/`active` rows; work: every member of the
+  project, whole-space or project-scoped), and, for a **personal** folder, anyone who shares no shared group with the owner
+  (the invite would answer 422 `shared.no_common_scope`). The invite itself keeps every check; the list is a convenience, not
+  an authorisation.
+* Client: a search field filters by display name or user name as you type; a tap selects a row (tap again to clear); each row
+  shows display name and user name; the role choice «Può scrivere / Può solo leggere» and «Invita» are unchanged (Invita is
+  enabled once someone is selected). After an invite or a removal the list is re-read. Empty list: «Non c'è nessun altro da
+  invitare.»; no match: «Nessun risultato.».
+* Fallback: only if the list cannot be read (older server 404, network error) the sheet shows the previous free-text field.
+* iOS: `ShareFolderSheet` is shared KMP/Compose code, so the picker comes with it where a host shows the sheet (follow-up A,
+  no iOS host yet); the iOS check is run by the lead.

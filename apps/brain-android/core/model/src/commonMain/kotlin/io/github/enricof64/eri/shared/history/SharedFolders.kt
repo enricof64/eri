@@ -90,3 +90,19 @@ fun messageAuthor(sender: JsonElement?): String? {
     val name = o["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
     return name.ifEmpty { o["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty() }.ifEmpty { null }
 }
+
+/** One person the owner can invite (`GET …/share-candidates`): user name and display name, nothing else. */
+@Serializable
+data class InvitablePerson(@SerialName("user_id") val userId: String, val name: String = "") {
+    val label: String get() = name.ifBlank { userId }
+}
+
+@Serializable
+data class InvitablePeople(val people: List<InvitablePerson> = emptyList())
+
+/** The invitee picker's search: [query] matches the display name or the user name, any case, anywhere in them. */
+fun List<InvitablePerson>.matching(query: String): List<InvitablePerson> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return this
+    return filter { it.name.lowercase().contains(q) || it.userId.lowercase().contains(q) }
+}

@@ -1652,6 +1652,12 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .shared-name { flex: 1 1 8rem; color: var(--text); }
 .shared-meta { color: var(--text-2); font-size: 0.85rem; }
 .shared-invite { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
+.shared-picker { flex-direction: column; align-items: stretch; }
+.shared-people { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.shared-person { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: var(--s-2) var(--s-3); background: none;
+  border: 0; border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.shared-person:hover, .shared-person:focus-visible { background: var(--surface); }
+.shared-person[aria-selected="true"] { background: var(--surface); outline: 2px solid var(--accent, currentColor); }
 .shared-err:empty { display: none; }
 .shared-invitation { padding: var(--s-3); background: var(--surface); border-radius: 12px; display: flex; flex-direction: column; gap: var(--s-2); }
 

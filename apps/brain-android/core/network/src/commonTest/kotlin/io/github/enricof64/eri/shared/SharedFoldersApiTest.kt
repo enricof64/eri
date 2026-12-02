@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.shared
 
+import io.github.enricof64.eri.shared.history.InvitablePerson
 import io.github.enricof64.eri.shared.history.SharedRoles
+import io.github.enricof64.eri.shared.history.matching
 import io.github.enricof64.eri.shared.history.messageAuthor
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.net.SharedFoldersApi
@@ -68,6 +70,25 @@ class SharedFoldersApiTest {
                 """{"error":{"code":"shared.no_common_scope","message":"no group"}}""").invite("p1", "dave", "writer")
         }
         assertEquals("shared.no_common_scope", e.code)
+    }
+
+    @Test fun candidatesAreTheMinimalPeopleList() = runTest {
+        val people = api(body = """{"people":[{"user_id":"bob","name":"Bob"},{"user_id":"carol"}]}""").candidates("p 1")
+        assertEquals("/v1/history/projects/p%201/share-candidates", seen.single().url.encodedPath)
+        assertEquals(HttpMethod.Get, seen.single().method)
+        assertEquals(listOf("Bob", "carol"), people.map { it.label })
+        // an older server has no such route: the caller falls back to typing a name
+        val e = assertFailsWith<BrainApiException> { api(HttpStatusCode.NotFound, """{"detail":"Not Found"}""").candidates("p1") }
+        assertEquals(404, e.status)
+    }
+
+    @Test fun peopleSearchMatchesNameAndUserName() {
+        val all = listOf(InvitablePerson("bob", "Roberto Bianchi"), InvitablePerson("carol", "Carolina"), InvitablePerson("dave"))
+        assertEquals(all, all.matching("  "))
+        assertEquals(listOf("bob"), all.matching("BIANCHI").map { it.userId })
+        assertEquals(listOf("carol"), all.matching("carol").map { it.userId })
+        assertEquals(listOf("dave"), all.matching("av").map { it.userId })
+        assertTrue(all.matching("zzz").isEmpty())
     }
 
     @Test fun authorComesFromTheSender() {

@@ -1421,9 +1421,11 @@ fun ProjectMembers(ui: WorkUi, pid: String) {
             }
         }
     }
+    androidx.compose.runtime.LaunchedEffect(sheet, pid) { if (sheet && shares?.isOwner == true) sharing?.loadPeople(stub) }
     if (sheet && sharing != null && shares != null) {
         io.github.enricof64.eri.chatui.shared.ShareFolderSheet(
             shares = shares, myUserId = "", error = sharing.errorKey?.let { io.github.enricof64.eri.chat.ui.sharedErrorText(it) },
+            people = sharing.people[pid], peopleLoading = pid !in sharing.people && pid !in sharing.peopleFailed,
             onInvite = { who, role -> sharing.invite(stub, who, role) },
             onRole = { m, role -> sharing.setRole(stub, m, role) },
             onRemove = { m -> sharing.remove(stub, m) },

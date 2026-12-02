@@ -153,6 +153,9 @@ Connect a profile to start.</string>
     <string name="shared_role_writer">Can write</string>
     <string name="shared_role_viewer">Can read</string>
     <string name="shared_invite_hint">Username</string>
+    <string name="shared_people_search">Search people</string>
+    <string name="shared_people_none">There is nobody left to invite.</string>
+    <string name="shared_people_no_match">Nobody matches.</string>
     <string name="shared_invite_send">Invite</string>
     <string name="shared_remove">Remove</string>
     <string name="shared_leave">Leave folder</string>

@@ -549,6 +549,51 @@ async def work_invite(pr: Dict[str, Any], me: str, user_id: str, role: str, *, n
             "invited_by": me, "invited_at": time.time(), "answered_at": None}
 
 
+def _person_row(uid: str, reg: Dict[str, Any]) -> Dict[str, str]:
+    """The ONLY fields a picker may see about somebody: user name and display name (no mail, groups, tokens)."""
+    return {"user_id": uid, "name": display(uid, reg)}
+
+
+async def candidates(pid: str, me: str) -> Dict[str, Any]:
+    """People `me` can invite to this folder (the invitee picker): registered, active, human users, minus the
+    owner and whoever is already a member or invited. A personal folder also needs a shared group in common
+    (the invite would answer 422 otherwise). Only the owner / a manager of a work project may ask."""
+    require_enabled()
+    reg = await brain.registry()
+    taken = {me}
+    pr = work_folder(pid)
+    if pr is not None:
+        try:
+            d = await brain.project_members(pr["space_id"], pr["brain_project_id"], me)
+        except ApiError as e:
+            raise _upstream(e)
+        if not d.get("can_manage"):
+            raise ApiError(403, "shared.owner_only", "only the owner of the folder can do this")
+        taken |= {r["user_id"] for r in d.get("members") or []}
+        need_scope = False
+    else:
+        _owner_folder(pid, me)
+        taken |= {r["user_id"] for r in members(pid, OPEN)}
+        need_scope = True
+    out = []
+    for uid in sorted(_users(reg)):
+        if uid in taken or not human(uid, reg):
+            continue
+        if need_scope:
+            try:
+                common_scope(me, uid, reg)
+            except ApiError:
+                continue
+        out.append(_person_row(uid, reg))
+    out.sort(key=lambda r: (r["name"].lower(), r["user_id"]))
+    return {"people": out}
+
+
+@router.get("/projects/{pid}/share-candidates")
+async def get_share_candidates(pid: str, p: Principal = Depends(require_principal)):
+    return await candidates(pid, _person(p))
+
+
 @router.post("/projects/{pid}/shares", status_code=201)
 async def post_share(pid: str, req: InviteIn, p: Principal = Depends(require_principal)):
     require_enabled()

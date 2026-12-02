@@ -304,8 +304,10 @@ fun ProjectPageLayout(
         ) { Icon(Icons.Rounded.Add, stringResource(Res.string.project_new_chat)) }
     }
 
+    androidx.compose.runtime.LaunchedEffect(shareSheet, p.id) { if (shareSheet && folderShares?.isOwner == true) sharing?.loadPeople(p) }
     if (shareSheet && sharing != null && folderShares != null) io.github.enricof64.eri.chatui.shared.ShareFolderSheet(
         folderShares, actions.myUserId, sharing.errorKey?.let { sharedErrorText(it) },
+        people = sharing.people[p.id], peopleLoading = p.id !in sharing.people && p.id !in sharing.peopleFailed,
         onInvite = { who, role -> sharing.invite(p, who, role) },
         onRole = { m, role -> sharing.setRole(p, m, role) },
         onRemove = { m -> sharing.remove(p, m) },

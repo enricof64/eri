@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,14 +43,19 @@ import io.github.enricof64.eri.chatui.resources.shared_leave
 import io.github.enricof64.eri.chatui.resources.shared_menu_share
 import io.github.enricof64.eri.chatui.resources.shared_owner_label
 import io.github.enricof64.eri.chatui.resources.shared_pending
+import io.github.enricof64.eri.chatui.resources.shared_people_none
+import io.github.enricof64.eri.chatui.resources.shared_people_no_match
+import io.github.enricof64.eri.chatui.resources.shared_people_search
 import io.github.enricof64.eri.chatui.resources.shared_remove
 import io.github.enricof64.eri.chatui.resources.shared_role_viewer
 import io.github.enricof64.eri.chatui.resources.shared_role_writer
 import io.github.enricof64.eri.chatui.resources.shared_title
 import io.github.enricof64.eri.shared.history.FolderShares
+import io.github.enricof64.eri.shared.history.InvitablePerson
 import io.github.enricof64.eri.shared.history.SharedInvitation
 import io.github.enricof64.eri.shared.history.SharedMember
 import io.github.enricof64.eri.shared.history.SharedRoles
+import io.github.enricof64.eri.shared.history.matching
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -99,7 +107,8 @@ private fun roleName(role: String) = stringResource(
     if (role == SharedRoles.VIEWER) Res.string.shared_role_viewer else Res.string.shared_role_writer)
 
 /**
- * Members and invitations of one folder. The owner invites (by user name), changes a role or removes someone;
+ * Members and invitations of one folder. The owner invites (picking a person from [people], searchable; with
+ * `people == null` — the list could not be read — by typing the user name), changes a role or removes someone;
  * a member only sees the list and can leave. [error] is an already translated message of the host.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +117,10 @@ fun ShareFolderSheet(
     shares: FolderShares,
     myUserId: String,
     error: String?,
+    /** The people the owner can invite; null = the list is unavailable, the sheet asks for a typed user name. */
+    people: List<InvitablePerson>? = null,
+    /** True until the host has answered about [people] (neither a list nor a failure yet). */
+    peopleLoading: Boolean = false,
     onInvite: (userId: String, role: String) -> Unit,
     onRole: (SharedMember, String) -> Unit,
     onRemove: (SharedMember) -> Unit,
@@ -142,9 +155,13 @@ fun ShareFolderSheet(
                 if (shares.hasRoom()) {
                     var who by remember { mutableStateOf("") }
                     var role by remember { mutableStateOf(SharedRoles.WRITER) }
-                    OutlinedTextField(who, { who = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(Res.string.shared_invite_hint)) })
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                    if (people != null) {
+                        PersonPicker(people, who) { who = it }
+                    } else if (!peopleLoading) {
+                        OutlinedTextField(who, { who = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.shared_invite_hint)) })
+                    }
+                    if (people != null || !peopleLoading) Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         SharedRoles.assignable.forEach { r ->
                             TextButton(onClick = { role = r }) {
                                 Text(roleName(r), color = if (role == r) c.t1 else c.t2)
@@ -159,6 +176,41 @@ fun ShareFolderSheet(
                 }
             }
             if (error != null) Text(error, style = BrainType.meta, color = c.rose)
+        }
+    }
+}
+
+/**
+ * The searchable list of people to invite: the search field filters as you type, a tap selects a row ([selected]
+ * is the chosen user name, "" = nobody; tapping it again clears it). Each row shows the display name and user name.
+ */
+@Composable
+internal fun PersonPicker(people: List<InvitablePerson>, selected: String, onSelect: (String) -> Unit) {
+    val c = BrainTheme.colors
+    var query by remember { mutableStateOf("") }
+    if (people.isEmpty()) {
+        Text(stringResource(Res.string.shared_people_none), style = BrainType.meta, color = c.t2)
+        return
+    }
+    OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(Res.string.shared_people_search)) })
+    val shown = people.matching(query)
+    if (shown.isEmpty()) {
+        Text(stringResource(Res.string.shared_people_no_match), style = BrainType.meta, color = c.t2)
+        return
+    }
+    Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+        shown.forEach { person ->
+            val on = person.userId == selected
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (on) c.s2 else c.s1)
+                    .clickable { onSelect(if (on) "" else person.userId) }
+                    .padding(horizontal = Space.md, vertical = Space.sm),
+            ) {
+                Text(person.label, style = BrainType.body, color = c.t1)
+                Text(person.userId, style = BrainType.meta, color = c.t2)
+            }
         }
     }
 }
