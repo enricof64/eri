@@ -265,7 +265,7 @@ do_validate() {
   : "${ERI_ASC_KEY_FILE:?}"; : "${ERI_ASC_KEY_ID:?}"; : "${ERI_ASC_ISSUER:?ERI_ASC_ISSUER (issuer id) not set}"
   # altool looks for AuthKey_<id>.p8 in ~/.private_keys: a private temporary copy, removed on exit
   mkdir -p "$HOME/.private_keys"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"
-  [ -e "$ASC_P8_TMP" ] && ASC_P8_TMP="" || { cp "$ERI_ASC_KEY_FILE" "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; chmod 600 "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; }
+  [ -e "$ASC_P8_TMP" ] && ASC_P8_TMP="" || { ( umask 077; cp "$ERI_ASC_KEY_FILE" "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8" ); chmod 600 "$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; ASC_P8_TMP="$HOME/.private_keys/AuthKey_$ERI_ASC_KEY_ID.p8"; }
   if [ "$ACTION" = upload ]; then
     [ "${ERI_UPLOAD_OK:-}" = 1 ] || { echo "upload refused: set ERI_UPLOAD_OK=1 only after the owner's explicit go for this upload" >&2; exit 1; }
     xcrun altool --upload-app -f "$ipa" -t ios --apiKey "$ERI_ASC_KEY_ID" --apiIssuer "$ERI_ASC_ISSUER" 2>&1 | tee "$WORK/upload.log"

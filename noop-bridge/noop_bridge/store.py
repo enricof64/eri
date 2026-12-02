@@ -27,7 +27,8 @@ class NoopStore:
         self.path = Path(path)
 
     def _connect(self) -> sqlite3.Connection:
-        uri = f"file:{self.path}?mode=ro"
+        # percorso assoluto, percent-codificato (`?`, `#`, `%` nel nome non cambiano l'URI)
+        uri = self.path.absolute().as_uri() + "?mode=ro"
         db = sqlite3.connect(uri, uri=True, timeout=10)
         db.execute("PRAGMA query_only=ON")
         return db

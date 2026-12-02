@@ -129,7 +129,8 @@ class _TicketRows:
                       event: Mapping[str, Any]) -> bool:
         """False when `version` is given and is not the current one."""
         bad = set(fields) - set(WRITABLE) - set(BOARD_WRITABLE)
-        assert not bad, bad
+        if bad:   # an explicit check: `python -O` strips asserts, and these names reach the SQL text
+            raise ValueError(f"update_ticket: not writable: {sorted(bad)}")
 
         def run(cur):
             sets = [f"{k}=%s" for k in fields]

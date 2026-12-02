@@ -16,9 +16,14 @@ from .common import _err
 
 # ── Request bodies ───────────────────────────────────────────────────────────
 
+#: outer bound in characters on free text (the exact byte limits are checked in the handlers)
+_BODY_CAP = 4 * tk.MAX_BODY_BYTES
+
 class TicketCreate(BaseModel):
     title: str = Field(max_length=400)
-    body: str = ""
+    # SPEC §58: ≤ 64 KiB. The handlers enforce the BYTE limit with a precise error code;
+    # this is only the outer bound on what gets parsed (a character is at most 4 bytes)
+    body: str = Field(default="", max_length=_BODY_CAP)
     type: str = "task"
     priority: str = "none"
     status: Optional[str] = None
@@ -36,7 +41,7 @@ class TicketCreate(BaseModel):
 
 class TicketPatch(BaseModel):
     title: Optional[str] = Field(default=None, max_length=400)
-    body: Optional[str] = None
+    body: Optional[str] = Field(default=None, max_length=_BODY_CAP)
     type: Optional[str] = None
     priority: Optional[str] = None
     status: Optional[str] = None
@@ -47,20 +52,20 @@ class TicketPatch(BaseModel):
     estimate: Optional[int] = None
     goal_id: Optional[str] = None
     # SPEC §778.3: extra instructions for the agent (≤ 8 KiB); empty = the description is used
-    agent_prompt: Optional[str] = None
+    agent_prompt: Optional[str] = Field(default=None, max_length=4 * 8192)
     version: Optional[int] = None
 
 
 class GoalCreate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    description: str = ""
+    description: str = Field(default="", max_length=4 * 4000)   # SPEC §106: ≤ 4000 bytes (handler); outer cap
     target_date: Optional[date] = None
     status: str = "active"
 
 
 class GoalPatch(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    description: Optional[str] = None
+    description: Optional[str] = Field(default=None, max_length=4 * 4000)
     target_date: Optional[date] = None
     status: Optional[str] = None
     position: Optional[int] = None
@@ -72,7 +77,7 @@ class TransitionBody(BaseModel):
 
 
 class CommentBody(BaseModel):
-    body: str
+    body: str = Field(max_length=_BODY_CAP)
     # SPEC §85: brain-assist writes ERI's own replies (internal door, `via`
     # eri…): the author is ERI, the rights stay the person's
     as_eri: bool = False
@@ -164,10 +169,10 @@ _SECRETISH = ("token", "secret", "password", "authorization", "cookie")
 MAX_ATTACHMENTS = 50
 
 
-_ATT_ID_RE = re.compile(r"ta_[0-9A-HJKMNP-TV-Z]{26}")
+_ATT_ID_RE = re.compile(r"\Ata_[0-9A-HJKMNP-TV-Z]{26}\Z")
 
 
-_SHA_RE = re.compile(r"[0-9a-f]{64}")
+_SHA_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
 #: The feed's long-poll (SPEC §59): at most this long, checking this often.
@@ -186,7 +191,7 @@ DUE_SOON_DAYS = 3
 
 #: `via` of an internal call (who acted for the person): ERI, an ERI agent,
 #: an MCP token (Phase 2 PR 7). Recorded in the events, never trusted for rights.
-_VIA_RE = re.compile(r"(eri|eri:[a-z0-9_-]{1,40}|mcp:[A-Za-z0-9._-]{1,60})")
+_VIA_RE = re.compile(r"\A(?:eri|eri:[a-z0-9_-]{1,40}|mcp:[A-Za-z0-9._-]{1,60})\Z")
 
 
 class KnownAttachments(BaseModel):

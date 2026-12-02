@@ -654,10 +654,31 @@ def find_gitleaks(env: Optional[Dict[str, str]] = None) -> Optional[str]:
     return shutil.which("gitleaks")
 
 
-def run_gitleaks(binary: str, repo: str, mode: str, revs: Sequence[str] = ()) -> List[Finding]:
-    """mode: staged | unstaged | range. Findings are file:line:rule (redacted)."""
+GITLEAKS_CONFIG = ".gitleaks.toml"
+GITLEAKS_IGNORE = ".gitleaksignore"
+GITLEAKS_DEFAULT_CONFIG = "[extend]\nuseDefault = true\n"
+
+
+def _git_show(repo: str, rev: str, path: str) -> Optional[str]:
+    r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True, text=True,
+                       errors="replace")
+    return r.stdout if r.returncode == 0 else None
+
+
+def run_gitleaks(binary: str, repo: str, mode: str, revs: Sequence[str] = (),
+                 config_rev: str = "") -> List[Finding]:
+    """mode: staged | unstaged | range. Findings are file:line:rule (redacted).
+
+    With `config_rev` (CI: the PR's base) the gitleaks policy files
+    (.gitleaks.toml, .gitleaksignore) are read as committed at that rev, like
+    .privacy-guard.json: a change cannot allowlist itself. When the rev has
+    none, an explicit default config / empty ignore file is passed so the
+    tree's own copies are never auto-discovered. Without a rev the work tree's
+    files apply (local hooks) and a notice says so. Inline `gitleaks:allow`
+    comments are a per-line, visible-in-the-diff mechanism and stay honoured."""
     fd, report = tempfile.mkstemp(suffix=".json")
     os.close(fd)
+    gl_tmp = tempfile.mkdtemp(prefix="pg-gitleaks-")
     try:
         base = [binary]
         if mode == "staged":
@@ -668,9 +689,20 @@ def run_gitleaks(binary: str, repo: str, mode: str, revs: Sequence[str] = ()) ->
             base += ["git", "--log-opts=" + " ".join(revs)]
         cmd = base + ["--redact", "--no-banner", "--exit-code", "0", "--log-level", "error",
                       "--report-format", "json", "--report-path", report]
-        cfg = os.path.join(repo, ".gitleaks.toml")
-        if os.path.isfile(cfg):
-            cmd += ["--config", cfg]
+        if config_rev:
+            cfg = os.path.join(gl_tmp, GITLEAKS_CONFIG)
+            ign = os.path.join(gl_tmp, GITLEAKS_IGNORE)
+            with open(cfg, "w", encoding="utf-8") as f:
+                f.write(_git_show(repo, config_rev, GITLEAKS_CONFIG) or GITLEAKS_DEFAULT_CONFIG)
+            with open(ign, "w", encoding="utf-8") as f:
+                f.write(_git_show(repo, config_rev, GITLEAKS_IGNORE) or "")
+            cmd += ["--config", cfg, "--gitleaks-ignore-path", ign]
+        else:
+            print(f"privacy-guard: note: no --config-rev: gitleaks uses the work tree's {GITLEAKS_CONFIG} "
+                  f"and {GITLEAKS_IGNORE} (a change can edit them; CI passes the base).", file=sys.stderr)
+            cfg = os.path.join(repo, GITLEAKS_CONFIG)
+            if os.path.isfile(cfg):
+                cmd += ["--config", cfg]
         cmd.append(repo)
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if r.returncode not in (0,):
@@ -684,6 +716,7 @@ def run_gitleaks(binary: str, repo: str, mode: str, revs: Sequence[str] = ()) ->
                                str(item.get("Commit") or "")[:10]))
         return out
     finally:
+        shutil.rmtree(gl_tmp, ignore_errors=True)
         try:
             os.unlink(report)
         except OSError:
@@ -766,7 +799,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         git = default_git(repo)
         findings: List[Finding] = []
         action = args.action
-        gl_mode, gl_revs = "", []
+        gl_mode, gl_ranges = "", []   # one gitleaks run per range
         if args.staged:
             findings = scan_patch(staged_patch(git), cfg, bl)
             action, gl_mode = action or "commit", "staged"
@@ -776,12 +809,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         elif args.range:
             revs = args.range.split()
             findings = scan_patch(range_patch(git, revs), cfg, bl)
-            action, gl_mode, gl_revs = action or "push", "range", revs
+            action, gl_mode, gl_ranges = action or "push", "range", [revs]
         elif args.pre_push is not None:
             for revs in pre_push_revs(sys.stdin.read(), args.pre_push):
                 findings += scan_patch(range_patch(git, revs), cfg, bl)
-                gl_revs = revs
-            action, gl_mode = action or "push", "range" if gl_revs else ""
+                gl_ranges.append(revs)          # every ref pushed, not just the last
+            action, gl_mode = action or "push", "range" if gl_ranges else ""
         elif args.commit_msg:
             text = "\n".join(x for x in _read(args.commit_msg).splitlines() if not x.startswith("#"))
             findings = scan_text("(commit message)", text, cfg, bl)
@@ -796,7 +829,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if gl_mode and not args.no_gitleaks:
             binary = find_gitleaks()
             if binary:
-                findings += run_gitleaks(binary, repo, gl_mode, gl_revs)
+                for gl_revs in (gl_ranges or [[]]):
+                    findings += run_gitleaks(binary, repo, gl_mode, gl_revs, args.config_rev or "")
             elif args.require_gitleaks:
                 print("privacy-guard: gitleaks is required but was not found.", file=sys.stderr)
                 return 2

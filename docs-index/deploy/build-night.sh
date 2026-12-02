@@ -31,12 +31,14 @@ WINDOW_END="${2:-06:30}"
 RATE="${DOCS_RATE:-90}"
 WORKERS="${DOCS_WORKERS:-3}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-LOCK="${DOCS_LOCK:-/tmp/docs-index-build.lock}"
+# The lock lives next to the index, not in a world-writable /tmp under a name anyone can
+# predict: `exec 9>` follows a symlink planted there and truncates whatever it points at.
+mkdir -p "$DOCS_INDEX_DIR"
+LOCK="${DOCS_LOCK:-$DOCS_INDEX_DIR/.docs-index-build.lock}"
 
 exec 9>"$LOCK"
 flock -n 9 || { echo "another docs-index build is running"; exit 0; }
 
-mkdir -p "$DOCS_INDEX_DIR"
 cmd=(ionice -c3 nice -n19 "$DOCS_PYTHON" -m docs_index.build
      --out "$DOCS_INDEX_DIR" --zim-dir "$DOCS_ZIM_DIR" --src-dir "$DOCS_SRC_DIR"
      --shards "$SHARDS" --rate "$RATE" --workers "$WORKERS" --window-end "$WINDOW_END")

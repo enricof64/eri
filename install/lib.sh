@@ -14,6 +14,12 @@ get_kv() {
 # set_kv FILE KEY VALUE -> replaces the KEY= line, or appends it
 set_kv() {
   _f="$1"; _k="$2"; _v="$3"
+  # A newline would start a second KEY=VALUE line in the file: a value typed or pasted
+  # with one in it could add any variable (COMPOSE_FILE, a token...) to .env.
+  case "$_v" in
+    *"
+"*) die "the value of $_k contains a line break: not supported in $(basename "$_f")" ;;
+  esac
   case "$_v" in
     *"'"*) die "the value of $_k contains a single quote: not supported in $(basename "$_f")" ;;
     *[[:space:]\$\#\"\\]*) _v="'$_v'" ;;

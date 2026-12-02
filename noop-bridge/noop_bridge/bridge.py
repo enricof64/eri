@@ -111,15 +111,45 @@ def noop_databases(s: Settings) -> dict[str, Path]:
     """{utente: database noop_sync}. Il nome della cartella è l'utente del Brain."""
     out = {}
     if s.data_root.is_dir():
+        root = s.data_root.resolve()
         for d in sorted(s.data_root.iterdir()):
             db = d / s.db_name
-            if d.is_dir() and db.is_file():
-                out[d.name.lower()] = db
+            # niente symlink (né la cartella né il file) e il percorso reale resta sotto la radice
+            if d.is_symlink() or db.is_symlink() or not (d.is_dir() and db.is_file()):
+                continue
+            try:
+                db.resolve().relative_to(root)
+            except ValueError:
+                continue
+            out[d.name.lower()] = db
     return out
 
 
+def _segments(raw_path: str):
+    """Segmenti del percorso dopo la decodifica percent (ripetuta fino a stabilità,
+    così anche `%252e%252e` si vede), senza segmenti vuoti. None se contiene `.`/`..`,
+    un `\\` o un `/` nascosto in un segmento: niente che un server possa normalizzare
+    in modo diverso da noi."""
+    out = []
+    for seg in raw_path.split("/"):
+        cur = seg
+        for _ in range(4):
+            dec = urllib.parse.unquote(cur)
+            if dec == cur:
+                break
+            cur = dec
+        else:
+            return None                      # ancora codificato dopo 4 giri: sospetto
+        if cur in (".", "..") or "\\" in cur or "/" in cur or "\x00" in cur:
+            return None
+        if cur:
+            out.append(cur)
+    return tuple(out)
+
+
 def _origin(url: str):
-    """(schema, host, porta, percorso) o None se l'URL non è un http(s) pulito."""
+    """(schema, host, porta, segmenti) o None se l'URL non è un http(s) pulito
+    (userinfo, frammento, `..` o separatori codificati nel percorso lo escludono)."""
     try:
         u = urllib.parse.urlsplit(url.strip())
         port = u.port or {"http": 80, "https": 443}.get(u.scheme.lower())
@@ -127,17 +157,23 @@ def _origin(url: str):
         return None
     if u.scheme.lower() not in ("http", "https") or not u.hostname or u.username is not None or u.password is not None:
         return None
-    return u.scheme.lower(), u.hostname.lower(), port, u.path.rstrip("/")
+    if u.fragment:
+        return None
+    segs = _segments(u.path)
+    if segs is None:
+        return None
+    return u.scheme.lower(), u.hostname.lower(), port, segs
 
 
 def allowed_destination(url: str, bases) -> bool:
-    """Stesso schema, host e porta di una base configurata, e sotto il suo percorso."""
+    """Stesso schema, host e porta di una base configurata, e sotto il suo percorso
+    (confronto per SEGMENTI normalizzati, non per prefisso di stringa)."""
     dst = _origin(url or "")
     if dst is None:
         return False
     for b in bases:
         base = _origin(b)
-        if base and dst[:3] == base[:3] and (dst[3] == base[3] or dst[3].startswith(base[3] + "/")):
+        if base and dst[:3] == base[:3] and dst[3][:len(base[3])] == base[3]:
             return True
     return False
 

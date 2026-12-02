@@ -115,6 +115,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# --wait feeds shell arithmetic: a word there used to abort in step 5, after everything was started.
+case "$WAIT_S" in ''|*[!0-9]*) echo "--wait needs a whole number of seconds (got '$WAIT_S')" >&2; exit 2 ;; esac
 if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2
   exit 2
@@ -156,9 +158,12 @@ ask() {
   elif [ "$INTERACTIVE" = 1 ]; then
     if [ -n "$_secret" ]; then
       printf '    %s: ' "$_q" > /dev/tty
+      # Ctrl-C while the key is typed must not leave the terminal with echo off.
+      trap 'stty echo < /dev/tty 2>/dev/null || true; exit 130' INT TERM
       stty -echo < /dev/tty 2>/dev/null || true
       IFS= read -r _val < /dev/tty || _val=""
       stty echo < /dev/tty 2>/dev/null || true
+      trap - INT TERM
       echo > /dev/tty
     else
       if [ -n "$_def" ]; then printf '    %s [%s]: ' "$_q" "$_def" > /dev/tty

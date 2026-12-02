@@ -13,6 +13,10 @@
 #   BACKUP_REQUIRE_MOUNT  a mountpoint that must be mounted, or the job aborts
 #                         instead of writing into the root filesystem (e.g. a
 #                         disk of an array that may be stopped) [empty: no check]
+#   BACKUP_EXCLUDE_RAW    1 = leave the DATA of the raw-text tables out of the postgres dump
+#                         (capture_events, brain_phone_sms, raw_*: SPEC §822.3; the schema is
+#                         still dumped, a pattern that matches nothing is no error). 0 = dump
+#                         them too (a backup that must be able to restore the raw text) [1]
 #   PG_CONTAINER          postgres container [second_brain-postgres-1]
 #   CRON_MONITOR          cron_start/cron_end library [/etc/second-brain/cron-monitor.sh]
 set -euo pipefail
@@ -51,6 +55,19 @@ BRAIN_DIR="${BRAIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BACKUP_DIR="${BACKUP_DIR:-$BRAIN_DIR/backups}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 BACKUP_PG_DUMP="${BACKUP_PG_DUMP:-1}"
+BACKUP_EXCLUDE_RAW="${BACKUP_EXCLUDE_RAW:-1}"
+
+# The dumps hold every memory, document and contact: nobody but the owner reads
+# them (files 0600, a folder this script creates 0700). Without this the mode was
+# whatever the cron's umask said (0644 on most hosts).
+umask 077
+
+# Retention is a number of days: an empty or odd value used to reach `find` as it
+# was (`-mtime +` is an error, `-mtime +1;x` a surprise), after the new dump was
+# already written. Refuse before touching anything.
+case "$KEEP_DAYS" in
+    ''|*[!0-9]*) echo "ABORT: BACKUP_KEEP_DAYS must be a whole number of days, got '$KEEP_DAYS'" >&2; exit 2 ;;
+esac
 
 # Mandatory guard when BACKUP_REQUIRE_MOUNT is set: with the disk unmounted,
 # mkdir -p would create the folder on the root filesystem (RAM on Unraid) and
@@ -61,7 +78,7 @@ if [ -n "${BACKUP_REQUIRE_MOUNT:-}" ] && ! mountpoint -q "$BACKUP_REQUIRE_MOUNT"
     exit 1
 fi
 
-mkdir -p "$BACKUP_DIR"
+[ -d "$BACKUP_DIR" ] || { mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"; }
 STAMP=$(date +%Y%m%d-%H%M)
 OUT="$BACKUP_DIR/mem0-$STAMP.sql.gz"
 OUT_MONICA="$BACKUP_DIR/monica-$STAMP.sql.gz"
@@ -69,12 +86,26 @@ OUT_MONICA="$BACKUP_DIR/monica-$STAMP.sql.gz"
 _START=$(date +%s)
 cron_start "second_brain_db"
 
+# A dump is written to <name>.tmp and renamed only when it is complete and a valid
+# gzip: a kill, a full disk or a docker hiccup mid-dump must never leave a file
+# with the final name that restore-drill.sh (newest file wins) would trust.
 _exit_handler() {
     local rc=$?
     rm -f "${OUT}.tmp" "${OUT_MONICA}.tmp" 2>/dev/null || true
     cron_end "second_brain_db" "$rc" "$_START"
 }
 trap _exit_handler EXIT
+
+# _finish TMP FINAL -> 0 when TMP is a non-empty, intact gzip, moved onto FINAL
+_finish() {
+    [ -s "$1" ] && gzip -t "$1" 2>/dev/null && mv -f "$1" "$2"
+}
+
+# Retention only ever touches this script's own files: regular files directly in
+# BACKUP_DIR named <prefix>-*.sql.gz (no subfolders, no symlinks, no .tmp).
+_prune() {
+    find "$BACKUP_DIR" -maxdepth 1 -type f -name "$1-*.sql.gz" -mtime "+$KEEP_DAYS" -delete
+}
 
 FAIL=0
 
@@ -84,24 +115,35 @@ FAIL=0
 PG_CONTAINER="${PG_CONTAINER:-second_brain-postgres-1}"
 
 if [ "$BACKUP_PG_DUMP" != "0" ]; then
-    if docker exec "$PG_CONTAINER" pg_dump -U mem0 mem0 | gzip > "$OUT"; then
-        find "$BACKUP_DIR" -name 'mem0-*.sql.gz' -mtime +$KEEP_DAYS -delete
+    # SPEC §822.3: raw text with its own table stays out of the dump (the schema is
+    # still dumped; no match is no error).
+    PG_DUMP_ARGS=(-U mem0)
+    if [ "$BACKUP_EXCLUDE_RAW" != "0" ]; then
+        PG_DUMP_ARGS+=(--exclude-table-data=capture_events --exclude-table-data=brain_phone_sms
+                       --exclude-table-data='raw_*')
+    fi
+    if docker exec "$PG_CONTAINER" pg_dump "${PG_DUMP_ARGS[@]}" mem0 | gzip > "${OUT}.tmp" \
+       && _finish "${OUT}.tmp" "$OUT"; then
+        _prune mem0
     else
-        rm -f "$OUT"
+        rm -f "$OUT" "${OUT}.tmp"
         "$SB_NOTIFY_CMD" -s "Second Brain backup FAILED" \
             -d "pg_dump of $PG_CONTAINER failed $(date)" -i alert
         FAIL=1
     fi
 fi
 
-# Monica CRM (MariaDB). Password comes from the container's own env so no
-# credential lives in this script.
+# Monica CRM (MariaDB). The password comes from the container's own env, so no
+# credential lives in this script, and it reaches mariadb-dump through the
+# environment (MYSQL_PWD), not as `-p<password>` on a command line that any
+# process on the host can read with `ps` / `docker top`.
 if docker exec monica-db sh -c \
-    'mariadb-dump --single-transaction --quick -umonica -p"$MYSQL_PASSWORD" monica' \
-    | gzip > "$OUT_MONICA"; then
-    find "$BACKUP_DIR" -name 'monica-*.sql.gz' -mtime +$KEEP_DAYS -delete
+    'MYSQL_PWD="$MYSQL_PASSWORD" exec mariadb-dump --single-transaction --quick -umonica monica' \
+    | gzip > "${OUT_MONICA}.tmp" \
+   && _finish "${OUT_MONICA}.tmp" "$OUT_MONICA"; then
+    _prune monica
 else
-    rm -f "$OUT_MONICA"
+    rm -f "$OUT_MONICA" "${OUT_MONICA}.tmp"
     "$SB_NOTIFY_CMD" -s "Second Brain Monica backup FAILED" \
         -d "mariadb-dump of monica-db failed $(date)" -i alert
     FAIL=1

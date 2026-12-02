@@ -375,7 +375,7 @@ def _deploy(tmp_path, *args):
 
 def test_deploy_script_waits_for_idle_then_deploys(tmp_path):
     log = _fake_docker(tmp_path, ["2", "1", "0"])
-    r = _deploy(tmp_path, "-i", "0", "--", "-f", "x.yml")
+    r = _deploy(tmp_path, "-i", "1", "--", "-f", "x.yml")
     assert r.returncode == 0, r.stderr
     assert "2 active turn(s)" in r.stdout and "idle after" in r.stdout
     calls = log.read_text().splitlines()
@@ -385,7 +385,7 @@ def test_deploy_script_waits_for_idle_then_deploys(tmp_path):
 
 def test_deploy_script_deploys_anyway_after_the_timeout_and_says_so(tmp_path):
     log = _fake_docker(tmp_path, ["3"] * 50)
-    r = _deploy(tmp_path, "-t", "0", "-i", "0")
+    r = _deploy(tmp_path, "-t", "0", "-i", "1")
     assert r.returncode == 0 and "forced" in r.stdout
     assert log.read_text().splitlines()[-1] == "compose up -d brain-assist"
 

@@ -45,6 +45,10 @@ fi
 BRAIN_DIR="${BRAIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BACKUP_DIR="${BACKUP_DIR:-$BRAIN_DIR/backups}"
 DRILL_DB=mem0_drill
+LIVE_DB=mem0
+# The drill only ever writes into the scratch database. Belt and braces: the two
+# names must differ whatever somebody edits above.
+[ "$DRILL_DB" != "$LIVE_DB" ] || { echo "restore-drill: scratch database == live database, refusing"; exit 2; }
 # The postgres container: PG_CONTAINER, otherwise the name Compose gives the
 # repo's `postgres` service. Another name: set PG_CONTAINER.
 PG_CONTAINER="${PG_CONTAINER:-second_brain-postgres-1}"
@@ -68,11 +72,31 @@ if [ -z "$LATEST" ]; then
 fi
 echo "restore-drill: using $LATEST"
 
+# A dump written by `pg_dumpall` (the "mem0_*.sql.gz" names this script accepts
+# are the other job's) carries `\connect <db>` and CREATE/DROP DATABASE lines.
+# Fed to psql -d mem0_drill they would silently switch to the LIVE database and
+# load the data again into production tables. Refuse such a file before any
+# byte of it reaches psql: the drill needs a single-database dump.
+if gunzip -c "$LATEST" | grep -qaE '^(\\(connect|c)[[:space:]]|(CREATE|DROP)[[:space:]]+DATABASE[[:space:]])'; then
+    echo "restore-drill: $LATEST contains \\connect or CREATE/DROP DATABASE (a pg_dumpall dump): refusing, it could write into the live database. Drill a pg_dump of the single database."
+    exit 1
+fi
+
 # fresh scratch DB, then restore into it
 _cleanup
 docker exec "$PG_CONTAINER" createdb -U mem0 "$DRILL_DB"
-if ! gunzip -c "$LATEST" | docker exec -i "$PG_CONTAINER" psql -U mem0 -d "$DRILL_DB" -q >/dev/null; then
+RESTORE_LOG="$(mktemp)"
+trap 'rm -f "$RESTORE_LOG"; _exit_handler' EXIT
+if ! gunzip -c "$LATEST" | docker exec -i "$PG_CONTAINER" psql -U mem0 -d "$DRILL_DB" -q >/dev/null 2>"$RESTORE_LOG"; then
     echo "restore-drill: psql restore FAILED"; exit 1
+fi
+# psql goes on after an error: a dump that loads "except for" a table used to PASS
+# as long as the two counted tables were fine. Any ERROR is a failed drill.
+RESTORE_ERRORS=$(grep -c 'ERROR:' "$RESTORE_LOG" || true)
+if [ "${RESTORE_ERRORS:-0}" -gt 0 ] && [ "${RESTORE_DRILL_TOLERATE_ERRORS:-0}" != 1 ]; then
+    echo "restore-drill: the restore printed $RESTORE_ERRORS error(s), first ones:"
+    grep 'ERROR:' "$RESTORE_LOG" | head -5 | sed 's/^/    /'
+    exit 1
 fi
 
 _count() {  # $1 = db, $2 = table
@@ -82,7 +106,7 @@ _count() {  # $1 = db, $2 = table
 
 FAIL=0
 for TBL in mem0_memories eri_rag; do
-    LIVE=$(_count mem0 "$TBL"); REST=$(_count "$DRILL_DB" "$TBL")
+    LIVE=$(_count "$LIVE_DB" "$TBL"); REST=$(_count "$DRILL_DB" "$TBL")
     echo "restore-drill: $TBL live=$LIVE restored=$REST"
     if ! [[ "$REST" =~ ^[0-9]+$ ]] || [ "$REST" -eq 0 ]; then
         echo "restore-drill: $TBL restored empty/invalid"; FAIL=1; continue
@@ -97,7 +121,7 @@ done
 # --- Monica (MariaDB) drill: restore latest dump into a scratch DB ---
 MONICA_DRILL_DB=monica_drill
 _monica_sql() {  # root creds from the container's own env; $1 = optional db
-    docker exec -i monica-db sh -c "mariadb -uroot -p\"\$MYSQL_ROOT_PASSWORD\" ${1:-}"
+    docker exec -i monica-db sh -c "MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" exec mariadb -uroot ${1:-}"
 }
 _monica_cleanup() { echo "DROP DATABASE IF EXISTS $MONICA_DRILL_DB;" | _monica_sql 2>/dev/null || true; }
 

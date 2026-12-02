@@ -124,10 +124,21 @@ def fingerprint(p: Dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+# What the vdirsyncer child must not inherit: it reads its credentials from the 0600 config,
+# and a crash dump / `ps e` of it would otherwise show these as well.
+_CHILD_ENV_DROP = ("BRAIN_REST_TOKEN", "NC_DAV_APP_PASSWORD", "MONICA_TOKEN")
+
+
+def child_env(environ: Dict[str, str]) -> Dict[str, str]:
+    env = {k: v for k, v in environ.items() if k not in _CHILD_ENV_DROP}
+    env["VDIRSYNCER_CONFIG"] = CONFIG_PATH
+    return env
+
+
 def run_vdir(args: List[str], secrets: List[str], stdin: bytes = b"") -> bool:
     try:
         r = subprocess.run(["vdirsyncer", *args], input=stdin, capture_output=True, timeout=1500,
-                           env={**os.environ, "VDIRSYNCER_CONFIG": CONFIG_PATH})
+                           env=child_env(dict(os.environ)))
     except subprocess.TimeoutExpired:
         log(f"`{args[0]} {args[-1]}` timed out")
         return False
@@ -139,7 +150,10 @@ def run_vdir(args: List[str], secrets: List[str], stdin: bytes = b"") -> bool:
 
 
 def cycle(pairs: List[Dict[str, Any]], seen: Dict[str, str]) -> None:
-    fd = os.open(CONFIG_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # O_NOFOLLOW: never write the passwords through a symlink someone left at the path;
+    # fchmod: a file that already existed keeps ITS mode otherwise.
+    fd = os.open(CONFIG_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(render(pairs))
     secrets = secrets_of(pairs)

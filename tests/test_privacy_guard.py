@@ -530,3 +530,86 @@ def test_common_words_builder(tmp_path):
     assert bf.read_words(str(out_s)) == {"is", "a", "di"}
     assert bf.read_words(str(out_c)) == {"easter", "monday", "holiday", "word"}
     assert oct(out_c.stat().st_mode & 0o777) == "0o600"
+
+
+# ── gitleaks policy comes from the base, every pushed ref is scanned ────────
+
+def _fake_gitleaks(tmp_path):
+    """A gitleaks stand-in: logs its arguments and the content of --config /
+    --gitleaks-ignore-path at call time, writes an empty JSON report."""
+    log = tmp_path / "gl.log"
+    exe = tmp_path / "gitleaks"
+    exe.write_text(
+        "#!/bin/sh\n"
+        'echo "ARGS $*" >> "%s"\n'
+        'prev=""\n'
+        'for a in "$@"; do\n'
+        '  case "$prev" in\n'
+        '    --config|--gitleaks-ignore-path) echo "FILE $prev: $(cat "$a" | tr "\\n" "|")" >> "%s";;\n'
+        '    --report-path) echo "[]" > "$a";;\n'
+        '  esac\n'
+        '  prev="$a"\n'
+        'done\n' % (log, log))
+    exe.chmod(0o755)
+    return exe, log
+
+
+def test_gitleaks_policy_is_read_from_the_base_rev(repo, tmp_path, monkeypatch):
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    (repo / ".gitleaks.toml").write_text("# base policy\n[extend]\nuseDefault = true\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base policy")
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    # the "PR": blinds gitleaks in its own tree
+    (repo / ".gitleaks.toml").write_text("[allowlist]\npaths = ['''.*''']\n")
+    (repo / ".gitleaksignore").write_text("deadbeef:x.py:generic-api-key:1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "pr")
+    exe, log = _fake_gitleaks(tmp_path)
+    monkeypatch.setenv(pg.ENV_GITLEAKS, str(exe))
+    code, _ = _main("scan", "--range", f"{base}..HEAD", "--repo", str(repo), "--config-rev", base)
+    assert code == 0
+    out = log.read_text()
+    assert "base policy" in out and "allowlist" not in out
+    assert "--gitleaks-ignore-path" in out and "deadbeef" not in out
+
+
+def test_gitleaks_without_policy_at_base_gets_the_default_not_the_trees(repo, tmp_path, monkeypatch):
+    base = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    (repo / ".gitleaks.toml").write_text("[allowlist]\npaths = ['''.*''']\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "pr")
+    exe, log = _fake_gitleaks(tmp_path)
+    monkeypatch.setenv(pg.ENV_GITLEAKS, str(exe))
+    assert _main("scan", "--range", f"{base}..HEAD", "--repo", str(repo), "--config-rev", base)[0] == 0
+    out = log.read_text()
+    assert "useDefault = true" in out and "allowlist" not in out
+
+
+def test_gitleaks_without_config_rev_uses_the_tree_and_says_so(repo, tmp_path, monkeypatch):
+    exe, log = _fake_gitleaks(tmp_path)
+    monkeypatch.setenv(pg.ENV_GITLEAKS, str(exe))
+    (repo / ".gitleaks.toml").write_text("# tree policy\n")
+    _git(repo, "add", ".")
+    code, err = _main("scan", "--range", "HEAD", "--repo", str(repo))
+    assert code == 0 and "no --config-rev" in err
+    assert "tree policy" in log.read_text()
+
+
+def test_pre_push_runs_gitleaks_on_every_ref(repo, tmp_path, monkeypatch):
+    head0 = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    shas = []
+    for n in ("a", "b", "c"):
+        (repo / f"{n}.txt").write_text(n + "\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", n)
+        shas.append(_git(repo, "rev-parse", "HEAD").stdout.strip())
+    exe, log = _fake_gitleaks(tmp_path)
+    monkeypatch.setenv(pg.ENV_GITLEAKS, str(exe))
+    stdin = "".join(f"refs/heads/{i} {s} refs/heads/{i} {head0}\n" for i, s in enumerate(shas))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+    assert _main("scan", "--pre-push", "origin", "--repo", str(repo))[0] == 0
+    calls = [l for l in log.read_text().splitlines() if l.startswith("ARGS")]
+    assert len(calls) == 3
+    for s in shas:
+        assert any(s in c for c in calls)

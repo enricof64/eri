@@ -192,6 +192,7 @@ cmd_auth() {
     [ "$cur" != enforce ] || die "REST_AUTH_MODE is already enforce and the service token is not registered: nothing can mint one through the API. Set REST_AUTH_MODE=log in .env, recreate mem0-api, run this again."
     say "registering the service token (internal-services, scope all, no expiry)…"
     old_umask="$(umask)"; umask 077
+    rm -f "$ENV_FILE.pre-harden"   # cp onto an existing file keeps ITS mode, whatever the umask
     cp "$ENV_FILE" "$ENV_FILE.pre-harden"
     umask "$old_umask"
     new="$(svc_exec mem0-api "$TOKEN_PY" mint | tr -d '\r\n')" \

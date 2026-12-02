@@ -25,14 +25,18 @@ dry=0
 service=brain-assist
 while [ $# -gt 0 ]; do
   case "$1" in
-    -t) timeout="$2"; shift 2 ;;
-    -i) interval="$2"; shift 2 ;;
+    -t) timeout="${2:?-t needs a number of seconds}"; shift 2 ;;
+    -i) interval="${2:?-i needs a number of seconds}"; shift 2 ;;
     -n) dry=1; shift ;;
     --) shift; break ;;
     -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see -h)" >&2; exit 2 ;;
   esac
 done
+# A non-number used to blow up in `[ -ge ]` / `sleep` only after the wait had begun
+# (and `sleep abc` in a loop spins at full speed).
+case "$timeout$interval" in *[!0-9]*) echo "-t and -i must be whole numbers of seconds" >&2; exit 2 ;; esac
+[ "$interval" -ge 1 ] || { echo "-i must be at least 1 second" >&2; exit 2; }
 compose=(docker compose "$@")
 
 PROBE='import json,urllib.request;print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/health",timeout=3))["active_turns"])'

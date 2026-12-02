@@ -47,8 +47,18 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# A misspelt --only used to match nothing, apply nothing and exit 0 ("done").
+for _s in ${ONLY[@]+"${ONLY[@]}"}; do
+  case "$_s" in repo|security|actions|ruleset|runners|verify) ;; *) echo "unknown step for --only: $_s (repo security actions ruleset runners verify)" >&2; exit 2 ;; esac
+done
+# a --repo is owner/name and nothing else: it ends up in API paths
+case "$REPO" in */*/*|*[!A-Za-z0-9._/-]*|/*|*/|"") echo "--repo must look like owner/name, got '$REPO'" >&2; exit 2 ;; esac
+case "$REPO" in */*) ;; *) echo "--repo must look like owner/name, got '$REPO'" >&2; exit 2 ;; esac
+case "${REPO%%/*}/${REPO#*/}" in ./*|../*|*/.|*/..) echo "--repo must look like owner/name, got '$REPO'" >&2; exit 2 ;; esac
+# say which step stopped the run: every step is idempotent, so the fix is to re-run it
+trap 'rc=$?; [ "$rc" = 0 ] || echo "public-launch: stopped (exit $rc) after: ${LAST_STEP:-start}. Fix the cause and re-run (every step can be repeated)." >&2' EXIT
 want() { [ ${#ONLY[@]} -eq 0 ] && return 0; local s; for s in "${ONLY[@]}"; do [ "$s" = "$1" ] && return 0; done; return 1; }
-say() { printf '\n== %s\n' "$*"; }
+say() { LAST_STEP="$*"; printf '\n== %s\n' "$*"; }
 # run <description> -- <command...>: print in dry run, execute with --apply.
 # A JSON body, when there is one, goes in $BODY and is printed too.
 BODY=""
@@ -148,9 +158,12 @@ if want runners; then
   say "runners"
   # keep the value (a JSON label list, not a secret): going back to private needs it
   if [ "$APPLY" = 1 ]; then
-    mkdir -p public-launch-backup
-    "${API[@]}" "repos/$REPO/actions/variables/CI_RUNNER" --jq .value > public-launch-backup/CI_RUNNER.value 2>/dev/null \
-      && echo "  - CI_RUNNER value saved in public-launch-backup/CI_RUNNER.value (keep it OUTSIDE the repository)" || true
+    # Outside the checkout on purpose: a `public-launch-backup/` in the working tree is one
+    # `git add -A` away from the public repository.
+    BACKUP_DIR="${PUBLIC_LAUNCH_BACKUP_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/eri/public-launch-backup}"
+    ( umask 077; mkdir -p "$BACKUP_DIR" )
+    ( umask 077; "${API[@]}" "repos/$REPO/actions/variables/CI_RUNNER" --jq .value > "$BACKUP_DIR/CI_RUNNER.value" 2>/dev/null ) \
+      && echo "  - CI_RUNNER value saved in $BACKUP_DIR/CI_RUNNER.value (going back to private needs it)" || true
   fi
   run "delete the CI_RUNNER variable (jobs go back to ubuntu-24.04)" -- "${API[@]}" -X DELETE "repos/$REPO/actions/variables/CI_RUNNER"
   for r in "${RUNNERS[@]}"; do

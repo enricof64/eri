@@ -23,6 +23,9 @@ imposta BRAIN_ENV_FILE, o più semplicemente esporta le variabili.
 """
 
 import os
+import re
+import stat
+import sys
 
 # ── Host configuration file ──────────────────────────────────────────────────
 # Everything that is specific to one installation (paths, container and model
@@ -32,6 +35,13 @@ import os
 # docs/operate/host-scripts.md). It is read once, here, before anything else,
 # and a variable already present in the environment always wins over the file.
 # A missing file is the normal case on a fresh install.
+#
+# SECRETS NEVER GO IN THIS FILE. On Unraid /boot is FAT32: there are no file
+# permissions (everything looks world-readable, chmod 0600 is a no-op), so any
+# user or container that can read the flash can read this file. Secrets live in
+# BRAIN_ENV_FILE (/etc/second-brain/cron-tokens.env, mode 0600) only. A
+# secret-looking key found in a world-readable file triggers a warning on stderr
+# (name of the key only, never the value); behaviour is otherwise unchanged.
 HOST_ENV = os.getenv("SB_HOST_ENV", "/boot/config/second-brain-host.env")  # privacy-guard: allow
 
 
@@ -42,16 +52,51 @@ def _parse_env_line(line: str):
     if line.startswith("export "):
         line = line[len("export "):]
     key, val = line.split("=", 1)
-    return key.strip(), val.strip().strip('"').strip("'")
+    return key.strip(), _unquote(val.strip())
+
+
+def _unquote(val: str) -> str:
+    """Remove ONE matching pair of surrounding quotes, nothing else. The format is
+    plain KEY=value (docs/operate/host-scripts.md): no escape sequences, so the
+    content between the quotes is taken literally. A quote that has no partner
+    (`pa"ss`, `"abc`, `abc'`, or a value that merely ends in the other kind of
+    quote) belongs to the value."""
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        return val[1:-1]
+    return val
+
+
+_SECRETISH_KEY = re.compile(r"(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|(^|_)KEY$|CREDENTIAL)", re.I)
+_warned: set = set()
+
+
+def _warn_if_world_readable(path: str, keys) -> None:
+    """Warn (stderr, once per file) when `path` is readable by everyone and holds
+    secret-looking keys. Key names only: a value is never printed."""
+    names = sorted(k for k in keys if _SECRETISH_KEY.search(k))
+    if not names or path in _warned:
+        return
+    try:
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+    except OSError:
+        return
+    if mode & stat.S_IROTH:
+        _warned.add(path)
+        print(f"_secrets: warning: {path} is world-readable (mode {mode:04o}) and holds secret-looking "
+              f"keys ({', '.join(names[:5])}); keep secrets in a 0600 file (BRAIN_ENV_FILE). "
+              "On Unraid /boot is FAT32 and cannot be restricted.", file=sys.stderr)
 
 
 def _load_host_env() -> None:
     try:
+        keys = []
         with open(HOST_ENV) as fh:
             for line in fh:
                 kv = _parse_env_line(line)
                 if kv and kv[0]:
+                    keys.append(kv[0])
                     os.environ.setdefault(*kv)
+        _warn_if_world_readable(HOST_ENV, keys)
     except OSError:
         pass
 
@@ -78,6 +123,7 @@ def _file_values() -> dict:
                     kv = _parse_env_line(line)
                     if kv:
                         _cache[kv[0]] = kv[1]
+            _warn_if_world_readable(ENV_FILE, _cache)
         except OSError:
             pass
     return _cache

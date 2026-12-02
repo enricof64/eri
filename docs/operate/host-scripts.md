@@ -15,6 +15,12 @@ outside the repository.
    to a place that survives reboots and is not under version control. The default
    path is `/boot/config/second-brain-host.env` (a persistent location on <!-- privacy-guard: allow -->
    Unraid); set `SB_HOST_ENV` in the cron environment to use another.
+   **Never put secrets in this file**: `/boot` is FAT32 on Unraid, which has no
+   permissions (everything is world-readable). Secrets go only in `BRAIN_ENV_FILE`
+   (`/etc/second-brain/cron-tokens.env`, mode 0600); `scripts/_secrets.py` warns on
+   stderr (key name only) when it finds a secret-looking key in a world-readable
+   file. Values are `KEY=value`, with no escapes: one matching pair of surrounding
+   quotes is removed, any other quote character is part of the value.
 2. Edit the values. Every variable is optional and has a neutral default, shown
    in the example; set only what differs on your machine. The groups are:
    - **where things live**: `BRAIN_ENV_FILE` (the token file of the jobs),

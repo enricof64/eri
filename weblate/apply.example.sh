@@ -22,8 +22,9 @@ jq -c --argjson d "$(jq .defaults "$cfg")" '.components[] | $d + (del(.["$commen
 while read -r payload; do
   slug="$(jq -r .slug <<<"$payload")"
   echo "creating component $project/$slug"
-  curl -fsS -X POST "$WEBLATE_URL/api/projects/$project/components/" \
-    -H "Authorization: Token $WEBLATE_TOKEN" \
+  # the token goes to curl on stdin (`-K -`), not as an argument that `ps` shows to every user
+  printf 'header = "Authorization: Token %s"\n' "$WEBLATE_TOKEN" | \
+    curl -fsS -X POST "$WEBLATE_URL/api/projects/$project/components/" -K - \
     -H "Content-Type: application/json" \
     -d "$payload" >/dev/null
 done

@@ -375,3 +375,49 @@ def test_bases_from_env(monkeypatch):
     assert bridge._wearables_bases() == ("http://ignored:9",)
     monkeypatch.delenv("WEARABLES_URL")
     assert bridge._wearables_bases() == ()
+
+
+@pytest.mark.parametrize("url", [
+    "https://example.test/ow/../admin",
+    "https://example.test/ow/%2e%2e/admin",
+    "https://example.test/ow/%2E%2E/admin",
+    "https://example.test/ow/%252e%252e/admin",       # doppia codifica
+    "https://example.test/ow/..%2fadmin",
+    "https://example.test/ow/a%5c..%5cadmin",
+    "https://example.test/ow/./x",
+    "https://example.test/ow/x#frag",
+    "https://example.test:8443/ow/x",
+    "http://example.test/ow/x",
+])
+def test_destination_path_traversal_and_lookalikes_refused(url):
+    assert not bridge.allowed_destination(url, ("https://example.test/ow",))
+
+
+def test_destination_normalises_segments_not_strings():
+    bases = ("https://example.test/ow",)
+    assert bridge.allowed_destination("https://example.test/ow//v1//x", bases)
+    assert bridge.allowed_destination("https://example.test/%6fw/x", bases)    # `o` codificata: stesso segmento
+    assert not bridge.allowed_destination("https://example.test/ow-evil/x", bases)
+    assert not bridge.allowed_destination("https://example.test/x", ("https://example.test/ow/../x",))
+
+
+def test_store_uri_quotes_special_characters_in_path(tmp_path):
+    d = tmp_path / "a?b#c%d"
+    d.mkdir()
+    p = d / "noop.db"
+    sqlite3.connect(p).close()
+    st = NoopStore(p)
+    assert st._connect().execute("select 1").fetchone() == (1,)    # apre proprio quel file, in sola lettura
+    with pytest.raises(sqlite3.OperationalError):
+        st._connect().execute("create table t(x)")
+
+
+def test_noop_databases_skips_symlinks_and_escapes(env, tmp_path):
+    s, noop, state = env
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sqlite3.connect(outside / s.db_name).close()
+    (s.data_root / "evil").symlink_to(outside)                     # cartella-symlink fuori radice
+    (s.data_root / "evil2").mkdir()
+    (s.data_root / "evil2" / s.db_name).symlink_to(outside / s.db_name)   # file-symlink
+    assert set(bridge.noop_databases(s)) == {"alice"}

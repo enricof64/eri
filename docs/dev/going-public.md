@@ -130,7 +130,7 @@ is why D1 is a hard go/no-go and the whole day is meant to be short.
 
 After a rollback:
 
-1. Re-create the `CI_RUNNER` variable from `public-launch-backup/CI_RUNNER.value`
+1. Re-create the `CI_RUNNER` variable from `~/.local/state/eri/public-launch-backup/CI_RUNNER.value` (written by `scripts/public-launch.sh --apply`, outside the checkout; `PUBLIC_LAUNCH_BACKUP_DIR` changes it)
    and register the runners again (new registration tokens:
    `gh api -X POST repos/enricof64/eri/actions/runners/registration-token`).
 2. Set the images that were made public back to private (UI).

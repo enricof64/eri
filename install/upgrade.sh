@@ -68,6 +68,7 @@ fi
 RUNNING="$(docker compose ps --services --status running | tr '\n' ' ')"
 [ -n "$RUNNING" ] || die "no service is running: start the stack first (./install.sh)."
 umask 077
+rm -f "$ENV_FILE.pre-upgrade"   # cp onto an existing file keeps ITS mode, whatever the umask
 cp "$ENV_FILE" "$ENV_FILE.pre-upgrade"
 set_kv "$ENV_FILE" SB_TAG "$NEW"
 # shellcheck disable=SC2086
