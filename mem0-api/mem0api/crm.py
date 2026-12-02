@@ -9,6 +9,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
+from brain_core import crm_facts
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
 from .identity import _guard_scope, service_config
 from .swr import invalidate as _swr_invalidate, swr as _swr
@@ -35,6 +36,15 @@ class CrmNote(BaseModel):
     contact_id: int
     body: str
     user_id: str = ""
+
+class CrmNotePatch(BaseModel):
+    """Edit one note. `text` and/or `tags`; the fact header (marker, fact_id,
+    source, date) is re-rendered by the server, so it survives the edit and the
+    note becomes `manual` (the Monica sync never overwrites it again)."""
+    text: Optional[str] = None
+    tags: Optional[List[str]] = None
+    user_id: str = ""
+
 
 class CrmReminder(BaseModel):
     contact_id: int
@@ -128,16 +138,49 @@ async def _monica_all_pages(c, url: str, headers: dict, max_pages: int = MONICA_
     return out
 
 
+def sensitive_ok(act, user_id: str, include_sensitive: bool) -> bool:
+    """SPEC §190.4: notes tagged `sensibile` leave this API only to the owner of
+    that CRM, in the personal space, and only when the caller asks explicitly
+    (`include_sensitive=true`). The caller (brain-assist) asks only from a
+    private 1:1 owner context; everything else gets the default: no sensitive note."""
+    if not include_sensitive:
+        return False
+    if getattr(act, "space", None) is not None:
+        return False
+    return (user_id or "").strip().lower() == (MONICA_OWNER or "").strip().lower()
+
+
+def shape_notes(notes: list, include_sensitive: bool) -> list:
+    out = []
+    for n in notes:
+        body = n.get("body")
+        p = crm_facts.parse_note(str(body or ""))
+        sens = bool(p) and crm_facts.SENSITIVE_TAG in p["tags"]
+        if sens and not include_sensitive:
+            continue
+        row = {"id": n.get("id"), "body": body, "created_at": n.get("created_at"),
+               "updated_at": n.get("updated_at")}
+        if p:
+            row["fact"] = {"fact_id": p["fid"], "tags": p["tags"], "source": p["source"],
+                           "date": p["date"], "manual": p["manual"], "text": p["text"]}
+        out.append(row)
+    return sorted(out, key=lambda n: n.get("created_at") or "", reverse=True)
+
+
 @router.get("/v1/crm/contacts/{contact_id}")
-async def crm_get_contact(contact_id: int, user_id: str = "",
+async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive: bool = False,
                           act = Depends(require_scope_dep())):
     _crm_ready(user_id)
+    include_sensitive = sensitive_ok(act, user_id, include_sensitive)
+    notes_failed = []
     async with httpx.AsyncClient(timeout=30) as c:
         async def _sub(path: str):
             try:
                 return await _monica_all_pages(
                     c, f"{MONICA_URL}/api/contacts/{contact_id}/{path}", _monica_headers(user_id))
             except Exception:
+                if path == "notes":
+                    notes_failed.append(True)      # an empty list that is NOT "no notes"
                 return []
         base_r, fields, activities, notes, reminders = await asyncio.gather(
             c.get(f"{MONICA_URL}/api/contacts/{contact_id}", headers=_monica_headers(user_id)),
@@ -158,10 +201,10 @@ async def crm_get_contact(contact_id: int, user_id: str = "",
                 key=lambda a: a.get("happened_at") or "", reverse=True)[:50],
             # ALL the notes, uncapped: there are few per contact and it is
             # exactly what the app shows in full.
-            "notes": sorted(
-                [{"id": n.get("id"), "body": n.get("body"),
-                  "created_at": n.get("created_at")} for n in notes],
-                key=lambda n: n.get("created_at") or "", reverse=True),
+            "notes": shape_notes(notes, include_sensitive),
+            # True = the notes read FAILED: `notes: []` then means "unknown", never
+            # "deleted" (the Monica sync must not tombstone on it).
+            "notes_error": bool(notes_failed),
             "reminders": [{"id": rm.get("id"), "title": rm.get("title"),
                            "initial_date": rm.get("initial_date"),
                            "next_expected_date": rm.get("next_expected_date"),
@@ -179,6 +222,34 @@ async def crm_add_note(req: CrmNote, act = Depends(any_actor)):
             headers=_monica_headers(req.user_id))
         r.raise_for_status()
         return r.json().get("data", {})
+
+@router.patch("/v1/crm/notes/{note_id}")
+async def crm_patch_note(note_id: int, req: CrmNotePatch, act = Depends(any_actor)):
+    req.user_id = _guard_scope(act, req.user_id)
+    _crm_ready(req.user_id)
+    if req.text is None and req.tags is None:
+        raise HTTPException(400, "nothing to change: pass text and/or tags")
+    if req.text is not None and not req.text.strip():
+        raise HTTPException(400, "empty text: delete the note instead")
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.get(f"{MONICA_URL}/api/notes/{note_id}", headers=_monica_headers(req.user_id))
+        if r.status_code == 404:
+            raise HTTPException(404, "note not found")
+        r.raise_for_status()
+        cur = r.json().get("data", {})
+        old = str(cur.get("body") or "")
+        was_sensitive = crm_facts.is_sensitive(old)
+        if was_sensitive and not sensitive_ok(act, req.user_id, True):
+            raise HTTPException(403, "sensitive note: owner in a personal context only")
+        body = crm_facts.edit_note(old, text=req.text, tags=req.tags)
+        cid = (cur.get("contact") or {}).get("id") or cur.get("contact_id")
+        r = await c.put(f"{MONICA_URL}/api/notes/{note_id}",
+                        json={"body": body, "contact_id": cid, "is_favorited": int(bool(cur.get("is_favorited")))},
+                        headers=_monica_headers(req.user_id))
+        if r.status_code >= 400:
+            raise HTTPException(502, f"Monica update note: HTTP {r.status_code}")
+        d = r.json().get("data", {})
+        return {"id": d.get("id", note_id), "body": body, "fact_id": (crm_facts.parse_note(body) or {}).get("fid")}
 
 @router.post("/v1/crm/activities")
 async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):

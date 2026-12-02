@@ -330,6 +330,23 @@ CREATE TABLE work_project_invites (
 );
 CREATE INDEX ix_wpi_user ON work_project_invites(user_id, status);
 """),
+    # SPEC §190.4: one Monica note per fact. `state`: active | manual (the owner
+    # edited it: the sync never overwrites it) | tombstone (the owner deleted it:
+    # the sync never writes that fact_id again). Never holds the fact's text.
+    (17, "crm_fact_state", """
+CREATE TABLE crm_fact_state (
+  user_id TEXT NOT NULL,
+  contact_id TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  note_id INTEGER,
+  state TEXT NOT NULL DEFAULT 'active',
+  body_hash TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL,
+  updated_at REAL NOT NULL,
+  PRIMARY KEY (user_id, contact_id, fact_id)
+);
+CREATE INDEX ix_crm_fact_note ON crm_fact_state(user_id, note_id);
+"""),
 ]
 
 

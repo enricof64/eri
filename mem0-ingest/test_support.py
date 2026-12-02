@@ -548,7 +548,8 @@ class _FakeMonica:
              {"id": 280, "complete_name": "Mario Rossi"}]}},
     ]
 
-    def __init__(self, contatti=None, attivita=None, stato_attivita=200):
+    def __init__(self, contatti=None, attivita=None, stato_attivita=200, note=None):
+        self.note = note or []
         self.contatti = self.CONTATTI if contatti is None else contatti
         self.attivita = self.ATTIVITA if attivita is None else attivita
         self.stato_attivita = stato_attivita
@@ -571,7 +572,7 @@ class _FakeMonica:
                 return _FakeResponse("", self.stato_attivita)
             return _FakeResponse(json.dumps({"data": self.attivita, "links": {}}), 200)
         if path.startswith("/api/contacts/") and "/notes" in path:
-            return _FakeResponse(json.dumps({"data": []}), 200)
+            return _FakeResponse(json.dumps({"data": self.note}), 200)
         if path.startswith("/api/contacts/") and "/reminders" in path:
             return _FakeResponse(json.dumps({"data": []}), 200)
         if path.startswith("/api/contacts"):

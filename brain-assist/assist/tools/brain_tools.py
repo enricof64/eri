@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
-from .. import brain, caller, dates, sources
+from .. import brain, caller, crm_privacy, dates, sources
 from ..config import settings
 from ..errors import ApiError
 from ..tasks import service as task_service
@@ -467,7 +467,8 @@ async def _contact(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not cs:
         return f"No contacts for '{name}'."
     try:
-        detail = await brain.contact(uid, cs[0]["id"])
+        detail = await brain.contact(uid, cs[0]["id"],
+                                     include_sensitive=crm_privacy.sensitive_allowed(ctx.principal, ctx.channel, uid))
         main = _fmt_contact(detail)
     except (ApiError, KeyError):
         main = _fmt_contact(cs[0])

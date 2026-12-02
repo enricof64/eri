@@ -173,18 +173,76 @@ def test_eligible_contact_accepts_a_room_hit_by_the_double_puppet_gap(monkeypatc
     assert got == ("erin", "42")
 
 
-def test_gate_accepts_only_ok_high_confidence_without_sensitive_words():
-    ok = {"text": "Vive a Lione e lavora come grafica.", "category": "ok", "confidence": "high"}
-    assert ms.gate(ok) is True
-    assert ms.gate({**ok, "confidence": "medium"}) is False
-    assert ms.gate({**ok, "category": "health"}) is False
-    sensitive = {"text": "È stata in ospedale la settimana scorsa.", "category": "ok", "confidence": "high"}
-    assert ms.gate(sensitive) is False
+def _f(text, **kw):
+    return {"text": text, "category": "ok", "about": "self", "topic": "other", "confidence": "high", **kw}
+
+
+def test_decide_writes_a_neutral_fact_untagged():
+    d = ms.decide(_f("vive a Lione e lavora come grafica"), "42")
+    assert d.action == "write" and d.tags == [] and len(d.fid) == 12
+
+
+def test_decide_tags_instead_of_blocking_sensitive_facts():
+    """The 2026-12-02 policy change: what the contact told the owner is KEPT, tagged."""
+    for text, cat, sub in [("e' stata in ospedale la settimana scorsa", "health", "salute"),
+                           ("ha una causa legale con il padrone di casa", "legal", "legale"),
+                           ("ha un figlio di nome Test nato il 2020-01-02", "family", "famiglia"),
+                           ("la sua compagna e' incinta", "family", "famiglia")]:
+        d = ms.decide(_f(text, category=cat, about="partner" if "compagna" in text else "self"), "42")
+        assert d.action == "write", text
+        assert d.tags[0] == "sensibile" and sub in d.tags, (text, d.tags)
+
+
+def test_decide_keyword_net_can_only_add_a_tag():
+    d = ms.decide(_f("e' stata in ospedale", category="ok"), "42")
+    assert d.action == "write" and d.tags == ["sensibile", "salute"]
+
+
+def test_decide_blocks_secrets_even_when_the_model_says_ok():
+    for text in ["la sua password e' abc123", "il suo IBAN e' GB82 WEST 1234 5698 7654 32",
+                 "carta 4111 1111 1111 1111", "codice fiscale RSSMRA80A01H501U",
+                 "il codice di verifica e' 482913", "passaporto numero AB1234567"]:
+        d = ms.decide(_f(text), "42")
+        assert (d.action, d.reason) == ("block", "secret"), text
+    assert ms.decide(_f("x", category="secret"), "42").action == "block"
+
+
+def test_decide_blocks_other_people_but_attributes_close_relatives():
+    assert ms.decide(_f("il suo collega ha una causa", about="other"), "42").reason == "third_party"
+    assert ms.decide(_f("e' stato lui a parlarne", category="owner"), "42").reason == "owner_fact"
+    d = ms.decide(_f("suo figlio ha la febbre", category="health", about="child"), "42")
+    assert d.action == "write" and "salute" in d.tags
+
+
+def test_decide_queues_ambiguous_attribution_low_confidence_and_contradictions():
+    assert ms.decide(_f("c'e' una gravidanza in famiglia", category="family", about="unclear"), "42").reason == "attribution"
+    assert ms.decide(_f("e' incinta", category="family", about="child"), "42").reason == "attribution"   # whose?
+    assert ms.decide(_f("lavora a Parigi", confidence="medium"), "42").reason == "low_confidence"
+    detail = {"contact": {"information": {"career": {"job": "falegname"}}}}
+    d = ms.decide(_f("ora fa il cuoco", topic="job"), "42", detail)
+    assert (d.action, d.reason) == ("queue", "contradiction")
+    assert ms.decide(_f("fa il falegname", topic="job"), "42", detail).action == "write"
+
+
+def test_fact_id_is_stable_and_ignores_date_and_tags():
+    a = ms.decide(_f("ha una figlia", category="family"), "42").fid
+    assert a == ms.decide(_f("Ha una figlia.", category="family"), "42").fid != ms.decide(_f("ha una figlia"), "43").fid
+
+
+def test_attributed_wording_and_source_label():
+    assert ms.attributed("ha una figlia.", "2026-11-04") == "Mi ha detto il 2026-11-04 che ha una figlia."
+    assert ms.source_label(bridge_event()) == "whatsapp-1:1"
+
+
+def test_legacy_plan_counts_without_writing():
+    d = {"notes": [{"body": "[wa-analisi 2026-09]\n- a\n- b"}, {"body": "ordinaria"}]}
+    assert ms.legacy_plan(d) == {"legacy_notes": 1, "bullet_lines": 2}
 
 
 def test_parse_facts_tolerant_of_fences_and_garbage():
     assert ms._parse_facts('```json\n{"facts": [{"text": "x", "category": "ok", "confidence": "high"}]}\n```'
-                           ) == [{"text": "x", "category": "ok", "confidence": "high"}]
+                           ) == [{"text": "x", "category": "ok", "about": "unclear", "topic": "other",
+                                  "confidence": "high"}]
     assert ms._parse_facts("not json at all") == []
     assert ms._parse_facts("") == []
 
@@ -264,7 +322,9 @@ def _matrix_env(monkeypatch, tmp_path):
     monkeypatch.setenv("MATRIX_HOMESERVER", "http://matrix")
     monkeypatch.setenv("MATRIX_TOKEN", "test-matrix-token")
     monkeypatch.setenv("MATRIX_MONICA_STATE_DB", str(tmp_path / "matrix_monica.db"))
-    monkeypatch.delenv("MATRIX_MONICA_OWNER_MXID", raising=False)
+    monkeypatch.setenv("MATRIX_MONICA_OWNER_MXID", OWNER_MXID)
+    from assist.history import service as history
+    history.store().execute("DELETE FROM crm_fact_state")
     yield
 
 
@@ -279,84 +339,203 @@ def _route_common(fake):
     fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(200, json=CONTACT_DETAIL)
 
 
-def test_dry_run_default_never_advances_the_cursor_or_writes(fake):
-    _route_common(fake)
-    calls = {"messages": 0}
+def _msgs(fake, phases, sender=GHOST, body="..."):
+    """Baseline call first, then ONE incremental page with `sender`'s message."""
+    st = {"n": 0}
 
     def messages(r):
-        calls["messages"] += 1
-        assert "from" not in r.url.params        # baseline call: no `from`
-        return httpx.Response(200, json={"start": "tok0", "chunk": [], "end": "tok0"})
+        st["n"] += 1
+        if "from" not in r.url.params:
+            return httpx.Response(200, json={"start": "tok0", "chunk": [], "end": "tok0"})
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$e1", "sender": sender, "origin_server_ts": 1793793600000,
+             "content": {"msgtype": "m.text", "body": body}}], "end": "tok1"})
 
     fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = messages
 
-    out = asyncio.run(ms.job({"users": ["erin"]}))
-    assert out["status"] == "ok" and out["dry_run"] is True
-    assert out["results"][0]["status"] == "baseline"
-    # a second call still sees a baseline room: dry run never persisted the cursor
-    out2 = asyncio.run(ms.job({"users": ["erin"]}))
-    assert out2["results"][0]["status"] == "baseline"
-    assert "POST mem0/v1/crm/notes" not in [f"{c.method} {c.url.host}{c.url.path}" for c in fake.calls]
+
+def _notes_sink(fake):
+    created = []
+    fake.routes["POST mem0/v1/crm/notes"] = lambda r: (created.append(json.loads(r.content)),
+                                                       httpx.Response(200, json={"id": 100 + len(created)}))[1]
+    return created
 
 
-def test_live_run_baselines_then_extracts_and_writes_a_high_confidence_fact(fake, monkeypatch):
+def _facts(*items):
+    return json.dumps({"facts": [{"text": t, "category": c, "about": a, "topic": "other", "confidence": conf}
+                                 for t, c, a, conf in items]})
+
+
+def _paths(fake):
+    return [f"{c.method} {c.url.host}{c.url.path}" for c in fake.calls]
+
+
+def test_dry_run_keeps_its_own_cursor_reviews_and_never_writes(fake):
+    """A week of daily dry runs must show real counts: baseline once, then extract."""
+    _route_common(fake)
+    _msgs(fake, None)
+    fake.llm_reply(_facts(("ha un figlio di nome Test", "family", "self", "high"),
+                          ("lavora come grafica", "ok", "self", "high"),
+                          ("la password del wifi e' abc123", "ok", "self", "high"),
+                          ("e' incinta", "family", "unclear", "high")))
+    created = _notes_sink(fake)
+    out = asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    assert out["dry_run"] is True and out["results"][0]["status"] == "baseline"
+    out2 = asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    assert (out2["facts_new"], out2["facts_tagged"], out2["facts_queued"], out2["facts_blocked"]) == (1, 1, 1, 1)
+    assert created == [] and "POST mem0/v1/crm/notes" not in _paths(fake)
+    rows = ms.review_rows()
+    assert {r["status"] for r in rows} == {"dry", "open"} and len(rows) == 3
+    assert all("password" not in r["text"] for r in rows)            # a blocked fact is stored nowhere
+    assert any(r["text"] == "Mi ha detto il 2026-11-04 che lavora come grafica." for r in rows)
+    import os
+    assert oct(os.stat(out2["review_file"]).st_mode & 0o777) == "0o600"
+    assert ms.pending_count() == 1
+    # the live cursor was never touched: going live starts from its own baseline
+    with ms._conn() as c:
+        assert [r[0] for r in c.execute("SELECT room_id FROM room_cursor")] == ["dry:" + ROOM]
+
+
+def test_live_writes_one_note_per_fact_with_header_tags_and_state(fake, monkeypatch):
+    from brain_core import crm_facts as cf
+    from assist import crm_fact_state as cs
     monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
     _route_common(fake)
-    state = {"phase": "baseline"}
+    _msgs(fake, None)
+    fake.llm_reply(_facts(("ha un figlio di nome Test", "family", "self", "high"),
+                          ("lavora come grafica", "ok", "self", "high")))
+    created = _notes_sink(fake)
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    out = asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert out["facts_new"] == 1 and out["facts_tagged"] == 1 and len(created) == 2
+    parsed = [cf.parse_note(n["body"]) for n in created]
+    sens = next(p for p in parsed if "sensibile" in p["tags"])
+    assert sens["tags"] == ["sensibile", "famiglia"] and sens["source"] == "whatsapp-1:1" and sens["date"] == "2026-11-04"
+    assert sens["text"].startswith("Mi ha detto il 2026-11-04 che ha un figlio")
+    assert ROOM not in created[0]["body"] and "$e1" not in created[0]["body"]   # pointers stay local
+    assert cs.get("erin", "42", sens["fid"])["state"] == "active"
+
+
+def _live_with_existing(fake, monkeypatch, notes, reply):
+    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+    _route_common(fake)
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(
+        200, json={**CONTACT_DETAIL, "notes": notes, "notes_error": False})
+    _msgs(fake, None)
+    if reply:
+        fake.llm_reply(reply)
+    return _notes_sink(fake)
+
+
+def test_tombstone_is_never_rewritten_even_after_a_note_disappears_in_monica(fake, monkeypatch):
+    from brain_core import crm_facts as cf
+    from assist import crm_fact_state as cs
+    text = "ha un figlio di nome Test"
+    fid = cf.fact_id("42", text)
+    cs.record("erin", "42", fid, 77, "active", "h")              # we wrote it earlier ...
+    created = _live_with_existing(fake, monkeypatch, [], _facts((text, "family", "self", "high")))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))   # baseline
+    out = asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert cs.get("erin", "42", fid)["state"] == "tombstone"     # ... the owner deleted it in Monica
+    assert created == [] and out["facts_new"] + out["facts_tagged"] == 0
+
+
+def test_notes_read_failure_does_not_tombstone(fake, monkeypatch):
+    from assist import crm_fact_state as cs
+    cs.record("erin", "42", "aaaaaaaaaaaa", 77, "active", "h")
+    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+    _route_common(fake)
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(
+        200, json={**CONTACT_DETAIL, "notes": [], "notes_error": True})
+    _msgs(fake, None)
+    fake.llm_reply(_facts())
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert cs.get("erin", "42", "aaaaaaaaaaaa")["state"] == "active"
+
+
+def test_sync_reads_sensitive_notes_explicitly_so_it_never_mistakes_them_for_deleted(fake, monkeypatch):
+    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+    _route_common(fake)
+    seen = []
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: (seen.append(dict(r.url.params)),
+                                                             httpx.Response(200, json=CONTACT_DETAIL))[1]
+    _msgs(fake, None)
+    fake.llm_reply(_facts())
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert seen and all(p.get("include_sensitive") == "true" for p in seen)
+
+
+def test_owner_edit_becomes_manual_and_is_never_overwritten(fake, monkeypatch):
+    from brain_core import crm_facts as cf
+    from assist import crm_fact_state as cs
+    text = "lavora come grafica"
+    fid = cf.fact_id("42", text)
+    cs.record("erin", "42", fid, 77, "active", "stale-hash")
+    note = {"id": 77, "body": cf.format_note(fid, "Mi ha detto che qualcos'altro", [], "w", "2026-11-04")}
+    created = _live_with_existing(fake, monkeypatch, [note], _facts((text, "ok", "self", "high")))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert cs.get("erin", "42", fid)["state"] == "manual" and created == []
+
+
+def test_the_owners_own_messages_are_never_extracted_as_the_contacts_facts(fake):
+    """Every line used to be labelled B (the contact): an owner's remark about himself
+    would land on the contact's card."""
+    _route_common(fake)
+    _msgs(fake, None, sender=OWNER_MXID, body="io ho una causa legale")
+    fake.llm_reply(_facts(("ha una causa legale", "legal", "self", "high")))
+    asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    out = asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    assert out["results"][0]["status"] == "no_new_messages"
+    assert out["facts_new"] + out["facts_tagged"] + out["facts_queued"] == 0
+    assert fake.llm_requests == []                      # not even sent to the model
+
+
+def test_the_prompt_labels_the_owner_a_and_the_contact_b(fake):
+    _route_common(fake)
+    st = {"phase": 0}
 
     def messages(r):
-        if state["phase"] == "baseline":
-            assert "from" not in r.url.params
-            state["phase"] = "incremental"
+        if "from" not in r.url.params:
             return httpx.Response(200, json={"start": "tok0", "chunk": [], "end": "tok0"})
-        assert r.url.params["from"] == "tok0" and r.url.params["dir"] == "f"
         return httpx.Response(200, json={"chunk": [
-            {"type": "m.room.message", "event_id": "$e1", "sender": GHOST,
-             "content": {"msgtype": "m.text", "body": "Vivo a Lione ora."}}],
+            {"type": "m.room.message", "event_id": "$a", "sender": OWNER_MXID, "content": {"msgtype": "m.text", "body": "OWNERLINE"}},
+            {"type": "m.room.message", "event_id": "$b", "sender": GHOST, "content": {"msgtype": "m.text", "body": "CONTACTLINE"}}],
             "end": "tok1"})
-
     fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = messages
-    fake.llm_reply(json.dumps({"facts": [
-        {"text": "Vive a Lione.", "category": "ok", "confidence": "high"}]}))
-    notes_created = []
-    fake.routes["POST mem0/v1/crm/notes"] = lambda r: (notes_created.append(json.loads(r.content)),
-                                                       httpx.Response(200, json={"id": 1}))[1]
-
-    out1 = asyncio.run(ms.job({"users": ["erin"], "dry_run": False}))
-    assert out1["results"][0]["status"] == "baseline"
-
-    out2 = asyncio.run(ms.job({"users": ["erin"], "dry_run": False}))
-    r = out2["results"][0]
-    assert r["status"] == "ok" and r["facts_written"] == 1 and r["facts_queued"] == 0
-    assert len(notes_created) == 1
-    body = notes_created[0]["body"]
-    assert body.startswith(ms.MARKER) and "Vive a Lione." in body and ROOM in body
-    assert "Vivo a Lione ora." not in body     # the raw message never reaches Monica
+    fake.llm_reply(_facts())
+    asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    asyncio.run(ms.job({"users": ["erin"], "notify": False}))
+    prompt = json.dumps(fake.llm_requests[-1])
+    assert "A: OWNERLINE" in prompt and "B: CONTACTLINE" in prompt
 
 
-def test_live_run_queues_a_sensitive_fact_instead_of_writing_it(fake, monkeypatch):
-    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+def test_the_daily_report_carries_counts_only(fake, monkeypatch):
+    sent = []
+
+    async def fake_notify(uid, payload, **kw):
+        sent.append((uid, payload, kw))
+        return type("R", (), {"delivered": True})()
+    from assist import notify as notify_mod
+    monkeypatch.setattr(notify_mod, "notify", fake_notify)
     _route_common(fake)
-    state = {"phase": "baseline"}
+    _msgs(fake, None)
+    fake.llm_reply(_facts(("ha un figlio di nome Test", "family", "self", "high")))
+    asyncio.run(ms.job({"users": ["erin"]}))
+    out = asyncio.run(ms.job({"users": ["erin"]}))
+    uid, payload, kw = sent[-1]
+    assert out["report_sent"] is True and kw["source"] == "job:matrix-monica"
+    assert payload["body"].startswith("Prova a vuoto: 0 fatti nuovi, 1 sensibili, 0 in coda, 0 bloccati")
+    assert "Test" not in payload["body"] and "Fake Contact" not in payload["body"] and ROOM not in payload["body"]
 
-    def messages(r):
-        if state["phase"] == "baseline":
-            state["phase"] = "incremental"
-            return httpx.Response(200, json={"start": "tok0", "chunk": [], "end": "tok0"})
-        return httpx.Response(200, json={"chunk": [
-            {"type": "m.room.message", "event_id": "$e1", "sender": GHOST,
-             "content": {"msgtype": "m.text", "body": "..."}}], "end": "tok1"})
 
-    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = messages
-    fake.llm_reply(json.dumps({"facts": [
-        {"text": "È stata ricoverata in ospedale.", "category": "health", "confidence": "medium"}]}))
-
-    asyncio.run(ms.job({"users": ["erin"], "dry_run": False}))
-    out = asyncio.run(ms.job({"users": ["erin"], "dry_run": False}))
-    r = out["results"][0]
-    assert r["facts_written"] == 0 and r["facts_queued"] == 1
-    assert out["pending_total"] == 1
-    assert "POST mem0/v1/crm/notes" not in [f"{c.method} {c.url.host}{c.url.path}" for c in fake.calls]
+def test_live_run_queues_ambiguous_fact_instead_of_writing_it(fake, monkeypatch):
+    created = _live_with_existing(fake, monkeypatch, [], _facts(("e' incinta", "family", "unclear", "high")))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    out = asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    assert out["facts_queued"] == 1 and out["pending_total"] == 1 and created == []
 
 
 def test_job_without_matrix_token_errors_cleanly(monkeypatch, fake):

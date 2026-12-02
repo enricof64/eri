@@ -6,6 +6,7 @@ import json
 import logging
 
 import httpx
+from brain_core import crm_facts
 
 from ingest_core.files import delete_markdown, md_exists, write_markdown
 from ingest_core.rag import is_known_unchanged, rag_delete_known_owners, rag_fetch_known, rag_ingest
@@ -95,7 +96,10 @@ async def _ingest_monica_one(owner: str, cfg: dict):
                     try:
                         rn = await monica_get(f"/api/contacts/{raw_cid}/notes?limit=20")
                         for nt in (rn.json().get("data", []) if rn.status_code == 200 else []):
-                            if nt.get("body"): parts.append("Note: " + nt["body"])
+                            # SPEC §190.4: a `sensibile` fact note never enters RAG or the
+                            # markdown mirror: from there it would reach every search.
+                            if nt.get("body") and not crm_facts.is_sensitive(str(nt["body"])):
+                                parts.append("Note: " + nt["body"])
                     except Exception:
                         pass
                     # reminders

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import brain, doc_files
+from . import brain, crm_fact_state, crm_forget, crm_privacy, doc_files, owner
 from .auth import Principal, require_principal
 from .errors import ApiError
 from .tasks import service as task_service
@@ -160,7 +160,96 @@ async def app_contacts(q: str = "", limit: int = Query(50, ge=1, le=100),
 @router.get("/contacts/{contact_id}")
 async def app_contact(contact_id: int, user_id: Optional[str] = None,
                       p: Principal = Depends(require_principal)):
-    return await brain.contact(p.ensure(user_id), contact_id)
+    uid = p.ensure(user_id)
+    return await brain.contact(uid, contact_id,
+                               include_sensitive=crm_privacy.sensitive_allowed(p, None, uid))
+
+
+class NotePatchIn(BaseModel):
+    text: Optional[str] = Field(None, max_length=20_000)
+    tags: Optional[List[str]] = Field(None, max_length=12)
+    user_id: Optional[str] = None
+
+
+def _fact_note_guard(p: Principal, uid: str, note_id: int) -> Optional[Dict[str, Any]]:
+    """A note this system wrote as a fact is touched only by whoever may read it."""
+    st = crm_fact_state.by_note(uid, note_id)
+    if st is not None and not crm_privacy.sensitive_allowed(p, None, uid):
+        raise ApiError(403, "crm.sensitive_denied", "this fact is for the owner in a personal context only")
+    return st
+
+
+@router.patch("/contacts/{contact_id}/notes/{note_id}")
+async def app_contact_note_patch(contact_id: int, note_id: int, req: NotePatchIn,
+                                 p: Principal = Depends(require_principal)):
+    """Edit one fact note (text/tags). It becomes `manual`: the sync never overwrites it."""
+    from brain_core import crm_facts
+    uid = p.ensure_write(req.user_id)
+    st = _fact_note_guard(p, uid, note_id)
+    res = await brain.crm_patch_note(uid, note_id, text=req.text, tags=req.tags)
+    fid = (res or {}).get("fact_id") or (st or {}).get("fact_id")
+    if fid:
+        crm_fact_state.record(uid, contact_id, fid, note_id, "manual", crm_facts.body_hash(res.get("body") or ""))
+    return res
+
+
+class ForgetIn(BaseModel):
+    memory_ids: List[str] = Field(default_factory=list, max_length=50)
+    user_id: Optional[str] = None
+
+
+@router.delete("/contacts/{contact_id}/notes/{note_id}")
+async def app_contact_note_delete(contact_id: int, note_id: int, forget: bool = True,
+                                  user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
+    """Delete one note. For a fact the sync wrote, `forget=true` (default) is «Elimina e non
+    riproporre»: the cascade of `crm_forget.forget_fact` (note, RAG document, linked memories,
+    caches) plus a tombstone, so the same fact is never written again."""
+    uid = p.ensure_write(user_id)
+    st = _fact_note_guard(p, uid, note_id)
+    if st is not None and forget:
+        return await crm_forget.forget_fact(uid, contact_id, fact_id=st["fact_id"], note_id=note_id)
+    res = await brain.crm_delete_note(uid, note_id)
+    if st is not None:
+        crm_fact_state.record(uid, contact_id, st["fact_id"], None, "gone")
+    return res
+
+
+@router.get("/contacts/{contact_id}/notes/{note_id}/forget-preview")
+async def app_contact_note_forget_preview(contact_id: int, note_id: int, user_id: Optional[str] = None,
+                                          p: Principal = Depends(require_principal)):
+    """What the cascade would touch: the memories found by exact text, for the owner to pick."""
+    uid = p.ensure_write(user_id)
+    _fact_note_guard(p, uid, note_id)
+    return await crm_forget.candidates(uid, contact_id, note_id=note_id)
+
+
+@router.post("/contacts/{contact_id}/notes/{note_id}/forget")
+async def app_contact_note_forget(contact_id: int, note_id: int, req: ForgetIn,
+                                  p: Principal = Depends(require_principal)):
+    """The cascade with the memories the owner picked in the preview."""
+    uid = p.ensure_write(req.user_id)
+    _fact_note_guard(p, uid, note_id)
+    return await crm_forget.forget_fact(uid, contact_id, note_id=note_id, memory_ids=req.memory_ids)
+
+
+@router.get("/contacts/{contact_id}/facts/{fact_id}/audit")
+async def app_fact_audit(contact_id: int, fact_id: str, user_id: Optional[str] = None,
+                         p: Principal = Depends(require_principal)):
+    """Verification after a forget: hits per layer for the fact id (counts only)."""
+    uid = p.ensure_write(user_id)
+    if not crm_privacy.sensitive_allowed(p, None, uid):
+        raise ApiError(403, "crm.sensitive_denied", "owner in a personal context only")
+    return await crm_forget.audit(uid, contact_id, fact_id)
+
+
+@router.get("/monica-review")
+async def app_monica_review(status: Optional[str] = None, p: Principal = Depends(require_principal)):
+    """The facts the Monica sync read from chats: dry-run, written and waiting for review.
+    Owner only, personal context (they are the facts themselves)."""
+    from .matrix import monica_sync
+    if not crm_privacy.sensitive_allowed(p) or p.user_id != owner.user_id():
+        raise ApiError(403, "crm.sensitive_denied", "owner in a personal context only")
+    return {"rows": monica_sync.review_rows(status), "pending": monica_sync.pending_count()}
 
 
 class AskIn(BaseModel):

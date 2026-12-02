@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The brain-assist image carries ONLY ``packages/brain_core/{instance,netguard,dav}.py``
+"""The brain-assist image carries ONLY ``packages/brain_core/{instance,netguard,dav,crm_facts}.py``
 (Dockerfile: ``COPY packages/brain_core/instance.py /app/brain_core/instance.py``).
 The test environment puts the whole of ``packages/`` on the path, so an import
 of ``brain_core.scopes`` (or anything else of brain_core) passes every test and
@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 ASSIST = HERE.parent / "assist"
 CORE = HERE.parent.parent / "packages" / "brain_core"
 # The files the Dockerfile copies into /app/brain_core/ (one COPY line): keep this list equal to it.
-IMAGE_CORE = ("instance", "netguard", "dav")
+IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts")
 
 
 def _brain_core_imports(tree: ast.AST):

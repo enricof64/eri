@@ -274,9 +274,24 @@ async def crm_delete_note(user_id: str, note_id: int) -> dict:
     return await _req("DELETE", _m(f"/v1/crm/notes/{int(note_id)}"), params={"user_id": user_id}, timeout=20)
 
 
-async def contact(user_id: str, contact_id: int) -> dict:
-    return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"),
-                      params={"user_id": user_id})
+async def contact(user_id: str, contact_id: int, include_sensitive: bool = False) -> dict:
+    """The contact detail. Notes tagged `sensibile` (SPEC §190.4) are left out
+    unless `include_sensitive` — pass it only from `crm_privacy.sensitive_allowed`
+    (owner, private 1:1 / own app) or from the Monica sync itself."""
+    params: Dict[str, Any] = {"user_id": user_id}
+    if include_sensitive:
+        params["include_sensitive"] = "true"
+    return await _req("GET", _m(f"/v1/crm/contacts/{int(contact_id)}"), params=params)
+
+
+async def crm_patch_note(user_id: str, note_id: int, text: Optional[str] = None,
+                         tags: Optional[List[str]] = None) -> dict:
+    body: Dict[str, Any] = {"user_id": user_id}
+    if text is not None:
+        body["text"] = text
+    if tags is not None:
+        body["tags"] = tags
+    return await _req("PATCH", _m(f"/v1/crm/notes/{int(note_id)}"), json=body, timeout=20)
 
 
 async def location_current(user_id: str) -> dict:
@@ -328,6 +343,12 @@ async def document(doc_id: str, user_id: str, source: Optional[str] = None,
     if source:
         params["source"] = source
     return await _req("GET", f"{settings().rag_api}/v1/document", params=params, timeout=timeout)
+
+
+async def rag_delete_source(doc_id: str, source: str, user_id: str) -> dict:
+    """Remove ONE indexed source document (chunks + embeddings) of `user_id`."""
+    return await _req("DELETE", f"{settings().rag_api}/v1/source/{quote(doc_id, safe='')}",
+                      params={"source": source, "user_id": user_id}, timeout=30)
 
 
 # ── Projects of a space (SPEC §51-§52), read/written AS the person ─────────

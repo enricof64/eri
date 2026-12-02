@@ -131,6 +131,18 @@ class TestMonicaAttivita(_IngestCase):
         assert date_con_bob == ["2026-03-02", "2026-03-09"]
         assert date_con_bob[-1] == "2026-03-09"
 
+    def test_le_note_sensibili_non_entrano_nel_rag(self):
+        """SPEC §190.4: a fact note tagged `sensibile` stays in Monica only."""
+        from brain_core import crm_facts as cf
+        sens = cf.format_note("aaaaaaaaaaaa", "Mi ha detto il 2026-11-04 che SEGRETO-DI-PROVA", ["salute"],
+                              "whatsapp-1:1", "2026-11-04")
+        neutra = cf.format_note("bbbbbbbbbbbb", "Mi ha detto il 2026-11-04 che NOTA-NEUTRA", [],
+                                "whatsapp-1:1", "2026-11-04")
+        self.cycle(_FakeMonica(note=[{"body": sens}, {"body": neutra}, {"body": "nota normale"}]))
+        testo = self.doc("monica:2")["text"]
+        assert "SEGRETO-DI-PROVA" not in testo and "sensibile" not in testo
+        assert "NOTA-NEUTRA" in testo and "nota normale" in testo
+
     # -- stable doc_ids ------------------------------------------------------
 
     def test_due_cicli_stesso_doc_id_nessun_duplicato_nessuna_cancellazione(self):
