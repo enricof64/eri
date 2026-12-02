@@ -50,7 +50,8 @@ async def forward(rest: str, request: Request, p: Principal = Depends(require_pr
     params: Dict[str, Any] = {k: v for k, v in request.query_params.multi_items() if k not in ("as_user", "via")}
     params["as_user"] = p.user_id                      # the caller, never a parameter of the client
     params["via"] = "eri"
-    headers = {**brain._h(), **{k: v for k, v in request.headers.items() if k.lower() in _PASS_IN}}
+    headers = {**brain._h(), **{k: v for k, v in request.headers.items() if k.lower() in _PASS_IN},
+               "X-Wiki-Source": "app"}               # a person's own edit: the internal mount otherwise treats a write as the assistant's
     try:
         r = await http.client().request(request.method, brain._m(f"/v1/internal/wiki/{rest}"), params=params,
                                         content=body or None, headers=headers, timeout=TIMEOUT_S)

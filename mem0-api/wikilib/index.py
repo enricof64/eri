@@ -20,6 +20,11 @@ class PathTaken(Exception):
     """put_page: another page already holds (space, wiki, path)."""
 
 
+class IdTaken(Exception):
+    """put_page: the id belongs to a page in another space. An id never changes space (SEC V6-C1): the
+    row of one person's page is never overwritten by text that happens to carry its id."""
+
+
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _jl(v: Any, default: Any) -> Any:
@@ -73,6 +78,9 @@ class MemoryWikiIndex:
                         and p["path"] == row["path"] and p.get("deleted_at") is None
                         and row.get("deleted_at") is None):
                     raise PathTaken(row["path"])
+            cur = self.pages.get(row["id"])
+            if cur is not None and cur["space"] != row["space"]:
+                raise IdTaken(row["id"])
             self.pages[row["id"]] = copy.deepcopy({k: row.get(k) for k in PAGE_FIELDS})
 
     def get_page(self, pid: str) -> Optional[Dict[str, Any]]:
@@ -127,14 +135,25 @@ class MemoryWikiIndex:
                               "source": source, "conflict": bool(conflict), "at": at})
             return self._vid
 
-    def versions(self, page_id: str) -> List[Dict[str, Any]]:
+    def _owns(self, page_id: str, space: Optional[str]) -> bool:
+        """A version row is only ever read through the page that owns it: when `space` is given the page must live there."""
+        if space is None:
+            return True
+        p = self.pages.get(page_id)
+        return p is not None and p["space"] == space
+
+    def versions(self, page_id: str, space: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._lock:
+            if not self._owns(page_id, space):
+                return []
             rows = [v for v in self.vers if v["page_id"] == page_id]
             return [{k: v[k] for k in ("id", "rev", "who", "source", "conflict", "at")} | {"size": len(v["text"])}
                     for v in sorted(rows, key=lambda v: -v["id"])]
 
-    def get_version(self, page_id: str, vid: int) -> Optional[Dict[str, Any]]:
+    def get_version(self, page_id: str, vid: int, space: Optional[str] = None) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if not self._owns(page_id, space):
+                return None
             for v in self.vers:
                 if v["page_id"] == page_id and v["id"] == vid:
                     return copy.deepcopy(v)
@@ -223,6 +242,10 @@ class PgWikiIndex:
     # pages
     def put_page(self, row: Dict[str, Any]) -> None:
         def run(cur):
+            cur.execute("SELECT space FROM wiki_pages WHERE id=%s", (row["id"],))
+            held = cur.fetchone()
+            if held and held[0] != row["space"]:
+                raise IdTaken(row["id"])
             if row.get("deleted_at") is None:
                 cur.execute("SELECT id FROM wiki_pages WHERE space=%s AND wiki=%s AND path=%s "
                             "AND deleted_at IS NULL AND id<>%s", (row["space"], row["wiki"], row["path"], row["id"]))
@@ -236,11 +259,12 @@ class PgWikiIndex:
                     row.get("deleted_at"))
             cur.execute(
                 f"INSERT INTO wiki_pages ({_PCOLS}) VALUES ({','.join(['%s'] * 20)}) "
-                "ON CONFLICT (id) DO UPDATE SET space=EXCLUDED.space, wiki=EXCLUDED.wiki, path=EXCLUDED.path, "
+                "ON CONFLICT (id) DO UPDATE SET wiki=EXCLUDED.wiki, path=EXCLUDED.path, "
                 "title=EXCLUDED.title, hash=EXCLUDED.hash, rev=EXCLUDED.rev, updated=EXCLUDED.updated, "
                 "type=EXCLUDED.type, status=EXCLUDED.status, project_id=EXCLUDED.project_id, "
                 "graph=EXCLUDED.graph, ord=EXCLUDED.ord, aliases=EXCLUDED.aliases, tags=EXCLUDED.tags, "
-                "props=EXCLUDED.props, body=EXCLUDED.body, size=EXCLUDED.size, deleted_at=EXCLUDED.deleted_at",
+                "props=EXCLUDED.props, body=EXCLUDED.body, size=EXCLUDED.size, deleted_at=EXCLUDED.deleted_at "
+                "WHERE wiki_pages.space = EXCLUDED.space",           # race-proof twin of the check above: space never changes
                 vals)
         self._run(run)
 
@@ -312,18 +336,28 @@ class PgWikiIndex:
             return int(cur.fetchone()[0])
         return self._run(run)
 
-    def versions(self, page_id: str) -> List[Dict[str, Any]]:
+    def versions(self, page_id: str, space: Optional[str] = None) -> List[Dict[str, Any]]:
         def run(cur):
-            cur.execute("SELECT id, rev, who, source, conflict, at, LENGTH(text) FROM wiki_page_versions "
-                        "WHERE page_id=%s ORDER BY id DESC", (page_id,))
+            if space is None:
+                cur.execute("SELECT id, rev, who, source, conflict, at, LENGTH(text) FROM wiki_page_versions "
+                            "WHERE page_id=%s ORDER BY id DESC", (page_id,))
+            else:                       # never trust page_id alone: the page must live in the space the caller was checked against
+                cur.execute("SELECT v.id, v.rev, v.who, v.source, v.conflict, v.at, LENGTH(v.text) "
+                            "FROM wiki_page_versions v JOIN wiki_pages p ON p.id = v.page_id "
+                            "WHERE v.page_id=%s AND p.space=%s ORDER BY v.id DESC", (page_id, space))
             return [{"id": int(r[0]), "rev": int(r[1]), "who": r[2], "source": r[3], "conflict": bool(r[4]),
                      "at": int(r[5]), "size": int(r[6] or 0)} for r in cur.fetchall()]
         return self._run(run)
 
-    def get_version(self, page_id: str, vid: int) -> Optional[Dict[str, Any]]:
+    def get_version(self, page_id: str, vid: int, space: Optional[str] = None) -> Optional[Dict[str, Any]]:
         def run(cur):
-            cur.execute("SELECT id, page_id, rev, text, who, source, conflict, at FROM wiki_page_versions "
-                        "WHERE page_id=%s AND id=%s", (page_id, vid))
+            if space is None:
+                cur.execute("SELECT id, page_id, rev, text, who, source, conflict, at FROM wiki_page_versions "
+                            "WHERE page_id=%s AND id=%s", (page_id, vid))
+            else:
+                cur.execute("SELECT v.id, v.page_id, v.rev, v.text, v.who, v.source, v.conflict, v.at "
+                            "FROM wiki_page_versions v JOIN wiki_pages p ON p.id = v.page_id "
+                            "WHERE v.page_id=%s AND v.id=%s AND p.space=%s", (page_id, vid, space))
             r = cur.fetchone()
             return None if not r else {"id": int(r[0]), "page_id": r[1], "rev": int(r[2]), "text": r[3],
                                        "who": r[4], "source": r[5], "conflict": bool(r[6]), "at": int(r[7])}

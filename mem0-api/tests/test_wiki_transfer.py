@@ -71,13 +71,13 @@ def test_collision_goes_under_a_dated_folder_never_in_place(svc):
 
 def test_zip_safety(svc):
     z = zipped({"../evil.md": "x", "/abs.md": "x", ".obsidian/app.json": "{}", "__MACOSX/a.md": "x", ".git/c": "x",
-                "ok.md": "# ok", "pic.png": b"\x89PNG", "weird.exe": b"MZ", "huge.md": "z" * (600 * 1024)})
+                "ok.md": "# ok", "pic.png": b"\x89PNG\r\n\x1a\n", "weird.exe": b"MZ", "huge.md": "z" * (600 * 1024)})
     rep = T.import_zip(svc, ALICE, SP, "notes", z, dry_run=False)
     assert rep["pages"] == 2 and rep["assets"] == 1      # `/abs.md` is read as a relative path, `../evil.md` is dropped
     why = {s["path"]: s["why"] for s in rep["skipped"]}
     assert why["weird.exe"] == "unsupported_type" and why["huge.md"] == "too_large"
     assert sorted(p["path"] for p in svc.list_pages(ALICE, SP, "notes")) == ["abs.md", "ok.md"]
-    assert svc.vault.read_bytes(f"personal--alice/notes/_assets/pic.png") == b"\x89PNG"
+    assert svc.vault.read_bytes(f"personal--alice/notes/_assets/pic.png") == b"\x89PNG\r\n\x1a\n"
     assert err(T.import_zip, svc, ALICE, SP, "notes", b"not a zip").status == 422
     assert err(T.import_zip, svc, ALICE, SP, "notes", b"0" * (33 * 1024 * 1024)).status == 413
 

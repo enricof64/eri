@@ -24,7 +24,7 @@ from brain_core.scopes import spaces as sp
 
 from . import fm
 from .access import PROJECT_RE
-from .index import PathTaken
+from .index import IdTaken, PathTaken
 from .vault import (MAX_PAGE_BYTES, SLUG_RE, FsVault, MemVault, VaultError, clean_rel, pages_in, sha,
                     wiki_dir, space_dir)
 
@@ -40,6 +40,19 @@ _ULID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SECRET = re.compile(r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsbmcp_[A-Za-z0-9]{16,}|\bsk-[A-Za-z0-9]{20,}"
                      r"|\bAKIA[0-9A-Z]{16}\b|\bghp_[A-Za-z0-9]{30,}|\bxox[abp]-[A-Za-z0-9-]{20,})")
+
+
+
+def _has_secret(front: Dict[str, Any], body: str) -> bool:
+    """The assistant never writes a credential: not in the body, not in the title, tags, aliases or any other property."""
+    if _SECRET.search(body):
+        return True
+    for v in front.values():
+        for x in (v if isinstance(v, list) else [v]):
+            if isinstance(x, str) and _SECRET.search(x):
+                return True
+    return False
+
 
 BUILTIN_TEMPLATES: Dict[str, str] = {
     "note": "# {{title}}\n\n{{ask: What is this page about?}}\n",
@@ -289,6 +302,11 @@ class WikiService:
                 pid = payload["project_id"] or None
                 if pid is not None and (not PROJECT_RE.match(str(pid)) or not self.access.project_readable(act, pid)):
                     raise WikiError(404, "wiki.not_found", "project not found")
+                # write on BOTH ends: the project the wiki leaves (already checked above, kept explicit) and the one it
+                # joins; detaching it (None) lifts it to the whole work space, which takes a space-level write right
+                if (not self.access.can(act, space, w.get("project_id"), write=True)
+                        or not self.access.can(act, space, pid, write=True)):
+                    raise WikiError(403, "wiki.forbidden", "you cannot write in that project")
                 w["project_id"] = pid
             w["updated"] = self.clock()
             self._write_wiki_file(w)
@@ -306,8 +324,14 @@ class WikiService:
         if front_over:
             front.update(front_over)
         pid = str(front.get("id") or "").strip()
-        if not _ULID_RE.match(pid):
-            pid = (old or {}).get("id") or self._new_id()
+        if old and pid != old["id"]:
+            pid = old["id"]                      # a file never renames the page it already is (SEC V6-C1)
+        elif not _ULID_RE.match(pid):
+            pid = self._new_id()
+        elif not old:
+            held = self.index.get_page(pid)      # the id may be taken by a page elsewhere (trash included): never adopt it
+            if held and (held["space"], held["wiki"]) != (w["space"], w["slug"]):
+                pid = self._new_id()
         stem = path.rsplit("/", 1)[-1][:-3]
         if stem == "_index" and "/" in path:
             stem = path.rsplit("/", 2)[-2]
@@ -418,7 +442,7 @@ class WikiService:
                 old: Optional[Dict[str, Any]], *, source: str, who: str, old_path: Optional[str] = None,
                 rename_alias: bool = True) -> Dict[str, Any]:
         """Write `path` from (front, body) and index it. Caller holds the lock and has checked access."""
-        if source == "assistant" and _SECRET.search(body):
+        if source == "assistant" and _has_secret(front, body):
             raise WikiError(422, "wiki.secret", "the text looks like a secret or credential; not written")
         if len(body.encode("utf-8")) > MAX_PAGE_BYTES:
             raise WikiError(413, "wiki.too_large", "a page is at most 512 KiB")
@@ -642,6 +666,8 @@ class WikiService:
             pr = payload["project_id"] or ""
             if pr and (not PROJECT_RE.match(str(pr)) or not self.access.project_readable(act, str(pr))):
                 raise WikiError(404, "wiki.not_found", "project not found")
+            if pr and not self.access.can(act, w["space"], str(pr), write=True):
+                raise WikiError(403, "wiki.forbidden", "you cannot write in that project")   # a page is never hung on a project you only read
             f["project"] = pr
         if isinstance(payload.get("props"), dict):
             for k, v in payload["props"].items():
@@ -741,7 +767,7 @@ class WikiService:
             self._relink(row["space"])
             return public(self.index.get_page(pid), dest)
 
-    def duplicate_page(self, act, pid: str, title: Optional[str] = None) -> Dict[str, Any]:
+    def duplicate_page(self, act, pid: str, title: Optional[str] = None, *, source: str = "app") -> Dict[str, Any]:
         """A copy of one page (never of its children), next to the original: same folder, same text, tags, type, status
         and plain properties; no aliases (they belong to the original's name) and a fresh id. Title defaults to «<title> (copy)»."""
         with self.lock:
@@ -763,7 +789,7 @@ class WikiService:
             extra = {k: v for k, v in (row.get("props") or {}).items() if k not in fm.RESERVED}
             if extra:
                 payload["props"] = extra
-            return self.create_page(act, payload)
+            return self.create_page(act, payload, source=source)
 
     def _subtree(self, row: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not row["path"].endswith("/_index.md"):
@@ -818,8 +844,8 @@ class WikiService:
             d = wiki_dir(row["space"], row["wiki"])
             cur = self.vault.read(f"{d}/.trash/{row['id']}.md")
             if cur is None:                       # the file went missing: the last version has the text
-                vs = self.index.versions(row["id"])
-                v = self.index.get_version(row["id"], vs[0]["id"]) if vs else None
+                vs = self.index.versions(row["id"], row["space"])
+                v = self.index.get_version(row["id"], vs[0]["id"], row["space"]) if vs else None
                 text = v["text"] if v else fm.render({"id": row["id"], "title": row["title"]}, row["body"])
             else:
                 text = cur[0]
@@ -852,24 +878,24 @@ class WikiService:
     # ── versions ─────────────────────────────────────────────────────────────
     def versions(self, act, pid: str) -> List[Dict[str, Any]]:
         row, _w = self._page(act, pid)
-        return self.index.versions(row["id"])
+        return self.index.versions(row["id"], row["space"])
 
     def version(self, act, pid: str, vid: int) -> Dict[str, Any]:
         row, _w = self._page(act, pid)
-        v = self.index.get_version(row["id"], int(vid))
+        v = self.index.get_version(row["id"], int(vid), row["space"])
         if not v:
             raise WikiError(404, "wiki.not_found", "version not found")
         return v
 
     def diff(self, act, pid: str, a: int, b: Optional[int] = None) -> Dict[str, Any]:
         row, _w = self._page(act, pid)
-        va = self.index.get_version(row["id"], int(a))
+        va = self.index.get_version(row["id"], int(a), row["space"])
         if not va:
             raise WikiError(404, "wiki.not_found", "version not found")
         if b is None:
             vb_text, vb_label = fm.render(*self._front_body(row)), "current"
         else:
-            vb = self.index.get_version(row["id"], int(b))
+            vb = self.index.get_version(row["id"], int(b), row["space"])
             if not vb:
                 raise WikiError(404, "wiki.not_found", "version not found")
             vb_text, vb_label = vb["text"], str(vb["id"])
@@ -886,7 +912,7 @@ class WikiService:
         who = getattr(act, "user_id", "")
         with self.lock:
             row, w = self._page(act, pid, write=True)
-            v = self.index.get_version(row["id"], int(vid))
+            v = self.index.get_version(row["id"], int(vid), row["space"])
             if not v:
                 raise WikiError(404, "wiki.not_found", "version not found")
             front, body = fm.parse(v["text"])
@@ -1136,9 +1162,11 @@ class WikiService:
         del w
         return sorted(out.values(), key=lambda t: t["name"])
 
-    def save_template(self, act, space: str, slug: str, name: str, text: str) -> Dict[str, Any]:
+    def save_template(self, act, space: str, slug: str, name: str, text: str, *, source: str = "app") -> Dict[str, Any]:
         with self.lock:
             self._wiki(act, space, slug, write=True)
+            if source == "assistant" and _SECRET.search(text):
+                raise WikiError(422, "wiki.secret", "the text looks like a secret or credential; not written")
             n = fm.slugify(name)
             if not n or len(text.encode("utf-8")) > MAX_PAGE_BYTES:
                 raise WikiError(422, "wiki.bad_template", "name and text (at most 512 KiB)")
@@ -1350,6 +1378,11 @@ class WikiService:
             moved_from = None
             if not old and _ULID_RE.match(fid) and fid in by_id and by_id[fid]["wiki"] == w["slug"]:
                 old, moved_from = by_id[fid], by_id[fid]["path"]
+            if _ULID_RE.match(fid) and not (old and old["id"] == fid):
+                held = self.index.get_page(fid)                         # an id owned elsewhere is never adopted (SEC V6-C1)
+                if held and (held["space"], held["wiki"]) != (w["space"], w["slug"]):
+                    front.pop("id", None)
+                    fid = ""
             if old and not moved_from and _ULID_RE.match(fid) and fid != old["id"]:
                 self.index.put_page(dict(old, deleted_at=self.clock()))   # another page now lives at this path
                 old = None
@@ -1360,14 +1393,14 @@ class WikiService:
                 text = fm.render(self._stamp(w, f2, row), body)
                 row["hash"] = sha(text)
                 self.vault.write(f"{d}/{rel}", text)
-            elif not _ULID_RE.match(fid):                                # an external file without an id: stamp it
+            elif row["id"] != fid:                                       # an external file without a usable id: stamp it
                 f2 = self._stamp(w, f2, row)
                 text = fm.render(f2, body)
                 row["hash"], row["size"] = sha(text), len(text.encode("utf-8"))
                 self.vault.write(f"{d}/{rel}", text)
             try:
                 self.index.put_page(row)
-            except PathTaken:
+            except (PathTaken, IdTaken):
                 continue
             seen_ids.add(row["id"])
             self._rag_push(row)

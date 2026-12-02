@@ -67,6 +67,12 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
     def svc() -> WikiService:
         return get_service()
 
+    def source_of(header: str) -> str:
+        """Who is writing. The public mount is a person ("app"). The internal mount defaults to **"assistant"** (the secret guard
+        applies, SEC V6-H2): only brain-assist's pass-through for the apps, which forwards a person's own edit and never lets the
+        client set headers, says `X-Wiki-Source: app`."""
+        return "app" if (not internal or str(header or "").strip().lower() == "app") else "assistant"
+
     def page_resp(page: Dict[str, Any], status: int = 200) -> JSONResponse:
         return JSONResponse(page, status_code=status, headers={"ETag": page.get("etag", "")})
 
@@ -113,8 +119,9 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
 
     @router.put(B + "/wikis/{space}/{slug}/templates/{name}")
     @guarded
-    def put_template(space: str, slug: str, name: str, d: Dict[str, Any] = Body(...), act=Depends(any_actor)):
-        return svc().save_template(act, space, slug, name, str(d.get("text") or ""))
+    def put_template(space: str, slug: str, name: str, d: Dict[str, Any] = Body(...), act=Depends(any_actor),
+                     x_wiki_source: str = Header("")):
+        return svc().save_template(act, space, slug, name, str(d.get("text") or ""), source=source_of(x_wiki_source))
 
     @router.post(B + "/wikis/{space}/{slug}/daily")
     @guarded
@@ -155,8 +162,8 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
 
     @router.post(f"{B}/pages", status_code=201)
     @guarded
-    def create_page(d: Dict[str, Any] = Body(...), act=Depends(any_actor)):
-        return page_resp(svc().create_page(act, d, source=str(d.get("source") or "app") if internal else "app"), 201)
+    def create_page(d: Dict[str, Any] = Body(...), act=Depends(any_actor), x_wiki_source: str = Header("")):
+        return page_resp(svc().create_page(act, d, source=source_of(x_wiki_source)), 201)
 
     @router.get(B + "/page/{pid}")
     @guarded
@@ -168,10 +175,11 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
 
     @router.put(B + "/page/{pid}")
     @guarded
-    def put_page(pid: str, d: Dict[str, Any] = Body(...), act=Depends(any_actor), if_match: str = Header("")):
+    def put_page(pid: str, d: Dict[str, Any] = Body(...), act=Depends(any_actor), if_match: str = Header(""),
+                 x_wiki_source: str = Header("")):
         if not if_match.strip():
             raise WikiError(428, "wiki.precondition_required", "send If-Match: <rev> (the rev you read)")
-        return page_resp(svc().update_page(act, pid, d, if_match))
+        return page_resp(svc().update_page(act, pid, d, if_match, source=source_of(x_wiki_source)))
 
     @router.post(B + "/page/{pid}/edit")
     @guarded
@@ -186,8 +194,9 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
 
     @router.post(B + "/page/{pid}/duplicate", status_code=201)
     @guarded
-    def duplicate_page(pid: str, d: Dict[str, Any] = Body(default={}), act=Depends(any_actor)):
-        return page_resp(svc().duplicate_page(act, pid, str((d or {}).get("title") or "")), 201)
+    def duplicate_page(pid: str, d: Dict[str, Any] = Body(default={}), act=Depends(any_actor),
+                       x_wiki_source: str = Header("")):
+        return page_resp(svc().duplicate_page(act, pid, str((d or {}).get("title") or ""), source=source_of(x_wiki_source)), 201)
 
     @router.delete(B + "/page/{pid}", status_code=204)
     @guarded
@@ -264,8 +273,12 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
         """Opt-in two-way mirror with a folder (WIKI_MIRROR_DIR); dry run unless told otherwise (SPEC §806.10)."""
         from . import mirror as _m
         s = svc()
-        s._wiki(act, space, slug, write=True)
-        return _m.mirror(s.vault, space, slug, os.getenv("WIKI_MIRROR_DIR", ""), dry_run=dry_run)
+        with s.lock:                                  # the same lock as every wiki write: no sync in the middle of an edit
+            w = s._wiki(act, space, slug, write=True)
+            report = _m.mirror(s.vault, space, slug, os.getenv("WIKI_MIRROR_DIR", ""), dry_run=dry_run)
+            if not dry_run:
+                report["scan"] = s._scan(w, force=False)    # what the folder brought in reaches the index now, not at the next tick
+        return report
 
     # -- search, views, project hub ----------------------------------------------
     @router.get(f"{B}/search")

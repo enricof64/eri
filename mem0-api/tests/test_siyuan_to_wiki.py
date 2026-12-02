@@ -97,8 +97,8 @@ class FakeSiYuan:
 def assets(tmp_path):
     d = tmp_path / "assets"
     d.mkdir()
-    (d / "image-1.png").write_bytes(b"\x89PNGfake1")
-    (d / "image-2.jpeg").write_bytes(b"\xff\xd8fake2")
+    (d / "image-1.png").write_bytes(b"\x89PNG\r\n\x1a\nfake1")
+    (d / "image-2.jpeg").write_bytes(b"\xff\xd8\xfffake2")
     (d / "doc.pdf").write_bytes(b"%PDF-fake")
     (d / "clip.mp4").write_bytes(b"video")
     (d / "not-touched.png").write_bytes(b"x")
@@ -262,7 +262,7 @@ def test_import_hierarchy_ids_dates_assets_and_idempotency(env):
     assert "_assets/siyuan/image-1.png" in full["body"] and "![x](assets/not-touched.png)" in full["body"]
     assert env.svc.get_page(ALICE, got[B]["id"])["body"].strip() == "Beta body `code`"
     assert [o["resolved"] for o in env.svc.outgoing(ALICE, got[A]["id"])] == [True, True]
-    assert env.client.get("/v1/wiki/wikis/personal:alice/notes/assets/siyuan/image-1.png", headers={"X-User": "alice"}).content == b"\x89PNGfake1"
+    assert env.client.get("/v1/wiki/wikis/personal:alice/notes/assets/siyuan/image-1.png", headers={"X-User": "alice"}).content == b"\x89PNG\r\n\x1a\nfake1"
     assert env.client.get("/v1/wiki/wikis/personal:alice/notes/assets/siyuan/doc.pdf", headers={"X-User": "alice"}).status_code == 200
     tree = env.svc.tree(ALICE, "personal:alice", "notes")
     top = [n["title"] for n in tree]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from typing import Any, Dict, List, Optional
 
 from . import fm
@@ -34,7 +35,7 @@ def is_fuse(path: str, mounts: Optional[str] = None) -> bool:
     try:
         text = mounts if mounts is not None else open("/proc/mounts", encoding="utf-8").read()
     except OSError:
-        return False
+        return True                      # fail closed: a filesystem we cannot identify is treated as the forbidden kind
     best, kind = "", ""
     for ln in text.splitlines():
         parts = ln.split()
@@ -58,8 +59,13 @@ def _local_files(root: str) -> Dict[str, bytes]:
             if rel.endswith(".md") or asset_type(rel):
                 if len(out) >= MAX_FILES:
                     return out
-                with open(full, "rb") as f:
-                    out[rel] = f.read(21 * 1024 * 1024)
+                try:
+                    fd = os.open(full, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                except OSError:
+                    continue
+                with os.fdopen(fd, "rb") as f:
+                    if stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        out[rel] = f.read(21 * 1024 * 1024)
     return out
 
 
@@ -91,7 +97,9 @@ def mirror(vault: FsVault, space: str, slug: str, base_dir: str, *, dry_run: boo
     target = os.path.join(os.path.realpath(base_dir), space_dir(space), slug)
     if os.path.realpath(target) != target and os.path.lexists(target):
         raise WikiError(422, "wiki.mirror_path", "the mirror path is a link")
-    os.makedirs(target, exist_ok=True)
+    _safe_base = os.path.realpath(base_dir)
+    os.makedirs(_safe_base, exist_ok=True)
+    _safe_dir(_safe_base, os.path.join(target, STATE))
     state_path = os.path.join(target, STATE)
     try:
         base: Dict[str, str] = json.load(open(state_path, encoding="utf-8")).get("files", {})
@@ -124,7 +132,7 @@ def mirror(vault: FsVault, space: str, slug: str, base_dir: str, *, dry_run: boo
     if dry_run:
         return report
     for rel in plan["to_folder"]:
-        _write(os.path.join(target, rel), v[rel])
+        _write(os.path.join(target, rel), v[rel], target)
     for rel in plan["to_vault"]:
         try:
             clean_rel(rel)
@@ -137,23 +145,52 @@ def mirror(vault: FsVault, space: str, slug: str, base_dir: str, *, dry_run: boo
     for rel in plan["conflicts"]:
         keep = os.path.join(target, rel[:-3] + f".conflict-{sha(f[rel].decode('utf-8', 'replace'))[:8]}.md") \
             if rel.endswith(".md") else os.path.join(target, rel + ".conflict")
-        _write(keep, f[rel])
-        _write(os.path.join(target, rel), v[rel])
+        _write(keep, f[rel], target)
+        _write(os.path.join(target, rel), v[rel], target)
     new_state = {}
     for rel in set(v) | set(f):
         src = v.get(rel) if rel in plan["to_folder"] or rel in plan["conflicts"] else f.get(rel, v.get(rel))
         if src is not None:
             new_state[rel] = sha(src.decode("utf-8", "replace")) if rel.endswith(".md") else __import__("hashlib").sha256(src).hexdigest()
-    _write(state_path, json.dumps({"files": new_state}, indent=1).encode())
+    _write(state_path, json.dumps({"files": new_state}, indent=1).encode(), target)
     return report
 
 
-def _write(path: str, data: bytes) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.tmp-{os.getpid()}"
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-    os.replace(tmp, path)
+def _safe_dir(root: str, path: str) -> str:
+    """Create the folders of `path` under `root` one component at a time, refusing any link on the way (FsVault's rule)."""
+    rel = os.path.relpath(os.path.dirname(path), root)
+    cur = root
+    for part in ([] if rel == "." else rel.split(os.sep)):
+        cur = os.path.join(cur, part)
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            os.mkdir(cur, 0o750)
+            continue
+        if not stat.S_ISDIR(st.st_mode):             # a symlink (or a file) where a folder must be
+            raise WikiError(422, "wiki.mirror_path", "the mirror folder contains a link or a file where a folder is expected")
+    return cur
+
+
+def _write(path: str, data: bytes, root: Optional[str] = None) -> None:
+    root = root or os.path.dirname(path)
+    if os.path.relpath(path, root).startswith(".."):
+        raise WikiError(422, "wiki.mirror_path", "the path leaves the mirror folder")
+    d = _safe_dir(root, path)
+    if os.path.islink(path):
+        raise WikiError(422, "wiki.mirror_path", "the mirror path is a link")
+    tmp = os.path.join(d, f".tmp-{os.getpid()}-{os.urandom(6).hex()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o640)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 __all__ = ["mirror", "is_fuse", "fm"]

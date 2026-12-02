@@ -13,9 +13,14 @@ import io
 import json
 import os
 import re
+import struct
+import threading
 import time
 import zipfile
+import zlib
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import asyncio
 
 from fastapi import Body, Depends, Query, Request, Response
 
@@ -26,6 +31,11 @@ from .vault import MAX_PAGE_BYTES, VaultError, clean_rel, wiki_dir
 MAX_ENTRIES = 5000
 MAX_UNCOMPRESSED = 64 * 1024 * 1024
 MAX_ZIP = 32 * 1024 * 1024
+MAX_PDF = 32 * 1024 * 1024                       # a PDF to OCR
+MAX_ENTRY = 21 * 1024 * 1024                     # one decompressed zip entry (an attachment is at most 20 MiB)
+MAX_RATIO = 200                                  # decompressed bytes per compressed byte: more is a bomb, not a notebook
+OCR_SLOTS = threading.BoundedSemaphore(2)        # at most two OCR calls at once for the whole server (ocr-proxy is shared)
+OCR_TIMEOUT = 180.0
 ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".pdf": "application/pdf"}          # no svg: it can carry script
 _SKIP_TOP = {"__MACOSX"}
@@ -72,6 +82,41 @@ def upload_asset(svc: WikiService, act, space: str, slug: str, data: bytes, file
 
 def asset_type(name: str) -> Optional[str]:
     return ASSET_TYPES.get(os.path.splitext(name)[1].lower())
+
+
+def asset_matches(name: str, blob: bytes) -> bool:
+    """The bytes are what the extension says (the same rule as `upload_asset`, which sniffs): a `.png` that is HTML is refused."""
+    ext = os.path.splitext(name)[1].lower()
+    if ext == ".pdf":
+        return blob.startswith(b"%PDF-")
+    kind = sniff_image(blob)
+    return bool(kind) and kind[0] == {".jpeg": ".jpg"}.get(ext, ext)
+
+
+def authorize(svc: WikiService, act, space: str, slug: str, *, create: bool = False) -> Dict[str, Any]:
+    """The first statement of every import: write access to the wiki, before one byte of the body is read or parsed.
+    `create`: the wiki may not exist yet (PDF-as-wiki), then write access to the space is what counts."""
+    if create and svc.index.get_wiki(space, slug) is None:
+        if not svc.access.can(act, space, None, write=True):
+            if svc.access.can(act, space, None):
+                raise WikiError(403, "wiki.forbidden", "you can read this space but not change it")
+            raise WikiError(404, "wiki.not_found", "space not found")
+        return {}
+    return svc._wiki(act, space, slug, write=True)
+
+
+async def read_body(request: Request, cap: int, what: str) -> bytes:
+    """The request body with a hard cap: refuses on the declared length, and again while streaming (a lying or absent
+    Content-Length never buffers more than `cap`)."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > cap:
+        raise WikiError(413, "wiki.too_large", f"{what} is at most {cap // (1024 * 1024)} MiB")
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > cap:
+            raise WikiError(413, "wiki.too_large", f"{what} is at most {cap // (1024 * 1024)} MiB")
+    return bytes(buf)
 
 
 # ── export ───────────────────────────────────────────────────────────────────
@@ -124,25 +169,51 @@ def clean_siyuan(text: str) -> str:
     return "\n".join(out)
 
 
+def _declared_entries(data: bytes) -> int:
+    """Entry count from the end-of-central-directory record, read before the zip is parsed (parsing a million-entry directory is itself the cost)."""
+    at = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+    if at < 0 or len(data) < at + 22:
+        return 0
+    return struct.unpack("<H", data[at + 10:at + 12])[0]
+
+
 def _entries(data: bytes) -> List[Tuple[str, bytes]]:
     if len(data) > MAX_ZIP:
         raise WikiError(413, "wiki.too_large", "the zip is too large (32 MiB)")
+    if _declared_entries(data) > MAX_ENTRIES:                      # 0xFFFF (zip64) is over the cap as well
+        raise WikiError(413, "wiki.too_large", "the zip has too many files")
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise WikiError(422, "wiki.bad_zip", "not a zip file")
-    infos = z.infolist()
-    if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_UNCOMPRESSED:
-        raise WikiError(413, "wiki.too_large", "the zip has too many or too large files")
     out: List[Tuple[str, bytes]] = []
-    for i in infos:
-        if i.is_dir() or ((i.external_attr >> 16) & 0o170000) == 0o120000:      # directories, symlinks
-            continue
-        name = i.filename.replace("\\", "/").lstrip("/")
-        parts = name.split("/")
-        if any(p in ("", ".", "..") or p.startswith(".") for p in parts) or parts[0] in _SKIP_TOP:
-            continue
-        out.append((name, z.read(i)))
+    total, ceiling = 0, min(MAX_UNCOMPRESSED, MAX_RATIO * max(len(data), 1) + 1024 * 1024)
+    with z:
+        infos = z.infolist()
+        if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_UNCOMPRESSED:
+            raise WikiError(413, "wiki.too_large", "the zip has too many or too large files")
+        for i in infos:
+            if i.is_dir() or ((i.external_attr >> 16) & 0o170000) == 0o120000:      # directories, symlinks
+                continue
+            name = i.filename.replace("\\", "/").lstrip("/")
+            parts = name.split("/")
+            if any(p in ("", ".", "..") or p.startswith(".") for p in parts) or parts[0] in _SKIP_TOP:
+                continue
+            # the declared sizes are the archive's own claim: count what really comes out, chunk by chunk
+            buf = bytearray()
+            try:
+                with z.open(i) as fh:
+                    while True:
+                        chunk = fh.read(64 * 1024)
+                        if not chunk:
+                            break
+                        buf += chunk
+                        total += len(chunk)
+                        if len(buf) > MAX_ENTRY or total > ceiling:
+                            raise WikiError(413, "wiki.too_large", "the zip expands to too much data")
+            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError, OSError):
+                raise WikiError(422, "wiki.bad_zip", "the zip is damaged, encrypted or uses an unsupported method")
+            out.append((name, bytes(buf)))
     return out
 
 
@@ -156,8 +227,8 @@ def _strip_root(entries: List[Tuple[str, bytes]]) -> List[Tuple[str, bytes]]:
 
 def import_zip(svc: WikiService, act, space: str, slug: str, data: bytes, *, dry_run: bool = True,
                flavor: str = "obsidian") -> Dict[str, Any]:
+    w = authorize(svc, act, space, slug)                 # before the zip is even opened
     entries = _strip_root(_entries(data))
-    w = svc._wiki(act, space, slug, write=True)
     existing = {p["path"] for p in svc.index.list_pages(space, slug)}
     pages: List[Tuple[str, str]] = []
     assets: List[Tuple[str, bytes]] = []
@@ -171,7 +242,10 @@ def import_zip(svc: WikiService, act, space: str, slug: str, data: bytes, *, dry
             text = blob.decode("utf-8", "replace")
             pages.append((name, clean_siyuan(text) if flavor == "siyuan" else text))
         elif asset_type(name):
-            assets.append((name, blob))
+            if asset_matches(name, blob):
+                assets.append((name, blob))
+            else:
+                skipped.append({"path": name, "why": "bad_asset"})      # the bytes are not what the extension claims
         elif low.endswith((".view.yml", ".canvas", ".base")) or name.startswith("_"):
             skipped.append({"path": name, "why": "not_imported"})
         else:
@@ -190,7 +264,7 @@ def import_zip(svc: WikiService, act, space: str, slug: str, data: bytes, *, dry
     if dry_run:
         return report
     with svc.lock:
-        ids_taken = {p["id"] for p in svc.index.list_pages(space)}
+        batch_ids: set = set()
         d = wiki_dir(space, slug)
         for name, blob in assets:
             try:
@@ -200,8 +274,12 @@ def import_zip(svc: WikiService, act, space: str, slug: str, data: bytes, *, dry
         for name, text in pages:
             front, body = fm.parse(text)
             fid = str(front.get("id") or "")
-            if fid in ids_taken or not _ULID_RE.match(fid):
-                front.pop("id", None)                    # a fresh id: never two pages with one id
+            # an id from the file is kept only when NO page anywhere holds it (any space, the trash included): ids are the
+            # key of the page's whole history, so a file can never name an existing page (SEC V6-C1). A fresh ULID otherwise.
+            if not _ULID_RE.match(fid) or fid in batch_ids or svc.index.get_page(fid) is not None:
+                front.pop("id", None)
+            else:
+                batch_ids.add(fid)
             if w["kind"] == "reference" or w["graph"] == "exclude":
                 front["graph"] = False
             try:
@@ -216,6 +294,7 @@ def import_zip(svc: WikiService, act, space: str, slug: str, data: bytes, *, dry
 def import_siyuan_notebook(svc: WikiService, act, space: str, slug: str, box: str,
                            fetch: Callable[[str], List[Tuple[str, str]]], *, dry_run: bool = True) -> Dict[str, Any]:
     """`fetch(box)` → [(human path `/A/B`, Markdown)]: the read-only SiYuan connector. The notebook becomes a wiki."""
+    authorize(svc, act, space, slug)
     if not _SIYUAN_BOX.match(box or ""):
         raise WikiError(422, "wiki.bad_box", "notebook id looks like 20240101120000-abcdefg")
     docs = fetch(box)
@@ -224,7 +303,8 @@ def import_siyuan_notebook(svc: WikiService, act, space: str, slug: str, box: st
         for hpath, md in docs:
             parts = [fm.slugify(p, "page") for p in hpath.strip("/").split("/") if p]
             if parts:
-                z.writestr("/".join(parts) + ".md", f"---\ntitle: {hpath.strip('/').split('/')[-1]}\n---\n" + md)
+                title = re.sub(r"\s+", " ", hpath.strip("/").split("/")[-1]).strip()[:200] or "Untitled"
+                z.writestr("/".join(parts) + ".md", fm.render({"title": title}, md))     # quoted by the dumper: never raw YAML
     return import_zip(svc, act, space, slug, buf.getvalue(), dry_run=dry_run, flavor="siyuan")
 
 
@@ -232,11 +312,19 @@ def import_pdf(svc: WikiService, act, space: str, slug: str, data: bytes, filena
                ocr: Callable[[bytes, str], str], dry_run: bool = True) -> Dict[str, Any]:
     """PDF as a wiki (a manual, a handbook): OCR, split by headings into pages, original kept as an attachment.
     The wiki is `reference` and its pages `graph: false` (SPEC §808.4)."""
+    authorize(svc, act, space, slug, create=True)        # first: no OCR, not even a dry run, for someone who cannot write here
+    if len(data) > MAX_PDF:
+        raise WikiError(413, "wiki.too_large", "a PDF is at most 32 MiB")
     if not data.startswith(b"%PDF"):
         raise WikiError(422, "wiki.bad_pdf", "not a PDF file")
     if ocr is None:
         raise WikiError(503, "wiki.no_ocr", "OCR is not configured on this server")
-    text = ocr(data, filename or "document.pdf") or ""
+    if not OCR_SLOTS.acquire(blocking=False):
+        raise WikiError(429, "wiki.busy", "the OCR service is busy: try again in a few minutes")
+    try:
+        text = ocr(data, filename or "document.pdf") or ""
+    finally:
+        OCR_SLOTS.release()
     chunks = split_text(text, title or "Manual")
     report = {"dry_run": dry_run, "pages": len(chunks), "reference": True, "titles": [c[0] for c in chunks][:50]}
     if dry_run:
@@ -282,7 +370,7 @@ def split_text(text: str, fallback: str) -> List[Tuple[str, str]]:
     return [(f"{fallback} - part {i + 1}", b) for i, b in enumerate(blocks)]
 
 
-def http_ocr(url: str, timeout: float = 600.0) -> Callable[[bytes, str], str]:
+def http_ocr(url: str, timeout: float = OCR_TIMEOUT) -> Callable[[bytes, str], str]:
     """OCR through `ocr-proxy` (SPEC §OCR topology). `url` is the configured base URL only, never a user value."""
     def run(data: bytes, filename: str) -> str:
         import httpx
@@ -307,15 +395,21 @@ def add_routes(router, guarded, B: str, svc: Callable[[], WikiService], any_acto
     @guarded
     async def import_(space: str, slug: str, request: Request, dry_run: bool = Query(True),
                       flavor: str = Query("obsidian"), act=Depends(any_actor)):
-        data = await request.body()
-        return import_zip(svc(), act, space, slug, data, dry_run=dry_run, flavor="siyuan" if flavor == "siyuan" else "obsidian")
+        s = svc()
+        await asyncio.to_thread(authorize, s, act, space, slug)      # before the body is read
+        data = await read_body(request, MAX_ZIP, "a zip")
+        return await asyncio.to_thread(import_zip, s, act, space, slug, data, dry_run=dry_run,
+                                       flavor="siyuan" if flavor == "siyuan" else "obsidian")
 
     @router.post(B + "/wikis/{space}/{slug}/import-pdf")
     @guarded
     async def import_pdf_(space: str, slug: str, request: Request, dry_run: bool = Query(True),
                           filename: str = Query("document.pdf"), title: str = Query(""), act=Depends(any_actor)):
-        data = await request.body()
-        return import_pdf(svc(), act, space, slug, data, filename, title, ocr=svc().ocr, dry_run=dry_run)
+        s = svc()
+        await asyncio.to_thread(authorize, s, act, space, slug, create=True)
+        data = await read_body(request, MAX_PDF, "a PDF")
+        # OCR is a blocking HTTP call of minutes: never on the event loop that serves everyone else
+        return await asyncio.to_thread(import_pdf, s, act, space, slug, data, filename, title, ocr=s.ocr, dry_run=dry_run)
 
     @router.post(B + "/wikis/{space}/{slug}/import-siyuan")
     @guarded
@@ -331,11 +425,10 @@ def add_routes(router, guarded, B: str, svc: Callable[[], WikiService], any_acto
     @guarded
     async def upload(space: str, slug: str, request: Request, filename: str = Query("", max_length=200),
                      act=Depends(any_actor)):
-        declared = request.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > MAX_UPLOAD + 1024:
-            raise WikiError(413, "wiki.too_large", "a picture is at most 10 MiB")
-        data = await request.body()
-        return upload_asset(svc(), act, space, slug, data, filename)
+        s = svc()
+        await asyncio.to_thread(authorize, s, act, space, slug)
+        data = await read_body(request, MAX_UPLOAD + 1024, "a picture")
+        return upload_asset(s, act, space, slug, data, filename)
 
     @router.get(B + "/wikis/{space}/{slug}/assets/{path:path}")
     @guarded
