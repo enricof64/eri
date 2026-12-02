@@ -107,7 +107,8 @@ MAX_REPEAT = 20
 KNOWN_EXPECT = frozenset({
     "numbers", "not_numbers", "contains", "not_contains", "tools", "tools_any", "called", "no_tools",
     "no_tools_at_all", "agent", "clarify", "args", "args_valid", "any_of", "packs", "router_preload",
-    "max_ms", "max_steps", "max_chars", "lang", "denied", "no_writes", "max_calls", "strict_tools", "_doc"})
+    "max_ms", "max_steps", "max_chars", "lang", "denied", "no_writes", "max_calls", "strict_tools", "_doc",
+    "consult_tools", "consult_args", "consult_asks"})
 LANGS = ("it", "en", "fr")
 
 
@@ -369,6 +370,25 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
             ("called, arguments not recorded (run predates device-action capture)"
              if tool in tools and "device_actions" not in out else "not called") if call is None else (f"{', '.join(bad)}: got {json.dumps({k: got.get(k) for k in bad}, ensure_ascii=False)}"
                                                if bad else ""))
+    # SPEC §154.13: the calls the consulted specialists made (every turn of a `consult_session` case)
+    cc = [c for c in out.get("consult_calls") or [] if isinstance(c, dict)]
+    for t in exp.get("consult_tools") or []:
+        ok = any(c.get("name") == t for c in cc)
+        add(f"specialist called {t}", ok, "" if ok else f"called: {[c.get('name') for c in cc] or 'none'}")
+    for tool, want in (exp.get("consult_args") or {}).items():
+        # ANY call of the tool with these arguments counts: a specialist may try the tool before it asks
+        mine = [c for c in cc if c.get("name") == tool]
+        good = [c for c in mine if isinstance(c.get("args"), dict)
+                and not [k for k, v in (want or {}).items() if not _arg_ok(c["args"], k, v)]]
+        last = (mine[-1].get("args") if mine and isinstance(mine[-1].get("args"), dict) else {})
+        bad = [k for k, v in (want or {}).items() if not _arg_ok(last, k, v)]
+        add(f"specialist args {tool}", bool(good),
+            "not called" if not mine else (f"{', '.join(bad)}: got {json.dumps({k: last.get(k) for k in bad}, ensure_ascii=False)}" if bad else ""))
+    if "consult_asks" in exp:
+        n = sum(1 for c in cc if c.get("name") == "ask_caller")
+        lim = exp["consult_asks"] if isinstance(exp["consult_asks"], dict) else {"min": exp["consult_asks"], "max": exp["consult_asks"]}
+        ok = int(lim.get("min", 0)) <= n <= int(lim.get("max", 99))
+        add("questions back", ok, f"{n} ask_caller call(s), wanted {lim}")
     if "args_valid" in exp:
         errs = [f"{c.get('name')}: {'; '.join(c['errors'])}" for c in calls if c.get("errors")]
         ok = (not errs) == bool(exp["args_valid"])

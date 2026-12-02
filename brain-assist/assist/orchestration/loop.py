@@ -26,7 +26,7 @@ from ..agents import consult as consult_mod
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .context import _compact_turn, _for_llm, _max_tokens, _thought_echo, _tool_images_message, _usage_after
 from .state import DeltaCb, STATUS_TEXT, Session, StatusCb, TurnResult, TurnState, _confirm_text, log
-from .tooling import _agent_ok, _device_guard, _device_requests, _pack_call, _parse_args, _refuse, _reject_args, _shown
+from .tooling import short_name, _agent_ok, _device_guard, _device_requests, _pack_call, _parse_args, _refuse, _reject_args, _shown
 
 
 _BACKGROUND: set = set()
@@ -409,6 +409,15 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 if not c.get("id"):
                     c["id"] = "call_" + uuid.uuid4().hex[:12]
             bad: Dict[str, str] = {}
+            _offered = {(t.get("function") or {}).get("name") for t in st.tools}
+            for c in calls:
+                # a server tool the model called without its `mcp__<server>__` prefix (SPEC §154.13): the one
+                # OFFERED tool it ends with, instead of a refusal the model repeats until the loop guard stops it
+                _n = (c.get("function") or {}).get("name") or ""
+                if _n and _n not in _offered and _n not in sess.device_tools:
+                    _full = short_name({k: 1 for k in _offered if k}, _n)
+                    if _full:
+                        c["function"]["name"] = _full
             for c in calls:
                 _a, why = _parse_args(c)
                 if why:

@@ -236,6 +236,15 @@ def _settle_idempotency(key: str, ctx: ToolContext, confirm_before: Any, outcome
         log.exception("idempotency: claim not settled")
 
 
+def short_name(extra: Dict[str, Any], name: str) -> Optional[str]:
+    """A server tool called without its `mcp__<server>__` / `oapi__<server>__` prefix (a model that shortened
+    it): the ONE tool of this turn whose name ends with `__<name>`; None when none or several fit (SPEC §154.13)."""
+    if not name or "__" in name:
+        return None
+    hit = [k for k in extra if k.endswith("__" + name)]
+    return hit[0] if len(hit) == 1 else None
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
@@ -244,6 +253,9 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     args, why = _parse_args(call)
     if why:
         return await _reject_args(ctx, call, why)
+    rec = (ctx.channel or {}).get("eval_consult_calls")
+    if rec is not None and (ctx.channel or {}).get("consult"):
+        rec.append({"name": name, "args": args})    # SPEC §154.13: what a specialist called in an eval turn
     if ctx.packs is not None:
         if name == packs_mod.USE:
             return await _use_tool(ctx, call, args)

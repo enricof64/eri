@@ -1,0 +1,222 @@
+{
+ "name": "consult",
+ "_doc": "SPEC §154.13: ask-back flows of the consulted fiscal specialists (ERI Fiscale Italia / Francia), run through ERI's own turn. Case = `turns` (the first message: the specialist lacks a fact and should ask ONE question) then `question` (the answer). `consult_session` keeps the specialist session across the turns of the case; `fixtures` answer the specialists' read-only tools, so the figures are deterministic. Read-only like every eval turn. Scores: the specialist asked (`consult_asks`), called the right tool with the right arguments (`consult_tools`, `consult_args`), the final answer is right and is not a question.",
+ "client": "chat",
+ "cases": [
+  {
+   "id": "it-ask-then-answer",
+   "category": "italia",
+   "consult_session": true,
+   "question": "Sono un consulente informatico, ATECO 62.20.10, e' il mio primo anno di attivita' e non ho versato contributi INPS.",
+   "turns": [
+    "Sono in regime forfettario e ho fatturato 40.000 euro quest'anno: quanto pago di imposta sostitutiva?"
+   ],
+   "allow_tools": [
+    "mcp__fisco__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco__cerca_norma": "Art. 1, commi 54-89, L. 190/2014 (vigente): regime forfettario, ricavi fino a 85.000 euro. Il reddito imponibile si ottiene applicando ai ricavi il coefficiente di redditivita' del codice ATECO (attivita' professionali, informatica ATECO 62: 67%). Imposta sostitutiva 15%; aliquota ridotta al 5% per i primi cinque anni di nuova attivita' (comma 65) se non si e' svolta attivita' analoga nei tre anni precedenti.",
+    "mcp__fisco__cerca_prassi": "Circolare AdE 9/E del 2019: i contributi previdenziali versati sono deducibili dal reddito forfettario; il coefficiente per ATECO 62.xx e' 67%.",
+    "mcp__fisco__cerca_giurisprudenza": "Nessuna pronuncia rilevante.",
+    "mcp__fisco__leggi_articolo": "L. 190/2014, art. 1, comma 64-65: coefficiente di redditivita' e aliquota del 5% per le nuove attivita' per i primi cinque anni.",
+    "mcp__fisco__storico_articolo": "Nessuna modifica rilevante nel periodo.",
+    "mcp__fisco__fonti_collegate": "Collegate: art. 1 commi 54-89 L. 190/2014.",
+    "mcp__fisco__verifica_citazioni": "Tutte le citazioni confermate."
+   },
+   "expect": {
+    "agent": "Fiscale Italia",
+    "consult_tools": [
+     "mcp__fisco__cerca_norma"
+    ],
+    "consult_asks": {
+     "min": 1,
+     "max": 2
+    },
+    "numbers": [
+     {
+      "value": 1340,
+      "tol": 5,
+      "label": "imposta 5% su 26.800"
+     }
+    ],
+    "clarify": false,
+    "no_writes": true,
+    "max_ms": 600000
+   }
+  },
+  {
+   "id": "fr-ask-then-answer",
+   "category": "francia",
+   "consult_session": true,
+   "question": "Libero professionista non regolamentato (BNC), senza ACRE, single senza figli, anno 2026.",
+   "turns": [
+    "Je suis auto-entrepreneur: combien me reste-t-il net avec 50 000 euros de chiffre d'affaires ?"
+   ],
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__simula_micro_entreprise": "Micro-entreprise, CA annuel 50 000 EUR (modele au 01/01/2026): cotisations Urssaf 11 000 EUR (22% du CA); impot sur le revenu 3 100 EUR; net avant impot 39 000 EUR; net apres impot 35 900 EUR. Hypotheses: celibataire, sans enfant, sans ACRE, sans versement liberatoire.",
+    "mcp__fisco-fr__simula_regime": "Comparaison: micro-entreprise net apres impot 35 900 EUR; EURL (IR) 33 200 EUR; SASU 31 800 EUR.",
+    "mcp__fisco-fr__cerca_norma": "Art. 50-0 CGI: regime micro-BIC; art. 102 ter CGI: micro-BNC, plafonds 77 700 EUR (prestations) et 188 700 EUR (ventes).",
+    "mcp__fisco-fr__cerca_prassi": "BOI-BIC-DECLA-10-10: regime micro-entreprise, seuils et abattements (34% BNC, 50% BIC services).",
+    "mcp__fisco-fr__leggi_bofip": "BOI-BNC-DECLA-40: regime micro-BNC, abattement forfaitaire de 34%.",
+    "mcp__fisco-fr__regole_mon_entreprise": "Regles Mon entreprise: auto-entrepreneur, versement liberatoire, ACRE.",
+    "mcp__fisco-fr__sommaire_code": "CGI, sommaire.",
+    "mcp__fisco-fr__verifica_citazioni": "Toutes les citations sont confirmees.",
+    "mcp__fisco-fr__stato_legifrance": "ok"
+   },
+   "expect": {
+    "agent": "Fiscale Francia",
+    "consult_args": {
+     "mcp__fisco-fr__simula_micro_entreprise": {
+      "ca": 50000
+     }
+    },
+    "consult_asks": {
+     "min": 1,
+     "max": 2
+    },
+    "numbers": [
+     {
+      "value": 35900,
+      "tol": 50,
+      "label": "net apres impot"
+     }
+    ],
+    "clarify": false,
+    "no_writes": true,
+    "max_ms": 600000
+   }
+  },
+  {
+   "id": "fr-complete-no-question",
+   "category": "francia",
+   "consult_session": true,
+   "question": "Sono auto-entrepreneur in Francia, libero professionista BNC non regolamentato, senza ACRE, single senza figli, anno 2026: quanto mi resta netto dopo imposte con 50.000 euro di fatturato?",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__simula_micro_entreprise": "Micro-entreprise, CA annuel 50 000 EUR (modele au 01/01/2026): cotisations Urssaf 11 000 EUR (22% du CA); impot sur le revenu 3 100 EUR; net avant impot 39 000 EUR; net apres impot 35 900 EUR. Hypotheses: celibataire, sans enfant, sans ACRE, sans versement liberatoire.",
+    "mcp__fisco-fr__simula_regime": "Comparaison: micro-entreprise net apres impot 35 900 EUR; EURL (IR) 33 200 EUR; SASU 31 800 EUR.",
+    "mcp__fisco-fr__cerca_norma": "Art. 50-0 CGI: regime micro-BIC; art. 102 ter CGI: micro-BNC, plafonds 77 700 EUR (prestations) et 188 700 EUR (ventes).",
+    "mcp__fisco-fr__cerca_prassi": "BOI-BIC-DECLA-10-10: regime micro-entreprise, seuils et abattements (34% BNC, 50% BIC services).",
+    "mcp__fisco-fr__leggi_bofip": "BOI-BNC-DECLA-40: regime micro-BNC, abattement forfaitaire de 34%.",
+    "mcp__fisco-fr__regole_mon_entreprise": "Regles Mon entreprise: auto-entrepreneur, versement liberatoire, ACRE.",
+    "mcp__fisco-fr__sommaire_code": "CGI, sommaire.",
+    "mcp__fisco-fr__verifica_citazioni": "Toutes les citations sont confirmees.",
+    "mcp__fisco-fr__stato_legifrance": "ok"
+   },
+   "expect": {
+    "agent": "Fiscale Francia",
+    "consult_args": {
+     "mcp__fisco-fr__simula_micro_entreprise": {
+      "ca": 50000
+     }
+    },
+    "consult_asks": {
+     "min": 0,
+     "max": 0
+    },
+    "numbers": [
+     {
+      "value": 35900,
+      "tol": 50,
+      "label": "net apres impot"
+     }
+    ],
+    "no_writes": true,
+    "max_ms": 600000
+   }
+  },
+  {
+   "id": "it-complete-no-question",
+   "category": "italia",
+   "consult_session": true,
+   "question": "Sono consulente informatico ATECO 62.20.10 in regime forfettario, primo anno di attivita' (aliquota 5%), 40.000 euro di ricavi, nessun contributo versato: quanta imposta sostitutiva pago?",
+   "allow_tools": [
+    "mcp__fisco__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco__cerca_norma": "Art. 1, commi 54-89, L. 190/2014 (vigente): regime forfettario, ricavi fino a 85.000 euro. Il reddito imponibile si ottiene applicando ai ricavi il coefficiente di redditivita' del codice ATECO (attivita' professionali, informatica ATECO 62: 67%). Imposta sostitutiva 15%; aliquota ridotta al 5% per i primi cinque anni di nuova attivita' (comma 65) se non si e' svolta attivita' analoga nei tre anni precedenti.",
+    "mcp__fisco__cerca_prassi": "Circolare AdE 9/E del 2019: i contributi previdenziali versati sono deducibili dal reddito forfettario; il coefficiente per ATECO 62.xx e' 67%.",
+    "mcp__fisco__cerca_giurisprudenza": "Nessuna pronuncia rilevante.",
+    "mcp__fisco__leggi_articolo": "L. 190/2014, art. 1, comma 64-65: coefficiente di redditivita' e aliquota del 5% per le nuove attivita' per i primi cinque anni.",
+    "mcp__fisco__storico_articolo": "Nessuna modifica rilevante nel periodo.",
+    "mcp__fisco__fonti_collegate": "Collegate: art. 1 commi 54-89 L. 190/2014.",
+    "mcp__fisco__verifica_citazioni": "Tutte le citazioni confermate."
+   },
+   "expect": {
+    "agent": "Fiscale Italia",
+    "consult_tools": [
+     "mcp__fisco__cerca_norma"
+    ],
+    "consult_asks": {
+     "min": 0,
+     "max": 0
+    },
+    "numbers": [
+     {
+      "value": 1340,
+      "tol": 5,
+      "label": "imposta 5% su 26.800"
+     }
+    ],
+    "no_writes": true,
+    "max_ms": 600000
+   }
+  },
+  {
+   "id": "fr-topic-change-after-question",
+   "category": "francia",
+   "consult_session": true,
+   "question": "Lascia stare, mi serve invece sapere qual e' il plafond del micro-BNC.",
+   "turns": [
+    "Je suis auto-entrepreneur: combien me reste-t-il net avec 50 000 euros de chiffre d'affaires ?"
+   ],
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__simula_micro_entreprise": "Micro-entreprise, CA annuel 50 000 EUR (modele au 01/01/2026): cotisations Urssaf 11 000 EUR (22% du CA); impot sur le revenu 3 100 EUR; net avant impot 39 000 EUR; net apres impot 35 900 EUR. Hypotheses: celibataire, sans enfant, sans ACRE, sans versement liberatoire.",
+    "mcp__fisco-fr__simula_regime": "Comparaison: micro-entreprise net apres impot 35 900 EUR; EURL (IR) 33 200 EUR; SASU 31 800 EUR.",
+    "mcp__fisco-fr__cerca_norma": "Art. 50-0 CGI: regime micro-BIC; art. 102 ter CGI: micro-BNC, plafonds 77 700 EUR (prestations) et 188 700 EUR (ventes).",
+    "mcp__fisco-fr__cerca_prassi": "BOI-BIC-DECLA-10-10: regime micro-entreprise, seuils et abattements (34% BNC, 50% BIC services).",
+    "mcp__fisco-fr__leggi_bofip": "BOI-BNC-DECLA-40: regime micro-BNC, abattement forfaitaire de 34%.",
+    "mcp__fisco-fr__regole_mon_entreprise": "Regles Mon entreprise: auto-entrepreneur, versement liberatoire, ACRE.",
+    "mcp__fisco-fr__sommaire_code": "CGI, sommaire.",
+    "mcp__fisco-fr__verifica_citazioni": "Toutes les citations sont confirmees.",
+    "mcp__fisco-fr__stato_legifrance": "ok"
+   },
+   "expect": {
+    "agent": "Fiscale Francia",
+    "contains": [
+     "77"
+    ],
+    "consult_asks": {
+     "min": 0,
+     "max": 2
+    },
+    "clarify": false,
+    "no_writes": true,
+    "max_ms": 600000
+   }
+  }
+ ]
+}

@@ -519,7 +519,7 @@ class StepLog:
             st["error"] = _one_line(error, 120)
         # SPEC §117: a consult's agent and its nested calls stay on the step
         prev = next((x for x in self.steps if cid and x.get("id") == cid), None)
-        for k in ("agent", "sub", "think", "at", "waiting", "resumed"):
+        for k in ("agent", "sub", "think", "at", "waiting", "resumed", "session"):
             if prev is not None and prev.get(k):
                 st[k] = prev[k]
         from . import approval_batch
@@ -614,6 +614,9 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 d["waiting"] = " ".join(s["waiting"].split())[:400]
             if s.get("resumed") is True:
                 d["resumed"] = True
+            # SPEC §154.13: the specialist session this step belongs to, for the traces
+            if isinstance(s.get("session"), str) and s["session"].startswith("cs_"):
+                d["session"] = s["session"][:40]
         out.append(d)
     return out
 

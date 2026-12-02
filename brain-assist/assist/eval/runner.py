@@ -340,6 +340,9 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
         _agents.note_use = lambda *a, **k: None
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
                "verify": verify_mode, "eval_attempts": []}
+    if case.get("consult_session") or (set_defaults or {}).get("consult_session"):
+        channel["eval_consult_conv"] = "eval-" + sess.id         # SPEC §154.13: ask-back flows keep their sessions
+        channel["eval_consult_calls"] = []                       # what the specialists called, every turn
     fixtures_mod.install(channel, case.get("fixtures"))     # SPEC §735
     here = case.get("here") or here
     if here:            # SPEC §180.9: a fixed public position, never the phone's
@@ -450,6 +453,8 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
             out["verify"] = tm["verify"]
         if res.ask:
             out["ask"] = res.ask
+        if channel.get("eval_consult_calls") is not None:
+            out["consult_calls"] = list(channel["eval_consult_calls"])
     except Exception as e:  # noqa: BLE001 — one failed case never stops the run
         out.update(text="", tools=[], agents=[], error=f"{type(e).__name__}: {str(e)[:200]}")
     out["ms"] = round((time.perf_counter() - t0) * 1000)
@@ -494,6 +499,7 @@ async def run(set_name: str, *, user: str = "", only: Optional[List[str]] = None
     if model:
         # start_turn silently falls back to the default for a model it does not allow: a run labelled
         # with a model it never used would be worse than no run
+        from .. import orchestrator  # noqa: F401 - first: `orchestration.context` alone is a circular import
         from ..orchestration.context import _explicit_model_ok
         if not _explicit_model_ok(model, p):
             raise ValueError(f"model {model!r} is not allowed for {user!r} (models_allowed or the registry)")

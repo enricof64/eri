@@ -17,7 +17,8 @@ Rules not visible from the code:
 - Streaming: SSE `chat.completion.chunk`; during tools SSE COMMENTS
   (`: Cerco sul web…`) are sent as keep-alive, which clients ignore.
 - Conversation history (SPEC §16): every turn is stored (unless
-  `CHAT_HISTORY_API_MODE=header`). `X-Conversation-Id: <id>` appends to an
+  `CHAT_HISTORY_API_MODE=header`). `X-Conversation-Id: <id>` (or the body field
+  `conversation_id`, an alias: the header wins) appends to an
   existing conversation of the caller (404 otherwise); the id is returned in
   the `X-Conversation-Id` response header when known before the answer, and
   always as `conversation_id` in the JSON body / the final stream chunk.
@@ -209,7 +210,8 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
         ctx["client_instructions"] = parsed["client_instructions"]
     sid = _session_id(request, body, p, parsed["first_user"])
     sess = orchestrator.get_session(p, sid)
-    conv_id = (request.headers.get("x-conversation-id") or "").strip()[:64] or None
+    # the header wins; the body's `conversation_id` is an alias (SPEC §154.13: a client that cannot set headers)
+    conv_id = (request.headers.get("x-conversation-id") or str(body.get("conversation_id") or "")).strip()[:64] or None
     if conv_id:
         # Checked before streaming starts: a wrong id is a clean 404/409.
         from .history import service as history

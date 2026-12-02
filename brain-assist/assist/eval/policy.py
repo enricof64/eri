@@ -28,7 +28,7 @@ READ_ONLY = frozenset({
     "mail_accounts", "location", "nearby_places", "stato_server", "load_skill",
     "cerca_wiki", "leggi_wiki", "percorso", "isocrona", "github_repo",
     "github_repos", "github_issues", "elenca_documenti", "conta_documenti",
-    "python", "ask_user", "consult_agent", "project_files", "ticket_list",
+    "python", "ask_user", "consult_agent", "ask_caller", "project_files", "ticket_list",
     "ticket_get", "code_architecture", "project_diagrams", "leggi_documento",
     # runs in-process in an eval turn instead of as a background job (extract_tool)
     "estrai_da_documenti",

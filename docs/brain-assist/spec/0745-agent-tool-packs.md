@@ -112,3 +112,8 @@ short tool name (`simula_micro_entreprise` without the `mcp__fisco-fr__` prefix)
 
 Recommendation: do not enable by default for connector-job agents (Media, Fiscale, Chef) until the pack text is split
 (sub-packs) or preloaded; it pays for agents used mostly without their connector.
+
+### 745.7 A server tool called without its prefix (2026-12-02, SPEC §154.13)
+
+The dispatch of an agent turn resolves a call to an offered server tool written without its `mcp__<server>__`/`oapi__<server>__` prefix when exactly ONE offered tool ends with `__<name>` (`tooling.short_name`); two matches or none leave the usual refusal. Before, ERI Fiscale Francia looped on `simula_micro_entreprise` until the loop guard stopped it (2026-12-01). It does not touch packs or `use_tool` (their own listing and refusals stay as they are).
+
