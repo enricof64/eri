@@ -21,6 +21,7 @@ import { alive, assist, assistantName, errorText, projectById, root, S, setChatS
 import { loadConversations, loadCounts, loadProjects, newChat } from './data.js';
 import { codeView } from './main.js';
 import { openProject, renderHead, showView } from './render.js';
+import { PROJECT_ICONS, pickIcon, iconForSave } from '../project-look.js';
 
 // ── conversation actions ─────────────────────────────────────────────────────
 export async function patchConversation(fields) {
@@ -221,6 +222,11 @@ export function projectForm(p) {
       <label class="chat-field"><span>${escHtml(t('tab.chat.project.instructions'))}</span>
         <textarea name="instructions" rows="6" maxlength="8000"
           placeholder="${escHtml(t('tab.chat.project.instructions_hint'))}">${escHtml(p?.instructions || '')}</textarea></label>
+      <div class="chat-field"><span>${escHtml(t('tab.chat.project.icon'))}</span>
+        <div class="chat-icon-pick" role="radiogroup" aria-label="${escHtml(t('tab.chat.project.icon'))}">`
+        + PROJECT_ICONS.map(i => `<button type="button" role="radio" class="chat-icon-opt" data-icon="${escHtml(i)}"
+          aria-checked="${i === (p?.icon || '')}">${escHtml(i)}</button>`).join('')
+        + `</div><input type="hidden" name="icon" value="${escHtml(p?.icon || '')}"></div>
       <label class="chat-field chat-field--row"><span>${escHtml(t('tab.chat.project.color'))}</span>
         <input type="color" name="color" value="${escHtml(colorValue)}"${isManaged ? ' disabled' : ''}></label>
       ` + projectAgentField(p) + ownerSel + `
@@ -239,6 +245,12 @@ export function projectForm(p) {
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'chat-proj-h');
   bk.querySelector('[data-close]').onclick = () => bk.remove();
   bk.querySelector('input[name=name]').focus();
+  // icon: a tap picks, a second tap on the same one clears it
+  const iconInput = bk.querySelector('input[name=icon]');
+  bk.querySelectorAll('.chat-icon-opt').forEach(b => b.onclick = () => {
+    iconInput.value = pickIcon(iconInput.value, b.dataset.icon);
+    bk.querySelectorAll('.chat-icon-opt').forEach(o => o.setAttribute('aria-checked', String(o.dataset.icon === iconInput.value)));
+  });
   const ownerSelect = bk.querySelector('select[name=owner]');
   const brainSel = linkableToProject(p) ? bk.querySelector('select[name=brain_project]') : null;
   if (brainSel) fillBrainProjects(brainSel, p);
@@ -272,6 +284,8 @@ export function projectForm(p) {
     if (!isManaged) {
       body.name = String(f.get('name') || '').trim();
       body.color = String(f.get('color') || '') || null;
+      // "" clears it on an edit (SPEC §21.8); a new folder simply has none
+      body.icon = iconForSave(String(f.get('icon') || ''), editing);
       body.knowledge_folders = folderField.value();
     }
     if (!editing && f.get('owner')) body.owner = String(f.get('owner'));

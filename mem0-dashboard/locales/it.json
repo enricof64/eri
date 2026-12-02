@@ -3562,6 +3562,7 @@
         "instructions": "Istruzioni",
         "instructions_hint": "Come deve comportarsi l'assistente nelle chat di questo progetto",
         "color": "Colore",
+        "icon": "Icona",
         "owner": "Appartiene a",
         "delete": "Elimina progetto",
         "delete_confirm": "Eliminare il progetto «{name}»? Le sue conversazioni restano, senza progetto.",

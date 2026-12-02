@@ -3498,6 +3498,7 @@
         "instructions": "Instructions",
         "instructions_hint": "How the assistant should behave in this project's chats",
         "color": "Colour",
+        "icon": "Icon",
         "owner": "Belongs to",
         "delete": "Delete project",
         "delete_confirm": "Delete project “{name}”? Its conversations are kept, without a project.",

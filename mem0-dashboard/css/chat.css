@@ -1684,3 +1684,9 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .st-arch-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85em; margin: var(--s-1, 4px) 0; }
 .st-arch-side h3 { margin: 0 0 var(--s-1, 4px); font-size: 1em; }
 @media (max-width: 720px) { .st-arch { grid-template-columns: 1fr; } }
+
+/* project form: icon picker (SPEC §21.8) */
+.chat-icon-pick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.chat-icon-opt { width: 40px; height: 40px; font-size: 20px; line-height: 1; border-radius: 10px; cursor: pointer;
+  background: var(--surface-2, transparent); border: 1px solid var(--border, #8884); }
+.chat-icon-opt[aria-checked="true"] { border: 2px solid var(--text, currentColor); background: var(--surface-3, #8883); }

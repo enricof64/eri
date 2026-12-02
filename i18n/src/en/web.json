@@ -2948,6 +2948,7 @@
   "tab.chat.project.instructions": "Instructions",
   "tab.chat.project.instructions_hint": "How the assistant should behave in this project's chats",
   "tab.chat.project.color": "Colour",
+  "tab.chat.project.icon": "Icon",
   "tab.chat.project.owner": "Belongs to",
   "tab.chat.project.delete": "Delete project",
   "tab.chat.project.delete_confirm": "Delete project “{name}”? Its conversations are kept, without a project.",

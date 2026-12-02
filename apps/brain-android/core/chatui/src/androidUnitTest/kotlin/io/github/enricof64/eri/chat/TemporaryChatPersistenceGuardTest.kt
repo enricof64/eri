@@ -75,10 +75,11 @@ class TemporaryChatPersistenceGuardTest {
         "io/github/enricof64/eri/chat/ui/CodeTerminalUi.kt" to 2,
         "io/github/enricof64/eri/chat/ui/Composer.kt" to 2,
         "io/github/enricof64/eri/chat/ui/ConversationPane.kt" to 2,
-        "io/github/enricof64/eri/chat/ui/Dialogs.kt" to 10,
+        "io/github/enricof64/eri/chat/ui/Dialogs.kt" to 3,
         "io/github/enricof64/eri/chat/ui/FeedbackDialog.kt" to 2,
         "io/github/enricof64/eri/chat/ui/InlineApprovalCard.kt" to 2,
         "io/github/enricof64/eri/chat/ui/McpScreen.kt" to 13,
+        "io/github/enricof64/eri/chat/ui/ProjectEditSheet.kt" to 8, // moved from Dialogs.kt: project management form, not reachable from a temporary chat
         "io/github/enricof64/eri/chat/ui/SchedulesScreen.kt" to 10,
         "io/github/enricof64/eri/chat/ui/StepTimelineView.kt" to 4,
         "io/github/enricof64/eri/chat/ui/WorkProjectUi.kt" to 2,

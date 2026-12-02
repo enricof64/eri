@@ -390,11 +390,8 @@ class HistoryViewModel(
                     source.createProject(ProjectCreate(n, description.trim(), instructions.trim(), icon, color, owner,
                         defaultAgentId = defaultAgentId, knowledgeFolders = knowledgeFolders?.takeIf { it.isNotEmpty() }))
                 } else {
-                    source.updateProject(existing.id, ProjectPatch(n, description.trim(),
-                        instructions.trim().takeUnless { existing.system }, icon, color,
-                        knowledgeFolders = knowledgeFolders.takeUnless { existing.system },
-                        // "" clears it on the server; unchanged = not sent
-                        defaultAgentId = if (defaultAgentId == existing.defaultAgentId) null else defaultAgentId.orEmpty()))
+                    source.updateProject(existing.id, ProjectLook.patch(existing, n, description, instructions, icon, color,
+                        knowledgeFolders, defaultAgentId))
                 }
                 _state.update { s -> s.copy(projects = (s.projects.filterNot { it.id == saved.id } + saved).sortedBy { it.name.lowercase() }) }
             } catch (e: CancellationException) {

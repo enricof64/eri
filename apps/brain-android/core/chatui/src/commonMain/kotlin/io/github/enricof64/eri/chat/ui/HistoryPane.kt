@@ -609,18 +609,20 @@ private fun RunningDot() {
     Box(Modifier.alpha(a)) { StatusDot(BrainTheme.colors.amber, stringResource(Res.string.row_running)) }
 }
 
-/** A project's glyph (redesign v1): s2 tile with a folder icon and the project's colour as a data dot. */
+/**
+ * A project's glyph: the project's emoji (a folder when it has none) on a tile tinted with its colour, which also
+ * rims the tile; without a colour, the neutral s2 tile. What the edit sheet previews is what the lists show.
+ */
 @Composable
 fun ProjectBadge(p: HistoryProject, size: Int = 28) {
     val c = BrainTheme.colors
-    Box(Modifier.size(size.dp)) {
-        Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(c.s2), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Folder, null, Modifier.size((size * 0.5f).dp), tint = c.t1)
-        }
-        val dot = parseColor(p.color)
-        if (dot != null && size >= 28) Box(
-            Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(10.dp).clip(CircleShape).background(c.s1).padding(2.dp).clip(CircleShape).background(dot),
-        )
+    val tint = parseColor(p.color)
+    val shape = RoundedCornerShape((size * 0.32f).dp)
+    val emoji = p.icon?.takeIf { it.isNotBlank() }
+    Box(Modifier.size(size.dp).clip(shape).background(tint?.copy(alpha = 0.28f) ?: c.s2)
+        .then(if (tint != null) Modifier.border(1.dp, tint.copy(alpha = 0.9f), shape) else Modifier), contentAlignment = Alignment.Center) {
+        if (emoji != null) Text(emoji, fontSize = (size * 0.5f).sp)
+        else Icon(Icons.Rounded.Folder, null, Modifier.size((size * 0.5f).dp), tint = c.t1)
     }
 }
 

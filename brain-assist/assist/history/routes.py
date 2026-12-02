@@ -38,6 +38,8 @@ def _space_scope(p: Principal) -> Optional[str]:
     return p.user_id if getattr(p, "space", None) is not None else None
 
 COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+# a PATCH clears the icon / colour with "" (the clients drop nulls from the wire)
+COLOR_OR_EMPTY = r"^(#[0-9a-fA-F]{6})?$"
 SCOPE_PATTERN = "^(mine|shared|all)$"
 
 
@@ -171,7 +173,7 @@ class ProjectPatch(BaseModel):
     description: Optional[str] = Field(None, max_length=2000)
     instructions: Optional[str] = Field(None, max_length=svc.INSTR_CHARS)
     icon: Optional[str] = Field(None, max_length=32)
-    color: Optional[str] = Field(None, pattern=COLOR_PATTERN)
+    color: Optional[str] = Field(None, pattern=COLOR_OR_EMPTY)
     archived: Optional[bool] = None
     # the caller's own pin (per user, not a property of the project)
     pinned: Optional[bool] = None
@@ -303,6 +305,9 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
         fields["knowledge_folders"] = normalize_folders(fields["knowledge_folders"] or [])
         check_providers(fields["knowledge_folders"], pr["owner"], spaces.person(p),
                         pr.get("knowledge_folders"), space_scope=_space_scope(p))
+    for k in ("icon", "color"):
+        if k in fields:
+            fields[k] = (fields[k] or "").strip() or None
     if "archived" in fields:
         fields["archived"] = 1 if fields["archived"] else 0
     if "name" in fields and fields["name"] is not None:
