@@ -97,7 +97,7 @@ works. See [Nextcloud and CalDAV](modules/nextcloud-caldav.md).
   **+ Event**. Tap a calendar to hide or show it.
 - **Tasks** tab: the *Open tasks* board, in columns *Overdue*, *Today*, *THIS
   WEEK*, *LATER* and *No date*. Use **Add**, mark a task as done, or delete it.
-  Without a linked task store the tab says so: link Nextcloud (or your own
+  Without a linked task store the tab says so: link Nextcloud (another CalDAV server, or your own
   Vikunja) under *Settings → My links*.
 
 ## Apps

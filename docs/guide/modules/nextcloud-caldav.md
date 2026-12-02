@@ -13,14 +13,15 @@ uses only that person's files, calendar and tasks.
   ahead. The ingest indexes them as source `calendar`; brain-assist reads and edits them
   with `calendar_free`, `calendar_add`, `calendar_move` and `agenda_brief`.
 - **Tasks** (`tasks`): ERI Task and ERI's task tools store to-dos as VTODO in your CalDAV
-  calendars, or in Vikunja if you choose it.
+  calendars, or in your own Vikunja if you already run one (optional; ERI does not install it).
 
 ## What you need
 
 - The address of your Nextcloud server.
 - A Nextcloud **app password**, not your login password. Field help: Nextcloud → Security
   → app password.
-- For Vikunja tasks only: your Vikunja URL and an API token (permissions: tasks, projects,
+
+- Only if you use Vikunja for tasks: your Vikunja URL and an API token (permissions: tasks, projects,
   labels).
 
 ## Setup in the dashboard
@@ -32,7 +33,7 @@ uses only that person's files, calendar and tasks.
    Nextcloud credentials. **Giorni indietro** (default 45) and **Giorni avanti** (default
    400). Press **Salva**.
 4. Card **Attività (ERI Task)**: leave **Archivio** empty for CalDAV. For Vikunja, set
-   **Archivio** to `vikunja`, then **URL Vikunja** and **Token API Vikunja**.
+   **Archivio** to `vikunja`, then **URL Vikunja** and **Token API Vikunja** (it applies to you only).
    **Lista predefinita** is where tasks without a list go.
 
 ## Environment variables (alternative)

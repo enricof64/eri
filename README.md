@@ -55,11 +55,6 @@ to have their own assistant that only ever touches *their* accounts.
   <br><sub><b>Live Brain View</b> — the graph lights up with the memories the assistant recalls, the tools it calls and the sub-agents it consults. Synthetic demo data; opt-in, owner-only, no text ever leaves the server.</sub>
 </p>
 
-<p align="center">
-  <img src="docs/assets/vision-action.gif" width="720" alt="The browser agent looks at a page, points at a control the page structure hides, and the point is resolved to a real element before the click (synthetic page)">
-  <br><sub><b>Look, point, resolve</b> — when a page's structure hides a control, the browser agent can look at a screenshot and point; the point is resolved to a real element and goes through the usual policy and approvals. Synthetic page; the page reading, the coordinate conversion, the hit test and the click are the real code, the pointing step is illustrated (the point is computed from the target, not a model's answer in this demo). Opt-in.</sub>
-</p>
-
 ---
 
 ## What you get
@@ -67,7 +62,7 @@ to have their own assistant that only ever touches *their* accounts.
 The **core** needs only Docker and an OpenAI-compatible model endpoint, and
 gives chat, memories, documents, the MCP server and weather; it has **no**
 web search, calendar or tasks until you add them (`./install.sh --profile full`
-adds the three that need nothing of yours). The rest needs a **provider** (a service you run, linked by each person under
+adds those three plus file conversion: nothing of yours behind them). The rest needs a **provider** (a service you run, linked by each person under
 *Settings → Connected modules*) or an optional **module** (a compose profile or
 a side service).
 
@@ -78,7 +73,7 @@ a side service).
 | Document search (hybrid RAG, embeddings) | core; the documents come from the sources below | — |
 | MCP server for AI clients (Claude, Cursor…) | core | — |
 | Weather, reading a web page | core | Open-Meteo (no key) |
-| Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), any CalDAV server, or Vikunja |
+| Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja (`backend = vikunja`, per person) |
 | Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
 | Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only.** A generic WebDAV server and a local folder are planned, not available yet ([SPEC §784](docs/brain-assist/spec/0784-standard-providers-without-nextcloud.md)); attachments in chat work without it |
 | Notes (ERI Note) | nothing: ERI's own notes store (`notes_backend`: `internal`); or Nextcloud Notes if you link it | works without Nextcloud (SPEC §246) |
@@ -254,6 +249,8 @@ component that talks to agent tool servers on a person's behalf.
 | `brain-auth` *(profile `auth`)* | [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy): OIDC login in front of the dashboard |
 | `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |
 | `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
+| `searxng` *(profile `search`)*, `radicale` + `caldav` *(profile `calendar`)*, `gotenberg` *(profile `convert`)* | The bundled web search, CalDAV server (calendar and tasks) and file-to-PDF conversion that `--profile full` turns on |
+| `browser-agent`, `browser-egress` *(profile `browser`)* | ERI's browser (opt-in, SPEC §157), see [The assistant](#the-assistant) |
 | `chef-agent`, `finance-agent`, `health-agent` *(profiles)* | Tool servers of the packaged agents, **experimental** — see [Agents](#agents) |
 | `wa-bridge` *(profile `whatsapp`)* | WhatsApp sidecar (Go, whatsmeow), [`docs/brain-assist/whatsapp-pairing.md`](docs/brain-assist/whatsapp-pairing.md) |
 | `noop-bridge` | Optional: wearable data from the NOOP app into Open Wearables ([`noop-bridge/README.md`](noop-bridge/README.md)) |
@@ -360,8 +357,10 @@ host, one token. What it does today, all verifiable in
   question until answered (used for medication reminders), and a morning brief
   with a planning agent, *ERI Agenda* (§35).
 - **Tasks** — one task model behind a `TaskBackend`, per person: CalDAV VTODO
-  on their Nextcloud by default, or — optional integration — their own
-  Vikunja, linked from *Connected modules*; shared household lists. ERI, the
+  on the bundled Radicale (`--profile calendar`), their Nextcloud or any CalDAV
+  server, linked from *Connected modules*; shared household lists. A person
+  who already runs Vikunja can use it instead (optional, per person, see the
+  connectors table below); ERI does not ship or install it. ERI, the
   ERI Task app, the dashboard, `/v1/today` and the MCP task tools all read the
   caller's own store (§36, §36.11, [ADR 0001](docs/adr/0001-eri-task-backbone.md)).
 - **Channels** — the web chat in the dashboard, the Android apps, an
@@ -396,6 +395,22 @@ host, one token. What it does today, all verifiable in
   page's structure fails, can look at a screenshot and point; the point is always
   resolved to a real element and goes through the same policy and approvals as
   any click; never for logins or payments (§223).
+
+- **Projects you can share** — a work project can be shared with chosen people,
+  with its own chats, tasks and tickets, and a project page that links its chat,
+  Brain and wiki; each person keeps their own personal space
+  ([`docs/guide/spaces-and-projects.md`](docs/guide/spaces-and-projects.md),
+  §804, §809).
+- **A native wiki** — pages, sub-pages and wikis with a visual editor, in the
+  dashboard and the apps; content from SiYuan can be imported, and the SiYuan
+  connector stays optional (§806).
+- **ERI Architect** *(off by default)* — an owner-only agent that drafts other
+  agents and registers tool servers from a chat, with an approval card for
+  every change; Studio of the web dashboard and the desktop app only
+  ([`docs/operate/eri-architect.md`](docs/operate/eri-architect.md), §811).
+- **Offline technical docs search** *(experimental)* — `docs-index/`, a local
+  index of public documentation for the coding agent; it never opens a socket
+  to the internet (§781).
 
 The assistant's display name defaults to *ERI* and is set with `ASSISTANT_NAME`.
 
@@ -563,7 +578,7 @@ decides what they may see.
 | Home Assistant | Home tools: state, control, camera snapshots, with the person's own HA token |
 | Mealie | The Chef agent |
 | Jellyfin, Radarr, Sonarr, Prowlarr, SABnzbd, Deluge, Aurral, slskd, Navidrome, Jellyseerr, Audiobookshelf | The media agent |
-| Tasks | Which task store a person uses: CalDAV by default, or their own Vikunja (optional integration: `backend = vikunja` + URL + API token) |
+| Tasks | Which task store a person uses: CalDAV VTODO by default (bundled Radicale, Nextcloud or any CalDAV server). Optional, for whoever already runs Vikunja: in *Connected modules*, connector `tasks`, set `backend = vikunja` plus `vikunja_url` and `vikunja_token`; it then takes precedence over CalDAV for that person only (the URL can also default install-wide through the `VIKUNJA_URL` env of brain-assist). The old install-wide Vikunja account (`TASKS_LEGACY_VIKUNJA`) was removed on 2026-10-13 |
 
 Credentials go in the dashboard (**Settings → My connections**) or in the
 environment. The resolution order is always registry first, environment second,
@@ -719,9 +734,13 @@ upstream on your machine, and ERI Brain works without them.
 **Guided install (recommended):** `./install.sh` sets up ERI on macOS (Docker
 Desktop) or Linux. It asks for your OpenAI-compatible endpoint, generates the
 internal secrets, starts the services and checks them end to end. Pick the
-size: **core** (default: ERI Brain alone, seven containers), **full**
-(`--profile full`: core plus web search, calendar and tasks on a bundled CalDAV
-server, file conversion: nothing of yours behind them) or **custom**. Add
+size when it asks, or up front with `--profile core|full|custom`: **core**
+(default: ERI Brain alone, seven containers), **full** (core plus web search,
+calendar and tasks on a bundled CalDAV server, file conversion: nothing of
+yours behind them) or **custom** (asks about each piece; without a terminal
+use `--with-search`, `--with-calendar`, `--with-convert`, `--with-rerank`).
+With `-y` / `--non-interactive`, or when there is no terminal, it never asks and
+installs **core** unless you pass `--profile` (or set `ERI_PROFILE`). Add
 the rest piece by piece; *Settings → Features* shows what each row of the table
 above still needs. The step-by-step guide is
 [`docs/install/quickstart.md`](docs/install/quickstart.md). Platform notes (Linux, macOS, Unraid) and the ERI_HOST_PLATFORM profile: [`docs/install/README.md`](docs/install/README.md). The manual path follows.
@@ -737,8 +756,8 @@ above still needs. The step-by-step guide is
 >   up -d` reports `denied` while pulling, build them yourself — every service
 >   also carries a `build:` section, so `docker compose build` needs no token.
 > - **The reranker is optional** (`rerank` profile). On first start it
->   downloads roughly 2 GB of model weights. Search works without it; it just
->   ranks worse.
+>   downloads roughly 2 GB of model weights (the image itself is about 5 GB, and
+>   amd64 only). Search works without it; it just ranks worse.
 >
 > If you do run it, [say what broke](https://github.com/enricof64/eri/issues) —
 > that report is the most useful contribution to this project right now.
@@ -779,8 +798,10 @@ Nothing else is needed to have a working brain. Optional profiles sit on top:
 ```bash
 docker compose --profile auth up -d          # OIDC login + OAuth MCP endpoints
 docker compose --profile code up -d          # code-graph tooling
-docker compose --profile rerank up -d        # reranker (~5 GB, amd64); also set RERANK_URL=http://reranker:7997
+docker compose --profile rerank up -d        # reranker (image ~5 GB, amd64 only, plus ~2 GB of weights at first start); also set RERANK_URL=http://reranker:7997
 docker compose --profile search up -d        # web search (SearXNG); also set SEARXNG_URL=http://searxng:8080 in brain-assist.env
+docker compose --profile calendar up -d      # bundled CalDAV server: calendar and tasks without Nextcloud
+docker compose --profile convert up -d       # file conversion to PDF (Gotenberg); also set CONVERT_URL=http://gotenberg:3000
 docker compose --profile chef up -d          # Chef agent tool server (experimental)
 docker compose --profile finance up -d       # Finance agent tool server (experimental)
 docker compose --profile health up -d        # Health agent tool server (experimental)

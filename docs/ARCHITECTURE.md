@@ -174,7 +174,7 @@ person uses. Adding a provider means adding a class, not touching the callers.
 
 | Seam | Interface | Implementations today | Notes |
 |---|---|---|---|
-| Tasks | `TaskBackend` protocol, `brain-assist/assist/tasks/backend.py`; the capability flags and the error contract (`tasks.not_found`, `tasks.conflict` ...) are in that file | `tasks/caldav.py` (default), `tasks/vikunja.py` | ADR 0001, SPEC §36; credential lookup in `tasks/resolve.py` |
+| Tasks | `TaskBackend` protocol, `brain-assist/assist/tasks/backend.py`; the capability flags and the error contract (`tasks.not_found`, `tasks.conflict` ...) are in that file | `tasks/caldav.py` (default), `tasks/vikunja.py` (optional, per person) | ADR 0001, SPEC §36; credential lookup in `tasks/resolve.py` |
 | Notes | Selector `brain-assist/assist/notes_backend.py`; routes `assist/notes.py` | Nextcloud Notes, or ERI's own store (`mem0-api/notes_store.py`, `assist/notes_internal.py`) | The choice is **written once per person**, never derived per request (SPEC §246); one contract suite runs against both backends (`tests/test_notes_contract.py`) |
 | Connectors (ingest) | `Connector` base class, `packages/brain_core/connectors/base.py` | one file per service, discovered automatically | several files still carry `TODO(migrazione)` stubs: the live logic is still in `mem0-ingest` |
 | Standard providers | CalDAV, CardDAV, WebDAV, IMAP/SMTP, S3 | CalDAV for tasks/calendar and IMAP/SMTP for mail are free of any product; files, contacts and agent backups are still tied to Nextcloud or Monica | **Design only**: SPEC §784 has the honest map of what is free and what is tied. Read it before proposing a new provider |

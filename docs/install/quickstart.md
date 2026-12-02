@@ -19,10 +19,10 @@ shortcut that adds every piece needing nothing of yours.
 |---|---|---|
 | **core** (default) | `postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`, `brain-assist`, `mem0-dashboard`, `mem0-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
 | **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
-| **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`, ~5 GB, amd64). |
+| **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`: image ~5 GB, amd64 only, plus ~2 GB of model weights at first start). |
 
 Not in `full`, on purpose: login with your identity provider (`auth`, needs
-an OIDC provider), the reranker (about 5 GB), and everything that is **your**
+an OIDC provider), the reranker (image about 5 GB, amd64 only, plus about 2 GB of weights), and everything that is **your**
 service: files (Nextcloud only today; notes work without it), scanned documents (Paperless),
 photos (Immich), contacts (Monica), e-mail, Home Assistant, WhatsApp, the
 recipe / finance / health agents, ERI Code. Link them under *Settings →
@@ -46,7 +46,7 @@ person under *Settings → Connected modules*) or an optional **module**.
 | Memories, journal, unified search | core | — |
 | Document search (RAG, embeddings) | core; documents come from a source below | — |
 | MCP server for AI clients | core | — |
-| Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), any CalDAV server, Vikunja |
+| Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
 | Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only**; a generic WebDAV server and a local folder are planned, not available yet (SPEC §784) |
 | Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
@@ -204,7 +204,7 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 3. Connect your services (calendar, files, notes) from the dashboard's
    settings, under the connected modules. Each person connects their own.
 4. Create a task ("remind me tomorrow at 9 to call the dentist"). This needs
-   a linked task store (Nextcloud or another CalDAV server, or Vikunja): the
+   a linked task store (Nextcloud or another CalDAV server, or your own Vikunja): the
    minimal profile has none.
 5. Fill an empty brain: **Settings → Import from another assistant** gives you
    a prompt for ChatGPT, Claude or Gemini and lets you check every fact it
