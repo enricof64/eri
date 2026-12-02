@@ -37,10 +37,11 @@ object WorkNav {
     /** A personal section, inside the Lavoro shell (Back returns where it was opened from). */
     fun openSection(st: WorkState, section: String): WorkState = st.copy(section = section, ticket = null)
 
-    /** System Back: ticket → its list; section → where it was opened; project → Progetti; any tab → Oggi; Oggi → null (leave). */
+    /** System Back: ticket → its list; section → where it was opened; project section → project home; home → Progetti; any tab → Oggi; Oggi → null (leave). */
     fun back(st: WorkState): WorkState? = when {
         st.ticket != null -> st.copy(ticket = null, space = if (st.project != null) st.space else null)
         st.section != null -> st.copy(section = null)
+        st.project != null && st.projectTab != ProjectTab.PANORAMICA -> st.copy(projectTab = ProjectTab.PANORAMICA)  // a section → the project home
         st.project != null -> WorkState(tab = WorkTab.PROGETTI)
         st.tab != WorkTab.OGGI -> WorkState(tab = WorkTab.OGGI)
         else -> null

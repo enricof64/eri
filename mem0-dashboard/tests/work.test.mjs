@@ -538,3 +538,17 @@ test('project tabs follow the links: no code base, no code tabs; unknown shows a
   assert.equal(tabOffered('ticket', { ...none, tickets: true }), true);   // a tracker alone brings tickets
   assert.equal(tabOffered('codice', { ...none, tickets: true }), false);
 });
+
+test('project home: the section cards are the offered sections but the home, in order', async () => {
+  const { homeSections, tabOffered } = await import('../js/work/model.js');
+  const keys = ['panoramica', 'ticket', 'codice', 'file', 'chat', 'membri'];
+  assert.deepEqual(homeSections(keys), ['ticket', 'codice', 'file', 'chat', 'membri']);
+  const base = { code: false, architecture: false, maps: false, tickets: false, board: false };
+  assert.deepEqual(homeSections(keys.filter(k => tabOffered(k, base))), ['file', 'chat', 'membri']);   // a base project: no code sections
+});
+
+test('switching a section never re-renders the project page (no scroll reset)', () => {
+  const src = readFileSync(new URL('../js/tabs/progetti.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function gotoTab('), src.indexOf('async function onClick('));
+  assert.ok(!/renderProject\(|root\.innerHTML/.test(body), 'gotoTab must only move the active marks and render the panel');
+});

@@ -5226,6 +5226,8 @@
   "tab.progetti.back": "Back to projects",
   "tab.progetti.project": "Project",
   "tab.progetti.tabs": "Project sections",
+  "tab.progetti.sections": "Sections",
+  "tab.progetti.home": "Project home",
   "tab.progetti.section_failed": "This part did not answer ({code}).",
   "tab.progetti.status_title": "Status",
   "tab.progetti.no_description": "No description",

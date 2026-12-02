@@ -56,10 +56,11 @@ import io.github.enricof64.eri.brainshell.resources.*
 
 /** The scrolling column of a project tab, with the hub's loading / error state on top. */
 @Composable
-private fun TabColumn(hub: Part<ProjectHub>?, content: androidx.compose.foundation.lazy.LazyListScope.(ProjectHub?) -> Unit) {
+private fun TabColumn(hub: Part<ProjectHub>?, state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: androidx.compose.foundation.lazy.LazyListScope.(ProjectHub?) -> Unit) {
     val c = BrainTheme.colors
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = state,
         contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 4.dp, bottom = Gap.xxl),
         verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
     ) {
@@ -81,7 +82,11 @@ private fun SectionFailed(hub: ProjectHub?, name: String) {
 }
 
 @Composable
-fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit) {
+fun ProjectOverview(
+    vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, onTicket: (String) -> Unit,
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    sections: List<ProjectTab> = emptyList(), onSection: (ProjectTab) -> Unit = {},
+) {
     val routineSavedMsg = stringResource(Res.string.work_routine_saved)
     val routineStartedMsg = stringResource(Res.string.work_routine_started)
     val routineDeletedMsg = stringResource(Res.string.work_routine_deleted)
@@ -97,11 +102,24 @@ fun ProjectOverview(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, on
         vm.loadRoutines(pid)
         vm.loadBudget(pid)
     }
-    TabColumn(hub) { h ->
+    TabColumn(hub, listState) { h ->
         if (h == null) return@TabColumn
         val t = h.sections.tickets
         val prs = (ui.code[pid] ?: h.sections.code)?.forge?.pulls?.size
         val members = ui.members.count { m -> m.projectScope == "all" || pid in m.projects.keys }
+        // the home: every section the project offers, as a big card with its figure (one tap)
+        if (sections.isNotEmpty()) item {
+            val chats = h.sections.chats?.conversations?.size
+            ProjectSectionGrid(sections, onOpen = onSection, figure = { sec ->
+                when (sec) {
+                    ProjectTab.TICKET -> t?.open?.toString()
+                    ProjectTab.CODICE -> prs?.toString()
+                    ProjectTab.CHAT -> chats?.toString()
+                    ProjectTab.MEMBRI -> members.toString()
+                    else -> null
+                }
+            })
+        }
         // SPEC §105: the status written by ERI (no card at all when the request failed: degrade silently)
         val statusPart = ui.status[pid]
         if (statusPart != null && !(statusPart.data == null && statusPart.error != null)) item {

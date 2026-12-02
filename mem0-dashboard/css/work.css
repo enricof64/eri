@@ -161,6 +161,13 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-phead .icon-btn { width: 40px; height: 40px; }
 .wk-phead-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .wk-phead .wk-hero-title { font-size: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-sectionbar { display: none; }
+.wk-sectiongrid { display: none; }
+@media (max-width: 899.98px) { .wk-sectiongrid { display: grid; gap: 10px; } }
+.wk-sectioncard { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-height: 72px; padding: 14px 16px; border-radius: var(--r-md, 14px);
+  background: var(--s1); border: 1px solid var(--line2); color: var(--t1); font: inherit; text-align: left; cursor: pointer; }
+.wk-sectioncard-name { font-weight: 600; }
+.wk-sectioncard-fig { color: var(--t3); font-size: .85em; }
 .wk-tabpanel { display: flex; flex-direction: column; gap: 12px; }
 .wk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .wk-stat { background: var(--s2); border-radius: 14px; padding: 12px 14px; }
@@ -299,6 +306,12 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
   .wk-chips::-webkit-scrollbar { display: none; }
   .wk-chip { flex: none; min-height: 36px; }
   .wk-card .wk-chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
+  /* phone: the project HOME (section cards) + a fixed bar inside a section, instead of the scrolling pill row */
+  .wk-page[data-ptab-cur] > .wk-tabs { display: none; }
+  .wk-page[data-ptab-cur="panoramica"] > .wk-sectionbar { display: none; }
+  .wk-sectionbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: 48px; }
+  .wk-psel { min-height: 44px; flex: 1; max-width: 60%; border-radius: var(--r-pill); border: 1px solid var(--line2); background: var(--s1); color: var(--t1); padding: 0 12px; }
+  .wk-sectiongrid { grid-template-columns: 1fr 1fr; }
   .wk-tabs { margin: 0 -16px; padding: 3px; border-radius: 0; background: transparent; align-self: stretch; max-width: none; }
   .wk-tab { height: 40px; border: 1px solid var(--line2); margin-right: 6px; }
   .wk-tab.active { background: var(--t1); color: var(--bg); border-color: var(--t1); box-shadow: none; }

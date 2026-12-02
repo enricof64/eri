@@ -64,7 +64,8 @@ class WorkShellTest {
         val t = WorkNav.openTicket(p, "ACME-1")
         // Back: ticket → project → Progetti → Oggi → leave
         assertEquals(p, WorkNav.back(t))
-        assertEquals(WorkState(tab = WorkTab.PROGETTI), WorkNav.back(p))
+        assertEquals(WorkNav.openProject(s0, "pr_1"), WorkNav.back(p))  // a section → the project home
+        assertEquals(WorkState(tab = WorkTab.PROGETTI), WorkNav.back(WorkNav.back(p)!!))
         assertEquals(WorkState(), WorkNav.back(WorkState(tab = WorkTab.PROGETTI)))
         assertNull(WorkNav.back(s0))
         // a tap on a slot closes the project

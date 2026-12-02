@@ -74,6 +74,7 @@ const managesAny = () => spaces().some(s => s && s.kind === 'work' && manages(s)
 export async function init(el) {
   root = el;
   root.onclick = onClick;
+  root.onchange = e => { const sel = e.target.closest && e.target.closest('[data-psel]'); if (sel) gotoTab(sel.value); };
   root.oninput = onInput;
   root.onchange = onChange;
   // The open project and ITS space (a deep link writes them too): that is
@@ -184,7 +185,8 @@ async function renderProject() {
   const col = M.projectColor(p);
   const colStyleHtml = col ? ` style="--wk-pcolor: ${escHtml(col)}"` : '';
   const colorHtml = manage ? colorControlHtml(col) : '';
-  root.innerHTML = `<div class="wk-page">
+  const secBarHtml = sectionBarHtml(p);
+  root.innerHTML = `<div class="wk-page" data-ptab-cur="${escHtml(S.tab)}">
     <header class="wk-phead">
       <button type="button" class="icon-btn" data-act="back" aria-label="${escHtml(t('tab.progetti.back'))}">${icon('arrow_back', { size: 18 })}</button>
       <span class="wk-pbadge"${colStyleHtml} aria-hidden="true">${escHtml(M.badge(p))}</span>
@@ -195,6 +197,7 @@ async function renderProject() {
     </header>
     <div data-hub-rows></div>
     ${tabs('ptab', tabKeys(p).map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
+    ${secBarHtml}
     <div class="wk-tabpanel" role="tabpanel" aria-labelledby="wk-ptab-${escHtml(S.tab)}" data-panel>${loading()}</div>
   </div>`;
   import('../wiki/hub-rows.js').then(m => m.mountRows(root && root.querySelector('[data-hub-rows]'), S.pid)).catch(() => {});
@@ -204,6 +207,36 @@ async function renderProject() {
   S.archVersion = null;
   archStopRefresh();
   await renderTab();
+}
+
+// Phone: the pill row is replaced by the project HOME (big section cards in Panoramica) and, inside a section, this fixed bar:
+// back to the home + a select with every section. CSS shows it only on narrow screens (the pill row stays on desktop).
+function sectionBarHtml(p) {
+  const keys = tabKeys(p);
+  const optionsHtml = keys.map(k =>
+    `<option value="${escHtml(k)}"${k === S.tab ? ' selected' : ''}>${escHtml(t(`tab.progetti.tab.${k}`))}</option>`).join('');
+  const arrowHtml = icon('arrow_back', { size: 16 });
+  return `<div class="wk-sectionbar">
+    <button type="button" class="wk-btn" data-ptab="panoramica">${arrowHtml} ${escHtml(t('tab.progetti.home'))}</button>
+    <select class="wk-psel" data-psel aria-label="${escHtml(t('tab.progetti.sections'))}">${optionsHtml}</select>
+  </div>`;
+}
+
+// The home's section cards (phone: the way into every section; one tap).
+function sectionGridHtml(p, h) {
+  const tk = h.sections.tickets;
+  const forge = h.sections.code && h.sections.code.forge;
+  const fig = {
+    ticket: tk ? String(tk.more ? `${tk.open}+` : tk.open) : '',
+    codice: forge && forge.available && forge.pulls ? String(forge.pulls.length) : '',
+    chat: h.sections.chats ? String((h.sections.chats.conversations || []).length) : '',
+    membri: String(S.members.length || ''),
+  };
+  const cardsHtml = M.homeSections(tabKeys(p)).map(k => {
+    const figureHtml = fig[k] ? `<span class="wk-sectioncard-fig">${escHtml(fig[k])}</span>` : '';
+    return `<button type="button" class="wk-sectioncard" data-ptab="${escHtml(k)}"><span class="wk-sectioncard-name">${escHtml(t(`tab.progetti.tab.${k}`))}</span>${figureHtml}</button>`;
+  }).join('');
+  return `<div class="wk-sectiongrid">${cardsHtml}</div>`;
 }
 
 async function hub() {
@@ -310,7 +343,8 @@ async function tabOverview() {
   const activityHtml = personal ? '' : card('history', t('tab.progetti.activity'), '',
     act ? (act.events.length ? '<div class="wk-list">' + act.events.map(eventRow).join('') + '</div>' : empty(t('tab.progetti.activity_none')))
       : sectionError(h, 'activity'));
-  return `<div class="wk-grid"><div class="wk-col">${statusHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+  const gridHtml = sectionGridHtml(p, h);
+  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
 }
 
 function docRow(d) {
@@ -1262,6 +1296,21 @@ async function shareProject() {
 }
 
 // ── actions ─────────────────────────────────────────────────────────────────
+// Switch the open project's section WITHOUT re-rendering the page (so no scroll position is lost): only the active marks move.
+function gotoTab(key) {
+  S.tab = key; save();
+  root.querySelector('.wk-page')?.setAttribute('data-ptab-cur', S.tab);
+  root.querySelectorAll('[data-ptab].wk-tab').forEach(b => {
+    const on = b.dataset.ptab === S.tab;
+    b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+    if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
+  const sel = root.querySelector('[data-psel]'); if (sel) sel.value = S.tab;
+  root.querySelector('[data-panel]')?.setAttribute('aria-labelledby', `wk-ptab-${S.tab}`);
+  panel(loading());
+  return renderTab();
+}
+
 async function onClick(e) {
   const open = e.target.closest('[data-project]');
   if (open) {
@@ -1279,14 +1328,7 @@ async function onClick(e) {
   if (f) { S.filter = f.dataset.pfilter; return renderList(); }
   const tb = e.target.closest('[data-ptab]');
   if (tb) {
-    S.tab = tb.dataset.ptab; save();
-    root.querySelectorAll('[data-ptab]').forEach(b => {
-      const on = b.dataset.ptab === S.tab;
-      b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
-    });
-    root.querySelector('[data-panel]')?.setAttribute('aria-labelledby', `wk-ptab-${S.tab}`);
-    panel(loading());
-    return renderTab();
+    return gotoTab(tb.dataset.ptab);
   }
   const sc = e.target.closest('[data-tscope]');
   if (sc) { S.ticketScope = sc.dataset.tscope; return renderTab(); }

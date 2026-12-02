@@ -160,28 +160,28 @@ fun relative(iso: String): String = runCatching {
     relativeTimeSpan(kotlin.time.Instant.parse(iso).toEpochMilliseconds() / 1000.0)
 }.getOrDefault(iso.take(10))
 
-/** One project (mockup «Progetto»): Panoramica · Ticket · Codice · File (SPEC §147) · Note · Documenti · Chat · Membri. */
+/**
+ * One project: the HOME (Panoramica: section cards + the dashboard cards) and, one tap away, its sections. Inside a section a
+ * compact bar (back to home + a sheet of all sections) replaces the old row of scrolling chips; the sections follow the project's links.
+ */
 @Composable
 fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
     LaunchedEffect(pid) { vm.openProject(pid) }
     val host = LocalWorkHost.current
-    // the tabs follow the project's links: no linked code base, no Tickets / Code / Architecture / Maps (null = unknown: all)
+    // the sections follow the project's links: no linked code base, no Tickets / Code / Architecture / Maps (null = unknown: all)
     val caps = ui.projects.data?.firstOrNull { it.id == pid }?.capabilities
-    val shownTab = if (tab.offered(caps)) tab else ProjectTab.PANORAMICA
+    // Architettura and Mappe need the platform's locked web view: a platform without one does not offer them
+    val platform = PlatformSections(files = host.files != null, architecture = host.architecture != null, maps = host.maps != null,
+        wiki = host.wiki != null && host.wikiAvailable())
+    val sections = ProjectSections.visible(caps, platform)
+    val shownTab = ProjectSections.shown(tab, caps, platform)
+    // hoisted here: the page survives a section switch (see ProjectSections.contentKey), so the home keeps its scroll position
+    val homeState = androidx.compose.foundation.lazy.rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Gap.margin, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Architettura and Mappe need the platform's locked web view: a platform without one does not offer them
-            val wikiOn = host.wiki != null && host.wikiAvailable()
-            ProjectTab.entries.filter { it.offered(caps) && (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) && (it != ProjectTab.WIKI || wikiOn) }.forEach { t ->
-                BrainChip(projectTabLabel(t), selected = t == shownTab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
-            }
-        }
+        if (shownTab != ProjectTab.PANORAMICA) ProjectSectionBar(shownTab, sections, onHome = { onTab(ProjectTab.PANORAMICA) }, onPick = onTab)
         Column(Modifier.weight(1f).fillMaxWidth()) {
             when (shownTab) {
-                ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
+                ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket, homeState, sections, onTab)
                 ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
                 ProjectTab.FILE -> host.files?.invoke(vm, pid, ui.projects.data?.firstOrNull { it.id == pid }?.name.orEmpty())
@@ -207,7 +207,7 @@ internal fun ProjectTab.offered(caps: ProjectCapabilities?): Boolean = when (thi
 }
 
 @Composable
-private fun projectTabLabel(t: ProjectTab): String = when (t) {
+internal fun projectTabLabel(t: ProjectTab): String = when (t) {
     ProjectTab.PANORAMICA -> stringResource(Res.string.work_ptab_overview)
     ProjectTab.TICKET -> stringResource(Res.string.work_ptab_tickets)
     ProjectTab.CODICE -> stringResource(Res.string.work_ptab_code)

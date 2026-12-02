@@ -6165,6 +6165,8 @@
       "back": "Back to projects",
       "project": "Project",
       "tabs": "Project sections",
+      "sections": "Sections",
+      "home": "Project home",
       "section_failed": "This part did not answer ({code}).",
       "status_title": "Status",
       "no_description": "No description",

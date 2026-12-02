@@ -328,6 +328,8 @@
     <string name="work_member_add">Add member…</string>
     <string name="work_ptab_members">Members</string>
     <string name="work_ptab_notes">Notes</string>
+    <string name="work_sections">Sections</string>
+    <string name="work_section_home">Project home</string>
     <string name="work_ptab_overview">Overview</string>
     <string name="work_ptab_tickets">Tickets</string>
     <string name="work_pulls">Pull requests</string>

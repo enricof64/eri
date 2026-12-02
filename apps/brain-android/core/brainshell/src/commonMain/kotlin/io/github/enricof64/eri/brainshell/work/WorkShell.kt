@@ -158,12 +158,12 @@ fun WorkShell(
             }
             val back: (() -> Unit)? = when {
                 section != null -> ({ nav = nav.copy(section = null) })
-                nav.project != null -> ({ nav = WorkState(tab = WorkTab.PROGETTI) })
+                nav.project != null -> ({ nav = WorkNav.back(nav.copy(ticket = null)) ?: nav })
                 else -> null
             }
             WorkTopBar(app, kicker, title, profile, onProfileClick, onBack = back)
             AnimatedContent(
-                targetState = nav.copy(ticket = null),
+                targetState = ProjectSections.contentKey(nav),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "work",
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -173,7 +173,7 @@ fun WorkShell(
                 val sec = st.section?.let { n -> AppSection.entries.firstOrNull { it.name == n } }
                 when {
                     sec != null -> sectionContent(sec, Modifier.fillMaxSize())
-                    pid != null -> ProjectPage(vm, ui, focus, pid, st.projectTab, onTab = { nav = WorkNav.projectTab(nav, it) }, onTicket = { nav = WorkNav.openTicket(nav, it) })
+                    pid != null -> ProjectPage(vm, ui, focus, pid, nav.projectTab, onTab = { nav = WorkNav.projectTab(nav, it) }, onTicket = { nav = WorkNav.openTicket(nav, it) })
                     tab == WorkTab.OGGI -> WorkToday(primaryVm, merged, primary, onTicket = openTicket,
                         onEri = { nav = WorkNav.go(nav, WorkTab.ERI) }, onProject = openProject,
                         vmFor = { id -> vmOf(spaceFor(id)) }, allSpaces = many)

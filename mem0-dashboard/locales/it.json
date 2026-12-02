@@ -6256,6 +6256,8 @@
       "back": "Torna ai progetti",
       "project": "Progetto",
       "tabs": "Sezioni del progetto",
+      "sections": "Sezioni",
+      "home": "Home del progetto",
       "section_failed": "Questa parte non ha risposto ({code}).",
       "status_title": "Stato",
       "no_description": "Nessuna descrizione",
