@@ -521,6 +521,7 @@ def _briefing_detail(v: Dict[str, Any]) -> str:
 # ── registro ────────────────────────────────────────────────────────────────
 
 from .mail_autoreply import job_mail_autoreply  # noqa: E402  (P9 posta: risposta automatica)
+from .mail_triage import job_mail_triage  # noqa: E402  (noise filter, read-only, off by default)
 
 async def job_news_poll(params: Dict[str, Any]) -> Dict[str, Any]:
     """ERI News (SPEC §96): read, group and classify the FreshRSS feeds."""
@@ -580,6 +581,7 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
     "mail-autoreply": job_mail_autoreply,
+    "mail-triage": job_mail_triage,
     "news-poll": job_news_poll,
     "news-digest": job_news_digest,
     "notify-digest": job_notify_digest,
