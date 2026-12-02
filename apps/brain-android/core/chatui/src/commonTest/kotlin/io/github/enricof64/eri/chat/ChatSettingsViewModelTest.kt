@@ -95,6 +95,21 @@ class ChatSettingsViewModelTest {
         assertEquals("", savedPrefs.reasoningLevel)
     }
 
+    @Test fun setPinnedModelsSendsTheWholeOrderedListAndOnlyThat() = runTest {
+        val source = TestSource(prefs = ChatPrefs(showThinking = false))
+        val vm = ChatSettingsViewModel(source, ::describe)
+        vm.load()
+        advanceUntilIdle()
+
+        vm.setPinnedModels(listOf("b", "a"))
+        assertEquals(listOf("b", "a"), vm.state.value.prefs?.pinnedModels)     // shown at once
+        advanceUntilIdle()
+        val sent = assertNotNull(source.lastSetPrefs)
+        assertEquals(listOf("b", "a"), sent.pinnedModels)
+        assertEquals(false, sent.showThinking, "the person's own «show thinking» goes along, not the default")
+        assertNull(sent.ironicTone)
+    }
+
     private class TestSource(
         private val prefs: ChatPrefs = ChatPrefs(),
         private val integrationsError: Boolean = false,

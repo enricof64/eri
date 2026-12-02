@@ -39,6 +39,8 @@ export function normalizePrefs(raw) {
     samplingCode: raw.sampling_code || '',
     // SPEC §312: progress-list animations
     animations: ['playful', 'calm', 'off'].includes(raw.animations) ? raw.animations : 'playful',
+    // SPEC §73.3: the pinned cloud models, in order; null = never customised
+    pinnedModels: Array.isArray(raw.pinned_models) ? raw.pinned_models.filter(x => typeof x === 'string') : null,
   };
 }
 
@@ -138,6 +140,7 @@ export function prefsPatch(field, value) {
     'sampling_chat': 'sampling_chat',
     'sampling_code': 'sampling_code',
     'animations': 'animations',
+    'pinned_models': 'pinned_models',
   };
   const key = map[field];
   if (!key) return {};

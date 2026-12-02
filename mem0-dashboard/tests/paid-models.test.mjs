@@ -179,3 +179,12 @@ test('OpenRouter privacy switches and the ZDR warning are rendered (SPEC §374)'
     assert.ok(en.tab.sistema.paid.orprivacy[k] && it.tab.sistema.paid.orprivacy[k], k);
   }
 });
+
+// ── «Usa in tutti i progetti» (SPEC §73.9) ──────────────────────────────────
+test('all-projects state: none / some / all of the personal keys', () => {
+  assert.equal(P.allProjectsState([]), 'none');
+  assert.equal(P.allProjectsState([{ id: 'a' }, { id: 'b' }]), 'none');
+  assert.equal(P.allProjectsState([{ id: 'a', all_projects: true }, { id: 'b' }]), 'some');
+  assert.equal(P.allProjectsState([{ id: 'a', all_projects: true }, { id: 'b', all_projects: true }]), 'all');
+  assert.equal(P.allProjectsState([{ id: 's', space_id: 'ws_x' }]), 'none');
+});

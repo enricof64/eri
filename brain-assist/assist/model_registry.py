@@ -151,6 +151,9 @@ class Model:
     thinking: Dict[str, Any] = field(default_factory=dict)
     # SPEC §200: who else may use a PERSONAL bring-your-own-key model: ("*",) = every person, else user ids
     shared: Tuple[str, ...] = ()
+    # SPEC §73.9: the administrator extended this PERSONAL key to every project: its owner may use it in a work
+    # space too (own turns only, never the space's other members)
+    all_projects: bool = False
     # SPEC §223: how the model answers «where is X on this picture?»: `rel1000` (0..1000 over the picture,
     # the Qwen-VL family), `px` (pixels of the picture) or `none` (it cannot be trusted to point). Off by
     # default; on only for a LOCAL vision model whose eval passed.
@@ -510,6 +513,10 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
     if m.owner:
         if m.owner == (scope or person) and byok_allowed(person):
             return True
+        # SPEC §73.9: a personal key extended to every project, in a work space, for its owner's own turns
+        # (`person` is the speaker; a member of the space is somebody else and never gets it)
+        if m.all_projects and scope and scope != person and (person or "").lower() == m.owner and byok_allowed(person):
+            return True
         # SPEC §200: a key its administrator shared. Personal scope only (a work space never runs on a
         # personal key), and only while BYOK is not switched off; the grant itself replaces `byok_allowed`
         # (`MODEL_BYOK=owners` must not silently kill sharing).
@@ -523,6 +530,13 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
             return str((authz._users(None).get(p) or {}).get("kind") or "human") == "human"
         return False
     return can_use_paid(person)
+
+
+def space_note_applies(person: str, reg: "Registry") -> bool:
+    """SPEC §73.2/§73.9: in a work space, does a personal cloud key stay out of the list (so the picker's note is
+    true)? No personal key at all, or one not extended: yes. Every personal key extended: no."""
+    mine = [m for m in reg.models.values() if m.paid and m.owner == person and "chat" in m.uses]
+    return not mine or any(not m.all_projects for m in mine)
 
 
 def default_document() -> Dict[str, Any]:
@@ -819,7 +833,8 @@ def _merge_paid(reg: Registry) -> None:
             str(row.get("kind") or ""), vision=vision,
             thinking=(parse_thinking(paid_models.thinking_config(model_id, str(row.get('upstream') or '')), f"model {model_id}", model_id)
                       if paid_models.reasoning_of(row) else {}),
-            shared=tuple(row.get("shared") or ()) if not row.get("space_id") else ())
+            shared=tuple(row.get("shared") or ()) if not row.get("space_id") else (),
+            all_projects=bool(row.get("all_projects")) and not row.get("space_id"))
 
 
 def reset() -> None:

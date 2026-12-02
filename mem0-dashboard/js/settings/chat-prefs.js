@@ -6,6 +6,7 @@ import { escHtml, toast } from '../ui.js';
 import { menuHtml } from '../chat/model-menu.js';
 import { t } from '../i18n.js';
 import { hasWorkSpaces } from '../space-state.js';
+import { effectivePins, movePin, togglePin } from '../chat/model-pins.js';
 import { levelChoices, modelChoices, normalizePrefs, prefsPatch, projectsSpaceChoices, samplingChoices } from '../tabs/chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
 import { renderSelfReview } from '../tabs/self-review.js';
@@ -13,6 +14,27 @@ import { projects as workProjects } from '../work/api.js';
 import { sect } from './core.js';
 
 // SPEC §199: «Stile del modello locale», one menu for the chat and one for ERI Code.
+// SPEC §73.3: «Modelli in cima» — the cloud models pinned to the top of the picker, in order (↑ ↓, star), then the others
+function pinsBlock(registry, prefs, t) {
+  const cloud = modelChoices(registry).filter(m => m.location === 'api');
+  if (!cloud.length) return '';
+  const ids = cloud.map(m => m.id);
+  const pinned = effectivePins(ids, prefs.pinnedModels);
+  const label = id => (cloud.find(m => m.id === id) || {}).label || id;
+  const btn = (act, id, icHtml, text, disabled) => `<button type="button" class="chat-pin-btn" data-pin-act="${escHtml(act)}" data-id="${escHtml(id)}"`
+    + ` aria-label="${escHtml(text)}" title="${escHtml(text)}"${disabled ? ' disabled' : ''}>${icHtml}</button>`;
+  const row = (id, on, i) => `<li class="chat-pin-row">`
+    + `<span class="chat-pin-name">${escHtml(label(id))}</span>`
+    + (on ? btn('up', id, '↑', t('tab.sistema.chatprefs.pins_up', { model: label(id) }), i === 0)
+      + btn('down', id, '↓', t('tab.sistema.chatprefs.pins_down', { model: label(id) }), i === pinned.length - 1) : '')
+    + btn('toggle', id, on ? '★' : '☆', t(on ? 'tab.chat.pick.unpin' : 'tab.chat.pick.pin', { model: label(id) }), false) + '</li>';
+  return `<div class="settings-row"><span class="settings-key settings-key--auto">${escHtml(t('tab.sistema.chatprefs.pins_title'))}</span></div>`
+    + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.pins_body'))}</div>`
+    + `<ul class="chat-pin-list" data-pins>`
+    + (pinned.length ? pinned.map((id, i) => row(id, true, i)).join('') : `<li class="settings-note">${escHtml(t('tab.sistema.chatprefs.pins_none'))}</li>`)
+    + ids.filter(id => !pinned.includes(id)).map(id => row(id, false, 0)).join('') + '</ul>';
+}
+
 function samplingMenus(sampling, prefs, select, option, t) {
   if (!sampling.profiles.length) return '';
   const menu = (ctx, field, current, labelKey) => {
@@ -94,6 +116,7 @@ export async function renderChatPrefs(body) {
       ['playful', 'calm', 'off'].map(v => option(v, t(`tab.sistema.chatprefs.animations_${v}`), prefs.animations === v)).join(''))
     + '<div class="settings-row settings-row--center"><span class="settings-key settings-key--auto">'
       + escHtml(t('tab.sistema.chatprefs.default_model_label')) + '</span>' + modelMenu + '</div>'
+    + pinsBlock(registry, prefs, t)
     + samplingMenus(sampling, prefs, select, option, t)
     + (spaceOpts ? select('chat-projects-space', 'projects_space', t('tab.sistema.chatprefs.projects_space_label'), spaceOpts) : '')
     + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
@@ -102,6 +125,20 @@ export async function renderChatPrefs(body) {
   body.innerHTML = sect(t('tab.sistema.chatprefs.title'), inner) + '<div data-self-review></div>';
   // SPEC §168: the weekly review, next to the «Non va» project it writes to
   renderSelfReview(body.querySelector('[data-self-review]'), sect);
+
+  body.querySelectorAll('[data-pin-act]').forEach(el => el.addEventListener('click', async () => {
+    const ids = modelChoices(registry).filter(m => m.location === 'api').map(m => m.id);
+    const id = el.dataset.id;
+    const a = el.dataset.pinAct;
+    const next = a === 'up' ? movePin(ids, prefs.pinnedModels, id, -1) : a === 'down' ? movePin(ids, prefs.pinnedModels, id, 1)
+      : togglePin(ids, prefs.pinnedModels, id);
+    try {
+      await assist('/v1/app/chat/prefs', { method: 'PUT', body: prefsPatch('pinned_models', next) });
+    } catch (e) {
+      toast(errMessage(e));
+    }
+    renderChatPrefs(body);
+  }));
 
   body.querySelectorAll('[data-pref]').forEach(el => el.addEventListener('change', async () => {
     const field = el.dataset.pref;

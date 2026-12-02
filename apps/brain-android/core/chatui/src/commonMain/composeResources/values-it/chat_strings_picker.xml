@@ -23,4 +23,12 @@
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
     <string name="pill_thinking">Thinking: %1$s</string>
     <string name="picker_space_note">In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.</string>
+    <string name="picker_pin">Fissa %1$s in alto</string>
+    <string name="picker_unpin">Togli %1$s dai fissati</string>
+    <string name="picker_pin_note">La stella fissa un modello in cima a questa lista. Puoi anche riordinarli in Impostazioni.</string>
+    <string name="settings_pins_title">Modelli in cima</string>
+    <string name="settings_pins_body">I modelli cloud che fissi compaiono per primi nel selettore, in quest\'ordine. Gli altri stanno sotto «Altri modelli».</string>
+    <string name="settings_pins_none">Nessun modello fissato: tutti i modelli cloud sono sotto «Altri modelli».</string>
+    <string name="settings_pins_up">Sposta %1$s su</string>
+    <string name="settings_pins_down">Sposta %1$s giù</string>
 </resources>

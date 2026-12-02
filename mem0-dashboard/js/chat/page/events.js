@@ -37,7 +37,7 @@ import {
 } from './core.js';
 import {
   loadConversations, loadCounts, loadEarlier, loadProjects, newChat, openConversation, openFromList,
-  saveReason, setAgentFilter, setCategory, toggleThinking,
+  saveReason, setAgentFilter, setCategory, toggleThinking, togglePinnedModel,
 } from './data.js';
 import {
   addFiles, autosize, codeView, condenseNow, openVoice, renderComposer, renderMain, toggleDictation,
@@ -340,6 +340,7 @@ export function bind() {
       case 'model-more': S.moreModels = !S.moreModels; renderComposer(); break;
       case 'effort-open': S.pickScreen = 'effort'; renderComposer(); break;
       case 'model-back': S.pickScreen = 'model'; renderComposer(); break;
+      case 'model-pin': togglePinnedModel(x.closest('[data-key]')?.dataset.key || ''); break;
       case 'model-pick': {
         const o = pickOption(S.models || [], x.closest('[data-key]')?.dataset.key || '');
         S.modelChoice = o ? o.key : ''; S.pickScreen = '';

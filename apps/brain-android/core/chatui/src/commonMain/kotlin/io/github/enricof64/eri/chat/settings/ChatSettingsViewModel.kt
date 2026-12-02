@@ -79,6 +79,8 @@ class ChatSettingsViewModel(
     fun setReasoningDefault(on: Boolean) = save { it.copy(reasoningDefault = on) to ChatPrefs(it.showThinking, reasoningDefault = on) }
     /** null = back to the model's default (sent as "", which clears it). */
     fun setReasoningLevel(level: String?) = save { it.copy(reasoningLevel = level) to ChatPrefs(it.showThinking, reasoningLevel = level ?: "") }
+    /** SPEC §73.3: the pinned cloud models, in order (the whole list goes, so a reorder is one save). */
+    fun setPinnedModels(ids: List<String>) = save { it.copy(pinnedModels = ids) to ChatPrefs(it.showThinking, pinnedModels = ids) }
     /** null = «Automatico» (sent as ""). */
     fun setDefaultModel(id: String?) = save { it.copy(defaultModel = id) to ChatPrefs(it.showThinking, defaultModel = id ?: "") }
 

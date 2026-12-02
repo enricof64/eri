@@ -758,7 +758,12 @@
         "animations_playful": "Playful",
         "animations_calm": "Calm",
         "animations_off": "Off",
-        "sampling_owner": "Owner setting (Settings > Models)"
+        "sampling_owner": "Owner setting (Settings > Models)",
+        "pins_title": "Models at the top",
+        "pins_body": "The cloud models you pin go first in the model picker, in this order. The others wait under «More models».",
+        "pins_none": "No model pinned: every cloud model is under «More models».",
+        "pins_up": "Move {model} up",
+        "pins_down": "Move {model} down"
       },
       "selfreview": {
         "title": "ERI's weekly review",
@@ -6048,7 +6053,10 @@
         "more_count": "{count} API models",
         "api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.",
         "space_note": "In this work project, cloud models use only the work space's own API keys, not your personal ones.",
-        "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more."
+        "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.",
+        "pin": "Pin {model} to the top",
+        "unpin": "Unpin {model}",
+        "pin_note": "The star pins a model to the top of this list; reorder them in Settings → Chat."
       },
       "shared": {
         "menu": "Share…",
@@ -7839,5 +7847,16 @@
     "fmt_link": "Link",
     "fmt_codeblock": "Code block",
     "fmt_heading_cycle": "Heading (click again for the next level)"
-  }
+  },
+  "tab.sistema.paid.allproj.label": "Use in all projects",
+  "tab.sistema.paid.allproj.note": "Administrators only. This key's models appear in every project, work projects included, but only for you: other members do not get it (unless shared below). Spending stays on this key's budget and the same paid-model confirmation applies. Finance and health data stay on the local model.",
+  "tab.sistema.paid.allproj.on": "Key extended to all projects.",
+  "tab.sistema.paid.allproj.off": "Key back to Personal only.",
+  "tab.sistema.paid.allproj.state.none": "No key is used in work projects.",
+  "tab.sistema.paid.allproj.state.some": "Some keys are used in all projects.",
+  "tab.sistema.paid.allproj.state.all": "All your keys are used in all projects.",
+  "tab.sistema.paid.allproj.bulk_on": "Use all my keys in all projects",
+  "tab.sistema.paid.allproj.bulk_off": "Remove from all projects",
+  "tab.sistema.paid.allproj.err.admin_only": "Only an administrator extends a key to all projects, from the dashboard login.",
+  "tab.sistema.paid.allproj.err.personal_only": "A work space's key already belongs to the space."
 }

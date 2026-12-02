@@ -89,4 +89,9 @@ data class ChatPrefs(
     @SerialName("work_mode") val workMode: Boolean? = null,
     /** SPEC §312.5b: `playful` (default) | `calm` | `off`; null = older server / unchanged. In a PUT, "" clears it. */
     val animations: String? = null,
+    /**
+     * SPEC §73.3: the cloud models the person pinned to the top of the picker, in their order. null = never customised
+     * (same as none pinned: no provider is favoured), empty = none pinned on purpose. In a PUT, null = unchanged.
+     */
+    @SerialName("pinned_models") val pinnedModels: List<String>? = null,
 )

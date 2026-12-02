@@ -2,7 +2,6 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.conversation.ChatModels
-import io.github.enricof64.eri.chat.ui.PICKER_MAIN_API
 import io.github.enricof64.eri.chat.ui.PickerGroups
 import io.github.enricof64.eri.chat.ui.isCustomEffort
 import io.github.enricof64.eri.chat.ui.pillThinkingState
@@ -19,13 +18,26 @@ class ModelPickerTest {
     private fun local(id: String) = CodeModelInfo(id = id, label = id)
     private fun api(id: String, available: Boolean = true) = CodeModelInfo(id = id, label = id, paid = true, cloud = true, available = available)
 
-    @Test fun localModelsAreOneGroupAndApiModelsAreCappedWithTheSelectedOneKeptUp() {
+    @Test fun withNothingPinnedOnlyTheSelectedApiModelStaysUpAndNoProviderIsFavoured() {
         val models = listOf(local("l1"), api("a"), api("b"), api("c"), api("d"), api("e"))
-        val g = PickerGroups.of(models, selected = "e", defaultId = null)
+        val g = PickerGroups.of(models, selected = "e", defaultId = null, pins = emptyList())
         assertEquals(listOf("l1"), g.local.map { it.id })
-        assertEquals(listOf("a", "b", "c", "e"), g.main.map { it.id })
-        assertEquals(listOf("d"), g.more.map { it.id })
-        assertEquals(PICKER_MAIN_API + 1, g.main.size)
+        assertEquals(listOf("e"), g.main.map { it.id })
+        assertEquals(listOf("a", "b", "c", "d"), g.more.map { it.id })
+        assertTrue(PickerGroups.of(models, null, null, pins = emptyList()).main.isEmpty())
+        // a list with no pinning at all (ERI Code's) keeps the first three up
+        assertEquals(listOf("a", "b", "c", "e"), PickerGroups.of(models, "e", null).main.map { it.id })
+    }
+
+    @Test fun pinnedApiModelsGoFirstInThePersonsOrderTheSelectedOneStaysUpAndTheRestIsMore() {
+        val models = listOf(local("l1"), api("a"), api("b"), api("c"), api("d"), api("e"))
+        val g = PickerGroups.of(models, selected = "a", defaultId = null, pins = listOf("d", "c"))
+        assertEquals(listOf("d", "c", "a"), g.main.map { it.id })
+        assertEquals(listOf("b", "e"), g.more.map { it.id })
+        // none pinned on purpose: everything is under «more»; a pin the server no longer lists is ignored
+        val none = PickerGroups.of(models, null, null, pins = emptyList())
+        assertTrue(none.main.isEmpty()); assertEquals(listOf("a", "b", "c", "d", "e"), none.more.map { it.id })
+        assertEquals(listOf("c"), PickerGroups.of(models, null, null, pins = listOf("gone", "c")).main.map { it.id })
     }
 
     @Test fun theDefaultModelIsNotListedTwice() {
@@ -34,7 +46,7 @@ class ModelPickerTest {
     }
 
     @Test fun fewApiModelsLeaveNoMoreGroup() {
-        val g = PickerGroups.of(listOf(api("a"), api("b")), null, null)
+        val g = PickerGroups.of(listOf(api("a"), api("b")), null, null, pins = listOf("b", "a"))
         assertTrue(g.more.isEmpty())
     }
 

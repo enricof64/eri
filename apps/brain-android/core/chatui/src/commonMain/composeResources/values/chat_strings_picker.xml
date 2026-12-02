@@ -23,4 +23,12 @@
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
     <string name="pill_thinking">Thinking: %1$s</string>
     <string name="picker_space_note">In this work project, cloud models use only the work space\'s own API keys, not your personal ones.</string>
+    <string name="picker_pin">Pin %1$s to the top</string>
+    <string name="picker_unpin">Unpin %1$s</string>
+    <string name="picker_pin_note">The star pins a model to the top of this list. You can also reorder them in Settings.</string>
+    <string name="settings_pins_title">Models at the top</string>
+    <string name="settings_pins_body">The cloud models you pin go first in the model picker, in this order. The others wait under «More models».</string>
+    <string name="settings_pins_none">No model pinned: every cloud model is under «More models».</string>
+    <string name="settings_pins_up">Move %1$s up</string>
+    <string name="settings_pins_down">Move %1$s down</string>
 </resources>

@@ -18,7 +18,7 @@ import { assist } from '../chat/client.js';
 import { costPerMtok } from '../chat/models.js';
 import { healthLine, healthById, priceInfo, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
-  shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
+  allProjectsState, shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
 import { spaces as spaceList, spacesEnabled } from '../space-state.js';
 
 // per-provider «add a model» form state, kept across re-renders; `scope` =
@@ -68,6 +68,7 @@ export async function renderPaidModels(el) {
       ${lt.problem ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.litellm_problem', { problem: lt.problem }))}</div>` : ''}
       ${manage ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.paid.read_only'))}</div>`}
       ${manage ? `<div class="settings-note"><button class="btn btn-sm" data-paid="repair" data-paid-repair hidden>${escHtml(t('tab.sistema.paid.health.repair'))}</button></div>` : ''}
+      <div data-paid-allproj-bulk></div>
       <div data-paid-groups></div>
       <div data-paid-add></div>
       <div data-paid-shared></div>
@@ -76,6 +77,8 @@ export async function renderPaidModels(el) {
   el.querySelector('[data-paid-groups]').innerHTML = groups.length
     ? groups.map(g => groupHtml(g, manage)).join('')
     : `<div class="settings-note">${escHtml(t('tab.sistema.paid.none'))}</div>`;
+  el.querySelector('[data-paid-allproj-bulk]').innerHTML = manage && ui.canShare && (data.providers || []).length
+    ? allProjectsBulkHtml(data.providers) : '';
   el.querySelector('[data-paid-add]').innerHTML = manage ? addProviderHtml(kinds) : '';
   el.querySelector('[data-paid-shared]').innerHTML = sharedWithMeHtml(data.shared_with_me || []);
   if (manage && groups.some(g => g.models.length)) paintHealth(el);
@@ -86,6 +89,8 @@ export async function renderPaidModels(el) {
   el.onchange = e => {
     const th = e.target.closest('[data-paid-reasoning]');
     if (th) { setReasoning(el, th); return; }
+    const ap = e.target.closest('[data-paid-allproj]');
+    if (ap) { setAllProjects(el, ap); return; }
     const pc = e.target.closest('[data-paid-cache]');
     if (pc) { setPromptCache(pc); return; }
     const pv = e.target.closest('[data-paid-privacy]');
@@ -160,7 +165,7 @@ function groupHtml(g, manage) {
     || (p ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.no_models'))}</div>` : '');
   const add = p && manage ? addModelHtml(p) : '';
   const pick = p && manage ? pickerHtml(p) : '';
-  const share = p && manage && ui.canShare ? shareHtml(p) : '';
+  const share = p && manage && ui.canShare ? allProjectsHtml(p) + shareHtml(p) : '';
   return `<div class="settings-row paid-group" data-paid-provider="${escHtml(p ? p.id : '')}" style="display:block">`
     + head + rows + pick + add + share + '</div>';
 }
@@ -243,6 +248,36 @@ function modelHtml(m, manage) {
 }
 
 // ── sharing a key with the other people (SPEC §200), administrator only ──────────────────────────────
+
+/** SPEC §73.9: the administrator's switch «Usa in tutti i progetti» on one Personal key. */
+function allProjectsHtml(p) {
+  return `<div class="paid-allproj"><label><input type="checkbox" data-paid-allproj="${escHtml(p.id)}"${p.all_projects ? ' checked' : ''}>
+      <b>${escHtml(t('tab.sistema.paid.allproj.label'))}</b></label>
+      <div class="settings-note">${escHtml(t('tab.sistema.paid.allproj.note'))}</div></div>`;
+}
+
+/** The bulk row: every Personal key at once. */
+function allProjectsBulkHtml(providers) {
+  const st = allProjectsState(providers);
+  return `<div class="set-form-row paid-allproj-bulk">
+      <span class="settings-note">${escHtml(t(`tab.sistema.paid.allproj.state.${st}`))}</span>
+      ${st === 'all' ? '' : `<button class="btn btn-sm" data-paid="allproj-bulk" data-on="1">${escHtml(t('tab.sistema.paid.allproj.bulk_on'))}</button>`}
+      ${st === 'none' ? '' : `<button class="btn btn-sm" data-paid="allproj-bulk" data-on="0">${escHtml(t('tab.sistema.paid.allproj.bulk_off'))}</button>`}
+    </div>`;
+}
+
+async function setAllProjects(el, box) {
+  box.disabled = true;
+  try {
+    await call(`/v1/models/paid/providers/${encodeURIComponent(box.dataset.paidAllproj)}/all-projects`,
+      { method: 'PUT', body: { enabled: box.checked } });
+    toast(t(box.checked ? 'tab.sistema.paid.allproj.on' : 'tab.sistema.paid.allproj.off'));
+  } catch (e) {
+    box.checked = !box.checked;
+    toast(errText(e));
+  } finally { box.disabled = false; }
+  await renderPaidModels(el);
+}
 
 function shareHtml(p) {
   const st = ui.sharing[p.id] || { mode: shareMode(p), people: Array.isArray(p.shared_with) ? p.shared_with : [],
@@ -523,6 +558,10 @@ async function onAction(el, e) {
       await call(`/v1/models/paid/providers/${encodeURIComponent(id)}/sharing`, { method: 'PUT', body: r.body });
       delete ui.sharing[id];
       toast(t('tab.sistema.paid.share.saved'));
+    }
+    else if (act === 'allproj-bulk') {
+      await call('/v1/models/paid/all-projects', { method: 'PUT', body: { enabled: b.dataset.on === '1' } });
+      toast(t(b.dataset.on === '1' ? 'tab.sistema.paid.allproj.on' : 'tab.sistema.paid.allproj.off'));
     }
     else if (act === 'open-catalog') { await loadCatalog(el, id); }
     else if (act === 'close-catalog') { delete ui.adding[id]; }

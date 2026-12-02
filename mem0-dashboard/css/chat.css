@@ -1621,6 +1621,12 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .mpick-row, .mpick-effort { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; min-height: 52px; border: 0;
   border-top: 1px solid var(--line); background: transparent; color: var(--t1); font: inherit; text-align: left; cursor: pointer; }
 .mpick-card > :first-child, .mpick-more > .mpick-effort { border-top: 0; }
+.mpick-rw { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.mpick-rw > .mpick-row { flex: 1; width: auto; border-top: 0; }
+.mpick-card > :first-child.mpick-rw { border-top: 0; }
+.mpick-star { flex: none; display: inline-grid; place-items: center; width: 44px; border: 0; background: transparent; color: var(--t3); cursor: pointer; }
+.mpick-star:hover, .mpick-star:focus-visible { background: var(--s2); }
+.mpick-star.is-on { color: var(--t1); }
 .mpick-row:hover:not(:disabled), .mpick-effort:hover, .mpick-row:focus-visible { background: var(--s2); }
 .mpick-row:disabled { opacity: .45; cursor: default; }
 .mpick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -1690,3 +1696,12 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-icon-opt { width: 40px; height: 40px; font-size: 20px; line-height: 1; border-radius: 10px; cursor: pointer;
   background: var(--surface-2, transparent); border: 1px solid var(--border, #8884); }
 .chat-icon-opt[aria-checked="true"] { border: 2px solid var(--text, currentColor); background: var(--surface-3, #8883); }
+
+/* Settings → Chat: «Modelli in cima» (SPEC §73.3) */
+.chat-pin-list { list-style: none; margin: 4px 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); overflow: hidden; }
+.chat-pin-row { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 6px 0 14px; border-top: 1px solid var(--line); }
+.chat-pin-row:first-child { border-top: 0; }
+.chat-pin-name { flex: 1; min-width: 0; font-weight: 600; }
+.chat-pin-btn { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--t1); font-size: 16px; cursor: pointer; }
+.chat-pin-btn:hover:not(:disabled), .chat-pin-btn:focus-visible { background: var(--s2); }
+.chat-pin-btn:disabled { color: var(--line); cursor: default; }

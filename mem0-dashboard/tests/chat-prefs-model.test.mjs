@@ -18,13 +18,13 @@ const REGISTRY = {
 
 test('normalizePrefs: defaults and tolerance', () => {
   const p1 = PM.normalizePrefs(null);
-  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful' });
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
 
   const p2 = PM.normalizePrefs({});
-  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful' });
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
 
   const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high', work_mode: true });
-  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful' });
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
   // «Modalità Lavoro» at start (SPEC §131): only a real true turns it on
   assert.equal(PM.normalizePrefs({ work_mode: 'yes' }).workMode, false);
 

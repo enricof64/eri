@@ -158,6 +158,7 @@ private fun SettingsPage(model: ChatSettingsModel, host: ChatSettingsHost?, onCl
                             onSelect = { model.setDefaultModel(it.ifEmpty { null }) },
                         )
                     }
+                    if (models != null) io.github.enricof64.eri.chat.ui.ModelPinsSection(models, prefs.pinnedModels, model::setPinnedModels)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = Space.md)) {
                             Text(stringResource(Res.string.settings_thinking), style = BrainType.body, color = c.t1)

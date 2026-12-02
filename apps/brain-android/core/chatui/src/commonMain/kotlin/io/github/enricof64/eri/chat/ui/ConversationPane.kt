@@ -260,6 +260,8 @@ class ConversationPaneActions(
     val onUnlinkFolder: ((io.github.enricof64.eri.shared.history.KnowledgeFolder) -> Unit)? = null,
     /** The model selector (P3): null = «Automatico». */
     val onSelectModel: (String?) -> Unit = {},
+    /** SPEC §73.3: the star of a cloud model in the picker. */
+    val onTogglePin: ((String) -> Unit)? = null,
     /** «Chiedi un secondo parere a …» (SPEC §193.2): an API model's id. */
     val onSecondOpinion: (String) -> Unit = {},
     /** The «Deep Search» toggle (SPEC §29.1). */
@@ -620,6 +622,8 @@ fun ConversationPane(
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
                     spaceScoped = model.modelChoice.spaceScoped,
+                    modelPins = model.modelChoice.pins,
+                    onTogglePin = actions.onTogglePin,
                     chatTotal = model.modelChoice.total?.let { t -> stringResource(Res.string.model_chat_total, moneyText(t.amount, t.currency)) },
                     onVoiceChat = actions.voice.onStart.takeIf { model.voiceChatOffered },
                     contextRing = extras?.contextRing ?: ringContext?.let { ctx ->

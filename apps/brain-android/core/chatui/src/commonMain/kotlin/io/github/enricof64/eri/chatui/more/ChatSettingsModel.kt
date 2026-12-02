@@ -40,6 +40,9 @@ object ChatSettingsRules {
     /** null = «Automatic». */
     fun setModel(p: ChatPrefs, id: String?) = Edit(p.copy(defaultModel = id), ChatPrefs(p.showThinking, defaultModel = id ?: ""))
 
+    /** SPEC §73.3: the pinned cloud models, in order. */
+    fun setPinnedModels(p: ChatPrefs, ids: List<String>) = Edit(p.copy(pinnedModels = ids), ChatPrefs(p.showThinking, pinnedModels = ids))
+
     /** An older server does not store the defaults (it sends no `reasoning_default`): the page then says so. */
     fun storesDefaults(p: ChatPrefs): Boolean = p.reasoningDefault != null
 
@@ -97,6 +100,7 @@ class ChatSettingsModel(
     }
 
     fun setDefaultModel(id: String?) = save { ChatSettingsRules.setModel(it, id?.ifBlank { null }) }
+    fun setPinnedModels(ids: List<String>) = save { ChatSettingsRules.setPinnedModels(it, ids) }
     fun setThinking(on: Boolean) = save { ChatSettingsRules.setThinking(it, on) }
     fun setLevel(level: String?) = save { ChatSettingsRules.setLevel(it, level?.ifBlank { null }) }
 

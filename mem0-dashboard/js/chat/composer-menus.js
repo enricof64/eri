@@ -10,9 +10,7 @@
  */
 import { tagHtml } from './model-menu.js';
 import { OFF, ON, levelKey } from './reasoning.js';
-
-/** How many API models stay in the main «Cloud API» group; the others go under «More models». */
-export const MAIN_API = 3;
+import { effectivePins } from './model-pins.js';
 
 /** The level the server recommends for a model's caps: its default level, else the start option; '' = none known. */
 export function recommended(caps) {
@@ -36,14 +34,15 @@ export function effortWord(option, t) {
 }
 
 /**
- * The picker's groups: «Local» (the owner's server, `auto` included), «Cloud API» (the first MAIN_API, plus the
- * selected one) and «More» (the rest). Order is the server's.
+ * The picker's groups: «Local» (the owner's server, `auto` included), «Cloud API» (the models the person pinned, in their
+ * order, plus the selected one; none pinned = only the selected one) and «More» (the rest, server order).
  */
-export function groupModels(options, currentKey) {
+export function groupModels(options, currentKey, pins) {
   const list = Array.isArray(options) ? options : [];
   const local = list.filter(o => o.location !== 'api');
   const api = list.filter(o => o.location === 'api');
-  const main = api.filter((o, i) => i < MAIN_API || o.key === currentKey);
+  const pinned = effectivePins(api.map(o => o.key), pins).map(k => api.find(o => o.key === k));
+  const main = [...pinned, ...api.filter(o => o.key === currentKey && !pinned.includes(o))];
   const more = api.filter(o => !main.includes(o));
   return { local, main, more };
 }
@@ -73,14 +72,20 @@ export function plusMenuHtml({ t, escHtml, icon, items }) {
   return h + '</div>';
 }
 
+/** The pin star as inline SVG (the icon font subset has no star); filled when pinned. */
+function starSvg(filled) {
+  return '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false"><path d="M12 3.6l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.9l6-.8z"'
+    + ` fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+}
+
 /** One model row: name + tag + one-line description + price, and the check on the selected one. */
-function modelRow(o, { current, lang, t, escHtml, price, icon }) {
+function modelRow(o, { current, lang, t, escHtml, price, icon, pins = null }) {
   const on = o.key === current;
   const desc = describe(o, lang);
   const pr = price ? price(o) : null;
   const tagMarkHtml = tagHtml(o.auto ? 'server' : o.location, { t, escHtml });
   const checkHtml = on ? icon('check', { size: 18 }) : '';
-  return `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="model-pick" data-key="${escHtml(o.key)}"`
+  const rowHtml = `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="model-pick" data-key="${escHtml(o.key)}"`
     + ` aria-selected="${on ? 'true' : 'false'}"${o.available === false ? ' disabled' : ''}${pr && pr.title ? ` title="${escHtml(pr.title)}"` : ''}>`
     + '<span class="mpick-text">'
     + `<span class="mpick-name">${escHtml(o.label)}${tagMarkHtml}</span>`
@@ -88,6 +93,13 @@ function modelRow(o, { current, lang, t, escHtml, price, icon }) {
     + (pr ? `<span class="mpick-price" aria-hidden="true">${escHtml(pr.text)}</span><span class="visually-hidden">${escHtml(pr.aria)}</span>` : '')
     + (o.available === false && o.reason ? `<span class="mpick-desc">${escHtml(o.reason)}</span>` : '')
     + `</span><span class="mpick-chk" aria-hidden="true">${checkHtml}</span></button>`;
+  // SPEC §73.3: a cloud row has a star that pins it to the top (`pins` = the pinned keys; null = no stars)
+  if (!pins || o.location !== 'api') return rowHtml;
+  const pinned = pins.includes(o.key);
+  const starHtml = starSvg(pinned);
+  const label = t(pinned ? 'tab.chat.pick.unpin' : 'tab.chat.pick.pin', { model: o.label });
+  return `<div class="mpick-rw">${rowHtml}<button type="button" class="mpick-star${pinned ? ' is-on' : ''}" data-act="model-pin" data-key="${escHtml(o.key)}"`
+    + ` aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${starHtml}</button></div>`;
 }
 
 /** The title bar of a sheet/popover: optional back arrow, title, close ✕. */
@@ -102,7 +114,7 @@ function headHtml({ title, back, t, escHtml, icon }) {
  * The model picker. `screen`: `model` (the list) or `effort` (the levels) or `second` (the models a second opinion can
  * ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
  */
-export function modelPickerHtml({ screen = 'model', options, current, caps, effort, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false }) {
+export function modelPickerHtml({ screen = 'model', options, current, caps, effort, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
   if (screen === 'effort') return effortHtml({ caps, effort, t, escHtml, icon });
   if (screen === 'second') {
     const apis = (options || []).filter(o => !o.auto && o.paid && o.available);
@@ -111,8 +123,10 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
     return `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.second.label'))}">${headerHtml}`
       + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div><p class="mpick-note">${escHtml(t('tab.chat.second.hint'))}</p></div></div>`;
   }
-  const g = groupModels(options, current);
-  const rows = list => list.map(o => modelRow(o, { current, lang, t, escHtml, price, icon })).join('');
+  const g = groupModels(options, current, pins);
+  // stars (SPEC §73.3) only when the page can save pins; `pinKeys` = what is pinned now
+  const pinKeys = canPin ? effectivePins((options || []).filter(o => o.location === 'api').map(o => o.key), pins) : null;
+  const rows = list => list.map(o => modelRow(o, { current, lang, t, escHtml, price, icon, pins: pinKeys })).join('');
   const headerHtml = headHtml({ title: t('tab.chat.pick.title'), t, escHtml, icon });
   const localHtml = rows(g.local); const mainHtml = rows(g.main); const moreHtml = rows(g.more);
   let h = `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.pick.title'))}">${headerHtml}<div class="mpick-body">`;
@@ -124,8 +138,11 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
       + `${escHtml(effortWord(effort, t))}${icon('chevron_right', { size: 18 })}</span></button></div>`;
   }
   if (g.local.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_local'))}</div><div class="mpick-card" role="listbox">${localHtml}</div>`;
-  if (g.main.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_api'))}</div><div class="mpick-card" role="listbox">${mainHtml}</div>`;
+  if (g.main.length || g.more.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_api'))}</div>`;
+  if (g.main.length) h += `<div class="mpick-card" role="listbox">${mainHtml}</div>`;
   if (g.more.length) {
+    // nothing pinned (a new person): the list is not hidden behind a second tap
+    moreOpen = moreOpen || !g.main.length;
     h += '<div class="mpick-card mpick-more"><button type="button" class="mpick-effort" data-act="model-more" aria-expanded="' + (moreOpen ? 'true' : 'false') + '">'
       + `<span class="mpick-k">${escHtml(t('tab.chat.pick.more'))}</span><span class="mpick-v">${escHtml(t('tab.chat.pick.more_count', { count: g.more.length }))}`
       + `${icon(moreOpen ? 'expand_more' : 'chevron_right', { size: 18 })}</span></button>`
@@ -133,6 +150,7 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
   }
   if (g.main.length || g.more.length) h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.api_note'))}</p>`;
   if (spaceScoped) h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.space_note'))}</p>`;
+  if (canPin && (g.main.length || g.more.length)) h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.pin_note'))}</p>`;
   return h + '</div></div>';
 }
 

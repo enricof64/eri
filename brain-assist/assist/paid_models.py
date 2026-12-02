@@ -171,6 +171,9 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             # SPEC §200: sharing a Personal key. `shared_with` NULL = private, else JSON `"all"` or a list
             # of user ids; `per_user_budget` NULL = no per-person cap (the provider's budget still binds)
             ("paid_providers", "shared_with", "TEXT"), ("paid_providers", "per_user_budget", "REAL"),
+            # SPEC §73.9: the administrator extends a PERSONAL key to every project (work spaces included), for its
+            # owner's own turns. NULL/0 = off (the §73.2 rule).
+            ("paid_providers", "all_projects", "INTEGER"),
             # SPEC §286: the model can think (reasoning levels in the chat selector). NULL = not decided: the
             # name/catalogue guess; 0/1 = the owner's (or the catalogue's definite) answer
             ("paid_models", "reasoning", "INTEGER"),
@@ -266,7 +269,8 @@ def registry_rows() -> List[Dict[str, Any]]:
             if p is None:
                 continue
             out.append({**m, "kind": p["kind"], "currency": p["currency"], "space_id": p.get("space_id"),
-                        "shared": shared_list(p)})
+                        "shared": shared_list(p),
+                        "all_projects": bool(p.get("all_projects")) and not p.get("space_id")})
         return out
     except sqlite3.Error:
         log.exception("paid models store unreadable")
@@ -1221,6 +1225,7 @@ def public_provider(p: Dict[str, Any]) -> Dict[str, Any]:
     sh = shared_list(p)
     out["shared_with"] = "all" if ALL in sh else list(sh)
     out["per_user_monthly_budget"] = p.get("per_user_budget")
+    out["all_projects"] = bool(p.get("all_projects")) and not p.get("space_id")     # SPEC §73.9
     out["prompt_cache"] = prompt_cache_on(p)
     out["prompt_cache_supported"] = p["kind"] in CACHE_KINDS
     if p["kind"] == "openrouter":                       # SPEC §374
@@ -1476,6 +1481,46 @@ async def set_sharing(pid: str, req: SharingIn, p: Principal = Depends(require_p
     _q("UPDATE paid_providers SET shared_with=?, per_user_budget=?, updated=? WHERE id=?",
        (value, req.per_user_monthly_budget if value else None, time.time(), pid))
     log.info("paid provider %s sharing: %s", pid, "private" if value is None else value[:60])
+    return public_provider(provider(pid) or {})
+
+
+class AllProjectsIn(BaseModel):
+    enabled: bool
+
+
+def _set_all_projects(p: Principal, pids: List[str], enabled: bool) -> None:
+    if pids:
+        _q(f"UPDATE paid_providers SET all_projects=?, updated=? WHERE id IN ({','.join('?' * len(pids))})",
+           (1 if enabled else 0, time.time(), *pids))
+    # an audit line per change: who, which keys, which way (never a key, never a hint)
+    log.info("paid provider all-projects %s by %s: %s", "ON" if enabled else "off", p.user_id, ",".join(pids) or "-")
+
+
+async def _all_projects_gate(p: Principal) -> None:
+    _web_only(p)
+    if not await _can_share(p):
+        raise ApiError(403, "models.all_projects_admin_only",
+                       "only an administrator extends a key to every project, from the dashboard")
+
+
+@router.put("/all-projects")
+async def set_all_projects_bulk(req: AllProjectsIn, p: Principal = Depends(require_principal)):
+    """SPEC §73.9, bulk: extend (or withdraw) every Personal key of the caller to every project."""
+    await _all_projects_gate(p)
+    rows = [x for x in providers(p.user_id) if not x.get("space_id")]
+    _set_all_projects(p, [x["id"] for x in rows], req.enabled)
+    return {"providers": [public_provider(provider(x["id"]) or {}) for x in rows]}
+
+
+@router.put("/providers/{pid}/all-projects")
+async def set_all_projects(pid: str, req: AllProjectsIn, p: Principal = Depends(require_principal)):
+    """SPEC §73.9: «Usa in tutti i progetti» on one Personal key. Administrator only; the key stays its owner's
+    (budget, confirmation, limits), only the scope rule of `model_registry.may_use` widens."""
+    await _all_projects_gate(p)
+    prov = _own_provider(p, pid)
+    if prov.get("space_id"):
+        raise ApiError(422, "models.all_projects_personal_only", "a work space's key is already the space's")
+    _set_all_projects(p, [pid], req.enabled)
     return public_provider(provider(pid) or {})
 
 

@@ -22,7 +22,18 @@
     "webpush",
     "voice",
     "kanban",
-    "nwiki"
+    "nwiki",
+    "tab.sistema.paid.allproj.label",
+    "tab.sistema.paid.allproj.note",
+    "tab.sistema.paid.allproj.on",
+    "tab.sistema.paid.allproj.off",
+    "tab.sistema.paid.allproj.state.none",
+    "tab.sistema.paid.allproj.state.some",
+    "tab.sistema.paid.allproj.state.all",
+    "tab.sistema.paid.allproj.bulk_on",
+    "tab.sistema.paid.allproj.bulk_off",
+    "tab.sistema.paid.allproj.err.admin_only",
+    "tab.sistema.paid.allproj.err.personal_only"
   ],
   "it": [
     "chatpage",
@@ -47,6 +58,17 @@
     "webpush",
     "voice",
     "kanban",
-    "nwiki"
+    "nwiki",
+    "tab.sistema.paid.allproj.label",
+    "tab.sistema.paid.allproj.note",
+    "tab.sistema.paid.allproj.on",
+    "tab.sistema.paid.allproj.off",
+    "tab.sistema.paid.allproj.state.none",
+    "tab.sistema.paid.allproj.state.some",
+    "tab.sistema.paid.allproj.state.all",
+    "tab.sistema.paid.allproj.bulk_on",
+    "tab.sistema.paid.allproj.bulk_off",
+    "tab.sistema.paid.allproj.err.admin_only",
+    "tab.sistema.paid.allproj.err.personal_only"
   ]
 }

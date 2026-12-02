@@ -898,6 +898,28 @@ class ConversationViewModel(
             _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, spaceScoped = modelList.spaceScoped, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
             applyDefaults()
         }
+        viewModelScope.launch {
+            val pins = try { src.pinnedModels() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+            _modelChoice.update { it.copy(pins = pins) }
+        }
+    }
+
+    /** SPEC §73.3: pins or unpins a cloud model from the picker; shown at once, saved on the server, put back if that fails. */
+    fun togglePin(id: String) {
+        val src = models ?: return
+        val before = _modelChoice.value
+        val next = ModelPins.toggle(before.models, before.pins, id)
+        _modelChoice.update { it.copy(pins = next) }
+        viewModelScope.launch {
+            try {
+                val stored = src.setPinnedModels(next)
+                if (stored != null) _modelChoice.update { it.copy(pins = stored) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _modelChoice.update { it.copy(pins = before.pins) }
+            }
+        }
     }
 
     /**

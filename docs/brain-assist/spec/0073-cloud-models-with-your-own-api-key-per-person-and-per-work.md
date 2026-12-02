@@ -107,5 +107,72 @@ provider unless a person picks one of their (or their space's) models explicitly
   key, even the owner's (`may_use`: `scope == person`, §73.2/§200). This is the rule, not a filter bug. The response
   carries `space_scoped: true` and the picker (Android/iOS shared KMP and web) adds one note: «In questo progetto di
   lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.» A space owner who wants cloud
-  models there adds a key to the space (web, Settings → Modelli, scope selector). A per-project override («use my key
-  here») is deliberately not implemented: it needs a decision on whose budget pays and on who can see the data sent.
+  models there adds a key to the space (web, Settings → Modelli, scope selector). The per-project override
+  stays out; the owner's answer for his own keys is §73.9 (the note then appears only while it is true).
+
+### 73.9 «Usa in tutti i progetti»: extend a Personal key to every project (2026-12-02, branch `keys-all-projects`)
+
+Owner decision: a work project is a work-space request (§73.2), so a person's own Claude/GLM/DeepSeek/Gemini/Kimi keys were
+never offered in ~17 of 20 projects. The administrator of the instance can now **extend a Personal key to all projects**.
+
+- **Storage**: column `paid_providers.all_projects` (INTEGER, NULL/0 = off, additive). Personal keys only: a work space's key
+  is already the space's (422 `models.all_projects_personal_only`). `Model.all_projects` is read from it in the registry.
+- **Rule** (`model_registry.may_use`): in a work space (`scope != person`) a BYOK model is usable when `m.all_projects`, the
+  person **is the key's owner** (`person == m.owner`, the speaker, never the space scope) and `byok_allowed(person)`. Flag off =
+  the §73.2 rule unchanged. Nothing else moves: `chat_model_ok`, Code (`resolve_code`), the advisor and the second opinion all
+  go through `may_use`.
+- **Who gets it**: the owner's own turns only. Another member of the same project is not given the key (`person != owner`);
+  §200 sharing is unchanged and still Personal-scope only, so a member who was shared the key does not get it in a work
+  space either (the flag is the owner's, not a grant). Personal/sensitive-data rules (finance/health stay local) are
+  upstream of model choice and unchanged. Spending, the monthly budget, the per-person cap (§200), the paid-model confirmation
+  (§73.7) and every limit are the key's, exactly as in Personal: the same `ensure_budget` / `record` calls.
+- **API** (web dashboard identity, administrator, Personal scope; else 403 `models.all_projects_admin_only`, and inside a work
+  space 403 `models.space_manager`/`...admin_only`): `PUT /v1/models/paid/providers/{pid}/all-projects` `{enabled}` and the
+  bulk `PUT /v1/models/paid/all-projects` `{enabled}` (every Personal key of the caller; answers `{providers}`).
+  `GET /v1/models/paid` providers carry `all_projects`. Each change writes one log line (`paid provider all-projects ON|off by
+  <person>: <provider ids>`), never a key or hint. nginx allowlist: `paid/all-projects`, `paid/providers/{id}/all-projects`.
+- **Registry**: an extended key's rows appear in a work space with `key: "own"`; `space_scoped` (§73.2 note) is now
+  `true` only while it still applies: in a work space and the person has no personal cloud key, or at least one that is not
+  extended. All keys extended = `false`, so the picker's note disappears (Android, iOS, web read the same flag, no client change).
+- **Web** (Impostazioni → Modelli, administrator): per Personal key a switch «Usa in tutti i progetti» (with the note on budget
+  and data), and a bulk row «Usa tutte le mie chiavi in tutti i progetti» / «Togli da tutti i progetti» with the state (none /
+  some / all). **App**: keys are managed on the web only (§73.8), so there is no app page to change; the Android and iOS pickers
+  only read `space_scoped`. iOS has no models settings page at all.
+- Tests: `brain-assist/tests/test_keys_all_projects.py` (flag off = old behaviour, owner yes, member not given the key, §200
+  grantee not given it, non-admin and space-side cannot set it, bulk, note flag); dashboard `paid-models.test.mjs`.
+
+### 73.10 Design (not built): a key of the project, with its own models and limits
+
+Why: §73.9 reuses the owner's personal key everywhere, billed to him. A team needs the opposite: a key that belongs to **one
+project**, paid by that project, with models and limits chosen there. Today the nearest thing is the work space's key (§73.2),
+which is the whole space's, not a project's.
+
+- **Data model**: `paid_providers.project_id` (TEXT, NULL = as today) next to `space_id`; `owner` stays the scope that holds it
+  (person or work scope) and `added_by` the human. Ownership is therefore a triple (scope, project, adder). Models inherit it
+  through the provider. A project key's ids stay `<provider id>/<upstream>`. Optional per-project `models_allowed` (the subset
+  of the key's models offered in this project's picker) so a key with 40 models does not list them all. Limits keep §73.2
+  (8 keys per scope, 40 models per key); add 3 project keys per project.
+- **Who can add**: a person who may manage that project (project owner, or space owner/admin for a work project; the person
+  himself for a Personal project), from the web dashboard identity (as every key, §73.8) and only while `MODEL_BYOK` allows it.
+  Members of the project use it, never see it (`key_hint` only, as §73.5). A removed member loses it at once (membership is
+  checked per request, not cached). An administrator can disable any project key (kill switch, 404-free for its owner).
+- **Limits / budget**: the project key has its own `monthly_budget`, optional `per_user_budget` (as §200) and an optional
+  `per_conversation_cap`. `ensure_budget` checks, in order: the key's month, the person's cap on it; a turn on a project key
+  never falls back to another key when the budget is spent (it answers 402 `models.budget_exceeded`, naming the project key), so
+  spend can never silently move onto a personal key. Usage rows carry `project_id` so the project page shows «questo mese, per
+  persona» without a join through conversations.
+- **Interplay with §73.9**: precedence in a project is explicit and visible. The picker lists, per model, which key serves it
+  (`key: "project" | "space" | "own"`); when the same upstream model exists on several keys the project key wins, then the
+  space's, then the owner's extended personal key (§73.9). Never an automatic cross-key retry. §73.9 stays a per-person
+  convenience; the project key is the shared, auditable answer for teams.
+- **Interplay with §200**: a project key is **not shareable** by §200 (sharing is Personal-scope only) and is not widened to other
+  projects: it serves its project (and its sub-folders) only. A Personal key shared with a member stays usable in Personal only.
+- **Privacy**: choosing a project key sends the conversation to the provider like any cloud model (§73.7); the confirmation shows
+  the key's name and «chiave del progetto». Finance/health stay local as everywhere. Work data never goes out on a personal key
+  unless the owner switched §73.9 on, and that is the owner's own turns only.
+- **UI placement**: project page (web and shared KMP `ProjectPage`) gets a «Modelli e chiavi» section for project managers:
+  list of the project's keys (name, hint, month vs budget, per-person spend), «Aggiungi chiave» (the §73.8 form, scoped to
+  the project), model subset, limits, remove. Settings → Modelli keeps showing every key a person manages, grouped by scope
+  and project, with a link to the project page. Adding keys stays web-only; the app shows the section read-only.
+- **Open points for the build**: migration of the 8-key quota (per scope vs per project), whether `models_allowed` is per
+  project or per key, and the exact precedence label in the picker (to review with the owner before coding).

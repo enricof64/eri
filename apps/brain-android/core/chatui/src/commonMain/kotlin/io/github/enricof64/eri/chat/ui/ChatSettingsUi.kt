@@ -233,6 +233,8 @@ private fun ChatSettingsSubpage(
             }
         }
 
+        if (models != null && prefs.reasoningDefault != null) ModelPinsSection(models, prefs.pinnedModels, vm::setPinnedModels, Modifier.padding(bottom = Space.md))
+
         Text(
             stringResource(Res.string.settings_chat_footer),
             style = MaterialTheme.typography.bodySmall,

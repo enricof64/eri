@@ -20,7 +20,8 @@ def test_defaults_have_all_ten(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
-        "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful"}
+        "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful",
+        "pinned_models": None}
 
 
 def test_sampling_prefs_set_clear_and_reject(client, users):
@@ -89,3 +90,15 @@ def test_animations_pref_is_validated_and_per_person(client, users):
     assert client.put(URL, json={"animations": "wild"}, headers=A).status_code == 422
     assert client.get(URL, headers=B).json()["animations"] == "playful"
     assert client.put(URL, json={"animations": ""}, headers=A).json()["animations"] == "playful"
+
+
+def test_pinned_models_order_empty_and_per_person(client, users):
+    """SPEC §73.3: the pinned cloud models, in the person's order; null until customised, [] on purpose."""
+    assert client.get(URL, headers=A).json()["pinned_models"] is None
+    r = client.put(URL, json={"pinned_models": ["m/b", "m/a", "m/b", " ", "m/c"]}, headers=A).json()
+    assert r["pinned_models"] == ["m/b", "m/a", "m/c"]              # repeats and blanks dropped, order kept
+    assert client.get(URL, headers=B).json()["pinned_models"] is None
+    # another field leaves the pins alone; an empty list means «none pinned», not «back to default»
+    assert client.put(URL, json={"ironic_tone": True}, headers=A).json()["pinned_models"] == ["m/b", "m/a", "m/c"]
+    assert client.put(URL, json={"pinned_models": []}, headers=A).json()["pinned_models"] == []
+    assert client.put(URL, json={"pinned_models": [str(i) for i in range(41)]}, headers=A).status_code == 422

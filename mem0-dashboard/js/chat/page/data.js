@@ -3,6 +3,7 @@
  * Data loading of the Chat page (prefs, models, counts, projects, agents, conversation list) and keeping an open chat live (SPEC §153.1).
  */
 import { normalizePrefs } from '../../tabs/chat-prefs-model.js';
+import { togglePin } from '../model-pins.js';
 import { t, lang } from '../../i18n.js';
 import { escHtml, toast, modal } from '../../ui.js';
 import { hasWorkSpaces } from '../../space-state.js';
@@ -43,6 +44,24 @@ export async function loadChatPrefs() {
     S.showThinking = S.chatPrefs.showThinking;
     S.animations = S.chatPrefs.animations;
   } catch { /* default: shown */ }
+}
+
+/** SPEC §73.3: pins or unpins a cloud model from the picker; shown at once, saved on the server, put back if that fails. */
+export async function togglePinnedModel(key) {
+  if (!key) return;
+  const cloud = (S.models || []).filter(o => o.location === 'api').map(o => o.key);
+  if (!cloud.includes(key)) return;
+  const before = S.chatPrefs.pinnedModels;
+  S.chatPrefs.pinnedModels = togglePin(cloud, before, key);
+  renderComposer();
+  try {
+    const stored = normalizePrefs(await assist('/v1/app/chat/prefs', { method: 'PUT', body: { pinned_models: S.chatPrefs.pinnedModels } }));
+    S.chatPrefs.pinnedModels = stored.pinnedModels;
+  } catch (e) {
+    S.chatPrefs.pinnedModels = before;
+    toast(errorText(e));
+  }
+  if (alive()) renderComposer();
 }
 
 export async function toggleThinking() {

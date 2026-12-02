@@ -32,12 +32,12 @@ test('pillMark: the thinking state is always on the pill (Off, On, or the level)
   assert.equal(CM.pillMark({ caps: { options: [] }, effort: 'off', t }), '');
 });
 
-test('groupModels: local first; the first three API models and the selected one stay up, the rest are «more»', () => {
+test('groupModels: local first; with nothing pinned only the selected API model stays up, the rest are «more»', () => {
   const list = [opt('', 'server', { auto: true }), ...['a', 'b', 'c', 'd', 'e'].map(k => opt(k, 'api'))];
   const g = CM.groupModels(list, 'e');
   assert.deepEqual(g.local.map(o => o.key), ['']);
-  assert.deepEqual(g.main.map(o => o.key), ['a', 'b', 'c', 'e']);
-  assert.deepEqual(g.more.map(o => o.key), ['d']);
+  assert.deepEqual(g.main.map(o => o.key), ['e']);
+  assert.deepEqual(g.more.map(o => o.key), ['a', 'b', 'c', 'd']);
 });
 
 test('describe: the language, then English, then a plain string, else empty', () => {
@@ -77,8 +77,10 @@ test('modelPickerHtml: title, Effort row with the recommended mark, groups, a ch
   assert.match(h, /\$1 \/ \$5 per M/);
   assert.match(h, /Default/);
   assert.match(h, /pick\.group_local/); assert.match(h, /pick\.group_api/);
-  // «more» is closed: D is not in the markup yet
-  assert.ok(!h.includes('data-key="D"'));
+  // nothing pinned: «more» opens by itself, so a new person does not need a second tap
+  assert.ok(h.includes('data-key="D"'));
+  const pinned = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'medium', moreOpen: false, lang: 'en', t, escHtml, icon, pins: ['A'] });
+  assert.ok(pinned.includes('data-key="A"') && !pinned.includes('data-key="D"'));   // something pinned: «more» stays closed
   const open = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'high', moreOpen: true, lang: 'en', t, escHtml, icon });
   assert.ok(open.includes('data-key="D"'));
   assert.ok(!/pick\.recommended/.test(open.split('data-act="effort-open"')[1].split('</button>')[0]));
@@ -122,4 +124,24 @@ test('chatModelOptions keeps the registry\'s description for the picker', async 
   const o = chatModelOptions({ results: [{ id: 'm', label: 'M', description: { it: 'uno', en: 'one' } }, { id: 'n', label: 'N' }] });
   assert.deepEqual(o[1].description, { it: 'uno', en: 'one' });
   assert.equal(o[2].description, null);
+});
+
+test('groupModels: pinned cloud models go first in the person\'s order, the selected one stays up, the rest is «more»', () => {
+  const pins = ['D', 'B'];
+  const g = CM.groupModels(OPTS, 'A', pins);
+  assert.deepEqual(g.main.map(o => o.key), ['D', 'B', 'A']);
+  assert.deepEqual(g.more.map(o => o.key), ['C']);
+  assert.deepEqual(CM.groupModels(OPTS, '', []).main, []);              // none pinned on purpose
+  assert.deepEqual(CM.groupModels(OPTS, '', null).main, []);       // never customised: nothing favoured
+  assert.deepEqual(CM.groupModels(OPTS, '', ['gone', 'C']).main.map(o => o.key), ['C']);    // a pin the server no longer lists is ignored
+});
+
+test('modelPickerHtml: a star on cloud rows only, pressed when pinned; none when the page cannot save pins', () => {
+  const base = { screen: 'model', options: OPTS, current: '', caps: null, effort: '', moreOpen: true, lang: 'en', t, escHtml, icon };
+  const h = CM.modelPickerHtml({ ...base, pins: ['B'], canPin: true });
+  assert.equal((h.match(/data-act="model-pin"/g) || []).length, 4);
+  assert.match(h, /class="mpick-star is-on"[^>]*data-key="B"[^>]*aria-pressed="true"/);
+  assert.match(h, /class="mpick-star"[^>]*data-key="A"[^>]*aria-pressed="false"/);
+  assert.match(h, /pick\.pin_note/);
+  assert.ok(!/model-pin/.test(CM.modelPickerHtml(base)));
 });

@@ -21,6 +21,10 @@ interface ChatModelSource {
     suspend fun imageModels(): ImageModelOffer = ImageModelOffer()
     /** `GET /v1/models/paid/usage?ref=<conversation id>`. */
     suspend fun paidUsage(conversationId: String): PaidUsage
+    /** SPEC §73.3: the person's pinned cloud models (`pinned_models` of the chat preferences); null = never customised / not stored. */
+    suspend fun pinnedModels(): List<String>? = null
+    /** Saves the pins, in order; the server's answer comes back. */
+    suspend fun setPinnedModels(ids: List<String>): List<String>? = ids
 }
 
 class ApiChatModelSource(private val repository: BrainRepository) : ChatModelSource {
@@ -28,6 +32,13 @@ class ApiChatModelSource(private val repository: BrainRepository) : ChatModelSou
     override suspend fun chatModels() = chatModelList().results
     override suspend fun imageModels() = repository.code().imageModels()
     override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
+    override suspend fun pinnedModels() = repository.history().chatPrefs().pinnedModels
+    override suspend fun setPinnedModels(ids: List<String>): List<String>? {
+        val history = repository.history()
+        // the PUT always carries «show thinking» (a default that is encoded): send the person's own value, change only the pins
+        val showThinking = history.chatPrefs().showThinking
+        return history.setChatPrefs(io.github.enricof64.eri.shared.history.ChatPrefs(showThinking, pinnedModels = ids)).pinnedModels
+    }
 }
 
 /** A paid model is about to answer for the first time in a conversation: the user confirms first. */
@@ -69,6 +80,8 @@ data class ModelChoiceState(
     val defaultModel: CodeModelInfo? = null,
     /** The list is a work space's: its own keys only (SPEC §73.2); the picker says so. */
     val spaceScoped: Boolean = false,
+    /** SPEC §73.3: the person's pinned cloud models in order; null = never customised (see [ModelPins]). */
+    val pins: List<String>? = null,
 ) {
     val selectedModel: CodeModelInfo? get() = models.firstOrNull { it.id == selected }
     /** «Sul telefono» is picked: turns are answered on the phone, online or not. */

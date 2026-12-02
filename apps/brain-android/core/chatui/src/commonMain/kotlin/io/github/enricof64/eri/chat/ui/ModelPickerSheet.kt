@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.conversation.ChatModels
+import io.github.enricof64.eri.chat.conversation.ModelPins
 import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.CodeModelInfo
@@ -58,20 +61,23 @@ import org.jetbrains.compose.resources.stringResource
 /** Which screen of the picker is open (SPEC §722). */
 enum class PickerScreen { MODEL, EFFORT, SECOND }
 
-/** How many API models stay in the main «Cloud API» group; the others go under «More models». */
+/** How many cloud models ERI Code's pickers (no pinning) keep in the main group; the chat's are the person's pins. */
 const val PICKER_MAIN_API = 3
 
 /**
- * The picker's groups (pure, tested): «Local and phone» (the server's own models), «Cloud API» (the first [PICKER_MAIN_API]
- * plus the selected one) and «More». Order is the server's.
+ * The picker's groups (pure, tested): «Local and phone» (the server's own models), «Cloud API» (the models the person pinned, in
+ * their order, plus the selected one; none pinned = only the selected one, SPEC §722.9) and «More» (the other cloud models,
+ * server order). [pins] null = a list that has no pinning (ERI Code's pickers): the first [PICKER_MAIN_API] in the server's order.
  */
 data class PickerGroups(val local: List<CodeModelInfo>, val main: List<CodeModelInfo>, val more: List<CodeModelInfo>) {
     companion object {
-        fun of(models: List<CodeModelInfo>, selected: String?, defaultId: String?): PickerGroups {
+        fun of(models: List<CodeModelInfo>, selected: String?, defaultId: String?, pins: List<String>? = null): PickerGroups {
             val rest = models.filter { it.id != defaultId }
             val local = rest.filter { ChatModels.location(it) != ModelLocation.API }
             val api = rest.filter { ChatModels.location(it) == ModelLocation.API }
-            val main = api.filterIndexed { i, m -> i < PICKER_MAIN_API || m.id == selected }
+            val ids = if (pins == null) api.take(PICKER_MAIN_API).map { it.id } else ModelPins.effective(rest, pins)
+            val pinned = ids.mapNotNull { id -> api.firstOrNull { it.id == id } }
+            val main = pinned + api.filter { it.id == selected && it !in pinned }
             return PickerGroups(local, main, api.filter { it !in main })
         }
     }
@@ -125,6 +131,9 @@ fun ModelPickerSheet(
     explainUnavailable: Boolean = false,
     /** A work space's list (own keys only, SPEC §73.2): the picker says why none of the person's cloud models is there. */
     spaceScoped: Boolean = false,
+    /** SPEC §73.3: the person's pinned cloud models (null = never customised); [onTogglePin] null = no stars (ERI Code). */
+    pins: List<String>? = null,
+    onTogglePin: ((String) -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     var screen by remember { mutableStateOf(start) }
@@ -149,7 +158,7 @@ fun ModelPickerSheet(
             Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
                 when (screen) {
                     PickerScreen.MODEL -> ModelScreen(
-                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more }, spaceScoped,
+                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more }, spaceScoped, pins, onTogglePin,
                         reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended,
                         onEffort = { screen = PickerScreen.EFFORT },
                         onPick = { id -> onSelectModel(id); onDismiss() },
@@ -193,7 +202,9 @@ private fun Note(text: String) {
 /** One model: name + tag, a one-line description, the price, and the check on the selected one. */
 @Composable
 private fun PickRow(name: String, loc: ModelLocation?, description: String, price: String?, spoken: String?, selected: Boolean, enabled: Boolean = true,
-                    divider: Boolean = true, onClick: () -> Unit) {
+                    divider: Boolean = true,
+                    /** SPEC §73.3: the star of a cloud model (true = pinned); null = no star. */
+                    pinned: Boolean? = null, onPin: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth()) {
         if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
@@ -218,6 +229,13 @@ private fun PickRow(name: String, loc: ModelLocation?, description: String, pric
             Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
                 if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(19.dp), tint = c.t1)
             }
+            if (pinned != null && onPin != null) {
+                val label = stringResource(if (pinned) Res.string.picker_unpin else Res.string.picker_pin, name)
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onPin)
+                    .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                    Icon(if (pinned) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(20.dp), tint = if (pinned) c.t1 else c.t3)
+                }
+            }
         }
     }
 }
@@ -225,19 +243,22 @@ private fun PickRow(name: String, loc: ModelLocation?, description: String, pric
 @Composable
 private fun ModelScreen(
     models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, empty: PickerEmpty, explainUnavailable: Boolean, lang: String,
-    moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, effortOptions: List<String>?, effort: String?, recommended: String?,
+    moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, pins: List<String>?, onTogglePin: ((String) -> Unit)?, effortOptions: List<String>?, effort: String?, recommended: String?,
     onEffort: () -> Unit, onPick: (String?) -> Unit,
 ) {
     val c = BrainTheme.colors
     val comma = decimalComma()
-    val groups = PickerGroups.of(models, selected, defaultModel?.id)
+    val groups = PickerGroups.of(models, selected, defaultModel?.id, pins)
+    val pinnedIds = ModelPins.effective(models, pins).toSet()
     @Composable
     fun row(m: CodeModelInfo, divider: Boolean) {
         val p = modelPriceLabels(m, comma)
         // a row the person cannot pick says why (ERI Code lists them dimmed) instead of its description
         val why = m.reason?.takeIf { explainUnavailable && !m.available && it.isNotBlank() }?.let { stringResource(Res.string.code_model_unavailable, it) }
+        val star = onTogglePin != null && ChatModels.location(m) == ModelLocation.API
         PickRow(m.label.ifBlank { m.id }, ChatModels.location(m), why ?: m.descriptionIn(lang), p?.text, p?.spoken, selected == m.id,
-            enabled = m.available, divider = divider) { onPick(m.id) }
+            enabled = m.available, divider = divider, pinned = if (star) m.id in pinnedIds else null,
+            onPin = if (star) ({ onTogglePin?.invoke(m.id) }) else null) { onPick(m.id) }
     }
     if (effortOptions != null) {
         Card {
@@ -291,11 +312,13 @@ private fun ModelScreen(
                 }
                 Icon(if (moreOpen) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = c.t3)
             }
-            if (moreOpen) groups.more.forEach { m -> row(m, true) }
+            // nothing pinned (a new person): the list is not hidden behind a second tap
+            if (moreOpen || groups.main.isEmpty()) groups.more.forEach { m -> row(m, true) }
         }
     }
     if (groups.main.isNotEmpty() || groups.more.isNotEmpty()) Note(stringResource(Res.string.picker_api_note))
     if (spaceScoped) Note(stringResource(Res.string.picker_space_note))
+    if (onTogglePin != null && (groups.main.isNotEmpty() || groups.more.isNotEmpty())) Note(stringResource(Res.string.picker_pin_note))
 }
 
 @Composable

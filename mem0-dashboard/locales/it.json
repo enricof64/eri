@@ -765,7 +765,12 @@
         "animations_playful": "Giocose",
         "animations_calm": "Discrete",
         "animations_off": "Nessuna",
-        "sampling_owner": "Impostazione del proprietario (Impostazioni > Modelli)"
+        "sampling_owner": "Impostazione del proprietario (Impostazioni > Modelli)",
+        "pins_title": "Modelli in cima",
+        "pins_body": "I modelli cloud che fissi compaiono per primi nel selettore, in quest'ordine. Gli altri stanno sotto «Altri modelli».",
+        "pins_none": "Nessun modello fissato: tutti i modelli cloud sono sotto «Altri modelli».",
+        "pins_up": "Sposta {model} su",
+        "pins_down": "Sposta {model} giù"
       },
       "selfreview": {
         "title": "Revisione settimanale di ERI",
@@ -6133,7 +6138,10 @@
         "more_count": "{count} modelli API",
         "api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.",
         "space_note": "In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.",
-        "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più."
+        "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.",
+        "pin": "Fissa {model} in alto",
+        "unpin": "Togli {model} dai fissati",
+        "pin_note": "La stella fissa un modello in cima a questa lista; puoi riordinarli in Impostazioni → Chat."
       },
       "shared": {
         "menu": "Condividi…",
@@ -7952,5 +7960,16 @@
     "fmt_link": "Link",
     "fmt_codeblock": "Blocco di codice",
     "fmt_heading_cycle": "Titolo (clicca ancora per il livello successivo)"
-  }
+  },
+  "tab.sistema.paid.allproj.label": "Usa in tutti i progetti",
+  "tab.sistema.paid.allproj.note": "Solo gli amministratori. I modelli di questa chiave compaiono in ogni progetto, anche di lavoro, ma solo per te: gli altri membri non la ricevono (a meno di una condivisione qui sotto). La spesa resta sul budget di questa chiave e vale la stessa conferma dei modelli a pagamento. Dati di finanza e salute restano sul modello locale.",
+  "tab.sistema.paid.allproj.on": "Chiave estesa a tutti i progetti.",
+  "tab.sistema.paid.allproj.off": "Chiave di nuovo solo nel Personale.",
+  "tab.sistema.paid.allproj.state.none": "Nessuna chiave è usata nei progetti di lavoro.",
+  "tab.sistema.paid.allproj.state.some": "Alcune chiavi sono usate in tutti i progetti.",
+  "tab.sistema.paid.allproj.state.all": "Tutte le tue chiavi sono usate in tutti i progetti.",
+  "tab.sistema.paid.allproj.bulk_on": "Usa tutte le mie chiavi in tutti i progetti",
+  "tab.sistema.paid.allproj.bulk_off": "Togli da tutti i progetti",
+  "tab.sistema.paid.allproj.err.admin_only": "Solo un amministratore estende una chiave a tutti i progetti, dall'accesso alla dashboard.",
+  "tab.sistema.paid.allproj.err.personal_only": "La chiave di uno spazio di lavoro è già dello spazio."
 }

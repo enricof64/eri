@@ -155,6 +155,9 @@ fun Composer(
     defaultModel: CodeModelInfo? = null,
     /** The model list is a work space's (own keys only, SPEC §73.2): the picker says why no personal cloud model is there. */
     spaceScoped: Boolean = false,
+    /** SPEC §73.3: the person's pinned cloud models (null = never customised) and the star of a picker row; null = no stars. */
+    modelPins: List<String>? = null,
+    onTogglePin: ((String) -> Unit)? = null,
     /** «Questa chat ≈ 0,05 $»: what the conversation cost on paid models; null = nothing to show. */
     chatTotal: String? = null,
     /** Starts the in-chat voice mode (the empty composer's button); null = not offered now. */
@@ -400,7 +403,7 @@ fun Composer(
     }
     picker?.let { start ->
         ModelPickerSheet(
-            start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel, spaceScoped = spaceScoped,
+            start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel, spaceScoped = spaceScoped, pins = if (onTogglePin != null) (modelPins ?: emptyList()) else null, onTogglePin = onTogglePin,
             reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
             reasoningLocked = reasoningLocked, secondSelected = secondModel,
             onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,

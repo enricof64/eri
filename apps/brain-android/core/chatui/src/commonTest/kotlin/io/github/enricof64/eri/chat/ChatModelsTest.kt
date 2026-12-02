@@ -146,6 +146,32 @@ class ChatModelSelectionTest {
         assertTrue(parsed.spaceScoped)
     }
 
+    @Test fun pinningFromThePickerIsShownAtOnceSavedAndPutBackWhenTheServerRefuses() = runTest {
+        val a = CodeModelInfo(id = "a", label = "A", paid = true, cloud = true)
+        val b = CodeModelInfo(id = "b", label = "B", paid = true, cloud = true)
+        val saved = mutableListOf<List<String>>()
+        var fail = false
+        val src = object : ChatModelSource {
+            override suspend fun chatModels() = listOf(LOCAL, a, b)
+            override suspend fun paidUsage(conversationId: String) = PaidUsage()
+            override suspend fun pinnedModels(): List<String>? = listOf("a")
+            override suspend fun setPinnedModels(ids: List<String>): List<String>? {
+                if (fail) throw IllegalStateException("offline")
+                saved += ids
+                return ids
+            }
+        }
+        val v = vm(src)
+        assertEquals(listOf("a"), v.modelChoice.value.pins)                // what the server stored for this person
+        v.togglePin("b")
+        assertEquals(listOf("a", "b"), v.modelChoice.value.pins)
+        assertEquals(listOf(listOf("a", "b")), saved)
+        fail = true
+        v.togglePin("a")
+        assertEquals(listOf("a", "b"), v.modelChoice.value.pins, "a refused save puts the pins back")
+        assertNull(vm(source).modelChoice.value.pins, "an older server stores none: never customised")
+    }
+
     private fun texts() = sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>()
 
     @Test fun theSelectorListsTheRegistryAndStartsOnAutomatic() = runTest {

@@ -8,7 +8,7 @@ automatic/server default), `projects_space` (str|None, None — where «Nuovo pr
 project: `personal`, a work space id, or None = automatic, SPEC §126), `work_mode` (bool, no —
 «Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131), `feedback_project`
 (str|None, None — the work project where a «Non va» report becomes a ticket, `ws_…/<project id>`,
-SPEC §152). GET returns all eight; PUT accepts any subset, omitted/null leaves it unchanged, empty
+SPEC §152). GET returns every field (`pinned_models`: null until the person pins or unpins, SPEC §73.3); PUT accepts any subset, omitted/null leaves it unchanged, empty
 string "" clears reasoning_level, default_model, projects_space and feedback_project. The server stores all;
 the clients decide how to apply them. A JSON file in /data, like the notification preferences.
 """
@@ -18,7 +18,7 @@ import asyncio
 import json
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -40,8 +40,10 @@ DEFAULTS: Dict[str, Any] = {
     "sampling_chat": None,     # SPEC §199: the person's OWN style profile in ERI Chat (None = the owner's setting)
     "sampling_code": None,     # … and in ERI Code (None = preciso)
     "animations": "playful",   # SPEC §312: progress-list animations: playful | calm | off
+    "pinned_models": None,     # SPEC §73.3: the person's pinned cloud models, in order; None = never customised
 }
 ANIMATIONS = ("playful", "calm", "off")
+MAX_PINS = 40
 
 _LOCK = asyncio.Lock()
 
@@ -71,6 +73,15 @@ def _save(data: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def clean_pins(ids: Any) -> list:
+    """A pin list as stored: strings only, no blanks or repeats, the person's order, at most MAX_PINS."""
+    out: list = []
+    for i in ids if isinstance(ids, list) else []:
+        if isinstance(i, str) and i.strip() and i not in out and len(i) <= 128:
+            out.append(i)
+    return out[:MAX_PINS]
+
+
 def get(user_id: str) -> Dict[str, Any]:
     """The effective preferences (defaults + the person's choices)."""
     raw = (_load().get("users") or {}).get(user_id) or {}
@@ -94,6 +105,8 @@ def get(user_id: str) -> Dict[str, Any]:
     for k in ("sampling_chat", "sampling_code"):
         if sampling.valid(raw.get(k)):
             out[k] = raw[k]
+    if isinstance(raw.get("pinned_models"), list):
+        out["pinned_models"] = clean_pins(raw["pinned_models"])
     if raw.get("animations") in ANIMATIONS:
         out["animations"] = raw["animations"]
     if not out.get("default_model"):
@@ -118,6 +131,7 @@ async def put(
     sampling_chat: Optional[str] = None,
     sampling_code: Optional[str] = None,
     animations: Optional[str] = None,
+    pinned_models: Optional[list] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -162,6 +176,8 @@ async def put(
                 mine.pop("animations", None)
             else:
                 mine["animations"] = animations
+        if pinned_models is not None:           # [] = «no pins» on purpose; never customised = the key is absent
+            mine["pinned_models"] = clean_pins(pinned_models)
         _save(data)
     return get(user_id)
 
@@ -183,6 +199,7 @@ class PrefsIn(BaseModel):
     sampling_chat: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
     sampling_code: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
     animations: Optional[str] = Field(None, max_length=10, pattern=r"^(|playful|calm|off)$")
+    pinned_models: Optional[List[str]] = Field(None, max_length=MAX_PINS)
 
 
 @router.get("/prefs")
@@ -205,6 +222,7 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.sampling_chat,
         req.sampling_code,
         req.animations,
+        req.pinned_models,
     )
 
 

@@ -28,6 +28,8 @@ export const ERROR_KEYS = {
   'models.share_admin_only': 'tab.sistema.paid.share.err.admin_only',
   'models.share_unknown_person': 'tab.sistema.paid.share.err.person',
   'models.share_personal_only': 'tab.sistema.paid.share.err.personal_only',
+  'models.all_projects_admin_only': 'tab.sistema.paid.allproj.err.admin_only',
+  'models.all_projects_personal_only': 'tab.sistema.paid.allproj.err.personal_only',
 };
 
 /**
@@ -270,4 +272,13 @@ export function personLine(spent, budget, currency, lang) {
 export function personName(people, id) {
   const x = (people || []).find(r => r && r.id === id);
   return (x && x.name) || id;
+}
+
+// ── «Usa in tutti i progetti» (SPEC §73.9) ─────────────────────────────────────────────────────────
+
+/** How many of the Personal keys are extended to every project: `none` | `some` | `all` (`none` when there are no keys). */
+export function allProjectsState(providers) {
+  const mine = (providers || []).filter(p => p && !p.space_id);
+  const on = mine.filter(p => p.all_projects).length;
+  return !mine.length || !on ? 'none' : on === mine.length ? 'all' : 'some';
 }

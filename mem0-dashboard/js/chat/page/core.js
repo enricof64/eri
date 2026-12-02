@@ -96,7 +96,7 @@ export const S = {
   plPrev: new Map(),               // progress list key -> last drawn statuses (one-shot animations)
   animations: 'playful',           // chat pref: playful | calm | off
   showThinking: true,              // SPEC §37.3: the person's «Ragionamento» preference
-  chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '' }, // full chat prefs from /v1/app/chat/prefs
+  chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', pinnedModels: null }, // full chat prefs from /v1/app/chat/prefs
   turnKind: '',                    // 'send' | 'edit' | 'regenerate'
   editing: null,                   // message id being edited
   sideOpen: false,                 // drawer (narrow screens)
