@@ -274,6 +274,20 @@ def test_mcp_empty_scope_is_denied():
         r.resolve_headers({"Authorization": "Bearer sbmcp_x"})
 
 
+def test_mcp_token_of_a_deactivated_person_is_denied_not_reread_from_user_scope():
+    """H1 (audit 2026-12): the verdict of a person deactivated after the token was issued has no allowed_scopes;
+    the declared "bob+family" must not be turned back into a permission."""
+    for verdict in ({"valid": True, "user_scope": "bob+family", "allowed_scopes": []},
+                    {"valid": True, "user_scope": "bob+family"}):
+        r = make_resolver(verifier=lambda t, v=verdict: v)
+        with pytest.raises(HTTPException) as e:
+            r.resolve_headers({"Authorization": "Bearer sbmcp_x"})
+        assert e.value.status_code == 403
+    # `all` keeps working for a verifier that does not spell out the expansion
+    ok = make_resolver(verifier=lambda t: {"valid": True, "user_scope": "all"})
+    assert ok.resolve_headers({"Authorization": "Bearer sbmcp_x"}).unrestricted
+
+
 # ── nessuna credenziale ──────────────────────────────────────────────────────
 
 def test_no_credentials_denied_by_default():

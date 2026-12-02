@@ -69,6 +69,7 @@ from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
                                    VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
 from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
 from brain_core.scopes.resolver import ScopeResolver  # noqa: E402
+from brain_core.scopes import ownership as _own  # noqa: E402
 from brain_core.scopes import spaces as _spaces  # noqa: E402
 
 _REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": "",
@@ -195,22 +196,25 @@ def _verify_mcp(token: str) -> Optional[dict]:
                 enabled=_spaces.spaces_enabled(os.environ), bound_project=project_id)
         except _spaces.SpaceError:
             active = None
-        if active is not None and active.readable:
+        if active is not None and active.readable and _own.is_active(registry(), owner):
             verdict = {"valid": True, "name": row[0], "user_scope": scope,
                        **({"project_id": project_id} if project_id else {}),
                        **({"capabilities": sorted(caps)} if caps is not None else {}),
                        "space_id": space_id, "created_by": owner,
                        "allowed_scopes": list(active.readable),
                        "writable_scopes": [w for w in active.writable if w in active.readable],
-                       "primary": registry().get("primary") or ""}
+                       "primary": owner, "person": owner}
     elif row and scope and "code.capture" in (list(row[5]) if len(row) > 5 and row[5] is not None else []):
         # SPEC §810: a personal capture token is its own person and nothing else (same verdict as mem0-api's verify);
         # the capabilities travel with it so every consumer of this verdict can confine it
         one = [x.strip() for x in scope.split("+") if x.strip()][:1]
-        if one and scope != "all":
+        if one and scope != "all" and _own.is_active(registry(), one[0]):     # a deactivated person has no token
             verdict = {"valid": True, "name": row[0], "user_scope": one[0], "allowed_scopes": one,
-                       "writable_scopes": one, "primary": registry().get("primary") or "",
+                       "writable_scopes": one, "primary": one[0], "person": one[0],
                        "capabilities": sorted(row[5])}
+    elif row and scope and scope != "all" and not _own.token_person(
+            registry(), next((x.strip() for x in scope.split("+") if x.strip()), "")):
+        verdict = None      # the person the token speaks for is gone: so is the token (audit 2026-12, H1)
     elif row and scope:
         allowed: List[str] = ["all"] if scope == "all" else []
         writable: List[str] = []
@@ -226,6 +230,9 @@ def _verify_mcp(token: str) -> Optional[dict]:
         verdict = {"valid": True, "name": row[0], "user_scope": scope,
                    "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
         if scope != "all":
+            # who the token IS, not the installation owner (mem0-api's verify says the same)
+            verdict["primary"] = verdict["person"] = _own.token_person(
+                registry(), next((x.strip() for x in scope.split("+") if x.strip()), ""))
             verdict["writable_scopes"] = [w for w in writable if w in allowed]
         if len(row) > 5 and row[5] is not None:
             verdict["capabilities"] = sorted(row[5])        # defence in depth: the verdict never hides a narrowing

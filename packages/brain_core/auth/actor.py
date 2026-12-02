@@ -578,11 +578,12 @@ class ActorResolver:
         scope = SCOPE_ALL if raw is None else str(raw).strip().lower()
         allowed = [s.strip().lower()
                    for s in (data.get("allowed_scopes") or []) if s and s.strip()]
+        if not allowed and scope == SCOPE_ALL:
+            allowed = [SCOPE_ALL]
         if not allowed:
-            allowed = ([SCOPE_ALL] if scope == SCOPE_ALL
-                       else [p for p in (x.strip() for x in scope.split("+")) if p])
-        if not allowed:
-            # Scope vuoto = nessun dato accessibile: fail-closed, mai "all".
+            # Scope vuoto = nessun dato accessibile: fail-closed, mai "all". Nemmeno rileggendo `user_scope`:
+            # la persona disattivata dopo l'emissione ha `allowed_scopes` vuoto, e il suo scope dichiarato
+            # ("bob+family") non e' piu' un permesso (audit 2026-12, H1).
             raise HTTPException(403, "MCP token carries no scope — request denied")
         primary = (data.get("primary") or "").strip().lower()
         user_id = (primary if SCOPE_ALL in allowed

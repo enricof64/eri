@@ -533,3 +533,36 @@ def test_kiwix_tool_read_error_not_wrapped(monkeypatch, coding_with_kiwix, mock_
     result = asyncio.run(coding_with_kiwix.read_offline_doc(path=""))
     assert "<external-content" not in result
     assert "Invalid path" in result
+
+
+@pytest.mark.parametrize("bad", ["%2e%2e/%2e%2e/x", "A/%2E%2E/x", "a/..%2fb", "%252e%252e/x", "a%5cb", "a%00b", "a/./b"])
+def test_read_refuses_encoded_traversal(kiwix_module, bad):
+    hits = []
+
+    def handler(request):
+        hits.append(request)
+        return httpx.Response(200, text="<p>x</p>")
+    real = httpx.AsyncClient
+    httpx.AsyncClient = lambda *a, **kw: real(*a, **{**kw, "transport": httpx.MockTransport(handler)})
+    try:
+        ok, _ = asyncio.run(kiwix_module.read("http://kiwix:8080", bad))
+    finally:
+        httpx.AsyncClient = real
+    assert ok is False and hits == []
+
+
+def test_read_does_not_follow_redirects(kiwix_module):
+    hits = []
+
+    def handler(request):
+        hits.append(str(request.url))
+        if request.url.path.endswith("start"):
+            return httpx.Response(302, headers={"Location": "http://169.254.169.254/x"})
+        return httpx.Response(200, text="<p>internal</p>")
+    real = httpx.AsyncClient
+    httpx.AsyncClient = lambda *a, **kw: real(*a, **{**kw, "transport": httpx.MockTransport(handler)})
+    try:
+        ok, _ = asyncio.run(kiwix_module.read("http://kiwix:8080", "A/start"))
+    finally:
+        httpx.AsyncClient = real
+    assert ok is False and len(hits) == 1

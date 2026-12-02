@@ -207,9 +207,9 @@ async def verify_token(token: str) -> Principal:
         raise ApiError(403, "auth.narrowed_token", "this token is restricted to an agent's MCP tools")
     declared = (data.get("user_scope") or "").strip().lower()
     allowed = [s.strip().lower() for s in (data.get("allowed_scopes") or []) if s and s.strip()]
-    if not allowed and declared:
-        allowed = [p for p in declared.split("+") if p]
-    if not allowed:
+    if not allowed and declared == "all":
+        allowed = ["all"]
+    if not allowed:      # never the declared scope: a deactivated person's verdict has none (audit 2026-12, H1)
         _store(h, None, now + NEG_TTL)
         raise ApiError(403, "auth.no_scope", "token carries no scope")
     reg = await brain.registry()

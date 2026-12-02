@@ -363,21 +363,27 @@ async def read(base: str, path: str, max_chars: int = 8000) -> tuple[bool, str]:
     if path.startswith("content/"):
         path = path[8:]
 
-    # Reject invalid paths (including empty path and ".." segments)
-    if not path or ".." in path.split("/"):
+    # Reject invalid paths (empty, ".." segments in ANY spelling). `%2e%2e` used to pass this check and be
+    # decoded later by the server: the check runs on the DECODED path (twice), and refuses `\\` and NUL.
+    from urllib.parse import unquote as _unq
+    dec = _unq(_unq(path))
+    if (not path or "\\" in dec or "\x00" in dec
+            or any(seg in ("..", ".") for seg in dec.split("/"))):
         return (False, "Invalid path: use a path returned by search_offline_docs.")
 
     # Build URL
     url = f"{base}/content/{path}"
 
     try:
-        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=False) as c:
             resp = await c.get(url)
     except httpx.HTTPError as e:
         return (False,
                 f"Offline docs (Kiwix) unreachable ({type(e).__name__}): "
                 f"answer without them or use the web.")
 
+    if 300 <= resp.status_code < 400:
+        return (False, "Kiwix redirected the request: use a path returned by search_offline_docs.")
     if resp.status_code == 404:
         return (False, f"Doc not found: {path}")
     elif resp.status_code >= 400:

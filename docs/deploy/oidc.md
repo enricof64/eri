@@ -192,6 +192,12 @@ Being mapped to a user is not the same as being allowed every tool. Since
   shared map is no longer a leak; removing them from the coding client in the
   identity provider is still good hygiene. `repo` must be a plain slug
   (`[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`).
+- **"Primary scope" is the token's own person**: the first part of its
+  scope (`bob+family` is bob; an agent scope acts as the person who owns it;
+  a work-space token is the person who issued it). Never the installation
+  owner that the token verification used to report on every token. A
+  deactivated person's tokens are dead at once (and deleted), and writes go
+  only to the scopes a token may write: a `reader` grant is read-only.
 - **`mem0-mcp` global layers are owner-only**: `list_projects`,
   `create_project`, `search_knowledge`, `save_note`, `append_note` (they run on
   the owner's SiYuan credentials). Gate: `BRAIN_MCP_OWNERS`, same rules.

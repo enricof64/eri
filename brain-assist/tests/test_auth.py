@@ -61,3 +61,11 @@ def test_narrowed_token_is_refused(client, fake):
         r = client.get("/v1/me", headers={"Authorization": f"Bearer {tok}"})
         assert r.status_code == 403 and r.json()["error"]["code"] == "auth.narrowed_token"
 
+
+
+def test_token_of_a_deactivated_person_is_denied_not_reread_from_user_scope(client, fake):
+    """H1 (audit 2026-12): a verdict with no allowed_scopes (person deactivated after the token was issued) used to
+    fall back to the declared scope "erin+family" and keep working."""
+    fake.add_token("sbmcp_gone", "erin+family", [])
+    r = client.get("/v1/me", headers=bearer("sbmcp_gone"))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "auth.no_scope"

@@ -59,11 +59,23 @@ class BrainTokenVerifier(TokenVerifier):
             except Exception:
                 return None
             # Nessun ripiego su "all": uno scope vuoto è un dato malformato.
-            entry = ((data["name"], (data.get("user_scope") or "").strip().lower(),
-                      data.get("allowed_scopes") or [], data.get("primary") or "",
-                      {k: data[k] for k in ("space_id", "created_by", "project_id", "capabilities")
-                       if data.get(k) is not None})
-                     if data.get("valid") and (data.get("user_scope") or "").strip() else None)
+            # Fail-closed anche per una persona disattivata: uno scope diverso da
+            # "all" senza alcuno scope leggibile non è un permesso, e dichiarato
+            # `user_scope` non va mai riletto al suo posto.
+            scope_ = (data.get("user_scope") or "").strip().lower()
+            allowed_ = [s.strip().lower() for s in (data.get("allowed_scopes") or [])
+                        if isinstance(s, str) and s.strip()]
+            if scope_ == "all" and not allowed_:
+                allowed_ = ["all"]
+            extra = {k: data[k] for k in ("space_id", "created_by", "project_id", "capabilities")
+                     if data.get(k) is not None}
+            if isinstance(data.get("writable_scopes"), list):
+                extra["writable_scopes"] = [s.strip().lower() for s in data["writable_scopes"]
+                                            if isinstance(s, str) and s.strip()]
+            if (data.get("person") or "").strip():
+                extra["person"] = data["person"].strip().lower()
+            entry = ((data["name"], scope_, allowed_, data.get("primary") or "", extra)
+                     if data.get("valid") and scope_ and allowed_ else None)
             if len(self._cache) > 1000:
                 self._cache = {k: v for k, v in self._cache.items() if v[0] > now}
             self._cache[token_hash] = (now + self.CACHE_TTL, entry)
@@ -137,28 +149,43 @@ def _clamp(requested: str, scopes: list[str], primary: str = "",
     return scopes[0]
 
 
-_email_cache: dict[str, tuple[float, list[str]]] = {}
+_email_cache: dict[str, tuple[float, list[str], Optional[list[str]]]] = {}
 _REST_TOKEN = os.getenv("BRAIN_REST_TOKEN", "")
 
-def _email_scopes(email: str) -> list[str]:
-    """Registry lookup email → scopes (cached 60s), env map as fallback.
-    Empty list = unmapped (no default unless OIDC_DEFAULT_SCOPE is set)."""
+def _email_lookup(email: str) -> tuple[list[str], Optional[list[str]]]:
+    """Registry lookup email → (readable scopes, writable scopes or None), cached 60s,
+    env map as fallback. Empty readable list = unmapped (no default unless
+    OIDC_DEFAULT_SCOPE is set). `None` writable = the registry did not say (an older mem0-api):
+    the caller then writes only to the person's own scope."""
     now = time.time()
     hit = _email_cache.get(email)
     if hit and hit[0] > now:
-        return hit[1]
+        return hit[1], hit[2]
     scopes: list[str] = []
+    writable: Optional[list[str]] = None
     try:
         r = httpx.get(f"{MEM0_API}/v1/users/by-email/{email}", timeout=8,
                       headers={"Authorization": f"Bearer {_REST_TOKEN}"} if _REST_TOKEN else {})
         if r.status_code == 200 and r.json().get("user_id"):
             scopes = r.json().get("scopes") or []
+            if isinstance(r.json().get("writable_scopes"), list):
+                writable = [x for x in r.json()["writable_scopes"] if x in scopes]
     except Exception:
         pass
     if not scopes:
+        # an operator-declared map: what it names is what the person may write
         scopes = _scope_set(_OIDC_SCOPE_MAP.get(email, _OIDC_DEFAULT_SCOPE))
-    _email_cache[email] = (now + 60, scopes)
-    return scopes
+        writable = list(scopes) if email in _OIDC_SCOPE_MAP else scopes[:1]
+    _email_cache[email] = (now + 60, scopes, writable)
+    return scopes, writable
+
+
+def _email_scopes(email: str) -> list[str]:
+    return _email_lookup(email)[0]
+
+
+def _email_writable(email: str) -> Optional[list[str]]:
+    return _email_lookup(email)[1]
 
 
 def claims_scopes(claims: dict) -> list[str]:
@@ -204,24 +231,81 @@ def mapped_jwt_verifier(**kwargs):
 
 
 def token_scopes() -> Optional[list[str]]:
-    """Allowed scope set of the calling client's token (shared memberships
-    already expanded by the registry). None when auth context is unavailable."""
+    """Allowed (READ) scope set of the calling client's token (shared memberships
+    already expanded by the registry). None when auth context is unavailable.
+
+    A bearer token with an empty expansion (a person deactivated after it was
+    issued) is NOT read back as its declared `user_scope`: that was how a
+    deactivated user kept their family."""
     try:
         tok = get_access_token()
         if not tok:
             return None
         claims = tok.claims or {}
-        if claims.get("allowed_scopes"):
-            return list(claims["allowed_scopes"])
-        if "user_scope" in claims:
-            return _scope_set(claims["user_scope"])
+        if "allowed_scopes" in claims or "user_scope" in claims:
+            allowed = list(claims.get("allowed_scopes") or [])
+            if not allowed and str(claims.get("user_scope") or "").strip().lower() == "all":
+                return ["all"]
+            return allowed or None
         return claims_scopes(claims)
     except Exception:
         return None
 
 
+def _claims() -> dict:
+    try:
+        return dict(get_access_token().claims or {})
+    except Exception:
+        return {}
+
+
+def caller_person() -> str:
+    """WHO the caller is, for the owner gates and the personal tools.
+
+    For a registry-scoped token it comes from the token's own scope (or the person
+    that issued a work-space token), NEVER from `claims["primary"]`: that is the
+    installation owner on every token (mem0-api answers it for the `all` default),
+    and trusting it made every personal token the owner. `all` is the service/owner
+    credential: its person is the registry primary."""
+    scopes = token_scopes() or []
+    claims = _claims()
+    if "all" in scopes:
+        return (claims.get("primary") or "").strip().lower() or DEFAULT_USER
+    for key in ("person", "created_by"):
+        v = str(claims.get(key) or "").strip().lower()
+        if v:
+            return v
+    first = _scope_set(claims.get("user_scope") or "")[:1]
+    if first:
+        return first[0]
+    return scopes[0] if scopes else ""
+
+
+def token_writable() -> Optional[list[str]]:
+    """Where the calling token may WRITE (`reader` grants stay out). ["all"] for
+    a service token; None when auth context is unavailable. A verdict that does
+    not say (an older mem0-api, an OIDC identity the registry did not describe)
+    allows the caller's own scope only."""
+    scopes = token_scopes()
+    if not scopes:
+        return None
+    if "all" in scopes:
+        return ["all"]
+    claims = _claims()
+    if isinstance(claims.get("writable_scopes"), list):
+        raw = claims["writable_scopes"]
+    elif "user_scope" not in claims and not claims.get("allowed_scopes"):
+        email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
+        raw = _email_writable(email) if email else None
+    else:
+        raw = None
+    if raw is None:
+        raw = scopes[:1]
+    return [w for w in (str(x).strip().lower() for x in raw) if w and w in scopes]
+
+
 def effective_user(requested: str) -> str:
-    """Clamp the requested user_id to the token's scope set.
+    """Clamp the requested user_id to the token's READ scope set.
     Raises RuntimeError if auth context is unavailable (fail-closed)."""
     scopes = token_scopes()
     if not scopes:
@@ -234,6 +318,51 @@ def effective_user(requested: str) -> str:
     except Exception:
         pass
     return _clamp(requested, scopes, primary, strict)
+
+
+def effective_writer(requested: str) -> str:
+    """Clamp the requested user_id of a WRITE to where the token may write.
+
+    A scope that is readable but not writable (a `reader` grant on someone) is
+    refused with PermissionError instead of silently landing in the caller's own
+    archive; an unknown one is clamped to the caller's own scope, like reads."""
+    scopes = token_scopes()
+    if not scopes:
+        raise RuntimeError("Auth context unavailable — request denied (fail-closed)")
+    if "all" in scopes:
+        return effective_user(requested)
+    writable = token_writable() or []
+    if not writable:
+        raise PermissionError("this token cannot write")
+    req = (requested or "").strip().lower()
+    if req in writable:
+        return req
+    if req and req in scopes:
+        raise PermissionError(f"'{req}' is read-only for this token (a reader grant does not allow writing)")
+    return writable[0]
+
+
+# ── path parameters ──────────────────────────────────────────────────────────
+# An id the model hands to a tool ends up inside a URL that the server calls with a powerful credential (the
+# service token, a space agent's bearer). `../../v1/...` would aim the call at any other route (audit 2026-12, V5).
+
+def safe_id(value, what: str = "id", maxlen: int = 120) -> str:
+    """A plain identifier (uuid, ticket key, short task ref...): letters, digits and `_ . : -`, never `.`/`..`.
+    Raises ValueError, without echoing the value back at the model."""
+    import re as _r
+    v = str(value if value is not None else "").strip()
+    if not _r.fullmatch(r"[A-Za-z0-9_.:-]{1,%d}" % maxlen, v) or v in (".", ".."):
+        raise ValueError(f"invalid {what}")
+    return v
+
+
+def quote_segment(value, what: str = "name", maxlen: int = 200) -> str:
+    """Free text (an entity name) as ONE path segment: percent-encoded, with no `/`, `.`/`..`, NUL or control chars."""
+    from urllib.parse import quote as _q
+    v = str(value if value is not None else "").strip()
+    if not v or len(v) > maxlen or v in (".", "..") or any(ord(c) < 32 or ord(c) == 127 for c in v):
+        raise ValueError(f"invalid {what}")
+    return _q(v, safe="")
 
 
 # ── recalled data ─────────────────────────────────────────────────────────────

@@ -111,3 +111,16 @@ def test_mcp_actor_uses_writable_from_verifier():
         "writable_scopes": ["bob", "ann-agents-not-allowed"]})
     a = res.resolve_headers({"Authorization": "Bearer sbmcp_x"})
     assert a.write_scopes == ["bob"]
+
+
+def test_token_person():
+    assert own.token_person(REG, "ann") == "ann"
+    assert own.token_person(REG, " BOB ") == "bob"
+    assert own.token_person(REG, "ann-agents") == "ann"      # an agent scope acts as its owner
+    assert own.token_person(REG, "orphan") == "orphan"       # no owner: itself
+    assert own.token_person(REG, "old-agents") == ""         # deactivated agent
+    assert own.token_person(REG, "nobody") == "" and own.token_person(REG, "") == ""
+    gone = {**REG, "users": {**REG["users"], "bob": U(active=False)}}
+    assert own.token_person(gone, "bob") == "" and own.token_person(gone, "bob-agents") == ""
+    work = {"users": {"w-x": U("work"), "w-x-agents": U("agent", owner="w-x")}}
+    assert own.token_person(work, "w-x-agents") == "w-x-agents"

@@ -108,12 +108,12 @@ def user_by_email(email: str, act = Depends(any_actor)):
     reg = registry()
     for uid, d in reg["users"].items():
         if d["active"] and e in [x.lower() for x in d["emails"]]:
-            scopes = merge_scopes(uid)   # self + shared groups (family…)
-            for a, ad in reg["users"].items():
-                if (ad["kind"] == "agent" and ad["active"] and a not in scopes
-                        and set(reg["groups"].get(a, [])) & set(reg["groups"].get(uid, []))):
-                    scopes.append(a)
-            return {"user_id": uid, "scopes": scopes, "kind": d["kind"]}
+            # Same rule as an MCP token of that person: the GRANTS decide (self, groups, owned agents, `reader`
+            # grants). Agents used to be added by co-membership in a legacy group, which kept a revoked
+            # `reader` grant alive for web chat and for the MCP servers in OIDC mode (audit 2026-12, H3).
+            scopes = _scope_resolver.readable_of(uid)
+            writable = [w for w in _scope_resolver.writable_of(uid) if w in scopes]
+            return {"user_id": uid, "scopes": scopes, "writable_scopes": writable, "kind": d["kind"]}
     return {"user_id": None, "scopes": []}
 
 def _valid_uid(uid: str) -> str:
@@ -234,6 +234,52 @@ def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
            fields=sorted(k for k, v in req.model_dump().items() if v is not None))
     return {"status": "updated", "user_id": uid}
 
+def _revoke_access_of(uid: str) -> None:
+    """Deactivating a person ends everything that still carries their name: their MCP tokens (and the ones
+    they issued for a work space or for their agents, or with scope `all`), and the «configura come»
+    sessions they run or are the target of. Verifiers also refuse the tokens of a deactivated person on their
+    own; this removes the rows so a reactivation does not bring old credentials back to life."""
+    owned_agents = _own.owned_agents(registry(), uid)
+    from .tokens import _ensure_mcp_tokens_table      # lazy: tokens imports this package's identity first
+    _ensure_mcp_tokens_table()
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            try:
+                cur.execute(
+                    "DELETE FROM mcp_tokens WHERE split_part(user_scope, '+', 1)=%s "
+                    "OR (created_by=%s AND (user_scope='all' OR COALESCE(space_id,'')<>'' "
+                    "OR split_part(user_scope, '+', 1) = ANY(%s)))",
+                    (uid, uid, owned_agents))
+            except Exception:
+                conn.rollback()      # schema without the space column
+                cur.execute(
+                    "DELETE FROM mcp_tokens WHERE split_part(user_scope, '+', 1)=%s "
+                    "OR (created_by=%s AND (user_scope='all' OR split_part(user_scope, '+', 1) = ANY(%s)))",
+                    (uid, uid, owned_agents))
+            try:
+                import time as _t
+                cur.execute("UPDATE brain_impersonation SET ended_at=%s, end_reason='user_deactivated' "
+                            "WHERE ended_at IS NULL AND (admin=%s OR target=%s)", (_t.time(), uid, uid))
+            except Exception:
+                conn.rollback()      # the table exists only once a session was ever opened
+        conn.commit()
+    except Exception:
+        # the verifiers refuse a deactivated person's tokens on their own: do not fail the deactivation
+        import traceback
+        print(traceback.format_exc())
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    finally:
+        conn.close()
+    from .identity import _MCP_VERDICTS
+    _MCP_VERDICTS.clear()
+    import rest_auth
+    rest_auth._cache.clear()
+
+
 @router.delete("/v1/users/{user_id}")
 def delete_user(user_id: str, act = Depends(admin_only)):
     """Deactivate (soft): memories stay, the user just disappears from every loop.
@@ -251,6 +297,8 @@ def delete_user(user_id: str, act = Depends(admin_only)):
     finally:
         conn.close()
     registry(force=True)
+    _scope_resolver.invalidate()
+    _revoke_access_of(uid)
     _audit(act, uid, "user.deactivate")
     return {"status": "deactivated", "user_id": uid}
 

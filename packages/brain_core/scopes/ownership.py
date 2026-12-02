@@ -73,6 +73,25 @@ def is_active(reg: Mapping[str, Any], uid: str) -> bool:
     return bool((_users(reg).get(_n(uid)) or {}).get("active"))
 
 
+def token_person(reg: Mapping[str, Any], first: str) -> str:
+    """WHO a registry-scoped MCP token speaks for, from the first part of its scope.
+
+    A person is themselves; an agent scope acts as its owner (the person who
+    connected it). '' when that person is unknown or DEACTIVATED: the token is
+    then dead, whatever shared group its scope also names (deactivation is the
+    administrator's immediate revocation lever). An agent owned by a work scope
+    stays itself (its space decides, not the registry)."""
+    u = _n(first)
+    d = _users(reg).get(u)
+    if not u or not d or not d.get("active"):
+        return ""
+    if _n(d.get("kind")) == KIND_AGENT:
+        owner = _n(d.get("owner_id"))
+        if owner and not is_work(reg, owner):
+            return owner if is_active(reg, owner) else ""
+    return u
+
+
 def kind_of(reg: Mapping[str, Any], uid: str) -> str:
     return _n((_users(reg).get(_n(uid)) or {}).get("kind")) or KIND_HUMAN
 

@@ -372,3 +372,29 @@ def test_forged_impersonation_header_is_refused(client):
     r = client.post("/v1/search", headers=h, json={"query": "x", "user_id": "bob"})
     assert r.status_code == 403
     assert "eri_imp=;" in r.headers.get("set-cookie", "")
+
+
+def test_local_mcp_verifier_refuses_a_deactivated_person_and_says_who_the_token_is(monkeypatch):
+    """H1 + C1 (audit 2026-12): `bob+family` of a person deactivated after the token was issued answered
+    valid:true with the group; and `primary` was the installation owner on every token."""
+    import copy
+    reg = copy.deepcopy(REGISTRY)
+    monkeypatch.setattr(srv, "_REG", reg)
+    srv._scope_resolver.invalidate()
+
+    class C(Cur):
+        def fetchone(self):
+            return ("app-bob", "bob+family")
+
+    class K(Conn):
+        def cursor(self, cursor_factory=None):
+            return C(self)
+
+    monkeypatch.setattr(srv, "get_conn", lambda: K())
+    srv._MCP_VERDICTS.clear()
+    out = REAL_VERIFY("sbmcp_b1")
+    assert out["valid"] and out["primary"] == "bob" and out["person"] == "bob"
+    reg["users"]["bob"]["active"] = False
+    srv._scope_resolver.invalidate()
+    srv._MCP_VERDICTS.clear()
+    assert REAL_VERIFY("sbmcp_b2") is None

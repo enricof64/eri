@@ -5,7 +5,7 @@ from typing import Optional
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
-from brain_auth import token_scopes, effective_user
+from brain_auth import safe_id, quote_segment, token_scopes, token_writable, effective_user, effective_writer, caller_person
 from brain_oauth import build_auth, register_oauth_routes
 
 MEM0_API = os.getenv("MEM0_API_URL", "http://mem0-api:8050")
@@ -50,12 +50,9 @@ BRAIN_MCP_OWNERS = {
 
 
 def _caller_primary(scopes: list) -> str:
-    try:
-        claims = get_access_token().claims or {}
-        primary = (claims.get("primary") or "").strip().lower()
-    except Exception:
-        primary = ""
-    return primary or (scopes[0] if scopes else "")
+    """The caller's own person (see brain_auth.caller_person): never the `primary` the
+    verify answers, which is the installation owner on every token."""
+    return caller_person() or (scopes[0] if scopes else "")
 
 
 def _require_owner() -> None:
@@ -69,16 +66,24 @@ def _require_owner() -> None:
 
 
 async def _owned_by_scope(c: httpx.AsyncClient, memory_id: str) -> bool:
-    """For scoped tokens: only allow touching memories owned by one of the
-    token's scopes, or by the shared scope."""
+    """For scoped tokens: only allow changing memories owned by a scope the
+    token may WRITE (its person, its groups, its agents). Not a `reader`
+    grant, and not the shared scope for whoever is not a member of it."""
+    try:
+        memory_id = safe_id(memory_id, "memory id")
+    except ValueError:
+        return False
     scopes = token_scopes() or []
     if "all" in scopes:
         return True
+    writable = token_writable() or []
+    if not writable:
+        return False
     r = await c.get(f"{MEM0_API}/v1/memories/{memory_id}")
     if r.status_code != 200:
         return False
     owner = (r.json().get("user_id") or "").lower()
-    return owner == SHARED_SCOPE or owner in scopes
+    return owner in writable
 
 # Registry view (users + shared memberships), cached 60s — drives the dynamic
 # shared-scope merge that used to be a hardcoded append of the shared id.
@@ -113,7 +118,10 @@ async def _merge_users(c: httpx.AsyncClient, user_id: str, include_shared: bool)
     if not include_shared:
         return [user_id]
     reg = await _registry(c)
-    return [user_id] + [s for s in reg["shared"].get(user_id, []) if s != user_id]
+    allowed = token_scopes() or []
+    # the registry describes the REQUESTED person; the token decides what is readable
+    return [user_id] + [s for s in reg["shared"].get(user_id, [])
+                        if s != user_id and ("all" in allowed or s in allowed)]
 
 async def _is_shared_kind(c: httpx.AsyncClient, uid: str) -> bool:
     return (await _registry(c))["kinds"].get(uid) == "shared"
@@ -311,7 +319,7 @@ async def explore_entity(name: str, user_id: str = DEFAULT_USER) -> str:
     entity rather than a flat search — e.g. 'explore_entity("<a person>")'
     shows everything linked to them, then drill down with search_memories."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
-        r = await c.get(f"{MEM0_API}/v1/graph/entity/{name}",
+        r = await c.get(f"{MEM0_API}/v1/graph/entity/{quote_segment(name, 'entity name')}",
                         params={"user_id": effective_user(user_id)})
         r.raise_for_status()
         d = r.json()
@@ -343,7 +351,7 @@ async def add_memory(content: str, user_id: str = DEFAULT_USER, source_ui: str =
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
         r = await c.post(f"{MEM0_API}/v1/memories/",
             json={"messages": [{"role": "user", "content": content}],
-                  "user_id": effective_user(user_id),
+                  "user_id": effective_writer(user_id),
                   "tags": tags or [], "category": category or None, "project": project or None,
                   "metadata": {"source_ui": source_ui}})
         r.raise_for_status()
@@ -436,21 +444,23 @@ async def update_memory(memory_id: str, new_content: str) -> str:
     """Rewrite an existing memory in place (e.g. a fact changed or was wrong).
     Prefer this over add_memory when correcting something already stored —
     it avoids contradictory duplicates. Get the id from search_memories."""
+    memory_id = safe_id(memory_id, "memory id")
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         if not await _owned_by_scope(c, memory_id):
             return "Not allowed: this memory belongs to another user."
         r = await c.patch(f"{MEM0_API}/v1/memories/{memory_id}",
                           json={"memory": new_content})
-        return "Updated." if r.status_code == 200 else f"Error {r.status_code}: {r.text[:200]}"
+        return "Updated." if r.status_code == 200 else f"Error {r.status_code}."
 
 @mcp.tool()
 async def delete_memory(memory_id: str) -> str:
     """Delete a specific personal memory by its ID."""
+    memory_id = safe_id(memory_id, "memory id")
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         if not await _owned_by_scope(c, memory_id):
             return "Not allowed: this memory belongs to another user."
         r = await c.delete(f"{MEM0_API}/v1/memories/{memory_id}")
-        return "Deleted." if r.status_code in (200, 204) else f"Error {r.status_code}: {r.text[:200]}"
+        return "Deleted." if r.status_code in (200, 204) else f"Error {r.status_code}."
 
 # ── Journal (episodic / time layer) ────────────────────────────────────────
 
@@ -471,7 +481,7 @@ async def add_journal_entry(text: str = "", date: str = "", tags: Optional[list]
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
         r = await c.post(f"{MEM0_API}/v1/journal/", json={
             "text": text, "date": date or None, "tags": tags or [],
-            "user_id": effective_user(user_id), "source_ui": source_ui})
+            "user_id": effective_writer(user_id), "source_ui": source_ui})
         r.raise_for_status()
         return f"Journal entry saved{f' for {date}' if date else ''}."
 
@@ -490,7 +500,7 @@ async def add_journal_audio(audio_b64: str, filename: str = "diary.m4a",
     async with httpx.AsyncClient(headers=_REST_H, timeout=240) as c:
         r = await c.post(f"{MEM0_API}/v1/journal/audio", json={
             "audio_b64": audio_b64, "filename": filename,
-            "date": date or None, "user_id": effective_user(user_id),
+            "date": date or None, "user_id": effective_writer(user_id),
             "analyze": analyze})
         r.raise_for_status()
         d = r.json()
@@ -551,7 +561,7 @@ async def where_am_i(user_id: str = DEFAULT_USER) -> str:
     """
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.get(f"{MEM0_API}/v1/location/current",
-                        params={"user_id": effective_user(user_id)})
+                        params={"user_id": _live_user(user_id)})
         if r.status_code == 503:
             return "Location unavailable: no Dawarich account configured for this profile."
         if r.status_code == 502:
@@ -574,7 +584,7 @@ async def where_was_i(start: str = "", end: str = "", user_id: str = DEFAULT_USE
     Asking for the shared scope returns only the places where two profiles
     were together.
     """
-    params = {"user_id": effective_user(user_id)}
+    params = {"user_id": _live_user(user_id)}
     if start: params["start"] = start
     if end:   params["end"] = end
     async with httpx.AsyncClient(headers=_REST_H, timeout=90) as c:
@@ -968,7 +978,10 @@ async def _tasks_call(method: str, path: str, *, params: Optional[dict] = None,
         try:
             detail = r.json().get("detail") or ""
         except ValueError:
-            detail = r.text[:200]
+            detail = ""
+        if not isinstance(detail, str):
+            detail = ""
+        detail = detail[:200]
         if code == "tasks.not_configured":
             return None, ("No task store is linked for this person: link Nextcloud (or a "
                           "Vikunja account) under Settings → Connected modules → Tasks.")
@@ -988,6 +1001,19 @@ def _task_user(requested: str) -> str:
         return u
     if u != _caller_primary(scopes):
         raise PermissionError("tasks are personal: only your own task store")
+    return u
+
+
+def _live_user(requested: str) -> str:
+    """Live personal services (GPS, CRM): the caller's own person, their groups and agents, or a service
+    token. A `reader` grant on somebody opens their memories, never their live position or contacts: mem0-api
+    sees this server's service token, so the check has to be here (audit 2026-12, V5-C1)."""
+    u = effective_user(requested)
+    scopes = token_scopes() or []
+    if "all" in scopes:
+        return u
+    if u not in (token_writable() or []):
+        raise PermissionError("live personal services (location, contacts) are only your own")
     return u
 
 
@@ -1068,7 +1094,7 @@ async def update_task(task_id: str, title: str = "", done: Optional[bool] = None
         body["priority"] = priority
     if list_id:
         body["list_id"] = list_id
-    data, err = await _tasks_call("PATCH", f"/{task_id.strip().strip('[]')}", json_body=body)
+    data, err = await _tasks_call("PATCH", f"/{safe_id(task_id.strip().strip('[]'), 'task id')}", json_body=body)
     if err:
         return err
     return f"Task updated: {_task_line(data)}"
@@ -1081,7 +1107,7 @@ async def list_contacts(query: str = "", limit: int = 20, user_id: str = "") -> 
     name. Returns each contact's id (use it with the other crm tools)."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.get(f"{MEM0_API}/v1/crm/contacts", params={"query": query, "limit": limit,
-                                "user_id": effective_user(user_id)})
+                                "user_id": _live_user(user_id)})
         r.raise_for_status()
         contacts = r.json().get("contacts", [])
         if not contacts:
@@ -1093,8 +1119,8 @@ async def list_contacts(query: str = "", limit: int = 20, user_id: str = "") -> 
 async def get_contact(contact_id: int, user_id: str = "") -> str:
     """Full detail for one CRM contact (fields, addresses, description)."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
-        r = await c.get(f"{MEM0_API}/v1/crm/contacts/{contact_id}",
-                        params={"user_id": effective_user(user_id)})
+        r = await c.get(f"{MEM0_API}/v1/crm/contacts/{int(contact_id)}",
+                        params={"user_id": _live_user(user_id)})
         r.raise_for_status()
         d = r.json()
         d = d.get("contact") or d   # mem0-api wraps the Monica record
@@ -1111,7 +1137,7 @@ async def log_interaction(contact_id: int, summary: str, description: str = "",
         r = await c.post(f"{MEM0_API}/v1/crm/activities",
             json={"contact_id": contact_id, "summary": summary,
                   "description": description, "happened_at": happened_at or None,
-                  "user_id": effective_user(user_id)})
+                  "user_id": effective_writer(user_id)})
         r.raise_for_status()
         return f"Interaction logged for contact {contact_id}."
 
@@ -1121,7 +1147,7 @@ async def add_contact_note(contact_id: int, body: str, user_id: str = "") -> str
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.post(f"{MEM0_API}/v1/crm/notes",
             json={"contact_id": contact_id, "body": body,
-                  "user_id": effective_user(user_id)})
+                  "user_id": effective_writer(user_id)})
         r.raise_for_status()
         return f"Note added to contact {contact_id}."
 
@@ -1136,7 +1162,7 @@ async def create_reminder(contact_id: int, title: str, initial_date: str,
             json={"contact_id": contact_id, "title": title,
                   "initial_date": initial_date,
                   "frequency_type": frequency_type, "frequency_number": frequency_number,
-                  "user_id": effective_user(user_id)})
+                  "user_id": effective_writer(user_id)})
         r.raise_for_status()
         return f"Reminder created for contact {contact_id}."
 
