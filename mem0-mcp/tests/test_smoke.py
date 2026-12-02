@@ -42,6 +42,14 @@ def _backend(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"results": [
             {"id": "m1", "memory": "Alice prefers green tea", "score": 0.91,
              "created_at": "2026-01-02T10:00:00", "metadata": {"tags": ["drinks"]}}]})
+    if path == "/v1/document":
+        # synthetic long document: 100 chunks of 800 chars = 80,000+ chars
+        return httpx.Response(200, json={"title": "Synthetic terms", "source": "paperless",
+            "chunks": [{"text": f"{i:03d}" + "x" * 797} for i in range(100)]})
+    if path == "/v1/search":
+        return httpx.Response(200, json={"results": [
+            {"source": "paperless", "title": "Synthetic terms", "score": 0.9, "doc_id": "d1",
+             "text": "y" * 800}]})
     return httpx.Response(404, json={"detail": f"unexpected {path}"})
 
 
@@ -103,3 +111,43 @@ def test_read_only_tool_with_mocked_backend(client):
     assert not res.get("isError"), res
     text = res["content"][0]["text"]
     assert "Alice prefers green tea" in text and "#drinks" in text
+
+
+def _call(client, name, args, rid):
+    _init(client)
+    r = _rpc(client, "tools/call", {"name": name, "arguments": args}, rid=rid)
+    assert r.status_code == 200, r.text
+    res = r.json()["result"]
+    assert not res.get("isError"), res
+    return res["content"][0]["text"]
+
+
+def test_get_document_paginates_until_complete(client):
+    first = _call(client, "get_document", {"doc_id": "d1"}, 10)
+    assert "[document length: 80" in first          # total always in the header
+    assert "[TRUNCATED: showing chars 0-20000 of 80" in first
+    assert 'offset=20000' in first
+    got = first
+    off = 20000
+    for k in range(6):
+        page = _call(client, "get_document", {"doc_id": "d1", "offset": off}, 11 + k)
+        got += page
+        if "[TRUNCATED" not in page:
+            assert "[END OF DOCUMENT" in page
+            break
+        off += 20000
+    else:
+        raise AssertionError("never finished")
+    assert "099" in got                              # the last chunk is reachable
+
+
+def test_get_document_max_chars_is_capped_and_offset_past_end(client):
+    big = _call(client, "get_document", {"doc_id": "d1", "max_chars": 10**9}, 20)
+    assert "[TRUNCATED: showing chars 0-60000 of" in big
+    end = _call(client, "get_document", {"doc_id": "d1", "offset": 10**7}, 21)
+    assert "[END: offset" in end
+
+
+def test_search_preview_says_so(client):
+    out = _call(client, "search_documents", {"query": "terms"}, 30)
+    assert "[preview" in out and "get_document" in out

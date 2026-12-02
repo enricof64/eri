@@ -610,7 +610,7 @@ async def search_documents(query: str, source: str = "", user_id: str = DEFAULT_
 
     Do not repeat the same search: if it finds nothing, say so or try search_memories.
     source: optional filter — 'paperless', 'nextcloud', 'affine' (leave empty for all).
-    Each hit shows its doc_id: pass it to get_document to read the full text.
+    Each hit shows its doc_id: pass it to get_document to read the full text (hits are short previews, and long documents come in pages: follow the TRUNCATED footer).
     """
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
         r = await c.post(f"{RAG_API}/v1/search",
@@ -625,15 +625,57 @@ async def search_documents(query: str, source: str = "", user_id: str = DEFAULT_
             src   = hit.get("source","?")
             title = hit.get("title","?")
             score = hit.get("score", 0)
-            text  = hit.get("text","")[:300]
+            full  = hit.get("text","")
+            text  = full[:300]
+            if len(full) > 300:
+                text += " [preview — call get_document(doc_id) for the full text]"
             doc   = hit.get("doc_id","")
             lines.append(f"[{src}] {title} (score: {score:.2f}, doc_id: {doc})\n{text}")
         return "\n\n---\n\n".join(lines)
 
+DOC_PAGE_DEFAULT = 20000
+DOC_PAGE_MAX = 60000
+
+
+def paginate_document_text(title: str, source: str, text: str, offset: int = 0,
+                           max_chars: int = DOC_PAGE_DEFAULT, doc_id: str = "") -> str:
+    """One honest page of a document: the header always carries the total
+    length, and a document that continues ends with a footer saying exactly
+    how to get the rest (never a silent cut)."""
+    total = len(text)
+    try:
+        max_chars = int(max_chars)
+    except (TypeError, ValueError):
+        max_chars = DOC_PAGE_DEFAULT
+    max_chars = DOC_PAGE_DEFAULT if max_chars <= 0 else min(max_chars, DOC_PAGE_MAX)
+    try:
+        offset = max(0, int(offset))
+    except (TypeError, ValueError):
+        offset = 0
+    head = f"# {title} [{source}]\n[document length: {total} chars]\n\n"
+    if offset >= total and total:
+        return head + f"[END: offset {offset} is past the end of the document ({total} chars)]"
+    end = min(total, offset + max_chars)
+    out = head + text[offset:end]
+    if end < total:
+        out += (f"\n\n[TRUNCATED: showing chars {offset}-{end} of {total}. "
+                f"Call get_document(doc_id=\"{doc_id}\", offset={end}) to continue]")
+    elif offset > 0:
+        out += f"\n\n[END OF DOCUMENT: chars {offset}-{end} of {total}]"
+    return out
+
+
 @mcp.tool()
-async def get_document(doc_id: str, user_id: str = DEFAULT_USER) -> str:
-    """Read the full text of one indexed document by its doc_id (from
-    search_documents or list_documents)."""
+async def get_document(doc_id: str, user_id: str = DEFAULT_USER, offset: int = 0,
+                       max_chars: int = DOC_PAGE_DEFAULT) -> str:
+    """Read the text of one indexed document by its doc_id (from search_documents or
+    list_documents), one page at a time. The header gives the total length. If the
+    answer ends with «[TRUNCATED: ...]» the document is NOT complete: call
+    get_document again with the offset it names, and keep going until there is no
+    TRUNCATED footer, before answering about the whole document (contracts, terms,
+    long manuals are often longer than one page).
+    offset: first character to return (default 0). max_chars: page size (default
+    20000, at most 60000)."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.get(f"{RAG_API}/v1/document",
                         params={"doc_id": doc_id, "user_id": effective_user(user_id)})
@@ -642,7 +684,8 @@ async def get_document(doc_id: str, user_id: str = DEFAULT_USER) -> str:
         r.raise_for_status()
         doc = r.json()
         text = "\n".join(ch.get("text","") for ch in doc.get("chunks", []))
-        return f"# {doc.get('title','?')} [{doc.get('source','?')}]\n\n{text[:20000]}"
+        return paginate_document_text(doc.get("title","?"), doc.get("source","?"), text,
+                                      offset, max_chars, doc_id)
 
 _DATE_NOTE = ("Dates are indexing dates (when the document entered the Brain), "
               "not the document's own date.")
